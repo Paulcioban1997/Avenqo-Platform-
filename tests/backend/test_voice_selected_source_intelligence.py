@@ -351,6 +351,34 @@ def test_calendar_tool_blocked_for_excel_question():
             resolution=fake,
             intent=intent,
         )
+    with pytest.raises(VoiceToolDenied):
+        assert_tool_allowed_for_selected_sources(
+            tool_name="search_appointments",
+            resolution=fake,
+            intent=intent,
+        )
+
+
+def test_search_appointments_allowed_for_calendar_intent():
+    fake = type("R", (), {
+        "state": "READY",
+        "selected_source_ids": ["abc"],
+        "excluded_source_ids": [],
+        "dataset_ids": frozenset(),
+        "sources": [],
+        "selection_mode": "single",
+    })()
+    intent = classify_voice_data_intent(
+        "Quels sont mes prochains rendez-vous sur Google Calendar ?",
+        has_selected_dataset=True,
+    )
+    assert intent.intent == "calendar_appointment"
+    assert intent.allow_calendar_tools is True
+    assert_tool_allowed_for_selected_sources(
+        tool_name="search_appointments",
+        resolution=fake,
+        intent=intent,
+    )
 
 
 def test_fr_language_sticks_after_pin_strict_lock():

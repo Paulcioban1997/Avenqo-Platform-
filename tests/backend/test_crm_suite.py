@@ -1532,3 +1532,76 @@ def test_calendar_provider_abstractions():
 
     outlook = OutlookCalendarProvider()
     assert outlook.provider_name == "outlook"
+
+
+def test_search_appointments_merges_live_google_events_for_authenticated_staff(db_session, monkeypatch):
+    company = _create_company(db_session, "tenant-voice-calendar-list")
+    crm_svc = CRMAppService(db_session)
+    client = crm_svc.create_client(company.id, {
+        "first_name": "Pat", "last_name": "Client", "email": "pat@customer.ca",
+    })
+    start = datetime.now(timezone.utc) + timedelta(days=1)
+    db_session.add(CRMAppointment(
+        company_id=company.id,
+        client_id=client.id,
+        title="CRM only visit",
+        start_time=start,
+        end_time=start + timedelta(hours=1),
+        duration_minutes=60,
+        status="confirmed",
+    ))
+    db_session.add(CRMCalendarConnection(
+        company_id=company.id,
+        provider="google",
+        account_email="staff@avenqo.ca",
+        encrypted_credentials="encrypted",
+        sync_status="connected",
+    ))
+    db_session.commit()
+
+    async def _fake_list_google_events(self, company_id, *, start_time, end_time):
+        assert company_id == company.id
+        return [{
+            "external_event_id": "gcal-event-1",
+            "title": "Google private planning",
+            "start_time": (start + timedelta(hours=3)).isoformat(),
+            "end_time": (start + timedelta(hours=4)).isoformat(),
+            "duration_minutes": 60,
+            "location": "Montreal",
+        }]
+
+    monkeypatch.setattr(CRMAppService, "list_google_events", _fake_list_google_events)
+
+    ctx = ToolExecutionContext(
+        tenant=TenantContext(company_id=company.id),
+        user_id=uuid4(),
+        permissions=frozenset({"ai:use", "crm:appointments:read"}),
+        request_id="voice-cal-list",
+        voice_path=True,
+    )
+    result = asyncio.run(SearchAppointmentsTool(db_session).run(ctx, SearchAppointmentsArgs(limit=20)))
+    assert result.success is True
+    titles = {row["title"] for row in result.data["appointments"]}
+    assert "CRM only visit" in titles
+    assert "Google private planning" in titles
+    assert result.data["calendar_status"] == "connected"
+    assert "google_calendar" in result.source_refs
+    google_rows = [row for row in result.data["appointments"] if row.get("source") == "google_calendar"]
+    assert google_rows and google_rows[0]["external_event_id"] == "gcal-event-1"
+
+
+def test_search_appointments_forbids_public_customer_mode(db_session):
+    from backend.app.voice.caller_scope import PUBLIC_VOICE_CALLER_PERMISSION
+
+    company = _create_company(db_session, "tenant-public-calendar-deny")
+    ctx = ToolExecutionContext(
+        tenant=TenantContext(company_id=company.id),
+        user_id=uuid4(),
+        permissions=frozenset({"ai:use", PUBLIC_VOICE_CALLER_PERMISSION}),
+        request_id="public-cal-deny",
+        voice_path=True,
+    )
+    result = asyncio.run(SearchAppointmentsTool(db_session).run(ctx, SearchAppointmentsArgs()))
+    assert result.success is False
+    assert result.data["count"] == 0
+    assert result.data["error"] == "PRIVATE_APPOINTMENTS_FORBIDDEN"

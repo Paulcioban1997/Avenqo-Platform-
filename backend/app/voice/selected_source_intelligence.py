@@ -85,7 +85,10 @@ CALENDAR_TOOLS = frozenset({
     "update_appointment",
     "cancel_appointment",
     "list_appointments",
+    "search_appointments",
     "get_availability",
+    "check_availability",
+    "list_available_slots",
 })
 
 

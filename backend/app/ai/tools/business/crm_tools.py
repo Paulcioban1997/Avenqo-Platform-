@@ -271,8 +271,10 @@ class GetClientTool(CRMAITool):
 class SearchAppointmentsTool(CRMAITool):
     name = "search_appointments"
     description = (
-        "Recherche des rendez-vous par jour, client, motif, notes ou statut. "
-        "Pour les rendez-vous d'aujourd'hui, utiliser target_date='today' ; le backend résout la date locale réelle."
+        "Liste ou recherche les rendez-vous à venir (CRM et Google Calendar connecté). "
+        "Pour aujourd'hui, utiliser target_date='today' ; sans date en appel Voice, "
+        "retourne les prochains rendez-vous sur 14 jours. "
+        "Ne jamais utiliser cet outil pour un appelant public non authentifié."
     )
     input_schema = SearchAppointmentsArgs
     required_permissions = ("ai:use",)
@@ -282,18 +284,35 @@ class SearchAppointmentsTool(CRMAITool):
         self._session = session
 
     async def run(self, context: ToolExecutionContext, arguments: SearchAppointmentsArgs) -> ToolResult:
+        from backend.app.voice.caller_scope import is_public_voice_caller
+
+        # Public customer mode must never receive private calendar contents.
+        if is_public_voice_caller(context.permissions):
+            return ToolResult(
+                success=False,
+                error="Les rendez-vous privés ne sont pas accessibles en mode client public.",
+                data={"error": "PRIVATE_APPOINTMENTS_FORBIDDEN", "count": 0, "appointments": []},
+            )
+
+        timezone_name = self._session.scalar(select(Company.timezone).where(Company.id == context.tenant.company_id))
+        try:
+            tenant_timezone = ZoneInfo(timezone_name or "UTC")
+        except ZoneInfoNotFoundError:
+            tenant_timezone = timezone.utc
+
         start_date = starting_before = None
         target_day = None
         if arguments.target_date is not None:
-            timezone_name = self._session.scalar(select(Company.timezone).where(Company.id == context.tenant.company_id))
-            try:
-                tenant_timezone = ZoneInfo(timezone_name or "UTC")
-            except ZoneInfoNotFoundError:
-                tenant_timezone = timezone.utc
             target_day = datetime.now(tenant_timezone).date() if arguments.target_date == "today" else arguments.target_date
             local_start = datetime.combine(target_day, datetime.min.time(), tzinfo=tenant_timezone)
             start_date = local_start.astimezone(timezone.utc)
             starting_before = (local_start + timedelta(days=1)).astimezone(timezone.utc)
+        elif context.voice_path:
+            # Voice "upcoming appointments" without an explicit day → next 14 local days.
+            now_local = datetime.now(tenant_timezone)
+            start_date = now_local.astimezone(timezone.utc)
+            starting_before = (now_local + timedelta(days=14)).astimezone(timezone.utc)
+
         appts = self._crm.list_appointments(
             context.tenant.company_id,
             start_date=start_date,
@@ -302,16 +321,85 @@ class SearchAppointmentsTool(CRMAITool):
             search=arguments.query,
             limit=arguments.limit,
         )
-        data = [
-            {
+        data: list[dict[str, Any]] = []
+        for a in appts:
+            row = {
                 key: a[key] for key in (
                     "id", "title", "client_name", "start_time", "end_time",
                     "status", "duration_minutes", "notes",
                 )
             }
-            for a in appts
-        ]
-        return ToolResult(success=True, data={"count": len(data), "appointments": data, "date": target_day.isoformat() if target_day else None}, source_refs=("crm_appointments",))
+            row["external_event_id"] = a.get("external_event_id")
+            row["source"] = a.get("calendar_provider") or "crm"
+            data.append(row)
+
+        source_refs: list[str] = ["crm_appointments"]
+        calendar_status = "not_connected"
+        google_error = None
+        conn = self._crm.get_calendar_connection(context.tenant.company_id)
+        if conn is not None and str(getattr(conn, "provider", "")).lower() == "google":
+            calendar_status = str(conn.sync_status or "unknown")
+            if conn.sync_status in {"connected", "error", "syncing"}:
+                window_start = start_date or datetime.now(timezone.utc)
+                window_end = starting_before or (window_start + timedelta(days=14))
+                try:
+                    events = await self._crm.list_google_events(
+                        context.tenant.company_id,
+                        start_time=window_start,
+                        end_time=window_end,
+                    )
+                    calendar_status = "connected"
+                    source_refs.append("google_calendar")
+                    known_external = {
+                        str(a.get("external_event_id"))
+                        for a in appts
+                        if a.get("external_event_id")
+                    }
+                    needle = (arguments.query or "").strip().lower()
+                    for event in events:
+                        ext_id = str(event.get("external_event_id") or "")
+                        if ext_id and ext_id in known_external:
+                            continue
+                        title = str(event.get("title") or "Google Calendar")
+                        if needle and needle not in title.lower():
+                            continue
+                        if arguments.status and arguments.status not in {"confirmed", "pending"}:
+                            continue
+                        data.append({
+                            "id": ext_id or None,
+                            "title": title,
+                            "client_name": None,
+                            "start_time": event.get("start_time"),
+                            "end_time": event.get("end_time"),
+                            "status": "confirmed",
+                            "duration_minutes": event.get("duration_minutes"),
+                            "notes": None,
+                            "location": event.get("location"),
+                            "source": "google_calendar",
+                            "external_event_id": ext_id or None,
+                        })
+                except Exception as exc:  # noqa: BLE001 — surface reconnect guidance, never crash Voice
+                    google_error = str(exc)
+                    if "Reconnect" in google_error or "revok" in google_error.lower():
+                        calendar_status = "reconnect_required"
+                    else:
+                        calendar_status = "error"
+
+        data.sort(key=lambda row: str(row.get("start_time") or ""))
+        if arguments.limit:
+            data = data[: max(1, min(int(arguments.limit), 100))]
+
+        return ToolResult(
+            success=True,
+            data={
+                "count": len(data),
+                "appointments": data,
+                "date": target_day.isoformat() if target_day else None,
+                "calendar_status": calendar_status,
+                "calendar_error": google_error,
+            },
+            source_refs=tuple(source_refs),
+        )
 
 
 class CheckAvailabilityTool(CRMAITool):

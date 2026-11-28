@@ -153,6 +153,7 @@ def test_t2_garage_booking_only_no_crm_metrics(tmp_path):
         tools, _ = scope
         assert "check_availability" in tools
         assert "create_appointment" in tools
+        assert "search_appointments" in tools  # list_slots grant unlocks upcoming appointment listing
         assert "get_crm_metrics" not in tools
         with pytest.raises(VoiceToolDenied, match="not granted"):
             VoiceToolGuard(db).authorize(TenantContext(company.id), "get_crm_metrics", permissions_for(UserRole.OWNER))

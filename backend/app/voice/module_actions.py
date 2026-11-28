@@ -14,6 +14,7 @@ from modules.registry import BUSINESS_MODULE_REGISTRY
 class VoiceModuleAction(StrEnum):
     CRM_READ_AVAILABILITY = "crm:read_availability"
     CRM_LIST_SLOTS = "crm:list_slots"
+    CRM_LIST_APPOINTMENTS = "crm:list_appointments"
     CRM_CREATE_APPOINTMENT = "crm:create_appointment"
     CRM_UPDATE_APPOINTMENT = "crm:update_appointment"
     CRM_CANCEL_APPOINTMENT = "crm:cancel_appointment"
@@ -106,6 +107,8 @@ VOICE_WRITE_TOOLS: frozenset[str] = frozenset({
 VOICE_TOOL_ALIASES: dict[str, str] = {
     "book_appointment": "create_appointment",
     "reschedule_appointment": "update_appointment",
+    "list_appointments": "search_appointments",
+    "get_availability": "check_availability",
 }
 
 # action_code → registered Central/Retell tool names. Empty means the module
@@ -113,7 +116,9 @@ VOICE_TOOL_ALIASES: dict[str, str] = {
 VOICE_ACTION_TOOLS: dict[str, dict[str, frozenset[str]]] = {
     "crm": {
         "read_availability": frozenset({"check_availability"}),
-        "list_slots": frozenset({"list_available_slots"}),
+        # list_slots includes search_appointments so staff with booking Voice grants
+        # can list upcoming CRM + Google Calendar events (not public customer mode).
+        "list_slots": frozenset({"list_available_slots", "search_appointments"}),
         "create_appointment": frozenset({"create_appointment", "book_appointment"}),
         "update_appointment": frozenset({"update_appointment", "reschedule_appointment"}),
         "cancel_appointment": frozenset({"cancel_appointment"}),
@@ -123,6 +128,8 @@ VOICE_ACTION_TOOLS: dict[str, dict[str, frozenset[str]]] = {
             "get_client_history",
             "search_appointments",
         }),
+        # Declared after read_client_self so action_for_tool maps search_appointments here.
+        "list_appointments": frozenset({"search_appointments"}),
         "read_crm_metrics": frozenset({
             "get_crm_metrics",
             "get_crm_overview",
