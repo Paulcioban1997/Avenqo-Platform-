@@ -544,227 +544,203 @@ export function VoiceModuleView() {
       {/* HUMAN BUSINESS CAPABILITIES */}
       {enabled && <VoiceModulePermissionsSection tenantId={tenantId} canManage={canManageVoice} />}
 
-
-
-      {/* ADVANCED SETTINGS (COLLAPSIBLE FOR ADMINS) */}
-      <details className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B132B] shadow-xs overflow-hidden group">
-        <summary className="w-full p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-              <Sliders className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="font-bold text-sm text-slate-900 dark:text-white">
-                {fr ? "Paramètres avancés & Téléphonie technique" : "Advanced Settings & Telephony Configuration"}
-              </p>
-              <p className="text-xs text-slate-500">
-                {fr
-                  ? "Gestion des PIN individuels, Call Control Telnyx et recherche de numéros (Administrateurs)."
-                  : "Individual PIN management, Telnyx Call Control, and number search (Admins only)."}
-              </p>
-            </div>
-          </div>
-          <ChevronDown className="w-5 h-5 text-slate-400 group-open:rotate-180 transition-transform" />
-        </summary>
-
-        <div className="p-6 border-t border-slate-200 dark:border-slate-800 space-y-7 bg-slate-50/30 dark:bg-slate-900/30 animate-in fade-in duration-200">
-          {/* NUMBER SELECTION & PROVISIONING QUOTES */}
-            <section className="space-y-4 border-b border-slate-200 dark:border-slate-800 pb-7">
-              <h2 className="font-semibold text-slate-900 dark:text-white">{selectionCopy[0]}</h2>
-              {!enabled || !canManageVoice ? (
-                <Link href="/settings" className="inline-flex items-center gap-2 text-sm underline">
-                  <Settings size={15} />
-                  {t.navigation.settings}
-                </Link>
-              ) : (
-                <>
-                  <form onSubmit={search} className="grid gap-3 sm:grid-cols-3">
-                    {([
-                      ["country_code", copy.country],
-                      ["region", copy.region],
-                      ["locality", copy.locality],
-                      ["area_code", selectionCopy[1]],
-                      ["prefix", selectionCopy[2]],
-                    ] as const).map(([key, label]) => (
-                      <label key={key} className="space-y-1 text-xs">
-                        <span>{label}</span>
-                        <input
-                          aria-label={label}
-                          required={key === "country_code"}
-                          maxLength={key === "country_code" ? 2 : 80}
-                          value={filters[key]}
-                          onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}
-                          className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2 text-sm"
-                        />
-                      </label>
+      {/* CONSOLIDATED PRIMARY NUMBER SELECTION & INDIVIDUAL PIN ENROLLMENT */}
+      <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B132B] p-6 sm:p-7 shadow-xs space-y-7">
+        {/* NUMBER SELECTION & PROVISIONING QUOTES */}
+        <section className="space-y-4 border-b border-slate-200 dark:border-slate-800 pb-7">
+          <h2 className="font-semibold text-slate-900 dark:text-white">{selectionCopy[0]}</h2>
+          {!enabled || !canManageVoice ? (
+            <Link href="/settings" className="inline-flex items-center gap-2 text-sm underline">
+              <Settings size={15} />
+              {t.navigation.settings}
+            </Link>
+          ) : (
+            <>
+              <form onSubmit={search} className="grid gap-3 sm:grid-cols-3">
+                {([
+                  ["country_code", copy.country],
+                  ["region", copy.region],
+                  ["locality", copy.locality],
+                  ["area_code", selectionCopy[1]],
+                  ["prefix", selectionCopy[2]],
+                ] as const).map(([key, label]) => (
+                  <label key={key} className="space-y-1 text-xs">
+                    <span>{label}</span>
+                    <input
+                      aria-label={label}
+                      required={key === "country_code"}
+                      maxLength={key === "country_code" ? 2 : 80}
+                      value={filters[key]}
+                      onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2 text-sm"
+                    />
+                  </label>
+                ))}
+                <label className="space-y-1 text-xs">
+                  <span>{typeCopy[0]}</span>
+                  <select
+                    aria-label={typeCopy[0]}
+                    value={filters.number_type}
+                    onChange={(event) => setFilters({ ...filters, number_type: event.target.value })}
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2 text-sm"
+                  >
+                    {numberTypes.map((value) => (
+                      <option key={value} value={value}>
+                        {numberTypeLabel(value)}
+                      </option>
                     ))}
-                    <label className="space-y-1 text-xs">
-                      <span>{typeCopy[0]}</span>
-                      <select
-                        aria-label={typeCopy[0]}
-                        value={filters.number_type}
-                        onChange={(event) => setFilters({ ...filters, number_type: event.target.value })}
-                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2 text-sm"
-                      >
-                        {numberTypes.map((value) => (
-                          <option key={value} value={value}>
-                            {numberTypeLabel(value)}
-                          </option>
-                        ))}
-                      </select>
+                  </select>
+                </label>
+                <div className="flex gap-4 text-xs">
+                  {["voice", "sms", "mms"].map((feature) => (
+                    <label key={feature} className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={features.includes(feature)}
+                        onChange={(event) =>
+                          setFeatures(
+                            event.target.checked
+                              ? [...features, feature]
+                              : features.filter((item) => item !== feature)
+                          )
+                        }
+                      />
+                      {feature.toUpperCase()}
                     </label>
-                    <div className="flex gap-4 text-xs">
-                      {["voice", "sms", "mms"].map((feature) => (
-                        <label key={feature} className="flex items-center gap-1">
-                          <input
-                            type="checkbox"
-                            checked={features.includes(feature)}
-                            onChange={(event) =>
-                              setFeatures(
-                                event.target.checked
-                                  ? [...features, feature]
-                                  : features.filter((item) => item !== feature)
-                              )
-                            }
-                          />
-                          {feature.toUpperCase()}
-                        </label>
-                      ))}
+                  ))}
+                </div>
+                <button
+                  disabled={busy || filters.country_code.length !== 2}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
+                >
+                  <Search size={16} />
+                  {copy.search}
+                </button>
+              </form>
+              {result?.tenant === tenantId && offers.length === 0 && (
+                <p role="status" className="text-sm">
+                  {company.connectionsNoDataTitle}
+                </p>
+              )}
+              <div className="divide-y divide-slate-200 dark:divide-white/10">
+                {offers.map((offer, index) => (
+                  <label key={`${offer.phone_number}-${index}`} className="flex items-start gap-3 py-4 text-sm">
+                    <input
+                      type="radio"
+                      name="voice-number"
+                      aria-label={`${selectionCopy[3]} ${offer.phone_number}`}
+                      checked={selected === offer.phone_number}
+                      disabled={!offer.is_orderable}
+                      onChange={() => setSelected(offer.phone_number)}
+                      className="mt-1"
+                    />
+                    <div className="min-w-0 space-y-1 break-words">
+                      <div className="font-mono font-semibold">{offer.phone_number}</div>
+                      <div>
+                        {[offer.country_code, offer.region, offer.locality, numberTypeLabel(offer.number_type)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                      <div>{offer.capabilities.join(" · ")}</div>
+                      <div>
+                        {selectionCopy[4]}: {price(offer, "upfront_cost")} · {copy.monthlyPrice}: {price(offer, "monthly_cost")}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {copy.regulatoryRequirements}:{" "}
+                        {offer.regulatory_status === "unknown"
+                          ? t.common.insufficientData
+                          : JSON.stringify(offer.regulatory_requirements)}
+                      </div>
                     </div>
-                    <button
-                      disabled={busy || filters.country_code.length !== 2}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
-                    >
-                      <Search size={16} />
-                      {copy.search}
-                    </button>
-                  </form>
-                  {result?.tenant === tenantId && offers.length === 0 && (
-                    <p role="status" className="text-sm">
-                      {company.connectionsNoDataTitle}
+                  </label>
+                ))}
+              </div>
+              {selected && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void requestQuote()}
+                  className="rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
+                >
+                  {selectionCopy[0]}
+                </button>
+              )}
+              {quote && (
+                <section className="space-y-2 border-t border-slate-200 pt-4 text-sm dark:border-white/10">
+                  <p>
+                    {quote.offer.phone_number} · {selectionCopy[4]}: {price(quote.offer, "upfront_cost")} ·{" "}
+                    {copy.monthlyPrice}: {price(quote.offer, "monthly_cost")} · {quote.expires_in_seconds}s
+                  </p>
+                  <p>
+                    {copy.regulatoryRequirements}:{" "}
+                    {quote.offer.regulatory_status === "verified_no_requirements"
+                      ? "0"
+                      : t.common.insufficientData}
+                  </p>
+                  {quote.purchase_allowed && (
+                    <p className="text-sm">
+                      {locale === "fr"
+                        ? "Utilisez le parcours de paiement de votre numéro professionnel ci-dessus."
+                        : "Use the business-number payment flow above."}
                     </p>
                   )}
-                  <div className="divide-y divide-slate-200 dark:divide-white/10">
-                    {offers.map((offer, index) => (
-                      <label key={`${offer.phone_number}-${index}`} className="flex items-start gap-3 py-4 text-sm">
-                        <input
-                          type="radio"
-                          name="voice-number"
-                          aria-label={`${selectionCopy[3]} ${offer.phone_number}`}
-                          checked={selected === offer.phone_number}
-                          disabled={!offer.is_orderable}
-                          onChange={() => setSelected(offer.phone_number)}
-                          className="mt-1"
-                        />
-                        <div className="min-w-0 space-y-1 break-words">
-                          <div className="font-mono font-semibold">{offer.phone_number}</div>
-                          <div>
-                            {[offer.country_code, offer.region, offer.locality, numberTypeLabel(offer.number_type)]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </div>
-                          <div>{offer.capabilities.join(" · ")}</div>
-                          <div>
-                            {selectionCopy[4]}: {price(offer, "upfront_cost")} · {copy.monthlyPrice}: {price(offer, "monthly_cost")}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {copy.regulatoryRequirements}:{" "}
-                            {offer.regulatory_status === "unknown"
-                              ? t.common.insufficientData
-                              : JSON.stringify(offer.regulatory_requirements)}
-                          </div>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                  {selected && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void requestQuote()}
-                      className="rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
-                    >
-                      {selectionCopy[0]}
-                    </button>
-                  )}
-                  {quote && (
-                    <section className="space-y-2 border-t border-slate-200 pt-4 text-sm dark:border-white/10">
-                      <p>
-                        {quote.offer.phone_number} · {selectionCopy[4]}: {price(quote.offer, "upfront_cost")} ·{" "}
-                        {copy.monthlyPrice}: {price(quote.offer, "monthly_cost")} · {quote.expires_in_seconds}s
-                      </p>
-                      <p>
-                        {copy.regulatoryRequirements}:{" "}
-                        {quote.offer.regulatory_status === "verified_no_requirements"
-                          ? "0"
-                          : t.common.insufficientData}
-                      </p>
-                      {quote.purchase_allowed && (
-                        <p className="text-sm">
-                          {locale === "fr"
-                            ? "Utilisez le parcours de paiement de votre numéro professionnel ci-dessus."
-                            : "Use the business-number payment flow above."}
-                        </p>
-                      )}
-                    </section>
-                  )}
-                </>
+                </section>
               )}
-            </section>
+            </>
+          )}
+        </section>
 
-            {/* PIN ENROLLMENT */}
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-[#0076FF]" />
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  {fr ? "Enrôlement PIN téléphonique individuel" : "Individual Voice PIN Enrollment"}
-                </h4>
-              </div>
-              <p className="text-xs text-slate-500">
-                {fr
-                  ? "Chaque collaborateur configure son propre code PIN sécurisé pour s'authentifier par téléphone."
-                  : "Each authorized employee sets an individual secure PIN for telephone authentication."}
-              </p>
+        {/* PIN ENROLLMENT */}
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#0076FF]" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              {fr ? "Enrôlement NIP téléphonique individuel" : "Individual Voice PIN Enrollment"}
+            </h4>
+          </div>
+          <p className="text-xs text-slate-500">
+            {fr
+              ? "Chaque collaborateur configure son propre code NIP sécurisé pour s'authentifier par téléphone."
+              : "Each authorized employee sets an individual secure PIN for telephone authentication."}
+          </p>
 
-              <form onSubmit={saveVoicePin} className="flex flex-wrap items-end gap-3 pt-1">
-                <label className="min-w-48 space-y-1 text-xs">
-                  <span>{locale === "fr" ? "Mot de passe actuel" : "Current password"}</span>
-                  <input
-                    aria-label={locale === "fr" ? "Mot de passe actuel" : "Current password"}
-                    name="voice-account-password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-sm"
-                  />
-                </label>
-                <label className="min-w-48 space-y-1 text-xs">
-                  <span>{messages[4]}</span>
-                  <input
-                    aria-label={messages[4]}
-                    name="voice-pin"
-                    type="password"
-                    inputMode="numeric"
-                    pattern="[0-9]{6,12}"
-                    minLength={6}
-                    maxLength={12}
-                    autoComplete="new-password"
-                    required
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-sm"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-bold rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900"
-                >
-                  {messages[5]}
-                </button>
-                {pinMessage && <span role="status" className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{pinMessage}</span>}
-              </form>
-            </section>
-
-        </div>
-      </details>
+          <form onSubmit={saveVoicePin} className="flex flex-wrap items-end gap-3 pt-1">
+            <label className="min-w-48 space-y-1 text-xs">
+              <span>{locale === "fr" ? "Mot de passe actuel" : "Current password"}</span>
+              <input
+                aria-label={locale === "fr" ? "Mot de passe actuel" : "Current password"}
+                name="voice-account-password"
+                type="password"
+                autoComplete="current-password"
+                required
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-sm"
+              />
+            </label>
+            <label className="min-w-48 space-y-1 text-xs">
+              <span>{messages[4]}</span>
+              <input
+                aria-label={messages[4]}
+                name="voice-pin"
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{6,12}"
+                minLength={6}
+                maxLength={12}
+                autoComplete="new-password"
+                required
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-sm"
+              />
+            </label>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-bold rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900"
+            >
+              {messages[5]}
+            </button>
+            {pinMessage && <span role="status" className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{pinMessage}</span>}
+          </form>
+        </section>
+      </section>
     </div>
   );
 }

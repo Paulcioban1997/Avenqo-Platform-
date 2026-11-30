@@ -37,6 +37,7 @@ import {
 import { useLocale } from "@/lib/i18n/locale-context";
 import { apiFetch } from "@/lib/api-request";
 import { VoiceLifecycleCard } from "@/components/voice/voice-lifecycle-card";
+import { VoicePremiumCards } from "@/components/voice/voice-premium-cards";
 import {
   INDUSTRY_CATALOG,
   INDUSTRY_CATEGORIES,
@@ -111,7 +112,6 @@ export function VoiceOnboardingWizard({
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [openSection, setOpenSection] = useState<number | null>(1);
-  const [showAdvancedParams, setShowAdvancedParams] = useState<boolean>(false);
   const [selectedIndustry, setSelectedIndustry] = useState<string>("");
   const [selectedIndustries, setSelectedIndustries] = useState<string[]>([]);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -762,99 +762,6 @@ export function VoiceOnboardingWizard({
     const activeLocalizedPrimary = activePrimaryIndustry
       ? getLocalizedIndustry(activePrimaryIndustry.id, locale)
       : null;
-
-    const premiumImprovements = [
-      {
-        id: 1,
-        icon: "⚡",
-        title: "1. Ultra-Low Latency Voice",
-        desc: fr ? "Réponses vocales plus rapides, interruptions naturelles, moins de silences" : "Faster vocal responses, natural interruptions, less silence",
-        status: "available",
-        statusLabel: fr ? "Disponible" : "Available",
-        statusClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60",
-      },
-      {
-        id: 2,
-        icon: "🔀",
-        title: "2. Adaptive AI Router",
-        desc: fr ? "Gemini Live pour les conversations, raisonnement avancé seulement quand nécessaire" : "Gemini Live for speech, advanced reasoning only when required",
-        status: "available",
-        statusLabel: fr ? "Disponible" : "Available",
-        statusClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60",
-      },
-      {
-        id: 3,
-        icon: "🧠",
-        title: "3. Company Knowledge Brain",
-        desc: fr ? "IA qui utilise les catalogues, politiques, données et documents autorisés de chaque entreprise" : "AI powered exclusively by verified company catalogs, policies and data",
-        status: "available",
-        statusLabel: fr ? "Disponible" : "Available",
-        statusClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60",
-      },
-      {
-        id: 4,
-        icon: "📈",
-        title: "4. Revenue Growth Copilot",
-        desc: fr ? "Détecte des opportunités de ventes supplémentaires avec des données vérifiées" : "Detects upsell and cross-sell opportunities with verified inventory",
-        status: "testing",
-        statusLabel: fr ? "En test" : "In testing",
-        statusClass: "bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 border-amber-200 dark:border-amber-800/60",
-      },
-      {
-        id: 5,
-        icon: "👥",
-        title: "5. Employee Performance Coach",
-        desc: fr ? "Objectifs, conseils quotidiens, progrès hebdomadaires et suivi personnalisé" : "Daily goals, personalized advice, weekly progress tracking",
-        status: "coming_soon",
-        statusLabel: fr ? "À venir" : "Coming soon",
-        statusClass: "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-400 border-blue-200 dark:border-blue-800/60",
-      },
-      {
-        id: 6,
-        icon: "🔄",
-        title: "6. Omnichannel Memory",
-        desc: fr ? "Continuité autorisée entre téléphone, chatbot, CRM et courriels" : "Authorized continuity between phone, chat, CRM and emails",
-        status: "testing",
-        statusLabel: fr ? "En test" : "In testing",
-        statusClass: "bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 border-amber-200 dark:border-amber-800/60",
-      },
-      {
-        id: 7,
-        icon: "🌐",
-        title: "7. Live Multilingual Assistant",
-        desc: fr ? "Conversation multilingue et traduction vocale selon les capacités certifiées" : "Multilingual conversations and real-time speech translation",
-        status: "available",
-        statusLabel: fr ? "Disponible" : "Available",
-        statusClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60",
-      },
-      {
-        id: 8,
-        icon: "🤝",
-        title: "8. Smart Human Handoff",
-        desc: fr ? "Transfert à la bonne personne avec résumé et contexte autorisé" : "Seamless transfer to staff with real-time call summary",
-        status: "available",
-        statusLabel: fr ? "Disponible" : "Available",
-        statusClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60",
-      },
-      {
-        id: 9,
-        icon: "🛡️",
-        title: "9. Self-Healing Voice",
-        desc: fr ? "Détection d'incidents, circuit breakers et basculement sécurisé du fournisseur IA" : "Incident detection, circuit breakers and graceful provider failover",
-        status: "available",
-        statusLabel: fr ? "Disponible" : "Available",
-        statusClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60",
-      },
-      {
-        id: 10,
-        icon: "📊",
-        title: "10. Voice ROI Analytics",
-        desc: fr ? "Mesure des rendez-vous, conversions attribuables, coûts et qualité des appels" : "Track booked appointments, revenue conversions, costs and call quality",
-        status: "testing",
-        statusLabel: fr ? "En test" : "In testing",
-        statusClass: "bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 border-amber-200 dark:border-amber-800/60",
-      },
-    ];
 
   return (
     <div className="space-y-6">
@@ -2680,156 +2587,8 @@ export function VoiceOnboardingWizard({
         )}
       </div>
 
-      {/* PARAMÈTRES AVANCÉS (FACULTATIF) */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
-        <button
-          type="button"
-          onClick={() => setShowAdvancedParams(!showAdvancedParams)}
-          className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-              <Sliders className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  {fr ? "Paramètres avancés" : "Advanced Settings"}
-                </h4>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                  {fr ? "Facultatif" : "Optional"}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {fr
-                  ? "Budgets fournisseur, codecs, diagnostics, modèles de secours, latence, sécurité et télémétrie."
-                  : "Provider budgets, codecs, diagnostics, fallback models, latency, security and telemetry."}
-              </p>
-            </div>
-          </div>
-          <div className="text-slate-400">
-            {showAdvancedParams ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-          </div>
-        </button>
-        {showAdvancedParams && (
-          <div className="p-5 sm:p-6 border-t border-slate-100 dark:border-white/[0.06] space-y-4 text-xs text-slate-600 dark:text-slate-300 animate-in fade-in">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                  {fr ? "Fournisseur Realtime Actif" : "Active Realtime Provider"}
-                </span>
-                <p className="font-extrabold text-slate-900 dark:text-white text-sm">
-                  Gemini Live (gemini-3.8-live)
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {fr
-                    ? "Basculement automatique vers OpenAI Realtime en cas d'indisponibilité."
-                    : "Automated failover to OpenAI Realtime in case of outage."}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  {fr ? "Codecs & Traitement Audio" : "Audio Codecs & Processing"}
-                </span>
-                <p className="font-extrabold text-slate-900 dark:text-white text-sm">
-                  PCM 16 kHz / 24 kHz · G.711 μ-law
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {fr
-                    ? "Trames de 20 à 40 ms, buffering ultra-court et effacement immédiat sur interruption."
-                    : "20–40 ms frames, minimal buffering, immediate barge-in flush."}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  {fr ? "Budget de Latence & Fluidité" : "Latency Budget & Flow"}
-                </span>
-                <p className="font-extrabold text-slate-900 dark:text-white text-sm">
-                  {"< 1 500 ms · Message d'attente à 2,0s"}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {fr
-                    ? "Annonce sonore « Un instant, je vérifie... » pour rassurer l'appelant dès 2 secondes."
-                    : "Audible thinking phrase prevents dead air during deep tool lookups."}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  {fr ? "Sécurité & Multi-Tenant" : "Security & Multi-Tenant"}
-                </span>
-                <p className="font-extrabold text-slate-900 dark:text-white text-sm">
-                  Argon2 · Fail-Closed · Zero Brute-Force
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {fr
-                    ? "Isolation stricte des données de l'entreprise et rejet par défaut sans autorisation."
-                    : "Strict company data isolation with fail-closed server authorization."}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* SHOWCASE: 10 AMÉLIORATIONS PREMIUM */}
-      <div className="space-y-4 pt-2">
-        <div className="flex items-center gap-2">
-          <span className="text-base">🌸</span>
-          <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-            {fr ? "10 améliorations premium" : "10 Premium Improvements"}
-          </h3>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#0B132B] shadow-sm">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/70 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                <th className="p-3.5 w-1/3">{fr ? "Fonctionnalité" : "Feature"}</th>
-                <th className="p-3.5">{fr ? "Ce que ça apporte" : "What it delivers"}</th>
-                <th className="p-3.5 w-28 text-center">{fr ? "Statut" : "Status"}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-              {premiumImprovements.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition">
-                  <td className="p-3.5 font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                    <span className="mr-1.5">{item.icon}</span>
-                    <span>{item.title}</span>
-                  </td>
-                  <td className="p-3.5 text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {item.desc}
-                  </td>
-                  <td className="p-3.5 text-center whitespace-nowrap">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${item.statusClass}`}>
-                      {item.statusLabel}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <p className="leading-relaxed">
-            {fr
-              ? "Google recommande notamment des blocs audio de 20 à 40 ms, un buffering réduit et l'effacement immédiat du son en attente après une interruption. Ce sont des optimisations concrètes à appliquer à notre connexion Gemini Live—Telnyx."
-              : "Google specifically recommends 20–40 ms audio frames, reduced buffering, and immediate flush of queued audio upon interruption. These concrete optimizations are applied to our Gemini Live—Telnyx pipeline."}
-          </p>
-          <a
-            href="https://ai.google.dev"
-            target="_blank"
-            rel="noreferrer"
-            className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono text-[11px] shrink-0 flex items-center gap-1 transition self-start sm:self-auto"
-          >
-            <span>ai.google.dev</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      </div>
+      {/* 10 CAPACITÉS PREMIUM VOICE INTERACTIVES */}
+      <VoicePremiumCards tenantId={tenantId} canManage={canManage} isFr={fr} />
     </div>
   );
 }

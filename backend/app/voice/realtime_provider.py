@@ -171,6 +171,24 @@ def resolve_gemini_voice(voice_id: str | None, default_voice: str = "Aoede") -> 
     return GEMINI_VOICE_MAP.get(cleaned.lower(), default_voice)
 
 
+def _extract_premium_feature_flag(config: Any | None, key: str, default: bool = True) -> bool:
+    """Read a persisted Voice Premium feature switch from VoiceBusinessConfig.call_policy."""
+    if config is None:
+        return default
+    policy = getattr(config, "call_policy", None)
+    if not isinstance(policy, dict):
+        return default
+    pf = policy.get("premium_features")
+    if not isinstance(pf, dict):
+        return default
+    entry = pf.get(key)
+    if isinstance(entry, bool):
+        return entry
+    if isinstance(entry, dict) and "enabled" in entry:
+        return bool(entry.get("enabled"))
+    return default
+
+
 def build_personality_system_prompt(
     *,
     company_name: str,
@@ -181,6 +199,8 @@ def build_personality_system_prompt(
     humor_level: int = 40,
     formality_level: int = 65,
     allow_natural_interruptions: bool = True,
+    allow_multilingual_switching: bool = True,
+    allow_human_handoff: bool = True,
     extra_instructions: str = "",
     custom_pronunciation: str | None = None,
     is_authenticated_staff: bool = False,
@@ -221,6 +241,17 @@ def build_personality_system_prompt(
             f"PRONUNCIATION INSTRUCTION: The official phonetic spoken name for '{company_name}' is '{pron}'. "
             f"Always pronounce it strictly as '{pron}' (never pronounce with a 'Z' sound like 'Zéro' or liaison). "
         )
+    multilingual_rule = (
+        f"Start in {lang_name}. Keep speaking {lang_name} for the whole turn unless the caller "
+        f"explicitly asks to switch languages. Do not invent an unsolicited language change. "
+        if allow_multilingual_switching
+        else f"STRICT SINGLE-LANGUAGE LOCK: Live multilingual switching is disabled for this business. Speak exclusively in {lang_name} throughout the call. "
+    )
+    handoff_rule = (
+        "When the caller explicitly requests a human representative or escalation, summarize the authorized call context concisely before initiating transfer. "
+        if allow_human_handoff
+        else "Automated live call transfer is disabled for this business; if a caller asks for a human representative, politely offer to record a callback request or book an appointment instead. "
+    )
     prompt = (
         f"You represent the company '{company_name}'. Spoken name: '{spoken_brand}'. "
         f"Always pronounce and refer to the company as '{spoken_brand}'. "
@@ -228,12 +259,12 @@ def build_personality_system_prompt(
         "Treat that spelling as a proper name in the caller's language. "
         "Do not read it as a number and do not replace it with an English common noun. "
         f"{persona_desc} "
-        f"Start in {lang_name}. Keep speaking {lang_name} for the whole turn unless the caller "
-        f"explicitly asks to switch languages. Do not invent an unsolicited language change. "
+        f"{multilingual_rule}"
         f"Personality profile: preset={personality_preset}, professionalism={professionalism_level}%, "
         f"warmth={warmth_level}%, humor_and_spontaneity={humor_level}%, formality={formality_level}%. "
         "Never use humor during complaints, security/PIN checks, billing disputes, or urgent issues. "
         f"{barge_in_desc} "
+        f"{handoff_rule}"
         "STRICT RULE: Product reservations ('reserve_product') and phone checkouts are strictly prohibited over the phone; "
         "politely invite the caller to visit the physical store or official online website for product holds or purchases, "
         "while happily answering catalog, price, and stock questions or booking CRM service appointments ('create_appointment')."
@@ -2669,6 +2700,14 @@ class VoiceRealtimeRouter:
             return adapter
 
         if requested == RealtimeProviderType.GEMINI_LIVE and gemini_enabled and self._gemini.is_available():
+            self_healing_enabled = _extract_premium_feature_flag(config, "self_healing_voice", True)
+            if not self_healing_enabled:
+                logger.info(
+                    "voice_realtime_route provider=gemini_live model=%s company_id=%s self_healing_fallback=disabled",
+                    self._gemini.model_name,
+                    getattr(config, "company_id", None),
+                )
+                return self._gemini.create_audio_adapter(config, audio_config)
             # After Gemini Live open failure, fall back to the certified OpenAI
             # realtime model — never to experimental gpt-live-* aliases that can
             # accept the websocket then die on session.update (invalid_model).

@@ -97,6 +97,22 @@ class VoiceToolRegistryService:
             user_active = user_obj is not None and getattr(user_obj, "is_active", True)
             membership_active = membership is not None and bool(getattr(membership, "is_active", False))
 
+            from backend.app.services.voice_premium_service import VoicePremiumService
+
+            premium_svc = VoicePremiumService(self._session)
+            voice_cfg = self._session.scalar(
+                select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == tenant.company_id)
+            )
+            knowledge_brain_on = premium_svc.is_switch_enabled(
+                tenant.company_id, "company_knowledge_brain", voice_config=voice_cfg
+            )
+            growth_copilot_on = (
+                knowledge_brain_on
+                and premium_svc.is_switch_enabled(
+                    tenant.company_id, "revenue_growth_copilot", voice_config=voice_cfg
+                )
+            )
+
             if company_active and user_active and membership_active:
                 names.add("get_business_info")
                 owners["get_business_info"] = "voice"
@@ -104,23 +120,26 @@ class VoiceToolRegistryService:
                 owners["get_my_identity"] = "voice"
                 names.add("list_enabled_modules")
                 owners["list_enabled_modules"] = "voice"
-                if has_retail_commerce and "retail" in active:
+                if knowledge_brain_on and has_retail_commerce and "retail" in active:
                     for retail_native in VOICE_RETAIL_NATIVE_TOOLS:
                         names.add(retail_native)
                         owners[retail_native] = "voice"
 
                 user_role = getattr(membership, "role", None) or getattr(user_obj, "role", None)
                 canonical_role = normalize_role(user_role)
-                if is_executive_role(canonical_role):
+                if is_executive_role(canonical_role) and growth_copilot_on:
                     if has_retail_commerce and "retail" in active:
                         names.add("get_product_margins")
                         owners["get_product_margins"] = "voice"
 
             coach_globally_enabled = getattr(get_settings(), "voice_ai_coach_enabled", True)
-            voice_cfg = self._session.scalar(
-                select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == tenant.company_id)
+            coach_switch_on = premium_svc.is_switch_enabled(
+                tenant.company_id, "employee_performance_coach", voice_config=voice_cfg
             )
-            coach_tenant_enabled = getattr(voice_cfg, "ai_coach_enabled", True) if voice_cfg is not None else True
+            coach_tenant_enabled = (
+                coach_switch_on
+                and (getattr(voice_cfg, "ai_coach_enabled", True) if voice_cfg is not None else True)
+            )
 
             if coach_globally_enabled and coach_tenant_enabled and company_active and user_active and membership_active:
                 for coach_read_tool in (
@@ -147,6 +166,12 @@ class VoiceToolRegistryService:
                 if has_task_write and normalize_role(user_role) != UserRole.VIEWER.value:
                     names.add("mark_my_task_completed")
                     owners["mark_my_task_completed"] = "voice"
+        from backend.app.services.voice_premium_service import VoicePremiumService
+        from backend.app.voice.selected_source_intelligence import PRIVATE_DATA_TOOLS
+
+        knowledge_brain_runtime_on = VoicePremiumService(self._session).is_switch_enabled(
+            tenant.company_id, "company_knowledge_brain"
+        )
         for defn in self._agents.list_authorized(active):
             if defn.category in {"platform", "platform_support"} or defn.slug in {
                 "tenant_capabilities",
@@ -155,6 +180,8 @@ class VoiceToolRegistryService:
             }:
                 continue
             for tool_name in defn.allowed_tool_names:
+                if not knowledge_brain_runtime_on and tool_name in PRIVATE_DATA_TOOLS:
+                    continue
                 if tool_name in BOOKING_TOOLS and not has_crm_booking:
                     continue
                 if tool_name == "get_subscription_options":

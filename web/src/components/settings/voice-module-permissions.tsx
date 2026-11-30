@@ -354,10 +354,17 @@ export function VoiceModulePermissionsSection({
                       <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                         {getLocText(cap.title)}
                       </h4>
-                      {cap.isSensitive && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 mt-0.5">
+                      {cap.isSensitive ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 mt-1">
                           <Lock className="w-3 h-3" />
-                          {fr ? "NIP requis" : "PIN required"}
+                          {fr
+                            ? "Employés authentifiés par NIP uniquement · Accès public interdit"
+                            : "PIN-Verified Staff Only · Never Public"}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/50 mt-1">
+                          <ShieldCheck className="w-3 h-3" />
+                          {fr ? "Mode public & employé" : "Public & Staff Mode"}
                         </span>
                       )}
                     </div>
@@ -416,14 +423,14 @@ export function VoiceModulePermissionsSection({
         })}
       </div>
 
-      {/* COLLAPSIBLE ADVANCED TECHNICAL DETAILS (FOR AUDITORS / DEVS) */}
+      {/* COLLAPSIBLE GRANULAR ACTION PERMISSIONS (ADMINS) */}
       <details className="pt-2 border-t border-slate-100 dark:border-white/[0.06] group">
         <summary className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1.5 transition cursor-pointer select-none py-1">
           <Sliders className="w-3.5 h-3.5 text-slate-400" />
           <span>
             {fr
-              ? "Détails techniques et permissions avancées (optionnel pour développeurs)"
-              : "Technical details and granular permissions (optional for developers)"}
+              ? "Permissions détaillées par action (Administrateurs)"
+              : "Granular action permissions (Administrators)"}
           </span>
         </summary>
 
