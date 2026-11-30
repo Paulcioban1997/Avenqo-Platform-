@@ -138,7 +138,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                   setSourceContext((prev) => {
                     const prevKey = prev ? `${prev.state}:${prev.source_type ?? ""}:${prev.source_id ?? ""}:${prev.sources?.length ?? 0}` : "";
                     const nextKey = `${context.state}:${context.source_type ?? ""}:${context.source_id ?? ""}:${context.sources?.length ?? 0}`;
-                    if (prevKey !== nextKey) {
+                    if (prev && prevKey !== nextKey) {
                       setSourceRevision((value) => value + 1);
                     }
                     return context;

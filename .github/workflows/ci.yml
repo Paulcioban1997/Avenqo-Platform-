@@ -231,6 +231,8 @@ jobs:
           tests/backend/test_accounting_active_source.py
           tests/backend/test_multi_format_dataset_exports.py
           tests/backend/test_security_audit_and_crowdstrike_optional.py
+          tests/backend/test_voice_premium_operational_readiness.py
+          tests/backend/test_sandbox_enterprise_intelligence_regression.py
           -q
         env:
           PYTHONPATH: .

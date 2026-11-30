@@ -32,11 +32,12 @@ from backend.app.models.accounting import (
 )
 from backend.app.services.accounting_intelligence_service import (
     AccountingIntelligenceService,
-    REVENUE_POSTING_TYPES,
-    EXPENSE_POSTING_TYPES,
-    REVENUE_REVERSAL_TYPES,
-    EXPENSE_REVERSAL_TYPES,
+    _is_expense_reversal,
+    _is_revenue_reversal,
 )
+
+REVENUE_POSTING_TYPES: frozenset[str] = frozenset({"revenue", "sale", "income"})
+EXPENSE_POSTING_TYPES: frozenset[str] = frozenset({"expense", "purchase", "bill_payment"})
 from backend.app.services.accounting_source_scope import (
     AccountingConnectorScope,
     apply_dataset_scope,
@@ -567,7 +568,7 @@ class AccountingDynamicEngine:
             Decimal("0"),
         )
         rev_reversals = sum(
-            (_dec(t.amount) for t in confirmed_txs if t.transaction_type in REVENUE_REVERSAL_TYPES),
+            (_dec(t.amount) for t in confirmed_txs if _is_revenue_reversal(t)),
             Decimal("0"),
         )
         posted_revenue_dec = gross_rev - rev_reversals
@@ -583,7 +584,7 @@ class AccountingDynamicEngine:
             and (t.category or "").lower() not in {"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises"}
         ]
         exp_reversals = sum(
-            (_dec(t.amount) for t in confirmed_txs if t.transaction_type in EXPENSE_REVERSAL_TYPES),
+            (_dec(t.amount) for t in confirmed_txs if _is_expense_reversal(t)),
             Decimal("0"),
         )
 
