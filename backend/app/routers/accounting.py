@@ -203,15 +203,85 @@ class CreateClassificationRuleRequest(BaseModel):
 
 @router.get("/overview")
 def get_financial_overview(
+    period: str = Query(default="all"),
     tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Vue d'ensemble financière consolidée du tenant (données confirmées vs propositions `to_verify`)."""
+    """Vue d'ensemble financière consolidée du tenant (données confirmées vs données importées vs propositions `to_verify`)."""
+    from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
     dataset_ids, source_context = resolve_accounting_dataset_scope(db, tenant)
     service = AccountingIntelligenceService(db)
     payload = service.get_financial_overview(tenant.company_id, dataset_ids=dataset_ids)
+    dynamic = AccountingDynamicEngine(db).build_intelligence(
+        tenant,
+        actor_user=identity.user,
+        period=period,
+    )
     payload["source_context"] = source_context
+    payload["currency"] = dynamic["currency"]
+    payload["currency_confirmed"] = dynamic["currency_confirmed"]
+    payload["currency_provenance"] = dynamic["currency_provenance"]
+    payload["epistemological_tiers"] = dynamic["epistemological_tiers"]
+    payload["visible_kpis"] = dynamic["visible_kpis"]
+    payload["kpi_library"] = dynamic["kpi_library"]
+    payload["ar_aging"] = dynamic["ar_aging"]
+    payload["ap_aging"] = dynamic["ap_aging"]
+    payload["payment_maturities"] = dynamic["payment_maturities"]
+    payload["chart"] = dynamic["chart"]
+    payload["preferences"] = dynamic["preferences"]
+    payload["presets_available"] = dynamic["presets_available"]
     return payload
+
+
+@router.get("/intelligence")
+def get_dynamic_accounting_intelligence(
+    period: str = Query(default="all"),
+    tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Moteur d'intelligence comptable dynamique (5 niveaux épistémologiques & Dynamic KPI Visibility Engine)."""
+    from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+    return AccountingDynamicEngine(db).build_intelligence(
+        tenant,
+        actor_user=identity.user,
+        period=period,
+    )
+
+
+@router.post("/proposals/from-selected-source", status_code=status.HTTP_201_CREATED)
+def propose_journal_entries_from_selected_source(
+    tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Génère des propositions d'écritures comptables synthétiques (`to_verify`) depuis la source sélectionnée sans comptabilisation automatique."""
+    from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+    result = AccountingDynamicEngine(db).generate_journal_proposals_from_selected_source(
+        tenant,
+        actor_user_id=identity.user.id,
+    )
+    tenant_cache.invalidate_tenant(tenant.company_id)
+    return result
+
+
+@router.get("/statements")
+def get_financial_statements(
+    tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Grand livre, balance de vérification, état des résultats, bilan et rapprochement bancaire (sur écritures confirmées uniquement)."""
+    from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+    return AccountingDynamicEngine(db).build_financial_statements(
+        tenant,
+        actor_user=identity.user,
+    )
 
 
 @router.get("/overview/unified")
