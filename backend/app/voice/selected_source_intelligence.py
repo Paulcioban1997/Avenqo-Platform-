@@ -125,11 +125,11 @@ def resolve_authorized_selected_sources(
     service = RetailSourceService(db, fresh_reads=True)
     available = service.list_sources(tenant, preserve_selection=True)
     explicit = service.explicit_selection(tenant)
-    if explicit is None:
+    if explicit is None or (getattr(explicit, "source_type", None) or "").strip().lower() == "none":
         excluded = [str(item.source_id) for item in available]
         return SelectedSourceResolution(
             state="NO_SELECTION",
-            selection_mode=None,
+            selection_mode="none" if explicit is not None else None,
             sources=[],
             selected_source_ids=[],
             excluded_source_ids=excluded,

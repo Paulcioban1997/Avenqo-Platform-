@@ -268,6 +268,27 @@ class RetailSourceService:
     ) -> RetailSource:
         from backend.app.core.cache import tenant_cache
 
+        if source_type == "none":
+            self._store_selection(
+                tenant,
+                source_type="none",
+                dataset_id=None,
+                connection_id=None,
+            )
+            tenant_cache.invalidate_tenant(tenant.company_id)
+            return RetailSource(
+                source_type="none",
+                source_id=source_id or UUID(int=0),
+                dataset_id=None,
+                connection_id=None,
+                display_name="Aucune source sélectionnée",
+                provider=None,
+                status="NO_SELECTION",
+                last_synchronized_at=None,
+                active=False,
+                enabled=False,
+            )
+
         if source_type == "all":
             selection = self._store_selection(
                 tenant,
@@ -453,7 +474,7 @@ class RetailSourceService:
             return None
         elif (
             selection is not None
-            and selection.source_type.lower() in ("all", "custom", "custom_set", "single")
+            and selection.source_type.lower() in ("all", "custom", "custom_set", "single", "none")
         ):
             return selection
 
@@ -589,10 +610,14 @@ class RetailSourceService:
     ) -> set[str] | None:
         """None means every enabled ready source is in scope (explicit ALL mode)."""
         mode = (selection.source_type or "").strip().lower()
+        if mode == "none":
+            return set()
         selection_mode = (
             getattr(selection, "selection_mode", None)
             or ("ALL" if mode in {"all", "all_sources"} else "CUSTOM_SET" if mode in {"custom_set", "custom"} else "SINGLE")
         )
+        if str(selection_mode).upper() == "NONE":
+            return set()
         if str(selection_mode).upper() == "ALL" or mode in {"all", "all_sources"}:
             return None
         if str(selection_mode).upper() == "CUSTOM_SET" or mode in {"custom_set", "custom"}:
@@ -623,6 +648,14 @@ class RetailSourceService:
 
         mode = (selection.source_type or "").strip().lower()
         selection_mode = getattr(selection, "selection_mode", None)
+        if mode == "none" or str(selection_mode or "").upper() == "NONE":
+            return {
+                "state": "NO_SELECTION",
+                "source_type": "none",
+                "source_id": None,
+                "sources": sources,
+                "selected_source_ids": [],
+            }
         is_all = mode in {"all", "all_sources"} or str(selection_mode or "").upper() == "ALL"
         is_multi = mode in {"custom_set", "custom"} or str(selection_mode or "").upper() == "CUSTOM_SET"
         is_single_workspace = mode == "single" or (
@@ -868,9 +901,9 @@ class RetailSourceService:
     ) -> dict:
         """Met à jour le mode et la sélection multi-sources pour l'entreprise."""
         normalized_mode = (mode or "").strip().upper()
-        if normalized_mode not in ("ALL", "CUSTOM_SET", "SINGLE"):
+        if normalized_mode not in ("ALL", "CUSTOM_SET", "SINGLE", "NONE"):
             raise ValueError(
-                f"Mode de sélection invalide: '{mode}'. Doit être 'ALL', 'CUSTOM_SET' ou 'SINGLE'."
+                f"Mode de sélection invalide: '{mode}'. Doit être 'ALL', 'CUSTOM_SET', 'SINGLE' ou 'NONE'."
             )
 
         available_sources = self.list_sources(tenant)
@@ -933,6 +966,33 @@ class RetailSourceService:
         else:
             active.connection_id = None
             active.dataset_id = None
+
+        if tenant.user_id is not None:
+            user_sel = self._user_selection(tenant)
+            if normalized_mode == "NONE":
+                if user_sel is None:
+                    user_sel = UserSourceSelection(
+                        company_id=tenant.company_id,
+                        user_id=tenant.user_id,
+                        source_type="none",
+                    )
+                    self._session.add(user_sel)
+                user_sel.source_type = "none"
+                user_sel.dataset_id = None
+                user_sel.connection_id = None
+            elif normalized_mode == "ALL":
+                if user_sel is not None:
+                    user_sel.source_type = "all"
+                    user_sel.dataset_id = None
+                    user_sel.connection_id = None
+            elif normalized_mode == "SINGLE" and valid_selected_ids:
+                target = available_by_id[valid_selected_ids[0]]
+                if user_sel is not None:
+                    user_sel.source_type = target.source_type
+                    user_sel.dataset_id = target.dataset_id
+                    user_sel.connection_id = target.connection_id
+            elif normalized_mode == "CUSTOM_SET" and user_sel is not None:
+                self._session.delete(user_sel)
 
         self._session.commit()
         from backend.app.core.cache import tenant_cache

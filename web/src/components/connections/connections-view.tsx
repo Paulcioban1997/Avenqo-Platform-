@@ -773,7 +773,9 @@ export function ConnectionsView() {
         setUploadBytes(null);
       }, 2000);
       setTimeout(() => setAlertSuccess(null), 5000);
-      loadData();
+      await loadData();
+      await session?.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
     } catch (err: any) {
       setUploadProgress(null);
       setUploadStage(null);
@@ -879,6 +881,9 @@ export function ConnectionsView() {
     if (!deleteModalDataset) return;
     setActionLoading(true);
     try {
+      const wasActive =
+        session?.sourceContext?.source_type === "dataset" &&
+        session?.sourceContext?.source_id === deleteModalDataset.id;
       const res = await fetch(`/api/v1/datasets/${deleteModalDataset.id}`, {
         method: "DELETE",
         headers: getAuthHeaders(),
@@ -887,6 +892,12 @@ export function ConnectionsView() {
 
       setDatasets((prev) => prev.filter((d) => d.id !== deleteModalDataset.id));
       setDeleteModalDataset(null);
+      if (wasActive) {
+        await session?.selectSource("none", null).catch(() => {});
+      }
+      await session?.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
+      await loadData();
       setAlertSuccess(company.connectionsDeleteSuccess);
       setTimeout(() => setAlertSuccess(null), 4000);
     } catch (err: any) {

@@ -192,6 +192,16 @@ class GetProductDetailTool(RetailAITool):
         from backend.app.services.retail_source_service import RetailSourceService
 
         active_source = RetailSourceService(self._session).active_selection(context.tenant)
+        if active_source is not None and (active_source.source_type or "").lower() == "none":
+            return ToolResult(
+                success=True,
+                data={
+                    "found": False,
+                    "source_type": "none",
+                    "products": [],
+                    "message": "Aucune source de données n'est actuellement sélectionnée dans le Data Hub.",
+                },
+            )
         if active_source is not None and active_source.source_type == "dataset":
             if self._ingestion is not None and not arguments.sku:
                 snapshot = TenantAnalyticsService(self._session, self._ingestion).load(context.tenant)
@@ -551,6 +561,16 @@ class GetInventorySummaryTool(RetailAITool):
         from backend.app.services.retail_source_service import RetailSourceService
 
         active_source = RetailSourceService(self._session).active_selection(context.tenant)
+        if active_source is not None and (active_source.source_type or "").lower() == "none":
+            return ToolResult(
+                success=True,
+                data={
+                    "found": False,
+                    "source_type": "none",
+                    "products": [],
+                    "message": "Aucune source de données n'est actuellement sélectionnée dans le Data Hub.",
+                },
+            )
         if active_source is not None and active_source.source_type == "dataset":
             return ToolResult(
                 success=True,
