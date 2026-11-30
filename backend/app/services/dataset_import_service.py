@@ -25,7 +25,9 @@ from backend.app.models import (
     Mapping,
     NormalizedCommerceRecord,
     RetailActiveSource,
+    RetailSourceState,
     TrainingJob,
+    UserSourceSelection,
 )
 from backend.app.services.artifact_service import ArtifactService
 from backend.app.services.audit_log_service import AuditLogService
@@ -176,6 +178,9 @@ class DatasetImportService:
             dataset.versions = [version_record]
             self._session.add(dataset)
             self._session.commit()
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(tenant.company_id)
             return dataset
         except Exception:
             self._session.rollback()
@@ -323,10 +328,34 @@ class DatasetImportService:
                         RetailActiveSource.connection_id == connection.id,
                     )
                 )
+                self._session.execute(
+                    delete(UserSourceSelection).where(
+                        UserSourceSelection.company_id == tenant.company_id,
+                        UserSourceSelection.connection_id == connection.id,
+                    )
+                )
+                self._session.execute(
+                    delete(RetailSourceState).where(
+                        RetailSourceState.company_id == tenant.company_id,
+                        RetailSourceState.connection_id == connection.id,
+                    )
+                )
             self._session.execute(
                 delete(RetailActiveSource).where(
                     RetailActiveSource.company_id == tenant.company_id,
                     RetailActiveSource.dataset_id.in_(unique_ids),
+                )
+            )
+            self._session.execute(
+                delete(UserSourceSelection).where(
+                    UserSourceSelection.company_id == tenant.company_id,
+                    UserSourceSelection.dataset_id.in_(unique_ids),
+                )
+            )
+            self._session.execute(
+                delete(RetailSourceState).where(
+                    RetailSourceState.company_id == tenant.company_id,
+                    RetailSourceState.dataset_id.in_(unique_ids),
                 )
             )
             self._session.execute(
@@ -368,6 +397,9 @@ class DatasetImportService:
                         commit=False,
                     )
             self._session.commit()
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(tenant.company_id)
         except Exception:
             self._session.rollback()
             raise

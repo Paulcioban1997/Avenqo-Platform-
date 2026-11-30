@@ -1,0 +1,1978 @@
+"""AVENQO Dynamic & Intelligent Accounting Engine (Sections 4, 5, 6 + Dynamic KPI Visibility).
+
+Connects Accounting strictly to the currently selected & authorized Data Hub sources,
+analyzing tabular files (CSV/TSV/XLS/XLSX/JSON/Parquet), multi-sheet Excel workbooks,
+OCR/PDF documents, commerce connectors, and confirmed/proposed ledger entries.
+
+Enforces the 5-tier epistemological separation:
+1. `imported_financials` (never auto-posted as confirmed accounting revenue!)
+2. `detected_analysis` (semantic columns, source nature, currency provenance, product/dept margins)
+3. `accounting_proposals` (`to_verify` / `proposed` entries awaiting human approval)
+4. `confirmed_accounting` (`posted` ledger entries & approved AR/AP invoices)
+5. `unavailable_indicators` (hidden from main KPI grid, explained in `kpi_library`)
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import logging
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.app.models import Company, CompanyMembership, Dataset
+from backend.app.models.accounting import (
+    AccountingInvoice,
+    AccountingTenantPolicy,
+    AccountingTransaction,
+)
+from backend.app.services.accounting_intelligence_service import (
+    AccountingIntelligenceService,
+    _is_expense_reversal,
+    _is_revenue_reversal,
+)
+
+REVENUE_POSTING_TYPES: frozenset[str] = frozenset({"revenue", "sale", "income"})
+EXPENSE_POSTING_TYPES: frozenset[str] = frozenset({"expense", "purchase", "bill_payment"})
+from backend.app.services.accounting_source_scope import (
+    AccountingConnectorScope,
+    apply_dataset_scope,
+    resolve_accounting_dataset_scope,
+)
+from backend.app.services.dynamic_kpi_engine import (
+    DetectedFinancialDatasetAnalysis,
+    DynamicKPICard,
+    KPIPreferencesService,
+    SemanticDatasetFinancialAnalyzer,
+    apply_kpi_preferences,
+    parse_decimal_amount,
+    quantize_money,
+    quantize_pct,
+)
+from backend.app.services.financial_integration_service import (
+    PAYROLL_CATEGORIES,
+    can_access_hr_payroll_summary,
+)
+from shared.ai_engine.contracts import TenantContext
+
+logger = logging.getLogger(__name__)
+
+
+def _dec(val: float | int | Decimal | None) -> Decimal:
+    if val is None:
+        return Decimal("0")
+    if isinstance(val, Decimal):
+        return val
+    return Decimal(str(val))
+
+
+def _period_cutoff(period: str | None, now: datetime) -> datetime | None:
+    key = (period or "all").strip().lower()
+    if key in {"all", ""}:
+        return None
+    if key == "this_month":
+        return datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    if key in {"last_30d", "last_30_days", "30d"}:
+        return now - timedelta(days=30)
+    if key in {"last_7d", "last_7_days", "7d"}:
+        return now - timedelta(days=7)
+    if key in {"quarter", "current_quarter"}:
+        q_month = ((now.month - 1) // 3) * 3 + 1
+        return datetime(now.year, q_month, 1, tzinfo=timezone.utc)
+    if key in {"year", "year_to_date"}:
+        return datetime(now.year, 1, 1, tzinfo=timezone.utc)
+    return None
+
+
+class AccountingDynamicEngine:
+    """Computes dynamic accounting intelligence, professional KPIs, and real-ledger statements."""
+
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def build_intelligence(
+        self,
+        tenant: TenantContext,
+        *,
+        actor_user: Any | None = None,
+        period: str = "all",
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        period_start = date_from or _period_cutoff(period, now)
+        period_end = date_to
+
+        company = self._db.get(Company, tenant.company_id)
+        company_currency = (getattr(company, "currency_code", None) or "CAD").upper()
+        can_payroll = False
+        if actor_user is not None:
+            can_payroll, _ = can_access_hr_payroll_summary(self._db, tenant.company_id, actor_user)
+
+        dataset_ids, source_context = resolve_accounting_dataset_scope(self._db, tenant)
+        prefs = KPIPreferencesService(self._db).get_preferences(
+            tenant.company_id, tenant.user_id, "accounting"
+        )
+
+        # Fail-closed when no source is selected or source is unavailable
+        scope_empty = (
+            source_context.get("state") in {"NO_SELECTION", "NO_SOURCES", "SOURCE_UNAVAILABLE", "SOURCE_DISCONNECTED", "SOURCE_ERROR"}
+            and isinstance(dataset_ids, frozenset)
+            and len(dataset_ids) == 0
+        )
+
+        # 1. Inspect selected datasets / workbooks / documents
+        analyses = [] if scope_empty else self._analyze_selected_datasets(
+            tenant,
+            dataset_ids=dataset_ids,
+            company_currency=company_currency,
+            period_start=period_start,
+            period_end=period_end,
+        )
+
+        # 2. Load scoped AccountingTransaction & AccountingInvoice rows
+        all_txs: list[AccountingTransaction] = []
+        all_invs: list[AccountingInvoice] = []
+        if not scope_empty:
+            tx_stmt = select(AccountingTransaction).where(
+                AccountingTransaction.company_id == tenant.company_id,
+                apply_dataset_scope(AccountingTransaction, dataset_ids),
+            )
+            inv_stmt = select(AccountingInvoice).where(
+                AccountingInvoice.company_id == tenant.company_id,
+                apply_dataset_scope(AccountingInvoice, dataset_ids),
+            )
+            all_txs = list(self._db.scalars(tx_stmt).all())
+            if not can_payroll:
+                all_txs = [
+                    t for t in all_txs
+                    if (t.category or "").strip().lower() not in PAYROLL_CATEGORIES
+                ]
+            all_invs = list(self._db.scalars(inv_stmt).all())
+
+        # Filter transactions & invoices by period if requested
+        txs = [
+            t for t in all_txs
+            if self._in_period(t.transaction_date, period_start, period_end)
+        ]
+        invs = [
+            i for i in all_invs
+            if self._in_period(i.issue_date or i.due_date, period_start, period_end)
+        ]
+
+        confirmed_txs = [
+            t for t in txs
+            if t.is_confirmed
+            and t.status not in {"rejected", "voided", "draft", "proposed"}
+            and t.verification_status not in {"to_verify", "rejected"}
+            and t.accounting_status not in {"draft", "proposed", "rejected", "voided"}
+            and t.entry_kind not in {"order", "non_posting", "transfer"}
+            and t.transaction_type not in {"order", "non_posting", "transfer"}
+        ]
+        proposed_txs = [
+            t for t in txs
+            if (not t.is_confirmed or t.verification_status == "to_verify" or t.accounting_status == "proposed")
+            and t.status not in {"rejected", "voided"}
+        ]
+        confirmed_invs = [
+            i for i in invs
+            if i.is_confirmed
+            and i.status not in {"rejected", "void", "to_verify"}
+            and i.verification_status not in {"to_verify", "rejected"}
+            and i.accounting_status not in {"draft", "proposed", "rejected", "voided"}
+        ]
+        proposed_invs = [
+            i for i in invs
+            if (not i.is_confirmed or i.verification_status == "to_verify" or i.status == "to_verify")
+            and i.status not in {"rejected", "void"}
+        ]
+
+        # Determine authoritative display currency & confirmation state
+        currency, currency_confirmed, currency_prov = self._resolve_display_currency(
+            confirmed_txs, confirmed_invs, analyses, company_currency
+        )
+
+        # Aggregate imported dataset financials (Tier 1)
+        imported_summary = self._aggregate_imported(analyses, currency, currency_confirmed, currency_prov)
+
+        # Aggregate confirmed accounting metrics (Tier 4)
+        ledger_summary = self._compute_confirmed_metrics(
+            tenant=tenant,
+            confirmed_txs=confirmed_txs,
+            all_confirmed_txs=[
+                t for t in all_txs
+                if t.is_confirmed
+                and t.status not in {"rejected", "voided", "draft", "proposed"}
+                and t.verification_status not in {"to_verify", "rejected"}
+            ],
+            confirmed_invs=confirmed_invs,
+            proposed_txs=proposed_txs,
+            proposed_invs=proposed_invs,
+            analyses=analyses,
+            now=now,
+            currency=currency,
+        )
+
+        # Build the full Dynamic KPI cards list and apply visibility rules
+        raw_cards = self._build_kpi_cards(
+            scope_empty=scope_empty,
+            source_context=source_context,
+            imported=imported_summary,
+            ledger=ledger_summary,
+            analyses=analyses,
+            currency=currency,
+            currency_confirmed=currency_confirmed,
+            currency_prov=currency_prov,
+        )
+        visible_cards, library_cards = apply_kpi_preferences(raw_cards, prefs)
+
+        # Real time-series chart points (ledger monthly series OR imported monthly series, never mock!)
+        chart_series = ledger_summary["monthly_series"] or imported_summary["monthly_series"]
+        chart_origin = (
+            "confirmed_ledger"
+            if ledger_summary["monthly_series"]
+            else ("imported_source" if imported_summary["monthly_series"] else "none")
+        )
+
+        return {
+            "source_context": source_context,
+            "period": period,
+            "currency": currency,
+            "currency_confirmed": currency_confirmed,
+            "currency_provenance": currency_prov,
+            "preferences": prefs,
+            "presets_available": [
+                {
+                    "key": "small",
+                    "label_fr": "Petite entreprise",
+                    "label_en": "Small Business",
+                    "description_fr": "Revenus, dépenses, profit, trésorerie, factures, taxes et échéances.",
+                    "description_en": "Revenue, expenses, profit, cash, invoices, taxes, and due dates.",
+                },
+                {
+                    "key": "medium",
+                    "label_fr": "Moyenne entreprise",
+                    "label_en": "Mid-Market",
+                    "description_fr": "Rentabilité avancée, budgets, DSO/DPO, fonds de roulement, prévisions et départements.",
+                    "description_en": "Advanced profitability, budgets, DSO/DPO, working capital, forecasts, and departments.",
+                },
+                {
+                    "key": "large",
+                    "label_fr": "Grande entreprise",
+                    "label_en": "Enterprise",
+                    "description_fr": "Consolidation multi-entités, centres de coûts, contrôle financier avancé, audit et risques.",
+                    "description_en": "Multi-entity consolidation, cost centers, advanced financial controls, audit, and risk.",
+                },
+            ],
+            # 5 Epistemological Tiers
+            "epistemological_tiers": {
+                "imported_financials": imported_summary["totals"],
+                "detected_analysis": {
+                    "sources": imported_summary["sources"],
+                    "profitability_by_product": ledger_summary["profitability_by_product"] or imported_summary["profitability_by_product"],
+                    "profitability_by_department": ledger_summary["profitability_by_department"] or imported_summary["profitability_by_department"],
+                },
+                "accounting_proposals": {
+                    "pending_transactions_count": len(proposed_txs),
+                    "pending_invoices_count": len(proposed_invs),
+                    "total_pending_count": len(proposed_txs) + len(proposed_invs),
+                    "proposed_revenue": ledger_summary["proposed_revenue"],
+                    "proposed_expenses": ledger_summary["proposed_expenses"],
+                    "can_generate_from_selected_source": bool(
+                        not scope_empty
+                        and analyses
+                        and (imported_summary["totals"].get("imported_sales") is not None or imported_summary["totals"].get("imported_expenses") is not None)
+                    ),
+                },
+                "confirmed_accounting": ledger_summary["totals"],
+                "unavailable_indicators_count": sum(1 for c in library_cards if not c.calculable),
+            },
+            "visible_kpis": [c.to_dict() for c in visible_cards],
+            "kpi_library": [c.to_dict() for c in library_cards],
+            "ar_aging": ledger_summary["ar_aging"],
+            "ap_aging": ledger_summary["ap_aging"],
+            "payment_maturities": ledger_summary["payment_maturities"],
+            "chart": {
+                "available": len(chart_series) > 0,
+                "origin": chart_origin,
+                "series": chart_series,
+            },
+        }
+
+    @staticmethod
+    def _in_period(dt: datetime | None, start: datetime | None, end: datetime | None) -> bool:
+        if start is None and end is None:
+            return True
+        if dt is None:
+            return False
+        dt_utc = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+        if start is not None and dt_utc < start:
+            return False
+        if end is not None and dt_utc > end:
+            return False
+        return True
+
+    def _analyze_selected_datasets(
+        self,
+        tenant: TenantContext,
+        *,
+        dataset_ids: frozenset[UUID] | AccountingConnectorScope | None,
+        company_currency: str,
+        period_start: datetime | None,
+        period_end: datetime | None,
+    ) -> list[DetectedFinancialDatasetAnalysis]:
+        from backend.app.dependencies.datasets import (
+            get_company_dataset_ingestion_service,
+            get_data_import_policy,
+        )
+
+        target_datasets: list[Dataset] = []
+        if isinstance(dataset_ids, frozenset):
+            if not dataset_ids:
+                return []
+            target_datasets = list(
+                self._db.scalars(
+                    select(Dataset).where(
+                        Dataset.company_id == tenant.company_id,
+                        Dataset.id.in_(dataset_ids),
+                    )
+                ).all()
+            )
+        elif isinstance(dataset_ids, AccountingConnectorScope):
+            if dataset_ids.dataset_ids:
+                target_datasets = list(
+                    self._db.scalars(
+                        select(Dataset).where(
+                            Dataset.company_id == tenant.company_id,
+                            Dataset.id.in_(dataset_ids.dataset_ids),
+                        )
+                    ).all()
+                )
+        else:
+            return []
+
+        if not target_datasets:
+            return []
+
+        ingestion = get_company_dataset_ingestion_service(
+            db=self._db,
+            quota=get_data_import_policy(self._db),
+            dispatcher=None,
+        )
+        results: list[DetectedFinancialDatasetAnalysis] = []
+        for ds in target_datasets:
+            rows: list[dict[str, Any]] = []
+            cols: list[str] = []
+            existing_canon: dict[str, str] = {}
+            if ds.mapping and isinstance(ds.mapping.mapping_json, dict):
+                existing_canon = dict(ds.mapping.mapping_json.get("accepted") or {})
+            try:
+                rows = [dict(r) for r in ingestion.get_cleaned_rows(tenant, ds.id)]
+            except Exception:
+                try:
+                    rows = [dict(r) for r in ingestion._reload_current_version_rows(ds)]
+                except Exception as exc:
+                    logger.warning("Could not load rows for accounting dataset %s: %s", ds.id, type(exc).__name__)
+                    rows = []
+            if rows:
+                cols = list(rows[0].keys())
+            elif ds.profile and isinstance(ds.profile.schema_json, dict):
+                cols = [
+                    str(c.get("name"))
+                    for c in (ds.profile.schema_json.get("columns") or [])
+                    if isinstance(c, dict) and c.get("name")
+                ]
+            if not rows and not cols:
+                continue
+            analysis = SemanticDatasetFinancialAnalyzer.analyze_rows(
+                dataset_id=str(ds.id),
+                dataset_name=ds.name,
+                source_format=ds.type or "csv",
+                columns=cols,
+                rows=rows[:50000],
+                company_default_currency=company_currency,
+                existing_canonical=existing_canon,
+                period_start=period_start,
+                period_end=period_end,
+            )
+            results.append(analysis)
+        return results
+
+    @staticmethod
+    def _resolve_display_currency(
+        confirmed_txs: list[AccountingTransaction],
+        confirmed_invs: list[AccountingInvoice],
+        analyses: list[DetectedFinancialDatasetAnalysis],
+        company_currency: str,
+    ) -> tuple[str, bool, str]:
+        for a in analyses:
+            if a.currency_confirmed:
+                return a.currency, True, a.currency_provenance
+        if confirmed_txs:
+            currs = {t.currency.upper() for t in confirmed_txs if t.currency}
+            if len(currs) == 1:
+                return next(iter(currs)), True, "confirmed_ledger"
+        if confirmed_invs:
+            currs = {i.currency.upper() for i in confirmed_invs if i.currency}
+            if len(currs) == 1:
+                return next(iter(currs)), True, "confirmed_invoices"
+        if analyses:
+            return analyses[0].currency, analyses[0].currency_confirmed, analyses[0].currency_provenance
+        return company_currency, True, "company_default"
+
+    @staticmethod
+    def _aggregate_imported(
+        analyses: list[DetectedFinancialDatasetAnalysis],
+        currency: str,
+        currency_confirmed: bool,
+        currency_prov: str,
+    ) -> dict[str, Any]:
+        if not analyses:
+            return {
+                "sources": [],
+                "totals": {},
+                "profitability_by_product": [],
+                "profitability_by_department": [],
+                "monthly_series": [],
+            }
+
+        def sum_optional(attr: str) -> float | None:
+            vals = [getattr(a, attr) for a in analyses if getattr(a, attr) is not None]
+            if not vals:
+                return None
+            return quantize_money(sum(vals, Decimal("0")))
+
+        sales = sum_optional("sales_total")
+        profit = sum_optional("profit_total")
+        cogs = sum_optional("cost_total")
+        expenses = sum_optional("expense_total")
+        taxes = sum_optional("tax_total")
+        discounts = sum_optional("discount_total")
+        shipping = sum_optional("shipping_total")
+        refunds = sum_optional("refund_total")
+        bank_in = sum_optional("bank_inflows")
+        bank_out = sum_optional("bank_outflows")
+        bank_bal = sum_optional("bank_latest_balance")
+        budget = sum_optional("budget_total")
+        ar_imp = sum_optional("ar_imported_total")
+        ap_imp = sum_optional("ap_imported_total")
+        inv_val = sum_optional("inventory_value_total")
+
+        orders_vals = [a.distinct_orders for a in analyses if a.distinct_orders is not None]
+        orders_total = sum(orders_vals) if orders_vals else None
+        rows_total = sum(a.row_count for a in analyses)
+        dup_rows = sum(a.duplicate_rows_count for a in analyses)
+
+        margin_pct: float | None = None
+        if sales is not None and profit is not None and sales > 0:
+            margin_pct = quantize_pct((Decimal(str(profit)) / Decimal(str(sales))) * Decimal("100"))
+
+        sources_meta = [
+            {
+                "dataset_id": a.dataset_id,
+                "name": a.dataset_name,
+                "format": a.source_format,
+                "natures": a.source_natures,
+                "row_count": a.row_count,
+                "distinct_orders": a.distinct_orders,
+                "distinct_customers": a.distinct_customers,
+                "detected_columns": a.detected_columns,
+                "currency": a.currency,
+                "currency_confirmed": a.currency_confirmed,
+                "currency_provenance": a.currency_provenance,
+                "min_date": a.min_date.isoformat() if a.min_date else None,
+                "max_date": a.max_date.isoformat() if a.max_date else None,
+                "duplicate_rows_count": a.duplicate_rows_count,
+            }
+            for a in analyses
+        ]
+
+        # Merge monthly series across analyzed datasets
+        merged_months: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: Decimal("0")))
+        has_sales_m = any(a.sales_total is not None for a in analyses)
+        has_prof_m = any(a.profit_total is not None for a in analyses)
+        has_exp_m = any(a.expense_total is not None for a in analyses)
+        for a in analyses:
+            for pt in a.monthly_series:
+                ym = pt["period"]
+                if pt.get("sales") is not None:
+                    merged_months[ym]["sales"] += Decimal(str(pt["sales"]))
+                if pt.get("profit") is not None:
+                    merged_months[ym]["profit"] += Decimal(str(pt["profit"]))
+                if pt.get("expenses") is not None:
+                    merged_months[ym]["expenses"] += Decimal(str(pt["expenses"]))
+
+        monthly_series = [
+            {
+                "period": ym,
+                "revenue": quantize_money(vals["sales"]) if has_sales_m else None,
+                "profit": quantize_money(vals["profit"]) if has_prof_m else None,
+                "expenses": quantize_money(vals["expenses"]) if has_exp_m else None,
+            }
+            for ym, vals in sorted(merged_months.items())
+        ]
+
+        return {
+            "sources": sources_meta,
+            "totals": {
+                "imported_sales": sales,
+                "imported_profit": profit,
+                "imported_margin_pct": margin_pct,
+                "imported_cogs": cogs,
+                "imported_expenses": expenses,
+                "imported_taxes": taxes,
+                "imported_discounts": discounts,
+                "imported_shipping": shipping,
+                "imported_refunds": refunds,
+                "imported_bank_inflows": bank_in,
+                "imported_bank_outflows": bank_out,
+                "imported_bank_balance": bank_bal,
+                "imported_budget": budget,
+                "imported_ar": ar_imp,
+                "imported_ap": ap_imp,
+                "imported_inventory_value": inv_val,
+                "imported_orders_count": orders_total,
+                "imported_rows_count": rows_total,
+                "imported_duplicate_rows": dup_rows,
+                "currency": currency,
+                "currency_confirmed": currency_confirmed,
+                "currency_provenance": currency_prov,
+            },
+            "profitability_by_product": analyses[0].profitable_products + analyses[0].loss_making_products if analyses else [],
+            "profitability_by_department": analyses[0].department_profitability if analyses else [],
+            "monthly_series": monthly_series,
+        }
+
+    def _compute_confirmed_metrics(
+        self,
+        *,
+        tenant: TenantContext,
+        confirmed_txs: list[AccountingTransaction],
+        all_confirmed_txs: list[AccountingTransaction],
+        confirmed_invs: list[AccountingInvoice],
+        proposed_txs: list[AccountingTransaction],
+        proposed_invs: list[AccountingInvoice],
+        analyses: list[DetectedFinancialDatasetAnalysis],
+        now: datetime,
+        currency: str,
+    ) -> dict[str, Any]:
+        has_ledger = len(confirmed_txs) > 0
+        has_invoices = len(confirmed_invs) > 0
+
+        gross_rev = sum(
+            (_dec(t.amount) for t in confirmed_txs if t.transaction_type in REVENUE_POSTING_TYPES),
+            Decimal("0"),
+        )
+        rev_reversals = sum(
+            (_dec(t.amount) for t in confirmed_txs if _is_revenue_reversal(t)),
+            Decimal("0"),
+        )
+        posted_revenue_dec = gross_rev - rev_reversals
+
+        cogs_txs = [
+            t for t in confirmed_txs
+            if t.transaction_type in EXPENSE_POSTING_TYPES
+            and (t.category or "").lower() in {"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises"}
+        ]
+        opex_txs = [
+            t for t in confirmed_txs
+            if t.transaction_type in EXPENSE_POSTING_TYPES
+            and (t.category or "").lower() not in {"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises"}
+        ]
+        exp_reversals = sum(
+            (_dec(t.amount) for t in confirmed_txs if _is_expense_reversal(t)),
+            Decimal("0"),
+        )
+
+        posted_cogs_dec = sum((_dec(t.amount) for t in cogs_txs), Decimal("0"))
+        opex_dec = max(Decimal("0"), sum((_dec(t.amount) for t in opex_txs), Decimal("0")) - exp_reversals)
+        total_exp_dec = posted_cogs_dec + opex_dec
+        gross_profit_dec = posted_revenue_dec - posted_cogs_dec
+        net_profit_dec = posted_revenue_dec - total_exp_dec
+
+        da_tax_int_dec = sum(
+            (
+                _dec(t.amount)
+                for t in opex_txs
+                if (t.category or "").lower() in {"tax", "taxes", "interest", "interets", "depreciation", "amortization", "amortissement"}
+            ),
+            Decimal("0"),
+        )
+        ebitda_dec = net_profit_dec + da_tax_int_dec
+
+        taxes_tx_dec = sum((_dec(t.tax_amount) for t in confirmed_txs), Decimal("0"))
+        taxes_inv_dec = sum((_dec(i.tax_amount) for i in confirmed_invs if i.invoice_type == "receivable"), Decimal("0")) - sum(
+            (_dec(i.tax_amount) for i in confirmed_invs if i.invoice_type == "payable"), Decimal("0")
+        )
+        has_tax_evidence = any(abs(t.tax_amount or 0) > 0 for t in confirmed_txs) or any(abs(i.tax_amount or 0) > 0 for i in confirmed_invs)
+
+        # AR / AP & Aging (0-30, 31-60, 61-90, 90+)
+        ar_invs = [i for i in confirmed_invs if i.invoice_type == "receivable"]
+        ap_invs = [i for i in confirmed_invs if i.invoice_type == "payable"]
+
+        def compute_aging(inv_list: list[AccountingInvoice]) -> dict[str, float]:
+            buckets = {"0_30": Decimal("0"), "31_60": Decimal("0"), "61_90": Decimal("0"), "90_plus": Decimal("0")}
+            for inv in inv_list:
+                rem = _dec(inv.remaining_amount)
+                if rem <= Decimal("0.005"):
+                    continue
+                due = inv.due_date if inv.due_date.tzinfo else inv.due_date.replace(tzinfo=timezone.utc)
+                days_past = max(0, (now - due).days)
+                if days_past <= 30:
+                    buckets["0_30"] += rem
+                elif days_past <= 60:
+                    buckets["31_60"] += rem
+                elif days_past <= 90:
+                    buckets["61_90"] += rem
+                else:
+                    buckets["90_plus"] += rem
+            return {k: quantize_money(v) for k, v in buckets.items()}
+
+        ar_aging = compute_aging(ar_invs)
+        ap_aging = compute_aging(ap_invs)
+        ar_total_dec = sum((_dec(i.remaining_amount) for i in ar_invs), Decimal("0"))
+        ap_total_dec = sum((_dec(i.remaining_amount) for i in ap_invs), Decimal("0"))
+
+        paid_invs_count = sum(1 for i in confirmed_invs if i.status == "paid" or i.remaining_amount <= 0.005)
+        unpaid_invs_count = sum(1 for i in confirmed_invs if i.status != "paid" and i.remaining_amount > 0.005)
+        overdue_invs_count = sum(
+            1
+            for i in confirmed_invs
+            if i.status != "paid"
+            and i.remaining_amount > 0.005
+            and (i.due_date if i.due_date.tzinfo else i.due_date.replace(tzinfo=timezone.utc)) < now
+        )
+
+        # Upcoming / overdue maturities
+        maturities = []
+        for i in sorted(
+            [inv for inv in confirmed_invs if inv.remaining_amount > 0.005],
+            key=lambda item: item.due_date,
+        )[:15]:
+            due_utc = i.due_date if i.due_date.tzinfo else i.due_date.replace(tzinfo=timezone.utc)
+            maturities.append({
+                "invoice_id": str(i.id),
+                "invoice_number": i.invoice_number,
+                "party_name": i.party_name,
+                "invoice_type": i.invoice_type,
+                "due_date": due_utc.date().isoformat(),
+                "days_until_due": (due_utc - now).days,
+                "remaining_amount": quantize_money(i.remaining_amount),
+                "currency": i.currency or currency,
+            })
+
+        # DSO & DPO (only when confirmed AR/AP AND positive denominator exist)
+        dso_days: float | None = None
+        if ar_invs and posted_revenue_dec > Decimal("0"):
+            dates = [t.transaction_date for t in confirmed_txs if t.transaction_type in REVENUE_POSTING_TYPES]
+            span_days = max(30, (max(dates) - min(dates)).days + 1) if len(dates) >= 2 else 365
+            dso_days = quantize_pct((ar_total_dec / posted_revenue_dec) * Decimal(span_days))
+
+        dpo_days: float | None = None
+        denom_ap = posted_cogs_dec if posted_cogs_dec > Decimal("0") else total_exp_dec
+        if ap_invs and denom_ap > Decimal("0"):
+            dates = [t.transaction_date for t in confirmed_txs if t.transaction_type in EXPENSE_POSTING_TYPES]
+            span_days = max(30, (max(dates) - min(dates)).days + 1) if len(dates) >= 2 else 365
+            dpo_days = quantize_pct((ap_total_dec / denom_ap) * Decimal(span_days))
+
+        # Monthly ledger series & Revenue growth
+        monthly_rev: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        monthly_exp: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        for t in all_confirmed_txs:
+            ym = f"{t.transaction_date.year:04d}-{t.transaction_date.month:02d}"
+            if t.transaction_type in REVENUE_POSTING_TYPES:
+                monthly_rev[ym] += _dec(t.amount)
+            elif t.transaction_type in EXPENSE_POSTING_TYPES:
+                monthly_exp[ym] += _dec(t.amount)
+        sorted_months = sorted(set(monthly_rev) | set(monthly_exp))
+        monthly_series = [
+            {
+                "period": ym,
+                "revenue": quantize_money(monthly_rev[ym]),
+                "expenses": quantize_money(monthly_exp[ym]),
+                "profit": quantize_money(monthly_rev[ym] - monthly_exp[ym]),
+            }
+            for ym in sorted_months
+        ]
+
+        rev_growth_pct: float | None = None
+        if len(sorted_months) >= 2:
+            last_m = monthly_rev[sorted_months[-1]]
+            prev_m = monthly_rev[sorted_months[-2]]
+            if prev_m > Decimal("0"):
+                rev_growth_pct = quantize_pct(((last_m - prev_m) / prev_m) * Decimal("100"))
+        elif analyses and len(analyses[0].monthly_series) >= 2:
+            m_ser = analyses[0].monthly_series
+            if m_ser[-1].get("sales") is not None and m_ser[-2].get("sales") and m_ser[-2]["sales"] > 0:
+                c_s = Decimal(str(m_ser[-1]["sales"]))
+                p_s = Decimal(str(m_ser[-2]["sales"]))
+                rev_growth_pct = quantize_pct(((c_s - p_s) / p_s) * Decimal("100"))
+
+        # Cash flow & forecasts (strictly gated on real history >= 6 confirmed dated txs across >= 2 months)
+        cash_in_dec = gross_rev - rev_reversals
+        cash_out_dec = total_exp_dec
+        net_cash_dec = cash_in_dec - cash_out_dec
+
+        forecast_30: float | None = None
+        forecast_60: float | None = None
+        forecast_90: float | None = None
+        if len(all_confirmed_txs) >= 6 and len(sorted_months) >= 2:
+            intel = AccountingIntelligenceService(self._db)
+            f30 = intel.get_cash_flow_forecast(tenant.company_id, horizon_days=30)
+            f60 = intel.get_cash_flow_forecast(tenant.company_id, horizon_days=60)
+            f90 = intel.get_cash_flow_forecast(tenant.company_id, horizon_days=90)
+            forecast_30 = f30.get("projected_final_balance")
+            forecast_60 = f60.get("projected_final_balance")
+            forecast_90 = f90.get("projected_final_balance")
+
+        # Liquidity ratios & Working capital (only when current liabilities > 0 or both AR & AP exist)
+        inv_asset = sum(
+            (a.inventory_value_total for a in analyses if a.inventory_value_total is not None),
+            Decimal("0"),
+        )
+        has_cash_or_ar = has_ledger or bool(ar_invs)
+        has_ap = bool(ap_invs)
+        current_assets = max(Decimal("0"), net_cash_dec) + ar_total_dec + inv_asset
+        current_liabilities = ap_total_dec + max(Decimal("0"), taxes_tx_dec)
+
+        working_capital: float | None = None
+        if has_cash_or_ar and has_ap:
+            working_capital = quantize_money(current_assets - current_liabilities)
+
+        current_ratio: float | None = None
+        quick_ratio: float | None = None
+        if has_cash_or_ar and current_liabilities > Decimal("0"):
+            current_ratio = quantize_pct(current_assets / current_liabilities)
+            quick_ratio = quantize_pct((max(Decimal("0"), net_cash_dec) + ar_total_dec) / current_liabilities)
+
+        # Budget variance (only when configured in policy or imported budget column exists)
+        policy = self._db.scalar(
+            select(AccountingTenantPolicy).where(AccountingTenantPolicy.company_id == tenant.company_id)
+        )
+        configured_budget = None
+        if policy and isinstance(policy.extra_config, dict):
+            configured_budget = parse_decimal_amount((policy.extra_config.get("budgets") or {}).get("revenue_target"))
+        imported_budget = next((a.budget_total for a in analyses if a.budget_total is not None), None)
+        budget_target = configured_budget if configured_budget is not None else imported_budget
+        actual_for_budget = posted_revenue_dec if has_ledger else (analyses[0].sales_total if analyses and analyses[0].sales_total is not None else None)
+        budget_variance: float | None = None
+        if budget_target is not None and actual_for_budget is not None:
+            budget_variance = quantize_money(actual_for_budget - budget_target)
+
+        # Control metrics
+        dup_invoices = sum(1 for i in confirmed_invs + proposed_invs if i.duplicate_warning)
+        dup_rows = sum(a.duplicate_rows_count for a in analyses)
+        total_dups = dup_invoices + dup_rows
+
+        anomalies_count: int | None = None
+        if len(opex_txs) >= 5:
+            intel = AccountingIntelligenceService(self._db)
+            anom_res = intel.get_expense_anomalies(tenant.company_id, include_payroll=False)
+            anomalies_count = int(anom_res.get("anomalies_count") or 0)
+
+        uncategorized_count = sum(
+            1 for t in confirmed_txs + proposed_txs
+            if not t.category or t.category.strip().lower() in {"other", "uncategorized", "non_categorise", "unknown"}
+        )
+        unreconciled_count = sum(
+            1 for t in confirmed_txs
+            if t.accounting_status != "reconciled" and t.status != "reconciled"
+        )
+
+        # Department & Product profitability from confirmed ledger if present
+        dept_ledger: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        for t in confirmed_txs:
+            dept = str((t.extra_data or {}).get("department") or t.category or "").strip()
+            if dept:
+                sign = Decimal("1") if t.transaction_type in REVENUE_POSTING_TYPES else Decimal("-1")
+                dept_ledger[dept] += sign * _dec(t.amount)
+        dept_prof = [
+            {"department": k, "net_amount": quantize_money(v)}
+            for k, v in sorted(dept_ledger.items(), key=lambda kv: abs(kv[1]), reverse=True)[:12]
+        ] if dept_ledger else []
+
+        # Multi-entity check (authorized memberships or dataset entities)
+        authorized_entities_count = 0
+        if tenant.user_id is not None:
+            authorized_entities_count = len(
+                self._db.scalars(
+                    select(CompanyMembership.company_id).where(
+                        CompanyMembership.user_id == tenant.user_id,
+                        CompanyMembership.is_active.is_(True),
+                    )
+                ).all()
+            )
+        dataset_entities = sorted({ent for a in analyses for ent in a.distinct_entities})
+        multi_entity_count = max(authorized_entities_count, len(dataset_entities))
+
+        proposed_rev = quantize_money(
+            sum((_dec(t.amount) for t in proposed_txs if t.transaction_type in REVENUE_POSTING_TYPES), Decimal("0"))
+            + sum((_dec(i.total_amount) for i in proposed_invs if i.invoice_type == "receivable"), Decimal("0"))
+        )
+        proposed_exp = quantize_money(
+            sum((_dec(t.amount) for t in proposed_txs if t.transaction_type in EXPENSE_POSTING_TYPES), Decimal("0"))
+            + sum((_dec(i.total_amount) for i in proposed_invs if i.invoice_type == "payable"), Decimal("0"))
+        )
+
+        return {
+            "has_ledger": has_ledger,
+            "has_cogs": len(cogs_txs) > 0,
+            "has_invoices": has_invoices,
+            "has_ar": len(ar_invs) > 0,
+            "has_ap": len(ap_invs) > 0,
+            "has_tax_evidence": has_tax_evidence,
+            "confirmed_tx_count": len(confirmed_txs),
+            "confirmed_inv_count": len(confirmed_invs),
+            "proposed_revenue": proposed_rev,
+            "proposed_expenses": proposed_exp,
+            "ar_aging": ar_aging,
+            "ap_aging": ap_aging,
+            "payment_maturities": maturities,
+            "monthly_series": monthly_series,
+            "profitability_by_product": [],
+            "profitability_by_department": dept_prof,
+            "totals": {
+                "posted_revenue": quantize_money(posted_revenue_dec) if has_ledger else None,
+                "posted_cogs": quantize_money(posted_cogs_dec) if len(cogs_txs) > 0 else None,
+                "operating_expenses": quantize_money(opex_dec) if has_ledger else None,
+                "gross_profit": quantize_money(gross_profit_dec) if (has_ledger and len(cogs_txs) > 0) else None,
+                "net_profit": quantize_money(net_profit_dec) if has_ledger else None,
+                "gross_margin_pct": (
+                    quantize_pct((gross_profit_dec / posted_revenue_dec) * Decimal("100"))
+                    if (has_ledger and len(cogs_txs) > 0 and posted_revenue_dec > Decimal("0"))
+                    else None
+                ),
+                "net_margin_pct": (
+                    quantize_pct((net_profit_dec / posted_revenue_dec) * Decimal("100"))
+                    if (has_ledger and posted_revenue_dec > Decimal("0"))
+                    else None
+                ),
+                "ebitda": quantize_money(ebitda_dec) if has_ledger else None,
+                "revenue_growth_pct": rev_growth_pct,
+                "cash_inflows": quantize_money(cash_in_dec) if has_ledger else None,
+                "cash_outflows": quantize_money(cash_out_dec) if has_ledger else None,
+                "net_cash_flow": quantize_money(net_cash_dec) if has_ledger else None,
+                "working_capital": working_capital,
+                "current_ratio": current_ratio,
+                "quick_ratio": quick_ratio,
+                "cash_forecast_30d": forecast_30,
+                "cash_forecast_60d": forecast_60,
+                "cash_forecast_90d": forecast_90,
+                "ar_total": quantize_money(ar_total_dec) if ar_invs else None,
+                "ap_total": quantize_money(ap_total_dec) if ap_invs else None,
+                "paid_invoices": paid_invs_count if has_invoices else None,
+                "unpaid_invoices": unpaid_invs_count if has_invoices else None,
+                "overdue_invoices": overdue_invs_count if has_invoices else None,
+                "dso_days": dso_days,
+                "dpo_days": dpo_days,
+                "budget_variance": budget_variance,
+                "taxes_known": quantize_money(taxes_tx_dec if has_ledger else taxes_inv_dec) if has_tax_evidence else None,
+                "duplicates_detected": total_dups if (has_invoices or analyses) else None,
+                "anomalies_detected": anomalies_count,
+                "uncategorized_transactions": uncategorized_count if (has_ledger or proposed_txs) else None,
+                "pending_validation": (len(proposed_txs) + len(proposed_invs)) if (proposed_txs or proposed_invs or has_ledger or has_invoices) else None,
+                "pending_reconciliation": unreconciled_count if has_ledger else None,
+                "multi_entity_consolidation": multi_entity_count if multi_entity_count >= 2 else None,
+            },
+        }
+
+    def _build_kpi_cards(
+        self,
+        *,
+        scope_empty: bool,
+        source_context: dict[str, Any],
+        imported: dict[str, Any],
+        ledger: dict[str, Any],
+        analyses: list[DetectedFinancialDatasetAnalysis],
+        currency: str,
+        currency_confirmed: bool,
+        currency_prov: str,
+    ) -> list[DynamicKPICard]:
+        imp = imported["totals"]
+        led = ledger["totals"]
+        src_name = source_context.get("name") or (analyses[0].dataset_name if analyses else "Source active")
+        curr_note_fr = (
+            f"Devise confirmée ({currency})"
+            if currency_confirmed
+            else f"Devise non spécifiée dans le fichier (affichage selon profil {currency})"
+        )
+        curr_note_en = (
+            f"Confirmed currency ({currency})"
+            if currency_confirmed
+            else f"Currency unspecified in file (displayed in profile {currency})"
+        )
+
+        def card(
+            key: str,
+            category: str,
+            tier: str,
+            label_fr: str,
+            label_en: str,
+            unit: str,
+            val: float | int | None,
+            *,
+            formula_fr: str,
+            formula_en: str,
+            prov_fr: str,
+            prov_en: str,
+            unavail_fr: str,
+            unavail_en: str,
+            tiers: list[str],
+            badge_fr: str | None = None,
+            badge_en: str | None = None,
+            sub_fr: str | None = None,
+            sub_en: str | None = None,
+            is_estimate: bool = False,
+        ) -> DynamicKPICard:
+            calc = (not scope_empty) and (val is not None)
+            return DynamicKPICard(
+                key=key,
+                category=category,
+                epistemological_tier=tier,
+                label_fr=label_fr,
+                label_en=label_en,
+                unit=unit,
+                calculable=calc,
+                visible=calc,
+                value=val if calc else None,
+                currency=currency if unit == "currency" else None,
+                currency_confirmed=currency_confirmed,
+                currency_provenance=currency_prov,
+                formula_fr=formula_fr,
+                formula_en=formula_en,
+                provenance_fr=f"{prov_fr} · {curr_note_fr}" if unit == "currency" else prov_fr,
+                provenance_en=f"{prov_en} · {curr_note_en}" if unit == "currency" else prov_en,
+                unavailable_reason_fr=(
+                    "Aucune source de données n'est actuellement sélectionnée."
+                    if scope_empty
+                    else unavail_fr
+                ),
+                unavailable_reason_en=(
+                    "No data source is currently selected."
+                    if scope_empty
+                    else unavail_en
+                ),
+                enterprise_tiers=tiers,
+                is_estimate=is_estimate,
+                badge_fr=badge_fr,
+                badge_en=badge_en,
+                sub_value_fr=sub_fr,
+                sub_value_en=sub_en,
+            )
+
+        imp_sales = imp.get("imported_sales")
+        imp_profit = imp.get("imported_profit")
+        imp_margin = imp.get("imported_margin_pct")
+        imp_cogs = imp.get("imported_cogs")
+        imp_orders = imp.get("imported_orders_count")
+        imp_bank_bal = imp.get("imported_bank_balance")
+        imp_bank_in = imp.get("imported_bank_inflows")
+        imp_bank_out = imp.get("imported_bank_outflows")
+        imp_taxes = imp.get("imported_taxes")
+
+        cash_bal_val = led.get("net_cash_flow") if ledger["has_ledger"] else imp_bank_bal
+        cash_in_val = led.get("cash_inflows") if ledger["has_ledger"] else imp_bank_in
+        cash_out_val = led.get("cash_outflows") if ledger["has_ledger"] else imp_bank_out
+        net_cf_val = (
+            led.get("net_cash_flow")
+            if ledger["has_ledger"]
+            else (
+                quantize_money(Decimal(str(imp_bank_in)) - Decimal(str(imp_bank_out)))
+                if imp_bank_in is not None and imp_bank_out is not None
+                else None
+            )
+        )
+        taxes_val = led.get("taxes_known") if led.get("taxes_known") is not None else imp_taxes
+
+        return [
+            # --- TIER 1: IMPORTED FINANCIAL DATA (Separated from Posted Accounting!) ---
+            card(
+                "imported_sales",
+                "financial_performance",
+                "imported_financials",
+                "Ventes commerciales importées",
+                "Imported Commercial Sales",
+                "currency",
+                imp_sales,
+                formula_fr="Somme exacte de la colonne de ventes détectée dans la source sélectionnée (non comptabilisée d'office).",
+                formula_en="Exact sum of the detected sales column in the selected source (not auto-posted to ledger).",
+                prov_fr=f"Source importée « {src_name} »" + (f" ({imp_orders} commandes)" if imp_orders else ""),
+                prov_en=f"Imported source '{src_name}'" + (f" ({imp_orders} orders)" if imp_orders else ""),
+                unavail_fr="Aucune colonne de ventes ou de chiffre d'affaires détectée dans le fichier sélectionné.",
+                unavail_en="No sales or revenue column detected in the selected file.",
+                tiers=["small", "medium", "large"],
+                badge_fr="Importé · Non comptabilisé",
+                badge_en="Imported · Unposted",
+                sub_fr=f"{imp_orders} commandes détectées" if imp_orders is not None else None,
+                sub_en=f"{imp_orders} orders detected" if imp_orders is not None else None,
+            ),
+            card(
+                "imported_cogs",
+                "financial_performance",
+                "imported_financials",
+                "Coût des ventes importé",
+                "Imported Cost of Sales",
+                "currency",
+                imp_cogs,
+                formula_fr="Somme de la colonne coût / CMV (ou coût unitaire × quantité) de la source importée.",
+                formula_en="Sum of the cost / COGS column (or unit cost × quantity) from the imported source.",
+                prov_fr=f"Source importée « {src_name} »",
+                prov_en=f"Imported source '{src_name}'",
+                unavail_fr="Aucune colonne de coût d'achat ou CMV explicite dans la source sélectionnée.",
+                unavail_en="No explicit purchase cost or COGS column in the selected source.",
+                tiers=["medium", "large"],
+                badge_fr="Importé",
+                badge_en="Imported",
+            ),
+            card(
+                "imported_profit",
+                "financial_performance",
+                "imported_financials",
+                "Profit commercial détecté",
+                "Detected Commercial Profit",
+                "currency",
+                imp_profit,
+                formula_fr="Somme exacte de la colonne Profit détectée dans la source commerciale sélectionnée.",
+                formula_en="Exact sum of the Profit column detected in the selected commercial source.",
+                prov_fr=f"Source importée « {src_name} »",
+                prov_en=f"Imported source '{src_name}'",
+                unavail_fr="Aucune colonne de profit explicite dans la source sélectionnée.",
+                unavail_en="No explicit profit column in the selected source.",
+                tiers=["small", "medium", "large"],
+                badge_fr="Analysé · Source",
+                badge_en="Analyzed · Source",
+            ),
+            card(
+                "imported_margin_pct",
+                "financial_performance",
+                "imported_financials",
+                "Marge commerciale importée",
+                "Imported Commercial Margin",
+                "percent",
+                imp_margin,
+                formula_fr="(Profit commercial détecté ÷ Ventes commerciales importées) × 100",
+                formula_en="(Detected commercial profit ÷ Imported commercial sales) × 100",
+                prov_fr=f"Calculé sur « {src_name} »",
+                prov_en=f"Computed from '{src_name}'",
+                unavail_fr="Nécessite à la fois une colonne Ventes (> 0) et une colonne Profit dans la source.",
+                unavail_en="Requires both a positive Sales column and a Profit column in the source.",
+                tiers=["small", "medium", "large"],
+                badge_fr="Analysé · Source",
+                badge_en="Analyzed · Source",
+            ),
+            # --- TIER 4: CONFIRMED LEDGER PERFORMANCE ---
+            card(
+                "posted_revenue",
+                "financial_performance",
+                "confirmed_accounting",
+                "Revenus comptabilisés",
+                "Posted Accounting Revenue",
+                "currency",
+                led.get("posted_revenue"),
+                formula_fr="Somme des écritures de produits approuvées et postées au grand livre − avoirs/remboursements.",
+                formula_en="Sum of approved revenue entries posted to the general ledger − credit notes/refunds.",
+                prov_fr=f"Grand livre confirmé ({ledger['confirmed_tx_count']} écritures)",
+                prov_en=f"Confirmed general ledger ({ledger['confirmed_tx_count']} entries)",
+                unavail_fr="Aucune écriture comptable de revenu approuvée pour cette source (les ventes CSV brutes ne sont jamais comptabilisées automatiquement).",
+                unavail_en="No approved revenue ledger entry for this source (raw CSV sales are never auto-posted).",
+                tiers=["small", "medium", "large"],
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
+            ),
+            card(
+                "posted_cogs",
+                "financial_performance",
+                "confirmed_accounting",
+                "CMV comptabilisé",
+                "Posted COGS",
+                "currency",
+                led.get("posted_cogs"),
+                formula_fr="Somme des écritures confirmées de catégorie Coût des marchandises vendues (CMV).",
+                formula_en="Sum of confirmed Cost of Goods Sold (COGS) ledger entries.",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Aucune écriture CMV confirmée au grand livre pour la source sélectionnée.",
+                unavail_en="No confirmed COGS ledger entry for the selected source.",
+                tiers=["medium", "large"],
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
+            ),
+            card(
+                "operating_expenses",
+                "financial_performance",
+                "confirmed_accounting",
+                "Dépenses opérationnelles",
+                "Operating Expenses",
+                "currency",
+                led.get("operating_expenses") if led.get("operating_expenses") is not None else imp.get("imported_expenses"),
+                formula_fr="Somme des charges d'exploitation hors CMV.",
+                formula_en="Sum of operating expenses excluding COGS.",
+                prov_fr="Grand livre confirmé" if led.get("operating_expenses") is not None else f"Source « {src_name} »",
+                prov_en="Confirmed general ledger" if led.get("operating_expenses") is not None else f"Source '{src_name}'",
+                unavail_fr="Aucune charge opérationnelle comptabilisée ni colonne de dépenses détectée dans la source.",
+                unavail_en="No posted operating expense or detected expense column in the selected source.",
+                tiers=["small", "medium", "large"],
+                badge_fr="Comptabilisé" if led.get("operating_expenses") is not None else "Importé",
+                badge_en="Posted" if led.get("operating_expenses") is not None else "Imported",
+            ),
+            card(
+                "gross_profit",
+                "financial_performance",
+                "confirmed_accounting",
+                "Profit brut comptabilisé",
+                "Posted Gross Profit",
+                "currency",
+                led.get("gross_profit"),
+                formula_fr="Revenus comptabilisés − Coût des marchandises vendues comptabilisé",
+                formula_en="Posted Revenue − Posted COGS",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Nécessite des revenus comptabilisés et un CMV confirmé au grand livre.",
+                unavail_en="Requires both posted revenue and confirmed COGS in the general ledger.",
+                tiers=["medium", "large"],
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
+            ),
+            card(
+                "net_profit",
+                "financial_performance",
+                "confirmed_accounting",
+                "Profit net comptabilisé",
+                "Posted Net Profit",
+                "currency",
+                led.get("net_profit"),
+                formula_fr="Revenus comptabilisés − (CMV + Dépenses opérationnelles)",
+                formula_en="Posted Revenue − (COGS + Operating Expenses)",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Aucune écriture comptable confirmée au grand livre pour calculer le résultat net.",
+                unavail_en="No confirmed ledger entries available to compute net profit.",
+                tiers=["small", "medium", "large"],
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
+            ),
+            card(
+                "gross_margin_pct",
+                "financial_performance",
+                "confirmed_accounting",
+                "Marge brute comptabilisée",
+                "Posted Gross Margin",
+                "percent",
+                led.get("gross_margin_pct"),
+                formula_fr="(Profit brut comptabilisé ÷ Revenus comptabilisés) × 100",
+                formula_en="(Posted Gross Profit ÷ Posted Revenue) × 100",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Nécessite des revenus comptabilisés (> 0) et un CMV confirmé.",
+                unavail_en="Requires positive posted revenue and confirmed COGS.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "net_margin_pct",
+                "financial_performance",
+                "confirmed_accounting",
+                "Marge nette comptabilisée",
+                "Posted Net Margin",
+                "percent",
+                led.get("net_margin_pct"),
+                formula_fr="(Profit net comptabilisé ÷ Revenus comptabilisés) × 100",
+                formula_en="(Posted Net Profit ÷ Posted Revenue) × 100",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Nécessite des revenus comptabilisés strictement positifs au grand livre.",
+                unavail_en="Requires strictly positive posted revenue in the general ledger.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "ebitda",
+                "financial_performance",
+                "confirmed_accounting",
+                "EBITDA",
+                "EBITDA",
+                "currency",
+                led.get("ebitda"),
+                formula_fr="Résultat net comptabilisé + Intérêts + Impôts/Taxes + Dotations aux amortissements",
+                formula_en="Posted Net Profit + Interest + Taxes + Depreciation & Amortization",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Nécessite des écritures comptables confirmées au grand livre.",
+                unavail_en="Requires confirmed accounting entries in the general ledger.",
+                tiers=["large"],
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
+            ),
+            card(
+                "revenue_growth_pct",
+                "financial_performance",
+                "detected_analysis",
+                "Croissance des revenus",
+                "Revenue Growth",
+                "percent",
+                led.get("revenue_growth_pct"),
+                formula_fr="((Dernier mois observé − Mois précédent) ÷ Mois précédent) × 100",
+                formula_en="((Latest observed month − Previous month) ÷ Previous month) × 100",
+                prov_fr="Série mensuelle de la source active",
+                prov_en="Monthly series from the active source",
+                unavail_fr="Nécessite au moins 2 périodes mensuelles comparables avec base positive.",
+                unavail_en="Requires at least 2 comparable monthly periods with a positive base.",
+                tiers=["medium", "large"],
+            ),
+            # --- TRÉSORERIE / CASH FLOW ---
+            card(
+                "cash_balance",
+                "cash_flow",
+                "confirmed_accounting" if ledger["has_ledger"] else "imported_financials",
+                "Solde de trésorerie",
+                "Available Cash Balance",
+                "currency",
+                cash_bal_val,
+                formula_fr="Solde bancaire issu du relevé importé ou flux net des écritures confirmées.",
+                formula_en="Bank balance from imported statement or net confirmed ledger cash flow.",
+                prov_fr="Grand livre confirmé" if ledger["has_ledger"] else f"Relevé « {src_name} »",
+                prov_en="Confirmed ledger" if ledger["has_ledger"] else f"Statement '{src_name}'",
+                unavail_fr="Aucun relevé bancaire (colonne Solde) ni écriture de trésorerie confirmée disponible.",
+                unavail_en="No bank statement (Balance column) or confirmed cash ledger entry available.",
+                tiers=["small", "medium", "large"],
+            ),
+            card(
+                "cash_inflows",
+                "cash_flow",
+                "confirmed_accounting" if ledger["has_ledger"] else "imported_financials",
+                "Flux de trésorerie entrants",
+                "Cash Inflows",
+                "currency",
+                cash_in_val,
+                formula_fr="Somme des encaissements confirmés ou crédits bancaires du relevé sélectionné.",
+                formula_en="Sum of confirmed cash receipts or bank credits in the selected statement.",
+                prov_fr="Grand livre / Relevé bancaire",
+                prov_en="Ledger / Bank statement",
+                unavail_fr="Aucun encaissement comptabilisé ni colonne Crédit bancaire détectée.",
+                unavail_en="No confirmed cash inflows or detected bank credit column.",
+                tiers=["large"],
+            ),
+            card(
+                "cash_outflows",
+                "cash_flow",
+                "confirmed_accounting" if ledger["has_ledger"] else "imported_financials",
+                "Flux de trésorerie sortants",
+                "Cash Outflows",
+                "currency",
+                cash_out_val,
+                formula_fr="Somme des décaissements confirmés ou débits bancaires du relevé sélectionné.",
+                formula_en="Sum of confirmed cash disbursements or bank debits in the selected statement.",
+                prov_fr="Grand livre / Relevé bancaire",
+                prov_en="Ledger / Bank statement",
+                unavail_fr="Aucun décaissement comptabilisé ni colonne Débit bancaire détectée.",
+                unavail_en="No confirmed cash outflows or detected bank debit column.",
+                tiers=["large"],
+            ),
+            card(
+                "net_cash_flow",
+                "cash_flow",
+                "confirmed_accounting" if ledger["has_ledger"] else "imported_financials",
+                "Flux de trésorerie net",
+                "Net Cash Flow",
+                "currency",
+                net_cf_val,
+                formula_fr="Flux de trésorerie entrants − Flux de trésorerie sortants",
+                formula_en="Cash Inflows − Cash Outflows",
+                prov_fr="Grand livre / Relevé bancaire",
+                prov_en="Ledger / Bank statement",
+                unavail_fr="Nécessite des flux d'encaissement et de décaissement confirmés ou bancaires.",
+                unavail_en="Requires confirmed or bank-statement inflows and outflows.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "working_capital",
+                "cash_flow",
+                "confirmed_accounting",
+                "Fonds de roulement",
+                "Working Capital",
+                "currency",
+                led.get("working_capital"),
+                formula_fr="Actifs courants confirmés (Trésorerie + Comptes clients + Stocks) − Passifs courants (Fournisseurs + Taxes)",
+                formula_en="Confirmed Current Assets (Cash + AR + Inventory) − Current Liabilities (AP + Taxes)",
+                prov_fr="Comptes de bilan confirmés",
+                prov_en="Confirmed balance-sheet accounts",
+                unavail_fr="Nécessite à la fois des créances/liquidités confirmées et des dettes fournisseurs à court terme.",
+                unavail_en="Requires both confirmed receivables/cash and short-term payables.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "current_ratio",
+                "cash_flow",
+                "confirmed_accounting",
+                "Ratio de liquidité générale",
+                "Current Ratio",
+                "ratio",
+                led.get("current_ratio"),
+                formula_fr="Actifs à court terme ÷ Passifs à court terme",
+                formula_en="Current Assets ÷ Current Liabilities",
+                prov_fr="Bilan confirmé",
+                prov_en="Confirmed balance sheet",
+                unavail_fr="Nécessite des actifs courants et des passifs à court terme strictement positifs.",
+                unavail_en="Requires current assets and strictly positive current liabilities.",
+                tiers=["large"],
+            ),
+            card(
+                "quick_ratio",
+                "cash_flow",
+                "confirmed_accounting",
+                "Ratio de liquidité immédiate",
+                "Quick Ratio",
+                "ratio",
+                led.get("quick_ratio"),
+                formula_fr="(Trésorerie disponible + Comptes clients confirmés) ÷ Passifs à court terme",
+                formula_en="(Available Cash + Confirmed AR) ÷ Current Liabilities",
+                prov_fr="Bilan confirmé",
+                prov_en="Confirmed balance sheet",
+                unavail_fr="Nécessite des liquidités/créances confirmées et des passifs à court terme > 0.",
+                unavail_en="Requires confirmed cash/AR and current liabilities > 0.",
+                tiers=["large"],
+            ),
+            card(
+                "cash_forecast_30d",
+                "cash_flow",
+                "ai_estimate",
+                "Prévision trésorerie (30 j)",
+                "Cash Forecast (30d)",
+                "currency",
+                led.get("cash_forecast_30d"),
+                formula_fr="Solde confirmé + Créances attendues 30j − Dettes 30j − Rythme historique des charges",
+                formula_en="Confirmed Balance + 30d Expected AR − 30d Expected AP − Historical Expense Run-Rate",
+                prov_fr="Projection IA basée sur l'historique comptable confirmé",
+                prov_en="AI projection grounded in confirmed ledger history",
+                unavail_fr="Historique comptable confirmé insuffisant (minimum 6 écritures sur ≥ 2 mois requis ; aucune prévision artificielle).",
+                unavail_en="Insufficient confirmed ledger history (at least 6 entries across ≥ 2 months required; zero synthetic forecasts).",
+                tiers=["medium", "large"],
+                is_estimate=True,
+                badge_fr="Estimation IA",
+                badge_en="AI Estimate",
+            ),
+            card(
+                "cash_forecast_60d",
+                "cash_flow",
+                "ai_estimate",
+                "Prévision trésorerie (60 j)",
+                "Cash Forecast (60d)",
+                "currency",
+                led.get("cash_forecast_60d"),
+                formula_fr="Projection de trésorerie à 60 jours sur écritures et échéances confirmées.",
+                formula_en="60-day cash projection over confirmed entries and maturities.",
+                prov_fr="Projection IA basée sur l'historique comptable confirmé",
+                prov_en="AI projection grounded in confirmed ledger history",
+                unavail_fr="Historique comptable confirmé insuffisant pour projeter à 60 jours.",
+                unavail_en="Insufficient confirmed ledger history for a 60-day projection.",
+                tiers=["large"],
+                is_estimate=True,
+                badge_fr="Estimation IA",
+                badge_en="AI Estimate",
+            ),
+            card(
+                "cash_forecast_90d",
+                "cash_flow",
+                "ai_estimate",
+                "Prévision trésorerie (90 j)",
+                "Cash Forecast (90d)",
+                "currency",
+                led.get("cash_forecast_90d"),
+                formula_fr="Projection de trésorerie à 90 jours sur écritures et échéances confirmées.",
+                formula_en="90-day cash projection over confirmed entries and maturities.",
+                prov_fr="Projection IA basée sur l'historique comptable confirmé",
+                prov_en="AI projection grounded in confirmed ledger history",
+                unavail_fr="Historique comptable confirmé insuffisant pour projeter à 90 jours.",
+                unavail_en="Insufficient confirmed ledger history for a 90-day projection.",
+                tiers=["large"],
+                is_estimate=True,
+                badge_fr="Estimation IA",
+                badge_en="AI Estimate",
+            ),
+            # --- AR / AP ---
+            card(
+                "ar_total",
+                "ar_ap",
+                "confirmed_accounting" if ledger["has_ar"] else "imported_financials",
+                "Total comptes clients (AR)",
+                "Total Accounts Receivable (AR)",
+                "currency",
+                led.get("ar_total") if ledger["has_ar"] else imp.get("imported_ar"),
+                formula_fr="Somme des soldes restants dus sur les factures clients confirmées.",
+                formula_en="Sum of remaining balances due on confirmed customer invoices.",
+                prov_fr="Factures clients (AR)",
+                prov_en="Customer invoices (AR)",
+                unavail_fr="Aucune facture client (AR) confirmée ni colonne de créances dans la source sélectionnée.",
+                unavail_en="No confirmed customer receivable invoices or AR column in the selected source.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "ap_total",
+                "ar_ap",
+                "confirmed_accounting" if ledger["has_ap"] else "imported_financials",
+                "Total comptes fournisseurs (AP)",
+                "Total Accounts Payable (AP)",
+                "currency",
+                led.get("ap_total") if ledger["has_ap"] else imp.get("imported_ap"),
+                formula_fr="Somme des soldes à régler sur les factures fournisseurs confirmées.",
+                formula_en="Sum of remaining balances payable on confirmed supplier bills.",
+                prov_fr="Factures fournisseurs (AP)",
+                prov_en="Supplier bills (AP)",
+                unavail_fr="Aucune facture fournisseur (AP) confirmée ni colonne de dettes dans la source sélectionnée.",
+                unavail_en="No confirmed supplier payable bills or AP column in the selected source.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "paid_invoices",
+                "ar_ap",
+                "confirmed_accounting",
+                "Factures réglées",
+                "Paid Invoices",
+                "count",
+                led.get("paid_invoices"),
+                formula_fr="Nombre de factures confirmées intégralement payées.",
+                formula_en="Count of confirmed invoices paid in full.",
+                prov_fr="Registre des factures confirmées",
+                prov_en="Confirmed invoice register",
+                unavail_fr="Aucune facture officielle enregistrée pour la source sélectionnée.",
+                unavail_en="No official invoices recorded for the selected source.",
+                tiers=["large"],
+            ),
+            card(
+                "unpaid_invoices",
+                "ar_ap",
+                "confirmed_accounting",
+                "Factures impayées",
+                "Unpaid Invoices",
+                "count",
+                led.get("unpaid_invoices"),
+                formula_fr="Nombre de factures confirmées présentant un solde ouvert > 0.",
+                formula_en="Count of confirmed invoices with an open remaining balance > 0.",
+                prov_fr="Registre des factures confirmées",
+                prov_en="Confirmed invoice register",
+                unavail_fr="Aucune facture officielle enregistrée pour la source sélectionnée.",
+                unavail_en="No official invoices recorded for the selected source.",
+                tiers=["small", "medium", "large"],
+            ),
+            card(
+                "overdue_invoices",
+                "ar_ap",
+                "confirmed_accounting",
+                "Factures en retard",
+                "Overdue Invoices",
+                "count",
+                led.get("overdue_invoices"),
+                formula_fr="Nombre de factures confirmées impayées dont l'échéance est dépassée.",
+                formula_en="Count of unpaid confirmed invoices past their due date.",
+                prov_fr="Registre des factures confirmées",
+                prov_en="Confirmed invoice register",
+                unavail_fr="Aucune facture avec date d'échéance enregistrée pour la source sélectionnée.",
+                unavail_en="No invoices with due dates recorded for the selected source.",
+                tiers=["small", "medium", "large"],
+            ),
+            card(
+                "dso_days",
+                "ar_ap",
+                "confirmed_accounting",
+                "DSO (Délai recouvrement)",
+                "DSO (Days Sales Outstanding)",
+                "days",
+                led.get("dso_days"),
+                formula_fr="(Comptes clients AR ÷ Revenus comptabilisés) × Nombre de jours de la période",
+                formula_en="(Accounts Receivable ÷ Posted Revenue) × Period Days",
+                prov_fr="Factures clients & Grand livre confirmé",
+                prov_en="Customer invoices & Confirmed ledger",
+                unavail_fr="Nécessite des créances clients confirmées et des revenus comptabilisés > 0.",
+                unavail_en="Requires confirmed accounts receivable and positive posted revenue.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "dpo_days",
+                "ar_ap",
+                "confirmed_accounting",
+                "DPO (Délai paiement fournisseurs)",
+                "DPO (Days Payable Outstanding)",
+                "days",
+                led.get("dpo_days"),
+                formula_fr="(Comptes fournisseurs AP ÷ Achats ou charges de la période) × Nombre de jours",
+                formula_en="(Accounts Payable ÷ Period COGS or Purchases) × Period Days",
+                prov_fr="Factures fournisseurs & Grand livre confirmé",
+                prov_en="Supplier invoices & Confirmed ledger",
+                unavail_fr="Nécessite des dettes fournisseurs confirmées et des achats/CMV comptabilisés > 0.",
+                unavail_en="Requires confirmed accounts payable and positive COGS/purchases.",
+                tiers=["medium", "large"],
+            ),
+            # --- CONTRÔLE FINANCIER ---
+            card(
+                "budget_variance",
+                "financial_control",
+                "detected_analysis",
+                "Écart budgétaire",
+                "Budget Variance",
+                "currency",
+                led.get("budget_variance"),
+                formula_fr="Résultats réalisés − Objectif budgétaire configuré ou importé",
+                formula_en="Actual Results − Configured or Imported Budget Target",
+                prov_fr="Budget d'entreprise vs Réalisé",
+                prov_en="Company Budget vs Actuals",
+                unavail_fr="Aucun budget configuré ni colonne Budget présente dans la source sélectionnée.",
+                unavail_en="No configured budget or Budget column found in the selected source.",
+                tiers=["medium", "large"],
+            ),
+            card(
+                "taxes_known",
+                "financial_control",
+                "confirmed_accounting" if led.get("taxes_known") is not None else "imported_financials",
+                "Taxes connues",
+                "Documented Taxes",
+                "currency",
+                taxes_val,
+                formula_fr="Taxes nettes documentées sur les écritures/factures confirmées ou la colonne Taxes importée.",
+                formula_en="Documented net taxes on confirmed entries/invoices or imported Tax column.",
+                prov_fr="Pièces fiscales / Colonne Taxes",
+                prov_en="Tax records / Imported Tax column",
+                unavail_fr="Aucune taxe documentée ni colonne TVA/TPS/TVQ dans la source sélectionnée.",
+                unavail_en="No documented tax entries or VAT/GST/QST column in the selected source.",
+                tiers=["small", "medium", "large"],
+            ),
+            card(
+                "duplicates_detected",
+                "financial_control",
+                "detected_analysis",
+                "Doublons détectés",
+                "Duplicates Detected",
+                "count",
+                led.get("duplicates_detected"),
+                formula_fr="Lignes strictement identiques dans le fichier ou factures ayant même numéro, tiers, date et montant.",
+                formula_en="Exact duplicate rows in file or invoices sharing number, party, date, and amount.",
+                prov_fr=f"Audit de déduplication sur « {src_name} »",
+                prov_en=f"Deduplication audit on '{src_name}'",
+                unavail_fr="Aucune donnée transactionnelle ou documentaire à auditer.",
+                unavail_en="No transactional or document data available to audit.",
+                tiers=["large"],
+            ),
+            card(
+                "anomalies_detected",
+                "financial_control",
+                "detected_analysis",
+                "Anomalies financières",
+                "Financial Anomalies",
+                "count",
+                led.get("anomalies_detected"),
+                formula_fr="Dépenses dépassant significativement la moyenne historique de leur catégorie.",
+                formula_en="Expenses significantly exceeding their historical category average.",
+                prov_fr="Moteur de contrôle statistique des charges",
+                prov_en="Statistical expense control engine",
+                unavail_fr="Minimum 5 écritures de dépenses confirmées requis pour la détection fiable d'anomalies.",
+                unavail_en="At least 5 confirmed expense entries required for reliable anomaly detection.",
+                tiers=["large"],
+            ),
+            card(
+                "uncategorized_transactions",
+                "financial_control",
+                "confirmed_accounting",
+                "Transactions à catégoriser",
+                "Uncategorized Transactions",
+                "count",
+                led.get("uncategorized_transactions"),
+                formula_fr="Écritures dont la catégorie comptable est « Autre / Non catégorisé ».",
+                formula_en="Transactions whose accounting category is 'Other / Uncategorized'.",
+                prov_fr="Journal comptable",
+                prov_en="Accounting journal",
+                unavail_fr="Aucune transaction enregistrée au journal comptable.",
+                unavail_en="No transactions recorded in the accounting journal.",
+                tiers=["large"],
+            ),
+            card(
+                "pending_validation",
+                "financial_control",
+                "accounting_proposals",
+                "Écritures & factures à valider",
+                "Entries & Invoices to Validate",
+                "count",
+                led.get("pending_validation"),
+                formula_fr="Nombre de propositions d'écritures et de factures en statut « À vérifier ».",
+                formula_en="Count of proposed journal entries and invoices in 'To verify' status.",
+                prov_fr="File de gouvernance comptable",
+                prov_en="Accounting governance queue",
+                unavail_fr="Aucune proposition comptable ni écriture enregistrée pour cette source.",
+                unavail_en="No accounting proposals or entries recorded for this source.",
+                tiers=["small", "medium", "large"],
+                badge_fr="À vérifier",
+                badge_en="To verify",
+            ),
+            card(
+                "pending_reconciliation",
+                "financial_control",
+                "confirmed_accounting",
+                "Rapprochements en attente",
+                "Pending Reconciliations",
+                "count",
+                led.get("pending_reconciliation"),
+                formula_fr="Écritures postées non encore rapprochées d'un relevé bancaire ou connecteur.",
+                formula_en="Posted ledger entries not yet reconciled against a bank statement or connector.",
+                prov_fr="Rapprochement bancaire",
+                prov_en="Bank reconciliation",
+                unavail_fr="Aucune écriture postée nécessitant un rapprochement bancaire.",
+                unavail_en="No posted ledger entries requiring bank reconciliation.",
+                tiers=["large"],
+            ),
+            card(
+                "multi_entity_consolidation",
+                "financial_control",
+                "detected_analysis",
+                "Entités consolidables",
+                "Consolidatable Entities",
+                "count",
+                led.get("multi_entity_consolidation"),
+                formula_fr="Nombre d'entités juridiques ou organisations distinctes autorisées pour la consolidation.",
+                formula_en="Count of distinct authorized legal entities or organizations available for consolidation.",
+                prov_fr="Périmètre multi-entités autorisé",
+                prov_en="Authorized multi-entity scope",
+                unavail_fr="Une seule entité détectée ou autorisée pour cet utilisateur.",
+                unavail_en="Only one entity detected or authorized for this user.",
+                tiers=["large"],
+            ),
+        ]
+
+    def generate_journal_proposals_from_selected_source(
+        self,
+        tenant: TenantContext,
+        *,
+        actor_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Generate summarized `to_verify` journal proposals from the selected dataset.
+
+        Strictly obeys Section 4:
+        - NEVER marks imported commercial rows as `is_confirmed=True`.
+        - NEVER creates fake individual customer invoices for commercial CSV orders.
+        - Creates idempotent monthly/dataset summary journal proposals (`is_confirmed=False`,
+          `verification_status='to_verify'`, `accounting_status='proposed'`).
+        """
+        company = self._db.get(Company, tenant.company_id)
+        company_currency = (getattr(company, "currency_code", None) or "CAD").upper()
+        dataset_ids, source_context = resolve_accounting_dataset_scope(self._db, tenant)
+        analyses = self._analyze_selected_datasets(
+            tenant,
+            dataset_ids=dataset_ids,
+            company_currency=company_currency,
+            period_start=None,
+            period_end=None,
+        )
+        if not analyses:
+            return {
+                "created_count": 0,
+                "skipped_existing": 0,
+                "message": "Aucune source tabulaire exploitable sélectionnée pour générer une proposition comptable.",
+            }
+
+        created = 0
+        skipped = 0
+        now = datetime.now(timezone.utc)
+        for a in analyses:
+            ds_uuid = UUID(a.dataset_id)
+            if a.monthly_series and a.sales_total is not None:
+                for pt in a.monthly_series:
+                    sales_m = pt.get("sales")
+                    if sales_m is None or sales_m == 0:
+                        continue
+                    ym = pt["period"]
+                    idem_key = f"dataset-proposal:{a.dataset_id}:sales:{ym}"
+                    exists = self._db.scalar(
+                        select(AccountingTransaction.id).where(
+                            AccountingTransaction.company_id == tenant.company_id,
+                            AccountingTransaction.idempotency_key == idem_key,
+                        )
+                    )
+                    if exists is not None:
+                        skipped += 1
+                        continue
+                    year_i, month_i = (int(x) for x in ym.split("-"))
+                    tx_date = datetime(year_i, month_i, 1, tzinfo=timezone.utc)
+                    tx = AccountingTransaction(
+                        company_id=tenant.company_id,
+                        dataset_id=ds_uuid,
+                        transaction_date=tx_date,
+                        transaction_type="revenue",
+                        entry_kind="journal_entry",
+                        category="sales",
+                        description=f"Proposition mensuelle de ventes importées ({a.dataset_name} · {ym})",
+                        amount=abs(float(sales_m)),
+                        currency=a.currency,
+                        status="proposed",
+                        is_confirmed=False,
+                        verification_status="to_verify",
+                        accounting_status="proposed",
+                        source_module="dataset_import",
+                        idempotency_key=idem_key,
+                        classification_rationale=(
+                            f"Synthèse mensuelle générée depuis le fichier sélectionné « {a.dataset_name} » "
+                            f"(colonne {a.detected_columns.get('sales_amount')}). Validation humaine requise avant publication au grand livre."
+                        ),
+                        extra_data={
+                            "origin": "selected_dataset_proposal",
+                            "dataset_id": a.dataset_id,
+                            "dataset_name": a.dataset_name,
+                            "period": ym,
+                            "currency_confirmed": a.currency_confirmed,
+                            "proposed_by_user_id": str(actor_user_id) if actor_user_id else None,
+                            "proposed_at": now.isoformat(),
+                        },
+                    )
+                    self._db.add(tx)
+                    created += 1
+            elif a.sales_total is not None and a.sales_total != Decimal("0"):
+                idem_key = f"dataset-proposal:{a.dataset_id}:sales:total"
+                exists = self._db.scalar(
+                    select(AccountingTransaction.id).where(
+                        AccountingTransaction.company_id == tenant.company_id,
+                        AccountingTransaction.idempotency_key == idem_key,
+                    )
+                )
+                if exists is not None:
+                    skipped += 1
+                else:
+                    tx = AccountingTransaction(
+                        company_id=tenant.company_id,
+                        dataset_id=ds_uuid,
+                        transaction_date=a.max_date or now,
+                        transaction_type="revenue",
+                        entry_kind="journal_entry",
+                        category="sales",
+                        description=f"Proposition globale de ventes importées ({a.dataset_name})",
+                        amount=float(abs(a.sales_total)),
+                        currency=a.currency,
+                        status="proposed",
+                        is_confirmed=False,
+                        verification_status="to_verify",
+                        accounting_status="proposed",
+                        source_module="dataset_import",
+                        idempotency_key=idem_key,
+                        extra_data={
+                            "origin": "selected_dataset_proposal",
+                            "dataset_id": a.dataset_id,
+                            "dataset_name": a.dataset_name,
+                            "currency_confirmed": a.currency_confirmed,
+                        },
+                    )
+                    self._db.add(tx)
+                    created += 1
+
+        self._db.commit()
+        return {
+            "created_count": created,
+            "skipped_existing": skipped,
+            "verification_status": "to_verify",
+            "is_confirmed": False,
+            "source_context": source_context,
+            "message": (
+                f"{created} proposition(s) d'écriture comptable créée(s) en statut « À vérifier » "
+                f"({skipped} déjà existante(s)). Aucune vente n'a été comptabilisée automatiquement."
+            ),
+        }
+
+    def build_financial_statements(
+        self,
+        tenant: TenantContext,
+        *,
+        actor_user: Any | None = None,
+    ) -> dict[str, Any]:
+        """Build General Ledger, Trial Balance, Income Statement (P&L), Balance Sheet, and Bank Reconciliation
+        strictly from real confirmed (`is_confirmed=True`, `posted`) accounting entries and invoices.
+        """
+        company = self._db.get(Company, tenant.company_id)
+        currency = (getattr(company, "currency_code", None) or "CAD").upper()
+        can_payroll = False
+        if actor_user is not None:
+            can_payroll, _ = can_access_hr_payroll_summary(self._db, tenant.company_id, actor_user)
+
+        dataset_ids, source_context = resolve_accounting_dataset_scope(self._db, tenant)
+        scope_empty = (
+            source_context.get("state") in {"NO_SELECTION", "NO_SOURCES", "SOURCE_UNAVAILABLE", "SOURCE_DISCONNECTED", "SOURCE_ERROR"}
+            and isinstance(dataset_ids, frozenset)
+            and len(dataset_ids) == 0
+        )
+        if scope_empty:
+            return {
+                "available": False,
+                "reason": "Aucune source comptable active.",
+                "currency": currency,
+                "source_context": source_context,
+                "general_ledger": [],
+                "trial_balance": {"accounts": [], "total_debit": 0.0, "total_credit": 0.0, "is_balanced": True},
+                "income_statement": {"available": False},
+                "balance_sheet": {"available": False},
+                "bank_reconciliation": {"available": False},
+            }
+
+        txs = list(
+            self._db.scalars(
+                select(AccountingTransaction).where(
+                    AccountingTransaction.company_id == tenant.company_id,
+                    apply_dataset_scope(AccountingTransaction, dataset_ids),
+                ).order_by(AccountingTransaction.transaction_date.desc())
+            ).all()
+        )
+        if not can_payroll:
+            txs = [t for t in txs if (t.category or "").strip().lower() not in PAYROLL_CATEGORIES]
+
+        confirmed_txs = [
+            t for t in txs
+            if t.is_confirmed
+            and t.status not in {"rejected", "voided", "draft", "proposed"}
+            and t.verification_status not in {"to_verify", "rejected"}
+            and t.accounting_status not in {"draft", "proposed", "rejected", "voided"}
+            and t.entry_kind not in {"order", "non_posting"}
+        ]
+        confirmed_invs = [
+            i for i in self._db.scalars(
+                select(AccountingInvoice).where(
+                    AccountingInvoice.company_id == tenant.company_id,
+                    apply_dataset_scope(AccountingInvoice, dataset_ids),
+                )
+            ).all()
+            if i.is_confirmed and i.status not in {"rejected", "void", "to_verify"}
+        ]
+
+        # Double-entry account mapping from real confirmed entries
+        accounts: dict[str, dict[str, Any]] = {}
+
+        def post(code: str, name_fr: str, name_en: str, acct_type: str, debit: Decimal, credit: Decimal) -> None:
+            entry = accounts.setdefault(
+                code,
+                {
+                    "account_code": code,
+                    "account_name_fr": name_fr,
+                    "account_name_en": name_en,
+                    "account_type": acct_type,
+                    "debit": Decimal("0"),
+                    "credit": Decimal("0"),
+                },
+            )
+            entry["debit"] += debit
+            entry["credit"] += credit
+
+        gl_lines: list[dict[str, Any]] = []
+        for t in confirmed_txs:
+            amt = abs(_dec(t.amount))
+            tax = max(Decimal("0"), _dec(t.tax_amount))
+            net = max(Decimal("0"), amt - tax) if tax > Decimal("0") and amt >= tax else amt
+            cat = (t.category or "other").strip().lower()
+            if t.transaction_type in REVENUE_POSTING_TYPES:
+                post("1000", "Encaisse et banque", "Cash & Bank", "asset", amt, Decimal("0"))
+                post("4000", "Ventes et produits d'exploitation", "Sales & Operating Revenue", "revenue", Decimal("0"), net)
+                if tax > Decimal("0"):
+                    post("2100", "Taxes à remettre", "Sales Tax Payable", "liability", Decimal("0"), tax)
+                gl_lines.append({
+                    "id": str(t.id),
+                    "date": t.transaction_date.date().isoformat(),
+                    "description": t.description,
+                    "debit_account": "1000 · Encaisse",
+                    "credit_account": "4000 · Revenus",
+                    "amount": quantize_money(amt),
+                    "currency": t.currency or currency,
+                    "reconciled": t.accounting_status == "reconciled" or t.status == "reconciled",
+                })
+            elif t.transaction_type in EXPENSE_POSTING_TYPES:
+                if cat in {"cogs", "cost_of_goods_sold", "achats", "marchandises"}:
+                    exp_code, exp_fr, exp_en = "5000", "Coût des marchandises vendues", "Cost of Goods Sold"
+                else:
+                    exp_code, exp_fr, exp_en = "6000", f"Charges — {cat.capitalize()}", f"Expense — {cat.capitalize()}"
+                post(exp_code, exp_fr, exp_en, "expense", net, Decimal("0"))
+                if tax > Decimal("0"):
+                    post("1300", "Taxes sur intrants à recevoir (CTI/RTI)", "Input Tax Credits Receivable", "asset", tax, Decimal("0"))
+                post("1000", "Encaisse et banque", "Cash & Bank", "asset", Decimal("0"), amt)
+                gl_lines.append({
+                    "id": str(t.id),
+                    "date": t.transaction_date.date().isoformat(),
+                    "description": t.description,
+                    "debit_account": f"{exp_code} · {exp_fr}",
+                    "credit_account": "1000 · Encaisse",
+                    "amount": quantize_money(amt),
+                    "currency": t.currency or currency,
+                    "reconciled": t.accounting_status == "reconciled" or t.status == "reconciled",
+                })
+
+        # Open AR/AP invoices not yet reflected in cash
+        open_ar = sum((_dec(i.remaining_amount) for i in confirmed_invs if i.invoice_type == "receivable"), Decimal("0"))
+        open_ap = sum((_dec(i.remaining_amount) for i in confirmed_invs if i.invoice_type == "payable"), Decimal("0"))
+        if open_ar > Decimal("0"):
+            post("1100", "Comptes clients (AR)", "Accounts Receivable (AR)", "asset", open_ar, Decimal("0"))
+            post("4100", "Produits facturés à encaisser", "Billed Accrued Revenue", "revenue", Decimal("0"), open_ar)
+        if open_ap > Decimal("0"):
+            post("6100", "Charges facturées fournisseurs", "Billed Supplier Expenses", "expense", open_ap, Decimal("0"))
+            post("2000", "Comptes fournisseurs (AP)", "Accounts Payable (AP)", "liability", Decimal("0"), open_ap)
+
+        tb_accounts = []
+        tot_debit = Decimal("0")
+        tot_credit = Decimal("0")
+        for code in sorted(accounts.keys()):
+            acc = accounts[code]
+            net_dr = max(Decimal("0"), acc["debit"] - acc["credit"])
+            net_cr = max(Decimal("0"), acc["credit"] - acc["debit"])
+            tot_debit += net_dr
+            tot_credit += net_cr
+            tb_accounts.append({
+                "account_code": code,
+                "account_name_fr": acc["account_name_fr"],
+                "account_name_en": acc["account_name_en"],
+                "account_type": acc["account_type"],
+                "debit": quantize_money(net_dr),
+                "credit": quantize_money(net_cr),
+            })
+
+        rev_total = sum((a["credit"] - a["debit"] for a in accounts.values() if a["account_type"] == "revenue"), Decimal("0"))
+        cogs_total = accounts["5000"]["debit"] - accounts["5000"]["credit"] if "5000" in accounts else Decimal("0")
+        opex_total = sum(
+            (a["debit"] - a["credit"] for k, a in accounts.items() if a["account_type"] == "expense" and k != "5000"),
+            Decimal("0"),
+        )
+        net_inc = rev_total - cogs_total - opex_total
+
+        assets_total = sum((a["debit"] - a["credit"] for a in accounts.values() if a["account_type"] == "asset"), Decimal("0"))
+        liab_total = sum((a["credit"] - a["debit"] for a in accounts.values() if a["account_type"] == "liability"), Decimal("0"))
+        equity_retained = net_inc
+
+        reconciled_txs = [g for g in gl_lines if g["reconciled"]]
+        unreconciled_txs = [g for g in gl_lines if not g["reconciled"]]
+
+        has_any = bool(confirmed_txs or confirmed_invs)
+        return {
+            "available": has_any,
+            "currency": currency,
+            "source_context": source_context,
+            "general_ledger": gl_lines[:200],
+            "trial_balance": {
+                "available": has_any,
+                "accounts": tb_accounts,
+                "total_debit": quantize_money(tot_debit),
+                "total_credit": quantize_money(tot_credit),
+                "is_balanced": abs(tot_debit - tot_credit) <= Decimal("0.01"),
+            },
+            "income_statement": {
+                "available": has_any,
+                "revenue": quantize_money(rev_total),
+                "cogs": quantize_money(cogs_total),
+                "gross_profit": quantize_money(rev_total - cogs_total),
+                "operating_expenses": quantize_money(opex_total),
+                "net_income": quantize_money(net_inc),
+            },
+            "balance_sheet": {
+                "available": has_any,
+                "assets": quantize_money(assets_total),
+                "liabilities": quantize_money(liab_total),
+                "retained_earnings": quantize_money(equity_retained),
+                "liabilities_and_equity": quantize_money(liab_total + equity_retained),
+                "is_balanced": abs(assets_total - (liab_total + equity_retained)) <= Decimal("0.01"),
+                "scope_note_fr": "Bilan généré exclusivement à partir des écritures et factures confirmées de cette entreprise.",
+                "scope_note_en": "Balance sheet generated strictly from confirmed company ledger entries and invoices.",
+            },
+            "bank_reconciliation": {
+                "available": has_any,
+                "reconciled_count": len(reconciled_txs),
+                "unreconciled_count": len(unreconciled_txs),
+                "unreconciled_entries": unreconciled_txs[:50],
+            },
+        }

@@ -32,6 +32,7 @@ from backend.app.voice.adapters import ExternalVoiceConfigurationRequired, OpenA
 from backend.app.voice.messages import strip_markdown_for_speech
 from backend.app.voice.realtime_provider import (
     NaturalInterruptionManager,
+    _extract_premium_feature_flag,
     build_personality_system_prompt,
 )
 
@@ -175,6 +176,9 @@ class OpenAISpeechToSpeechRealtimeAdapter:
 
     def _build_instructions(self, locale: str) -> str:
         cfg = self._voice_config
+        ultra_low_latency = _extract_premium_feature_flag(cfg, "ultra_low_latency_voice", True)
+        multilingual_ok = _extract_premium_feature_flag(cfg, "live_multilingual_assistant", True)
+        handoff_ok = _extract_premium_feature_flag(cfg, "smart_human_handoff", True)
         base = build_personality_system_prompt(
             company_name=self._company_name,
             locale=locale,
@@ -183,7 +187,9 @@ class OpenAISpeechToSpeechRealtimeAdapter:
             warmth_level=int(getattr(cfg, "warmth_level", 85) if cfg else 85),
             humor_level=int(getattr(cfg, "humor_level", 40) if cfg else 40),
             formality_level=int(getattr(cfg, "formality_level", 65) if cfg else 65),
-            allow_natural_interruptions=bool(getattr(cfg, "allow_natural_interruptions", True) if cfg else True),
+            allow_natural_interruptions=bool(getattr(cfg, "allow_natural_interruptions", True) if cfg else True) and ultra_low_latency,
+            allow_multilingual_switching=multilingual_ok,
+            allow_human_handoff=handoff_ok,
             custom_pronunciation=(
                 getattr(cfg, "custom_pronunciation", None) or getattr(cfg, "voice_pronunciation", None)
                 if cfg else None

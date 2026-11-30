@@ -242,6 +242,8 @@ export function DataHubView() {
         }
         setUploadProgress((p) => ({ ...p, [fileId]: 100 }));
         await fetchDatasets();
+        await session.reload();
+        window.dispatchEvent(new Event("avenqo:sources-changed"));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Erreur d'upload.");
         setUploadProgress((p) => {
@@ -253,10 +255,34 @@ export function DataHubView() {
     }
     // clear progress after 2s
     setTimeout(() => setUploadProgress({}), 2000);
-  }, [fetchDatasets]);
+  }, [fetchDatasets, session]);
+
+  const handleToggleActiveSource = useCallback(async (dataset: Dataset) => {
+    const isCurrentlySelected =
+      session.sourceContext?.source_type === "dataset" &&
+      session.sourceContext?.source_id === dataset.id;
+    try {
+      setError(null);
+      setActivationError(null);
+      if (isCurrentlySelected) {
+        await session.selectSource("none", null);
+      } else {
+        await session.selectSource("dataset", dataset.id);
+      }
+    } catch {
+      setError(
+        isFr
+          ? "Impossible de mettre à jour la source active."
+          : "Unable to update the active data source."
+      );
+    }
+  }, [session, isFr]);
 
   const handleDeleteDataset = async (datasetId: string) => {
     try {
+      const wasActive =
+        session.sourceContext?.source_type === "dataset" &&
+        session.sourceContext?.source_id === datasetId;
       const resp = await fetch(`/api/v1/datasets/${datasetId}`, {
         method: "DELETE",
         headers: getAuthHeaders(),
@@ -264,6 +290,11 @@ export function DataHubView() {
       if (!resp.ok) throw new Error(`Erreur ${resp.status}`);
       setDatasets((ds) => ds.filter((d) => d.id !== datasetId));
       if (selectedDataset?.id === datasetId) setSelectedDataset(null);
+      if (wasActive) {
+        await session.selectSource("none", null).catch(() => {});
+      }
+      await session.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de suppression.");
     } finally {
@@ -377,6 +408,24 @@ export function DataHubView() {
             </span>
           </div>
           <div className="data-hub-detail-actions data-hub-no-print">
+            <button
+              type="button"
+              onClick={() => void handleToggleActiveSource(selectedDataset)}
+              disabled={session.sourceSelectionState === "pending"}
+              className="data-hub-action-btn inline-flex items-center gap-1.5"
+            >
+              <CheckCircle2 size={15} />
+              <span>
+                {session.sourceContext?.source_type === "dataset" &&
+                session.sourceContext?.source_id === selectedDataset.id
+                  ? isFr
+                    ? "Source active (Désélectionner)"
+                    : "Active source (Deselect)"
+                  : isFr
+                    ? "Utiliser comme source active"
+                    : "Set as active source"}
+              </span>
+            </button>
             <DatasetExportMenu
               datasetId={selectedDataset.id}
               datasetName={selectedDataset.name}
@@ -631,14 +680,35 @@ export function DataHubView() {
             const rowCount = ds.rows_count ?? ds.row_count;
             const colCount = ds.columns_count ?? ds.column_count;
             const fileType = ds.type ?? ds.file_type ?? "csv";
+            const isSelectedSource =
+              session.sourceContext?.source_type === "dataset" &&
+              session.sourceContext?.source_id === ds.id;
+            const isIncludedInAll =
+              session.sourceContext?.source_type === "all" && statusCat === "ready";
 
             return (
-              <div key={ds.id} className="data-hub-card">
+              <div
+                key={ds.id}
+                className={`data-hub-card${isSelectedSource ? " ring-2 ring-[#0076FF]" : ""}`}
+              >
                 <div className="data-hub-card-icon">
                   {FILE_ICON[fileType] ?? <Database size={20} />}
                 </div>
                 <div className="data-hub-card-info">
-                  <span className="data-hub-card-name">{ds.name}</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="data-hub-card-name">{ds.name}</span>
+                    {isSelectedSource && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0076FF] dark:bg-[#0076FF]/20 dark:text-[#00D4FF]">
+                        <CheckCircle2 size={11} />
+                        {isFr ? "Source active" : "Active source"}
+                      </span>
+                    )}
+                    {!isSelectedSource && isIncludedInAll && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        {isFr ? "Incluse (Toutes)" : "Included (All)"}
+                      </span>
+                    )}
+                  </div>
                   <span className="data-hub-card-meta">
                     {rowCount != null ? `${rowCount.toLocaleString()} lignes` : "—"}
                     {colCount != null ? ` · ${colCount} colonnes` : ""}
@@ -660,6 +730,35 @@ export function DataHubView() {
                   {statusLabel}
                 </div>
                 <div className="data-hub-card-actions">
+                  {statusCat === "ready" && !ds.source_missing && (
+                    <button
+                      type="button"
+                      disabled={session.sourceSelectionState === "pending"}
+                      title={
+                        isSelectedSource
+                          ? isFr
+                            ? "Désélectionner cette source"
+                            : "Deselect this source"
+                          : isFr
+                            ? "Sélectionner comme source active"
+                            : "Select as active source"
+                      }
+                      onClick={() => void handleToggleActiveSource(ds)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        isSelectedSource
+                          ? "border-[#0076FF] bg-[#0076FF]/10 text-[#0076FF] dark:text-[#00D4FF]"
+                          : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#0076FF]"
+                      }`}
+                    >
+                      {isSelectedSource
+                        ? isFr
+                          ? "Désélectionner"
+                          : "Deselect"
+                        : isFr
+                          ? "Sélectionner"
+                          : "Select"}
+                    </button>
+                  )}
                   {statusCat === "ready" && (
                     <button title={t.integrations.currentRetailSource} onClick={() => fetchDatasetDetail(ds)}>
                       <Eye size={15} />

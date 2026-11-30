@@ -22,10 +22,19 @@ import {
   Percent,
   FileCheck2,
   Eye,
+  SlidersHorizontal,
+  BookOpenCheck,
+  TrendingUp,
 } from "lucide-react";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
+import {
+  DynamicKpiTile,
+  KpiLibraryDrawer,
+  type DynamicKpiItem,
+  type KpiPresetOption,
+} from "@/components/common/kpi-library-drawer";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { useOptionalSession } from "@/lib/session-context";
@@ -34,6 +43,48 @@ import {
   type EnrichedInvoiceItem,
   type LinkedLedgerEntry,
 } from "@/components/accounting/invoice-detail-drawer";
+
+interface FinancialStatementsPayload {
+  available: boolean;
+  currency?: string;
+  trial_balance?: {
+    available?: boolean;
+    accounts?: Array<{
+      account_code: string;
+      account_name_fr: string;
+      account_name_en: string;
+      account_type: string;
+      debit: number;
+      credit: number;
+    }>;
+    total_debit?: number;
+    total_credit?: number;
+    is_balanced?: boolean;
+  };
+  income_statement?: {
+    available?: boolean;
+    revenue?: number;
+    cogs?: number;
+    gross_profit?: number;
+    operating_expenses?: number;
+    net_income?: number;
+  };
+  balance_sheet?: {
+    available?: boolean;
+    assets?: number;
+    liabilities?: number;
+    retained_earnings?: number;
+    liabilities_and_equity?: number;
+    is_balanced?: boolean;
+    scope_note_fr?: string;
+    scope_note_en?: string;
+  };
+  bank_reconciliation?: {
+    available?: boolean;
+    reconciled_count?: number;
+    unreconciled_count?: number;
+  };
+}
 
 interface FinancialOverview {
   data_type?: string;
@@ -64,9 +115,73 @@ interface FinancialOverview {
   taxes_total?: number;
   pending_entries_count?: number;
   currency?: string;
+  currency_confirmed?: boolean;
+  currency_provenance?: string;
   transactions_count?: number;
   confirmed_transactions_count?: number;
   source_context?: { state: string | null; selection: string | null; name: string | null };
+  visible_kpis?: DynamicKpiItem[];
+  kpi_library?: DynamicKpiItem[];
+  presets_available?: KpiPresetOption[];
+  preferences?: { preset?: string };
+  ar_aging?: Record<string, number>;
+  ap_aging?: Record<string, number>;
+  payment_maturities?: Array<{
+    invoice_id: string;
+    invoice_number: string;
+    party_name: string;
+    invoice_type: string;
+    due_date: string;
+    days_until_due: number;
+    remaining_amount: number;
+    currency: string;
+  }>;
+  chart?: {
+    available?: boolean;
+    origin?: string;
+    series?: Array<{
+      period: string;
+      revenue?: number | null;
+      profit?: number | null;
+      expenses?: number | null;
+    }>;
+  };
+  epistemological_tiers?: {
+    imported_financials?: Record<string, unknown>;
+    detected_analysis?: {
+      sources?: Array<{
+        dataset_id: string;
+        name: string;
+        format: string;
+        natures: string[];
+        row_count: number;
+        distinct_orders?: number | null;
+        currency: string;
+        currency_confirmed: boolean;
+        min_date?: string | null;
+        max_date?: string | null;
+      }>;
+      profitability_by_product?: Array<{
+        product: string;
+        profit: number;
+        sales: number;
+        margin_pct?: number | null;
+      }>;
+      profitability_by_department?: Array<{
+        department: string;
+        sales?: number | null;
+        profit?: number | null;
+        expenses?: number | null;
+        net_amount?: number | null;
+        margin_pct?: number | null;
+      }>;
+    };
+    accounting_proposals?: {
+      total_pending_count?: number;
+      can_generate_from_selected_source?: boolean;
+    };
+    confirmed_accounting?: Record<string, unknown>;
+  };
 }
 
 interface MarginsResponse {
@@ -248,6 +363,11 @@ export function AccountingView() {
   // Selected Invoice Drawer (F2) & Cross-link highlight
   const [selectedInvoice, setSelectedInvoice] = useState<EnrichedInvoiceItem | null>(null);
   const [highlightedTxId, setHighlightedTxId] = useState<string | null>(null);
+  const [statements, setStatements] = useState<FinancialStatementsPayload | null>(null);
+  const [statementTab, setStatementTab] = useState<"trial_balance" | "income_statement" | "balance_sheet" | "reconciliation">("trial_balance");
+  const [kpiDrawerOpen, setKpiDrawerOpen] = useState(false);
+  const [proposingEntries, setProposingEntries] = useState(false);
+  const [proposalFeedback, setProposalFeedback] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (sourceSelectionState) return;
@@ -259,7 +379,7 @@ export function AccountingView() {
     try {
       const headers = getAuthHeaders();
       const responses = await Promise.all([
-        fetch("/api/v1/accounting/overview", { headers }),
+        fetch(`/api/v1/accounting/overview?period=${encodeURIComponent(periodFilter)}`, { headers }),
         fetch("/api/v1/accounting/margins", { headers }),
         fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}`, { headers }),
         fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}`, { headers }),
@@ -269,12 +389,15 @@ export function AccountingView() {
       if (responses.some(response => !response.ok)) throw new Error("Accounting request failed");
       const [ovData, mgData, invData, txData, anomData, fcData] =
         await Promise.all(responses.map(response => response.json()));
+      const stmtResp = await fetch("/api/v1/accounting/statements", { headers }).catch(() => null);
+      const stmtData = stmtResp && stmtResp.ok ? await stmtResp.json().catch(() => null) : null;
       if (sequence !== loadSequence.current) return;
       const rawList: EnrichedInvoiceItem[] = Array.isArray(invData)
         ? invData
         : Array.isArray(invData?.invoices) ? invData.invoices : [];
       setOverview(ovData);
       setMargins(mgData);
+      setStatements(stmtData);
       setInvoices(rawList.map(inv => ({
         ...inv,
         remaining_amount: inv.remaining_amount ?? Math.max(0, Number(inv.total_amount || 0) - Number(inv.paid_amount || 0)),
@@ -291,6 +414,7 @@ export function AccountingView() {
       if (sequence !== loadSequence.current) return;
       setOverview(null);
       setMargins(null);
+      setStatements(null);
       setInvoices([]);
       setTransactions([]);
       setAnomalies([]);
@@ -300,7 +424,7 @@ export function AccountingView() {
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [invoiceLimit, sourceKey, sourceSelectionState]);
+  }, [invoiceLimit, periodFilter, sourceKey, sourceSelectionState]);
 
   useEffect(() => {
     void loadData();
@@ -677,7 +801,18 @@ export function AccountingView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setKpiDrawerOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.04] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
+              <span>{isFr ? "Personnaliser les KPI" : "Customize KPIs"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleRefresh}
@@ -831,183 +966,322 @@ export function AccountingView() {
         </div>
       </div>
 
-      {/* Primary KPI Grid — Confirmed Actuals */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Revenue */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-            <span>{isFr ? "Revenus confirmés" : "Confirmed Revenue"}</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
-              <ArrowUpRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
-            </span>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
-            <DisplayAmount amount={revenue} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            {unreconciled ? recordedCaption : isFr ? "Flux entrants comptabilisés" : "Posted incoming revenue"}
-          </div>
-        </div>
+      {/* Dynamic KPI Visibility Grid — Zero "N/D", zero "À calculer", zero artificial $0.00 */}
+      {(() => {
+        const dynamicVisible = Array.isArray(overview?.visible_kpis)
+          ? overview.visible_kpis.filter(
+              (k) => k.calculable && k.visible && k.value !== null && k.value !== undefined
+            )
+          : null;
+        const detectedSources = overview?.epistemological_tiers?.detected_analysis?.sources ?? [];
+        const canProposeFromSource = Boolean(
+          canWriteAccounting &&
+            overview?.epistemological_tiers?.accounting_proposals?.can_generate_from_selected_source
+        );
+        const hasConfirmedLedger = Number(overview?.confirmed_transactions_count ?? 0) > 0;
 
-        {/* Expenses */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-            <span>{isFr ? "Dépenses confirmées" : "Confirmed Expenses"}</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
-              <ArrowDownRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
-            </span>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
-            <DisplayAmount amount={expenses} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            {unreconciled ? recordedCaption : isFr ? "Charges opérationnelles confirmées" : "Confirmed operational expenses"}
-          </div>
-        </div>
+        return (
+          <div className="space-y-4">
+            {/* Epistemological Governance Banner when an imported dataset is analyzed */}
+            {detectedSources.length > 0 && (
+              <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-[#111D3D]/70 border border-blue-200/80 dark:border-[#0076FF]/30 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                <div className="space-y-1">
+                  <div className="font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2 flex-wrap">
+                    <Sparkles size={15} className="text-[#0076FF] dark:text-[#00D4FF]" />
+                    <span>
+                      {isFr
+                        ? `Analyse dynamique de la source sélectionnée : ${detectedSources.map((s) => s.name).join(", ")}`
+                        : `Dynamic analysis of selected source: ${detectedSources.map((s) => s.name).join(", ")}`}
+                    </span>
+                    {overview?.currency_confirmed === false && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                        {isFr
+                          ? `Devise non spécifiée dans le fichier (affichée en ${currency})`
+                          : `Currency unspecified in file (displayed in ${currency})`}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-slate-600 dark:text-[#94A3B8]">
+                    {hasConfirmedLedger
+                      ? isFr
+                        ? "Les ventes importées et les écritures comptabilisées sont présentées séparément afin de préserver l'intégrité du grand livre."
+                        : "Imported sales and posted ledger entries are reported separately to preserve general ledger integrity."
+                      : isFr
+                        ? "Conformément aux normes comptables, les ventes commerciales importées ne sont jamais comptabilisées automatiquement comme revenus confirmés ni transformées en fausses factures."
+                        : "Per accounting governance, imported commercial sales are never auto-posted as confirmed revenue or turned into synthetic invoices."}
+                  </p>
+                  {proposalFeedback && (
+                    <p role="status" className="font-semibold text-[#0076FF] dark:text-[#00D4FF]">
+                      {proposalFeedback}
+                    </p>
+                  )}
+                </div>
 
-        {/* Net Profit & Calculable Margins */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-            <span>{isFr ? "Profit net & Marges" : "Net Profit & Margins"}</span>
-            <span
-              className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                netProfit >= 0
-                  ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400"
-                  : "bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-400"
-              }`}
-            >
-              {operatingMarginPct != null ? `${operatingMarginPct}%` : isFr ? "Marge N/D" : "Margin N/A"}
-            </span>
-          </div>
-          <div
-            className={`text-2xl font-extrabold mt-2 ${
-              netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"
-            }`}
-          >
-            <DisplayAmount amount={netProfit} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 flex items-center gap-1.5">
-            <Percent size={11} />
-            <span>
-              {grossMarginPct != null
-                ? isFr
-                  ? `Marge brute ${grossMarginPct}% · Exploit. ${operatingMarginPct ?? 0}%`
-                  : `Gross ${grossMarginPct}% · Oper. ${operatingMarginPct ?? 0}%`
-                : isFr
-                  ? "Marge non calculable (revenu nul)"
-                  : "Margin not calculable (zero revenue)"}
-            </span>
-          </div>
-        </div>
+                {canProposeFromSource && (
+                  <button
+                    type="button"
+                    disabled={proposingEntries}
+                    onClick={async () => {
+                      setProposingEntries(true);
+                      setProposalFeedback(null);
+                      try {
+                        const resp = await fetch("/api/v1/accounting/proposals/from-selected-source", {
+                          method: "POST",
+                          headers: getAuthHeaders(),
+                        });
+                        const data = await resp.json().catch(() => ({}));
+                        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+                        setProposalFeedback(data.message || (isFr ? "Propositions générées (À vérifier)." : "Proposals generated (To verify)."));
+                        await loadData();
+                      } catch (err) {
+                        setProposalFeedback(
+                          err instanceof Error
+                            ? err.message
+                            : isFr
+                              ? "Erreur lors de la génération des propositions."
+                              : "Error generating proposals."
+                        );
+                      } finally {
+                        setProposingEntries(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    {proposingEntries
+                      ? isFr
+                        ? "Génération…"
+                        : "Generating…"
+                      : isFr
+                        ? "Proposer écritures mensuelles (À vérifier)"
+                        : "Propose monthly journal entries (To verify)"}
+                  </button>
+                )}
+              </div>
+            )}
 
-        {/* Unpaid Invoices (AR + AP) */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-            <span>{isFr ? "Factures impayées" : "Unpaid Invoices"}</span>
-            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400">
-              <Clock size={14} />
-            </span>
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
-            {unpaidInvoicesCount} {isFr ? "ouvertes" : "open"}
-          </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            <DisplayAmount amount={unpaidInvoicesAmount} currency={currency} locale={locale} />
-          </div>
-        </div>
-      </div>
+            {dynamicVisible !== null ? (
+              dynamicVisible.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+                  {dynamicVisible.map((item) => (
+                    <DynamicKpiTile
+                      key={item.key}
+                      item={item}
+                      locale={locale}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-dashed border-slate-200 dark:border-white/[0.08] text-center space-y-2">
+                  <div className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
+                    {isFr
+                      ? "Aucun indicateur financier calculable sur la sélection actuelle"
+                      : "No calculable financial KPIs for the current selection"}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
+                    {isFr
+                      ? "Sélectionnez un fichier financier, un connecteur commercial ou saisissez des écritures confirmées. Consultez « Personnaliser les KPI » pour voir le détail des prérequis."
+                      : "Select a financial file, commerce connector, or record confirmed entries. Open 'Customize KPIs' to inspect indicator requirements."}
+                  </p>
+                </div>
+              )
+            ) : (
+              /* Legacy fallback when test mocks return plain overview without visible_kpis */
+              hasConfirmedLedger || invoices.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+                  {hasConfirmedLedger && (
+                    <>
+                      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                          <span>{isFr ? "Revenus comptabilisés" : "Posted Revenue"}</span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                            <ArrowUpRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
+                          </span>
+                        </div>
+                        <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
+                          <DisplayAmount amount={revenue} currency={currency} locale={locale} />
+                        </div>
+                      </div>
+                      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                          <span>{isFr ? "Dépenses confirmées" : "Confirmed Expenses"}</span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
+                            <ArrowDownRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
+                          </span>
+                        </div>
+                        <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
+                          <DisplayAmount amount={expenses} currency={currency} locale={locale} />
+                        </div>
+                      </div>
+                      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                        <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                          {isFr ? "Profit net comptabilisé" : "Posted Net Profit"}
+                        </div>
+                        <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
+                          <DisplayAmount amount={netProfit} currency={currency} locale={locale} />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {invoices.length > 0 && (
+                    <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
+                      <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                        {isFr ? "Factures impayées" : "Unpaid Invoices"}
+                      </div>
+                      <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
+                        {unpaidInvoicesCount}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null
+            )}
 
-      {/* Secondary Executive Strip: AR, AP, Cash Flow (Confirmed vs AI Projection), Taxes, Anomalies, Pending Validation */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <button
-          type="button"
-          onClick={() => setActiveTab("receivables")}
-          className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/50 text-left transition-colors cursor-pointer"
-        >
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
-            {isFr ? "Comptes clients (AR)" : "Accounts Receivable (AR)"}
-          </div>
-          <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
-            <DisplayAmount amount={arDue} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {arCount} {isFr ? "à encaisser · Confirmé" : "to collect · Confirmed"}
-          </div>
-        </button>
+            {/* Real Dynamic Chronological Financial Chart (ONLY when real series exists!) */}
+            {overview?.chart?.available && Array.isArray(overview.chart.series) && overview.chart.series.length > 0 && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
+                      <TrendingUp size={16} className="text-[#0076FF]" />
+                      <span>{isFr ? "Évolution financière mensuelle réelle" : "Actual Monthly Financial Trend"}</span>
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                      {overview.chart.origin === "confirmed_ledger"
+                        ? isFr
+                          ? "Calculé exclusivement à partir des écritures comptables confirmées."
+                          : "Computed strictly from confirmed accounting ledger entries."
+                        : isFr
+                          ? "Calculé dynamiquement à partir des dates et montants de la source sélectionnée."
+                          : "Computed dynamically from dates and amounts in the selected source."}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 text-[#0076FF]">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#0076FF]" />
+                      {overview.chart.origin === "confirmed_ledger"
+                        ? isFr ? "Revenus" : "Revenue"
+                        : isFr ? "Ventes importées" : "Imported Sales"}
+                    </span>
+                    {overview.chart.series.some((p) => p.profit != null) && (
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
+                        {isFr ? "Profit" : "Profit"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <HorizontalScroller>
+                  <div
+                    className="h-44 flex items-end gap-2.5 pt-4"
+                    style={{ minWidth: `${Math.max(overview.chart.series.length * 52, 320)}px` }}
+                  >
+                    {(() => {
+                      const series = overview.chart!.series!;
+                      const maxVal = Math.max(
+                        ...series.map((s) => Math.max(Math.abs(Number(s.revenue ?? 0)), Math.abs(Number(s.profit ?? 0)))),
+                        1
+                      );
+                      return series.slice(-24).map((pt) => {
+                        const revH = Math.max(4, (Math.abs(Number(pt.revenue ?? 0)) / maxVal) * 100);
+                        const profVal = pt.profit != null ? Number(pt.profit) : null;
+                        const profH = profVal != null ? Math.max(4, (Math.abs(profVal) / maxVal) * 100) : 0;
+                        return (
+                          <div
+                            key={pt.period}
+                            title={`${pt.period}: ${pt.revenue ?? 0} ${currency}${profVal != null ? ` | Profit: ${profVal} ${currency}` : ""}`}
+                            className="flex-1 flex flex-col items-center h-full justify-end"
+                          >
+                            <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
+                              {pt.revenue != null && (
+                                <div
+                                  className="w-1/2 rounded-t bg-[#0076FF]"
+                                  style={{ height: `${revH}%` }}
+                                />
+                              )}
+                              {profVal != null && (
+                                <div
+                                  className={`w-1/2 rounded-t ${profVal >= 0 ? "bg-emerald-500" : "bg-rose-500"}`}
+                                  style={{ height: `${profH}%` }}
+                                />
+                              )}
+                            </div>
+                            <span className="mt-1.5 text-[10px] font-mono text-slate-500 dark:text-[#94A3B8]">
+                              {pt.period}
+                            </span>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </HorizontalScroller>
+              </div>
+            )}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("payables")}
-          className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/50 text-left transition-colors cursor-pointer"
-        >
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
-            {isFr ? "Comptes fournisseurs (AP)" : "Accounts Payable (AP)"}
-          </div>
-          <div className="text-base font-extrabold text-rose-600 dark:text-rose-400 mt-1">
-            <DisplayAmount amount={apDue} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {apCount} {isFr ? "à régler · Confirmé" : "to pay · Confirmed"}
-          </div>
-        </button>
+            {/* Dynamic Department / Category Profitability & AR/AP Aging when genuinely available */}
+            {((overview?.epistemological_tiers?.detected_analysis?.profitability_by_department?.length ?? 0) > 0 ||
+              confirmedReceivableInvoices.length > 0 ||
+              confirmedPayableInvoices.length > 0) && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {(overview?.epistemological_tiers?.detected_analysis?.profitability_by_department?.length ?? 0) > 0 && (
+                  <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                      {isFr ? "Rentabilité par département / catégorie" : "Profitability by Department / Category"}
+                    </h3>
+                    <div className="space-y-2">
+                      {overview!.epistemological_tiers!.detected_analysis!.profitability_by_department!.slice(0, 6).map((d) => (
+                        <div key={d.department} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 dark:border-white/[0.05] last:border-0">
+                          <span className="font-semibold text-slate-800 dark:text-white truncate pr-2">{d.department}</span>
+                          <div className="flex items-center gap-3 shrink-0 font-mono">
+                            {d.sales != null && (
+                              <span className="text-slate-600 dark:text-slate-300">
+                                <DisplayAmount amount={d.sales} currency={currency} locale={locale} />
+                              </span>
+                            )}
+                            {(d.profit != null || d.net_amount != null) && (
+                              <span className={Number(d.profit ?? d.net_amount ?? 0) >= 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 font-bold"}>
+                                <DisplayAmount amount={Number(d.profit ?? d.net_amount ?? 0)} currency={currency} locale={locale} />
+                              </span>
+                            )}
+                            {d.margin_pct != null && (
+                              <span className="text-[11px] text-slate-500">({d.margin_pct}%)</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08]">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] flex items-center gap-1">
-              <Wallet size={12} /> {isFr ? "Trésorerie" : "Cash Flow"}
-            </span>
-            {projectedBalance != null && (
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400">
-                {isFr ? "Projection IA 30j" : "30d AI Est."}
-              </span>
+                {(confirmedReceivableInvoices.length > 0 || confirmedPayableInvoices.length > 0) && overview?.ar_aging && overview?.ap_aging && (
+                  <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                      {isFr ? "Balance âgée (Créances AR & Dettes AP)" : "AR & AP Aging Schedule"}
+                    </h3>
+                    <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                      {[
+                        ["0_30", "0–30 j"],
+                        ["31_60", "31–60 j"],
+                        ["61_90", "61–90 j"],
+                        ["90_plus", "90+ j"],
+                      ].map(([bucket, lbl]) => (
+                        <div key={bucket} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                          <div className="text-[10px] font-bold text-slate-500">{lbl}</div>
+                          <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            <DisplayAmount amount={overview.ar_aging?.[bucket] ?? 0} currency={currency} locale={locale} />
+                          </div>
+                          <div className="font-mono text-[11px] text-rose-600 dark:text-rose-400">
+                            <DisplayAmount amount={overview.ap_aging?.[bucket] ?? 0} currency={currency} locale={locale} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-          <div className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
-            <DisplayAmount amount={confirmedCashBalance} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {projectedBalance != null
-              ? isFr
-                ? `Solde confirmé · Est. 30j : ${projectedBalance.toFixed(0)} ${currency}`
-                : `Confirmed · 30d Est.: ${projectedBalance.toFixed(0)} ${currency}`
-              : isFr
-                ? "Solde net des écritures confirmées"
-                : "Net confirmed ledger balance"}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08]">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] flex items-center gap-1">
-            <Scale size={12} /> {isFr ? "Taxes connues" : "Documented Taxes"}
-          </div>
-          <div className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
-            <DisplayAmount amount={knownTaxes} currency={currency} locale={locale} />
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {isFr ? "Taxes extraites des écritures confirmées" : "Taxes on confirmed entries"}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08]">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8] flex items-center gap-1">
-              <FileCheck2 size={12} /> {isFr ? "À valider & Anomalies" : "Pending & Anomalies"}
-            </span>
-            {(pendingValidationCount > 0 || anomalies.length > 0) && (
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400">
-                {isFr ? "À vérifier" : "Review"}
-              </span>
-            )}
-          </div>
-          <div className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
-            {pendingValidationCount} {isFr ? "en attente" : "pending"} · {anomalies.length}{" "}
-            {isFr ? "anomalie(s)" : "anomalies"}
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {isFr ? "Exclu des soldes confirmés jusqu'à validation" : "Excluded from confirmed balances until approved"}
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Anomalies Alert Strip (when AI anomalies exist) */}
       {anomalies.length > 0 && (
@@ -1366,8 +1640,170 @@ export function AccountingView() {
         )}
       </div>
 
+      {/* Real Confirmed Financial Statements (Trial Balance, P&L, Balance Sheet, Bank Reconciliation) */}
+      {statements?.available && (
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
+            <div className="flex items-center gap-2">
+              <BookOpenCheck size={18} className="text-[#0076FF] dark:text-[#00D4FF]" />
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                  {isFr ? "États financiers comptables (Écritures confirmées)" : "Financial Statements (Confirmed Entries)"}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                  {isFr
+                    ? "Générés strictement à partir des écritures approuvées du grand livre — aucune donnée fictive."
+                    : "Generated strictly from approved general ledger entries — zero synthetic figures."}
+                </p>
+              </div>
+            </div>
+
+            <HorizontalScroller>
+              <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
+                {[
+                  ["trial_balance", isFr ? "Balance de vérification" : "Trial Balance"],
+                  ["income_statement", isFr ? "État des résultats" : "Income Statement"],
+                  ["balance_sheet", isFr ? "Bilan" : "Balance Sheet"],
+                  ["reconciliation", isFr ? "Rapprochement bancaire" : "Bank Reconciliation"],
+                ].map(([key, lbl]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setStatementTab(key as typeof statementTab)}
+                    className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                      statementTab === key
+                        ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </HorizontalScroller>
+          </div>
+
+          {statementTab === "trial_balance" && statements.trial_balance?.accounts && (
+            <HorizontalScroller>
+              <table className="w-max min-w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-white/10 text-slate-500">
+                    <th className="py-2 px-3">{isFr ? "Compte" : "Account"}</th>
+                    <th className="py-2 px-3">{isFr ? "Intitulé" : "Name"}</th>
+                    <th className="py-2 px-3 text-right">{isFr ? "Débit" : "Debit"}</th>
+                    <th className="py-2 px-3 text-right">{isFr ? "Crédit" : "Credit"}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                  {statements.trial_balance.accounts.map((acc) => (
+                    <tr key={acc.account_code}>
+                      <td className="py-2 px-3 font-mono font-bold">{acc.account_code}</td>
+                      <td className="py-2 px-3">{isFr ? acc.account_name_fr : acc.account_name_en}</td>
+                      <td className="py-2 px-3 text-right font-mono">
+                        <DisplayAmount amount={acc.debit} currency={currency} locale={locale} align="end" />
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono">
+                        <DisplayAmount amount={acc.credit} currency={currency} locale={locale} align="end" />
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="font-extrabold border-t-2 border-slate-300 dark:border-white/20">
+                    <td className="py-2.5 px-3" colSpan={2}>
+                      {isFr ? "Total Balance de vérification" : "Total Trial Balance"}{" "}
+                      {statements.trial_balance.is_balanced && (
+                        <span className="ml-2 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]">
+                          {isFr ? "Équilibrée" : "Balanced"}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono">
+                      <DisplayAmount amount={statements.trial_balance.total_debit ?? 0} currency={currency} locale={locale} align="end" />
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono">
+                      <DisplayAmount amount={statements.trial_balance.total_credit ?? 0} currency={currency} locale={locale} align="end" />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </HorizontalScroller>
+          )}
+
+          {statementTab === "income_statement" && statements.income_statement && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+              {[
+                [isFr ? "Produits comptabilisés" : "Posted Revenue", statements.income_statement.revenue ?? 0],
+                [isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", statements.income_statement.cogs ?? 0],
+                [isFr ? "Marge brute" : "Gross Profit", statements.income_statement.gross_profit ?? 0],
+                [isFr ? "Charges d'exploitation" : "Operating Expenses", statements.income_statement.operating_expenses ?? 0],
+                [isFr ? "Résultat net" : "Net Income", statements.income_statement.net_income ?? 0],
+              ].map(([lbl, val]) => (
+                <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
+                  <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
+                    <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {statementTab === "balance_sheet" && statements.balance_sheet && (
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-500">{isFr ? "Total Actifs confirmés" : "Total Confirmed Assets"}</div>
+                  <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
+                    <DisplayAmount amount={statements.balance_sheet.assets ?? 0} currency={currency} locale={locale} />
+                  </div>
+                </div>
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-500">{isFr ? "Total Passifs confirmés" : "Total Confirmed Liabilities"}</div>
+                  <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
+                    <DisplayAmount amount={statements.balance_sheet.liabilities ?? 0} currency={currency} locale={locale} />
+                  </div>
+                </div>
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-500">{isFr ? "Résultats non distribués" : "Retained Earnings"}</div>
+                  <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
+                    <DisplayAmount amount={statements.balance_sheet.retained_earnings ?? 0} currency={currency} locale={locale} />
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {isFr ? statements.balance_sheet.scope_note_fr : statements.balance_sheet.scope_note_en}
+              </p>
+            </div>
+          )}
+
+          {statementTab === "reconciliation" && statements.bank_reconciliation && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/30">
+                <div className="font-bold text-emerald-800 dark:text-emerald-300">{isFr ? "Écritures rapprochées" : "Reconciled Entries"}</div>
+                <div className="text-xl font-extrabold mt-1">{statements.bank_reconciliation.reconciled_count ?? 0}</div>
+              </div>
+              <div className="p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/30">
+                <div className="font-bold text-amber-800 dark:text-amber-300">{isFr ? "Écritures en attente de rapprochement" : "Pending Reconciliation"}</div>
+                <div className="text-xl font-extrabold mt-1">{statements.bank_reconciliation.unreconciled_count ?? 0}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <SelectedDocumentInvoices key={`selected:${sourceKey}`} isFr={isFr} />
       <OcrAccountingInbox key={sourceKey} isFr={isFr} onSelect={setSelectedInvoice} />
+
+      <KpiLibraryDrawer
+        open={kpiDrawerOpen}
+        onClose={() => setKpiDrawerOpen(false)}
+        moduleName="accounting"
+        locale={locale}
+        library={overview?.kpi_library ?? []}
+        currentPreset={overview?.preferences?.preset}
+        presets={overview?.presets_available ?? []}
+        canSaveOrgDefault={canWriteAccounting}
+        onSaved={loadData}
+      />
 
       {/* Clickable Invoice Detail Drawer (F2) */}
       <InvoiceDetailDrawer

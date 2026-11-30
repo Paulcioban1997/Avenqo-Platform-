@@ -413,6 +413,9 @@ async def upload_company_dataset(
     except Exception:
         logger.exception("Failed to dispatch automatic training for dataset %s", dataset.id)
 
+    from backend.app.core.cache import tenant_cache
+
+    tenant_cache.invalidate_tenant(tenant.company_id)
     current_version = next((v for v in dataset.versions if v.is_current), dataset.versions[-1])
     return CompanyDatasetUploadResponse(
         dataset_id=dataset.id,
@@ -512,6 +515,9 @@ def submit_company_dataset_mapping(
 
     accepted = dataset.mapping.mapping_json.get("accepted", {}) if dataset.mapping else {}
     approved = dataset.mapping.approved if dataset.mapping else False
+    from backend.app.core.cache import tenant_cache
+
+    tenant_cache.invalidate_tenant(tenant.company_id)
     return MappingOverrideResponse(
         dataset_id=dataset.id,
         status=dataset.status,

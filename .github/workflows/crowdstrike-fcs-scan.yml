@@ -58,9 +58,18 @@ jobs:
           python -m pip install --upgrade pip "cyclonedx-bom>=4.5.0"
           cyclonedx-py requirements backend/requirements.txt --of JSON -o artifacts/sbom/backend-python.cdx.json
           npx --yes @cyclonedx/cyclonedx-npm --package-lock-only --output-format JSON --output-file artifacts/sbom/web-node.cdx.json web/package.json
-          echo "### Inventaire SBOM Natif Avenqo (CycloneDX)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Backend Python SBOM : \`artifacts/sbom/backend-python.cdx.json\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Frontend Next.js SBOM : \`artifacts/sbom/web-node.cdx.json\`" >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for sbom_path in ("artifacts/sbom/backend-python.cdx.json", "artifacts/sbom/web-node.cdx.json"):
+              payload = json.loads(Path(sbom_path).read_text(encoding="utf-8"))
+              assert payload.get("bomFormat") == "CycloneDX", f"Invalid bomFormat in {sbom_path}"
+              assert isinstance(payload.get("components"), list) and len(payload["components"]) > 0, f"Empty SBOM {sbom_path}"
+              print(f"Verified {sbom_path}: {len(payload['components'])} CycloneDX components")
+          PY
+          echo "### Inventaire SBOM Natif Avenqo (CycloneDX — Vérifié)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend Python SBOM : \`artifacts/sbom/backend-python.cdx.json\` (PASS)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Frontend Next.js SBOM : \`artifacts/sbom/web-node.cdx.json\` (PASS)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload CycloneDX SBOM artifacts
         uses: actions/upload-artifact@v4
@@ -70,7 +79,7 @@ jobs:
           retention-days: 30
 
   crowdstrike-fcs-scan:
-    name: CrowdStrike Falcon Cloud Security Assessment (Optional)
+    name: CrowdStrike Falcon Cloud Security (Requires FALCON_CLIENT_ID License)
     runs-on: ubuntu-latest
     needs: [native-sbom]
     steps:
@@ -93,9 +102,12 @@ jobs:
       - name: Report native fallback when CrowdStrike license is not configured
         if: steps.fcs_gate.outputs.configured != 'true'
         run: |
+          echo "::notice title=CrowdStrike Falcon Scan Skipped (No License)::SBOM CycloneDX généré et vérifié, mais le scan actif CrowdStrike Falcon est ignoré car les secrets FALCON_CLIENT_ID / FALCON_CLIENT_SECRET ne sont pas configurés."
           echo "### Statut CrowdStrike Falcon Cloud Security" >> "$GITHUB_STEP_SUMMARY"
           echo "CrowdStrike FCS non configuré — SBOM natif généré, scan Falcon ignoré jusqu'à activation des secrets (\`FALCON_CLIENT_ID\`, \`FALCON_CLIENT_SECRET\`, \`FALCON_CID\`)." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Mode d'hébergement : PaaS managé (Railway / Vercel) — aucun capteur noyau (\`falcon-sensor\`) requis." >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SBOM CycloneDX (Python + Node.js)** : \`GÉNÉRÉ & VÉRIFIÉ\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Scan actif CrowdStrike Falcon** : \`IGNORÉ SANS LICENCE\` (aucune protection Falcon active tant que les secrets ne sont pas fournis)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode d'hébergement : PaaS managé (Railway / Render) — aucun capteur noyau (\`falcon-sensor\`) requis." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare approved exceptions policy file if present
         id: fcs_policy

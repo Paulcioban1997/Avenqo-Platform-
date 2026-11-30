@@ -477,7 +477,13 @@ class TenantAnalyticsService:
             active_source_last_updated_at = min(source_updates) if source_updates else None
         source_datasets = datasets
         enabled_dataset_ids = RetailSourceService(self._session).enabled_dataset_ids(tenant)
-        if tenant.user_id is not None and active_source is not None and active_source.source_type != "all":
+        is_explicit_none = bool(
+            active_source is not None and (active_source.source_type or "").strip().lower() == "none"
+        )
+        if is_explicit_none:
+            source_datasets = ()
+            datasets = ()
+        elif tenant.user_id is not None and active_source is not None and active_source.source_type != "all":
             if active_source.source_type == "custom_set":
                 selected_ds_ids = set(getattr(active_source, "dataset_ids", []) or [])
                 selected_conn_ids = set(getattr(active_source, "connection_ids", []) or [])
@@ -595,16 +601,18 @@ class TenantAnalyticsService:
         status = self._status(
             tenant_datasets, statuses, prepared, deferred_dataset_ids
         )
-        if tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
+        if is_explicit_none:
+            status = "no_data"
+        elif tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
             status = "source_unavailable"
         if enabled_dataset_ids == frozenset() and not retail_states:
             status = "no_data"
-        if retail_states:
+        if retail_states and not is_explicit_none:
             if summaries or prepared:
                 status = "partial_ready" if deferred_dataset_ids or any(s != "ready" for s in source_statuses) else "ready"
             else:
                 status = "source_unavailable" if "SOURCE_UNAVAILABLE" in retail_states else "processing"
-        if tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
+        if not is_explicit_none and tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
             status = "source_unavailable"
         snapshot = TenantAnalyticsSnapshot(
             company=company,

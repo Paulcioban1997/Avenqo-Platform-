@@ -85,7 +85,7 @@ def is_call_already_ended_error(exc: Exception) -> bool:
 from backend.app.voice.quotes import signed_number_quote, verify_number_quote, valid_cost
 from backend.app.voice.telnyx_media import telnyx_media_socket, media_audio_available, issue_media_client_state
 from backend.app.core.security import verify_password
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 from backend.app.schemas.voice import (
     VoicePinRequest,
     VoicePinSetupRequest,
@@ -2040,226 +2040,104 @@ def update_user_phone_access(
     )
 
 
+class VoicePremiumFeatureUpdateRequest(BaseModel):
+    action: str | None = None  # "enable_all" | "disable_all" | None
+    feature_key: str | None = None
+    enabled: bool | None = None
+    config: dict[str, Any] | None = None
+
+
 @router.get("/premium-features")
 def list_voice_premium_features(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Returns the certified status of the 10 Voice AI premium improvements."""
-    features = [
-        {
-            "id": 1,
-            "key": "ultra_low_latency_voice",
-            "title": "Ultra-Low Latency Voice",
-            "description_fr": "Réponses vocales plus rapides, interruptions naturelles, moins de silences",
-            "description_en": "Faster vocal responses, natural interruptions, less silence",
-            "status": "available",
-            "status_label_fr": "Disponible",
-            "status_label_en": "Available",
-            "proof": "Gemini Live WebRTC/SIP direct audio streaming avec buffers 20-40ms intégrés",
-            "is_enabled": True,
-        },
-        {
-            "id": 2,
-            "key": "adaptive_ai_router",
-            "title": "Adaptive AI Router",
-            "description_fr": "Gemini Live pour les conversations, raisonnement avancé seulement quand nécessaire",
-            "description_en": "Gemini Live for speech, advanced reasoning only when required",
-            "status": "available",
-            "status_label_fr": "Disponible",
-            "status_label_en": "Available",
-            "proof": "Bifurcation dynamique des intentions complexes vers Central AI (GPT-4o mini / Gemini Pro)",
-            "is_enabled": True,
-        },
-        {
-            "id": 3,
-            "key": "company_knowledge_brain",
-            "title": "Company Knowledge Brain",
-            "description_fr": "IA qui utilise les catalogues, politiques, données et documents autorisés de chaque entreprise",
-            "description_en": "AI powered exclusively by verified company catalogs, policies and data",
-            "status": "available",
-            "status_label_fr": "Disponible",
-            "status_label_en": "Available",
-            "proof": "Company Intelligence Service injectant fiches entreprise, horaires et politiques vérifiées",
-            "is_enabled": True,
-        },
-        {
-            "id": 4,
-            "key": "revenue_growth_copilot",
-            "title": "Revenue Growth Copilot",
-            "description_fr": "Détecte des opportunités de ventes supplémentaires avec des données vérifiées",
-            "description_en": "Detects upsell and cross-sell opportunities with verified inventory",
-            "status": "testing",
-            "status_label_fr": "En test",
-            "status_label_en": "In Testing",
-            "proof": "En phase de validation sur paniers réels et suggestions de produits complémentaires",
-            "is_enabled": False,
-        },
-        {
-            "id": 5,
-            "key": "employee_performance_coach",
-            "title": "Employee Performance Coach",
-            "description_fr": "Objectifs, conseils quotidiens, progrès hebdomadaires et suivi personnalisé",
-            "description_en": "Daily goals, personalized advice, weekly progress tracking",
-            "status": "coming_soon",
-            "status_label_fr": "À venir",
-            "status_label_en": "Coming Soon",
-            "proof": "Roadmap Q1 2027 — Module d'évaluation des compétences et formation vocale",
-            "is_enabled": False,
-        },
-        {
-            "id": 6,
-            "key": "omnichannel_memory",
-            "title": "Omnichannel Memory",
-            "description_fr": "Continuité autorisée entre téléphone, chatbot, CRM et courriels",
-            "description_en": "Authorized continuity between phone, chat, CRM and emails",
-            "status": "testing",
-            "status_label_fr": "En test",
-            "status_label_en": "In Testing",
-            "proof": "Indexation mémoire cross-canal en cours d'audit de conformité RGPD/Loi 25",
-            "is_enabled": False,
-        },
-        {
-            "id": 7,
-            "key": "live_multilingual_assistant",
-            "title": "Live Multilingual Assistant",
-            "description_fr": "Conversation multilingue et traduction vocale selon les capacités certifiées",
-            "description_en": "Multilingual conversations and real-time speech translation",
-            "status": "available",
-            "status_label_fr": "Disponible",
-            "status_label_en": "Available",
-            "proof": "Prise en charge native multilingue Gemini Live (FR, EN, RO certifiés en appels réels)",
-            "is_enabled": True,
-        },
-        {
-            "id": 8,
-            "key": "smart_human_handoff",
-            "title": "Smart Human Handoff",
-            "description_fr": "Transfert à la bonne personne avec résumé et contexte autorisé",
-            "description_en": "Seamless transfer to staff with real-time call summary",
-            "status": "available",
-            "status_label_fr": "Disponible",
-            "status_label_en": "Available",
-            "proof": "Transfert SIP/PSTN Telnyx vers employé identifié avec webhook d'acheminement",
-            "is_enabled": True,
-        },
-        {
-            "id": 9,
-            "key": "self_healing_voice",
-            "title": "Self-Healing Voice",
-            "description_fr": "Détection d'incidents, circuit breakers et basculement sécurisé du fournisseur IA",
-            "description_en": "Incident detection, circuit breakers and graceful provider failover",
-            "status": "available",
-            "status_label_fr": "Disponible",
-            "status_label_en": "Available",
-            "proof": "Circuit breakers sur webhooks Telnyx, reconnexion DTMF et gestion des appels fermés",
-            "is_enabled": True,
-        },
-        {
-            "id": 10,
-            "key": "voice_roi_analytics",
-            "title": "Voice ROI Analytics",
-            "description_fr": "Mesure des rendez-vous, conversions attribuables, coûts et qualité des appels",
-            "description_en": "Tracking appointments, attributable conversions, call costs and quality",
-            "status": "testing",
-            "status_label_fr": "En test",
-            "status_label_en": "In Testing",
-            "proof": "Agrégation de métriques d'appels et calcul de rentabilité en cours de finalisation",
-            "is_enabled": False,
-        },
-    ]
+    """Returns the real operational status, health, and persisted ON/OFF state of the 10 Voice Premium capabilities."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
     company_id = getattr(identity.user, "company_id", None)
-    voice_config: VoiceBusinessConfig | None = None
-    if company_id is not None:
-        voice_config = db.scalar(
-            select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == company_id)
+    user_id = getattr(identity.user, "id", None)
+    return VoicePremiumService(db).list_features(company_id, user_id)
+
+
+@router.put("/premium-features", dependencies=[Depends(require_active_subscription)])
+def update_voice_premium_features(
+    request: VoicePremiumFeatureUpdateRequest,
+    identity: CurrentIdentity = Depends(manage_voice),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Persists ON/OFF switches or bulk enable_all/disable_all for the 10 Voice Premium capabilities."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    _ensure_voice_access(db, identity.user.company_id)
+    try:
+        result = VoicePremiumService(db).update_switches(
+            identity.user.company_id,
+            identity.user.id,
+            action=request.action,
+            feature_key=request.feature_key,
+            enabled=request.enabled,
+            config_updates=request.config,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
-    for item in features:
-        key = item["key"]
-        p_status = item["status"]
+    AuditLogService(db).record(
+        actor_user_id=identity.user.id,
+        action="voice_premium_features_updated",
+        target_type="voice_configuration",
+        target_id=str(identity.user.company_id),
+        company_id=identity.user.company_id,
+        metadata={
+            "action": request.action,
+            "feature_key": request.feature_key,
+            "enabled": request.enabled,
+        },
+    )
+    return result
 
-        if company_id is None:
-            item["operational_status"] = "not_entitled"
-            item["operational_status_label_fr"] = "Non inclus"
-            item["operational_status_label_en"] = "Not Included"
-            item["operational_details"] = "Aucune entreprise associée au compte."
-        elif p_status == "testing":
-            item["operational_status"] = "in_testing"
-            item["operational_status_label_fr"] = "En test pilote"
-            item["operational_status_label_en"] = "Pilot Testing"
-            item["operational_details"] = "Fonctionnalité en phase de test pilote supervisé."
-        elif p_status == "coming_soon":
-            item["operational_status"] = "planned"
-            item["operational_status_label_fr"] = "Planifié"
-            item["operational_status_label_en"] = "Planned"
-            item["operational_details"] = "Déploiement prévu selon la feuille de route officielle."
-        else:  # available
-            if key in {"ultra_low_latency_voice", "adaptive_ai_router", "self_healing_voice"}:
-                if voice_config is not None and voice_config.enabled:
-                    item["operational_status"] = "ready"
-                    item["operational_status_label_fr"] = "Opérationnel"
-                    item["operational_status_label_en"] = "Ready"
-                    item["operational_details"] = "Activé et opérationnel sur l'agent vocal de l'entreprise."
-                elif voice_config is not None:
-                    item["operational_status"] = "configuration_required"
-                    item["operational_status_label_fr"] = "Configuration requise"
-                    item["operational_status_label_en"] = "Configuration Required"
-                    item["operational_details"] = "Agent vocal configuré mais actuellement inactif."
-                else:
-                    item["operational_status"] = "configuration_required"
-                    item["operational_status_label_fr"] = "Configuration requise"
-                    item["operational_status_label_en"] = "Configuration Required"
-                    item["operational_details"] = "L'agent vocal doit être configuré pour votre entreprise."
-            elif key == "live_multilingual_assistant":
-                if voice_config is not None and voice_config.enabled:
-                    item["operational_status"] = "ready"
-                    item["operational_status_label_fr"] = "Opérationnel"
-                    item["operational_status_label_en"] = "Ready"
-                    lang = voice_config.preferred_language or "fr"
-                    item["operational_details"] = f"Prise en charge multilingue active (langue principale : {lang})."
-                else:
-                    item["operational_status"] = "configuration_required"
-                    item["operational_status_label_fr"] = "Configuration requise"
-                    item["operational_status_label_en"] = "Configuration Required"
-                    item["operational_details"] = "Configuration de la langue et activation de l'agent requises."
-            elif key == "company_knowledge_brain":
-                has_brain = voice_config is not None and bool(voice_config.business_name and (voice_config.services or voice_config.greeting_message))
-                if has_brain and voice_config is not None and voice_config.enabled:
-                    item["operational_status"] = "ready"
-                    item["operational_status_label_fr"] = "Opérationnel"
-                    item["operational_status_label_en"] = "Ready"
-                    item["operational_details"] = "Connaissances et données d'entreprise connectées à l'IA vocale."
-                else:
-                    item["operational_status"] = "configuration_required"
-                    item["operational_status_label_fr"] = "Configuration requise"
-                    item["operational_status_label_en"] = "Configuration Required"
-                    item["operational_details"] = "Veuillez renseigner les informations et catalogues de votre entreprise."
-            elif key == "smart_human_handoff":
-                if voice_config is not None and voice_config.transfer_phone:
-                    item["operational_status"] = "ready"
-                    item["operational_status_label_fr"] = "Opérationnel"
-                    item["operational_status_label_en"] = "Ready"
-                    item["operational_details"] = f"Transfert d'urgence configuré vers {voice_config.transfer_phone}."
-                else:
-                    item["operational_status"] = "configuration_required"
-                    item["operational_status_label_fr"] = "Configuration requise"
-                    item["operational_status_label_en"] = "Configuration Required"
-                    item["operational_details"] = "Numéro de transfert d'urgence à renseigner dans la configuration vocale."
-            else:
-                item["operational_status"] = "ready"
-                item["operational_status_label_fr"] = "Opérationnel"
-                item["operational_status_label_en"] = "Ready"
-                item["operational_details"] = "Opérationnel."
 
-    return {
-        "features": features,
-        "available_count": sum(1 for f in features if f["status"] == "available"),
-        "testing_count": sum(1 for f in features if f["status"] == "testing"),
-        "coming_soon_count": sum(1 for f in features if f["status"] == "coming_soon"),
-        "operational_ready_count": sum(1 for f in features if f.get("operational_status") == "ready"),
-        "operational_configuration_required_count": sum(1 for f in features if f.get("operational_status") == "configuration_required"),
-    }
+@router.get("/roi-analytics", dependencies=[Depends(require_active_subscription)])
+def get_voice_roi_analytics(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Returns real Voice ROI, call volume, cost, latency, bookings, transfers, and labeled time-saving estimates."""
+    from backend.app.core.permission_grants import effective_permissions
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    if not ({"modules:manage", "data:read"} & set(effective_permissions(identity.user))) and not getattr(identity.user, "is_platform_admin", False):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    _ensure_voice_access(db, identity.user.company_id)
+    return VoicePremiumService(db).compute_roi_analytics(identity.user.company_id)
+
+
+@router.get("/revenue-opportunities", dependencies=[Depends(require_active_subscription)])
+def get_voice_revenue_opportunities(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Returns Revenue Growth Copilot opportunities strictly grounded in selected & authorized sources."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    _ensure_voice_access(db, identity.user.company_id)
+    svc = VoicePremiumService(db)
+    if not svc.is_switch_enabled(identity.user.company_id, "revenue_growth_copilot") or not svc.is_switch_enabled(identity.user.company_id, "company_knowledge_brain"):
+        return {"available": False, "reason": "feature_disabled", "opportunities": []}
+    return svc.compute_revenue_opportunities(identity.user.company_id, identity.user.id)
+
+
+@router.delete("/omnichannel-memory", dependencies=[Depends(require_active_subscription)])
+def delete_my_voice_omnichannel_memory(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Purges the authenticated user's omnichannel AI memory for this organization."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    return VoicePremiumService(db).purge_omnichannel_memory(identity.user.company_id, identity.user.id)
 
 
 @router.post("/telnyx/webhook", dependencies=[Depends(rate_limit("voice_telnyx_webhook", "rate_limit_webhook_per_minute"))])

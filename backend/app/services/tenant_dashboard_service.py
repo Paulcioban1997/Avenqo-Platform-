@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from backend.app.ai.tools.business.analytics import (
@@ -45,7 +45,16 @@ class TenantDashboardService:
         self._analytics = analytics
         self._recommendations = recommendations
 
-    def build(self, tenant: TenantContext, period_key: str | None = None) -> dict[str, Any]:
+    def build(
+        self,
+        tenant: TenantContext,
+        period_key: str | None = None,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> dict[str, Any]:
+        from backend.app.services.dashboard_dynamic_kpi_builder import build_dashboard_dynamic_kpis
+
         snapshot = self._analytics.load_for_dashboard(tenant)
         metrics_service = BusinessMetricsService()
         timezone_name = getattr(snapshot.company, "timezone", None) or "UTC"
@@ -56,6 +65,8 @@ class TenantDashboardService:
             period_key,
             timezone_name=timezone_name,
             now=datetime.now(timezone.utc),
+            date_from=date_from,
+            date_to=date_to,
             source=period_source,
         )
         if period_key == "all" and snapshot.retail_summaries:
@@ -78,9 +89,12 @@ class TenantDashboardService:
             self._kpi(key, snapshot, snapshot.currency, period, period_key, metrics_service)
             for key in BUSINESS_METRIC_FIELDS
         ]
-        recommendations = self._recommendations.build_from_snapshot(tenant, snapshot)[
-            "recommendations"
-        ]
+        recommendations = self._recommendations.build_from_snapshot(
+            tenant,
+            snapshot,
+            period_key=period_key,
+            period_bounds=period,
+        )["recommendations"]
         trend_source = snapshot.source_for(
             BUSINESS_METRIC_FIELDS["revenue"] | BUSINESS_METRIC_FIELDS["orders"]
         )
@@ -112,6 +126,32 @@ class TenantDashboardService:
                         "change_percent": None,
                     }]
                 }
+        priorities_payload = [
+            {
+                "id": item["id"],
+                "type": item["type"],
+                "title": item["title"],
+                "explanation": item["explanation"],
+                "severity": item["priority"],
+                "source_capability": item["source_capability"],
+                "evidence": item["evidence"],
+                "suggested_action": item["suggested_action"],
+                "action_route": item["action_route"],
+            }
+            for item in recommendations[:3]
+        ]
+        conversion_payload = self._conversion(snapshot, period, period_key)
+        legacy_kpis_dicts = [asdict(kpi) for kpi in kpis]
+        dynamic_bundle = build_dashboard_dynamic_kpis(
+            session=getattr(self._analytics, "_session", None),
+            tenant=tenant,
+            snapshot=snapshot,
+            legacy_kpis=legacy_kpis_dicts,
+            conversion_payload=conversion_payload,
+            priorities=priorities_payload,
+            period_bounds=period,
+            period_key=period_key,
+        )
         return {
             "status": snapshot.status,
             "generated_at": datetime.now(timezone.utc),
@@ -121,23 +161,15 @@ class TenantDashboardService:
             },
             "period": period,
             "capabilities": sorted(snapshot.capabilities),
-            "kpis": [asdict(kpi) for kpi in kpis],
+            "kpis": legacy_kpis_dicts,
+            "visible_kpis": dynamic_bundle["visible_kpis"],
+            "kpi_library": dynamic_bundle["kpi_library"],
+            "preferences": dynamic_bundle["preferences"],
+            "presets_available": dynamic_bundle["presets_available"],
+            "data_date_span": dynamic_bundle["data_date_span"],
             "metrics": [kpi.metric for kpi in kpis if kpi.metric is not None],
             "data_freshness": DataFreshnessService().for_snapshot(snapshot).as_dict(),
-            "priorities": [
-                {
-                    "id": item["id"],
-                    "type": item["type"],
-                    "title": item["title"],
-                    "explanation": item["explanation"],
-                    "severity": item["priority"],
-                    "source_capability": item["source_capability"],
-                    "evidence": item["evidence"],
-                    "suggested_action": item["suggested_action"],
-                    "action_route": item["action_route"],
-                }
-                for item in recommendations[:3]
-            ],
+            "priorities": priorities_payload,
             "trend": {"points": trend.get("points", [])},
             "category_split": self._dimension_split(
                 snapshot, period, period_key, "product_category"
@@ -146,7 +178,7 @@ class TenantDashboardService:
                 snapshot, period, period_key, "customer_region",
                 fallback_canonical="customer_country",
             ),
-            "conversion": self._conversion(snapshot, period, period_key),
+            "conversion": conversion_payload,
             "connections": {
                 "total": len(snapshot.statuses),
                 "ready": snapshot.statuses.count("ready"),
@@ -232,29 +264,6 @@ class TenantDashboardService:
             conv = compute_conversion_rate(source, date_from=date_from, date_to=date_to)
             if conv.get("available") and conv.get("value") is not None:
                 return conv
-        if hasattr(self, "_analytics") and getattr(self._analytics, "_session", None) is not None:
-            try:
-                from backend.app.models.crm import CRMLead
-                from sqlalchemy import select
-                company_id = snapshot.company.id if snapshot.company else None
-                if company_id is not None:
-                    leads = list(self._analytics._session.scalars(
-                        select(CRMLead).where(CRMLead.company_id == company_id)
-                    ).all())
-                    if leads:
-                        total_leads = len(leads)
-                        qualified = sum(1 for l in leads if getattr(l, "status", None) in {"qualified", "converted", "won"})
-                        if total_leads > 0:
-                            return {
-                                "available": True,
-                                "reason": None,
-                                "value": round((qualified / total_leads) * 100, 1),
-                                "type": "crm_leads",
-                                "basis": "lead_conversion_rate",
-                                "label": "Taux de conversion",
-                            }
-            except Exception:
-                pass
         return {"available": False, "reason": "missing_sessions_or_customers", "value": None}
 
     def _kpi(

@@ -135,7 +135,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 const contextResponse = await apiFetch(`${sourceApi.current}/context`);
                 const context = await contextResponse.json();
                 if (canConfirmSource() && context && !Array.isArray(context) && Array.isArray(context.sources)) {
-                  setSourceContext(context);
+                  setSourceContext((prev) => {
+                    const prevKey = prev ? `${prev.state}:${prev.source_type ?? ""}:${prev.source_id ?? ""}:${prev.sources?.length ?? 0}` : "";
+                    const nextKey = `${context.state}:${context.source_type ?? ""}:${context.source_id ?? ""}:${context.sources?.length ?? 0}`;
+                    if (prev && prevKey !== nextKey) {
+                      setSourceRevision((value) => value + 1);
+                    }
+                    return context;
+                  });
                   setSourceChoices(context.sources);
                   setActiveDataSources(namesForContext(context));
                   setSourceSelectionState(null);
@@ -192,7 +199,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const response = await apiFetch(`${base}/context`);
         const context: SourceContext = await response.json();
         if (!isCurrent()) return;
-        if (!Array.isArray(context?.sources) || context.source_type !== sourceType || context.source_id !== sourceId) {
+        if (
+          !Array.isArray(context?.sources) ||
+          context.source_type !== sourceType ||
+          (sourceType !== "none" && sourceType !== "all" && context.source_id !== sourceId)
+        ) {
           throw new Error("Requested source could not be confirmed");
         }
         setSourceContext(context);
