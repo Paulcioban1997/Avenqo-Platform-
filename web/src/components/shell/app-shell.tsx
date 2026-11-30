@@ -305,7 +305,11 @@ export function AppShell({ children }: AppShellProps) {
           </button>
 
           {/* Official Avenqo brand logo or custom tenant logo for mobile/topbar */}
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2 group">
+          <Link
+            href="/dashboard"
+            onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))}
+            className="flex shrink-0 items-center gap-2 group"
+          >
             {showHeaderLogo ? (
               <img
                 src={brandMark}
@@ -481,7 +485,10 @@ export function AppShell({ children }: AppShellProps) {
           <div className={`p-5 border-b border-slate-200/80 dark:border-white/[0.08] ${showSidebarLogo ? "" : "lg:hidden"}`}>
             <Link
               href="/dashboard"
-              onClick={() => setIsSidebarOpen(false)}
+              onClick={() => {
+                setIsSidebarOpen(false);
+                window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
+              }}
               className="flex items-center gap-3 group"
             >
               {showSidebarLogo ? (
@@ -539,6 +546,9 @@ export function AppShell({ children }: AppShellProps) {
                       onClick={() => {
                         setIsSidebarOpen(false);
                         if (item.href === "/voice") setIsCopilotOpen(false);
+                        if (item.href === "/dashboard") {
+                          window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
+                        }
                       }}
                       className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                         isActive
@@ -696,6 +706,7 @@ export function AppShell({ children }: AppShellProps) {
         {allows(["data:read"]) && (
         <Link
           href="/dashboard"
+          onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))}
           className={`flex min-w-0 flex-col items-center gap-0.5 text-[10px] font-semibold ${
             pathname === "/dashboard" ? "text-[#0076FF] dark:text-[#00D4FF]" : "text-slate-500 dark:text-[#94A3B8]"
           }`}

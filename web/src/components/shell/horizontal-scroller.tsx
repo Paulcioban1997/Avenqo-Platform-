@@ -74,9 +74,9 @@ export function HorizontalScroller({ children, className = "" }: HorizontalScrol
         aria-label="Défiler vers la gauche"
         disabled={!edges.left}
         onClick={() => scrollByDirection(-1)}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0076FF]/40 bg-[#0076FF]/10 text-[#0076FF] shadow-xs disabled:cursor-not-allowed disabled:opacity-35 dark:text-[#00D4FF]"
+        className="self-center inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0076FF]/40 bg-[#0076FF]/10 text-[#0076FF] shadow-xs transition-opacity disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#00D4FF]"
       >
-        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </button>
       <div
         ref={scrollerRef}
@@ -91,9 +91,9 @@ export function HorizontalScroller({ children, className = "" }: HorizontalScrol
         aria-label="Défiler vers la droite"
         disabled={!edges.right}
         onClick={() => scrollByDirection(1)}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0076FF]/40 bg-[#0076FF]/10 text-[#0076FF] shadow-xs disabled:cursor-not-allowed disabled:opacity-35 dark:text-[#00D4FF]"
+        className="self-center inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0076FF]/40 bg-[#0076FF]/10 text-[#0076FF] shadow-xs transition-opacity disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#00D4FF]"
       >
-        <ChevronRight className="h-5 w-5" aria-hidden="true" />
+        <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   DollarSign,
   ShoppingCart,
@@ -9,18 +9,18 @@ import {
   Percent,
   Sparkles,
   Calendar,
-  ChevronDown,
   RefreshCw,
   ArrowRight,
   ShieldCheck,
   AlertCircle,
   MapPin,
   PieChart as PieIcon,
-  HelpCircle,
+  SlidersHorizontal,
+  BarChart3,
 } from "lucide-react";
-import { MetricCard, AvenqoCard, StatusBadge } from "@/components/ui/avenqo-card";
+import { AvenqoCard, StatusBadge } from "@/components/ui/avenqo-card";
 import { KPISkeleton, ChartSkeleton, AIInsightSkeleton } from "@/components/ui/skeleton";
-import { EmptyState, ErrorState } from "@/components/ui/status-states";
+import { EmptyState } from "@/components/ui/status-states";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
@@ -29,6 +29,12 @@ import { useSession } from "@/lib/session-context";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
+import {
+  DynamicKpiTile,
+  KpiLibraryDrawer,
+  type DynamicKpiItem,
+  type KpiPresetOption,
+} from "@/components/common/kpi-library-drawer";
 import { getAuthHeaders } from "@/lib/api-headers";
 
 export interface DashboardViewProps {
@@ -84,11 +90,49 @@ interface DashboardConversion {
   label?: string | null;
 }
 
+type DateRangeMode = "all" | "7d" | "30d" | "quarter" | "dataset_30d" | "custom";
+
+function resolveIntlLocale(locale: string): string {
+  if (!locale) return "fr-CA";
+  if (locale === "fr") return "fr-CA";
+  if (locale === "en") return "en-CA";
+  return locale;
+}
+
+function iconForKpi(key: string): React.ReactNode {
+  if (key === "revenue" || key === "profit_total" || key === "average_order_value" || key === "clv_historical" || key === "sales_forecast") {
+    return <DollarSign className="w-4 h-4" />;
+  }
+  if (key === "orders" || key === "top_profitable_products" || key === "loss_making_products") {
+    return <ShoppingCart className="w-4 h-4" />;
+  }
+  if (key === "active_customers" || key === "new_customers" || key === "returning_customers") {
+    return <Users className="w-4 h-4" />;
+  }
+  if (
+    key === "profit_margin" ||
+    key === "repeat_purchase_rate" ||
+    key === "lead_conversion_rate" ||
+    key === "ecommerce_conversion_rate" ||
+    key === "revenue_concentration" ||
+    key === "return_rate" ||
+    key === "goals_vs_actuals"
+  ) {
+    return <Percent className="w-4 h-4" />;
+  }
+  if (key === "revenue_growth") {
+    return <TrendingUp className="w-4 h-4" />;
+  }
+  return <BarChart3 className="w-4 h-4" />;
+}
+
 export function DashboardView({
   tenantName = "",
   userName = "",
 }: DashboardViewProps) {
   const { locale } = useLocale();
+  const isFr = locale.toLowerCase().startsWith("fr");
+  const intlLocale = resolveIntlLocale(locale);
   const t = getAppTranslations(locale);
   const application = getApplicationCatalog(locale);
   const company = application.company;
@@ -96,10 +140,21 @@ export function DashboardView({
   const dashboardHome = application.dashboardHome;
   const [greeting, setGreeting] = useState(t.dashboard.greetingMorning);
 
-  const [dateRange, setDateRange] = useState<"all" | "7d" | "30d" | "quarter">("30d");
+  // Section 7 P0 Rule: Default period is ALWAYS "all" ("Toute la période") on mount and navigation entry!
+  const [dateRange, setDateRange] = useState<DateRangeMode>("all");
+  const [customFrom, setCustomFrom] = useState<string>("");
+  const [customTo, setCustomTo] = useState<string>("");
+
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<ApiRequestError | null>(null);
   const [kpis, setKpis] = useState<Record<string, DashboardKPI>>({});
+  const [visibleDynamicKpis, setVisibleDynamicKpis] = useState<DynamicKpiItem[] | null>(null);
+  const [kpiLibrary, setKpiLibrary] = useState<DynamicKpiItem[]>([]);
+  const [kpiPresets, setKpiPresets] = useState<KpiPresetOption[]>([]);
+  const [currentPreset, setCurrentPreset] = useState<string>("default");
+  const [dataDateSpan, setDataDateSpan] = useState<{ min_date?: string | null; max_date?: string | null }>({});
+  const [kpiDrawerOpen, setKpiDrawerOpen] = useState(false);
+
   const [priorities, setPriorities] = useState<DashboardPriority[]>([]);
   const [trendPoints, setTrendPoints] = useState<DashboardTrendPoint[]>([]);
   const [categorySplit, setCategorySplit] = useState<DashboardSplit>({ available: false, items: [] });
@@ -108,10 +163,17 @@ export function DashboardView({
   const [currency, setCurrency] = useState("CAD");
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number | null>(null);
   const [calendarReconnectNeeded, setCalendarReconnectNeeded] = useState(false);
+
   const session = useSession();
   const loadRevision = useRef(0);
   const userFirstName = session.identity?.user.first_name ?? userName;
   const currentTenant = session.identity?.company.name ?? tenantName;
+  const canSaveOrgKpis = Boolean(
+    session.identity?.user.is_platform_admin ||
+    session.identity?.user.role === "owner" ||
+    session.identity?.user.role === "admin" ||
+    session.identity?.user.permissions?.includes("modules:manage")
+  );
 
   useEffect(() => {
     const hour = new Date().getHours();
@@ -124,11 +186,24 @@ export function DashboardView({
     );
   }, [t.dashboard.greetingAfternoon, t.dashboard.greetingEvening, t.dashboard.greetingMorning]);
 
-  const fetchDashboardData = async () => {
+  // Explicit navigation click to Dashboard resets period to "all" without resetting during in-page interaction
+  useEffect(() => {
+    const resetOnNav = () => {
+      setDateRange((prev) => (prev === "all" ? prev : "all"));
+    };
+    window.addEventListener("avenqo:dashboard-nav-reset", resetOnNav);
+    return () => window.removeEventListener("avenqo:dashboard-nav-reset", resetOnNav);
+  }, []);
+
+  const fetchDashboardData = useCallback(async () => {
+    if (dateRange === "custom" && (!customFrom || !customTo || customFrom > customTo)) {
+      return;
+    }
     const revision = ++loadRevision.current;
     setIsLoading(true);
     setError(null);
     setKpis({});
+    setVisibleDynamicKpis(null);
     setPriorities([]);
     setTrendPoints([]);
     setSelectedTrendIdx(null);
@@ -157,8 +232,16 @@ export function DashboardView({
         "7d": "last_7_days",
         "30d": "last_30_days",
         quarter: "current_quarter",
+        dataset_30d: "dataset_last_30_days",
+        custom: "custom",
       }[dateRange];
-      const res = await apiFetch(`/api/v1/dashboard?period=${periodKey}`, { headers });
+
+      const query =
+        dateRange === "custom"
+          ? `/api/v1/dashboard?period=custom&date_from=${encodeURIComponent(customFrom)}&date_to=${encodeURIComponent(customTo)}`
+          : `/api/v1/dashboard?period=${periodKey}`;
+
+      const res = await apiFetch(query, { headers });
 
       if (res.ok) {
         const data = await res.json();
@@ -171,6 +254,17 @@ export function DashboardView({
           });
           setKpis(mapped);
         }
+        if (Array.isArray(data.visible_kpis)) {
+          setVisibleDynamicKpis(data.visible_kpis);
+        } else {
+          setVisibleDynamicKpis(null);
+        }
+        setKpiLibrary(Array.isArray(data.kpi_library) ? data.kpi_library : []);
+        setKpiPresets(Array.isArray(data.presets_available) ? data.presets_available : []);
+        if (data.preferences?.preset) {
+          setCurrentPreset(data.preferences.preset);
+        }
+        setDataDateSpan(data.data_date_span && typeof data.data_date_span === "object" ? data.data_date_span : {});
         if (Array.isArray(data.priorities)) {
           setPriorities(data.priorities);
         }
@@ -186,31 +280,95 @@ export function DashboardView({
           ? data.conversion
           : { available: false, value: null });
       }
-    } catch (error) {
-      if (revision === loadRevision.current) setError(error instanceof ApiRequestError ? error : new ApiRequestError("backend_error"));
+    } catch (err) {
+      if (revision === loadRevision.current) {
+        setError(err instanceof ApiRequestError ? err : new ApiRequestError("backend_error"));
+      }
     } finally {
       if (revision === loadRevision.current) setIsLoading(false);
     }
-  };
+  }, [dateRange, customFrom, customTo]);
 
   useEffect(() => {
-    fetchDashboardData();
+    void fetchDashboardData();
     return () => { loadRevision.current++; };
-  }, [dateRange, session.sourceRevision, session.identity?.company.id]);
+  }, [fetchDashboardData, session.sourceRevision, session.identity?.company.id]);
 
-  // Unified chart timeline points derived strictly from actual data availability
-  const hasData = Object.keys(kpis).length > 0 && Object.values(kpis).some((k) => k.available);
   const periodLabel = {
     all: t.dashboard.dateRangeAll,
     "7d": t.dashboard.dateRange7d,
     "30d": t.dashboard.dateRange30d,
     quarter: t.dashboard.dateRangeQuarter,
+    dataset_30d: isFr ? "30 derniers j. du fichier" : "Last 30d of dataset",
+    custom: customFrom && customTo ? `${customFrom} → ${customTo}` : (isFr ? "Dates personnalisées" : "Custom dates"),
   }[dateRange];
 
-  // Format currency helper
+  // Build final visible KPI tiles (Dynamic KPI Visibility Engine: zero "N/A", "—", "À calculer", or artificial zeros)
+  const effectiveTiles: DynamicKpiItem[] = React.useMemo(() => {
+    if (visibleDynamicKpis !== null) {
+      return visibleDynamicKpis.filter(
+        (item) => item.calculable && item.visible && item.value !== null && item.value !== undefined
+      );
+    }
+    // Backwards-compatible fallback when unit-test mocks supply legacy `kpis` only
+    const fallback: DynamicKpiItem[] = [];
+    const legacyDefs: Array<{
+      id: string;
+      key: string;
+      fr: string;
+      en: string;
+      unit: "currency" | "count" | "percent";
+    }> = [
+      { id: "revenue", key: "revenue", fr: t.dashboard.revenue, en: t.dashboard.revenue, unit: "currency" },
+      { id: "orders", key: "orders", fr: t.dashboard.orders, en: t.dashboard.orders, unit: "count" },
+      { id: "customers", key: "active_customers", fr: t.dashboard.customers, en: t.dashboard.customers, unit: "count" },
+      { id: "aov", key: "average_order_value", fr: t.dashboard.aov, en: t.dashboard.aov, unit: "currency" },
+    ];
+    for (const def of legacyDefs) {
+      const k = kpis[def.id];
+      if (k && k.available && k.value !== null && k.value !== undefined) {
+        if (def.id === "aov" && Number(kpis.orders?.value ?? 0) <= 0) continue;
+        fallback.push({
+          key: def.key,
+          category: "commercial_growth",
+          epistemological_tier: "operational_metric",
+          label_fr: def.fr,
+          label_en: def.en,
+          unit: def.unit,
+          calculable: true,
+          visible: true,
+          enabled_by_user: true,
+          value: k.value,
+          change_percent: k.change_percent ?? null,
+          currency: def.unit === "currency" ? currency : null,
+          currency_confirmed: true,
+        });
+      }
+    }
+    if (conversion.available && conversion.value !== null && conversion.value !== undefined) {
+      const isRepeat = conversion.type === "repeat_customers";
+      const isSessions = conversion.type === "sessions";
+      fallback.push({
+        key: isRepeat ? "repeat_purchase_rate" : isSessions ? "ecommerce_conversion_rate" : "lead_conversion_rate",
+        category: "customer_intelligence",
+        epistemological_tier: "operational_metric",
+        label_fr: isRepeat ? "Taux de réachat" : isSessions ? "Taux de conversion e-commerce" : "Taux de conversion commerciale",
+        label_en: isRepeat ? "Repeat Purchase Rate" : isSessions ? "E-Commerce Conversion Rate" : "CRM Lead Conversion Rate",
+        unit: "percent",
+        calculable: true,
+        visible: true,
+        enabled_by_user: true,
+        value: conversion.value,
+      });
+    }
+    return fallback;
+  }, [visibleDynamicKpis, kpis, conversion, currency, t.dashboard]);
+
+  const hasData = effectiveTiles.length > 0 || trendPoints.length > 0;
+
   const formatMoney = (val: number | null | undefined) => {
-    if (val === null || val === undefined) return "—";
-    return new Intl.NumberFormat(locale === "fr" ? "fr-CA" : "en-CA", {
+    if (val === null || val === undefined) return "";
+    return new Intl.NumberFormat(intlLocale, {
       style: "currency",
       currency: currency || "CAD",
       minimumFractionDigits: 2,
@@ -223,80 +381,169 @@ export function DashboardView({
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
       {/* Dynamic Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
               {greeting}{userFirstName ? `, ${userFirstName}` : ""}
             </h1>
             {currentTenant && (
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 dark:bg-[#0076FF]/15 dark:text-[#00D4FF] border border-blue-200 dark:border-[#0076FF]/30">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 dark:bg-[#0076FF]/15 dark:text-[#00D4FF] border border-blue-200 dark:border-[#0076FF]/30">
                 {currentTenant}
               </span>
             )}
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
             {t.dashboard.trendSubtitle}
+            {dataDateSpan?.min_date && dataDateSpan?.max_date && (
+              <span className="ml-2 font-medium text-slate-600 dark:text-slate-300">
+                · {isFr ? "Couverture source :" : "Source span:"} {dataDateSpan.min_date} → {dataDateSpan.max_date}
+              </span>
+            )}
           </p>
         </div>
 
-        {/* Date Range Picker Controls */}
-        <div className="flex items-center gap-2">
-        <HorizontalScroller>
-          <div className="inline-flex w-max rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
-            <button
-              onClick={() => setDateRange("all")}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                dateRange === "all"
-                  ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {t.dashboard.dateRangeAll}
-            </button>
-            <button
-              onClick={() => setDateRange("7d")}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                dateRange === "7d"
-                  ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {t.dashboard.dateRange7d}
-            </button>
-            <button
-              onClick={() => setDateRange("30d")}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                dateRange === "30d"
-                  ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {t.dashboard.dateRange30d}
-            </button>
-            <button
-              onClick={() => setDateRange("quarter")}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                dateRange === "quarter"
-                  ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {t.dashboard.dateRangeQuarter}
-            </button>
+        {/* Date Range Picker & KPI Customization Controls */}
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="min-w-0 max-w-full flex-1 sm:flex-initial">
+            <HorizontalScroller>
+              <div className="inline-flex w-max rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
+                <button
+                  type="button"
+                  onClick={() => setDateRange("all")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    dateRange === "all"
+                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {t.dashboard.dateRangeAll}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateRange("7d")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    dateRange === "7d"
+                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {t.dashboard.dateRange7d}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateRange("30d")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    dateRange === "30d"
+                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {t.dashboard.dateRange30d}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateRange("quarter")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    dateRange === "quarter"
+                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {t.dashboard.dateRangeQuarter}
+                </button>
+                {dataDateSpan?.max_date && (
+                  <button
+                    type="button"
+                    onClick={() => setDateRange("dataset_30d")}
+                    title={
+                      isFr
+                        ? `30 derniers jours relatifs à la dernière date du fichier (${dataDateSpan.max_date}), distinct des jours calendaires actuels.`
+                        : `Last 30 days relative to the dataset's final date (${dataDateSpan.max_date}), distinct from current calendar days.`
+                    }
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      dateRange === "dataset_30d"
+                        ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                        : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {isFr ? "30 j fin fichier" : "Dataset last 30d"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
+                    if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
+                    setDateRange("custom");
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    dateRange === "custom"
+                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>{isFr ? "Personnalisé" : "Custom"}</span>
+                </button>
+              </div>
+            </HorizontalScroller>
           </div>
-        </HorizontalScroller>
+
+          {kpiLibrary.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setKpiDrawerOpen(true)}
+              className="px-3 py-2 rounded-xl bg-white dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#172652] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#0076FF] dark:text-[#00D4FF]" />
+              <span>{isFr ? "KPI" : "KPIs"}</span>
+            </button>
+          )}
 
           <button
-            onClick={fetchDashboardData}
+            type="button"
+            onClick={() => void fetchDashboardData()}
             aria-label={company.employeesRefreshTooltip}
-            className="p-2 rounded-xl bg-white dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#172652] text-slate-600 dark:text-[#94A3B8] transition-colors"
+            className="p-2 rounded-xl bg-white dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#172652] text-slate-600 dark:text-[#94A3B8] transition-colors cursor-pointer"
             title={company.employeesRefreshTooltip}
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
           </button>
         </div>
       </div>
+
+      {/* Custom Date Range Inputs */}
+      {dateRange === "custom" && (
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center gap-3 text-xs">
+          <span className="font-bold text-slate-700 dark:text-slate-200">
+            {isFr ? "Plage personnalisée :" : "Custom date range:"}
+          </span>
+          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+            <span>{isFr ? "Du" : "From"}</span>
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+            <span>{isFr ? "Au" : "To"}</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+            />
+          </label>
+          {customFrom && customTo && customFrom > customTo && (
+            <span className="text-rose-600 dark:text-rose-400 font-semibold">
+              {isFr ? "La date de début doit précéder la date de fin." : "Start date must be on or before end date."}
+            </span>
+          )}
+        </div>
+      )}
 
       {calendarReconnectNeeded && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in shadow-xs">
@@ -306,12 +553,12 @@ export function DashboardView({
             </div>
             <div>
               <p className="text-sm font-bold text-amber-950 dark:text-amber-200">
-                {locale.startsWith("fr")
+                {isFr
                   ? "Reconnectez Google Calendar pour reprendre les réservations"
                   : "Reconnect Google Calendar to resume appointment booking"}
               </p>
               <p className="text-xs text-amber-800/90 dark:text-amber-300/80">
-                {locale.startsWith("fr")
+                {isFr
                   ? "Le jeton Google Calendar a expiré. Les disponibilités externes ne peuvent pas être vérifiées, suspendant la prise de rendez-vous."
                   : "Google Calendar token expired. External availability cannot be confirmed, pausing bookings."}
               </p>
@@ -321,127 +568,52 @@ export function DashboardView({
             href="/crm?tab=connections"
             className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shrink-0 flex items-center gap-1.5 shadow-sm"
           >
-            <span>{locale.startsWith("fr") ? "Reconnecter" : "Reconnect"}</span>
+            <span>{isFr ? "Reconnecter" : "Reconnect"}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </a>
         </div>
       )}
 
-      {/* KPI Grid (5 Metrics) */}
-      <HorizontalScroller>
-      <div className="flex w-max gap-4 [&>*]:w-[220px] [&>*]:shrink-0">
-        {isLoading ? (
-          <>
-            <KPISkeleton />
-            <KPISkeleton />
-            <KPISkeleton />
-            <KPISkeleton />
-            <KPISkeleton />
-          </>
-        ) : (
-          <>
-            {/* Chiffre d'affaires / Revenue */}
-            <MetricCard
-              title={t.dashboard.revenue}
-              value={kpis.revenue?.available ? <DisplayAmount amount={kpis.revenue.value} currency={currency} locale={locale === "fr" ? "fr-CA" : "en-CA"} /> : "—"}
-              delta={
-                (kpis.orders?.value ?? 0) === 0 || (kpis.revenue?.value ?? 0) === 0
-                  ? null
-                  : (kpis.revenue?.change_percent ?? null)
-              }
-              period={periodLabel}
-              icon={<DollarSign className="w-4 h-4" />}
+      {/* Uniform-Height Dynamic KPI Grid — Auto-reflows with zero empty slots & zero N/A cards */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+          <KPISkeleton />
+          <KPISkeleton />
+          <KPISkeleton />
+          <KPISkeleton />
+        </div>
+      ) : effectiveTiles.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+          {effectiveTiles.map((tile) => (
+            <DynamicKpiTile
+              key={tile.key}
+              item={tile}
+              locale={locale}
+              periodLabel={periodLabel}
+              icon={iconForKpi(tile.key)}
             />
+          ))}
+        </div>
+      ) : null}
 
-            {/* Commandes / Orders */}
-            <MetricCard
-              title={t.dashboard.orders}
-              value={kpis.orders?.available ? (kpis.orders.value ?? 0).toLocaleString() : "—"}
-              delta={
-                (kpis.orders?.value ?? 0) === 0
-                  ? null
-                  : (kpis.orders?.change_percent ?? null)
-              }
-              period={periodLabel}
-              icon={<ShoppingCart className="w-4 h-4" />}
-            />
-
-            {/* Clients / Customers */}
-            <MetricCard
-              title={t.dashboard.customers}
-              value={kpis.customers?.available ? (kpis.customers.value ?? 0).toLocaleString() : "—"}
-              delta={
-                (kpis.orders?.value ?? 0) === 0 || (kpis.customers?.value ?? 0) === 0
-                  ? null
-                  : (kpis.customers?.change_percent ?? null)
-              }
-              period={periodLabel}
-              icon={<Users className="w-4 h-4" />}
-            />
-
-            {/* Panier moyen / AOV */}
-            <MetricCard
-              title={t.dashboard.aov}
-              value={kpis.aov?.available ? <DisplayAmount amount={kpis.aov.value} currency={currency} locale={locale === "fr" ? "fr-CA" : "en-CA"} /> : "—"}
-              delta={
-                (kpis.orders?.value ?? 0) === 0 || (kpis.aov?.value ?? 0) === 0
-                  ? null
-                  : (kpis.aov?.change_percent ?? null)
-              }
-              period={periodLabel}
-              icon={<TrendingUp className="w-4 h-4" />}
-            />
-
-            {/* Taux de conversion / Ratio Transactions */}
-            {(() => {
-              const ordersCount = Number(kpis.orders?.value ?? 0);
-              const hasConversion = Boolean(conversion.available && conversion.value != null);
-              const displayVal = hasConversion && conversion.value != null
-                ? `${conversion.value.toFixed(1)}%`
-                : "—";
-              const displayTitle = t.dashboard.conversionRate;
-              const subLabel = conversion.type === "repeat_customers"
-                ? t.dashboard.conversionRepeatSub
-                : conversion.type === "sessions"
-                ? t.dashboard.conversionSessionsSub
-                : conversion.type === "crm_leads"
-                ? t.dashboard.conversionCrmSub
-                : conversion.type === "ads"
-                ? t.dashboard.conversionAdsSub
-                : null;
-              const displaySub = hasConversion
-                ? (subLabel ? `${subLabel} • ${periodLabel}` : periodLabel)
-                : t.dashboard.conversionUnavailable;
-              return (
-                <MetricCard
-                  title={displayTitle}
-                  value={displayVal}
-                  delta={
-                    ordersCount === 0 || !hasConversion
-                      ? null
-                      : (kpis.conversion_rate?.change_percent ?? null)
-                  }
-                  period={displaySub}
-                  icon={<Percent className="w-4 h-4" />}
-                />
-              );
-            })()}
-          </>
-        )}
-      </div>
-      </HorizontalScroller>
-
-      {!isLoading && dateRange !== "all" && (kpis.orders?.value ?? 0) === 0 && (
-        <div role="status" className="border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
-          {t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}
+      {!isLoading && dateRange !== "all" && (kpis.orders?.value ?? 0) === 0 && effectiveTiles.every((item) => item.key !== "orders" || item.value === 0) && (
+        <div role="status" className="rounded-xl border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span>{t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}</span>
+          <button
+            type="button"
+            onClick={() => setDateRange("all")}
+            className="text-xs font-bold underline text-amber-900 dark:text-amber-200 shrink-0 cursor-pointer"
+          >
+            {isFr ? "Afficher Toute la période" : "Show All time"}
+          </button>
         </div>
       )}
 
       {/* Main Charts & Avenqo AI Insight Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Combined Trend Chart */}
-        <div className="lg:col-span-2 space-y-6">
-          <AvenqoCard variant="default" className="p-6">
+        {/* Left 2 Cols: Combined Trend Chart + Dynamic Splits */}
+        <div className="lg:col-span-2 space-y-6 min-w-0">
+          <AvenqoCard variant="default" className="p-5 sm:p-6 overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-100 dark:border-white/[0.06]">
               <div>
                 <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
@@ -451,7 +623,7 @@ export function DashboardView({
                   {t.dashboard.trendSubtitle}
                 </p>
               </div>
-              <div className="flex items-center gap-4 text-xs">
+              <div className="flex items-center gap-4 text-xs shrink-0">
                 <div className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-[#94A3B8]">
                   <span className="w-3 h-1 rounded-full bg-[#0076FF]" />
                   <span>{t.dashboard.revenue}</span>
@@ -463,13 +635,12 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Interactive chart. Values stay outside the scroller so overflow cannot hide them. */}
             {isLoading ? (
               <ChartSkeleton height={240} />
             ) : hasData && trendPoints.length > 0 ? (
               <>
                 <p className="mb-3 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                  {locale.startsWith("fr")
+                  {isFr
                     ? "Le graphique reste dans la devise d'origine. Le montant sélectionné est un cours du jour, pas le taux de chaque vente."
                     : "The chart stays in the original currency. The selected amount uses today's rate, not each sale's rate."}
                 </p>
@@ -486,7 +657,7 @@ export function DashboardView({
                         {t.dashboard.revenue}
                       </p>
                       <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-[#F4F7FB]">
-                        <DisplayAmount amount={trendPoints[selectedTrendIdx].revenue} currency={currency} locale={locale === "fr" ? "fr-CA" : "en-CA"} />
+                        <DisplayAmount amount={trendPoints[selectedTrendIdx].revenue} currency={currency} locale={intlLocale} />
                       </p>
                     </div>
                     <div>
@@ -494,7 +665,7 @@ export function DashboardView({
                         {t.dashboard.orders}
                       </p>
                       <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-[#F4F7FB]">
-                        {trendPoints[selectedTrendIdx].orders.toLocaleString(locale === "fr" ? "fr-CA" : "en-CA")}
+                        {trendPoints[selectedTrendIdx].orders.toLocaleString(intlLocale)}
                       </p>
                     </div>
                   </div>
@@ -504,37 +675,36 @@ export function DashboardView({
                   </p>
                 )}
                 <HorizontalScroller>
-                  <div className="h-60 flex items-end gap-3 pt-4" style={{ minWidth: `${Math.max(trendPoints.length * 48, 320)}px` }}>
+                  <div className="h-60 flex items-end gap-3 pt-4" style={{ minWidth: `${Math.max(trendPoints.length * 48, 300)}px` }}>
                     {trendPoints.map((point, idx) => {
                       const maxRevenue = Math.max(...trendPoints.map((item) => item.revenue), 1);
                       const maxOrders = Math.max(...trendPoints.map((item) => item.orders), 1);
                       const revenueHeight = (point.revenue / maxRevenue) * 100;
                       const ordersHeight = (point.orders / maxOrders) * 100;
                       const selected = selectedTrendIdx === idx;
-                      const numberLocale = locale === "fr" ? "fr-CA" : "en-CA";
                       return (
-                      <button
-                        key={point.period}
-                        type="button"
-                        aria-pressed={selected}
-                        aria-label={`${point.period}. ${t.dashboard.revenue} ${formatMoney(point.revenue)}. ${t.dashboard.orders} ${point.orders.toLocaleString(numberLocale)}`}
-                        onClick={() => setSelectedTrendIdx(idx)}
-                        className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-0.5 group cursor-pointer ${selected ? "ring-2 ring-[#0076FF]" : ""}`}
-                      >
-                        <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
-                          <div
-                            className="w-1/2 rounded-t-md bg-[#0076FF] group-hover:bg-[#158bff] transition-all duration-300"
-                            style={{ height: `${revenueHeight}%` }}
-                          />
-                          <div
-                            className="w-1/2 rounded-t-md bg-[#00D4FF] group-hover:bg-cyan-300 transition-all duration-300"
-                            style={{ height: `${ordersHeight}%` }}
-                          />
-                        </div>
-                        <span className={`mt-2 text-[11px] font-medium ${selected ? "text-slate-900 dark:text-white" : "text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white"}`}>
-                          {point.period}
-                        </span>
-                      </button>
+                        <button
+                          key={point.period}
+                          type="button"
+                          aria-pressed={selected}
+                          aria-label={`${point.period}. ${t.dashboard.revenue} ${formatMoney(point.revenue)}. ${t.dashboard.orders} ${point.orders.toLocaleString(intlLocale)}`}
+                          onClick={() => setSelectedTrendIdx(idx)}
+                          className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-0.5 group cursor-pointer ${selected ? "ring-2 ring-[#0076FF]" : ""}`}
+                        >
+                          <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
+                            <div
+                              className="w-1/2 rounded-t-md bg-[#0076FF] group-hover:bg-[#158bff] transition-all duration-300"
+                              style={{ height: `${revenueHeight}%` }}
+                            />
+                            <div
+                              className="w-1/2 rounded-t-md bg-[#00D4FF] group-hover:bg-cyan-300 transition-all duration-300"
+                              style={{ height: `${ordersHeight}%` }}
+                            />
+                          </div>
+                          <span className={`mt-2 text-[11px] font-medium whitespace-nowrap ${selected ? "text-slate-900 dark:text-white" : "text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white"}`}>
+                            {point.period}
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -549,65 +719,60 @@ export function DashboardView({
             )}
           </AvenqoCard>
 
-          {/* Regional Sales & Category Breakdown */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* Donut Category Split */}
-            <AvenqoCard variant="default" className="p-5">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <PieIcon className="w-4 h-4 text-[#0076FF]" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
-                    {t.dashboard.categorySplitTitle}
-                  </h3>
-                </div>
-              </div>
-
-              {isLoading ? (
-                <ChartSkeleton height={120} />
-              ) : categorySplit.available && categorySplit.items.length > 0 ? (
-                <DashboardSplitList items={categorySplit.items} currency={currency} locale={locale === "fr" ? "fr-CA" : "en-CA"} />
-              ) : (
-                <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-                  {t.dashboard.categorySplitUnavailable}
-                </div>
+          {/* Regional Sales & Category Breakdown — Dynamic Visibility (only render available splits!) */}
+          {(isLoading ||
+            (categorySplit.available && categorySplit.items.length > 0) ||
+            (regionalSplit.available && regionalSplit.items.length > 0)) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              {(isLoading || (categorySplit.available && categorySplit.items.length > 0)) && (
+                <AvenqoCard variant="default" className="p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                      <PieIcon className="w-4 h-4 text-[#0076FF]" />
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
+                        {t.dashboard.categorySplitTitle}
+                      </h3>
+                    </div>
+                  </div>
+                  {isLoading ? (
+                    <ChartSkeleton height={120} />
+                  ) : (
+                    <DashboardSplitList items={categorySplit.items} currency={currency} locale={intlLocale} />
+                  )}
+                </AvenqoCard>
               )}
-            </AvenqoCard>
 
-            {/* Regional Distribution */}
-            <AvenqoCard variant="default" className="p-5">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#00D4FF]" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
-                    {t.dashboard.regionalSalesTitle}
-                  </h3>
-                </div>
-              </div>
-
-              {isLoading ? (
-                <ChartSkeleton height={120} />
-              ) : regionalSplit.available && regionalSplit.items.length > 0 ? (
-                <DashboardSplitList items={regionalSplit.items} currency={currency} locale={locale === "fr" ? "fr-CA" : "en-CA"} />
-              ) : (
-                <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-                  {t.dashboard.regionalSalesUnavailable}
-                </div>
+              {(isLoading || (regionalSplit.available && regionalSplit.items.length > 0)) && (
+                <AvenqoCard variant="default" className="p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-[#00D4FF]" />
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
+                        {t.dashboard.regionalSalesTitle}
+                      </h3>
+                    </div>
+                  </div>
+                  {isLoading ? (
+                    <ChartSkeleton height={120} />
+                  ) : (
+                    <DashboardSplitList items={regionalSplit.items} currency={currency} locale={intlLocale} />
+                  )}
+                </AvenqoCard>
               )}
-            </AvenqoCard>
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Right Col: Cartouche "Avenqo AI Insight" */}
-        <div className="space-y-6">
+        {/* Right Col: Synchronized Period-Aware "Avenqo AI Insight" */}
+        <div className="space-y-6 min-w-0">
           <AvenqoCard
             variant="highlighted"
-            className="p-6 relative overflow-hidden flex flex-col justify-between min-h-[380px]"
+            className="p-5 sm:p-6 relative overflow-hidden flex flex-col justify-between min-h-[380px]"
           >
             <div>
-              {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-blue-100 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#0076FF] to-[#00D4FF] text-white flex items-center justify-center shadow-xs">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#0076FF] to-[#00D4FF] text-white flex items-center justify-center shadow-xs shrink-0">
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <div>
@@ -615,14 +780,13 @@ export function DashboardView({
                       {t.dashboard.aiInsightTitle}
                     </h3>
                     <span className="text-[10px] text-[#0076FF] dark:text-[#00D4FF] font-semibold">
-                      {t.dashboard.aiInsightTitle}
+                      {periodLabel}
                     </span>
                   </div>
                 </div>
                 <StatusBadge status={priorities.length > 0 ? "active" : "pending"} size="sm" />
               </div>
 
-              {/* Body */}
               {isLoading ? (
                 <div className="py-6">
                   <AIInsightSkeleton />
@@ -634,11 +798,11 @@ export function DashboardView({
                       key={p.id}
                       className="p-3.5 rounded-xl bg-white/80 dark:bg-[#111D3D]/80 border border-slate-200/80 dark:border-white/[0.08] shadow-2xs space-y-2"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-start justify-between gap-2">
                         <span className="text-xs font-bold text-slate-900 dark:text-[#F4F7FB]">
                           {priorityTitle(p, dashboardHome, phase4d)}
                         </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-[#0076FF]/20 dark:text-[#00D4FF]">
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-[#0076FF]/20 dark:text-[#00D4FF] shrink-0">
                           {prioritySeverity(p.severity, phase4d)}
                         </span>
                       </div>
@@ -647,7 +811,7 @@ export function DashboardView({
                       </p>
                       {p.suggested_action && (
                         <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] text-[11px] font-semibold text-[#0076FF] dark:text-[#00D4FF] flex items-center gap-1">
-                          <ArrowRight className="w-3 h-3" />
+                          <ArrowRight className="w-3 h-3 shrink-0" />
                           <span>{priorityAction(p.suggested_action, phase4d, company)}</span>
                         </div>
                       )}
@@ -655,7 +819,6 @@ export function DashboardView({
                   ))}
                 </div>
               ) : (
-                /* Strict Zero-Mock Rule: Display "Données insuffisantes pour analyse" */
                 <div className="my-8 p-4 rounded-xl border border-dashed border-slate-200 dark:border-white/[0.08] text-center space-y-2 bg-slate-50/50 dark:bg-white/[0.02]">
                   <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
                   <div className="text-xs font-bold text-slate-800 dark:text-[#F4F7FB]">
@@ -668,10 +831,9 @@ export function DashboardView({
               )}
             </div>
 
-            {/* Footer */}
             <div className="mt-4 pt-3 border-t border-blue-100 dark:border-white/[0.06] flex items-center justify-between text-xs text-slate-500 dark:text-[#94A3B8]">
               <div className="flex items-center gap-1.5 text-[11px]">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>{t.dashboard.aiInsightConfidence}</span>
               </div>
               <span className="text-[11px] font-semibold text-slate-600 dark:text-[#F4F7FB]">
@@ -681,6 +843,18 @@ export function DashboardView({
           </AvenqoCard>
         </div>
       </div>
+
+      <KpiLibraryDrawer
+        open={kpiDrawerOpen}
+        onClose={() => setKpiDrawerOpen(false)}
+        moduleName="dashboard"
+        locale={locale}
+        library={kpiLibrary}
+        currentPreset={currentPreset}
+        presets={kpiPresets}
+        canSaveOrgDefault={canSaveOrgKpis}
+        onSaved={fetchDashboardData}
+      />
     </div>
   );
 }
@@ -767,6 +941,7 @@ function priorityAction(
   if (action === "review_product_concentration") return phase4d.reviewProductConcentration;
   if (action === "review_cross_sell_opportunities") return phase4d.reviewCrossSellOpportunities;
   if (action === "review_sales_performance") return company.navSalesLabel;
+  if (action.includes("période") || action.includes("period")) return action;
   return company.navRecommendationsLabel;
 }
 

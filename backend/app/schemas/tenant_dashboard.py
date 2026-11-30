@@ -98,6 +98,11 @@ class TenantDashboardResponse(BaseModel):
     period: DashboardPeriodResponse
     capabilities: list[str]
     kpis: list[DashboardKPIResponse]
+    visible_kpis: list[dict[str, Any]] = Field(default_factory=list)
+    kpi_library: list[dict[str, Any]] = Field(default_factory=list)
+    preferences: dict[str, Any] = Field(default_factory=dict)
+    presets_available: list[dict[str, Any]] = Field(default_factory=list)
+    data_date_span: dict[str, str | None] = Field(default_factory=dict)
     metrics: list[dict[str, Any]] = Field(default_factory=list)
     data_freshness: dict[str, Any] = Field(default_factory=dict)
     priorities: list[DashboardPriorityResponse]
