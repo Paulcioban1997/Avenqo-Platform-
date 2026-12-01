@@ -35,7 +35,7 @@ RUN apt-get -o Acquire::Retries=5 update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir --upgrade "pip>=25.0" "setuptools>=80.9.0" "wheel>=0.46.2" \
+RUN pip install --no-cache-dir --upgrade "setuptools>=80.9.0" "wheel>=0.46.2" \
     && pip install --no-cache-dir -r backend/requirements.txt \
     && rm -f /usr/local/lib/python3.11/ensurepip/_bundled/setuptools-*.whl
 
