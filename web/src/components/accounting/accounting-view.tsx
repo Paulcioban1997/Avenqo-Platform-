@@ -47,6 +47,7 @@ import {
 } from "@/components/common/kpi-library-drawer";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
+import { getAccountingUiCopy } from "@/lib/i18n/accounting-ui-copy";
 import { useOptionalSession } from "@/lib/session-context";
 import {
   InvoiceDetailDrawer,
@@ -442,6 +443,7 @@ function kpiIconForKey(key: string): React.ReactNode {
 export function AccountingView() {
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
+  const ac = getAccountingUiCopy(locale);
   const isFr = locale.toLowerCase().startsWith("fr");
   const session = useOptionalSession();
 
@@ -606,6 +608,13 @@ export function AccountingView() {
   useEffect(() => {
     setEntryForm((prev) => ({ ...prev, currency }));
   }, [currency]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#ocr-documents") {
+      setMainTab("records");
+      setRecordsView("ocr");
+    }
+  }, []);
 
   const invoicesWithDuplicates = useMemo(
     () => enrichDuplicateFlags(invoices, isFr),
@@ -885,14 +894,14 @@ export function AccountingView() {
     }
   };
 
-  const handleExport = async (fmt: "pdf" | "xlsx" | "csv") => {
+  const handleExport = async (fmt: "pdf" | "xlsx" | "csv" | "fec" | "iif" | "json") => {
     setExportMenuOpen(false);
     setExportingFmt(fmt);
     setActionFeedback(null);
     try {
       const url = `/api/v1/accounting/export?format=${fmt}&period=${encodeURIComponent(
         periodFilter
-      )}&locale=${isFr ? "fr" : "en"}`;
+      )}&locale=${encodeURIComponent(locale || (isFr ? "fr" : "en"))}`;
       const resp = await fetch(url, { headers: getAuthHeaders() });
       if (!resp.ok) {
         const errData = await resp.json().catch(() => ({}));
@@ -901,8 +910,9 @@ export function AccountingView() {
       const blob = await resp.blob();
       const disp = resp.headers.get("Content-Disposition") || "";
       const match = disp.match(/filename="?([^"]+)"?/i);
+      const fallbackExt = fmt === "fec" ? "txt" : fmt;
       const filename =
-        match?.[1] || `avenqo-dossier-comptable-${new Date().toISOString().slice(0, 10)}.${fmt}`;
+        match?.[1] || `avenqo-dossier-comptable-${new Date().toISOString().slice(0, 10)}.${fallbackExt}`;
       const objUrl = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objUrl;
@@ -1046,9 +1056,9 @@ export function AccountingView() {
     }
     if (targetTab === "overview") {
       if (targetSection === "profitability") {
-        document.getElementById("accounting-categories")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("accounting-categories")?.scrollIntoView?.({ behavior: "smooth" });
       } else {
-        document.getElementById("accounting-chart")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("accounting-chart")?.scrollIntoView?.({ behavior: "smooth" });
       }
       return;
     }
@@ -1957,7 +1967,7 @@ export function AccountingView() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
-                {t.navigation.accountingAi || (isFr ? "Comptabilité" : "Accounting")}
+                {t.navigation.accountingAi || ac.title}
               </h1>
 
               {overview?.source_context?.selection && (
@@ -1978,13 +1988,9 @@ export function AccountingView() {
                       <span className="opacity-60">·</span>
                       <span>
                         {isStrictlyUpToDate
-                          ? isFr
-                            ? "✓ Synchronisé"
-                            : "✓ Synced"
+                          ? ac.syncedBadge
                           : totalPendingCount > 0
-                            ? isFr
-                              ? `${totalPendingCount} à valider`
-                              : `${totalPendingCount} to validate`
+                            ? `${totalPendingCount} ${ac.toValidateBadge.toLowerCase()}`
                             : isFr
                               ? "✓ Prêt"
                               : "✓ Ready"}
@@ -1995,9 +2001,7 @@ export function AccountingView() {
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-              {isFr
-                ? "Suivi financier simple et Grand Livre prêt pour votre comptable ou Fisqora."
-                : "Simple financial tracking and General Ledger ready for your accountant or Fisqora."}
+              {ac.subtitle}
             </p>
           </div>
         </div>
@@ -2011,7 +2015,7 @@ export function AccountingView() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
             >
               <Plus size={14} />
-              <span>{isFr ? "Nouvelle écriture" : "New entry"}</span>
+              <span>{ac.newEntry}</span>
             </button>
           )}
 
@@ -2029,9 +2033,7 @@ export function AccountingView() {
                   ? isFr
                     ? `Export ${exportingFmt.toUpperCase()}…`
                     : `Exporting ${exportingFmt.toUpperCase()}…`
-                  : isFr
-                    ? "Exporter PDF / Excel"
-                    : "Export PDF / Excel"}
+                  : ac.exportMenu}
               </span>
               <ChevronDown size={13} />
             </button>
@@ -2039,7 +2041,7 @@ export function AccountingView() {
             {exportMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 shadow-xl p-1.5 z-40 space-y-0.5 text-xs"
+                className="absolute right-0 mt-1.5 w-64 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 shadow-xl p-1.5 z-40 space-y-0.5 text-xs"
               >
                 <button
                   type="button"
@@ -2049,9 +2051,9 @@ export function AccountingView() {
                 >
                   <FileText size={14} className="text-rose-500" />
                   <div>
-                    <div>{isFr ? "Dossier comptable (PDF)" : "Accounting Pack (PDF)"}</div>
+                    <div>{ac.downloadPdf}</div>
                     <div className="text-[10px] font-normal text-slate-400">
-                      {isFr ? "Prêt pour comptable & FISQORA" : "Accountant & FISQORA ready"}
+                      {ac.readyForAccountant}
                     </div>
                   </div>
                 </button>
@@ -2062,7 +2064,7 @@ export function AccountingView() {
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
                 >
                   <FileSpreadsheet size={14} className="text-emerald-500" />
-                  <span>{isFr ? "Classeur Excel (.xlsx)" : "Excel Workbook (.xlsx)"}</span>
+                  <span>{ac.exportExcel}</span>
                 </button>
                 <button
                   type="button"
@@ -2071,7 +2073,34 @@ export function AccountingView() {
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
                 >
                   <FileText size={14} className="text-[#0076FF]" />
-                  <span>{isFr ? "Tableau CSV (.csv)" : "CSV Spreadsheet (.csv)"}</span>
+                  <span>{ac.exportCsv}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("fec")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <BookOpenCheck size={14} className="text-indigo-500" />
+                  <span>{ac.exportFec}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("iif")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <FileSpreadsheet size={14} className="text-amber-500" />
+                  <span>{ac.exportIif}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("json")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <FileText size={14} className="text-cyan-500" />
+                  <span>{ac.exportJson}</span>
                 </button>
                 <div className="border-t border-slate-100 dark:border-white/10 my-1" />
                 <button
@@ -2115,10 +2144,10 @@ export function AccountingView() {
           >
             {(
               [
-                { id: "overview", label: isFr ? "Résumé" : "Summary" },
+                { id: "overview", label: ac.tabOverview },
                 {
                   id: "records",
-                  label: isFr ? "Transactions & Factures" : "Transactions & Invoices",
+                  label: ac.tabRecords,
                   badge:
                     totalPendingCount > 0
                       ? totalPendingCount
@@ -2127,10 +2156,10 @@ export function AccountingView() {
                         : undefined,
                   badgeTone: totalPendingCount > 0 ? "amber" : undefined,
                 },
-                { id: "ledger", label: isFr ? "Grand Livre & Export" : "General Ledger & Export" },
+                { id: "ledger", label: ac.tabLedger },
                 {
                   id: "audit",
-                  label: "Audit",
+                  label: ac.tabAudit,
                   badge: auditIssuesCount > 0 ? auditIssuesCount : undefined,
                   badgeTone: auditIssuesCount > 0 ? "amber" : undefined,
                 },
@@ -2182,7 +2211,7 @@ export function AccountingView() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
           >
             <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
-            <span>{isFr ? "Personnaliser KPI" : "Customize KPIs"}</span>
+            <span>{ac.customizeKpis}</span>
           </button>
         )}
       </div>
@@ -2312,13 +2341,9 @@ export function AccountingView() {
 
                     <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
                       {isStrictlyUpToDate
-                        ? isFr
-                          ? "Tout est à jour"
-                          : "Up to date"
+                        ? ac.allUpToDate
                         : totalPendingCount > 0
-                          ? isFr
-                            ? `${totalPendingCount} en attente`
-                            : `${totalPendingCount} pending`
+                          ? `${totalPendingCount} ${ac.toValidateBadge.toLowerCase()}`
                           : isFr
                             ? "À préparer"
                             : "Ready to review"}
@@ -2440,9 +2465,7 @@ export function AccountingView() {
                     <div>
                       <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
                         <TrendingUp size={16} className="text-[#0076FF]" />
-                        <span>
-                          {isFr ? "Évolution mensuelle — Revenus & Profit" : "Monthly Evolution — Revenue & Profit"}
-                        </span>
+                        <span>{ac.monthlyEvolution}</span>
                       </h2>
                       <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                         {overview.chart.origin === "confirmed_ledger"
@@ -2458,10 +2481,10 @@ export function AccountingView() {
                     <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#111D3D] p-1 text-[11px] font-semibold">
                       {(
                         [
-                          ["all", isFr ? "Tout" : "All"],
-                          ["last_30d", "30 j"],
-                          ["quarter", isFr ? "Trim." : "Qtr"],
-                          ["year", isFr ? "Année" : "Year"],
+                          ["all", ac.allPeriods],
+                          ["last_30d", ac.last30d],
+                          ["quarter", ac.quarter],
+                          ["year", ac.year],
                         ] as Array<[PeriodFilter, string]>
                       ).map(([pid, plabel]) => (
                         <button
@@ -2595,15 +2618,15 @@ export function AccountingView() {
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
                       {deptRows.length > 0
-                        ? isFr
-                          ? "Top Catégories"
-                          : "Top Categories"
+                        ? hasConfirmedLedger && deptRows.every((d) => d.net_amount != null && d.sales == null)
+                          ? ac.topAccountsTitle
+                          : ac.topCategoriesTitle
                         : isFr
                           ? "Top Produits / Services"
                           : "Top Products / Services"}
                     </h3>
                     <span className="text-[11px] text-slate-400">
-                      {isFr ? "Cliquez sur une ligne pour analyser" : "Click a row to inspect"}
+                      {ac.clickToInspect}
                     </span>
                   </div>
 
@@ -2662,7 +2685,7 @@ export function AccountingView() {
               )}
             </div>
 
-            {/* Right Control Column: Approval Queue (only when pending) + Accountant/FISQORA Export Card */}
+            {/* Right Control Column: Approval Queue (only when pending) + Accountant Export Card */}
             <div className="xl:col-span-4 space-y-5">
               {renderPendingApprovalCard(true)}
 
@@ -2670,24 +2693,18 @@ export function AccountingView() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-                      {isFr ? "Prêt pour votre comptable / Fisqora" : "Ready for Accountant / Fisqora"}
+                      {ac.readyForAccountant}
                     </h3>
                   </div>
 
                   {hasConfirmedLedger ? (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-extrabold">
                       <ShieldCheck size={12} />
-                      {isLedgerBalanced
-                        ? isFr
-                          ? "Grand Livre équilibré ✓"
-                          : "General Ledger Balanced ✓"
-                        : isFr
-                          ? "Équilibre à vérifier"
-                          : "Check balance"}
+                      {isLedgerBalanced ? ac.ledgerBalanced : ac.ledgerCheckBalance}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[11px] font-bold">
-                      {isFr ? "Aucune écriture confirmée" : "No confirmed entries yet"}
+                      {ac.noConfirmedEntries}
                     </span>
                   )}
                 </div>
@@ -2695,7 +2712,7 @@ export function AccountingView() {
                 <div className="space-y-2 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70 flex items-center justify-between">
                     <span className="text-slate-500 dark:text-[#94A3B8] font-medium">
-                      {isFr ? "Écritures validées" : "Confirmed entries"}
+                      {ac.confirmedEntriesLabel}
                     </span>
                     <span className="font-extrabold text-slate-900 dark:text-white font-mono">
                       {confirmedTxCount}
@@ -2703,7 +2720,7 @@ export function AccountingView() {
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70 flex items-center justify-between">
                     <span className="text-slate-500 dark:text-[#94A3B8] font-medium">
-                      {isFr ? "Balance" : "Trial Balance"}
+                      {ac.trialBalanceLabel}
                     </span>
                     <span className="font-extrabold text-slate-900 dark:text-white font-mono">
                       {balanceTotal != null && balanceTotal > 0 ? (
@@ -2723,7 +2740,7 @@ export function AccountingView() {
                     className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
                   >
                     <Download size={14} />
-                    <span>{isFr ? "Télécharger Dossier PDF" : "Download PDF Pack"}</span>
+                    <span>{ac.downloadPdf}</span>
                   </button>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -2733,7 +2750,7 @@ export function AccountingView() {
                       disabled={Boolean(exportingFmt)}
                       className="py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
                     >
-                      Excel (.xlsx)
+                      {ac.exportExcel}
                     </button>
                     <button
                       type="button"
@@ -2741,7 +2758,34 @@ export function AccountingView() {
                       disabled={Boolean(exportingFmt)}
                       className="py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
                     >
-                      CSV
+                      {ac.exportCsv}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("fec")}
+                      disabled={Boolean(exportingFmt)}
+                      className="py-1.5 px-2 rounded-xl border border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      {ac.exportFec}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("iif")}
+                      disabled={Boolean(exportingFmt)}
+                      className="py-1.5 px-2 rounded-xl border border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      {ac.exportIif}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("json")}
+                      disabled={Boolean(exportingFmt)}
+                      className="py-1.5 px-2 rounded-xl border border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      {ac.exportJson}
                     </button>
                   </div>
 
@@ -2751,13 +2795,13 @@ export function AccountingView() {
                       setMainTab("records");
                       setRecordsView("ocr");
                       setTimeout(() => {
-                        document.getElementById("ocr-documents")?.scrollIntoView({ behavior: "smooth" });
+                        document.getElementById("ocr-documents")?.scrollIntoView?.({ behavior: "smooth" });
                       }, 80);
                     }}
                     className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200/70 dark:border-white/[0.07] hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
                   >
                     <Upload size={13} />
-                    <span>{isFr ? "Importer une facture (OCR)" : "Import an invoice (OCR)"}</span>
+                    <span>{ac.importInvoiceOcr}</span>
                   </button>
                 </div>
               </div>
@@ -2888,9 +2932,7 @@ export function AccountingView() {
                       : "General Ledger & Financial Statements (Confirmed Entries)"}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                    {isFr
-                      ? "Toutes vos écritures validées (Débit = Crédit), prêtes à télécharger pour votre comptable ou à transférer vers FISQORA."
-                      : "All confirmed entries (Debit = Credit), ready to download for your accountant or import into FISQORA."}
+                    {ac.ledgerDescription}
                   </p>
                 </div>
               </div>
@@ -2903,7 +2945,7 @@ export function AccountingView() {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
                 >
                   <FileText size={13} />
-                  <span>{isFr ? "Télécharger PDF" : "Download PDF"}</span>
+                  <span>{ac.downloadPdf}</span>
                 </button>
                 <button
                   type="button"
@@ -2912,7 +2954,7 @@ export function AccountingView() {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
                 >
                   <FileSpreadsheet size={13} className="text-emerald-500" />
-                  <span>Excel</span>
+                  <span>{ac.exportExcel}</span>
                 </button>
                 <button
                   type="button"
@@ -2920,7 +2962,31 @@ export function AccountingView() {
                   disabled={Boolean(exportingFmt)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
                 >
-                  <span>CSV</span>
+                  <span>{ac.exportCsv}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport("fec")}
+                  disabled={Boolean(exportingFmt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                >
+                  <span>{ac.exportFec}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport("iif")}
+                  disabled={Boolean(exportingFmt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                >
+                  <span>{ac.exportIif}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport("json")}
+                  disabled={Boolean(exportingFmt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                >
+                  <span>{ac.exportJson}</span>
                 </button>
               </div>
             </div>
@@ -3295,10 +3361,10 @@ export function AccountingView() {
         </div>
       )}
 
-      {/* Keep SelectedDocumentInvoices & OcrAccountingInbox mounted on overview (compact) and records/ocr so OCR scope loads cleanly on initial render */}
+      {/* Keep SelectedDocumentInvoices & OcrAccountingInbox mounted cleanly in DOM so document_scope=true stays populated, while showing ONLY under Transactions & Factures -> OCR & Pièces (never cluttering Résumé) */}
       <div
         className={
-          mainTab === "overview" || (mainTab === "records" && (recordsView === "ocr" || recordsView === "pending"))
+          mainTab === "records" && recordsView === "ocr"
             ? "space-y-4 print:hidden"
             : "hidden"
         }

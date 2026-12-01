@@ -241,6 +241,7 @@ def get_financial_overview(
     payload["chart"] = dynamic["chart"]
     payload["preferences"] = dynamic["preferences"]
     payload["presets_available"] = dynamic["presets_available"]
+    payload["ledger_status"] = dynamic["ledger_status"]
     return payload
 
 
@@ -295,14 +296,14 @@ def get_financial_statements(
 
 @router.get("/export")
 def export_accounting_package(
-    export_format: Literal["pdf", "xlsx", "csv"] = Query(default="pdf", alias="format"),
+    export_format: Literal["pdf", "xlsx", "csv", "fec", "iif", "json"] = Query(default="pdf", alias="format"),
     period: str = Query(default="all"),
     locale: str = Query(default="fr"),
     tenant: TenantContext = Depends(get_tenant_context),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Exporte le Dossier Comptable professionnel (PDF, Excel .xlsx ou CSV UTF-8) basé sur les données réelles du tenant."""
+    """Exporte le Dossier Comptable professionnel (PDF, Excel .xlsx, CSV, FEC, QuickBooks .iif ou JSON) basé sur les données réelles du tenant."""
     from backend.app.services.accounting_export_service import AccountingExportService
 
     try:

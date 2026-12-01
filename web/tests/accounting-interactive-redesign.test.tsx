@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountingView } from "@/components/accounting/accounting-view";
+import { ACCOUNTING_UI_COPY } from "@/lib/i18n/accounting-ui-copy";
+import { LOCALES } from "@/lib/i18n/locales";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { SessionProvider } from "@/lib/session-context";
 
@@ -171,6 +173,14 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     // Never claims "Tout est à jour" when 1 item is still pending!
     expect(screen.queryByText("Tout est à jour")).not.toBeInTheDocument();
 
+    // Never mentions Fisqora; displays "Prêt pour votre comptable"
+    expect(screen.getByText("Prêt pour votre comptable")).toBeInTheDocument();
+    expect(document.body.textContent || "").not.toMatch(/fisqora/i);
+
+    // SelectedDocumentInvoices / OcrAccountingInbox are hidden from Résumé clutter
+    const ocrHeading = screen.getByText(/Documents OCR de l.entreprise/i);
+    expect(ocrHeading.closest(".hidden")).not.toBeNull();
+
     // 2. 1-click Approuver posts proposal
     fireEvent.click(screen.getByRole("button", { name: "Approuver" }));
     await waitFor(() => {
@@ -186,17 +196,43 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
       expect(calls.some((c) => c.url.endsWith("/api/v1/accounting/transactions") && c.method === "POST")).toBe(true);
     });
 
-    // 4. Export dropdown triggers PDF download
-    fireEvent.click(screen.getByRole("button", { name: /Exporter PDF \/ Excel/i }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Dossier comptable \(PDF\)/i }));
+    // 4. Export dropdown exposes all 6 formats & triggers PDF / FEC / IIF / JSON
+    fireEvent.click(screen.getByRole("button", { name: /^Exporter$/i }));
+    expect(screen.getByRole("menuitem", { name: /FEC \(\.txt\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /QuickBooks \(\.iif\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /JSON/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Télécharger Dossier PDF/i }));
     await waitFor(() => {
       expect(calls.some((c) => c.url.includes("/api/v1/accounting/export?format=pdf"))).toBe(true);
       expect(createObjectURL).toHaveBeenCalled();
     });
 
-    // 5. Clickable KPI tile switches to Grand Livre & Export tab
-    const kpiButton = screen.getByRole("button", { name: /Revenus comptabilisés/i });
+    fireEvent.click(screen.getByRole("button", { name: /FEC \(\.txt\)/i }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.url.includes("/api/v1/accounting/export?format=fec"))).toBe(true);
+    });
+
+    // 5. Clicking Import Invoice (OCR) reveals the OCR inbox cleanly under Transactions & Factures
+    fireEvent.click(screen.getByRole("button", { name: /Importer une facture \(OCR\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Documents OCR de l.entreprise/i).closest(".hidden")).toBeNull();
+    });
+
+    // 6. Clickable KPI tile switches to Grand Livre & Export tab
+    fireEvent.click(screen.getByRole("tab", { name: /Résumé/i }));
+    const kpiButton = await screen.findByRole("button", { name: /Revenus comptabilisés/i });
     fireEvent.click(kpiButton);
     await screen.findByText(/Grand Livre & États financiers \(Écritures confirmées\)/i);
+  });
+
+  it("provides Ready-for-Accountant copy without Fisqora across all 44 platform locales", () => {
+    expect(LOCALES.length).toBe(44);
+    for (const loc of LOCALES) {
+      const copy = ACCOUNTING_UI_COPY[loc.code];
+      expect(copy).toBeDefined();
+      expect(copy.readyForAccountant.trim().length).toBeGreaterThan(2);
+      expect(copy.subtitle.trim().length).toBeGreaterThan(5);
+      expect(JSON.stringify(copy).toLowerCase()).not.toContain("fisqora");
+    }
   });
 });
