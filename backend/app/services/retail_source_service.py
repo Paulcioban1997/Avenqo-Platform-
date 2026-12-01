@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
@@ -13,6 +13,7 @@ from backend.app.models import (
     Dataset,
     DatasetRelationship,
     DatasetStatus,
+    NormalizedCommerceRecord,
     RetailActiveSource,
     RetailSourceState,
     UserSourceSelection,
@@ -43,6 +44,11 @@ class RetailSource:
     last_synchronized_at: datetime | None
     active: bool
     enabled: bool = False
+    diagnostic_code: str | None = None
+    diagnostic_message_fr: str | None = None
+    diagnostic_message_en: str | None = None
+    entity_counts: dict[str, int] | None = None
+    error_category: str | None = None
 
     @property
     def id(self) -> UUID:
@@ -322,14 +328,22 @@ class RetailSourceService:
                 raise RetailSourceNotFound("Retail source not found")
             if tenant.user_id is not None and not self._connector_is_readable(connection):
                 raise RetailSourceNotFound("Retail source is unavailable")
+            dataset_id = self._connection_dataset_id(connection)
             selection = self._store_selection(
                 tenant,
                 source_type="connector",
-                dataset_id=self._connection_dataset_id(connection),
+                dataset_id=dataset_id,
+                connection_id=connection.id,
+            )
+            self._ensure_source_state_enabled(
+                company_id=tenant.company_id,
+                source_type="connector",
+                source_id=connection.id,
+                dataset_id=dataset_id,
                 connection_id=connection.id,
             )
             tenant_cache.invalidate_tenant(tenant.company_id)
-            return self._connection_source(connection, selection)
+            return replace(self._connection_source(connection, selection), enabled=True)
         if source_type == "dataset":
             dataset = self._session.scalar(
                 select(Dataset).where(
@@ -348,8 +362,15 @@ class RetailSourceService:
                 dataset_id=dataset.id,
                 connection_id=None,
             )
+            self._ensure_source_state_enabled(
+                company_id=tenant.company_id,
+                source_type="dataset",
+                source_id=dataset.id,
+                dataset_id=dataset.id,
+                connection_id=None,
+            )
             tenant_cache.invalidate_tenant(tenant.company_id)
-            return self._dataset_source(dataset, selection)
+            return replace(self._dataset_source(dataset, selection), enabled=True)
         raise RetailSourceNotFound("Retail source not found")
 
     def active_selection(self, tenant: TenantContext) -> UserSourceSelection | RetailActiveSource | None:
@@ -741,7 +762,66 @@ class RetailSourceService:
                 if reauthorization_provider
                 else None
             ),
+            "diagnostic_code": getattr(source, "diagnostic_code", None),
+            "diagnostic_message_fr": getattr(source, "diagnostic_message_fr", None),
+            "diagnostic_message_en": getattr(source, "diagnostic_message_en", None),
+            "entity_counts": getattr(source, "entity_counts", None),
+            "error_category": getattr(source, "error_category", None),
         }
+
+    def _ensure_source_state_enabled(
+        self,
+        *,
+        company_id: UUID,
+        source_type: str,
+        source_id: UUID,
+        dataset_id: UUID | None,
+        connection_id: UUID | None,
+        commit: bool = True,
+    ) -> None:
+        has_state = self._session.scalar(
+            select(RetailSourceState.id)
+            .where(RetailSourceState.company_id == company_id)
+            .limit(1)
+        )
+        if has_state is None:
+            return
+        key = self._source_key(source_type, source_id)
+        existing = self._session.scalar(
+            select(RetailSourceState).where(
+                RetailSourceState.company_id == company_id,
+                RetailSourceState.source_key == key,
+            )
+        )
+        if existing is None:
+            self._session.add(
+                RetailSourceState(
+                    company_id=company_id,
+                    source_key=key,
+                    dataset_id=dataset_id,
+                    connection_id=connection_id,
+                    enabled=True,
+                )
+            )
+        elif not existing.enabled:
+            existing.enabled = True
+        if commit:
+            self._session.commit()
+
+    def _connection_entity_counts(self, connection: CommerceConnection) -> dict[str, int]:
+        rows = self._session.execute(
+            select(
+                NormalizedCommerceRecord.entity_type,
+                func.count(NormalizedCommerceRecord.id),
+            )
+            .where(
+                NormalizedCommerceRecord.company_id == connection.company_id,
+                NormalizedCommerceRecord.connection_id == connection.id,
+                NormalizedCommerceRecord.deleted.is_(False),
+            )
+            .group_by(NormalizedCommerceRecord.entity_type)
+        ).all()
+        return {str(entity): int(count or 0) for entity, count in rows if entity}
 
     @staticmethod
     def _source_key(source_type: str, source_id: UUID) -> str:
@@ -782,14 +862,83 @@ class RetailSourceService:
         connection: CommerceConnection,
         active: UserSourceSelection | RetailActiveSource | None,
     ) -> RetailSource:
+        counts = self._connection_entity_counts(connection)
+        readable = self._connector_is_readable(connection)
         if connection.status == CommerceConnectionStatus.DISCONNECTED.value:
             status = connection.status
-        elif self._connector_is_readable(connection):
+        elif readable:
             status = "READY"
         elif connection.status == CommerceConnectionStatus.READY.value:
             status = "SOURCE_UNAVAILABLE"
         else:
             status = connection.status
+
+        orders_count = int(counts.get("orders", 0))
+        total_records = sum(counts.values())
+        error_category = getattr(connection, "error_category", None)
+        provider_label = (connection.provider or "commerce").capitalize()
+
+        if connection.status == CommerceConnectionStatus.DISCONNECTED.value:
+            diag_code = "DISCONNECTED"
+            diag_fr = f"Le connecteur {provider_label} est déconnecté."
+            diag_en = f"{provider_label} connector is disconnected."
+        elif connection.status == CommerceConnectionStatus.REAUTH_REQUIRED.value or error_category in {
+            "reauthorization_required",
+            "authorization_failed",
+            "insufficient_permissions",
+        }:
+            diag_code = (
+                "INSUFFICIENT_PERMISSIONS"
+                if error_category == "insufficient_permissions"
+                else "REAUTH_REQUIRED"
+            )
+            diag_fr = (
+                f"Autorisation ou permissions API insuffisantes sur {provider_label}."
+                if diag_code == "INSUFFICIENT_PERMISSIONS"
+                else f"Réautorisation requise pour synchroniser les nouvelles données {provider_label}."
+            )
+            diag_en = (
+                f"Insufficient API permissions on {provider_label}."
+                if diag_code == "INSUFFICIENT_PERMISSIONS"
+                else f"Reauthorization required to sync new {provider_label} data."
+            )
+        elif connection.status in {
+            CommerceConnectionStatus.SYNCING.value,
+            CommerceConnectionStatus.PROCESSING.value,
+        } and not readable:
+            diag_code = "SYNC_IN_PROGRESS"
+            diag_fr = f"Synchronisation {provider_label} en cours."
+            diag_en = f"{provider_label} synchronization in progress."
+        elif connection.status in {
+            CommerceConnectionStatus.FAILED.value,
+            CommerceConnectionStatus.ERROR.value,
+        } and not readable:
+            diag_code = "SYNC_FAILED"
+            diag_fr = f"La dernière synchronisation {provider_label} a échoué."
+            diag_en = f"The latest {provider_label} synchronization failed."
+        elif readable and orders_count > 0:
+            diag_code = "READY_WITH_ORDERS"
+            diag_fr = f"Connecteur {provider_label} synchronisé ({orders_count} commandes normalisées)."
+            diag_en = f"{provider_label} connector synced ({orders_count} normalized orders)."
+        elif readable and total_records > 0:
+            diag_code = "CONNECTED_NO_ORDERS"
+            diag_fr = (
+                f"Boutique {provider_label} connectée et synchronisée (catalogue actif, 0 commande enregistrée)."
+            )
+            diag_en = f"{provider_label} store connected and synced (active catalog, 0 orders recorded)."
+        elif readable:
+            diag_code = "READY_SNAPSHOT"
+            diag_fr = f"Connecteur {provider_label} prêt."
+            diag_en = f"{provider_label} connector ready."
+        elif connection.last_successful_sync is not None and total_records == 0 and self._connection_dataset_id(connection) is None:
+            diag_code = "CONNECTED_EMPTY_STORE"
+            diag_fr = f"Boutique {provider_label} connectée et synchronisée, mais aucune donnée n'est présente dans la boutique."
+            diag_en = f"{provider_label} store is connected and synced, but contains no records yet."
+        else:
+            diag_code = "MISSING_ARTIFACT"
+            diag_fr = f"Les données synchronisées de {provider_label} doivent être actualisées."
+            diag_en = f"{provider_label} synchronized data requires a refresh."
+
         return RetailSource(
             source_type="connector",
             source_id=connection.id,
@@ -804,6 +953,11 @@ class RetailSourceService:
                 and active.source_type == "connector"
                 and active.connection_id == connection.id
             ),
+            diagnostic_code=diag_code,
+            diagnostic_message_fr=diag_fr,
+            diagnostic_message_en=diag_en,
+            entity_counts=counts,
+            error_category=error_category,
         )
 
     @staticmethod
@@ -814,6 +968,23 @@ class RetailSourceService:
         from pathlib import Path
         version = next((version for version in dataset.versions if version.is_current), None)
         unavailable = bool(version and version.artifact_path and not Path(version.artifact_path).is_file())
+        row_count = int(getattr(dataset, "row_count", 0) or 0)
+        if unavailable:
+            diag_code = "MISSING_ARTIFACT"
+            diag_fr = "Le fichier source d'origine n'est plus présent sur le stockage et doit être réimporté."
+            diag_en = "The original source file is missing from storage and must be re-uploaded."
+        elif dataset.status != DatasetStatus.READY:
+            diag_code = f"DATASET_{dataset.status.value.upper()}"
+            diag_fr = f"Le jeu de données '{dataset.name}' est à l'état {dataset.status.value}."
+            diag_en = f"Dataset '{dataset.name}' is in state {dataset.status.value}."
+        elif row_count == 0 and getattr(dataset, "row_count", None) is not None:
+            diag_code = "EMPTY_DATASET"
+            diag_fr = f"Le fichier '{dataset.name}' a été importé mais contient 0 ligne exploitable."
+            diag_en = f"File '{dataset.name}' was imported but contains 0 usable rows."
+        else:
+            diag_code = "READY_DATASET"
+            diag_fr = f"Fichier '{dataset.name}' prêt à l'analyse."
+            diag_en = f"File '{dataset.name}' ready for analysis."
         return RetailSource(
             source_type="dataset",
             source_id=dataset.id,
@@ -828,6 +999,10 @@ class RetailSourceService:
                 and active.source_type == "dataset"
                 and active.dataset_id == dataset.id
             ),
+            diagnostic_code=diag_code,
+            diagnostic_message_fr=diag_fr,
+            diagnostic_message_en=diag_en,
+            entity_counts={"rows": row_count} if getattr(dataset, "row_count", None) is not None else None,
         )
 
     def get_workspace_selection(self, tenant: TenantContext) -> dict:
@@ -993,6 +1168,18 @@ class RetailSourceService:
                     user_sel.connection_id = target.connection_id
             elif normalized_mode == "CUSTOM_SET" and user_sel is not None:
                 self._session.delete(user_sel)
+
+        if normalized_mode in ("SINGLE", "CUSTOM_SET") and valid_selected_ids:
+            for sid in valid_selected_ids:
+                target = available_by_id[sid]
+                self._ensure_source_state_enabled(
+                    company_id=tenant.company_id,
+                    source_type=target.source_type,
+                    source_id=target.source_id,
+                    dataset_id=target.dataset_id,
+                    connection_id=target.connection_id,
+                    commit=False,
+                )
 
         self._session.commit()
         from backend.app.core.cache import tenant_cache

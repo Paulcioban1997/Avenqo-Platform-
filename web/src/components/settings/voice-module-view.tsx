@@ -532,20 +532,98 @@ export function VoiceModuleView() {
         </div>
       )}
 
-      {/* UNIFIED 5-STEP VOICE ONBOARDING WIZARD */}
-      <VoiceOnboardingWizard
-        key={tenantId}
-        tenantId={tenantId}
-        canManage={canManageVoice}
-        businessName={identity?.company?.name || "Entreprise"}
-        onRefreshStatus={refreshVoiceStatus}
-      />
+      {/* VOICE CONTROL CENTER 5-SECTION NAVIGATION (A - E) */}
+      <nav
+        aria-label={fr ? "Sections du centre de contrôle Voice" : "Voice Control Center sections"}
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-[#0B132B] p-2.5"
+      >
+        {[
+          { id: "voice-section-a", label: fr ? "A · Vue générale" : "A · Overview" },
+          { id: "voice-section-b", label: fr ? "B · Configuration vocale" : "B · Voice Config" },
+          { id: "voice-section-c", label: fr ? "C · Intelligence Premium" : "C · Premium AI" },
+          { id: "voice-section-d", label: fr ? "D · Permissions & Sécurité" : "D · Permissions & Security" },
+          { id: "voice-section-e", label: fr ? "E · Performance & Diagnostics" : "E · Performance & Diagnostics" },
+        ].map((sec) => (
+          <a
+            key={sec.id}
+            href={`#${sec.id}`}
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-blue-50 hover:text-[#0076FF] dark:hover:bg-white/[0.06] dark:hover:text-[#00D4FF] transition-colors"
+          >
+            {sec.label}
+          </a>
+        ))}
+      </nav>
 
-      {/* HUMAN BUSINESS CAPABILITIES */}
-      {enabled && <VoiceModulePermissionsSection tenantId={tenantId} canManage={canManageVoice} />}
+      {/* SECTION A — VUE GÉNÉRALE */}
+      <section id="voice-section-a" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {fr ? "Statut du service" : "Service Status"}
+          </div>
+          <div className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+            {currentStatus?.voice_status || (enabled ? (fr ? "Actif" : "Active") : (fr ? "Inactif" : "Inactive"))}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            {currentStatus?.telnyx_configured ? "Telnyx · Sandbox/Live" : (fr ? "Provisioning prêt" : "Provisioning ready")}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {fr ? "Numéro professionnel" : "Business Number"}
+          </div>
+          <div className="mt-1 text-base font-extrabold font-mono text-slate-900 dark:text-white">
+            {currentStatus?.business_number || currentStatus?.dispatcher_number || (fr ? "Non assigné" : "Unassigned")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            {routingNip ? `${fr ? "NIP routage :" : "Routing PIN:"} ${routingNip}#` : (fr ? "Routage direct" : "Direct routing")}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {fr ? "Volume d'appels" : "Call Volume"}
+          </div>
+          <div className="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
+            {currentStatus?.call_count ?? 0} {fr ? "appels" : "calls"} · {currentStatus?.call_minutes ?? 0} min
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            {fr ? "Crédits débités :" : "Credits charged:"} {currentStatus?.voice_ai_credits_charged ?? 0}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {fr ? "Sources Data Hub autorisées" : "Authorized Data Hub Sources"}
+          </div>
+          <div className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
+            {(active?.authorized_sources?.sources || []).length} {fr ? "source(s)" : "source(s)"}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {(active?.authorized_sources?.sources || [])
+              .map((s) => s.display_name || s.name)
+              .filter(Boolean)
+              .join(" · ") || (fr ? "Aucune source active sélectionnée" : "No active source selected")}
+          </div>
+        </div>
+      </section>
 
-      {/* CONSOLIDATED PRIMARY NUMBER SELECTION & INDIVIDUAL PIN ENROLLMENT */}
-      <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B132B] p-6 sm:p-7 shadow-xs space-y-7">
+      {/* SECTION B & C — CONFIGURATION VOCALE & INTELLIGENCE PREMIUM */}
+      <div id="voice-section-b" className="scroll-mt-20">
+        <div id="voice-section-c" className="scroll-mt-20" />
+        <VoiceOnboardingWizard
+          key={tenantId}
+          tenantId={tenantId}
+          canManage={canManageVoice}
+          businessName={identity?.company?.name || "Entreprise"}
+          onRefreshStatus={refreshVoiceStatus}
+        />
+      </div>
+
+      {/* SECTION D — PERMISSIONS ET SÉCURITÉ */}
+      <div id="voice-section-d" className="scroll-mt-20 space-y-4">
+        {enabled && <VoiceModulePermissionsSection tenantId={tenantId} canManage={canManageVoice} />}
+      </div>
+
+      {/* SECTION E — NUMÉROS, DIAGNOSTICS & ENRÔLEMENT NIP */}
+      <section id="voice-section-e" className="scroll-mt-20 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B132B] p-6 sm:p-7 shadow-xs space-y-7">
         {/* NUMBER SELECTION & PROVISIONING QUOTES */}
         <section className="space-y-4 border-b border-slate-200 dark:border-slate-800 pb-7">
           <h2 className="font-semibold text-slate-900 dark:text-white">{selectionCopy[0]}</h2>

@@ -358,6 +358,23 @@ class DatasetImportService:
                     RetailSourceState.dataset_id.in_(unique_ids),
                 )
             )
+            deleted_id_strings = {str(uid) for uid in unique_ids} | {
+                str(conn.id) for conn in linked_connections
+            }
+            active_ws = self._session.scalar(
+                select(RetailActiveSource).where(
+                    RetailActiveSource.company_id == tenant.company_id
+                )
+            )
+            if active_ws is not None and getattr(active_ws, "selected_source_ids", None):
+                remaining = [
+                    sid for sid in active_ws.selected_source_ids if str(sid) not in deleted_id_strings
+                ]
+                if len(remaining) != len(active_ws.selected_source_ids):
+                    if not remaining and (active_ws.source_type or "").upper() in ("SINGLE", "CUSTOM_SET"):
+                        self._session.delete(active_ws)
+                    else:
+                        active_ws.selected_source_ids = remaining
             self._session.execute(
                 delete(DatasetProfile).where(
                     DatasetProfile.dataset_id.in_(unique_ids)

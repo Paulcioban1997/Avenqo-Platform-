@@ -64,8 +64,10 @@ _SEMANTIC_HEADER_PATTERNS: dict[str, tuple[str, ...]] = {
     "sales_amount": (
         "sales", "sale", "revenue", "revenues", "chiffre_d_affaires", "chiffre_affaires",
         "montant_ventes", "ventes", "total_sales", "gross_sales", "net_sales",
-        "order_total", "total_amount", "montant_ttc", "montant_ht", "ingresos",
-        "ventas", "umsatz", "venituri", "fatturato", "turnover",
+        "order_total", "total_amount", "montant_ttc", "montant_ht", "montant", "amount",
+        "total_facture", "montant_facture", "sous_total", "subtotal", "tarif_total",
+        "revenu_transport", "montant_voyage", "ingresos", "ventas", "umsatz",
+        "venituri", "fatturato", "turnover",
     ),
     "profit_amount": (
         "profit", "profits", "benefice", "benefices", "net_profit", "gross_profit",
@@ -159,23 +161,25 @@ _SEMANTIC_HEADER_PATTERNS: dict[str, tuple[str, ...]] = {
     ),
     "order_id": (
         "order_id", "order_number", "num_commande", "numero_commande", "commande_id",
-        "sale_id", "transaction_id", "facture_id",
+        "sale_id", "transaction_id", "facture_id", "voyage_id", "num_voyage",
+        "numero_voyage", "voyage", "trip_id", "load_id", "bon_livraison", "bol",
     ),
     "invoice_number": (
         "invoice_number", "invoice_no", "invoice_id", "num_facture", "numero_facture",
-        "facture", "bill_number",
+        "facture", "bill_number", "no_facture",
     ),
     "customer_id": (
         "customer_id", "client_id", "customer_name", "nom_client", "client",
-        "customer", "buyer", "acheteur", "customer_email",
+        "customer", "buyer", "acheteur", "customer_email", "destinataire", "donneur_ordre",
     ),
     "supplier_name": (
         "supplier", "supplier_name", "vendor", "vendor_name", "fournisseur",
-        "nom_fournisseur", "payee",
+        "nom_fournisseur", "payee", "transporteur", "carrier",
     ),
     "product_name": (
         "product_name", "product", "item_name", "produit", "nom_produit",
-        "article", "designation", "sku", "product_id",
+        "article", "designation", "sku", "product_id", "description", "service",
+        "trajet", "itineraire", "route",
     ),
     "category": (
         "category", "product_category", "categorie", "famille", "item_category",
@@ -318,6 +322,8 @@ class DynamicKPICard:
     badge_en: str | None = None
     sub_value_fr: str | None = None
     sub_value_en: str | None = None
+    priority_rank: int = 50
+    provenance_details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -349,6 +355,8 @@ class DynamicKPICard:
             "badge_en": self.badge_en,
             "sub_value_fr": self.sub_value_fr,
             "sub_value_en": self.sub_value_en,
+            "priority_rank": self.priority_rank,
+            "provenance_details": dict(self.provenance_details) if self.provenance_details else None,
         }
 
 
@@ -374,6 +382,7 @@ class DetectedFinancialDatasetAnalysis:
     missing_cells_ratio: float
     # Exact Decimal aggregations (None when the required semantic column does not exist!)
     sales_total: Decimal | None = None
+    gross_sales_total: Decimal | None = None
     profit_total: Decimal | None = None
     cost_total: Decimal | None = None
     expense_total: Decimal | None = None
@@ -401,6 +410,7 @@ class DetectedFinancialDatasetAnalysis:
     loss_making_products: list[dict[str, Any]] = field(default_factory=list)
     department_profitability: list[dict[str, Any]] = field(default_factory=list)
     monthly_series: list[dict[str, Any]] = field(default_factory=list)
+    provenance_details: dict[str, Any] = field(default_factory=dict)
 
 
 class SemanticDatasetFinancialAnalyzer:
@@ -663,6 +673,41 @@ class SemanticDatasetFinancialAnalyzer:
             detected, rows, company_default_currency
         )
         natures = cls.classify_source_natures(detected, dataset_name)
+
+        # Deterministic multi-currency normalization when multiple ISO currencies coexist
+        monetary_roles = (
+            "sales_amount", "profit_amount", "cost_amount", "unit_cost", "expense_amount",
+            "tax_amount", "discount_amount", "shipping_amount", "refund_amount",
+            "bank_debit", "bank_credit", "bank_balance", "budget_amount",
+            "ar_amount", "ap_amount", "paid_amount", "unit_price",
+        )
+        conversion_rates_used: dict[str, float] = {}
+        if len(currencies_found) > 1 and "currency" in detected:
+            from backend.app.services.currency_service import CurrencyService
+
+            curr_svc = CurrencyService()
+            base_curr = (company_default_currency or "CAD").strip().upper()
+            curr_col_name = detected["currency"]
+            monetary_cols = [detected[rk] for rk in monetary_roles if rk in detected]
+            normalized_multi_rows: list[Mapping[str, Any]] = []
+            for orig_r in rows:
+                row_curr = str(orig_r.get(curr_col_name) or base_curr).strip().upper()
+                if row_curr in _ISO_CURRENCIES and row_curr != base_curr:
+                    rate_dec = Decimal(str(curr_svc.get_rate(row_curr, base_curr)))
+                    conversion_rates_used[f"{row_curr}->{base_curr}"] = float(rate_dec)
+                    conv_r = dict(orig_r)
+                    for mcol in monetary_cols:
+                        mval = parse_decimal_amount(orig_r.get(mcol))
+                        if mval is not None:
+                            conv_r[mcol] = (mval * rate_dec).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+                    conv_r[curr_col_name] = base_curr
+                    normalized_multi_rows.append(conv_r)
+                else:
+                    normalized_multi_rows.append(orig_r)
+            rows = normalized_multi_rows
+            currency = base_curr
+            currency_confirmed = True
+            currency_prov = f"multi_currency_converted({','.join(currencies_found)}->{base_curr})"
 
         date_col = detected.get("date")
         filtered_rows: list[tuple[Mapping[str, Any], datetime | None]] = []
@@ -1030,6 +1075,16 @@ class SemanticDatasetFinancialAnalyzer:
             loss_making_products=loss_making_products,
             department_profitability=dept_list,
             monthly_series=monthly_series,
+            provenance_details={
+                "adapter": "semantic_tabular",
+                "source_name": dataset_name,
+                "source_format": source_format,
+                "rows_analyzed": len(filtered_rows),
+                "total_rows": len(rows),
+                "detected_columns": dict(detected),
+                "currencies_found": list(currencies_found),
+                "exchange_rates_applied": conversion_rates_used,
+            },
         )
 
 
@@ -1192,6 +1247,7 @@ class KPIPreferencesService:
             "enabled_keys": enabled_keys,
             "disabled_keys": list(merged.get("disabled_keys") or []),
             "order": list(merged.get("order") or []),
+            "has_explicit_enabled_keys": bool("enabled_keys" in merged),
             "scope": "user" if user_prefs else ("organization" if org_prefs else "default"),
         }
 
@@ -1218,19 +1274,24 @@ class KPIPreferencesService:
         next_preset = preset or current["preset"]
 
         if mod == "accounting" and preset in ACCOUNTING_PRESET_KEYS and enabled_keys is None:
-            next_enabled = list(ACCOUNTING_PRESET_KEYS[preset])
+            explicit_enabled: list[str] | None = None
             next_disabled: list[str] = []
         else:
-            next_enabled = list(enabled_keys) if enabled_keys is not None else current["enabled_keys"]
+            explicit_enabled = (
+                list(enabled_keys)
+                if enabled_keys is not None
+                else (current["enabled_keys"] if current.get("has_explicit_enabled_keys") else None)
+            )
             next_disabled = list(disabled_keys) if disabled_keys is not None else current["disabled_keys"]
 
-        payload = {
+        payload: dict[str, Any] = {
             "preset": next_preset,
-            "enabled_keys": next_enabled,
             "disabled_keys": next_disabled,
             "order": list(order) if order is not None else current["order"],
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
+        if explicit_enabled is not None:
+            payload["enabled_keys"] = explicit_enabled
         if apply_to_organization or user_id is None:
             org_bucket[mod] = payload
         if user_id is not None:
@@ -1250,16 +1311,23 @@ class KPIPreferencesService:
 def apply_kpi_preferences(
     cards: list[DynamicKPICard],
     prefs: Mapping[str, Any],
+    *,
+    max_default_visible: int = 6,
 ) -> tuple[list[DynamicKPICard], list[DynamicKPICard]]:
     """Apply user/org preferences and Dynamic KPI Visibility Engine filtering.
 
     Returns `(visible_cards, full_library_cards)`:
     - `visible_cards`: ONLY cards with `calculable=True` AND `enabled_by_user=True`, sorted by user `order`.
-    - `full_library_cards`: ALL cards (including unavailable ones with `unavailable_reason_fr/en`) for the customization drawer.
+      When `has_explicit_enabled_keys` is False (default/preset mode without manual toggle overrides),
+      automatically selects up to `max_default_visible` (default 6) primary relevant calculable KPIs
+      ranked by `priority_rank` so the UI displays 4 to 6 high-signal KPIs without visual clutter.
+    - `full_library_cards`: ALL cards (including secondary calculable KPIs and unavailable ones with
+      `unavailable_reason_fr/en`) for the customization drawer.
     """
     enabled_set = set(prefs.get("enabled_keys") or [])
     disabled_set = set(prefs.get("disabled_keys") or [])
     custom_order = list(prefs.get("order") or [])
+    has_explicit_enabled = bool(prefs.get("has_explicit_enabled_keys", False))
     order_index = {k: idx for idx, k in enumerate(custom_order)}
 
     enriched: list[DynamicKPICard] = []
@@ -1276,6 +1344,19 @@ def apply_kpi_preferences(
         card.visible = bool(card.calculable and user_on)
         card.order = order_index.get(card.key, 1000 + idx)
         enriched.append(card)
+
+    if not has_explicit_enabled and max_default_visible > 0:
+        calculable_candidates = [c for c in enriched if c.visible]
+        if len(calculable_candidates) > max_default_visible:
+            ranked_primary = sorted(
+                calculable_candidates,
+                key=lambda c: (c.priority_rank, c.order),
+            )
+            primary_keys = {c.key for c in ranked_primary[:max_default_visible]}
+            for card in enriched:
+                if card.visible and card.key not in primary_keys:
+                    card.visible = False
+                    card.enabled_by_user = False
 
     enriched.sort(key=lambda c: c.order)
     visible = [c for c in enriched if c.visible]

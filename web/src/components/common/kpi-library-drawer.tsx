@@ -47,6 +47,8 @@ export interface DynamicKpiItem {
   badge_en?: string | null;
   sub_value_fr?: string | null;
   sub_value_en?: string | null;
+  priority_rank?: number;
+  provenance_details?: Record<string, unknown> | null;
 }
 
 export interface KpiPresetOption {
@@ -244,6 +246,45 @@ export function DynamicKpiTile({
             <div>
               <span className="font-semibold text-slate-300">{isFr ? "Période : " : "Period: "}</span>
               <span className="text-slate-200">{periodLabel}</span>
+            </div>
+          )}
+          {item.provenance_details && (
+            <div className="pt-1.5 border-t border-white/10 space-y-1 text-[10px] text-slate-300">
+              {Boolean(item.provenance_details.source_name) && (
+                <div>
+                  <span className="text-slate-400">{isFr ? "Source : " : "Source: "}</span>
+                  <span className="font-semibold text-white">{String(item.provenance_details.source_name)}</span>
+                </div>
+              )}
+              {Boolean(item.provenance_details.provider) && (
+                <div>
+                  <span className="text-slate-400">{isFr ? "Connecteur : " : "Connector: "}</span>
+                  <span className="uppercase font-semibold">{String(item.provenance_details.provider)}</span>
+                </div>
+              )}
+              {Boolean(item.provenance_details.last_synchronized_at) && (
+                <div>
+                  <span className="text-slate-400">{isFr ? "Synchro : " : "Synced: "}</span>
+                  <span>{String(item.provenance_details.last_synchronized_at).slice(0, 16).replace("T", " ")}</span>
+                </div>
+              )}
+              {typeof item.provenance_details.rows_analyzed === "number" && (
+                <div>
+                  <span className="text-slate-400">{isFr ? "Lignes : " : "Rows: "}</span>
+                  <span>{item.provenance_details.rows_analyzed}</span>
+                </div>
+              )}
+              {Boolean(item.provenance_details.entity_counts) && typeof item.provenance_details.entity_counts === "object" && (
+                <div>
+                  <span className="text-slate-400">{isFr ? "Enregistrements : " : "Records: "}</span>
+                  <span>
+                    {Object.entries(item.provenance_details.entity_counts as Record<string, unknown>)
+                      .filter(([, v]) => Number(v) > 0)
+                      .map(([k, v]) => `${v} ${k}`)
+                      .join(" · ")}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

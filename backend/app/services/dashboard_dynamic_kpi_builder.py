@@ -274,6 +274,7 @@ def build_dashboard_dynamic_kpis(
         sub_en: str | None = None,
         is_est: bool = False,
         tiers: list[str] | None = None,
+        priority_rank: int = 30,
     ) -> DynamicKPICard:
         calc = val is not None
         return DynamicKPICard(
@@ -303,6 +304,11 @@ def build_dashboard_dynamic_kpis(
             badge_en=badge_en,
             sub_value_fr=sub_fr,
             sub_value_en=sub_en,
+            priority_rank=priority_rank,
+            provenance_details=dict(primary.provenance_details) if (primary and primary.provenance_details) else {
+                "adapter": "dashboard_analytics",
+                "source_name": src_name,
+            },
         )
 
     cards: list[DynamicKPICard] = [
@@ -320,6 +326,9 @@ def build_dashboard_dynamic_kpis(
             unavail_fr="Aucune colonne de ventes/montant disponible ou période hors couverture de la source.",
             unavail_en="No sales/amount column available or selected period outside source coverage.",
             tiers=["essential", "growth", "enterprise"],
+            priority_rank=1,
+            sub_fr=f"Source · {src_name}",
+            sub_en=f"Source · {src_name}",
         ),
         mk(
             "revenue_growth",
@@ -333,6 +342,7 @@ def build_dashboard_dynamic_kpis(
             unavail_fr="Nécessite au moins 2 périodes comparables avec un chiffre d'affaires positif.",
             unavail_en="Requires at least 2 comparable periods with positive base revenue.",
             tiers=["growth", "enterprise"],
+            priority_rank=15,
         ),
         mk(
             "orders",
@@ -348,6 +358,7 @@ def build_dashboard_dynamic_kpis(
             unavail_fr="Aucune colonne d'identifiant de commande disponible dans la source sélectionnée.",
             unavail_en="No order identifier column available in the selected source.",
             tiers=["essential", "growth", "enterprise"],
+            priority_rank=4,
         ),
         mk(
             "active_customers",
@@ -363,6 +374,7 @@ def build_dashboard_dynamic_kpis(
             unavail_fr="Aucune colonne d'identifiant client disponible dans la source sélectionnée.",
             unavail_en="No customer identifier column available in the selected source.",
             tiers=["essential", "growth", "enterprise"],
+            priority_rank=6,
         ),
         mk(
             "average_order_value",
@@ -378,19 +390,25 @@ def build_dashboard_dynamic_kpis(
             unavail_fr="Nécessite au moins une commande valide (> 0) dans la période sélectionnée.",
             unavail_en="Requires at least one valid order (> 0) in the selected period.",
             tiers=["essential", "growth", "enterprise"],
+            priority_rank=5,
         ),
         mk(
             "profit_total",
             "commercial_growth",
-            "Profit total",
-            "Total Profit",
+            "Profit commercial (source)",
+            "Source Commercial Profit",
             "currency",
             profit_val,
-            formula_fr="Somme exacte de la colonne Profit détectée dans la source sélectionnée.",
-            formula_en="Exact sum of the Profit column detected in the selected source.",
+            formula_fr="Somme exacte de la colonne Profit détectée dans la source sélectionnée (avant écritures comptables).",
+            formula_en="Exact sum of the Profit column detected in the selected source (pre-ledger).",
             unavail_fr="Aucune colonne Profit présente dans la source sélectionnée.",
             unavail_en="No Profit column present in the selected source.",
             tiers=["essential", "growth", "enterprise"],
+            priority_rank=2,
+            badge_fr="Source",
+            badge_en="Source",
+            sub_fr=f"Marge nette : {margin_val:.1f} %" if margin_val is not None else None,
+            sub_en=f"Net margin: {margin_val:.1f}%" if margin_val is not None else None,
         ),
         mk(
             "profit_margin",
@@ -404,6 +422,7 @@ def build_dashboard_dynamic_kpis(
             unavail_fr="Nécessite une colonne Profit et un chiffre d'affaires strictement positif.",
             unavail_en="Requires a Profit column and strictly positive revenue.",
             tiers=["essential", "growth", "enterprise"],
+            priority_rank=3,
         ),
         mk(
             "repeat_purchase_rate",

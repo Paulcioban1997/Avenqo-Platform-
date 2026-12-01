@@ -47,11 +47,44 @@ def resolve_accounting_dataset_scope(
         "provider": None,
         "dataset_id": None,
         "selected_source_ids": sorted(selected_ids),
+        "diagnostic_code": context.get("diagnostic_code"),
+        "diagnostic_message_fr": context.get("diagnostic_message_fr"),
+        "diagnostic_message_en": context.get("diagnostic_message_en"),
+        "entity_counts": context.get("entity_counts"),
+        "error_category": context.get("error_category"),
+        "reauthorization_required": bool(context.get("reauthorization_required", False)),
+        "authorize_path": context.get("authorize_path"),
+        "last_synchronized_at": None,
     }
 
     source_type = context.get("source_type")
     source_id = context.get("source_id")
     state = context.get("state")
+
+    def _enrich_payload_from_source(item: Any) -> None:
+        if item is None:
+            return
+        if not payload.get("name"):
+            payload["name"] = getattr(item, "display_name", None)
+        if not payload.get("provider"):
+            payload["provider"] = getattr(item, "provider", None)
+        if not payload.get("dataset_id") and getattr(item, "dataset_id", None):
+            payload["dataset_id"] = str(item.dataset_id)
+        if not payload.get("diagnostic_code"):
+            payload["diagnostic_code"] = getattr(item, "diagnostic_code", None)
+        if not payload.get("diagnostic_message_fr"):
+            payload["diagnostic_message_fr"] = getattr(item, "diagnostic_message_fr", None)
+        if not payload.get("diagnostic_message_en"):
+            payload["diagnostic_message_en"] = getattr(item, "diagnostic_message_en", None)
+        if payload.get("entity_counts") is None:
+            payload["entity_counts"] = getattr(item, "entity_counts", None)
+        if not payload.get("error_category"):
+            payload["error_category"] = getattr(item, "error_category", None)
+        last_sync = getattr(item, "last_synchronized_at", None)
+        if last_sync is not None and not payload.get("last_synchronized_at"):
+            payload["last_synchronized_at"] = (
+                last_sync.isoformat() if hasattr(last_sync, "isoformat") else str(last_sync)
+            )
 
     # Preserve legacy company-wide ledger only when no explicit selection exists.
     # An unavailable or empty explicit selection must never widen the query.
@@ -59,17 +92,33 @@ def resolve_accounting_dataset_scope(
         return (None if state in {None, "NO_SOURCES"} else frozenset()), payload
 
     if state != "READY":
+        matched_unready = next(
+            (
+                item
+                for item in sources
+                if (source_id and getattr(item, "source_id", None) == source_id)
+                or (selected_ids and str(getattr(item, "source_id", "")) in selected_ids)
+            ),
+            None,
+        )
+        _enrich_payload_from_source(matched_unready)
+        if state == "NO_SELECTION" and not payload.get("diagnostic_code"):
+            payload["diagnostic_code"] = "NO_SELECTION"
+            payload["diagnostic_message_fr"] = "Aucune source active n'est sélectionnée."
+            payload["diagnostic_message_en"] = "No active data source is selected."
         return frozenset(), payload
 
-    def _is_ready(item: Any) -> bool:
+    def _is_readable(item: Any) -> bool:
         return bool(
-            getattr(item, "enabled", False)
-            and str(getattr(item, "status", "")).upper() == "READY"
+            str(getattr(item, "status", "")).upper() == "READY"
             and (
                 getattr(item, "dataset_id", None) is not None
                 or getattr(item, "source_type", None) == "connector"
             )
         )
+
+    def _is_ready(item: Any) -> bool:
+        return bool(getattr(item, "enabled", False) and _is_readable(item))
 
     if source_type == "all":
         ready = [item for item in sources if _is_ready(item)]
@@ -81,6 +130,9 @@ def resolve_accounting_dataset_scope(
             ]
         if not ready:
             payload["state"] = "NO_SOURCES"
+            payload["diagnostic_code"] = "NO_ENABLED_SOURCES"
+            payload["diagnostic_message_fr"] = "Aucune source active prête n'est cochée dans Données & Nettoyage."
+            payload["diagnostic_message_en"] = "No ready active source is enabled in Data Hub."
     elif source_type == "custom_set":
         ready = [
             item for item in sources
@@ -113,13 +165,10 @@ def resolve_accounting_dataset_scope(
                 ),
                 None,
             )
-        if selected is not None:
-            payload["name"] = getattr(selected, "display_name", None)
-            payload["provider"] = getattr(selected, "provider", None)
-            payload["dataset_id"] = (
-                str(selected.dataset_id) if getattr(selected, "dataset_id", None) else None
-            )
-        if selected is not None and _is_ready(selected):
+        _enrich_payload_from_source(selected)
+        # Explicit single-source selection (header selector / single connector or dataset)
+        # matches RetailSourceService.context() and TenantAnalyticsService readability.
+        if selected is not None and _is_readable(selected):
             ready = [selected]
         else:
             payload["state"] = "SOURCE_UNAVAILABLE"
@@ -128,6 +177,17 @@ def resolve_accounting_dataset_scope(
     payload["name"] = ", ".join(
         getattr(item, "display_name", "") for item in ready if getattr(item, "display_name", None)
     ) or payload.get("name")
+    if ready and not payload.get("last_synchronized_at"):
+        sync_dates = [
+            getattr(item, "last_synchronized_at", None)
+            for item in ready
+            if getattr(item, "last_synchronized_at", None) is not None
+        ]
+        if sync_dates:
+            latest_sync = max(sync_dates)
+            payload["last_synchronized_at"] = (
+                latest_sync.isoformat() if hasattr(latest_sync, "isoformat") else str(latest_sync)
+            )
     dataset_ids = frozenset(
         item.dataset_id for item in ready if getattr(item, "dataset_id", None) is not None
     )

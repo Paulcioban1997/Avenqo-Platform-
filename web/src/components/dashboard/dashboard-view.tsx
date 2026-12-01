@@ -674,41 +674,73 @@ export function DashboardView({
                     {t.dashboard.trendPointHint}
                   </p>
                 )}
-                <HorizontalScroller>
-                  <div className="h-60 flex items-end gap-3 pt-4" style={{ minWidth: `${Math.max(trendPoints.length * 48, 300)}px` }}>
-                    {trendPoints.map((point, idx) => {
-                      const maxRevenue = Math.max(...trendPoints.map((item) => item.revenue), 1);
-                      const maxOrders = Math.max(...trendPoints.map((item) => item.orders), 1);
-                      const revenueHeight = (point.revenue / maxRevenue) * 100;
-                      const ordersHeight = (point.orders / maxOrders) * 100;
-                      const selected = selectedTrendIdx === idx;
-                      return (
-                        <button
-                          key={point.period}
-                          type="button"
-                          aria-pressed={selected}
-                          aria-label={`${point.period}. ${t.dashboard.revenue} ${formatMoney(point.revenue)}. ${t.dashboard.orders} ${point.orders.toLocaleString(intlLocale)}`}
-                          onClick={() => setSelectedTrendIdx(idx)}
-                          className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-0.5 group cursor-pointer ${selected ? "ring-2 ring-[#0076FF]" : ""}`}
-                        >
-                          <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
-                            <div
-                              className="w-1/2 rounded-t-md bg-[#0076FF] group-hover:bg-[#158bff] transition-all duration-300"
-                              style={{ height: `${revenueHeight}%` }}
-                            />
-                            <div
-                              className="w-1/2 rounded-t-md bg-[#00D4FF] group-hover:bg-cyan-300 transition-all duration-300"
-                              style={{ height: `${ordersHeight}%` }}
-                            />
+                {(() => {
+                  const rawMaxRev = Math.max(...trendPoints.map((item) => item.revenue), 1);
+                  const rawMaxOrd = Math.max(...trendPoints.map((item) => item.orders), 1);
+                  const niceStep = (val: number) => {
+                    if (val <= 10) return Math.ceil(val);
+                    const mag = Math.pow(10, Math.floor(Math.log10(val)));
+                    return Math.ceil(val / (mag / 2)) * (mag / 2);
+                  };
+                  const maxRevenue = niceStep(rawMaxRev);
+                  const maxOrders = niceStep(rawMaxOrd);
+                  const fmtCompactMoney = (val: number) =>
+                    new Intl.NumberFormat(intlLocale, {
+                      notation: "compact",
+                      maximumFractionDigits: 1,
+                    }).format(val);
+                  return (
+                    <div className="flex items-stretch gap-2">
+                      {/* Left Y-Axis: Revenue Currency */}
+                      <div className="hidden sm:flex flex-col justify-between items-end pr-2 pb-6 pt-2 text-[10px] font-semibold tabular-nums text-[#0076FF] dark:text-[#00D4FF] border-r border-slate-200/70 dark:border-white/[0.08] shrink-0">
+                        <span>{fmtCompactMoney(maxRevenue)} {currency}</span>
+                        <span>{fmtCompactMoney(maxRevenue / 2)} {currency}</span>
+                        <span>0 {currency}</span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <HorizontalScroller>
+                          <div className="h-60 flex items-end gap-3 pt-4" style={{ minWidth: `${Math.max(trendPoints.length * 48, 300)}px` }}>
+                            {trendPoints.map((point, idx) => {
+                              const revenueHeight = (point.revenue / maxRevenue) * 100;
+                              const ordersHeight = (point.orders / maxOrders) * 100;
+                              const selected = selectedTrendIdx === idx;
+                              return (
+                                <button
+                                  key={point.period}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  aria-label={`${point.period}. ${t.dashboard.revenue} ${formatMoney(point.revenue)}. ${t.dashboard.orders} ${point.orders.toLocaleString(intlLocale)}`}
+                                  onClick={() => setSelectedTrendIdx(idx)}
+                                  className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-0.5 group cursor-pointer ${selected ? "ring-2 ring-[#0076FF]" : ""}`}
+                                >
+                                  <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
+                                    <div
+                                      className="w-1/2 rounded-t-md bg-[#0076FF] group-hover:bg-[#158bff] transition-all duration-300"
+                                      style={{ height: `${revenueHeight}%` }}
+                                    />
+                                    <div
+                                      className="w-1/2 rounded-t-md bg-[#00D4FF] group-hover:bg-cyan-300 transition-all duration-300"
+                                      style={{ height: `${ordersHeight}%` }}
+                                    />
+                                  </div>
+                                  <span className={`mt-2 text-[11px] font-medium whitespace-nowrap ${selected ? "text-slate-900 dark:text-white" : "text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white"}`}>
+                                    {point.period}
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
-                          <span className={`mt-2 text-[11px] font-medium whitespace-nowrap ${selected ? "text-slate-900 dark:text-white" : "text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white"}`}>
-                            {point.period}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </HorizontalScroller>
+                        </HorizontalScroller>
+                      </div>
+                      {/* Right Y-Axis: Orders Integer Count */}
+                      <div className="hidden sm:flex flex-col justify-between items-start pl-2 pb-6 pt-2 text-[10px] font-semibold tabular-nums text-cyan-700 dark:text-[#00D4FF] border-l border-slate-200/70 dark:border-white/[0.08] shrink-0">
+                        <span>{Math.round(maxOrders).toLocaleString(intlLocale)} {isFr ? "cmd" : "ord"}</span>
+                        <span>{Math.round(maxOrders / 2).toLocaleString(intlLocale)} {isFr ? "cmd" : "ord"}</span>
+                        <span>0</span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </>
             ) : (
               <EmptyState
