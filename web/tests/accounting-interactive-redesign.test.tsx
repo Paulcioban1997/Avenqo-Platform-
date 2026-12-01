@@ -135,7 +135,14 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
                 can_generate_from_selected_source: false,
               },
             },
-            chart: { available: true, origin: "imported_source", series: [{ period: "2026-11", sales: 3200, profit: 1200 }] },
+            chart: {
+              available: true,
+              origin: "imported_source",
+              series: [
+                { period: "2026-11", sales: 3200, profit: 1200, has_activity: true },
+                { period: "2026-12", sales: 0, revenue: 0, profit: 0, has_activity: false },
+              ],
+            },
           });
         }
         if (url.includes("/api/v1/accounting/statements")) {
@@ -176,6 +183,11 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     // Never mentions Fisqora; displays "Prêt pour votre comptable"
     expect(screen.getByText("Prêt pour votre comptable")).toBeInTheDocument();
     expect(document.body.textContent || "").not.toMatch(/fisqora/i);
+
+    // Padded zero-activity month (`2026-12`) renders cleanly and displays neutral empty-month legend when clicked
+    const decBar = screen.getByRole("button", { name: "2026-12" });
+    fireEvent.click(decBar);
+    expect(screen.getByText(/Aucune activité ce mois/i)).toBeInTheDocument();
 
     // SelectedDocumentInvoices / OcrAccountingInbox are hidden from Résumé clutter
     const ocrHeading = screen.getByText(/Documents OCR de l.entreprise/i);

@@ -157,14 +157,15 @@ class AccountingDynamicEngine:
         )
 
         # 2. Load scoped AccountingTransaction & AccountingInvoice rows
-        # Align confirmed manual ledger entries with build_financial_statements() & /transactions
-        # ONLY when scope_empty is False (preserving multi-source / NO_SELECTION isolation).
+        # Strict single-source isolation: include company-wide manual ledger entries (`dataset_id IS NULL`)
+        # ONLY when `dataset_ids is None` ("Toutes les sources actives"), so selecting a single file
+        # or connector shows its own true figures without being masked by unrelated manual entries.
         all_txs: list[AccountingTransaction] = []
         all_invs: list[AccountingInvoice] = []
         if not scope_empty:
             tx_scope = apply_dataset_scope(AccountingTransaction, dataset_ids)
             inv_scope = apply_dataset_scope(AccountingInvoice, dataset_ids)
-            if dataset_ids is None or (source_context.get("state") == "READY" and len(analyses) > 0):
+            if dataset_ids is None:
                 tx_scope = or_(
                     tx_scope,
                     and_(
@@ -282,7 +283,7 @@ class AccountingDynamicEngine:
             {
                 "period": pt.get("period"),
                 "revenue": pt.get("sales") if pt.get("sales") is not None else pt.get("revenue"),
-                "sales": pt.get("sales"),
+                "sales": pt.get("sales") if pt.get("sales") is not None else pt.get("revenue"),
                 "profit": pt.get("profit"),
                 "expenses": pt.get("expenses"),
             }
@@ -303,6 +304,9 @@ class AccountingDynamicEngine:
             chart_series = []
             chart_origin = "none"
 
+        if chart_series and period in {"all", "year", "quarter"}:
+            chart_series = self._pad_monthly_series_to_present(chart_series, now)
+
         # Category profitability: keep rich multi-category source breakdown when ledger only has 1 bucket
         dept_prof = ledger_summary["profitability_by_department"]
         if len(dept_prof) <= 1 and len(imported_summary["profitability_by_department"]) >= 2:
@@ -316,6 +320,7 @@ class AccountingDynamicEngine:
         stmt_tb = statements_snapshot.get("trial_balance") or {}
         persistent_confirmed_tx = int(statements_snapshot.get("confirmed_tx_count") or ledger_summary["confirmed_tx_count"] or 0)
         persistent_confirmed_inv = int(statements_snapshot.get("confirmed_inv_count") or ledger_summary["confirmed_inv_count"] or 0)
+        scoped_confirmed_count = len(confirmed_txs) + len(confirmed_invs)
         existing_proposals_count, unproposed_periods_count = self._compute_proposal_sync_state(
             tenant.company_id,
             analyses,
@@ -328,7 +333,7 @@ class AccountingDynamicEngine:
         elif (
             not scope_empty
             and source_context.get("state") == "READY"
-            and (existing_proposals_count > 0 or persistent_confirmed_tx > 0 or persistent_confirmed_inv > 0)
+            and (existing_proposals_count > 0 or scoped_confirmed_count > 0)
         ):
             proposal_sync_status = "synced_to_ledger"
         else:
@@ -415,6 +420,62 @@ class AccountingDynamicEngine:
                 "series": chart_series,
             },
         }
+
+    @staticmethod
+    def _pad_monthly_series_to_present(
+        series: list[dict[str, Any]],
+        now: datetime,
+    ) -> list[dict[str, Any]]:
+        """Fill internal monthly gaps and pad recent timelines through the current month (`YYYY-MM`) with honest $0 entries."""
+        if not series:
+            return []
+        by_period: dict[tuple[int, int], dict[str, Any]] = {}
+        for pt in series:
+            raw_p = str(pt.get("period") or "").strip()
+            parts = raw_p.split("-")
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                y, m = int(parts[0]), int(parts[1])
+                if 1 <= m <= 12:
+                    by_period[(y, m)] = dict(pt)
+        if not by_period:
+            return series
+
+        ordered_keys = sorted(by_period.keys())
+        start_ym = ordered_keys[0]
+        last_data_ym = ordered_keys[-1]
+        now_ym = (now.year, now.month)
+        months_since_last = (now_ym[0] - last_data_ym[0]) * 12 + (now_ym[1] - last_data_ym[1])
+        end_ym = now_ym if 0 <= months_since_last <= 18 else last_data_ym
+
+        start_total = start_ym[0] * 12 + (start_ym[1] - 1)
+        end_total = end_ym[0] * 12 + (end_ym[1] - 1)
+        if end_total - start_total > 47:
+            start_total = end_total - 47
+
+        has_sales = any(pt.get("sales") is not None for pt in by_period.values())
+        has_profit = any(pt.get("profit") is not None for pt in by_period.values())
+        has_expenses = any(pt.get("expenses") is not None for pt in by_period.values())
+
+        padded: list[dict[str, Any]] = []
+        for idx_m in range(start_total, end_total + 1):
+            y, m = divmod(idx_m, 12)
+            m += 1
+            ym_str = f"{y:04d}-{m:02d}"
+            existing = by_period.get((y, m))
+            if existing is not None:
+                existing["period"] = ym_str
+                existing["has_activity"] = True
+                padded.append(existing)
+            else:
+                padded.append({
+                    "period": ym_str,
+                    "revenue": 0.0,
+                    "sales": 0.0 if has_sales else None,
+                    "profit": 0.0 if has_profit else None,
+                    "expenses": 0.0 if has_expenses else None,
+                    "has_activity": False,
+                })
+        return padded
 
     @staticmethod
     def _build_pending_items(

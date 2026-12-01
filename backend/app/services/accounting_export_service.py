@@ -320,6 +320,39 @@ class AccountingExportService:
             "invoices": invs,
         }
 
+    @staticmethod
+    def _selected_source_analysis(bundle: dict[str, Any]) -> dict[str, Any] | None:
+        intel = bundle["intelligence"]
+        source_name = str(bundle.get("source_name") or "")
+        tiers = intel.get("epistemological_tiers") or {}
+        imp_totals = tiers.get("imported_financials") or {}
+        sources_list = (tiers.get("detected_analysis") or {}).get("sources") or []
+        acc_props = tiers.get("accounting_proposals") or {}
+        sync_status = acc_props.get("proposal_sync_status")
+        if source_name in {"Toutes les sources actives", "All active sources", "all_active", ""}:
+            return None
+        has_values = any(
+            imp_totals.get(k) is not None
+            for k in ("imported_sales", "imported_expenses", "imported_cogs", "imported_ar", "imported_bank_balance")
+        )
+        if not has_values or sync_status not in {"ready_to_propose", "pending_review"}:
+            return None
+        d_min = str(sources_list[0].get("min_date") or "")[:10] if sources_list else ""
+        d_max = str(sources_list[0].get("max_date") or "")[:10] if sources_list else ""
+        period_span = f"{d_min} -> {d_max}" if (d_min and d_max and d_min != d_max) else (d_min or d_max or None)
+        entities = sources_list[0].get("detected_columns") or {}
+        return {
+            "source_name": source_name,
+            "period": period_span,
+            "sales": imp_totals.get("imported_sales"),
+            "expenses": imp_totals.get("imported_expenses") or imp_totals.get("imported_cogs"),
+            "profit": imp_totals.get("imported_profit"),
+            "ar": imp_totals.get("imported_ar"),
+            "taxes": imp_totals.get("imported_taxes"),
+            "status": sync_status,
+            "has_entity_context": bool(entities),
+        }
+
     def _build_pdf(self, bundle: dict[str, Any], *, is_fr: bool) -> bytes:
         buf = BytesIO()
         doc = SimpleDocTemplate(
@@ -519,13 +552,73 @@ class AccountingExportService:
         elements.append(coord_tbl)
         elements.append(Spacer(1, 8))
 
-        # Section 1 — Synthèse financière (4 clean cards matching mockup)
-        elements.append(
-            _p("1. Synthèse financière" if is_fr else "1. Financial Summary", section_style)
+        selected_src = self._selected_source_analysis(bundle)
+        if selected_src is not None:
+            src_title = (
+                f"Analyse de la source sélectionnée (non encore comptabilisée) — {selected_src['source_name']}"
+                if is_fr
+                else f"Selected Source Analysis (unposted) — {selected_src['source_name']}"
+            )
+            src_lines: list[str] = []
+            if selected_src.get("period"):
+                src_lines.append(
+                    f"{'Dates réelles détectées' if is_fr else 'Detected data dates'} : {selected_src['period']}"
+                )
+            if selected_src.get("sales") is not None:
+                src_lines.append(
+                    f"{'Montant détecté (HT/Ventes)' if is_fr else 'Detected sales amount'} : {_fmt_num(selected_src['sales'], 'currency', currency)}"
+                )
+            if selected_src.get("ar") is not None:
+                src_lines.append(
+                    f"{'Total TTC / À recevoir' if is_fr else 'Gross / Receivable'} : {_fmt_num(selected_src['ar'], 'currency', currency)}"
+                )
+            if selected_src.get("expenses") is not None:
+                src_lines.append(
+                    f"{'Coûts / Charges source' if is_fr else 'Source costs / expenses'} : {_fmt_num(selected_src['expenses'], 'currency', currency)}"
+                )
+            src_lines.append(
+                "Statut : À vérifier — exclu du Grand Livre permanent jusqu'à validation."
+                if is_fr
+                else "Status: To verify — excluded from the permanent General Ledger until approved."
+            )
+            src_box = Table(
+                [[_p(src_title, cell_bold)], [_p("\n".join(src_lines), cell_style)]],
+                colWidths=[7.5 * inch],
+            )
+            src_box.setStyle(
+                TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), amber_bg),
+                    ("BOX", (0, 0), (-1, -1), 0.6, amber_fg),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (0, 0), 5),
+                    ("BOTTOMPADDING", (0, 1), (0, 1), 6),
+                ])
+            )
+            elements.append(src_box)
+            elements.append(Spacer(1, 8))
+
+        gl_dates = sorted(
+            str(row.get("date"))[:10]
+            for row in (statements.get("general_ledger") or [])
+            if row.get("date")
         )
+        gl_span = (
+            f" ({gl_dates[0]} -> {gl_dates[-1]})"
+            if gl_dates and gl_dates[0] != gl_dates[-1]
+            else (f" ({gl_dates[0]})" if gl_dates else "")
+        )
+
+        # Section 1 — Synthèse financière (4 clean cards matching mockup)
         tb = statements.get("trial_balance") or {}
         inc = statements.get("income_statement") or {}
         has_confirmed_stmt = bool(statements.get("available") and inc.get("available"))
+        sec1_title = (
+            (f"1. Synthèse financière — Grand Livre permanent confirmé{gl_span}" if has_confirmed_stmt else "1. Synthèse financière")
+            if is_fr
+            else (f"1. Financial Summary — Confirmed General Ledger{gl_span}" if has_confirmed_stmt else "1. Financial Summary")
+        )
+        elements.append(_p(sec1_title, section_style))
 
         if has_confirmed_stmt:
             rev_val = inc.get("revenue")
@@ -934,6 +1027,22 @@ class AccountingExportService:
         ws_sum.append(["Taxes collectées (2100)" if is_fr else "Collected Taxes (2100)", float(taxes_summary.get("collected_payable") or 0), currency, "Grand Livre"])
         ws_sum.append(["Crédits sur intrants CTI/RTI (1300)" if is_fr else "Input Tax Credits (1300)", float(taxes_summary.get("input_credits") or 0), currency, "Grand Livre"])
         ws_sum.append(["Taxes nettes à remettre" if is_fr else "Net Taxes Payable", float(taxes_summary.get("net_payable") or 0), currency, "Grand Livre"])
+        selected_src = self._selected_source_analysis(bundle)
+        if selected_src is not None:
+            ws_sum.append([])
+            ws_sum.append([
+                "Source sélectionnée (non comptabilisée)" if is_fr else "Selected Source (unposted)",
+                selected_src["source_name"],
+                selected_src.get("period") or "",
+                "À vérifier" if is_fr else "To verify",
+            ])
+            if selected_src.get("sales") is not None:
+                ws_sum.append([
+                    "Montant détecté dans la source" if is_fr else "Detected Source Amount",
+                    float(selected_src["sales"]),
+                    currency,
+                    selected_src["source_name"],
+                ])
         autofit(ws_sum)
 
         # Sheet 2: Balance & États
@@ -1258,6 +1367,7 @@ class AccountingExportService:
             "period": bundle["period"],
             "currency": bundle["currency"],
             "source_name": bundle["source_name"],
+            "selected_source_analysis": self._selected_source_analysis(bundle),
             "ledger_status": intel.get("ledger_status") or {},
             "taxes_summary": stmt.get("taxes_summary") or {},
             "financial_statements": {
