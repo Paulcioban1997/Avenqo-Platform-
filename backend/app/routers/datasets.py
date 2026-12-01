@@ -322,6 +322,7 @@ async def upload_csv(
     module_code: str = Form(),
     file: UploadFile = File(),
     tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
     service: DatasetImportService = Depends(get_dataset_import_service),
     dispatcher: TrainingDispatcher = Depends(get_training_dispatcher),
     policy: DataImportPolicy = Depends(get_data_import_policy),
@@ -350,6 +351,18 @@ async def upload_csv(
         raise
 
     try:
+        from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+        AccountingDynamicEngine(db).generate_journal_proposals_for_dataset(
+            tenant,
+            dataset.id,
+            actor_user_id=tenant.user_id,
+        )
+    except Exception:
+        db.rollback()
+        logger.debug("Non-fatal accounting auto-proposal skipped for dataset %s", dataset.id, exc_info=True)
+
+    try:
         dispatcher.dispatch(tenant, dataset)
     except Exception:
         logger.exception("Failed to dispatch automatic training for dataset %s", dataset.id)
@@ -366,6 +379,7 @@ async def upload_company_dataset(
     module_code: str = Form(default="retail"),
     file: UploadFile = File(),
     tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
     dispatcher: TrainingDispatcher = Depends(get_training_dispatcher),
     policy: DataImportPolicy = Depends(get_data_import_policy),
@@ -407,6 +421,18 @@ async def upload_company_dataset(
             tenant.company_id, file.filename,
         )
         raise
+
+    try:
+        from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+        AccountingDynamicEngine(db).generate_journal_proposals_for_dataset(
+            tenant,
+            dataset.id,
+            actor_user_id=tenant.user_id,
+        )
+    except Exception:
+        db.rollback()
+        logger.debug("Non-fatal accounting auto-proposal skipped for dataset %s", dataset.id, exc_info=True)
 
     try:
         dispatcher.dispatch(tenant, dataset)

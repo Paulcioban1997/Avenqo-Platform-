@@ -257,7 +257,7 @@ def test_transaction_review_rbac_isolation_and_ledger_posting(env):
     after = r_after.json()
     assert after["epistemological_tiers"]["accounting_proposals"]["total_pending_count"] == 0
     assert after["ledger_status"]["has_confirmed_entries"] is True
-    assert after["ledger_status"]["posted_revenue"] == pytest.approx(1500.0)
+    assert after["ledger_status"]["posted_revenue"] == pytest.approx(1350.0)
     vis_cards = {c["key"]: c for c in after["visible_kpis"]}
     assert "action_target" in vis_cards["posted_revenue"]
 
@@ -375,3 +375,155 @@ def test_accountant_exports_pdf_xlsx_csv_and_zero_hygiene_suppression(env):
     csv_text = r_csv.content.decode("utf-8-sig")
     assert "Transport Montréal - Toronto" in csv_text
     assert "FAC-EXP-100" in csv_text
+
+
+def test_4_kpi_cap_cash_revenue_separation_historical_chart_and_multipage_legal_pdf(env):
+    from backend.app.models.company_legal_profile import CompanyLegalProfile
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "v2simple")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    ds: Dataset = seed["dataset"]
+
+    # Attach verified legal coordinates & tax IDs
+    session.add(
+        CompanyLegalProfile(
+            company_id=company.id,
+            legal_name="Les Entreprises V2Simple Inc.",
+            trade_name="V2Simple Transport",
+            country="CA",
+            province_state="QC",
+            registration_number="1178901234",
+            business_number="820001234",
+            tax_id_gst="820001234RT0001",
+            tax_id_qst="1229998888TQ0001",
+            registered_address_street="500 Boulevard René-Lévesque Ouest",
+            registered_address_city="Montréal",
+            registered_address_state_province="QC",
+            registered_address_postal_code="H2Z 1W7",
+            registered_address_country="Canada",
+            phone="+1 514-555-0199",
+            general_email="compta@v2simple.example.com",
+            billing_email="factures@v2simple.example.com",
+            industry="Transport",
+            authorized_representative_first_name="Paul",
+            authorized_representative_last_name="Owner",
+            authorized_representative_email="paul@v2simple.example.com",
+            authorized_representative_title="Président",
+            authorized_representative_authority_confirmed=True,
+        )
+    )
+
+    # Create persistent confirmed manual entry (dataset_id=None) + single confirmed dataset proposal
+    # representing un-reconciled accrued sales -> MUST NOT pollute cash_balance or ebitda,
+    # and MUST keep confirmed_tx_count matching statements!
+    session.add(
+        AccountingTransaction(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=None,
+            transaction_date=datetime(2026, 11, 20, tzinfo=timezone.utc),
+            transaction_type="revenue",
+            entry_kind="journal_entry",
+            category="sales",
+            description="Honoraires permanents manuels",
+            amount=1000.0,
+            tax_amount=150.0,
+            currency="CAD",
+            status="confirmed",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="manual",
+        )
+    )
+    session.add(
+        AccountingTransaction(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=ds.id,
+            transaction_date=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            transaction_type="revenue",
+            entry_kind="journal_entry",
+            category="sales",
+            description="Proposition globale confirmée (v2simple_sales.csv)",
+            amount=2000.0,
+            tax_amount=0.0,
+            currency="CAD",
+            status="confirmed",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="dataset_import",
+            idempotency_key=f"dataset-proposal:{ds.id}:sales:total",
+        )
+    )
+    # Seed 35 transactions to force multipage PDF generation with Page X / Y
+    for idx in range(35):
+        session.add(
+            AccountingTransaction(
+                id=uuid4(),
+                company_id=company.id,
+                dataset_id=ds.id,
+                transaction_date=datetime(2026, 10, (idx % 28) + 1, tzinfo=timezone.utc),
+                transaction_type="expense",
+                entry_kind="journal_entry",
+                category="utilities",
+                description=f"Frais carburant flotte #{idx + 1}",
+                amount=45.0,
+                tax_amount=5.0,
+                currency="CAD",
+                status="confirmed",
+                is_confirmed=True,
+                verification_status="confirmed",
+                accounting_status="posted",
+                source_module="manual",
+            )
+        )
+    session.commit()
+
+    # Even if preset="large" is saved with explicit keys, Accounting caps default grid at <= 4 KPIs
+    KPIPreferencesService(session).save_preferences(
+        company.id,
+        owner.id,
+        "accounting",
+        preset="large",
+        enabled_keys=["posted_revenue", "net_profit", "operating_expenses", "cash_balance", "ebitda", "imported_sales"],
+    )
+
+    r_intel = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_intel.status_code == 200
+    intel = r_intel.json()
+
+    # 1. Strictly <= 4 visible KPIs
+    assert len(intel["visible_kpis"]) <= 4
+    vis_keys = {c["key"] for c in intel["visible_kpis"]}
+    # Un-reconciled manual/dataset_import revenue MUST NEVER fake cash_balance
+    assert "cash_balance" not in vis_keys
+
+    # 2. Persistent Grand Livre counter in ledger_status matches confirmed statements (includes manual entry!)
+    assert intel["ledger_status"]["confirmed_tx_count"] == 37
+    assert intel["ledger_status"]["is_balanced"] is True
+
+    # 3. Anti-duplicate proposal sync state is "synced_to_ledger" & button flag is False
+    prop_meta = intel["epistemological_tiers"]["accounting_proposals"]
+    assert prop_meta["proposal_sync_status"] == "synced_to_ledger"
+    assert prop_meta["can_generate_from_selected_source"] is False
+
+    # 4. Multipage PDF contains verified legal coordinates, tax IDs, taxes summary, and Page X / Y
+    r_pdf = client.get(
+        "/api/v1/accounting/export?format=pdf&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_pdf.status_code == 200
+    reader = PdfReader(BytesIO(r_pdf.content))
+    assert len(reader.pages) >= 2
+    full_pdf_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "Les Entreprises V2Simple Inc." in full_pdf_text
+    assert "820001234RT0001" in full_pdf_text
+    assert "1229998888TQ0001" in full_pdf_text
+    assert "1178901234" in full_pdf_text
+    assert "Taxes documentées" in full_pdf_text
+    assert f"Page 1 / {len(reader.pages)}" in full_pdf_text
+

@@ -1,7 +1,8 @@
-"""AVENQO Accountant-Ready Financial Pack Export Service (PDF, Excel XLSX, CSV).
+"""AVENQO Accountant-Ready Financial Pack Export Service (Multipage PDF, Excel XLSX, CSV).
 
 Generates clean, structured, audit-ready accounting packages strictly from real
-company data (confirmed General Ledger entries, Trial Balance, Income Statement,
+company data (Company + CompanyLegalProfile coordinates, accounting period,
+confirmed General Ledger entries, Trial Balance, Income Statement, Documented Taxes,
 AR/AP invoices, and analyzed active data source KPIs).
 
 Never fabricates synthetic amounts or official government tax slips (e.g. T4/RL-1).
@@ -22,12 +23,14 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
+from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
 from backend.app.models.company import Company
+from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
 from backend.app.services.accounting_source_scope import (
     apply_dataset_scope,
@@ -38,6 +41,22 @@ from backend.app.services.financial_integration_service import (
     can_access_hr_payroll_summary,
 )
 from shared.ai_engine.contracts import TenantContext
+
+_PERIOD_LABELS_FR: dict[str, str] = {
+    "all": "Toutes les périodes",
+    "this_month": "Mois en cours",
+    "last_30d": "30 derniers jours",
+    "quarter": "Trimestre en cours",
+    "year": "Année en cours",
+}
+
+_PERIOD_LABELS_EN: dict[str, str] = {
+    "all": "All periods",
+    "this_month": "Current month",
+    "last_30d": "Last 30 days",
+    "quarter": "Current quarter",
+    "year": "Year to date",
+}
 
 
 def _fmt_num(val: Any, unit: str = "currency", currency: str = "CAD") -> str:
@@ -62,8 +81,43 @@ def _p(text: Any, style: ParagraphStyle) -> Paragraph:
     return Paragraph(escape(str(text if text is not None else "—")).replace("\n", "<br/>"), style)
 
 
+class _NumberedCanvas(rl_canvas.Canvas):
+    """Canvas supporting `Page X / Y` numbering across multipage PDF reports."""
+
+    def __init__(self, *args: Any, footer_left: str = "", **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._saved_page_states: list[dict[str, Any]] = []
+        self._footer_left = footer_left
+
+    def showPage(self) -> None:
+        self._saved_page_states.append(dict(self.__dict__))
+        start_page = getattr(self, "_startPage", None)
+        if callable(start_page):
+            start_page()
+
+    def save(self) -> None:
+        num_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            self._draw_footer(num_pages)
+            super().showPage()
+        super().save()
+
+    def _draw_footer(self, total_pages: int) -> None:
+        self.saveState()
+        self.setStrokeColor(colors.HexColor("#CBD5E1"))
+        self.setLineWidth(0.5)
+        self.line(0.5 * inch, 0.48 * inch, 8.0 * inch, 0.48 * inch)
+        self.setFont("Helvetica", 7.5)
+        self.setFillColor(colors.HexColor("#64748B"))
+        self.drawString(0.5 * inch, 0.32 * inch, self._footer_left)
+        page_no = getattr(self, "_pageNumber", 1)
+        self.drawRightString(8.0 * inch, 0.32 * inch, f"Page {page_no} / {total_pages}")
+        self.restoreState()
+
+
 class AccountingExportService:
-    """Exports real accounting statements, Grand Livre, invoices, and KPIs."""
+    """Exports real accounting statements, Grand Livre, invoices, taxes, and company pack."""
 
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -122,7 +176,42 @@ class AccountingExportService:
         generated_at: datetime,
     ) -> dict[str, Any]:
         company = self._db.get(Company, tenant.company_id)
-        company_name = getattr(company, "name", None) or "Entreprise AVENQO"
+        legal = self._db.scalar(
+            select(CompanyLegalProfile).where(CompanyLegalProfile.company_id == tenant.company_id)
+        )
+        company_name = (
+            getattr(legal, "legal_name", None)
+            or getattr(company, "name", None)
+            or "Entreprise AVENQO"
+        )
+        trade_name = getattr(legal, "trade_name", None) or getattr(company, "name", None)
+        address_parts = [
+            p
+            for p in (
+                getattr(legal, "registered_address_street", None),
+                getattr(legal, "registered_address_city", None),
+                getattr(legal, "registered_address_state_province", None),
+                getattr(legal, "registered_address_postal_code", None),
+                getattr(legal, "registered_address_country", None) or getattr(company, "country", None),
+            )
+            if p
+        ]
+        company_profile = {
+            "legal_name": company_name,
+            "trade_name": trade_name if trade_name and trade_name != company_name else None,
+            "address": ", ".join(address_parts) if address_parts else None,
+            "phone": getattr(legal, "phone", None) or getattr(company, "phone", None),
+            "email": getattr(legal, "billing_email", None)
+            or getattr(legal, "general_email", None)
+            or getattr(company, "billing_email", None)
+            or getattr(company, "email", None),
+            "website": getattr(legal, "website", None) or getattr(company, "website", None),
+            "registration_number": getattr(legal, "registration_number", None),
+            "business_number": getattr(legal, "business_number", None),
+            "tax_id_gst": getattr(legal, "tax_id_gst", None),
+            "tax_id_qst": getattr(legal, "tax_id_qst", None),
+            "tax_id_other": getattr(legal, "tax_id_other", None),
+        }
 
         engine = AccountingDynamicEngine(self._db)
         intelligence = engine.build_intelligence(
@@ -198,6 +287,7 @@ class AccountingExportService:
 
         return {
             "company_name": company_name,
+            "company_profile": company_profile,
             "source_name": source_name,
             "period": period,
             "currency": currency,
@@ -215,15 +305,20 @@ class AccountingExportService:
             pagesize=letter,
             leftMargin=0.5 * inch,
             rightMargin=0.5 * inch,
-            topMargin=0.55 * inch,
-            bottomMargin=0.6 * inch,
+            topMargin=0.5 * inch,
+            bottomMargin=0.65 * inch,
             title=f"AVENQO - {'Dossier Comptable' if is_fr else 'Accounting Pack'}",
         )
         styles = getSampleStyleSheet()
         navy = colors.HexColor("#0B132B")
         blue = colors.HexColor("#0076FF")
+        emerald_bg = colors.HexColor("#DCFCE7")
+        emerald_fg = colors.HexColor("#047857")
+        amber_bg = colors.HexColor("#FEF3C7")
+        amber_fg = colors.HexColor("#B45309")
         slate = colors.HexColor("#475569")
         light_bg = colors.HexColor("#F4F7FB")
+        zebra_bg = colors.HexColor("#F8FAFC")
         border_col = colors.HexColor("#CBD5E1")
 
         title_style = ParagraphStyle(
@@ -249,8 +344,8 @@ class AccountingExportService:
             fontSize=11,
             leading=14,
             textColor=navy,
-            spaceBefore=10,
-            spaceAfter=4,
+            spaceBefore=9,
+            spaceAfter=5,
         )
         cell_style = ParagraphStyle(
             "AvCell",
@@ -260,15 +355,32 @@ class AccountingExportService:
             leading=10.5,
             textColor=colors.HexColor("#0F172A"),
         )
-        cell_bold = ParagraphStyle(
-            "AvCellBold",
-            parent=cell_style,
-            fontName="Helvetica-Bold",
+        cell_bold = ParagraphStyle("AvCellBold", parent=cell_style, fontName="Helvetica-Bold")
+        cell_white_bold = ParagraphStyle(
+            "AvCellWhiteBold", parent=cell_style, fontName="Helvetica-Bold", textColor=colors.white
         )
-        cell_right = ParagraphStyle(
-            "AvCellRight",
-            parent=cell_style,
-            alignment=2,
+        cell_white_right = ParagraphStyle(
+            "AvCellWhiteRight", parent=cell_white_bold, alignment=2
+        )
+        cell_right = ParagraphStyle("AvCellRight", parent=cell_style, alignment=2)
+        cell_right_bold = ParagraphStyle("AvCellRightBold", parent=cell_bold, alignment=2)
+        card_label_style = ParagraphStyle(
+            "AvCardLbl",
+            parent=styles["Normal"],
+            fontName="Helvetica",
+            fontSize=7.5,
+            leading=9.5,
+            alignment=1,
+            textColor=slate,
+        )
+        card_val_style = ParagraphStyle(
+            "AvCardVal",
+            parent=styles["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=11.5,
+            leading=14,
+            alignment=1,
+            textColor=navy,
         )
         note_style = ParagraphStyle(
             "AvNote",
@@ -280,18 +392,33 @@ class AccountingExportService:
         )
 
         company_name = bundle["company_name"]
+        profile = bundle["company_profile"]
         source_name = bundle["source_name"]
         currency = bundle["currency"]
         period = bundle["period"]
+        period_lbl = (
+            _PERIOD_LABELS_FR.get(period, period) if is_fr else _PERIOD_LABELS_EN.get(period, period)
+        )
         gen_str = bundle["generated_at"].strftime("%Y-%m-%d %H:%M UTC")
         intel = bundle["intelligence"]
         statements = bundle["statements"]
+        ledger_status = intel.get("ledger_status") or {}
+        imp_totals = (intel.get("epistemological_tiers") or {}).get("imported_financials") or {}
+        sources_list = ((intel.get("epistemological_tiers") or {}).get("detected_analysis") or {}).get("sources") or []
         txs: list[AccountingTransaction] = bundle["transactions"]
         invs: list[AccountingInvoice] = bundle["invoices"]
 
+        # Observed date range from source or transactions
+        date_span = ""
+        if sources_list and (sources_list[0].get("min_date") or sources_list[0].get("max_date")):
+            d_min = str(sources_list[0].get("min_date") or "")[:10]
+            d_max = str(sources_list[0].get("max_date") or "")[:10]
+            if d_min and d_max:
+                date_span = f" ({d_min} -> {d_max})"
+
         elements: list[Any] = []
 
-        # Executive Header Banner
+        # Executive Header Banner matching approved mockup
         banner_title = (
             "AVENQO — DOSSIER COMPTABLE PROFESSIONNEL"
             if is_fr
@@ -299,9 +426,8 @@ class AccountingExportService:
         )
         banner_meta = (
             f"{'Entreprise' if is_fr else 'Company'} : {company_name}  |  "
-            f"{'Source' if is_fr else 'Source'} : {source_name}  |  "
-            f"{'Période' if is_fr else 'Period'} : {period}  |  "
             f"{'Devise' if is_fr else 'Currency'} : {currency}  |  "
+            f"{'Période' if is_fr else 'Period'} : {period_lbl}{date_span}  |  "
             f"{'Généré le' if is_fr else 'Generated'} : {gen_str}"
         )
         banner_tbl = Table(
@@ -319,239 +445,348 @@ class AccountingExportService:
             ])
         )
         elements.append(banner_tbl)
-        elements.append(Spacer(1, 10))
+        elements.append(Spacer(1, 6))
 
-        # Section 1: KPIs
-        elements.append(
-            _p(
-                "1. Synthèse financière active" if is_fr else "1. Active Financial Summary",
-                section_style,
+        # Client Company Coordinates & Tax Registration Strip (strictly real profile fields)
+        coord_left = [f"Raison sociale : {profile['legal_name']}" if is_fr else f"Legal name: {profile['legal_name']}"]
+        if profile.get("trade_name"):
+            coord_left.append(f"Nom commercial : {profile['trade_name']}" if is_fr else f"Trade name: {profile['trade_name']}")
+        if profile.get("address"):
+            coord_left.append(f"Adresse : {profile['address']}" if is_fr else f"Address: {profile['address']}")
+        coord_left.append(f"Source analysée : {source_name}" if is_fr else f"Active source: {source_name}")
+
+        coord_right: list[str] = []
+        if profile.get("email"):
+            coord_right.append(f"Courriel : {profile['email']}" if is_fr else f"Email: {profile['email']}")
+        if profile.get("phone"):
+            coord_right.append(f"Téléphone : {profile['phone']}" if is_fr else f"Phone: {profile['phone']}")
+        tax_ids = [
+            f"{lbl} {profile[k]}"
+            for k, lbl in (
+                ("tax_id_gst", "TPS"),
+                ("tax_id_qst", "TVQ"),
+                ("registration_number", "NEQ"),
+                ("business_number", "BN"),
+                ("tax_id_other", "Tax"),
             )
+            if profile.get(k)
+        ]
+        if tax_ids:
+            coord_right.append(f"Numéros fiscaux : {' · '.join(tax_ids)}" if is_fr else f"Tax IDs: {' · '.join(tax_ids)}")
+        if profile.get("website"):
+            coord_right.append(f"Site : {profile['website']}")
+
+        coord_tbl = Table(
+            [[
+                _p("\n".join(coord_left), cell_style),
+                _p("\n".join(coord_right) if coord_right else ("Profil fiscal : non renseigné" if is_fr else "Tax profile: not specified"), cell_style),
+            ]],
+            colWidths=[3.95 * inch, 3.55 * inch],
         )
-        visible_kpis = intel.get("visible_kpis") or []
-        if visible_kpis:
-            kpi_rows: list[list[Any]] = [[
-                _p("Indicateur" if is_fr else "Metric", cell_bold),
-                _p("Valeur" if is_fr else "Value", cell_bold),
-                _p("Niveau / Provenance" if is_fr else "Tier / Provenance", cell_bold),
-            ]]
-            for card in visible_kpis:
-                lbl = card.get("label_fr") if is_fr else card.get("label_en")
-                val_str = _fmt_num(
-                    card.get("value"),
-                    str(card.get("unit") or "currency"),
-                    str(card.get("currency") or currency),
-                )
-                prov = (
-                    (card.get("badge_fr") or card.get("provenance_fr") or "")
-                    if is_fr
-                    else (card.get("badge_en") or card.get("provenance_en") or "")
-                )
-                kpi_rows.append([
-                    _p(lbl, cell_style),
-                    _p(val_str, cell_bold),
-                    _p(prov, cell_style),
-                ])
-            kpi_tbl = Table(kpi_rows, colWidths=[2.6 * inch, 1.6 * inch, 3.3 * inch])
-            kpi_tbl.setStyle(
-                TableStyle([
-                    ("BACKGROUND", (0, 0), (-1, 0), light_bg),
-                    ("GRID", (0, 0), (-1, -1), 0.4, border_col),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ])
-            )
-            elements.append(kpi_tbl)
-        else:
-            elements.append(
-                _p(
-                    "Aucun indicateur financier calculable sur la sélection actuelle."
-                    if is_fr
-                    else "No calculable financial KPIs for the current selection.",
-                    note_style,
-                )
-            )
+        coord_tbl.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(coord_tbl)
         elements.append(Spacer(1, 8))
 
-        # Section 2: Income Statement & Trial Balance (Confirmed Grand Livre)
+        # Section 1 — Synthèse financière (4 clean cards matching mockup)
         elements.append(
-            _p(
-                "2. Grand Livre, État des résultats & Balance de vérification (Écritures confirmées)"
-                if is_fr
-                else "2. General Ledger, Income Statement & Trial Balance (Confirmed Entries)",
-                section_style,
-            )
+            _p("1. Synthèse financière" if is_fr else "1. Financial Summary", section_style)
         )
         tb = statements.get("trial_balance") or {}
         inc = statements.get("income_statement") or {}
-        if statements.get("available") and (tb.get("accounts") or inc.get("available")):
-            pnl_rows: list[list[Any]] = [[
-                _p("Produits comptabilisés" if is_fr else "Posted Revenue", cell_bold),
-                _p("Coût des ventes (CMV)" if is_fr else "COGS", cell_bold),
-                _p("Charges d'exploitation" if is_fr else "Operating Expenses", cell_bold),
-                _p("Résultat net" if is_fr else "Net Income", cell_bold),
-                _p("Équilibre Balance" if is_fr else "Trial Balance", cell_bold),
-            ], [
-                _p(_fmt_num(inc.get("revenue"), "currency", currency), cell_style),
-                _p(_fmt_num(inc.get("cogs"), "currency", currency), cell_style),
-                _p(_fmt_num(inc.get("operating_expenses"), "currency", currency), cell_style),
-                _p(_fmt_num(inc.get("net_income"), "currency", currency), cell_bold),
-                _p(
-                    ("ÉQUILIBRÉE ✓" if tb.get("is_balanced") else "À VÉRIFIER")
-                    if is_fr
-                    else ("BALANCED ✓" if tb.get("is_balanced") else "CHECK"),
-                    cell_bold,
-                ),
-            ]]
-            pnl_tbl = Table(pnl_rows, colWidths=[1.5 * inch] * 5)
-            pnl_tbl.setStyle(
-                TableStyle([
-                    ("BACKGROUND", (0, 0), (-1, 0), light_bg),
-                    ("GRID", (0, 0), (-1, -1), 0.4, border_col),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ])
-            )
-            elements.append(pnl_tbl)
-            elements.append(Spacer(1, 6))
+        has_confirmed_stmt = bool(statements.get("available") and inc.get("available"))
 
-            tb_accounts = tb.get("accounts") or []
-            if tb_accounts:
-                tb_rows: list[list[Any]] = [[
-                    _p("Compte" if is_fr else "Code", cell_bold),
-                    _p("Intitulé" if is_fr else "Account Name", cell_bold),
-                    _p("Débit" if is_fr else "Debit", cell_bold),
-                    _p("Crédit" if is_fr else "Credit", cell_bold),
-                ]]
-                for acc in tb_accounts:
-                    tb_rows.append([
-                        _p(acc.get("account_code"), cell_bold),
-                        _p(
-                            acc.get("account_name_fr") if is_fr else acc.get("account_name_en"),
-                            cell_style,
-                        ),
-                        _p(_fmt_num(acc.get("debit"), "currency", currency), cell_right),
-                        _p(_fmt_num(acc.get("credit"), "currency", currency), cell_right),
-                    ])
+        if has_confirmed_stmt:
+            rev_val = inc.get("revenue")
+            charges_val = (inc.get("cogs") or 0) + (inc.get("operating_expenses") or 0)
+            net_val = inc.get("net_income")
+            bal_txt = (
+                ("ÉQUILIBRÉE ✓" if tb.get("is_balanced") else "À VÉRIFIER")
+                if is_fr
+                else ("BALANCED ✓" if tb.get("is_balanced") else "CHECK")
+            )
+            c1_lbl = "Revenus validés" if is_fr else "Confirmed Revenue"
+            c2_lbl = "Charges & CMV" if is_fr else "Expenses & COGS"
+            c3_lbl = "Résultat net" if is_fr else "Net Income"
+        else:
+            rev_val = imp_totals.get("imported_sales")
+            charges_val = imp_totals.get("imported_expenses") or imp_totals.get("imported_cogs")
+            net_val = imp_totals.get("imported_profit")
+            bal_txt = "EN ATTENTE" if is_fr else "PENDING"
+            c1_lbl = "Ventes source" if is_fr else "Source Sales"
+            c2_lbl = "Coûts / Charges" if is_fr else "Costs / Expenses"
+            c3_lbl = "Profit commercial" if is_fr else "Commercial Profit"
+
+        bal_style = ParagraphStyle(
+            "AvBalBadge",
+            parent=card_val_style,
+            fontSize=10,
+            textColor=emerald_fg if (has_confirmed_stmt and tb.get("is_balanced")) else amber_fg,
+        )
+        kpi_grid = Table(
+            [
+                [
+                    _p(c1_lbl, card_label_style),
+                    _p(c2_lbl, card_label_style),
+                    _p(c3_lbl, card_label_style),
+                    _p("Balance" if is_fr else "Trial Balance", card_label_style),
+                ],
+                [
+                    _p(_fmt_num(rev_val, "currency", currency), card_val_style),
+                    _p(_fmt_num(charges_val, "currency", currency), card_val_style),
+                    _p(_fmt_num(net_val, "currency", currency), card_val_style),
+                    _p(bal_txt, bal_style),
+                ],
+            ],
+            colWidths=[1.875 * inch] * 4,
+        )
+        kpi_grid.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), zebra_bg),
+                ("BACKGROUND", (3, 1), (3, 1), emerald_bg if (has_confirmed_stmt and tb.get("is_balanced")) else amber_bg),
+                ("BOX", (0, 0), (0, 1), 0.5, border_col),
+                ("BOX", (1, 0), (1, 1), 0.5, border_col),
+                ("BOX", (2, 0), (2, 1), 0.5, border_col),
+                ("BOX", (3, 0), (3, 1), 0.5, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, 0), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
+                ("TOPPADDING", (0, 1), (-1, 1), 2),
+                ("BOTTOMPADDING", (0, 1), (-1, 1), 7),
+            ])
+        )
+        elements.append(kpi_grid)
+        elements.append(Spacer(1, 8))
+
+        # Section 2 — Balance de vérification (Grand Livre)
+        elements.append(
+            _p(
+                "2. Balance de vérification (Grand Livre)"
+                if is_fr
+                else "2. Trial Balance (General Ledger)",
+                section_style,
+            )
+        )
+        tb_accounts = tb.get("accounts") or []
+        if statements.get("available") and tb_accounts:
+            tb_rows: list[list[Any]] = [[
+                _p("Compte" if is_fr else "Code", cell_white_bold),
+                _p("Intitulé" if is_fr else "Account Name", cell_white_bold),
+                _p("Débit" if is_fr else "Debit", cell_white_right),
+                _p("Crédit" if is_fr else "Credit", cell_white_right),
+            ]]
+            for acc in tb_accounts:
                 tb_rows.append([
-                    _p("TOTAL", cell_bold),
-                    _p(
-                        "Balance de vérification" if is_fr else "Trial Balance Total",
-                        cell_bold,
-                    ),
-                    _p(_fmt_num(tb.get("total_debit"), "currency", currency), cell_bold),
-                    _p(_fmt_num(tb.get("total_credit"), "currency", currency), cell_bold),
+                    _p(acc.get("account_code"), cell_bold),
+                    _p(acc.get("account_name_fr") if is_fr else acc.get("account_name_en"), cell_style),
+                    _p(_fmt_num(acc.get("debit"), "currency", currency), cell_right),
+                    _p(_fmt_num(acc.get("credit"), "currency", currency), cell_right),
                 ])
-                tb_tbl = Table(
-                    tb_rows,
-                    colWidths=[0.85 * inch, 3.65 * inch, 1.5 * inch, 1.5 * inch],
-                    repeatRows=1,
-                )
-                tb_tbl.setStyle(
-                    TableStyle([
-                        ("BACKGROUND", (0, 0), (-1, 0), light_bg),
-                        ("BACKGROUND", (0, -1), (-1, -1), light_bg),
-                        ("GRID", (0, 0), (-1, -1), 0.4, border_col),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
-                    ])
-                )
-                elements.append(tb_tbl)
+            tot_label = (
+                ("TOTAL ÉQUILIBRÉ ✓" if tb.get("is_balanced") else "TOTAL À VÉRIFIER")
+                if is_fr
+                else ("BALANCED TOTAL ✓" if tb.get("is_balanced") else "TOTAL")
+            )
+            tb_rows.append([
+                _p(tot_label, cell_bold),
+                _p(f"{ledger_status.get('confirmed_tx_count', 0)} {'écritures validées' if is_fr else 'confirmed entries'}", cell_style),
+                _p(_fmt_num(tb.get("total_debit"), "currency", currency), cell_right_bold),
+                _p(_fmt_num(tb.get("total_credit"), "currency", currency), cell_right_bold),
+            ])
+            tb_tbl = Table(
+                tb_rows,
+                colWidths=[0.95 * inch, 3.75 * inch, 1.4 * inch, 1.4 * inch],
+                repeatRows=1,
+            )
+            tb_styles: list[Any] = [
+                ("BACKGROUND", (0, 0), (-1, 0), navy),
+                ("BACKGROUND", (0, -1), (-1, -1), light_bg),
+                ("GRID", (0, 0), (-1, -1), 0.4, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+            for r_idx in range(1, len(tb_rows) - 1):
+                if r_idx % 2 == 0:
+                    tb_styles.append(("BACKGROUND", (0, r_idx), (-1, r_idx), zebra_bg))
+            tb_tbl.setStyle(TableStyle(tb_styles))
+            elements.append(tb_tbl)
         else:
             elements.append(
                 _p(
-                    "Aucune écriture confirmée au Grand Livre pour le moment. Approuvez les propositions dans la file « À valider » ou ajoutez une écriture manuelle."
+                    "Aucune écriture confirmée au Grand Livre pour cette période. Approuvez vos écritures dans « Transactions & Factures » ou ajoutez une écriture manuelle."
                     if is_fr
-                    else "No confirmed General Ledger entries posted yet. Approve pending proposals or record a manual entry.",
+                    else "No confirmed General Ledger entries for this period yet.",
                     note_style,
                 )
             )
         elements.append(Spacer(1, 8))
 
-        # Section 3: Journal des écritures (Transactions)
+        # Section 3 — État des résultats, Bilan & Taxes documentées
         elements.append(
             _p(
-                f"3. {'Journal des transactions' if is_fr else 'Transaction Journal'} ({len(txs)})",
+                "3. États financiers & Taxes documentées"
+                if is_fr
+                else "3. Financial Statements & Documented Taxes",
+                section_style,
+            )
+        )
+        taxes_summary = statements.get("taxes_summary") or {}
+        bal_sheet = statements.get("balance_sheet") or {}
+        imp_taxes = imp_totals.get("imported_taxes")
+        fin_rows: list[list[Any]] = [[
+            _p("État / Poste comptable" if is_fr else "Statement / Line Item", cell_white_bold),
+            _p("Détail" if is_fr else "Details", cell_white_bold),
+            _p("Montant" if is_fr else "Amount", cell_white_right),
+        ]]
+        if has_confirmed_stmt:
+            fin_rows.extend([
+                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Produits d'exploitation validés" if is_fr else "Posted Operating Revenue", cell_style), _p(_fmt_num(inc.get("revenue"), "currency", currency), cell_right)],
+                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Coût des marchandises vendues (CMV)" if is_fr else "Cost of Goods Sold", cell_style), _p(_fmt_num(inc.get("cogs"), "currency", currency), cell_right)],
+                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Marge brute" if is_fr else "Gross Profit", cell_style), _p(_fmt_num(inc.get("gross_profit"), "currency", currency), cell_right)],
+                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Charges d'exploitation" if is_fr else "Operating Expenses", cell_style), _p(_fmt_num(inc.get("operating_expenses"), "currency", currency), cell_right)],
+                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Résultat net comptabilisé" if is_fr else "Confirmed Net Income", cell_bold), _p(_fmt_num(inc.get("net_income"), "currency", currency), cell_right_bold)],
+            ])
+        if bal_sheet.get("available"):
+            fin_rows.extend([
+                [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Total Actifs confirmés" if is_fr else "Total Confirmed Assets", cell_style), _p(_fmt_num(bal_sheet.get("assets"), "currency", currency), cell_right)],
+                [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Total Passifs confirmés" if is_fr else "Total Confirmed Liabilities", cell_style), _p(_fmt_num(bal_sheet.get("liabilities"), "currency", currency), cell_right)],
+                [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Capitaux propres / Résultats cumulés" if is_fr else "Retained Earnings", cell_style), _p(_fmt_num(bal_sheet.get("retained_earnings"), "currency", currency), cell_right)],
+            ])
+        fin_rows.extend([
+            [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Taxes perçues à remettre (Compte 2100)" if is_fr else "Collected Sales Tax Payable (2100)", cell_style), _p(_fmt_num(taxes_summary.get("collected_payable", 0.0), "currency", currency), cell_right)],
+            [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Crédits sur intrants CTI/RTI (Compte 1300)" if is_fr else "Input Tax Credits (1300)", cell_style), _p(_fmt_num(taxes_summary.get("input_credits", 0.0), "currency", currency), cell_right)],
+            [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Solde net de taxes au Grand Livre" if is_fr else "Net Ledger Tax Balance", cell_bold), _p(_fmt_num(taxes_summary.get("net_payable", 0.0), "currency", currency), cell_right_bold)],
+        ])
+        if imp_taxes is not None:
+            fin_rows.append([
+                _p("Taxes source" if is_fr else "Source Taxes", cell_bold),
+                _p(f"{'Taxes détectées dans' if is_fr else 'Taxes detected in'} {source_name}", cell_style),
+                _p(_fmt_num(imp_taxes, "currency", currency), cell_right),
+            ])
+        fin_tbl = Table(fin_rows, colWidths=[1.65 * inch, 4.15 * inch, 1.7 * inch], repeatRows=1)
+        fin_tbl.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), navy),
+                ("GRID", (0, 0), (-1, -1), 0.4, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+            ])
+        )
+        elements.append(fin_tbl)
+        elements.append(Spacer(1, 8))
+
+        # Section 4 — Journal des écritures (Grand Livre, multipage)
+        elements.append(
+            _p(
+                f"4. {'Grand Livre — Journal des écritures' if is_fr else 'General Ledger — Transaction Journal'} ({len(txs)})",
                 section_style,
             )
         )
         if txs:
             tx_rows: list[list[Any]] = [[
-                _p("Date", cell_bold),
-                _p("Type", cell_bold),
-                _p("Catégorie" if is_fr else "Category", cell_bold),
-                _p("Description", cell_bold),
-                _p("Montant" if is_fr else "Amount", cell_bold),
-                _p("Statut" if is_fr else "Status", cell_bold),
+                _p("Date", cell_white_bold),
+                _p("Type", cell_white_bold),
+                _p("Catégorie" if is_fr else "Category", cell_white_bold),
+                _p("Description", cell_white_bold),
+                _p("Montant" if is_fr else "Amount", cell_white_right),
+                _p("Statut" if is_fr else "Status", cell_white_bold),
             ]]
-            for tx in txs[:200]:
+            tx_styles: list[Any] = [
+                ("BACKGROUND", (0, 0), (-1, 0), navy),
+                ("GRID", (0, 0), (-1, -1), 0.35, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+            ]
+            for idx, tx in enumerate(txs[:300], start=1):
                 dt_s = tx.transaction_date.date().isoformat() if tx.transaction_date else "—"
+                is_conf = bool(tx.is_confirmed)
                 stat_s = (
-                    ("Confirmé" if tx.is_confirmed else "À vérifier")
+                    ("Confirmé" if is_conf else "À vérifier")
                     if is_fr
-                    else ("Confirmed" if tx.is_confirmed else "To verify")
+                    else ("Confirmed" if is_conf else "To verify")
+                )
+                stat_style = ParagraphStyle(
+                    f"AvSt{idx}",
+                    parent=cell_bold,
+                    alignment=1,
+                    textColor=emerald_fg if is_conf else amber_fg,
                 )
                 tx_rows.append([
                     _p(dt_s, cell_style),
                     _p(tx.transaction_type, cell_style),
                     _p(tx.category, cell_style),
-                    _p(tx.description, cell_style),
+                    _p(f"{tx.description}" + (f" ({tx.reference_id})" if tx.reference_id else ""), cell_style),
                     _p(_fmt_num(tx.amount, "currency", tx.currency or currency), cell_right),
-                    _p(stat_s, cell_style),
+                    _p(stat_s, stat_style),
                 ])
+                if idx % 2 == 0:
+                    tx_styles.append(("BACKGROUND", (0, idx), (-1, idx), zebra_bg))
+                tx_styles.append(("BACKGROUND", (5, idx), (5, idx), emerald_bg if is_conf else amber_bg))
+
             tx_tbl = Table(
                 tx_rows,
-                colWidths=[0.85 * inch, 0.75 * inch, 1.0 * inch, 2.75 * inch, 1.25 * inch, 0.9 * inch],
+                colWidths=[0.85 * inch, 0.72 * inch, 0.95 * inch, 2.93 * inch, 1.2 * inch, 0.85 * inch],
                 repeatRows=1,
             )
-            tx_tbl.setStyle(
-                TableStyle([
-                    ("BACKGROUND", (0, 0), (-1, 0), light_bg),
-                    ("GRID", (0, 0), (-1, -1), 0.35, border_col),
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-                ])
-            )
+            tx_tbl.setStyle(TableStyle(tx_styles))
             elements.append(tx_tbl)
         else:
             elements.append(
                 _p(
-                    "Aucune écriture enregistrée dans le périmètre sélectionné."
+                    "Aucune écriture enregistrée dans ce périmètre."
                     if is_fr
-                    else "No transactions recorded in the selected scope.",
+                    else "No transactions recorded in this scope.",
                     note_style,
                 )
             )
         elements.append(Spacer(1, 8))
 
-        # Section 4: Invoices AR / AP
+        # Section 5 — Factures (Clients AR & Fournisseurs AP)
         elements.append(
             _p(
-                f"4. {'Registre des factures (Clients AR & Fournisseurs AP)' if is_fr else 'Invoice Register (AR & AP)'} ({len(invs)})",
+                f"5. {'Registre des factures (Clients AR & Fournisseurs AP)' if is_fr else 'Invoice Register (AR & AP)'} ({len(invs)})",
                 section_style,
             )
         )
         if invs:
             inv_rows: list[list[Any]] = [[
-                _p("N° Facture" if is_fr else "Invoice #", cell_bold),
-                _p("Tiers" if is_fr else "Party", cell_bold),
-                _p("Type", cell_bold),
-                _p("Échéance" if is_fr else "Due Date", cell_bold),
-                _p("Total", cell_bold),
-                _p("Solde" if is_fr else "Balance", cell_bold),
-                _p("Statut" if is_fr else "Status", cell_bold),
+                _p("N° Facture" if is_fr else "Invoice #", cell_white_bold),
+                _p("Tiers" if is_fr else "Party", cell_white_bold),
+                _p("Type", cell_white_bold),
+                _p("Échéance" if is_fr else "Due Date", cell_white_bold),
+                _p("Taxes", cell_white_right),
+                _p("Total", cell_white_right),
+                _p("Solde" if is_fr else "Balance", cell_white_right),
+                _p("Statut" if is_fr else "Status", cell_white_bold),
             ]]
-            for inv in invs[:200]:
+            inv_styles: list[Any] = [
+                ("BACKGROUND", (0, 0), (-1, 0), navy),
+                ("GRID", (0, 0), (-1, -1), 0.35, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]
+            for idx, inv in enumerate(invs[:300], start=1):
                 due_s = inv.due_date.date().isoformat() if inv.due_date else "—"
                 inv_curr = inv.currency or currency
                 inv_rows.append([
@@ -559,54 +794,50 @@ class AccountingExportService:
                     _p(inv.party_name, cell_style),
                     _p("AR" if inv.invoice_type == "receivable" else "AP", cell_style),
                     _p(due_s, cell_style),
+                    _p(_fmt_num(inv.tax_amount, "currency", inv_curr), cell_right),
                     _p(_fmt_num(inv.total_amount, "currency", inv_curr), cell_right),
                     _p(_fmt_num(inv.remaining_amount, "currency", inv_curr), cell_right),
                     _p(inv.status, cell_style),
                 ])
+                if idx % 2 == 0:
+                    inv_styles.append(("BACKGROUND", (0, idx), (-1, idx), zebra_bg))
+
             inv_tbl = Table(
                 inv_rows,
-                colWidths=[1.1 * inch, 2.0 * inch, 0.55 * inch, 0.9 * inch, 1.05 * inch, 1.05 * inch, 0.85 * inch],
+                colWidths=[0.95 * inch, 1.75 * inch, 0.45 * inch, 0.8 * inch, 0.85 * inch, 0.95 * inch, 0.95 * inch, 0.8 * inch],
                 repeatRows=1,
             )
-            inv_tbl.setStyle(
-                TableStyle([
-                    ("BACKGROUND", (0, 0), (-1, 0), light_bg),
-                    ("GRID", (0, 0), (-1, -1), 0.35, border_col),
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-                ])
-            )
+            inv_tbl.setStyle(TableStyle(inv_styles))
             elements.append(inv_tbl)
         else:
             elements.append(
                 _p(
-                    "Aucune facture client (AR) ou fournisseur (AP) dans ce périmètre."
+                    "Aucune facture client (AR) ou fournisseur (AP) enregistrée dans ce périmètre."
                     if is_fr
                     else "No receivable (AR) or payable (AP) invoices in this scope.",
                     note_style,
                 )
             )
 
-        elements.append(Spacer(1, 12))
+        elements.append(Spacer(1, 10))
         disclaimer = (
-            "Document préparatoire de gestion comptable généré par AVENQO à partir des données réelles de l'entreprise — prêt pour votre comptable ou import vers Fisqora. Ce dossier ne constitue pas un feuillet fiscal gouvernemental officiel (ex. T4 / RL-1)."
+            "Document préparatoire généré par AVENQO à partir des données réelles de l'entreprise — prêt pour votre comptable ou import vers FISQORA. Ce dossier ne remplace pas un feuillet fiscal gouvernemental officiel (ex. T4 / RL-1)."
             if is_fr
-            else "Management accounting package generated by AVENQO strictly from verified business data — ready for your accountant or Fisqora import. Not an official government tax slip (e.g. T4 / RL-1)."
+            else "Preparatory accounting package generated by AVENQO strictly from verified company data — ready for your accountant or FISQORA import. Not an official government tax slip (e.g. T4 / RL-1)."
         )
         elements.append(_p(disclaimer, note_style))
 
-        def draw_footer(canv: Any, _doc: Any) -> None:
-            canv.saveState()
-            canv.setFont("Helvetica", 7.5)
-            canv.setFillColor(colors.HexColor("#64748B"))
-            canv.drawString(0.5 * inch, 0.32 * inch, f"AVENQO · {company_name} · {source_name}")
-            canv.drawRightString(8.0 * inch, 0.32 * inch, f"Page {canv.getPageNumber()}")
-            canv.restoreState()
-
-        doc.build(elements, onFirstPage=draw_footer, onLaterPages=draw_footer)
+        footer_left = (
+            f"AVENQO · {company_name} · Prêt pour votre comptable / FISQORA"
+            if is_fr
+            else f"AVENQO · {company_name} · Ready for Accountant / FISQORA"
+        )
+        doc.build(
+            elements,
+            canvasmaker=lambda *args, **kwargs: _NumberedCanvas(
+                *args, footer_left=footer_left, **kwargs
+            ),
+        )
         return buf.getvalue()
 
     def _build_xlsx(self, bundle: dict[str, Any], *, is_fr: bool) -> bytes:
@@ -634,30 +865,42 @@ class AccountingExportService:
                     val = str(cell.value or "")
                     if len(val) > max_len:
                         max_len = len(val)
-                ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), 48)
+                ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), 52)
 
         currency = bundle["currency"]
+        profile = bundle["company_profile"]
         intel = bundle["intelligence"]
         statements = bundle["statements"]
+        taxes_summary = statements.get("taxes_summary") or {}
         txs: list[AccountingTransaction] = bundle["transactions"]
         invs: list[AccountingInvoice] = bundle["invoices"]
 
-        # Sheet 1: Synthèse
+        # Sheet 1: Synthèse + Coordonnées + Taxes
         ws_sum = wb.active
         assert ws_sum is not None
         ws_sum.title = "Synthèse" if is_fr else "Summary"
-        ws_sum.append(["AVENQO", bundle["company_name"]])
+        ws_sum.append(["AVENQO — Dossier Comptable", profile["legal_name"]])
+        if profile.get("address"):
+            ws_sum.append(["Adresse" if is_fr else "Address", profile["address"]])
+        if profile.get("email"):
+            ws_sum.append(["Courriel" if is_fr else "Email", profile["email"]])
+        if profile.get("tax_id_gst") or profile.get("tax_id_qst"):
+            ws_sum.append([
+                "TPS / TVQ" if is_fr else "GST / QST",
+                f"TPS: {profile.get('tax_id_gst') or '—'} | TVQ: {profile.get('tax_id_qst') or '—'}",
+            ])
         ws_sum.append(["Source", bundle["source_name"]])
         ws_sum.append(["Devise" if is_fr else "Currency", currency])
         ws_sum.append(["Période" if is_fr else "Period", bundle["period"]])
         ws_sum.append([])
+        hdr_row = ws_sum.max_row + 1
         ws_sum.append([
             "Indicateur" if is_fr else "Metric",
             "Valeur" if is_fr else "Value",
             "Unité" if is_fr else "Unit",
             "Provenance",
         ])
-        style_header(ws_sum, 6, 4)
+        style_header(ws_sum, hdr_row, 4)
         for card in intel.get("visible_kpis") or []:
             ws_sum.append([
                 card.get("label_fr") if is_fr else card.get("label_en"),
@@ -665,6 +908,10 @@ class AccountingExportService:
                 card.get("currency") or card.get("unit"),
                 (card.get("provenance_fr") if is_fr else card.get("provenance_en")) or "",
             ])
+        ws_sum.append([])
+        ws_sum.append(["Taxes collectées (2100)" if is_fr else "Collected Taxes (2100)", float(taxes_summary.get("collected_payable") or 0), currency, "Grand Livre"])
+        ws_sum.append(["Crédits sur intrants CTI/RTI (1300)" if is_fr else "Input Tax Credits (1300)", float(taxes_summary.get("input_credits") or 0), currency, "Grand Livre"])
+        ws_sum.append(["Taxes nettes à remettre" if is_fr else "Net Taxes Payable", float(taxes_summary.get("net_payable") or 0), currency, "Grand Livre"])
         autofit(ws_sum)
 
         # Sheet 2: Balance & États
@@ -690,7 +937,7 @@ class AccountingExportService:
             ])
         ws_tb.append([
             "TOTAL",
-            "Équilibrée" if tb.get("is_balanced") else "À vérifier",
+            "Équilibrée ✓" if tb.get("is_balanced") else "À vérifier",
             "",
             float(tb.get("total_debit") or 0),
             float(tb.get("total_credit") or 0),

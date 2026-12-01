@@ -158,15 +158,15 @@ export function DynamicKpiTile({
     (onClick ? (isFr ? "Voir détail" : "View detail") : undefined);
   const delta =
     item.change_percent !== null &&
-    item.change_percent !== undefined &&
-    Number.isFinite(Number(item.change_percent))
+      item.change_percent !== undefined &&
+      Number.isFinite(Number(item.change_percent))
       ? Number(item.change_percent)
       : null;
 
   const badgeTone = item.is_estimate
     ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
     : item.epistemological_tier === "imported_financials" ||
-        item.epistemological_tier === "detected_analysis"
+      item.epistemological_tier === "detected_analysis"
       ? "bg-cyan-500/15 text-cyan-800 dark:text-[#00D4FF]"
       : item.epistemological_tier === "accounting_proposals"
         ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
@@ -180,18 +180,17 @@ export function DynamicKpiTile({
       onKeyDown={
         onClick
           ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick();
-              }
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onClick();
             }
+          }
           : undefined
       }
-      className={`relative h-full min-h-[138px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between gap-2.5 transition-all group ${
-        onClick
-          ? "cursor-pointer hover:border-[#0076FF]/60 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
-          : "hover:border-[#0076FF]/40"
-      }`}
+      className={`relative h-full min-h-[138px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between gap-2.5 transition-all group ${onClick
+        ? "cursor-pointer hover:border-[#0076FF]/60 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
+        : "hover:border-[#0076FF]/40"
+        }`}
     >
       {/* Top Row: Meta Badge + Formula Tooltip + Full Readable Label */}
       <div className="space-y-1.5">
@@ -247,13 +246,12 @@ export function DynamicKpiTile({
         <div className="flex items-center gap-1.5 shrink-0">
           {delta !== null && (
             <span
-              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-bold ${
-                delta > 0
-                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                  : delta < 0
-                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
-                    : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
-              }`}
+              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-bold ${delta > 0
+                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                : delta < 0
+                  ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
+                  : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                }`}
             >
               {delta > 0 ? <TrendingUp size={11} /> : delta < 0 ? <TrendingDown size={11} /> : null}
               {delta > 0 ? "+" : ""}
@@ -413,13 +411,10 @@ export function KpiLibraryDrawer({
     });
   };
 
-  const handleSave = async () => {
+  const handleResetEssential = async () => {
     setSaving(true);
     setSaveError(null);
     try {
-      const enabledKeys = items.filter((i) => i.enabled_by_user).map((i) => i.key);
-      const disabledKeys = items.filter((i) => !i.enabled_by_user).map((i) => i.key);
-      const order = items.map((i) => i.key);
       const res = await fetch(`/api/v1/kpi-preferences/${moduleName}`, {
         method: "PUT",
         headers: {
@@ -427,12 +422,60 @@ export function KpiLibraryDrawer({
           ...getAuthHeaders(),
         },
         body: JSON.stringify({
+          preset: moduleName === "accounting" ? "small" : "default",
+          disabled_keys: [],
+          order: [],
+          apply_to_organization: applyOrg,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      await onSaved();
+      onClose();
+    } catch (e) {
+      setSaveError(
+        e instanceof Error
+          ? e.message
+          : isFr
+            ? "Impossible de réinitialiser l'affichage."
+            : "Unable to reset KPI layout."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const enabledKeys = items.filter((i) => i.enabled_by_user).map((i) => i.key);
+      const disabledKeys = items.filter((i) => !i.enabled_by_user).map((i) => i.key);
+      const order = items.map((i) => i.key);
+      const isPresetMode = moduleName === "accounting" && preset !== "custom";
+      const bodyPayload: Record<string, unknown> = isPresetMode
+        ? {
+          preset,
+          disabled_keys: [],
+          order: [],
+          apply_to_organization: applyOrg,
+        }
+        : {
           preset,
           enabled_keys: enabledKeys,
           disabled_keys: disabledKeys,
           order,
           apply_to_organization: applyOrg,
-        }),
+        };
+      const res = await fetch(`/api/v1/kpi-preferences/${moduleName}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(bodyPayload),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -521,11 +564,10 @@ export function KpiLibraryDrawer({
                       key={p.key}
                       type="button"
                       onClick={() => handleApplyPreset(p.key)}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        active
-                          ? "border-[#0076FF] bg-blue-50/70 dark:bg-[#0076FF]/15"
-                          : "border-slate-200 dark:border-white/10 hover:border-[#0076FF]/50"
-                      }`}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${active
+                        ? "border-[#0076FF] bg-blue-50/70 dark:bg-[#0076FF]/15"
+                        : "border-slate-200 dark:border-white/10 hover:border-[#0076FF]/50"
+                        }`}
                     >
                       <div className="text-xs font-extrabold text-slate-900 dark:text-white">
                         {isFr ? p.label_fr : p.label_en}
@@ -627,14 +669,12 @@ export function KpiLibraryDrawer({
                         role="switch"
                         aria-checked={item.enabled_by_user}
                         onClick={() => handleToggle(item.key)}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${
-                          item.enabled_by_user ? "bg-[#0076FF]" : "bg-slate-300 dark:bg-slate-700"
-                        }`}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${item.enabled_by_user ? "bg-[#0076FF]" : "bg-slate-300 dark:bg-slate-700"
+                          }`}
                       >
                         <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            item.enabled_by_user ? "translate-x-6" : "translate-x-1"
-                          }`}
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${item.enabled_by_user ? "translate-x-6" : "translate-x-1"
+                            }`}
                         />
                       </button>
                     </div>
@@ -713,7 +753,17 @@ export function KpiLibraryDrawer({
             </span>
           )}
 
-          <div className="flex items-center gap-2 justify-end">
+          <div className="flex flex-wrap items-center gap-2 justify-end">
+            {moduleName === "accounting" && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleResetEssential()}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-semibold text-[#0076FF] dark:text-[#00D4FF] cursor-pointer"
+              >
+                {isFr ? "Réinitialiser (4 KPI essentiels)" : "Reset (4 Essential KPIs)"}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
