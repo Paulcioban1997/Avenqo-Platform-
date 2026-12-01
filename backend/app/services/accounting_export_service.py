@@ -44,6 +44,7 @@ from backend.app.services.financial_integration_service import (
     PAYROLL_CATEGORIES,
     can_access_hr_payroll_summary,
 )
+from backend.app.services.tenant_rls import release_tenant_connection, supports_rls
 from shared.ai_engine.contracts import TenantContext
 
 _PERIOD_LABELS_FR: dict[str, str] = {
@@ -249,18 +250,28 @@ class AccountingExportService:
             "tax_id_other": getattr(legal, "tax_id_other", None),
         }
 
+        # Release open Postgres transactions before parsing multi-thousand-row CSV/XLSX
+        # files on disk so Railway's idle_in_transaction_session_timeout never kills _db.
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
+
         engine = AccountingDynamicEngine(self._db)
         intelligence = engine.build_intelligence(
             tenant,
             actor_user=actor_user,
             period=period,
         )
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
+
         scope_mode = "company" if str(scope or "selected").strip().lower() == "company" else "selected"
         statements = engine.build_financial_statements(
             tenant,
             actor_user=actor_user,
             scope=scope_mode,
         )
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
 
         can_payroll = False
         if actor_user is not None:

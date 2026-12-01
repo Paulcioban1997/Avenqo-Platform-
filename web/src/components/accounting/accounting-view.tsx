@@ -2160,20 +2160,22 @@ export function AccountingView() {
                     </div>
                   </div>
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleExport("pdf", "client")}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
-                >
-                  <FileText size={14} className="text-sky-500" />
-                  <div>
-                    <div>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</div>
-                    <div className="text-[10px] font-normal text-slate-400">
-                      {isFr ? "Facture / relevé prêt à envoyer au client" : "Invoice / statement ready for client"}
+                {statements?.source_dossier?.can_export_client_pdf && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExport("pdf", "client")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                  >
+                    <FileText size={14} className="text-sky-500" />
+                    <div>
+                      <div>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</div>
+                      <div className="text-[10px] font-normal text-slate-400">
+                        {isFr ? "Facture / relevé prêt à envoyer au client" : "Invoice / statement ready for client"}
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -3287,7 +3289,7 @@ export function AccountingView() {
               </div>
             )}
 
-            {ledgerScope === "selected" && statements?.source_dossier && (
+            {ledgerScope === "selected" && statements?.source_dossier && !statements.source_dossier.is_posted_to_ledger && (
               <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-[#111D3D] border border-sky-200/80 dark:border-sky-500/25 space-y-3 text-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -3299,17 +3301,6 @@ export function AccountingView() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {statements.source_dossier.can_export_client_pdf && (
-                      <button
-                        type="button"
-                        onClick={() => void handleExport("pdf", "client")}
-                        disabled={Boolean(exportingFmt)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        <FileText size={12} />
-                        <span>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</span>
-                      </button>
-                    )}
                     {canProposeFromSource && proposalSyncStatus === "ready_to_propose" && (
                       <button
                         type="button"
@@ -3775,6 +3766,122 @@ export function AccountingView() {
       {/* ==================== TAB 4: AUDIT & TRÉSORERIE ==================== */}
       {mainTab === "audit" && (
         <div className="space-y-5">
+          {(() => {
+            const tbBalanced = statements?.trial_balance?.is_balanced ?? true;
+            const revVal = Number(statements?.income_statement?.revenue ?? 0);
+            const cogsVal = Number(statements?.income_statement?.cogs ?? 0);
+            const expVal = Number(statements?.income_statement?.operating_expenses ?? 0);
+            const salesOnlySource = Boolean(statements?.available && revVal > 0 && cogsVal === 0 && expVal === 0);
+            const recCount = statements?.bank_reconciliation?.reconciled_count ?? 0;
+            const unrecCount = statements?.bank_reconciliation?.unreconciled_count ?? 0;
+            const taxCol = Number(statements?.taxes_summary?.collected_payable ?? 0);
+            const taxIn = Number(statements?.taxes_summary?.input_credits ?? 0);
+            const taxNet = Number(statements?.taxes_summary?.net_payable ?? 0);
+            return (
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                    {isFr ? "Contrôles d'audit comptable (CPA)" : "CPA Accounting Audit Controls"}
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+                    {isFr
+                      ? `${statements?.confirmed_tx_count ?? 0} écritures confirmées dans le périmètre`
+                      : `${statements?.confirmed_tx_count ?? 0} confirmed entries in scope`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-200/70 dark:border-white/[0.06] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {isFr ? "1. Équilibre Débit / Crédit" : "1. Trial Balance Equilibrium"}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${tbBalanced ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-rose-500/15 text-rose-700 dark:text-rose-300"}`}>
+                        {tbBalanced ? (isFr ? "Équilibrée ✓" : "Balanced ✓") : (isFr ? "Écart" : "Out of balance")}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                      {isFr ? "Débit" : "Debit"} : <DisplayAmount amount={statements?.trial_balance?.total_debit ?? 0} currency={currency} locale={locale} /> · {isFr ? "Crédit" : "Credit"} : <DisplayAmount amount={statements?.trial_balance?.total_credit ?? 0} currency={currency} locale={locale} />
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-200/70 dark:border-white/[0.06] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {isFr ? "2. Complétude des données" : "2. Accounting Data Completeness"}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${salesOnlySource ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : statements?.available ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-slate-500/15 text-slate-600 dark:text-slate-300"}`}>
+                        {salesOnlySource
+                          ? (isFr ? "Ventes seules" : "Sales only")
+                          : statements?.available
+                            ? (isFr ? "Complet ✓" : "Complete ✓")
+                            : (isFr ? "À valider" : "Pending")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                      {salesOnlySource
+                        ? (isFr
+                            ? "Aucune charge, CMV ni facture fournisseur dans cette source. Importez vos dépenses ou un relevé bancaire pour calculer un résultat net comptable réel."
+                            : "No expenses, COGS or supplier bills in this source. Import expenses or a bank statement to compute true accounting net income.")
+                        : statements?.available
+                          ? (isFr
+                              ? "Produits et postes de charges/CMV comptabilisés selon les écritures confirmées."
+                              : "Revenue and expense/COGS accounts posted from confirmed entries.")
+                          : (isFr
+                              ? "Aucune écriture confirmée au Grand Livre pour la source sélectionnée."
+                              : "No confirmed entries in the selected source scope.")}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-200/70 dark:border-white/[0.06] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {isFr ? "3. Rapprochement & validation" : "3. Reconciliation & Queue"}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${unrecCount === 0 && totalPendingCount === 0 && statements?.available ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                        {isFr ? `${recCount} rapprochée(s) · ${unrecCount} à rapprocher` : `${recCount} reconciled · ${unrecCount} pending`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                      <span>
+                        {isFr
+                          ? `${totalPendingCount} proposition(s) en attente de validation humaine.`
+                          : `${totalPendingCount} proposal(s) awaiting human review.`}
+                      </span>
+                      {totalPendingCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMainTab("records");
+                            setRecordsView("pending");
+                          }}
+                          className="text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer shrink-0"
+                        >
+                          {isFr ? "Valider →" : "Review →"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-200/70 dark:border-white/[0.06] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {isFr ? "4. Contrôle fiscal (TPS/TVQ)" : "4. Tax Ledger Control"}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${duplicateInvoices.length > 0 ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-slate-500/15 text-slate-700 dark:text-slate-300"}`}>
+                        {duplicateInvoices.length > 0
+                          ? (isFr ? `${duplicateInvoices.length} doublon(s) facture` : `${duplicateInvoices.length} invoice dup(s)`)
+                          : (isFr ? "0 doublon facture" : "0 invoice dups")}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                      {isFr ? "Collectées (2100)" : "Collected (2100)"} : <DisplayAmount amount={taxCol} currency={currency} locale={locale} /> · {isFr ? "Intrants (1300)" : "ITC (1300)"} : <DisplayAmount amount={taxIn} currency={currency} locale={locale} /> · {isFr ? "Solde net" : "Net"} : <DisplayAmount amount={taxNet} currency={currency} locale={locale} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {(confirmedReceivableInvoices.length > 0 || confirmedPayableInvoices.length > 0) &&
             overview?.ar_aging &&
             overview?.ap_aging && (

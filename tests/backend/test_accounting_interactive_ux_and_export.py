@@ -610,6 +610,7 @@ def test_universal_timestamp_parsing_and_multi_month_chart_series() -> None:
 
 def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_present(env):
     import openpyxl
+    from sqlalchemy import select
     from backend.app.dependencies.datasets import (
         get_company_dataset_ingestion_service,
         get_data_import_policy,
@@ -958,4 +959,137 @@ def test_cpa_trial_balance_chart_of_accounts_separation_and_exports(env):
     iif_txt = client.get("/api/v1/accounting/export?format=iif&locale=en&scope=company", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8")
     assert "\t6100 Payroll & Benefits\t" in iif_txt
     assert "\t6800 Billed Supplier Expenses (AP)\t" in iif_txt
+
+
+def test_pr157_no_duplicate_revenue_kpi_and_bulk_csv_hides_client_pdf(env) -> None:
+    """Multi-customer commercial CSV suppresses Client PDF (`can_export_client_pdf=False`)
+    and hides duplicate `imported_sales` card when `posted_revenue` already equals it."""
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "dupcheck")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+    csv_bytes = (
+        "Order ID,Order Date,Customer Name,Category,Sales,Profit\n"
+        "ORD-1,2026-10-01,Alice Martin,Furniture,1000.00,150.00\n"
+        "ORD-2,2026-11-05,Bob Tremblay,Office,1500.00,225.00\n"
+    ).encode("utf-8")
+    ds = ing.upload(tenant, "retail", "Superstore-dup.csv", csv_bytes)
+    session.commit()
+    assert ds is not None
+
+    session.add(
+        AccountingTransaction(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=ds.id,
+            transaction_date=datetime(2026, 11, 5, tzinfo=timezone.utc),
+            transaction_type="revenue",
+            entry_kind="journal_entry",
+            category="sales",
+            description="Ventes confirmées Superstore-dup.csv",
+            amount=2500.0,
+            tax_amount=0.0,
+            currency="CAD",
+            status="posted",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="dataset_import",
+        )
+    )
+    session.commit()
+
+    RetailSourceService(session).select_source(
+        tenant,
+        source_type="dataset",
+        source_id=ds.id,
+    )
+
+    r_intel = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_intel.status_code == 200
+    vis_keys = [c["key"] for c in r_intel.json()["visible_kpis"]]
+    assert "posted_revenue" in vis_keys
+    assert "imported_sales" not in vis_keys
+
+    r_stmt = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_stmt.status_code == 200
+    assert r_stmt.json()["source_dossier"]["can_export_client_pdf"] is False
+
+
+def test_pr157_multi_entry_proposals_and_export_connection_release(env, monkeypatch) -> None:
+    """Dataset with Sales, COGS, Expenses & Taxes proposes all streams + preserves taxes,
+    and AccountingExportService releases Postgres transactions before parsing files."""
+    import openpyxl
+    from sqlalchemy import select
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services import accounting_export_service as exp_mod
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "multistream")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(["Date", "Description", "Sales", "COGS", "Expenses", "Tax", "Currency"])
+    ws.append(["2026-10-15", "Lot Oct", 10000.0, 4000.0, 2500.0, 1497.5, "CAD"])
+    ws.append(["2026-11-15", "Lot Nov", 12000.0, 4800.0, 3000.0, 1797.0, "CAD"])
+    buf = BytesIO()
+    wb.save(buf)
+
+    ds = ing.upload(tenant, "retail", "Journal_PME.xlsx", buf.getvalue())
+    session.commit()
+    assert ds is not None
+
+    RetailSourceService(session).select_source(
+        tenant,
+        source_type="dataset",
+        source_id=ds.id,
+    )
+    r_prop = client.post(
+        "/api/v1/accounting/proposals/from-selected-source",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_prop.status_code == 201
+    # auto-proposals on upload + endpoint idempotency -> ensure all 3 streams exist in DB
+    txs = session.scalars(
+        select(AccountingTransaction).where(AccountingTransaction.company_id == company.id)
+    ).all()
+    streams = {t.category for t in txs}
+    assert {"sales", "cogs", "other"}.issubset(streams)
+    assert sum(float(t.tax_amount or 0) for t in txs) == pytest.approx(3294.5)
+
+    release_calls: list[bool] = []
+    monkeypatch.setattr(exp_mod, "supports_rls", lambda _db: True)
+    monkeypatch.setattr(exp_mod, "release_tenant_connection", lambda _db: release_calls.append(True))
+    r_cli = client.get(
+        "/api/v1/accounting/export?format=pdf&audience=client&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_cli.status_code == 200 and r_cli.content.startswith(b"%PDF")
+    assert len(release_calls) >= 3
+
 

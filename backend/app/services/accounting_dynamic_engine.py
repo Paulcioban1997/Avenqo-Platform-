@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import logging
+import re
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +37,7 @@ from backend.app.services.accounting_intelligence_service import (
     _is_expense_reversal,
     _is_revenue_reversal,
 )
+from backend.app.services.tenant_rls import release_tenant_connection, supports_rls
 
 REVENUE_POSTING_TYPES: frozenset[str] = frozenset({"revenue", "sale", "income"})
 EXPENSE_POSTING_TYPES: frozenset[str] = frozenset({"expense", "purchase", "bill_payment"})
@@ -399,9 +401,15 @@ class AccountingDynamicEngine:
 
         pending_items = self._build_pending_items(proposed_txs, proposed_invs, currency)
 
+        # Release idle Postgres transaction before 2nd disk-parse statements pass
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
+
         # Compute scoped General Ledger status matching `build_financial_statements(scope="selected")` 1:1
         # NEVER leak unrelated company-wide manual entries (`$94k`) into single-source view!
         statements_snapshot = self.build_financial_statements(tenant, actor_user=actor_user, scope="selected")
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
         stmt_inc = statements_snapshot.get("income_statement") or {}
         stmt_tb = statements_snapshot.get("trial_balance") or {}
         persistent_confirmed_tx = int(statements_snapshot.get("confirmed_tx_count") or 0)
@@ -1652,6 +1660,25 @@ class AccountingDynamicEngine:
         )
         ar_card_val = led.get("ar_total") if ledger["has_ar"] else (None if ar_duplicates_primary_billing else imp_ar_raw)
 
+        posted_rev_raw = led.get("posted_revenue")
+        imported_sales_duplicates_posted = bool(
+            has_confirmed_rev
+            and posted_rev_raw is not None
+            and imp_sales is not None
+            and abs(Decimal(str(posted_rev_raw)) - Decimal(str(imp_sales))) <= Decimal("0.01")
+        )
+        imported_sales_card_val = None if imported_sales_duplicates_posted else imp_sales
+        imported_sales_unavail_fr = (
+            "Déjà reflété dans « Revenus comptabilisés » (masqué pour éviter la redondance)."
+            if imported_sales_duplicates_posted
+            else "Aucune colonne de ventes ou de facturation client détectée dans le fichier sélectionné."
+        )
+        imported_sales_unavail_en = (
+            "Already reflected in Posted Accounting Revenue (hidden to avoid duplication)."
+            if imported_sales_duplicates_posted
+            else "No sales or customer billing column detected in the selected file."
+        )
+
         opex_is_imported = led.get("operating_expenses") is None and imp.get("imported_expenses") is not None
         opex_label_fr = (
             "Masse salariale importée"
@@ -1673,13 +1700,13 @@ class AccountingDynamicEngine:
                 imp_sales_label_fr,
                 imp_sales_label_en,
                 "currency",
-                imp_sales,
+                imported_sales_card_val,
                 formula_fr=imp_sales_formula_fr,
                 formula_en=imp_sales_formula_en,
                 prov_fr=f"Source importée « {src_name} »" + (f" ({imp_orders} pièce{'s' if imp_orders > 1 else ''})" if imp_orders and ctx_kind in {"pretax_billing", "customer_invoices"} else (f" ({imp_orders} commandes)" if imp_orders else "")),
                 prov_en=f"Imported source '{src_name}'" + (f" ({imp_orders} doc{'s' if imp_orders > 1 else ''})" if imp_orders and ctx_kind in {"pretax_billing", "customer_invoices"} else (f" ({imp_orders} orders)" if imp_orders else "")),
-                unavail_fr="Aucune colonne de ventes ou de facturation client détectée dans le fichier sélectionné.",
-                unavail_en="No sales or customer billing column detected in the selected file.",
+                unavail_fr=imported_sales_unavail_fr,
+                unavail_en=imported_sales_unavail_en,
                 tiers=["small", "medium", "large"],
                 badge_fr=imp_sales_badge_fr,
                 badge_en=imp_sales_badge_en,
@@ -2349,6 +2376,74 @@ class AccountingDynamicEngine:
             ),
         ]
 
+    @staticmethod
+    def _iter_proposal_streams(
+        a: DetectedFinancialDatasetAnalysis,
+    ) -> list[tuple[str, str, str, Decimal, str | None, str, str | None, Decimal]]:
+        """Return normalized `(stream_key, tx_type, category, total_abs, monthly_key, label_fr, detected_col, tax_total)` tuples."""
+        streams: list[tuple[str, str, str, Decimal, str | None, str, str | None, Decimal]] = []
+        tax_pos = a.tax_total if (a.tax_total is not None and a.tax_total > Decimal("0")) else Decimal("0")
+        has_sales = a.sales_total is not None and a.sales_total != Decimal("0")
+        has_exp = a.expense_total is not None and a.expense_total != Decimal("0")
+
+        if has_sales and a.sales_total is not None:
+            streams.append((
+                "sales",
+                "revenue",
+                "sales",
+                abs(a.sales_total),
+                "sales",
+                "ventes importées",
+                a.detected_columns.get("sales_amount"),
+                tax_pos,
+            ))
+        if a.cost_total is not None and a.cost_total != Decimal("0"):
+            streams.append((
+                "cogs",
+                "expense",
+                "cogs",
+                abs(a.cost_total),
+                None,
+                "coût des ventes (CMV)",
+                a.detected_columns.get("cost_amount"),
+                Decimal("0"),
+            ))
+        if has_exp and a.expense_total is not None:
+            streams.append((
+                "expenses",
+                "expense",
+                "other",
+                abs(a.expense_total),
+                "expenses",
+                "charges d'exploitation",
+                a.detected_columns.get("expense_amount"),
+                tax_pos if not has_sales else Decimal("0"),
+            ))
+        if not has_sales and not has_exp:
+            if a.bank_inflows is not None and a.bank_inflows > Decimal("0"):
+                streams.append((
+                    "bank_in",
+                    "revenue",
+                    "sales",
+                    abs(a.bank_inflows),
+                    "inflows",
+                    "encaissements bancaires",
+                    a.detected_columns.get("bank_credit"),
+                    Decimal("0"),
+                ))
+            if a.bank_outflows is not None and a.bank_outflows > Decimal("0"):
+                streams.append((
+                    "bank_out",
+                    "expense",
+                    "other",
+                    abs(a.bank_outflows),
+                    "outflows",
+                    "décaissements bancaires",
+                    a.detected_columns.get("bank_debit"),
+                    Decimal("0"),
+                ))
+        return streams
+
     def _compute_proposal_sync_state(
         self,
         company_id: UUID,
@@ -2358,7 +2453,7 @@ class AccountingDynamicEngine:
         if not analyses:
             return 0, 0
         ds_ids = [a.dataset_id for a in analyses]
-        prefixes = [f"dataset-proposal:{ds_id}:sales:" for ds_id in ds_ids]
+        prefixes = [f"dataset-proposal:{ds_id}:" for ds_id in ds_ids]
         existing_keys = set(
             k
             for k in self._db.scalars(
@@ -2371,19 +2466,24 @@ class AccountingDynamicEngine:
         )
         unproposed = 0
         for a in analyses:
-            total_key = f"dataset-proposal:{a.dataset_id}:sales:total"
-            if total_key in existing_keys:
-                continue
-            if a.monthly_series and a.sales_total is not None:
-                for pt in a.monthly_series:
-                    sales_m = pt.get("sales")
-                    if sales_m is None or sales_m == 0:
-                        continue
-                    ym = pt["period"]
-                    if f"dataset-proposal:{a.dataset_id}:sales:{ym}" not in existing_keys:
+            for stream_key, _, _, stream_total, monthly_key, _, _, _ in self._iter_proposal_streams(a):
+                total_key = f"dataset-proposal:{a.dataset_id}:{stream_key}:total"
+                if total_key in existing_keys:
+                    continue
+                if monthly_key and a.monthly_series:
+                    added_month = False
+                    for pt in a.monthly_series:
+                        m_val = pt.get(monthly_key)
+                        if m_val is None or m_val == 0:
+                            continue
+                        added_month = True
+                        ym = pt["period"]
+                        if f"dataset-proposal:{a.dataset_id}:{stream_key}:{ym}" not in existing_keys:
+                            unproposed += 1
+                    if not added_month and stream_total > Decimal("0"):
                         unproposed += 1
-            elif a.sales_total is not None and a.sales_total != Decimal("0"):
-                unproposed += 1
+                elif stream_total > Decimal("0"):
+                    unproposed += 1
         return len(existing_keys), unproposed
 
     def _create_proposals_for_analyses(
@@ -2398,93 +2498,111 @@ class AccountingDynamicEngine:
         now = datetime.now(timezone.utc)
         for a in analyses:
             ds_uuid = UUID(a.dataset_id)
-            total_key = f"dataset-proposal:{a.dataset_id}:sales:total"
-            total_exists = self._db.scalar(
-                select(AccountingTransaction.id).where(
-                    AccountingTransaction.company_id == tenant.company_id,
-                    AccountingTransaction.idempotency_key == total_key,
-                )
-            )
-            if total_exists is not None:
-                skipped += 1
-                continue
-
-            if a.monthly_series and a.sales_total is not None:
-                for pt in a.monthly_series:
-                    sales_m = pt.get("sales")
-                    if sales_m is None or sales_m == 0:
-                        continue
-                    ym = pt["period"]
-                    idem_key = f"dataset-proposal:{a.dataset_id}:sales:{ym}"
-                    exists = self._db.scalar(
-                        select(AccountingTransaction.id).where(
-                            AccountingTransaction.company_id == tenant.company_id,
-                            AccountingTransaction.idempotency_key == idem_key,
-                        )
+            for stream_key, tx_type, cat, stream_total, monthly_key, label_fr, detected_col, tax_total in self._iter_proposal_streams(a):
+                total_key = f"dataset-proposal:{a.dataset_id}:{stream_key}:total"
+                total_exists = self._db.scalar(
+                    select(AccountingTransaction.id).where(
+                        AccountingTransaction.company_id == tenant.company_id,
+                        AccountingTransaction.idempotency_key == total_key,
                     )
-                    if exists is not None:
-                        skipped += 1
-                        continue
-                    year_i, month_i = (int(x) for x in ym.split("-"))
-                    tx_date = datetime(year_i, month_i, 1, tzinfo=timezone.utc)
+                )
+                if total_exists is not None:
+                    skipped += 1
+                    continue
+
+                month_points = [
+                    (pt["period"], pt.get(monthly_key))
+                    for pt in (a.monthly_series or [])
+                    if monthly_key and pt.get(monthly_key) not in (None, 0)
+                ]
+                if month_points:
+                    remaining_tax = tax_total
+                    for idx, (ym, raw_val) in enumerate(month_points):
+                        if raw_val is None:
+                            continue
+                        amt_dec = Decimal(str(abs(float(raw_val))))
+                        idem_key = f"dataset-proposal:{a.dataset_id}:{stream_key}:{ym}"
+                        exists = self._db.scalar(
+                            select(AccountingTransaction.id).where(
+                                AccountingTransaction.company_id == tenant.company_id,
+                                AccountingTransaction.idempotency_key == idem_key,
+                            )
+                        )
+                        if exists is not None:
+                            skipped += 1
+                            continue
+                        if tax_total > Decimal("0") and stream_total > Decimal("0"):
+                            if idx == len(month_points) - 1:
+                                tax_slice = remaining_tax
+                            else:
+                                tax_slice = Decimal(str(round(float(tax_total * (amt_dec / stream_total)), 2)))
+                                remaining_tax = max(Decimal("0"), remaining_tax - tax_slice)
+                        else:
+                            tax_slice = Decimal("0")
+                        year_i, month_i = (int(x) for x in ym.split("-"))
+                        tx_date = datetime(year_i, month_i, 1, tzinfo=timezone.utc)
+                        tx = AccountingTransaction(
+                            company_id=tenant.company_id,
+                            dataset_id=ds_uuid,
+                            transaction_date=tx_date,
+                            transaction_type=tx_type,
+                            entry_kind="journal_entry",
+                            category=cat,
+                            description=f"Proposition mensuelle — {label_fr} ({a.dataset_name} · {ym})",
+                            amount=float(amt_dec),
+                            tax_amount=float(tax_slice),
+                            currency=a.currency,
+                            status="proposed",
+                            is_confirmed=False,
+                            verification_status="to_verify",
+                            accounting_status="proposed",
+                            source_module="dataset_import",
+                            idempotency_key=idem_key,
+                            classification_rationale=(
+                                f"Synthèse mensuelle ({label_fr}) générée depuis « {a.dataset_name} » "
+                                f"(colonne {detected_col}). Validation humaine requise avant publication au grand livre."
+                            ),
+                            extra_data={
+                                "origin": "selected_dataset_proposal",
+                                "stream": stream_key,
+                                "dataset_id": a.dataset_id,
+                                "dataset_name": a.dataset_name,
+                                "period": ym,
+                                "currency_confirmed": a.currency_confirmed,
+                                "proposed_by_user_id": str(actor_user_id) if actor_user_id else None,
+                                "proposed_at": now.isoformat(),
+                            },
+                        )
+                        self._db.add(tx)
+                        created += 1
+                elif stream_total > Decimal("0"):
                     tx = AccountingTransaction(
                         company_id=tenant.company_id,
                         dataset_id=ds_uuid,
-                        transaction_date=tx_date,
-                        transaction_type="revenue",
+                        transaction_date=a.max_date or now,
+                        transaction_type=tx_type,
                         entry_kind="journal_entry",
-                        category="sales",
-                        description=f"Proposition mensuelle de ventes importées ({a.dataset_name} · {ym})",
-                        amount=abs(float(sales_m)),
+                        category=cat,
+                        description=f"Proposition — {label_fr} ({a.dataset_name})",
+                        amount=float(stream_total),
+                        tax_amount=float(tax_total),
                         currency=a.currency,
                         status="proposed",
                         is_confirmed=False,
                         verification_status="to_verify",
                         accounting_status="proposed",
                         source_module="dataset_import",
-                        idempotency_key=idem_key,
-                        classification_rationale=(
-                            f"Synthèse mensuelle générée depuis le fichier sélectionné « {a.dataset_name} » "
-                            f"(colonne {a.detected_columns.get('sales_amount')}). Validation humaine requise avant publication au grand livre."
-                        ),
+                        idempotency_key=total_key,
                         extra_data={
                             "origin": "selected_dataset_proposal",
+                            "stream": stream_key,
                             "dataset_id": a.dataset_id,
                             "dataset_name": a.dataset_name,
-                            "period": ym,
                             "currency_confirmed": a.currency_confirmed,
-                            "proposed_by_user_id": str(actor_user_id) if actor_user_id else None,
-                            "proposed_at": now.isoformat(),
                         },
                     )
                     self._db.add(tx)
                     created += 1
-            elif a.sales_total is not None and a.sales_total != Decimal("0"):
-                tx = AccountingTransaction(
-                    company_id=tenant.company_id,
-                    dataset_id=ds_uuid,
-                    transaction_date=a.max_date or now,
-                    transaction_type="revenue",
-                    entry_kind="journal_entry",
-                    category="sales",
-                    description=f"Proposition globale de ventes importées ({a.dataset_name})",
-                    amount=float(abs(a.sales_total)),
-                    currency=a.currency,
-                    status="proposed",
-                    is_confirmed=False,
-                    verification_status="to_verify",
-                    accounting_status="proposed",
-                    source_module="dataset_import",
-                    idempotency_key=total_key,
-                    extra_data={
-                        "origin": "selected_dataset_proposal",
-                        "dataset_id": a.dataset_id,
-                        "dataset_name": a.dataset_name,
-                        "currency_confirmed": a.currency_confirmed,
-                    },
-                )
-                self._db.add(tx)
-                created += 1
         return created, skipped
 
     def generate_journal_proposals_for_dataset(
@@ -2813,6 +2931,16 @@ class AccountingDynamicEngine:
             + f" · {amt_str}"
         )
 
+        is_multi_customer_aggregate = bool(
+            re.match(r"^\d+\s+clients?$", str(recipient_name or "").strip(), re.I)
+        )
+        can_export_client_pdf = bool(
+            ctx_kind in {"pretax_billing", "customer_invoices"}
+            and recipient_name
+            and not is_multi_customer_aggregate
+            and (subtotal_amount is not None or total_amount is not None)
+        )
+
         return {
             "source_name": primary_a.dataset_name,
             "context_kind": ctx_kind,
@@ -2841,7 +2969,7 @@ class AccountingDynamicEngine:
             "accountant_notes_fr": note_fr,
             "accountant_notes_en": note_en,
             "is_posted_to_ledger": is_posted,
-            "can_export_client_pdf": subtotal_amount is not None or total_amount is not None,
+            "can_export_client_pdf": can_export_client_pdf,
         }
 
     def build_financial_statements(
