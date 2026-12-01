@@ -526,4 +526,83 @@ def test_4_kpi_cap_cash_revenue_separation_historical_chart_and_multipage_legal_
     assert "1178901234" in full_pdf_text
     assert "Taxes documentées" in full_pdf_text
     assert f"Page 1 / {len(reader.pages)}" in full_pdf_text
+    assert "fisqora" not in full_pdf_text.lower()
+
+    # 5. All 6 export formats (PDF, XLSX, CSV, FEC, IIF, JSON) work and contain zero Fisqora references
+    r_fec = client.get("/api/v1/accounting/export?format=fec&locale=fr", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_fec.status_code == 200
+    fec_text = r_fec.content.decode("utf-8-sig")
+    assert "JournalCode\tJournalLib\tEcritureNum" in fec_text
+    assert "fisqora" not in fec_text.lower()
+
+    r_iif = client.get("/api/v1/accounting/export?format=iif&locale=en", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_iif.status_code == 200
+    iif_text = r_iif.content.decode("utf-8")
+    assert "!TRNS\tTRNSID\tTRNSTYPE" in iif_text
+    assert "GENERAL JOURNAL" in iif_text
+    assert "fisqora" not in iif_text.lower()
+
+    r_json = client.get("/api/v1/accounting/export?format=json&locale=fr", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_json.status_code == 200
+    json_payload = r_json.json()
+    assert json_payload["schema_version"] == "avenqo.accounting_pack.v2"
+    assert json_payload["company_profile"]["legal_name"] == "Les Entreprises V2Simple Inc."
+    assert len(json_payload["transactions"]) == 37
+    assert "fisqora" not in r_json.content.decode("utf-8").lower()
+
+    # 6. Pre-v2 legacy "custom" layout preference is automatically upgraded to non-redundant 4 CPA KPIs
+    from backend.app.models.accounting import AccountingTenantPolicy
+    from sqlalchemy import select as sa_select
+
+    pol = session.scalar(sa_select(AccountingTenantPolicy).where(AccountingTenantPolicy.company_id == company.id))
+    assert pol is not None
+    pol_extra = dict(pol.extra_config or {})
+    pol_extra["kpi_preferences"]["users"][str(owner.id)]["accounting"] = {
+        "preset": "custom",
+        "enabled_keys": ["imported_sales", "imported_profit", "posted_revenue", "net_profit", "ebitda", "cash_balance"],
+        "disabled_keys": [],
+        "order": [],
+        "layout_version": 1,
+    }
+    pol.extra_config = pol_extra
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(pol, "extra_config")
+    session.commit()
+
+    r_upgraded = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_upgraded.status_code == 200
+    upgraded = r_upgraded.json()
+    assert len(upgraded["visible_kpis"]) <= 4
+    upg_keys = [c["key"] for c in upgraded["visible_kpis"]]
+    # Must prioritize confirmed CPA metrics (posted_revenue, total_expenses, net_profit, taxes_known),
+    # never duplicating imported_sales alongside posted_revenue in default mode!
+    assert "posted_revenue" in upg_keys
+    assert "total_expenses" in upg_keys
+    assert "net_profit" in upg_keys
+    assert "taxes_known" in upg_keys
+    assert "imported_sales" not in upg_keys
+
+
+def test_universal_timestamp_parsing_and_multi_month_chart_series() -> None:
+    from datetime import date
+    from backend.app.ai.tools.business.analytics import parse_business_datetime
+    from backend.app.services.dynamic_kpi_engine import SemanticDatasetFinancialAnalyzer
+
+    assert parse_business_datetime(date(2016, 11, 8)) == datetime(2016, 11, 8, tzinfo=timezone.utc)
+    assert parse_business_datetime("11/8/2016 0:00:00") == datetime(2016, 11, 8, 0, 0)
+    assert parse_business_datetime("2016-12-01 14:30:00") == datetime(2016, 12, 1, 14, 30)
+
+    analysis = SemanticDatasetFinancialAnalyzer.analyze_rows(
+        dataset_id="ds-canon-ts",
+        dataset_name="Store.csv",
+        source_format="csv",
+        columns=["order_timestamp", "total_amount", "profit"],
+        rows=[
+            {"order_timestamp": "2016-01-15T10:00:00Z", "total_amount": 100.0, "profit": 20.0},
+            {"order_timestamp": "2016-02-20T10:00:00Z", "total_amount": 250.0, "profit": 55.0},
+        ],
+        company_default_currency="CAD",
+        existing_canonical={"order_timestamp": "order_timestamp", "total_amount": "total_amount"},
+    )
+    assert [pt["period"] for pt in analysis.monthly_series] == ["2016-01", "2016-02"]
 

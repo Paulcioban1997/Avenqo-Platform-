@@ -157,16 +157,37 @@ class AccountingDynamicEngine:
         )
 
         # 2. Load scoped AccountingTransaction & AccountingInvoice rows
+        # Align confirmed manual ledger entries with build_financial_statements() & /transactions
+        # ONLY when scope_empty is False (preserving multi-source / NO_SELECTION isolation).
         all_txs: list[AccountingTransaction] = []
         all_invs: list[AccountingInvoice] = []
         if not scope_empty:
+            tx_scope = apply_dataset_scope(AccountingTransaction, dataset_ids)
+            inv_scope = apply_dataset_scope(AccountingInvoice, dataset_ids)
+            if dataset_ids is None or (source_context.get("state") == "READY" and len(analyses) > 0):
+                tx_scope = or_(
+                    tx_scope,
+                    and_(
+                        AccountingTransaction.dataset_id.is_(None),
+                        AccountingTransaction.is_confirmed.is_(True),
+                        AccountingTransaction.source_module == "manual",
+                    ),
+                )
+                inv_scope = or_(
+                    inv_scope,
+                    and_(
+                        AccountingInvoice.dataset_id.is_(None),
+                        AccountingInvoice.is_confirmed.is_(True),
+                        AccountingInvoice.source_module == "manual",
+                    ),
+                )
             tx_stmt = select(AccountingTransaction).where(
                 AccountingTransaction.company_id == tenant.company_id,
-                apply_dataset_scope(AccountingTransaction, dataset_ids),
+                tx_scope,
             )
             inv_stmt = select(AccountingInvoice).where(
                 AccountingInvoice.company_id == tenant.company_id,
-                apply_dataset_scope(AccountingInvoice, dataset_ids),
+                inv_scope,
             )
             all_txs = list(self._db.scalars(tx_stmt).all())
             if not can_payroll:
@@ -688,15 +709,26 @@ class AccountingDynamicEngine:
         has_ledger = len(confirmed_txs) > 0
         has_invoices = len(confirmed_invs) > 0
 
+        def _net_tx_amt(tx: AccountingTransaction) -> Decimal:
+            amt = abs(_dec(tx.amount))
+            tax = max(Decimal("0"), _dec(tx.tax_amount))
+            return max(Decimal("0"), amt - tax) if (tax > Decimal("0") and amt >= tax) else amt
+
         gross_rev = sum(
-            (_dec(t.amount) for t in confirmed_txs if t.transaction_type in REVENUE_POSTING_TYPES),
+            (_net_tx_amt(t) for t in confirmed_txs if t.transaction_type in REVENUE_POSTING_TYPES),
             Decimal("0"),
         )
         rev_reversals = sum(
-            (_dec(t.amount) for t in confirmed_txs if _is_revenue_reversal(t)),
+            (_net_tx_amt(t) for t in confirmed_txs if _is_revenue_reversal(t)),
             Decimal("0"),
         )
-        posted_revenue_dec = gross_rev - rev_reversals
+
+        ar_invs = [i for i in confirmed_invs if i.invoice_type == "receivable"]
+        ap_invs = [i for i in confirmed_invs if i.invoice_type == "payable"]
+        open_ar_rev = sum((_dec(i.remaining_amount) for i in ar_invs), Decimal("0"))
+        open_ap_exp = sum((_dec(i.remaining_amount) for i in ap_invs), Decimal("0"))
+
+        posted_revenue_dec = gross_rev - rev_reversals + open_ar_rev
 
         cogs_txs = [
             t for t in confirmed_txs
@@ -709,19 +741,20 @@ class AccountingDynamicEngine:
             and (t.category or "").lower() not in {"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises"}
         ]
         exp_reversals = sum(
-            (_dec(t.amount) for t in confirmed_txs if _is_expense_reversal(t)),
+            (_net_tx_amt(t) for t in confirmed_txs if _is_expense_reversal(t)),
             Decimal("0"),
         )
 
-        posted_cogs_dec = sum((_dec(t.amount) for t in cogs_txs), Decimal("0"))
-        opex_dec = max(Decimal("0"), sum((_dec(t.amount) for t in opex_txs), Decimal("0")) - exp_reversals)
+        posted_cogs_dec = sum((_net_tx_amt(t) for t in cogs_txs), Decimal("0"))
+        opex_dec = max(Decimal("0"), sum((_net_tx_amt(t) for t in opex_txs), Decimal("0")) - exp_reversals) + open_ap_exp
         total_exp_dec = posted_cogs_dec + opex_dec
+        has_ledger = has_ledger or open_ar_rev > Decimal("0") or open_ap_exp > Decimal("0")
         gross_profit_dec = posted_revenue_dec - posted_cogs_dec
         net_profit_dec = posted_revenue_dec - total_exp_dec
 
         da_tax_int_dec = sum(
             (
-                _dec(t.amount)
+                _net_tx_amt(t)
                 for t in opex_txs
                 if (t.category or "").lower() in {"tax", "taxes", "interest", "interets", "depreciation", "amortization", "amortissement"}
             ),
@@ -729,15 +762,21 @@ class AccountingDynamicEngine:
         )
         ebitda_dec = net_profit_dec + da_tax_int_dec
 
-        taxes_tx_dec = sum((_dec(t.tax_amount) for t in confirmed_txs), Decimal("0"))
-        taxes_inv_dec = sum((_dec(i.tax_amount) for i in confirmed_invs if i.invoice_type == "receivable"), Decimal("0")) - sum(
-            (_dec(i.tax_amount) for i in confirmed_invs if i.invoice_type == "payable"), Decimal("0")
+        taxes_collected_tx = sum(
+            (max(Decimal("0"), _dec(t.tax_amount)) for t in confirmed_txs if t.transaction_type in REVENUE_POSTING_TYPES),
+            Decimal("0"),
         )
-        has_tax_evidence = any(abs(t.tax_amount or 0) > 0 for t in confirmed_txs) or any(abs(i.tax_amount or 0) > 0 for i in confirmed_invs)
-
-        # AR / AP & Aging (0-30, 31-60, 61-90, 90+)
-        ar_invs = [i for i in confirmed_invs if i.invoice_type == "receivable"]
-        ap_invs = [i for i in confirmed_invs if i.invoice_type == "payable"]
+        taxes_input_tx = sum(
+            (max(Decimal("0"), _dec(t.tax_amount)) for t in confirmed_txs if t.transaction_type in EXPENSE_POSTING_TYPES),
+            Decimal("0"),
+        )
+        taxes_tx_dec = taxes_collected_tx - taxes_input_tx
+        any_tx_tax = any(abs(t.tax_amount or 0) > 0 for t in confirmed_txs)
+        any_inv_tax = any(abs(i.tax_amount or 0) > 0 for i in confirmed_invs)
+        taxes_inv_dec = sum((_dec(i.tax_amount) for i in ar_invs), Decimal("0")) - sum(
+            (_dec(i.tax_amount) for i in ap_invs), Decimal("0")
+        )
+        has_tax_evidence = any_tx_tax or any_inv_tax
 
         def compute_aging(inv_list: list[AccountingInvoice]) -> dict[str, float]:
             buckets = {"0_30": Decimal("0"), "31_60": Decimal("0"), "61_90": Decimal("0"), "90_plus": Decimal("0")}
@@ -804,15 +843,15 @@ class AccountingDynamicEngine:
             span_days = max(30, (max(dates) - min(dates)).days + 1) if len(dates) >= 2 else 365
             dpo_days = quantize_pct((ap_total_dec / denom_ap) * Decimal(span_days))
 
-        # Monthly ledger series & Revenue growth
+        # Monthly ledger series & Revenue growth (net of taxes to match Financial Statements)
         monthly_rev: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_exp: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         for t in all_confirmed_txs:
             ym = f"{t.transaction_date.year:04d}-{t.transaction_date.month:02d}"
             if t.transaction_type in REVENUE_POSTING_TYPES:
-                monthly_rev[ym] += _dec(t.amount)
+                monthly_rev[ym] += _net_tx_amt(t)
             elif t.transaction_type in EXPENSE_POSTING_TYPES:
-                monthly_exp[ym] += _dec(t.amount)
+                monthly_exp[ym] += _net_tx_amt(t)
         sorted_months = sorted(set(monthly_rev) | set(monthly_exp))
         monthly_series = [
             {
@@ -929,10 +968,15 @@ class AccountingDynamicEngine:
         # Department & Product profitability from confirmed ledger if present
         dept_ledger: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         for t in confirmed_txs:
-            dept = str((t.extra_data or {}).get("department") or t.category or "").strip()
+            raw_dept = (t.extra_data or {}).get("department")
+            if raw_dept:
+                dept = str(raw_dept).strip()
+            else:
+                raw_cat = str(t.category or "").strip()
+                dept = raw_cat.replace("_", " ").title() if raw_cat else ""
             if dept:
                 sign = Decimal("1") if t.transaction_type in REVENUE_POSTING_TYPES else Decimal("-1")
-                dept_ledger[dept] += sign * _dec(t.amount)
+                dept_ledger[dept] += sign * _net_tx_amt(t)
         dept_prof = [
             {"department": k, "net_amount": quantize_money(v)}
             for k, v in sorted(dept_ledger.items(), key=lambda kv: abs(kv[1]), reverse=True)[:12]
@@ -983,6 +1027,7 @@ class AccountingDynamicEngine:
                 "posted_revenue": quantize_money(posted_revenue_dec) if has_ledger else None,
                 "posted_cogs": quantize_money(posted_cogs_dec) if len(cogs_txs) > 0 else None,
                 "operating_expenses": quantize_money(opex_dec) if (has_ledger and opex_dec > Decimal("0")) else None,
+                "total_expenses": quantize_money(total_exp_dec) if (has_ledger and total_exp_dec > Decimal("0")) else None,
                 "gross_profit": quantize_money(gross_profit_dec) if (has_ledger and len(cogs_txs) > 0) else None,
                 "net_profit": quantize_money(net_profit_dec) if has_ledger else None,
                 "gross_margin_pct": (
@@ -1014,7 +1059,7 @@ class AccountingDynamicEngine:
                 "dso_days": dso_days,
                 "dpo_days": dpo_days,
                 "budget_variance": budget_variance,
-                "taxes_known": quantize_money(taxes_tx_dec if has_ledger else taxes_inv_dec) if has_tax_evidence else None,
+                "taxes_known": quantize_money(taxes_tx_dec if any_tx_tax else taxes_inv_dec) if has_tax_evidence else None,
                 "duplicates_detected": total_dups if (has_invoices or analyses) else None,
                 "anomalies_detected": anomalies_count,
                 "uncategorized_transactions": uncategorized_count if (has_ledger or proposed_txs) else None,
@@ -1050,35 +1095,61 @@ class AccountingDynamicEngine:
             else f"Currency unspecified in file (displayed in profile {currency})"
         )
 
+        has_confirmed_rev = led.get("posted_revenue") is not None
         no_confirmed_expenses = (
-            led.get("posted_revenue") is not None
+            has_confirmed_rev
+            and (led.get("total_expenses") or 0) == 0
             and (led.get("operating_expenses") or 0) == 0
             and (led.get("posted_cogs") or 0) == 0
         )
-        _priority_map: dict[str, int] = {
-            "posted_revenue": 1,
-            "net_profit": 20 if no_confirmed_expenses else 2,
-            "operating_expenses": 3,
-            "cash_balance": 4,
-            "overdue_invoices": 5,
-            "imported_sales": 10,
-            "imported_profit": 11,
-            "imported_margin_pct": 12,
-            "imported_cogs": 13,
-            "taxes_known": 14,
-            "pending_validation": 15,
-            "ar_total": 16,
-            "ap_total": 17,
-            "unpaid_invoices": 18,
-            "gross_profit": 22,
-            "gross_margin_pct": 23,
-            "net_margin_pct": 26 if no_confirmed_expenses else 24,
-            "revenue_growth_pct": 25,
-            "net_cash_flow": 27,
-            "working_capital": 28,
-            "cash_forecast_30d": 29,
-            "ebitda": 30,
-        }
+        pending_count_val = int(led.get("pending_validation") or 0)
+        if has_confirmed_rev:
+            _priority_map: dict[str, int] = {
+                "posted_revenue": 1,
+                "total_expenses": 2,
+                "net_profit": 22 if no_confirmed_expenses else 3,
+                "taxes_known": 4,
+                "cash_balance": 5,
+                "ar_total": 6,
+                "ap_total": 7,
+                "overdue_invoices": 8,
+                "pending_validation": 9 if pending_count_val > 0 else 25,
+                "operating_expenses": 14,
+                "imported_sales": 16,
+                "imported_profit": 17,
+                "imported_margin_pct": 18,
+                "imported_cogs": 19,
+                "unpaid_invoices": 20,
+                "gross_profit": 23,
+                "gross_margin_pct": 24,
+                "net_margin_pct": 26 if no_confirmed_expenses else 21,
+                "revenue_growth_pct": 27,
+                "net_cash_flow": 28,
+                "working_capital": 29,
+                "cash_forecast_30d": 30,
+                "ebitda": 31,
+            }
+        else:
+            _priority_map = {
+                "cash_balance": 1,
+                "imported_sales": 2,
+                "operating_expenses": 3,
+                "imported_profit": 4,
+                "imported_margin_pct": 5,
+                "overdue_invoices": 6,
+                "imported_cogs": 7,
+                "ar_total": 8,
+                "ap_total": 9,
+                "taxes_known": 10,
+                "pending_validation": 11 if pending_count_val > 0 else 25,
+                "cash_inflows": 12,
+                "cash_outflows": 13,
+                "net_cash_flow": 14,
+                "unpaid_invoices": 15,
+                "posted_revenue": 16,
+                "total_expenses": 17,
+                "net_profit": 18,
+            }
         _action_map: dict[str, dict[str, Any]] = {
             "imported_sales": {"tab": "overview", "section": "chart", "label_fr": "Voir l'évolution", "label_en": "View trend"},
             "imported_cogs": {"tab": "overview", "section": "chart", "label_fr": "Voir l'évolution", "label_en": "View trend"},
@@ -1087,6 +1158,7 @@ class AccountingDynamicEngine:
             "revenue_growth_pct": {"tab": "overview", "section": "chart", "label_fr": "Voir l'évolution", "label_en": "View trend"},
             "posted_revenue": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir au Grand Livre", "label_en": "Open General Ledger"},
             "posted_cogs": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir au Grand Livre", "label_en": "Open General Ledger"},
+            "total_expenses": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir les charges", "label_en": "View expenses"},
             "operating_expenses": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir les charges", "label_en": "View expenses"},
             "gross_profit": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
             "net_profit": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
@@ -1326,6 +1398,24 @@ class AccountingDynamicEngine:
                 unavail_fr="Aucune écriture CMV confirmée au grand livre pour la source sélectionnée.",
                 unavail_en="No confirmed COGS ledger entry for the selected source.",
                 tiers=["medium", "large"],
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
+            ),
+            card(
+                "total_expenses",
+                "financial_performance",
+                "confirmed_accounting",
+                "Charges & CMV comptabilisées",
+                "Posted Expenses & COGS",
+                "currency",
+                led.get("total_expenses"),
+                formula_fr="Coût des marchandises vendues (CMV) + Charges d'exploitation + Factures fournisseurs confirmées.",
+                formula_en="Cost of Goods Sold (COGS) + Operating Expenses + Confirmed Supplier Bills.",
+                prov_fr="Grand livre confirmé",
+                prov_en="Confirmed general ledger",
+                unavail_fr="Aucune charge ni CMV confirmé au grand livre pour la source sélectionnée.",
+                unavail_en="No confirmed expenses or COGS posted in the general ledger for the selected source.",
+                tiers=["small", "medium", "large"],
                 badge_fr="Comptabilisé",
                 badge_en="Posted",
             ),
@@ -1753,17 +1843,19 @@ class AccountingDynamicEngine:
                 "taxes_known",
                 "financial_control",
                 "confirmed_accounting" if led.get("taxes_known") is not None else "imported_financials",
-                "Taxes connues",
-                "Documented Taxes",
+                "Taxes nettes à remettre" if led.get("taxes_known") is not None else "Taxes documentées",
+                "Net Taxes Payable" if led.get("taxes_known") is not None else "Documented Taxes",
                 "currency",
                 taxes_val,
-                formula_fr="Taxes nettes documentées sur les écritures/factures confirmées ou la colonne Taxes importée.",
-                formula_en="Documented net taxes on confirmed entries/invoices or imported Tax column.",
-                prov_fr="Pièces fiscales / Colonne Taxes",
-                prov_en="Tax records / Imported Tax column",
+                formula_fr="Taxes collectées (ventes/AR) moins taxes sur intrants récupérables (CTI/RTI) sur écritures et factures confirmées.",
+                formula_en="Collected taxes (sales/AR) minus recoverable input tax credits on confirmed entries and invoices.",
+                prov_fr="Grand livre fiscal" if led.get("taxes_known") is not None else "Pièces fiscales / Colonne Taxes",
+                prov_en="Tax ledger" if led.get("taxes_known") is not None else "Tax records / Imported Tax column",
                 unavail_fr="Aucune taxe documentée ni colonne TVA/TPS/TVQ dans la source sélectionnée.",
                 unavail_en="No documented tax entries or VAT/GST/QST column in the selected source.",
                 tiers=["small", "medium", "large"],
+                badge_fr="Fiscalité" if led.get("taxes_known") is not None else "Analysé · Source",
+                badge_en="Taxes" if led.get("taxes_known") is not None else "Analyzed · Source",
             ),
             card(
                 "duplicates_detected",

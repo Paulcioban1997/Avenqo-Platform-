@@ -203,6 +203,9 @@ _SEMANTIC_HEADER_PATTERNS: dict[str, tuple[str, ...]] = {
         "order_date", "date", "transaction_date", "sale_date", "invoice_date",
         "issue_date", "posting_date", "date_commande", "date_facture",
         "date_operation", "date_transaction", "created_at",
+        "order_timestamp", "timestamp", "ship_date", "event_date",
+        "payment_date", "billing_date", "entry_date", "period_date",
+        "fecha", "datum",
     ),
     "due_date": (
         "due_date", "echeance", "date_echeance", "payment_due_date", "maturity_date",
@@ -456,18 +459,21 @@ class SemanticDatasetFinancialAnalyzer:
         }
         if existing_canonical:
             for orig_col, canon_field in existing_canonical.items():
-                if orig_col not in col_list:
+                col_match = orig_col if orig_col in col_list else (canon_field if canon_field in col_list else None)
+                if not col_match:
                     continue
                 bridged = canon_map_bridge.get(canon_field)
                 if bridged:
-                    if bridged in cls.NUMERIC_ROLES and not cls._is_valid_numeric_column(orig_col, sample_rows):
+                    if bridged in cls.NUMERIC_ROLES and not cls._is_valid_numeric_column(col_match, sample_rows):
                         continue
-                    detected[bridged] = (orig_col, 0.85)
-                elif canon_field == "discount_amount" and cls._is_valid_numeric_column(orig_col, sample_rows):
-                    if cls._looks_like_fractional_rate(orig_col, sample_rows):
-                        detected["discount_rate"] = (orig_col, 0.90)
+                    if bridged in {"date", "due_date"} and not cls._is_valid_date_column(col_match, sample_rows):
+                        continue
+                    detected[bridged] = (col_match, 0.85)
+                elif canon_field == "discount_amount" and cls._is_valid_numeric_column(col_match, sample_rows):
+                    if cls._looks_like_fractional_rate(col_match, sample_rows):
+                        detected["discount_rate"] = (col_match, 0.90)
                     else:
-                        detected["discount_amount"] = (orig_col, 0.85)
+                        detected["discount_amount"] = (col_match, 0.85)
 
         used_cols: set[str] = set()
         for col in col_list:
@@ -1093,12 +1099,15 @@ class SemanticDatasetFinancialAnalyzer:
 Sequence_or_List = Any
 
 
+KPI_LAYOUT_VERSION = 2
+
 ACCOUNTING_PRESET_KEYS: dict[str, tuple[str, ...]] = {
     "small": (
         "imported_sales",
         "imported_profit",
         "imported_margin_pct",
         "posted_revenue",
+        "total_expenses",
         "operating_expenses",
         "net_profit",
         "cash_balance",
@@ -1113,6 +1122,7 @@ ACCOUNTING_PRESET_KEYS: dict[str, tuple[str, ...]] = {
         "imported_profit",
         "imported_margin_pct",
         "posted_revenue",
+        "total_expenses",
         "posted_cogs",
         "operating_expenses",
         "gross_profit",
@@ -1140,6 +1150,7 @@ ACCOUNTING_PRESET_KEYS: dict[str, tuple[str, ...]] = {
         "imported_profit",
         "imported_margin_pct",
         "posted_revenue",
+        "total_expenses",
         "posted_cogs",
         "operating_expenses",
         "gross_profit",
@@ -1237,6 +1248,11 @@ class KPIPreferencesService:
         merged = {**org_prefs, **user_prefs}
         default_preset = "medium" if mod == "accounting" else "default"
         preset = str(merged.get("preset") or default_preset)
+        stale_pre_v2 = mod == "accounting" and int(merged.get("layout_version") or 1) < KPI_LAYOUT_VERSION
+        if stale_pre_v2:
+            if preset == "custom":
+                preset = "medium"
+            merged.pop("enabled_keys", None)
         if mod == "accounting" and preset in ACCOUNTING_PRESET_KEYS and "enabled_keys" not in merged:
             enabled_keys = list(ACCOUNTING_PRESET_KEYS[preset])
         elif mod == "dashboard" and "enabled_keys" not in merged:
@@ -1247,9 +1263,10 @@ class KPIPreferencesService:
             "module": mod,
             "preset": preset,
             "enabled_keys": enabled_keys,
-            "disabled_keys": list(merged.get("disabled_keys") or []),
+            "disabled_keys": [] if stale_pre_v2 else list(merged.get("disabled_keys") or []),
             "order": list(merged.get("order") or []),
             "has_explicit_enabled_keys": bool("enabled_keys" in merged),
+            "layout_version": KPI_LAYOUT_VERSION if mod == "accounting" else int(merged.get("layout_version") or 1),
             "scope": "user" if user_prefs else ("organization" if org_prefs else "default"),
         }
 
@@ -1291,6 +1308,7 @@ class KPIPreferencesService:
             "disabled_keys": next_disabled,
             "order": list(order) if order is not None else current["order"],
             "updated_at": datetime.now(timezone.utc).isoformat(),
+            "layout_version": KPI_LAYOUT_VERSION if mod == "accounting" else 1,
         }
         if explicit_enabled is not None:
             payload["enabled_keys"] = explicit_enabled
