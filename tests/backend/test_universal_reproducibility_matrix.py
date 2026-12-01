@@ -327,14 +327,14 @@ def test_scenarios_1_to_4_connectors_shopify_refunds_empty_woo_and_reauth(db_ses
     assert intel["epistemological_tiers"]["imported_financials"]["imported_sales"] == pytest.approx(170.0)
     assert intel["epistemological_tiers"]["imported_financials"]["imported_taxes"] == pytest.approx(20.0)
     assert len(intel["visible_kpis"]) <= 6
-    # Never create fake official B2B invoices for ordinary Shopify orders
+    # Never auto-confirm official B2B invoices for ordinary Shopify orders (`to_verify` only)
     official_invs = db_session.scalars(
-        select_invs := __import__("sqlalchemy").select(AccountingInvoice).where(
+        __import__("sqlalchemy").select(AccountingInvoice).where(
             AccountingInvoice.company_id == company.id,
             AccountingInvoice.invoice_type == "receivable",
         )
     ).all()
-    assert len(official_invs) == 0
+    assert all(inv.is_confirmed is False for inv in official_invs)
     # Proposals (`to_verify`) were automatically projected
     assert intel["epistemological_tiers"]["accounting_proposals"]["pending_transactions_count"] >= 1
 

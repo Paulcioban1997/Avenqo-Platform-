@@ -336,66 +336,79 @@ class FinancialIntegrationService:
                 # L'absence de preuve explicite de paiement ne vaut JAMAIS `paid`
                 paid_dec = explicit_paid if (explicit_paid is not None and is_verified_settlement) else Decimal("0.00")
 
-            # 1. Facture officielle uniquement lorsqu'une facture B2B réelle existe (JAMAIS de facture officielle fictive sur commande e-commerce ordinaire)
+            # 1. Facture commerciale liée à la commande (`invoice`, `to_verify` par défaut)
+            inv_idem = f"{conn_ns}:{company_id}:{ext_order_id}:invoice"
+            inv = self._get_invoice_by_idempotency(company_id, inv_idem)
             raw_line_items = data.get("line_items") if isinstance(data.get("line_items"), list) else []
-            has_official_b2b_invoice = bool(data.get("official_invoice_number") or data.get("b2b_invoice"))
-            inv: AccountingInvoice | None = None
-            if has_official_b2b_invoice:
-                inv_idem = f"{conn_ns}:{company_id}:{ext_order_id}:invoice"
-                inv = self._get_invoice_by_idempotency(company_id, inv_idem)
-                target_inv_status = (
-                    "paid"
-                    if (should_confirm and paid_dec >= gross_total)
-                    else ("partial" if (should_confirm and paid_dec > Decimal("0.00")) else ("unpaid" if should_confirm else "to_verify"))
+            target_inv_status = (
+                "paid"
+                if (should_confirm and paid_dec >= gross_total)
+                else ("partial" if (should_confirm and paid_dec > Decimal("0.00")) else ("unpaid" if should_confirm else "to_verify"))
+            )
+            if inv is None:
+                inv = AccountingInvoice(
+                    company_id=company_id,
+                    dataset_id=conn_ds_id,
+                    invoice_number=f"ECOM-{order_number}"[:100],
+                    invoice_type="receivable",
+                    document_nature="customer_invoice",
+                    direction="revenue",
+                    company_role="issuer_supplier",
+                    party_name=customer_name,
+                    recipient_name=customer_name,
+                    issue_date=order_date,
+                    due_date=order_date,
+                    subtotal_amount=float(net_subtotal),
+                    tax_amount=float(documented_tax),
+                    tax_breakdown=data.get("tax_breakdown") if isinstance(data.get("tax_breakdown"), dict) else {},
+                    total_amount=float(gross_total),
+                    paid_amount=float(paid_dec),
+                    currency=currency,
+                    status=target_inv_status,
+                    is_confirmed=should_confirm,
+                    line_items=raw_line_items,
+                    source_module="retail",
+                    external_id=scoped_order_ext,
+                    idempotency_key=inv_idem,
+                    verification_status=verif_status,
+                    accounting_status=acct_status,
+                    confidence_score=1.0 if is_verified_settlement else 0.75,
+                    classification_rationale=f"Synchronisation {provider} commande #{order_number} ({fin_status}).",
+                    extra_data={
+                        "provider": provider,
+                        "connection_id": conn_id_str,
+                        "commerce_record_id": str(ord_rec.id),
+                        "financial_status": fin_status,
+                        "order_number": order_number,
+                        "order_external_id": ext_order_id,
+                    },
                 )
-                official_inv_no = str(data.get("official_invoice_number") or order_number)[:100]
-                if inv is None:
-                    inv = AccountingInvoice(
-                        company_id=company_id,
-                        dataset_id=conn_ds_id,
-                        invoice_number=official_inv_no,
-                        invoice_type="receivable",
-                        document_nature="customer_invoice",
-                        direction="revenue",
-                        company_role="issuer_supplier",
-                        party_name=customer_name,
-                        recipient_name=customer_name,
-                        issue_date=order_date,
-                        due_date=order_date,
-                        subtotal_amount=float(net_subtotal),
-                        tax_amount=float(documented_tax),
-                        tax_breakdown=data.get("tax_breakdown") if isinstance(data.get("tax_breakdown"), dict) else {},
-                        total_amount=float(gross_total),
-                        paid_amount=float(paid_dec),
-                        currency=currency,
-                        status=target_inv_status,
-                        is_confirmed=should_confirm,
-                        line_items=raw_line_items,
-                        source_module="retail",
-                        external_id=scoped_order_ext,
-                        idempotency_key=inv_idem,
-                        verification_status=verif_status,
-                        accounting_status=acct_status,
-                        confidence_score=1.0 if is_verified_settlement else 0.75,
-                        classification_rationale=f"Facture B2B documentée {provider} #{official_inv_no} ({fin_status}).",
-                        extra_data={
-                            "provider": provider,
-                            "connection_id": conn_id_str,
-                            "commerce_record_id": str(ord_rec.id),
-                            "financial_status": fin_status,
-                            "order_number": order_number,
-                            "order_external_id": ext_order_id,
-                        },
-                    )
-                    self._session.add(inv)
-                    self._session.flush()
-                    created_invoices += 1
-                else:
-                    skipped_idempotent += 1
-                invoice_by_order_ext[scoped_order_ext] = inv
-                invoice_by_order_ext.setdefault(ext_order_id, inv)
+                self._session.add(inv)
+                self._session.flush()
+                created_invoices += 1
+            else:
+                skipped_idempotent += 1
+                if inv.status != "rejected":
+                    inv.issue_date = order_date
+                    inv.due_date = order_date
+                    inv.subtotal_amount = float(net_subtotal)
+                    inv.tax_amount = float(documented_tax)
+                    inv.total_amount = float(gross_total)
+                    inv.paid_amount = float(paid_dec)
+                    inv.currency = currency
+                    if conn_ds_id is not None and inv.dataset_id is None:
+                        inv.dataset_id = conn_ds_id
+                    if should_confirm and not inv.is_confirmed:
+                        inv.is_confirmed = True
+                        inv.verification_status = verif_status
+                        inv.accounting_status = acct_status
+                        inv.status = target_inv_status
+                    elif inv.is_confirmed:
+                        inv.status = "paid" if paid_dec >= gross_total else ("partial" if paid_dec > Decimal("0.00") else "unpaid")
+            invoice_by_order_ext[scoped_order_ext] = inv
+            invoice_by_order_ext.setdefault(ext_order_id, inv)
 
-            inv_id = inv.id if inv is not None else None
+            inv_id = inv.id
 
             # 2. Trace distincte de commande (`order`, non-P&L pour ne jamais doubler le CA)
             order_idem = f"{conn_ns}:{company_id}:{ext_order_id}:order"
