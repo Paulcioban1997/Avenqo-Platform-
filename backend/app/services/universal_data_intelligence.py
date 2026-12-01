@@ -1089,21 +1089,58 @@ class UniversalDataIntelligenceEngine:
         )
 
         base_ingestion = getattr(ingestion, "_ingestion", ingestion)
-        resolve_raw_fn = getattr(base_ingestion, "_resolve_raw_source_path", None)
-        raw_path = resolve_raw_fn(dataset) if callable(resolve_raw_fn) else None
-        bundle = None
-        if (headers_look_non_tabular or inv_meta is None) and raw_path is not None and raw_path.is_file():
-            suffix = raw_path.suffix.lower()
-            if suffix in {".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}:
+        raw_suffix = Path(dataset.name or "").suffix.lower() or (
+            f".{str(dataset.type).strip().lower().lstrip('.')}" if dataset.type else ""
+        )
+        is_doc_or_workbook = raw_suffix in {
+            ".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp",
+        }
+        bundle: Any = None
+        if (headers_look_non_tabular or inv_meta is None) and is_doc_or_workbook:
+            inspect_fn = getattr(ingestion, "inspect_workbook_or_document", None) or getattr(
+                base_ingestion, "inspect_workbook_or_document", None
+            )
+            if callable(inspect_fn):
                 try:
-                    bundle = extract_document_bundle(dataset.name or raw_path.name, raw_path.read_bytes())
-                    if inv_meta is None:
-                        inv_meta = InvoiceExtractionService().extract_from_bundle(bundle).to_dict()
+                    inspected = inspect_fn(tenant, dataset.id)
+                    if isinstance(inspected, tuple) and len(inspected) == 2:
+                        bundle, report = inspected
+                        to_dict_fn = getattr(report, "to_dict", None)
+                        if inv_meta is None and callable(to_dict_fn):
+                            raw_meta = to_dict_fn()
+                            if isinstance(raw_meta, dict):
+                                inv_meta = raw_meta
                 except Exception as exc:
-                    logger.debug("Bundle inspection skipped for %s: %s", dataset.id, type(exc).__name__)
+                    logger.debug("inspect_workbook_or_document skipped for %s: %s", dataset.id, type(exc).__name__)
+            if bundle is None:
+                resolve_raw_fn = getattr(base_ingestion, "_resolve_raw_artifact_path", None) or getattr(
+                    base_ingestion, "_resolve_raw_source_path", None
+                )
+                raw_path = resolve_raw_fn(dataset) if callable(resolve_raw_fn) else None
+                if isinstance(raw_path, Path) and raw_path.is_file():
+                    suffix = raw_path.suffix.lower()
+                    if suffix in {".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}:
+                        try:
+                            bundle = extract_document_bundle(dataset.name or raw_path.name, raw_path.read_bytes())
+                            if inv_meta is None:
+                                inv_meta = InvoiceExtractionService().extract_from_bundle(bundle).to_dict()
+                        except Exception as exc:
+                            logger.debug("Bundle inspection skipped for %s: %s", dataset.id, type(exc).__name__)
 
-        # Priority 1: If structured InvoiceExtractionService found verified invoice(s) on a non-tabular layout
-        if inv_meta and int(inv_meta.get("invoice_count") or 0) > 0 and headers_look_non_tabular:
+        has_tabular_date_or_id = any(
+            normalize_col_token(c) in {
+                "date", "order_date", "transaction_date", "invoice_date", "issue_date",
+                "order_id", "order_number", "no_facture", "numero_facture", "invoice_number",
+            }
+            for c in cols
+        )
+        # Priority 1: Prefer verified invoice cell extraction on non-tabular layouts OR single-invoice
+        # sheets (e.g. `Facture simple` where shifted-header row 6 lacks invoice-date/order columns
+        # and Subtotal/Total footer rows live outside the line-item columns).
+        if inv_meta and int(inv_meta.get("invoice_count") or 0) > 0 and (
+            headers_look_non_tabular
+            or (bool(inv_meta.get("certified_grounding")) and not has_tabular_date_or_id)
+        ):
             inv_analysis = self._analysis_from_invoice_report(
                 dataset=dataset,
                 inv_meta=inv_meta,

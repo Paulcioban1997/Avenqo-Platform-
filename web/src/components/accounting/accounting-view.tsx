@@ -235,6 +235,7 @@ interface FinancialOverview {
       sales?: number | null;
       profit?: number | null;
       expenses?: number | null;
+      has_activity?: boolean;
     }>;
   };
   epistemological_tiers?: {
@@ -1954,7 +1955,8 @@ export function AccountingView() {
 
   const selectedPoint =
     chartSeries.find((pt) => pt.period === selectedChartPeriod) ??
-    (chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null);
+    ([...chartSeries].reverse().find((pt) => pt.has_activity !== false) ??
+      (chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null));
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-12">
@@ -2521,13 +2523,17 @@ export function AccountingView() {
                         );
                         return visiblePts.map((pt) => {
                           const revNum = pt.revenue ?? pt.sales;
+                          const profVal = pt.profit != null ? Number(pt.profit) : null;
+                          const hasAct =
+                            pt.has_activity !== false &&
+                            ((revNum != null && Math.abs(Number(revNum)) > 0) ||
+                              (profVal != null && Math.abs(profVal) > 0));
                           const revH =
-                            revNum != null
+                            revNum != null && Math.abs(Number(revNum)) > 0
                               ? Math.max(4, (Math.abs(Number(revNum)) / maxVal) * 100)
                               : 0;
-                          const profVal = pt.profit != null ? Number(pt.profit) : null;
                           const profH =
-                            profVal != null
+                            profVal != null && Math.abs(profVal) > 0
                               ? Math.max(4, (Math.abs(profVal) / maxVal) * 100)
                               : 0;
                           const isSelected = selectedPoint?.period === pt.period;
@@ -2546,17 +2552,23 @@ export function AccountingView() {
                               }`}
                             >
                               <div className="w-full max-w-[26px] flex items-end gap-1 h-full justify-center">
-                                {revNum != null && (
-                                  <div
-                                    className="w-1/2 rounded-t bg-gradient-to-t from-[#0076FF] to-[#00D4FF]"
-                                    style={{ height: `${revH}%` }}
-                                  />
-                                )}
-                                {profVal != null && (
-                                  <div
-                                    className={`w-1/2 rounded-t ${profVal >= 0 ? "bg-emerald-500" : "bg-rose-500"}`}
-                                    style={{ height: `${profH}%` }}
-                                  />
+                                {!hasAct ? (
+                                  <div className="w-full h-1 rounded-full bg-slate-300/80 dark:bg-white/20" />
+                                ) : (
+                                  <>
+                                    {revNum != null && (
+                                      <div
+                                        className="w-1/2 rounded-t bg-gradient-to-t from-[#0076FF] to-[#00D4FF]"
+                                        style={{ height: `${revH}%` }}
+                                      />
+                                    )}
+                                    {profVal != null && (
+                                      <div
+                                        className={`w-1/2 rounded-t ${profVal >= 0 ? "bg-emerald-500" : "bg-rose-500"}`}
+                                        style={{ height: `${profH}%` }}
+                                      />
+                                    )}
+                                  </>
                                 )}
                               </div>
                               <span className="mt-1 text-[10px] font-mono text-slate-500 dark:text-[#94A3B8]">
@@ -2573,6 +2585,11 @@ export function AccountingView() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs">
                       <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
                         {isFr ? "Période" : "Period"} {selectedPoint.period}
+                        {selectedPoint.has_activity === false && (
+                          <span className="ml-2 font-sans font-normal text-[11px] text-slate-400">
+                            · {isFr ? "Aucune activité ce mois" : "No activity this month"}
+                          </span>
+                        )}
                       </span>
                       <div className="flex flex-wrap items-center gap-4">
                         {(selectedPoint.revenue ?? selectedPoint.sales) != null && (

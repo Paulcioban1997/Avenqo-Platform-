@@ -606,3 +606,124 @@ def test_universal_timestamp_parsing_and_multi_month_chart_series() -> None:
     )
     assert [pt["period"] for pt in analysis.monthly_series] == ["2016-01", "2016-02"]
 
+
+def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_present(env):
+    import openpyxl
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "novinv")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+
+    # Seed an unrelated permanent company manual ledger entry from August 2026
+    session.add(
+        AccountingTransaction(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=None,
+            transaction_date=datetime(2026, 8, 17, tzinfo=timezone.utc),
+            transaction_type="revenue",
+            entry_kind="journal_entry",
+            category="sales",
+            description="Honoraires permanents août",
+            amount=5000.0,
+            tax_amount=0.0,
+            currency="CAD",
+            status="confirmed",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="manual",
+        )
+    )
+    session.commit()
+
+    # Upload an unvalidated November 2026 Excel invoice workbook (like 08-21.11.2026.xlsx)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Facture simple"
+    ws["A1"] = "FACTURE"
+    ws["A2"] = "Client: CIM TRANS Inc."
+    ws["A3"] = "Facture #: 8 - 21 November 2026"
+    ws["A4"] = "Date: 2026-11-22"
+    ws["A6"] = "Description"
+    ws["D6"] = "Montant"
+    ws["A7"] = "Transport régional novembre"
+    ws["D7"] = 12299.28
+    ws["C33"] = "Sous-total"
+    ws["D33"] = 12299.28
+    ws["C34"] = "Total"
+    ws["D34"] = 12299.28
+    x_buf = BytesIO()
+    wb.save(x_buf)
+
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+    nov_ds = ing.upload(tenant, "retail", "08-21.11.2026.xlsx", x_buf.getvalue())
+    session.commit()
+    assert nov_ds is not None
+
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=nov_ds.id)
+
+    r_intel = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_intel.status_code == 200
+    intel = r_intel.json()
+
+    # 1. Shows true extracted November workbook figures (12299.28), NOT August $5,000 manual entry!
+    imp = intel["epistemological_tiers"]["imported_financials"]
+    assert imp["imported_sales"] == pytest.approx(12299.28)
+    vis = {c["key"]: c for c in intel["visible_kpis"]}
+    assert "imported_sales" in vis
+    assert vis["imported_sales"]["value"] == pytest.approx(12299.28)
+    assert "posted_revenue" not in vis
+
+    # 2. Honest proposal state: NEVER claims synced_to_ledger before validation!
+    props = intel["epistemological_tiers"]["accounting_proposals"]
+    assert props["proposal_sync_status"] == "ready_to_propose"
+    assert props["can_generate_from_selected_source"] is True
+
+    # 3. Chart starts at real November data date (`2026-11`) and pads through current month (`2026-12` at 0.0)
+    series = intel["chart"]["series"]
+    assert len(series) >= 1
+    assert series[0]["period"] == "2026-11"
+    assert series[0]["sales"] == pytest.approx(12299.28)
+    assert series[0]["has_activity"] is True
+    cur_ym = datetime.now(timezone.utc).strftime("%Y-%m")
+    if cur_ym >= "2026-12":
+        assert series[-1]["period"] == cur_ym
+        assert series[-1]["revenue"] == 0.0
+        assert series[-1]["has_activity"] is False
+
+    # 4. Exported PDF explicitly distinguishes the unposted November file from the August permanent Grand Livre
+    r_pdf = client.get(
+        "/api/v1/accounting/export?format=pdf&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_pdf.status_code == 200
+    pdf_txt = "\n".join(p.extract_text() or "" for p in PdfReader(BytesIO(r_pdf.content)).pages)
+    assert "08-21.11.2026.xlsx" in pdf_txt
+    assert "Analyse de la source sélectionnée" in pdf_txt
+    assert "12 299.28 CAD" in pdf_txt
+    assert "Grand Livre permanent confirmé" in pdf_txt
+
+    # 5. Proposing from selected source creates a 2026-11 to_verify entry for 12299.28
+    r_prop = client.post(
+        "/api/v1/accounting/proposals/from-selected-source",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_prop.status_code == 201
+    assert r_prop.json()["created_count"] >= 1
+    after_prop = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)}).json()
+    pending = after_prop["epistemological_tiers"]["accounting_proposals"]["pending_items"]
+    assert any(item["date"] == "2026-11-01" and item["amount"] == pytest.approx(12299.28) for item in pending)
+
