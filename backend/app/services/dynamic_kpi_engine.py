@@ -323,6 +323,7 @@ class DynamicKPICard:
     sub_value_fr: str | None = None
     sub_value_en: str | None = None
     priority_rank: int = 50
+    action_target: dict[str, Any] | None = None
     provenance_details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -356,6 +357,7 @@ class DynamicKPICard:
             "sub_value_fr": self.sub_value_fr,
             "sub_value_en": self.sub_value_en,
             "priority_rank": self.priority_rank,
+            "action_target": dict(self.action_target) if self.action_target else None,
             "provenance_details": dict(self.provenance_details) if self.provenance_details else None,
         }
 
@@ -1308,6 +1310,16 @@ class KPIPreferencesService:
         return self.get_preferences(company_id, user_id, mod)
 
 
+# Audit-hygiene counters that only belong on the main executive grid in default mode
+# when there are actual findings (> 0); otherwise they stay in kpi_library & Audit tab.
+AUDIT_HYGIENE_ZERO_SUPPRESSED_KEYS: frozenset[str] = frozenset({
+    "duplicates_detected",
+    "anomalies_detected",
+    "uncategorized_transactions",
+    "pending_reconciliation",
+})
+
+
 def apply_kpi_preferences(
     cards: list[DynamicKPICard],
     prefs: Mapping[str, Any],
@@ -1338,6 +1350,14 @@ def apply_kpi_preferences(
             user_on = card.key in enabled_set
         else:
             user_on = True
+        if (
+            not has_explicit_enabled
+            and user_on
+            and card.key in AUDIT_HYGIENE_ZERO_SUPPRESSED_KEYS
+            and card.value is not None
+            and float(card.value) == 0.0
+        ):
+            user_on = False
         card.enabled_by_user = user_on
         # Core Dynamic KPI Visibility Engine invariant:
         # NEVER show a non-calculable KPI card on the main grid, even if toggled ON!

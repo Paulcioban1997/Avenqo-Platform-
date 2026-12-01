@@ -1,0 +1,377 @@
+"""Tests for interactive Accounting UX, Transaction Review, Zero-Clutter KPIs, and Accountant Export."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.testclient import TestClient
+import openpyxl
+from pypdf import PdfReader
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from backend.app.core.permission_grants import encode_grants
+from backend.app.database import get_db
+from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
+from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
+from backend.app.models.base import Base, DatasetStatus, UserRole
+from backend.app.models.billing import BillingAccount
+from backend.app.models.company import Company
+from backend.app.models.company_membership import CompanyMembership
+from backend.app.models.dataset import Dataset
+from backend.app.models.dataset_version import DatasetVersion
+from backend.app.models.mapping import Mapping
+from backend.app.models.user import User
+from backend.app.routers.accounting import router as accounting_router
+from backend.app.services.dynamic_kpi_engine import KPIPreferencesService
+from backend.app.services.module_entitlement_service import ModuleEntitlementService
+from backend.app.services.retail_source_service import RetailSourceService
+from shared.ai_engine.contracts import TenantContext
+
+
+@pytest.fixture
+def env(tmp_path: Path):
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'accounting_ux_export.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    session = session_factory()
+
+    app = FastAPI()
+    app.include_router(accounting_router, prefix="/api/v1")
+
+    def _override_get_db():
+        yield session
+
+    def _override_current_identity(request: Request) -> CurrentIdentity:
+        raw_uid = request.headers.get("X-Test-User-Id")
+        if not raw_uid:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing X-Test-User-Id")
+        user = session.get(User, UUID(raw_uid))
+        if user is None or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid test user")
+        return CurrentIdentity(auth_session=None, user=user, raw_token="test-token")
+
+    def _override_tenant_context(
+        identity: CurrentIdentity = Depends(_override_current_identity),
+    ) -> TenantContext:
+        return TenantContext(company_id=identity.company_id, user_id=identity.user_id)
+
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_identity] = _override_current_identity
+    app.dependency_overrides[get_tenant_context] = _override_tenant_context
+
+    client = TestClient(app)
+    try:
+        yield session, client, tmp_path
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def _seed_company(session: Session, tmp_path: Path, slug: str) -> dict:
+    company = Company(
+        id=uuid4(),
+        name=f"Entreprise {slug.upper()}",
+        slug=slug,
+        email=f"owner@{slug}.example.com",
+        country="CA",
+        timezone="America/Montreal",
+        industry="Logistics",
+        currency_code="CAD",
+        subscription_plan="enterprise",
+    )
+    session.add(company)
+    session.flush()
+
+    session.add(BillingAccount(company_id=company.id, plan_code="enterprise", status="active"))
+    owner = User(
+        id=uuid4(),
+        company_id=company.id,
+        first_name="Paul",
+        last_name="Owner",
+        email=f"owner@{slug}.example.com",
+        password_hash="x",
+        role=UserRole.OWNER,
+        is_active=True,
+    )
+    reader = User(
+        id=uuid4(),
+        company_id=company.id,
+        first_name="Luc",
+        last_name="Reader",
+        email=f"reader@{slug}.example.com",
+        password_hash="x",
+        role=UserRole.USER,
+        permission_grants=encode_grants(("accounting:read", "data:read")),
+        is_active=True,
+    )
+    session.add_all([owner, reader])
+    session.flush()
+    session.add_all([
+        CompanyMembership(company_id=company.id, user_id=owner.id, role=UserRole.OWNER, is_active=True),
+        CompanyMembership(company_id=company.id, user_id=reader.id, role=UserRole.USER, is_active=True),
+    ])
+    ModuleEntitlementService(session).activate_module(
+        TenantContext(company_id=company.id, user_id=owner.id),
+        "accounting",
+    )
+
+    csv_path = tmp_path / f"{slug}_sales.csv"
+    csv_path.write_text(
+        "order_id,order_date,category,sales,profit\n"
+        "ORD-1,2026-11-01,Transport,1200.00,300.00\n"
+        "ORD-2,2026-11-10,Freight,800.00,200.00\n",
+        encoding="utf-8",
+    )
+    ds = Dataset(
+        id=uuid4(),
+        company_id=company.id,
+        name=f"{slug}_sales.csv",
+        type="csv",
+        source=f"{slug}_sales.csv",
+        status=DatasetStatus.READY,
+        rows_count=2,
+        columns_count=5,
+        uploaded_at=datetime.now(timezone.utc),
+    )
+    ds.mapping = Mapping(mapping_json={"accepted": {}}, confidence=1.0, approved=True)
+    ds.versions.append(DatasetVersion(name="v1", artifact_path=str(csv_path), is_current=True))
+    session.add(ds)
+    session.commit()
+
+    RetailSourceService(session).select_source(
+        TenantContext(company_id=company.id, user_id=owner.id),
+        source_type="dataset",
+        source_id=ds.id,
+    )
+    return {"company": company, "owner": owner, "reader": reader, "dataset": ds}
+
+
+def test_transaction_review_rbac_isolation_and_ledger_posting(env):
+    session, client, tmp_path = env
+    seed_a = _seed_company(session, tmp_path, "alpha")
+    seed_b = _seed_company(session, tmp_path, "beta")
+    owner_a: User = seed_a["owner"]
+    reader_a: User = seed_a["reader"]
+    owner_b: User = seed_b["owner"]
+    ds_a: Dataset = seed_a["dataset"]
+
+    tx_approve = AccountingTransaction(
+        id=uuid4(),
+        company_id=seed_a["company"].id,
+        dataset_id=ds_a.id,
+        transaction_date=datetime(2026, 11, 12, tzinfo=timezone.utc),
+        transaction_type="revenue",
+        entry_kind="journal_entry",
+        category="sales",
+        description="Ventes transport novembre",
+        amount=1500.0,
+        tax_amount=150.0,
+        currency="CAD",
+        status="proposed",
+        is_confirmed=False,
+        verification_status="to_verify",
+        accounting_status="proposed",
+        source_module="dataset_import",
+    )
+    tx_reject = AccountingTransaction(
+        id=uuid4(),
+        company_id=seed_a["company"].id,
+        dataset_id=ds_a.id,
+        transaction_date=datetime(2026, 11, 13, tzinfo=timezone.utc),
+        transaction_type="expense",
+        entry_kind="journal_entry",
+        category="other",
+        description="Doublon proposé à rejeter",
+        amount=400.0,
+        tax_amount=0.0,
+        currency="CAD",
+        status="proposed",
+        is_confirmed=False,
+        verification_status="to_verify",
+        accounting_status="proposed",
+        source_module="dataset_import",
+    )
+    session.add_all([tx_approve, tx_reject])
+    session.commit()
+
+    # 1. Read-only user lacks accounting:write -> 403 Forbidden
+    r_rbac = client.post(
+        f"/api/v1/accounting/transactions/{tx_approve.id}/review",
+        headers={"X-Test-User-Id": str(reader_a.id)},
+        json={"action": "approve"},
+    )
+    assert r_rbac.status_code == 403
+
+    # 2. Cross-tenant user from Company B cannot review Company A's transaction -> 404
+    r_cross = client.post(
+        f"/api/v1/accounting/transactions/{tx_approve.id}/review",
+        headers={"X-Test-User-Id": str(owner_b.id)},
+        json={"action": "approve"},
+    )
+    assert r_cross.status_code == 404
+
+    # 3. Overview before approval has 2 pending items and zero confirmed revenue
+    r_before = client.get(
+        "/api/v1/accounting/intelligence",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    )
+    assert r_before.status_code == 200
+    before = r_before.json()
+    assert before["epistemological_tiers"]["accounting_proposals"]["total_pending_count"] == 2
+    assert len(before["epistemological_tiers"]["accounting_proposals"]["pending_items"]) == 2
+
+    # 4. Owner approves tx_approve -> posts to Grand Livre and balances statements
+    r_ok = client.post(
+        f"/api/v1/accounting/transactions/{tx_approve.id}/review",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+        json={"action": "approve", "reason": "Vérifié sur relevé"},
+    )
+    assert r_ok.status_code == 200
+    body_ok = r_ok.json()
+    assert body_ok["is_confirmed"] is True
+    assert body_ok["accounting_status"] == "posted"
+
+    # 5. Owner rejects tx_reject -> removed from pending queue and never posted
+    r_rej = client.post(
+        f"/api/v1/accounting/transactions/{tx_reject.id}/review",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+        json={"action": "reject", "reason": "Non applicable"},
+    )
+    assert r_rej.status_code == 200
+    assert r_rej.json()["accounting_status"] == "rejected"
+
+    r_after = client.get(
+        "/api/v1/accounting/intelligence",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    )
+    assert r_after.status_code == 200
+    after = r_after.json()
+    assert after["epistemological_tiers"]["accounting_proposals"]["total_pending_count"] == 0
+    assert after["ledger_status"]["has_confirmed_entries"] is True
+    assert after["ledger_status"]["posted_revenue"] == pytest.approx(1500.0)
+    vis_cards = {c["key"]: c for c in after["visible_kpis"]}
+    assert "action_target" in vis_cards["posted_revenue"]
+
+    r_stmt = client.get(
+        "/api/v1/accounting/statements",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    )
+    assert r_stmt.status_code == 200
+    stmt = r_stmt.json()
+    assert stmt["available"] is True
+    assert stmt["trial_balance"]["is_balanced"] is True
+    assert stmt["income_statement"]["revenue"] == pytest.approx(1350.0)  # 1500 TTC - 150 tax
+
+
+def test_accountant_exports_pdf_xlsx_csv_and_zero_hygiene_suppression(env):
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "exportco")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    ds: Dataset = seed["dataset"]
+
+    # Seed 1 confirmed transaction and 1 paid invoice (overdue_invoices == 0)
+    session.add(
+        AccountingTransaction(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=ds.id,
+            transaction_date=datetime(2026, 11, 20, tzinfo=timezone.utc),
+            transaction_type="revenue",
+            entry_kind="journal_entry",
+            category="sales",
+            description="Transport Montréal - Toronto",
+            amount=2300.0,
+            tax_amount=300.0,
+            currency="CAD",
+            status="confirmed",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="manual",
+        )
+    )
+    session.add(
+        AccountingInvoice(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=ds.id,
+            invoice_number="FAC-EXP-100",
+            party_name="Client Export Inc.",
+            invoice_type="receivable",
+            issue_date=datetime(2026, 11, 1, tzinfo=timezone.utc),
+            due_date=datetime(2026, 12, 31, tzinfo=timezone.utc),
+            subtotal_amount=2000.0,
+            tax_amount=300.0,
+            total_amount=2300.0,
+            paid_amount=2300.0,
+            currency="CAD",
+            status="paid",
+            is_confirmed=True,
+            verification_status="verified",
+            accounting_status="posted",
+            source_module="manual",
+        )
+    )
+    session.commit()
+
+    # Check zero-value audit-hygiene suppression in `large` default mode
+    KPIPreferencesService(session).save_preferences(company.id, owner.id, "accounting", preset="large")
+    r_intel = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_intel.status_code == 200
+    vis_keys = {c["key"] for c in r_intel.json()["visible_kpis"]}
+    assert "duplicates_detected" not in vis_keys
+    assert "uncategorized_transactions" not in vis_keys
+
+    # Small preset keeps genuine zero overdue_invoices visible
+    KPIPreferencesService(session).save_preferences(company.id, owner.id, "accounting", preset="small")
+    r_intel_small = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_intel_small.status_code == 200
+    vis_small = {c["key"]: c for c in r_intel_small.json()["visible_kpis"]}
+    assert "overdue_invoices" in vis_small
+    assert vis_small["overdue_invoices"]["value"] == 0
+
+    # 1. PDF export
+    r_pdf = client.get(
+        "/api/v1/accounting/export?format=pdf&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_pdf.status_code == 200
+    assert r_pdf.headers["content-type"].startswith("application/pdf")
+    assert r_pdf.content.startswith(b"%PDF-")
+    reader = PdfReader(BytesIO(r_pdf.content))
+    pdf_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "EXPORTCO" in pdf_text
+    assert "Transport" in pdf_text
+    assert "FAC-EXP-100" in pdf_text
+
+    # 2. Excel XLSX export
+    r_xlsx = client.get(
+        "/api/v1/accounting/export?format=xlsx&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_xlsx.status_code == 200
+    wb = openpyxl.load_workbook(BytesIO(r_xlsx.content))
+    assert {"Synthèse", "Balance", "Grand Livre", "Factures AR-AP"}.issubset(set(wb.sheetnames))
+    gl_values = [row for row in wb["Grand Livre"].iter_rows(values_only=True)]
+    assert any("Transport Montréal - Toronto" in str(r) for r in gl_values)
+
+    # 3. CSV UTF-8 BOM export
+    r_csv = client.get(
+        "/api/v1/accounting/export?format=csv&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_csv.status_code == 200
+    assert r_csv.content.startswith(b"\xef\xbb\xbf")
+    csv_text = r_csv.content.decode("utf-8-sig")
+    assert "Transport Montréal - Toronto" in csv_text
+    assert "FAC-EXP-100" in csv_text

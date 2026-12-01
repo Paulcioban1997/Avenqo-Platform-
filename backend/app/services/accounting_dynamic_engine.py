@@ -241,6 +241,7 @@ class AccountingDynamicEngine:
             if ledger_summary["monthly_series"]
             else ("imported_source" if imported_summary["monthly_series"] else "none")
         )
+        pending_items = self._build_pending_items(proposed_txs, proposed_invs, currency)
 
         return {
             "source_context": source_context,
@@ -249,6 +250,16 @@ class AccountingDynamicEngine:
             "currency_confirmed": currency_confirmed,
             "currency_provenance": currency_prov,
             "preferences": prefs,
+            "ledger_status": {
+                "has_confirmed_entries": bool(ledger_summary["has_ledger"]),
+                "confirmed_tx_count": ledger_summary["confirmed_tx_count"],
+                "confirmed_inv_count": ledger_summary["confirmed_inv_count"],
+                "posted_revenue": ledger_summary["totals"].get("posted_revenue"),
+                "operating_expenses": ledger_summary["totals"].get("operating_expenses"),
+                "net_profit": ledger_summary["totals"].get("net_profit"),
+                "is_balanced": True,
+                "currency": currency,
+            },
             "presets_available": [
                 {
                     "key": "small",
@@ -286,6 +297,7 @@ class AccountingDynamicEngine:
                     "total_pending_count": len(proposed_txs) + len(proposed_invs),
                     "proposed_revenue": ledger_summary["proposed_revenue"],
                     "proposed_expenses": ledger_summary["proposed_expenses"],
+                    "pending_items": pending_items,
                     "can_generate_from_selected_source": bool(
                         not scope_empty
                         and analyses
@@ -306,6 +318,57 @@ class AccountingDynamicEngine:
                 "series": chart_series,
             },
         }
+
+    @staticmethod
+    def _build_pending_items(
+        proposed_txs: list[AccountingTransaction],
+        proposed_invs: list[AccountingInvoice],
+        default_currency: str,
+    ) -> list[dict[str, Any]]:
+        """Serialize up to 25 pending transactions and invoices for 1-click executive approval."""
+        items: list[dict[str, Any]] = []
+        for t in proposed_txs:
+            dt = t.transaction_date
+            items.append({
+                "kind": "transaction",
+                "id": str(t.id),
+                "title": t.description or f"Écriture {t.category}",
+                "subtitle": f"{t.category or 'general'} · {t.source_module or 'source'}",
+                "amount": quantize_money(abs(_dec(t.amount))),
+                "currency": (t.currency or default_currency).upper(),
+                "date": dt.date().isoformat() if dt else None,
+                "category": t.category or "other",
+                "source_module": t.source_module or "dataset_import",
+                "direction": "revenue" if t.transaction_type in REVENUE_POSTING_TYPES else "expense",
+                "status": t.verification_status or t.status or "to_verify",
+                "rationale": getattr(t, "classification_rationale", None),
+                "_sort_ts": dt.isoformat() if dt else "",
+            })
+        for inv in proposed_invs:
+            dt = inv.issue_date or inv.due_date
+            inv_type = (inv.invoice_type or "receivable").lower()
+            items.append({
+                "kind": "invoice",
+                "id": str(inv.id),
+                "title": f"#{inv.invoice_number} — {inv.party_name}",
+                "subtitle": (
+                    f"{'Client (AR)' if inv_type == 'receivable' else 'Fournisseur (AP)'}"
+                    f" · {inv.source_module or 'document'}"
+                ),
+                "amount": quantize_money(abs(_dec(inv.total_amount))),
+                "currency": (inv.currency or default_currency).upper(),
+                "date": dt.date().isoformat() if dt else None,
+                "category": inv.document_nature or "invoice",
+                "source_module": inv.source_module or "ocr",
+                "direction": "revenue" if inv_type == "receivable" else "expense",
+                "status": inv.verification_status or inv.status or "to_verify",
+                "rationale": getattr(inv, "classification_rationale", None),
+                "_sort_ts": dt.isoformat() if dt else "",
+            })
+        items.sort(key=lambda it: str(it.get("_sort_ts") or ""), reverse=True)
+        for it in items:
+            it.pop("_sort_ts", None)
+        return items[:25]
 
     @staticmethod
     def _in_period(dt: datetime | None, start: datetime | None, end: datetime | None) -> bool:
@@ -916,6 +979,46 @@ class AccountingDynamicEngine:
             "cash_forecast_30d": 28,
             "ebitda": 30,
         }
+        _action_map: dict[str, dict[str, Any]] = {
+            "imported_sales": {"tab": "overview", "section": "chart", "label_fr": "Voir l'évolution", "label_en": "View trend"},
+            "imported_cogs": {"tab": "overview", "section": "chart", "label_fr": "Voir l'évolution", "label_en": "View trend"},
+            "imported_profit": {"tab": "overview", "section": "profitability", "label_fr": "Voir la rentabilité", "label_en": "View profitability"},
+            "imported_margin_pct": {"tab": "overview", "section": "profitability", "label_fr": "Voir la rentabilité", "label_en": "View profitability"},
+            "revenue_growth_pct": {"tab": "overview", "section": "chart", "label_fr": "Voir l'évolution", "label_en": "View trend"},
+            "posted_revenue": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir au Grand Livre", "label_en": "Open General Ledger"},
+            "posted_cogs": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir au Grand Livre", "label_en": "Open General Ledger"},
+            "operating_expenses": {"tab": "ledger", "section": "income_statement", "label_fr": "Voir les charges", "label_en": "View expenses"},
+            "gross_profit": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
+            "net_profit": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
+            "gross_margin_pct": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
+            "net_margin_pct": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
+            "ebitda": {"tab": "ledger", "section": "income_statement", "label_fr": "État des résultats", "label_en": "Income Statement"},
+            "cash_balance": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la trésorerie", "label_en": "View cash flow"},
+            "cash_inflows": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la trésorerie", "label_en": "View cash flow"},
+            "cash_outflows": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la trésorerie", "label_en": "View cash flow"},
+            "net_cash_flow": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la trésorerie", "label_en": "View cash flow"},
+            "working_capital": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la trésorerie", "label_en": "View cash flow"},
+            "current_ratio": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la liquidité", "label_en": "View liquidity"},
+            "quick_ratio": {"tab": "audit", "section": "cashflow", "label_fr": "Voir la liquidité", "label_en": "View liquidity"},
+            "cash_forecast_30d": {"tab": "audit", "section": "cashflow", "label_fr": "Voir prévisions", "label_en": "View forecasts"},
+            "cash_forecast_60d": {"tab": "audit", "section": "cashflow", "label_fr": "Voir prévisions", "label_en": "View forecasts"},
+            "cash_forecast_90d": {"tab": "audit", "section": "cashflow", "label_fr": "Voir prévisions", "label_en": "View forecasts"},
+            "ar_total": {"tab": "invoices", "filter": "receivable", "label_fr": "Voir clients (AR)", "label_en": "View AR invoices"},
+            "ap_total": {"tab": "invoices", "filter": "payable", "label_fr": "Voir fournisseurs (AP)", "label_en": "View AP bills"},
+            "paid_invoices": {"tab": "invoices", "filter": "all", "label_fr": "Voir les factures", "label_en": "View invoices"},
+            "unpaid_invoices": {"tab": "invoices", "filter": "all", "label_fr": "Voir impayées", "label_en": "View unpaid"},
+            "overdue_invoices": {"tab": "invoices", "filter": "overdue", "label_fr": "Voir en retard", "label_en": "View overdue"},
+            "dso_days": {"tab": "invoices", "filter": "receivable", "label_fr": "Voir créances AR", "label_en": "View receivables"},
+            "dpo_days": {"tab": "invoices", "filter": "payable", "label_fr": "Voir dettes AP", "label_en": "View payables"},
+            "pending_validation": {"tab": "pending", "label_fr": "Valider maintenant", "label_en": "Review queue"},
+            "taxes_known": {"tab": "ledger", "section": "trial_balance", "label_fr": "Voir taxes & balance", "label_en": "View taxes & TB"},
+            "budget_variance": {"tab": "audit", "label_fr": "Ouvrir l'audit", "label_en": "Open audit"},
+            "duplicates_detected": {"tab": "audit", "label_fr": "Inspecter doublons", "label_en": "Inspect duplicates"},
+            "anomalies_detected": {"tab": "audit", "label_fr": "Voir anomalies", "label_en": "View anomalies"},
+            "uncategorized_transactions": {"tab": "transactions", "label_fr": "Catégoriser", "label_en": "Categorize"},
+            "pending_reconciliation": {"tab": "ledger", "section": "reconciliation", "label_fr": "Rapprocher", "label_en": "Reconcile"},
+            "multi_entity_consolidation": {"tab": "audit", "label_fr": "Voir entités", "label_en": "View entities"},
+        }
         primary_prov = dict(analyses[0].provenance_details) if (analyses and analyses[0].provenance_details) else None
 
         def card(
@@ -975,6 +1078,7 @@ class AccountingDynamicEngine:
                 sub_value_fr=sub_fr,
                 sub_value_en=sub_en,
                 priority_rank=_priority_map.get(key, 40),
+                action_target=_action_map.get(key),
                 provenance_details=(
                     primary_prov
                     if tier in {"imported_financials", "detected_analysis"} and primary_prov

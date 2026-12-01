@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import and_, false, or_, true
 from sqlalchemy.orm import Session
 
-from backend.app.services.retail_source_service import RetailSourceService
+from .retail_source_service import RetailSourceService
 from shared.ai_engine.contracts import TenantContext
 
 
@@ -178,16 +179,21 @@ def resolve_accounting_dataset_scope(
         getattr(item, "display_name", "") for item in ready if getattr(item, "display_name", None)
     ) or payload.get("name")
     if ready and not payload.get("last_synchronized_at"):
-        sync_dates = [
-            getattr(item, "last_synchronized_at", None)
+        sync_dates: list[datetime] = [
+            ts
             for item in ready
-            if getattr(item, "last_synchronized_at", None) is not None
+            if isinstance((ts := getattr(item, "last_synchronized_at", None)), datetime)
         ]
         if sync_dates:
-            latest_sync = max(sync_dates)
-            payload["last_synchronized_at"] = (
-                latest_sync.isoformat() if hasattr(latest_sync, "isoformat") else str(latest_sync)
-            )
+            payload["last_synchronized_at"] = max(sync_dates).isoformat()
+        else:
+            sync_strs: list[str] = [
+                ts
+                for item in ready
+                if isinstance((ts := getattr(item, "last_synchronized_at", None)), str) and ts
+            ]
+            if sync_strs:
+                payload["last_synchronized_at"] = max(sync_strs)
     dataset_ids = frozenset(
         item.dataset_id for item in ready if getattr(item, "dataset_id", None) is not None
     )

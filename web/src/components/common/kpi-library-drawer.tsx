@@ -48,6 +48,13 @@ export interface DynamicKpiItem {
   sub_value_fr?: string | null;
   sub_value_en?: string | null;
   priority_rank?: number;
+  action_target?: {
+    tab?: string;
+    filter?: string;
+    section?: string;
+    label_fr?: string;
+    label_en?: string;
+  } | null;
   provenance_details?: Record<string, unknown> | null;
 }
 
@@ -122,11 +129,15 @@ export function DynamicKpiTile({
   locale,
   periodLabel,
   icon,
+  onClick,
+  actionLabel,
 }: {
   item: DynamicKpiItem;
   locale: string;
   periodLabel?: string;
   icon?: React.ReactNode;
+  onClick?: () => void;
+  actionLabel?: string;
 }) {
   const isFr = locale.toLowerCase().startsWith("fr");
   const [tooltipOpen, setTooltipOpen] = useState(false);
@@ -141,6 +152,10 @@ export function DynamicKpiTile({
   const provenance = isFr ? item.provenance_fr : item.provenance_en;
   const badge = isFr ? item.badge_fr : item.badge_en;
   const subValue = isFr ? item.sub_value_fr : item.sub_value_en;
+  const ctaText =
+    actionLabel ||
+    (isFr ? item.action_target?.label_fr : item.action_target?.label_en) ||
+    (onClick ? (isFr ? "Voir détail" : "View detail") : undefined);
   const delta =
     item.change_percent !== null &&
     item.change_percent !== undefined &&
@@ -158,41 +173,64 @@ export function DynamicKpiTile({
         : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400";
 
   return (
-    <div className="relative h-full min-h-[132px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between gap-2 transition-colors hover:border-[#0076FF]/40">
-      {/* Top Row: Aligned Label + Info Tooltip Trigger */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {icon && (
-            <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF] shrink-0">
-              {icon}
-            </span>
-          )}
-          <span className="text-xs font-semibold text-slate-600 dark:text-[#94A3B8] leading-snug line-clamp-2">
-            {label}
-          </span>
-        </div>
+    <div
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      className={`relative h-full min-h-[138px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between gap-2.5 transition-all group ${
+        onClick
+          ? "cursor-pointer hover:border-[#0076FF]/60 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
+          : "hover:border-[#0076FF]/40"
+      }`}
+    >
+      {/* Top Row: Meta Badge + Formula Tooltip + Full Readable Label */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {icon && (
+              <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF] shrink-0">
+                {icon}
+              </span>
+            )}
+            {badge && (
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${badgeTone}`}>
+                {badge}
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {badge && (
-            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${badgeTone}`}>
-              {badge}
-            </span>
-          )}
           {(formula || provenance) && (
             <button
               type="button"
               aria-label={isFr ? `Formule et provenance : ${label}` : `Formula and provenance: ${label}`}
               aria-expanded={tooltipOpen}
-              onClick={() => setTooltipOpen((v) => !v)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setTooltipOpen((v) => !v);
+              }}
               onMouseEnter={() => setTooltipOpen(true)}
               onMouseLeave={() => setTooltipOpen(false)}
               onFocus={() => setTooltipOpen(true)}
               onBlur={() => setTooltipOpen(false)}
-              className="p-1 rounded-md text-slate-400 hover:text-[#0076FF] dark:hover:text-[#00D4FF] focus:outline-none focus:ring-2 focus:ring-[#0076FF] cursor-pointer"
+              className="p-1 rounded-md text-slate-400 hover:text-[#0076FF] dark:hover:text-[#00D4FF] focus:outline-none focus:ring-2 focus:ring-[#0076FF] cursor-pointer shrink-0"
             >
               <HelpCircle size={13} />
             </button>
           )}
+        </div>
+
+        <div className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-[#CBD5E1] leading-snug">
+          {label}
         </div>
       </div>
 
@@ -201,26 +239,33 @@ export function DynamicKpiTile({
         {formatDynamicKpiScalar(item, locale, isFr)}
       </div>
 
-      {/* Bottom Row: Delta + Sub-caption / Period */}
+      {/* Bottom Row: Delta + Sub-caption / Action Cue */}
       <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-[#94A3B8]">
         <span className="truncate">
           {subValue || periodLabel || (isFr ? item.provenance_fr : item.provenance_en) || ""}
         </span>
-        {delta !== null && (
-          <span
-            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-bold shrink-0 ${
-              delta > 0
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                : delta < 0
-                  ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
-                  : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
-            }`}
-          >
-            {delta > 0 ? <TrendingUp size={11} /> : delta < 0 ? <TrendingDown size={11} /> : null}
-            {delta > 0 ? "+" : ""}
-            {delta.toFixed(1)}%
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {delta !== null && (
+            <span
+              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-bold ${
+                delta > 0
+                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                  : delta < 0
+                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
+                    : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+              }`}
+            >
+              {delta > 0 ? <TrendingUp size={11} /> : delta < 0 ? <TrendingDown size={11} /> : null}
+              {delta > 0 ? "+" : ""}
+              {delta.toFixed(1)}%
+            </span>
+          )}
+          {onClick && ctaText && (
+            <span className="text-[10px] font-bold text-[#0076FF] dark:text-[#00D4FF] opacity-80 group-hover:opacity-100 whitespace-nowrap">
+              {ctaText} →
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Accessible Formula & Provenance Popover */}
