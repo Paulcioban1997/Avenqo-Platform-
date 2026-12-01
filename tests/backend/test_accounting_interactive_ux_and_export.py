@@ -1085,11 +1085,223 @@ def test_pr157_multi_entry_proposals_and_export_connection_release(env, monkeypa
     release_calls: list[bool] = []
     monkeypatch.setattr(exp_mod, "supports_rls", lambda _db: True)
     monkeypatch.setattr(exp_mod, "release_tenant_connection", lambda _db: release_calls.append(True))
+
+    # Multi-stream tabular workbook is not a single-customer invoice -> Client PDF must be rejected (400)
     r_cli = client.get(
         "/api/v1/accounting/export?format=pdf&audience=client&locale=fr",
         headers={"X-Test-User-Id": str(owner.id)},
     )
-    assert r_cli.status_code == 200 and r_cli.content.startswith(b"%PDF")
+    assert r_cli.status_code == 400
+
+    # Accountant PDF succeeds (200) and triggers DB connection releases around disk I/O + rendering
+    r_acc = client.get(
+        "/api/v1/accounting/export?format=pdf&audience=accountant&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_acc.status_code == 200 and r_acc.content.startswith(b"%PDF")
     assert len(release_calls) >= 3
+
+    # Approve all proposed entries and verify General Ledger posts exact pretax HT revenue/COGS/expenses + exact taxes
+    for tx in txs:
+        r_rev = client.post(
+            f"/api/v1/accounting/transactions/{tx.id}/review",
+            json={"action": "approve"},
+            headers={"X-Test-User-Id": str(owner.id)},
+        )
+        assert r_rev.status_code == 200
+
+    r_stmt = client.get(
+        "/api/v1/accounting/statements",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_stmt.status_code == 200
+    stmt = r_stmt.json()
+    assert stmt["trial_balance"]["is_balanced"] is True
+    assert stmt["income_statement"]["revenue"] == pytest.approx(22000.0)
+    assert stmt["income_statement"]["cogs"] == pytest.approx(8800.0)
+    assert stmt["income_statement"]["operating_expenses"] == pytest.approx(5500.0)
+    assert stmt["taxes_summary"]["collected_payable"] == pytest.approx(3294.5)
+
+
+def test_pr157_copilot_edge_cases_payroll_tax_slices_multi_customer_and_custom_kpis(env) -> None:
+    """Verify payroll category preservation, non-skewed skipped-month tax slices,
+    multi-customer client PDF guard, and custom KPI layout preservation."""
+    import openpyxl
+    from sqlalchemy import delete, select
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services.dynamic_kpi_engine import KPIPreferencesService
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "copilot_edges")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+
+    # 1) Payroll dataset generates proposals with category='payroll' (preserving RBAC filtering)
+    payroll_csv = (
+        "date,employee,expense_amount,currency\n"
+        "2026-11-01,Alice,4500.00,CAD\n"
+        "2026-11-15,Bob,5000.00,CAD\n"
+    ).encode("utf-8")
+    ds_pay = ing.upload(tenant, "accounting", "registre_paie_nov.csv", payroll_csv)
+    session.commit()
+    assert ds_pay is not None
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds_pay.id)
+    r_pay_prop = client.post(
+        "/api/v1/accounting/proposals/from-selected-source",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_pay_prop.status_code == 201
+    pay_txs = session.scalars(
+        select(AccountingTransaction).where(
+            AccountingTransaction.company_id == company.id,
+            AccountingTransaction.dataset_id == ds_pay.id,
+        )
+    ).all()
+    assert len(pay_txs) == 1
+    assert pay_txs[0].category == "payroll"
+
+    # 2) Skipping an already-created month never dumps that month's tax onto the remaining month
+    wb_tax = openpyxl.Workbook()
+    ws_tax = wb_tax.active
+    assert ws_tax is not None
+    ws_tax.append(["Date", "Description", "Sales", "Tax", "Currency"])
+    ws_tax.append(["2026-09-10", "Facture Sept", 1000.0, 149.75, "CAD"])
+    ws_tax.append(["2026-10-10", "Facture Oct", 2000.0, 299.50, "CAD"])
+    buf_tax = BytesIO()
+    wb_tax.save(buf_tax)
+    ds_tax = ing.upload(tenant, "accounting", "ventes_mensuelles_taxes.xlsx", buf_tax.getvalue())
+    session.commit()
+    assert ds_tax is not None
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds_tax.id)
+    r_tax_prop1 = client.post(
+        "/api/v1/accounting/proposals/from-selected-source",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_tax_prop1.status_code == 201
+
+    oct_key = f"dataset-proposal:{ds_tax.id}:sales:2026-10"
+    oct_row = session.scalar(
+        select(AccountingTransaction).where(
+            AccountingTransaction.company_id == company.id,
+            AccountingTransaction.idempotency_key == oct_key,
+        )
+    )
+    assert oct_row is not None
+    expected_oct_tax = float(oct_row.tax_amount)
+    expected_oct_amt = float(oct_row.amount)
+    session.execute(
+        delete(AccountingTransaction).where(
+            AccountingTransaction.company_id == company.id,
+            AccountingTransaction.idempotency_key == oct_key,
+        )
+    )
+    session.commit()
+
+    r_reprop = client.post(
+        "/api/v1/accounting/proposals/from-selected-source",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_reprop.status_code == 201
+    recreated_oct = session.scalar(
+        select(AccountingTransaction).where(
+            AccountingTransaction.company_id == company.id,
+            AccountingTransaction.idempotency_key == oct_key,
+        )
+    )
+    assert recreated_oct is not None
+    assert float(recreated_oct.tax_amount) == pytest.approx(expected_oct_tax)
+    assert float(recreated_oct.amount) == pytest.approx(expected_oct_amt)
+
+    # 3) Multi-customer invoice workbook (Alice + Bob) hides Client PDF and returns 400 on audience=client
+    wb_mc = openpyxl.Workbook()
+    ws1 = wb_mc.active
+    assert ws1 is not None
+    ws1.title = "Facture_1"
+    ws1.append(["Produits Ero Inc.", None, None, "FACTURE"])
+    ws1.append(["Client: Alice Inc."])
+    ws1.append(["Facture #: INV-001"])
+    ws1.append(["Date: 2026-11-10"])
+    ws1.append(["Description", "Qté", "Prix unitaire", "Montant"])
+    ws1.append(["Service Conseil", 1, 1000.0, 1000.0])
+    ws1.append([None, None, "Sous-total", 1000.0])
+    ws1.append([None, None, "TPS (5%)", 50.0])
+    ws1.append([None, None, "TVQ (9.975%)", 99.75])
+    ws1.append([None, None, "Total (CAD)", 1149.75])
+
+    ws2 = wb_mc.create_sheet("Facture_2")
+    ws2.append(["Produits Ero Inc.", None, None, "FACTURE"])
+    ws2.append(["Client: Bob Ltée"])
+    ws2.append(["Facture #: INV-002"])
+    ws2.append(["Date: 2026-11-12"])
+    ws2.append(["Description", "Qté", "Prix unitaire", "Montant"])
+    ws2.append(["Support Mensuel", 1, 2000.0, 2000.0])
+    ws2.append([None, None, "Sous-total", 2000.0])
+    ws2.append([None, None, "TPS (5%)", 100.0])
+    ws2.append([None, None, "TVQ (9.975%)", 199.50])
+    ws2.append([None, None, "Total (CAD)", 2299.50])
+    buf_mc = BytesIO()
+    wb_mc.save(buf_mc)
+
+    ds_mc = ing.upload(tenant, "accounting", "factures_multi_clients.xlsx", buf_mc.getvalue())
+    session.commit()
+    assert ds_mc is not None
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds_mc.id)
+    r_stmt_mc = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_stmt_mc.status_code == 200
+    assert r_stmt_mc.json()["source_dossier"]["can_export_client_pdf"] is False
+    r_cli_mc = client.get(
+        "/api/v1/accounting/export?format=pdf&audience=client&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_cli_mc.status_code == 400
+
+    # 4) Custom KPI layout enabling imported_sales & disabling posted_revenue preserves imported_sales
+    session.add(
+        AccountingTransaction(
+            id=uuid4(),
+            company_id=company.id,
+            dataset_id=ds_mc.id,
+            transaction_date=datetime(2026, 11, 12, tzinfo=timezone.utc),
+            transaction_type="revenue",
+            entry_kind="journal_entry",
+            category="sales",
+            description="Factures confirmées",
+            amount=3000.0,
+            tax_amount=0.0,
+            currency="CAD",
+            status="posted",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="dataset_import",
+        )
+    )
+    session.commit()
+    KPIPreferencesService(session).save_preferences(
+        company.id,
+        owner.id,
+        "accounting",
+        preset="custom",
+        enabled_keys=["imported_sales"],
+        disabled_keys=["posted_revenue"],
+        order=["imported_sales"],
+    )
+    session.commit()
+    r_custom = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_custom.status_code == 200
+    custom_vis = {c["key"]: c for c in r_custom.json()["visible_kpis"]}
+    assert "imported_sales" in custom_vis
+    assert custom_vis["imported_sales"]["value"] == pytest.approx(3000.0)
+    assert "posted_revenue" not in custom_vis
 
 

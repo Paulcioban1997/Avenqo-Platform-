@@ -3767,11 +3767,15 @@ export function AccountingView() {
       {mainTab === "audit" && (
         <div className="space-y-5">
           {(() => {
-            const tbBalanced = statements?.trial_balance?.is_balanced ?? true;
+            const statementsLoaded = statements !== null;
+            const statementsReady = Boolean(statements?.available);
+            const tbBalanced = Boolean(statements?.trial_balance?.is_balanced);
             const revVal = Number(statements?.income_statement?.revenue ?? 0);
             const cogsVal = Number(statements?.income_statement?.cogs ?? 0);
             const expVal = Number(statements?.income_statement?.operating_expenses ?? 0);
-            const salesOnlySource = Boolean(statements?.available && revVal > 0 && cogsVal === 0 && expVal === 0);
+            const salesOnlySource = Boolean(statementsReady && revVal > 0 && cogsVal === 0 && expVal === 0);
+            const expensesOnlySource = Boolean(statementsReady && revVal === 0 && (cogsVal > 0 || expVal > 0));
+            const hasBothSides = Boolean(statementsReady && revVal > 0 && (cogsVal > 0 || expVal > 0));
             const recCount = statements?.bank_reconciliation?.reconciled_count ?? 0;
             const unrecCount = statements?.bank_reconciliation?.unreconciled_count ?? 0;
             const taxCol = Number(statements?.taxes_summary?.collected_payable ?? 0);
@@ -3795,8 +3799,24 @@ export function AccountingView() {
                       <span className="font-bold text-slate-900 dark:text-white">
                         {isFr ? "1. Équilibre Débit / Crédit" : "1. Trial Balance Equilibrium"}
                       </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${tbBalanced ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-rose-500/15 text-rose-700 dark:text-rose-300"}`}>
-                        {tbBalanced ? (isFr ? "Équilibrée ✓" : "Balanced ✓") : (isFr ? "Écart" : "Out of balance")}
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          !statementsLoaded
+                            ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                            : !statementsReady
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : tbBalanced
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                        }`}
+                      >
+                        {!statementsLoaded
+                          ? (isFr ? "Indisponible" : "Unavailable")
+                          : !statementsReady
+                            ? (isFr ? "En attente" : "Pending")
+                            : tbBalanced
+                              ? (isFr ? "Équilibrée ✓" : "Balanced ✓")
+                              : (isFr ? "Écart" : "Out of balance")}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
@@ -3809,12 +3829,22 @@ export function AccountingView() {
                       <span className="font-bold text-slate-900 dark:text-white">
                         {isFr ? "2. Complétude des données" : "2. Accounting Data Completeness"}
                       </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${salesOnlySource ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : statements?.available ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-slate-500/15 text-slate-600 dark:text-slate-300"}`}>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          salesOnlySource || expensesOnlySource
+                            ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            : hasBothSides
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
                         {salesOnlySource
                           ? (isFr ? "Ventes seules" : "Sales only")
-                          : statements?.available
-                            ? (isFr ? "Complet ✓" : "Complete ✓")
-                            : (isFr ? "À valider" : "Pending")}
+                          : expensesOnlySource
+                            ? (isFr ? "Charges seules" : "Expenses only")
+                            : hasBothSides
+                              ? (isFr ? "Revenus & charges présents" : "Revenue & expenses posted")
+                              : (isFr ? "À valider" : "Pending")}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
@@ -3822,13 +3852,17 @@ export function AccountingView() {
                         ? (isFr
                             ? "Aucune charge, CMV ni facture fournisseur dans cette source. Importez vos dépenses ou un relevé bancaire pour calculer un résultat net comptable réel."
                             : "No expenses, COGS or supplier bills in this source. Import expenses or a bank statement to compute true accounting net income.")
-                        : statements?.available
+                        : expensesOnlySource
                           ? (isFr
-                              ? "Produits et postes de charges/CMV comptabilisés selon les écritures confirmées."
-                              : "Revenue and expense/COGS accounts posted from confirmed entries.")
-                          : (isFr
-                              ? "Aucune écriture confirmée au Grand Livre pour la source sélectionnée."
-                              : "No confirmed entries in the selected source scope.")}
+                              ? "Aucune vente ni facture client dans cette source. Importez vos ventes ou factures clients pour calculer un résultat net comptable réel."
+                              : "No sales or customer invoices in this source. Import sales or customer invoices to compute true accounting net income.")
+                          : hasBothSides
+                            ? (isFr
+                                ? "Des produits et des postes de charges/CMV figurent dans les écritures confirmées."
+                                : "Both revenue and expense/COGS accounts are present in confirmed entries.")
+                            : (isFr
+                                ? "Aucune écriture confirmée au Grand Livre pour la source sélectionnée."
+                                : "No confirmed entries in the selected source scope.")}
                     </p>
                   </div>
 

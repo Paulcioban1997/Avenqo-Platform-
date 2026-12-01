@@ -24,6 +24,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import logging
 from pathlib import Path
 import re
+from types import SimpleNamespace
 from typing import Any, Iterable, Mapping
 from uuid import UUID
 
@@ -57,6 +58,7 @@ from backend.app.services.invoice_extraction_service import (
     parse_textual_or_iso_date,
 )
 from backend.app.services.retail_source_service import RetailSourceService
+from backend.app.services.tenant_rls import release_tenant_connection, supports_rls
 from shared.ai_engine.contracts import TenantContext
 from shared.ai_engine.dataset_ingestion.cleaning import CleaningReport
 from shared.ai_engine.dataset_ingestion.prepared_dataset import PreparedCompanyDataset
@@ -374,21 +376,25 @@ class UniversalDataIntelligenceEngine:
             raw_ds_ids = set(scope) - handled_dataset_ids
 
         if raw_ds_ids:
-            datasets = list(
+            ds_ids = list(
                 self._db.scalars(
-                    select(Dataset).where(
+                    select(Dataset.id).where(
                         Dataset.company_id == tenant.company_id,
                         Dataset.id.in_(raw_ds_ids),
                     )
                 ).all()
             )
-            for ds in datasets:
+            for ds_id in ds_ids:
+                ds = self._db.get(Dataset, ds_id)
+                if ds is None:
+                    continue
                 ds_analysis = self.analyze_dataset(
                     tenant,
                     ds,
                     company_currency=company_currency,
                     period_start=period_start,
                     period_end=period_end,
+                    release_db_before_io=True,
                 )
                 if ds_analysis is not None:
                     results.append(ds_analysis)
@@ -1028,10 +1034,23 @@ class UniversalDataIntelligenceEngine:
         company_currency: str = "CAD",
         period_start: datetime | None = None,
         period_end: datetime | None = None,
+        release_db_before_io: bool = False,
     ) -> DetectedFinancialDatasetAnalysis | None:
         from backend.app.dependencies.datasets import (
             get_company_dataset_ingestion_service,
             get_data_import_policy,
+        )
+
+        # Snapshot ORM fields before releasing Postgres transactions ahead of disk I/O
+        ds_id = dataset.id
+        ds_name = str(dataset.name or "")
+        ds_type = str(dataset.type or "")
+        ds_uploaded_at = dataset.uploaded_at
+        ds_stub = SimpleNamespace(
+            id=ds_id,
+            name=ds_name,
+            type=ds_type,
+            uploaded_at=ds_uploaded_at,
         )
 
         ingestion = get_company_dataset_ingestion_service(
@@ -1039,6 +1058,7 @@ class UniversalDataIntelligenceEngine:
             quota=get_data_import_policy(self._db),
             dispatcher=None,
         )
+        base_ingestion = getattr(ingestion, "_ingestion", ingestion)
 
         schema_json = (
             dataset.profile.schema_json
@@ -1058,13 +1078,50 @@ class UniversalDataIntelligenceEngine:
         if dataset.mapping and isinstance(dataset.mapping.mapping_json, dict):
             existing_canon = dict(dataset.mapping.mapping_json.get("accepted") or {})
 
+        raw_suffix = Path(ds_name).suffix.lower() or (
+            f".{ds_type.strip().lower().lstrip('.')}" if ds_type else ""
+        )
+        is_doc_or_workbook = raw_suffix in {
+            ".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp",
+        }
+        resolve_raw_fn = getattr(base_ingestion, "_resolve_raw_artifact_path", None) or getattr(
+            base_ingestion, "_resolve_raw_source_path", None
+        )
+        resolved_raw_path: Path | None = None
+        if is_doc_or_workbook and callable(resolve_raw_fn):
+            try:
+                cand_path = resolve_raw_fn(dataset)
+                if isinstance(cand_path, Path):
+                    resolved_raw_path = cand_path
+            except Exception:
+                resolved_raw_path = None
+
         try:
-            rows = [dict(r) for r in ingestion.get_cleaned_rows(tenant, dataset.id)]
+            rows = [
+                dict(r)
+                for r in ingestion.get_cleaned_rows(
+                    tenant,
+                    ds_id,
+                    release_connection_before_read=release_db_before_io,
+                )
+            ]
+        except TypeError:
+            # Test doubles stubbing get_cleaned_rows(tenant, dataset_id) with 2 args
+            try:
+                rows = [dict(r) for r in ingestion.get_cleaned_rows(tenant, ds_id)]
+            except Exception:
+                rows = []
         except Exception:
             try:
-                rows = [dict(r) for r in ingestion._reload_current_version_rows(dataset)]
+                ds_for_reload: Dataset | None = dataset
+                if release_db_before_io:
+                    ds_for_reload = self._db.get(Dataset, ds_id)
+                if ds_for_reload is not None:
+                    rows = [dict(r) for r in ingestion._reload_current_version_rows(ds_for_reload)]
+                if release_db_before_io and supports_rls(self._db):
+                    release_tenant_connection(self._db)
             except Exception as exc:
-                logger.warning("Could not load rows for dataset %s: %s", dataset.id, type(exc).__name__)
+                logger.warning("Could not load rows for dataset %s: %s", ds_id, type(exc).__name__)
                 rows = []
 
         if rows:
@@ -1088,13 +1145,6 @@ class UniversalDataIntelligenceEngine:
             or any(normalize_col_token(c) == "facture" and unnamed_like >= 1 for c in cols)
         )
 
-        base_ingestion = getattr(ingestion, "_ingestion", ingestion)
-        raw_suffix = Path(dataset.name or "").suffix.lower() or (
-            f".{str(dataset.type).strip().lower().lstrip('.')}" if dataset.type else ""
-        )
-        is_doc_or_workbook = raw_suffix in {
-            ".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp",
-        }
         bundle: Any = None
         if (headers_look_non_tabular or inv_meta is None) and is_doc_or_workbook:
             inspect_fn = getattr(ingestion, "inspect_workbook_or_document", None) or getattr(
@@ -1102,7 +1152,7 @@ class UniversalDataIntelligenceEngine:
             )
             if callable(inspect_fn):
                 try:
-                    inspected = inspect_fn(tenant, dataset.id)
+                    inspected = inspect_fn(tenant, ds_id)
                     if isinstance(inspected, tuple) and len(inspected) == 2:
                         bundle, report = inspected
                         to_dict_fn = getattr(report, "to_dict", None)
@@ -1111,21 +1161,19 @@ class UniversalDataIntelligenceEngine:
                             if isinstance(raw_meta, dict):
                                 inv_meta = raw_meta
                 except Exception as exc:
-                    logger.debug("inspect_workbook_or_document skipped for %s: %s", dataset.id, type(exc).__name__)
-            if bundle is None:
-                resolve_raw_fn = getattr(base_ingestion, "_resolve_raw_artifact_path", None) or getattr(
-                    base_ingestion, "_resolve_raw_source_path", None
-                )
-                raw_path = resolve_raw_fn(dataset) if callable(resolve_raw_fn) else None
-                if isinstance(raw_path, Path) and raw_path.is_file():
-                    suffix = raw_path.suffix.lower()
-                    if suffix in {".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}:
-                        try:
-                            bundle = extract_document_bundle(dataset.name or raw_path.name, raw_path.read_bytes())
-                            if inv_meta is None:
-                                inv_meta = InvoiceExtractionService().extract_from_bundle(bundle).to_dict()
-                        except Exception as exc:
-                            logger.debug("Bundle inspection skipped for %s: %s", dataset.id, type(exc).__name__)
+                    logger.debug("inspect_workbook_or_document skipped for %s: %s", ds_id, type(exc).__name__)
+            if bundle is None and resolved_raw_path is not None and resolved_raw_path.is_file():
+                suffix = resolved_raw_path.suffix.lower()
+                if suffix in {".xlsx", ".xlsm", ".xls", ".ods", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}:
+                    try:
+                        bundle = extract_document_bundle(ds_name or resolved_raw_path.name, resolved_raw_path.read_bytes())
+                        if inv_meta is None:
+                            inv_meta = InvoiceExtractionService().extract_from_bundle(bundle).to_dict()
+                    except Exception as exc:
+                        logger.debug("Bundle inspection skipped for %s: %s", ds_id, type(exc).__name__)
+
+        if release_db_before_io and supports_rls(self._db):
+            release_tenant_connection(self._db)
 
         has_tabular_date_or_id = any(
             normalize_col_token(c) in {
@@ -1142,7 +1190,7 @@ class UniversalDataIntelligenceEngine:
             or (bool(inv_meta.get("certified_grounding")) and not has_tabular_date_or_id)
         ):
             inv_analysis = self._analysis_from_invoice_report(
-                dataset=dataset,
+                dataset=ds_stub,
                 inv_meta=inv_meta,
                 company_currency=company_currency,
                 period_start=period_start,
@@ -1182,7 +1230,7 @@ class UniversalDataIntelligenceEngine:
         if not rows and not cols:
             if inv_meta and int(inv_meta.get("invoice_count") or 0) > 0:
                 return self._analysis_from_invoice_report(
-                    dataset=dataset,
+                    dataset=ds_stub,
                     inv_meta=inv_meta,
                     company_currency=company_currency,
                     period_start=period_start,
@@ -1191,9 +1239,9 @@ class UniversalDataIntelligenceEngine:
             return None
 
         analysis = SemanticDatasetFinancialAnalyzer.analyze_rows(
-            dataset_id=str(dataset.id),
-            dataset_name=dataset.name,
-            source_format=dataset.type or Path(dataset.name or "").suffix.lstrip(".") or "csv",
+            dataset_id=str(ds_id),
+            dataset_name=ds_name,
+            source_format=ds_type or Path(ds_name).suffix.lstrip(".") or "csv",
             columns=cols,
             rows=rows[:50000],
             company_default_currency=company_currency,
@@ -1211,7 +1259,7 @@ class UniversalDataIntelligenceEngine:
             and int(inv_meta.get("invoice_count") or 0) > 0
         ):
             inv_fallback = self._analysis_from_invoice_report(
-                dataset=dataset,
+                dataset=ds_stub,
                 inv_meta=inv_meta,
                 company_currency=company_currency,
                 period_start=period_start,
@@ -1231,7 +1279,7 @@ class UniversalDataIntelligenceEngine:
     def _analysis_from_invoice_report(
         self,
         *,
-        dataset: Dataset,
+        dataset: Any,
         inv_meta: Mapping[str, Any],
         company_currency: str,
         period_start: datetime | None,

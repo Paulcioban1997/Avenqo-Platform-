@@ -10,6 +10,7 @@ Never fabricates synthetic amounts or official government tax slips (e.g. T4/RL-
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import csv
 import json
 from datetime import datetime, timezone
@@ -155,6 +156,13 @@ class AccountingExportService:
         )
 
         if normalized_fmt == "pdf" and str(audience).strip().lower() == "client":
+            dossier = bundle.get("source_dossier") if isinstance(bundle, Mapping) else None
+            if not (isinstance(dossier, Mapping) and bool(dossier.get("can_export_client_pdf"))):
+                raise ValueError(
+                    "Le document client (PDF) est uniquement disponible pour une facture client nominative."
+                    if is_fr
+                    else "Client Document (PDF) is only available for a single named customer invoice."
+                )
             raw = self._build_client_pdf(bundle, is_fr=is_fr)
             return (
                 raw,
@@ -327,6 +335,16 @@ class AccountingExportService:
 
         currency = str(intelligence.get("currency") or "CAD").upper()
         source_name = str(source_context.get("name") or "Source active")
+
+        if supports_rls(self._db):
+            expunge = getattr(self._db, "expunge", None)
+            if callable(expunge):
+                for obj in (*txs, *invs):
+                    try:
+                        expunge(obj)
+                    except Exception:
+                        pass
+            release_tenant_connection(self._db)
 
         return {
             "company_name": company_name,

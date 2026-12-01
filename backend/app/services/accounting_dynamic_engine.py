@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import logging
 import re
 from typing import Any
@@ -393,6 +393,48 @@ class AccountingDynamicEngine:
             prefs,
             max_default_visible=4,
         )
+        # Deduplicate imported_sales vs posted_revenue AFTER apply_kpi_preferences so custom
+        # user layouts that explicitly enable imported_sales (and disable posted_revenue) stay intact.
+        is_custom_layout = (
+            bool(prefs.get("has_explicit_enabled_keys", False))
+            and str(prefs.get("preset") or "").strip().lower() in {"custom", ""}
+        )
+        if not is_custom_layout:
+            posted_vis = next((c for c in visible_cards if c.key == "posted_revenue"), None)
+            imp_vis = next((c for c in visible_cards if c.key == "imported_sales"), None)
+            if (
+                posted_vis is not None
+                and imp_vis is not None
+                and posted_vis.calculable
+                and imp_vis.calculable
+                and posted_vis.value is not None
+                and imp_vis.value is not None
+                and abs(Decimal(str(posted_vis.value)) - Decimal(str(imp_vis.value))) <= Decimal("0.01")
+            ):
+                visible_cards = [c for c in visible_cards if c.key != "imported_sales"]
+                for lib_card in library_cards:
+                    if lib_card.key == "imported_sales":
+                        lib_card.visible = False
+                        lib_card.enabled_by_user = False
+                preset_key = str(prefs.get("preset") or "small").strip().lower()
+                visible_keys = {c.key for c in visible_cards}
+                for lib_card in library_cards:
+                    if len(visible_cards) >= 4:
+                        break
+                    if (
+                        lib_card.key not in visible_keys
+                        and lib_card.key != "imported_sales"
+                        and lib_card.calculable
+                        and lib_card.enabled_by_user
+                        and (
+                            not lib_card.enterprise_tiers
+                            or preset_key in lib_card.enterprise_tiers
+                            or preset_key not in {"small", "medium", "large"}
+                        )
+                    ):
+                        lib_card.visible = True
+                        visible_cards.append(lib_card)
+                        visible_keys.add(lib_card.key)
 
         # Category profitability: keep rich multi-category source breakdown when ledger only has 1 bucket
         dept_prof = ledger_summary["profitability_by_department"]
@@ -1660,25 +1702,6 @@ class AccountingDynamicEngine:
         )
         ar_card_val = led.get("ar_total") if ledger["has_ar"] else (None if ar_duplicates_primary_billing else imp_ar_raw)
 
-        posted_rev_raw = led.get("posted_revenue")
-        imported_sales_duplicates_posted = bool(
-            has_confirmed_rev
-            and posted_rev_raw is not None
-            and imp_sales is not None
-            and abs(Decimal(str(posted_rev_raw)) - Decimal(str(imp_sales))) <= Decimal("0.01")
-        )
-        imported_sales_card_val = None if imported_sales_duplicates_posted else imp_sales
-        imported_sales_unavail_fr = (
-            "Déjà reflété dans « Revenus comptabilisés » (masqué pour éviter la redondance)."
-            if imported_sales_duplicates_posted
-            else "Aucune colonne de ventes ou de facturation client détectée dans le fichier sélectionné."
-        )
-        imported_sales_unavail_en = (
-            "Already reflected in Posted Accounting Revenue (hidden to avoid duplication)."
-            if imported_sales_duplicates_posted
-            else "No sales or customer billing column detected in the selected file."
-        )
-
         opex_is_imported = led.get("operating_expenses") is None and imp.get("imported_expenses") is not None
         opex_label_fr = (
             "Masse salariale importée"
@@ -1700,13 +1723,13 @@ class AccountingDynamicEngine:
                 imp_sales_label_fr,
                 imp_sales_label_en,
                 "currency",
-                imported_sales_card_val,
+                imp_sales,
                 formula_fr=imp_sales_formula_fr,
                 formula_en=imp_sales_formula_en,
                 prov_fr=f"Source importée « {src_name} »" + (f" ({imp_orders} pièce{'s' if imp_orders > 1 else ''})" if imp_orders and ctx_kind in {"pretax_billing", "customer_invoices"} else (f" ({imp_orders} commandes)" if imp_orders else "")),
                 prov_en=f"Imported source '{src_name}'" + (f" ({imp_orders} doc{'s' if imp_orders > 1 else ''})" if imp_orders and ctx_kind in {"pretax_billing", "customer_invoices"} else (f" ({imp_orders} orders)" if imp_orders else "")),
-                unavail_fr=imported_sales_unavail_fr,
-                unavail_en=imported_sales_unavail_en,
+                unavail_fr="Aucune colonne de ventes ou de facturation client détectée dans le fichier sélectionné.",
+                unavail_en="No sales or customer billing column detected in the selected file.",
                 tiers=["small", "medium", "large"],
                 badge_fr=imp_sales_badge_fr,
                 badge_en=imp_sales_badge_en,
@@ -2409,13 +2432,15 @@ class AccountingDynamicEngine:
                 Decimal("0"),
             ))
         if has_exp and a.expense_total is not None:
+            exp_cat = "payroll" if "payroll" in (a.source_natures or ()) else "other"
+            exp_label = "masse salariale & paie" if exp_cat == "payroll" else "charges d'exploitation"
             streams.append((
                 "expenses",
                 "expense",
-                "other",
+                exp_cat,
                 abs(a.expense_total),
                 "expenses",
-                "charges d'exploitation",
+                exp_label,
                 a.detected_columns.get("expense_amount"),
                 tax_pos if not has_sales else Decimal("0"),
             ))
@@ -2515,12 +2540,34 @@ class AccountingDynamicEngine:
                     for pt in (a.monthly_series or [])
                     if monthly_key and pt.get(monthly_key) not in (None, 0)
                 ]
-                if month_points:
+                normalized_points: list[tuple[str, Decimal]] = [
+                    (ym, Decimal(str(abs(float(raw_val)))))
+                    for ym, raw_val in month_points
+                    if raw_val is not None
+                ]
+                if normalized_points:
+                    # Precompute every month's tax slice across ALL months BEFORE skipping existing ones
+                    # so a previously created month never dumps its tax onto a later month.
+                    denom = sum((d for _, d in normalized_points), Decimal("0"))
+                    if denom <= Decimal("0"):
+                        denom = stream_total
                     remaining_tax = tax_total
-                    for idx, (ym, raw_val) in enumerate(month_points):
-                        if raw_val is None:
-                            continue
-                        amt_dec = Decimal(str(abs(float(raw_val))))
+                    precomputed: list[tuple[str, Decimal, Decimal]] = []
+                    for idx, (ym, amt_dec) in enumerate(normalized_points):
+                        if tax_total > Decimal("0") and denom > Decimal("0"):
+                            if idx == len(normalized_points) - 1:
+                                tax_slice = remaining_tax
+                            else:
+                                tax_slice = min(
+                                    remaining_tax,
+                                    (tax_total * (amt_dec / denom)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                                )
+                                remaining_tax = max(Decimal("0"), remaining_tax - tax_slice)
+                        else:
+                            tax_slice = Decimal("0")
+                        precomputed.append((ym, amt_dec, tax_slice))
+
+                    for ym, amt_dec, tax_slice in precomputed:
                         idem_key = f"dataset-proposal:{a.dataset_id}:{stream_key}:{ym}"
                         exists = self._db.scalar(
                             select(AccountingTransaction.id).where(
@@ -2531,16 +2578,9 @@ class AccountingDynamicEngine:
                         if exists is not None:
                             skipped += 1
                             continue
-                        if tax_total > Decimal("0") and stream_total > Decimal("0"):
-                            if idx == len(month_points) - 1:
-                                tax_slice = remaining_tax
-                            else:
-                                tax_slice = Decimal(str(round(float(tax_total * (amt_dec / stream_total)), 2)))
-                                remaining_tax = max(Decimal("0"), remaining_tax - tax_slice)
-                        else:
-                            tax_slice = Decimal("0")
                         year_i, month_i = (int(x) for x in ym.split("-"))
                         tx_date = datetime(year_i, month_i, 1, tzinfo=timezone.utc)
+                        gross_amt = amt_dec + tax_slice
                         tx = AccountingTransaction(
                             company_id=tenant.company_id,
                             dataset_id=ds_uuid,
@@ -2549,7 +2589,8 @@ class AccountingDynamicEngine:
                             entry_kind="journal_entry",
                             category=cat,
                             description=f"Proposition mensuelle — {label_fr} ({a.dataset_name} · {ym})",
-                            amount=float(amt_dec),
+                            amount=float(gross_amt),
+                            subtotal_amount=float(amt_dec),
                             tax_amount=float(tax_slice),
                             currency=a.currency,
                             status="proposed",
@@ -2568,6 +2609,7 @@ class AccountingDynamicEngine:
                                 "dataset_id": a.dataset_id,
                                 "dataset_name": a.dataset_name,
                                 "period": ym,
+                                "pretax_amount": float(amt_dec),
                                 "currency_confirmed": a.currency_confirmed,
                                 "proposed_by_user_id": str(actor_user_id) if actor_user_id else None,
                                 "proposed_at": now.isoformat(),
@@ -2576,6 +2618,7 @@ class AccountingDynamicEngine:
                         self._db.add(tx)
                         created += 1
                 elif stream_total > Decimal("0"):
+                    gross_total = stream_total + tax_total
                     tx = AccountingTransaction(
                         company_id=tenant.company_id,
                         dataset_id=ds_uuid,
@@ -2584,7 +2627,8 @@ class AccountingDynamicEngine:
                         entry_kind="journal_entry",
                         category=cat,
                         description=f"Proposition — {label_fr} ({a.dataset_name})",
-                        amount=float(stream_total),
+                        amount=float(gross_total),
+                        subtotal_amount=float(stream_total),
                         tax_amount=float(tax_total),
                         currency=a.currency,
                         status="proposed",
@@ -2598,6 +2642,7 @@ class AccountingDynamicEngine:
                             "stream": stream_key,
                             "dataset_id": a.dataset_id,
                             "dataset_name": a.dataset_name,
+                            "pretax_amount": float(stream_total),
                             "currency_confirmed": a.currency_confirmed,
                         },
                     )
@@ -2931,8 +2976,26 @@ class AccountingDynamicEngine:
             + f" · {amt_str}"
         )
 
+        raw_cells = prov.get("cells")
+        raw_invs = prov.get("invoices")
+        raw_inv_list: list[Any] = (
+            raw_cells
+            if isinstance(raw_cells, list) and raw_cells
+            else (raw_invs if isinstance(raw_invs, list) else [])
+        )
+        distinct_inv_customers = {
+            str(item.get("customer") or "").strip().lower()
+            for item in raw_inv_list
+            if isinstance(item, Mapping) and str(item.get("customer") or "").strip()
+        }
+        invoices_extracted_count = int(prov.get("invoices_extracted") or 0)
         is_multi_customer_aggregate = bool(
-            re.match(r"^\d+\s+clients?$", str(recipient_name or "").strip(), re.I)
+            len(analyses) != 1
+            or (primary_a.distinct_customers is not None and primary_a.distinct_customers > 1)
+            or len(primary_a.distinct_entities or ()) > 1
+            or len(distinct_inv_customers) > 1
+            or (invoices_extracted_count > 1 and len(distinct_inv_customers) != 1)
+            or re.match(r"^\d+\s+clients?$", str(recipient_name or "").strip(), re.I)
         )
         can_export_client_pdf = bool(
             ctx_kind in {"pretax_billing", "customer_invoices"}
