@@ -9,13 +9,14 @@ inter-modules et l'isolation stricte RBAC / multi-tenant.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from backend.app.core.cache import tenant_cache
 from backend.app.database import get_db
@@ -178,6 +179,14 @@ class ReviewInvoiceProposalRequest(BaseModel):
     notes: str | None = None
 
 
+class ReviewTransactionProposalRequest(BaseModel):
+    action: Literal["approve", "reject"]
+    reason: str | None = None
+    category: str | None = None
+    description: str | None = None
+    amount: float | None = Field(default=None, gt=0)
+
+
 class RetailSyncRequest(BaseModel):
     confirm_verified_settlements: bool | None = None
     include_demo: bool = False
@@ -281,6 +290,39 @@ def get_financial_statements(
     return AccountingDynamicEngine(db).build_financial_statements(
         tenant,
         actor_user=identity.user,
+    )
+
+
+@router.get("/export")
+def export_accounting_package(
+    export_format: Literal["pdf", "xlsx", "csv"] = Query(default="pdf", alias="format"),
+    period: str = Query(default="all"),
+    locale: str = Query(default="fr"),
+    tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Exporte le Dossier Comptable professionnel (PDF, Excel .xlsx ou CSV UTF-8) basé sur les données réelles du tenant."""
+    from backend.app.services.accounting_export_service import AccountingExportService
+
+    try:
+        content, media_type, filename = AccountingExportService(db).generate_export(
+            tenant,
+            actor_user=identity.user,
+            fmt=export_format,
+            period=period,
+            locale=locale,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -442,10 +484,19 @@ def list_transactions(
                 "Nécessite le module HR AI actif et un rôle exécutif/direction autorisé."
             ),
         )
-    dataset_ids, _source_context = resolve_accounting_dataset_scope(db, tenant)
+    dataset_ids, source_context = resolve_accounting_dataset_scope(db, tenant)
+    scope_filter = apply_dataset_scope(AccountingTransaction, dataset_ids)
+    if source_context.get("state") == "READY" or dataset_ids is None:
+        scope_filter = or_(
+            scope_filter,
+            and_(
+                AccountingTransaction.dataset_id.is_(None),
+                AccountingTransaction.source_module == "manual",
+            ),
+        )
     stmt = select(AccountingTransaction).where(
         AccountingTransaction.company_id == tenant.company_id,
-        apply_dataset_scope(AccountingTransaction, dataset_ids),
+        scope_filter,
     )
     if transaction_type:
         stmt = stmt.where(AccountingTransaction.transaction_type == transaction_type)
@@ -527,6 +578,70 @@ def create_transaction(
         "type": tx.transaction_type,
         "entry_kind": tx.entry_kind,
         "is_confirmed": tx.is_confirmed,
+    }
+
+
+@router.post("/transactions/{transaction_id}/review")
+def review_transaction_proposal(
+    transaction_id: UUID,
+    payload: ReviewTransactionProposalRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Approuve (poste au Grand Livre) ou rejette une écriture comptable proposée avec piste d'audit."""
+    tx = db.scalar(
+        select(AccountingTransaction).where(
+            AccountingTransaction.id == transaction_id,
+            AccountingTransaction.company_id == identity.company_id,
+        )
+    )
+    if tx is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Écriture comptable introuvable pour cette entreprise.",
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if payload.action == "approve":
+        if payload.category and payload.category.strip():
+            tx.category = payload.category.strip()
+        if payload.description and payload.description.strip():
+            tx.description = payload.description.strip()
+        if payload.amount is not None:
+            tx.amount = float(payload.amount)
+        tx.is_confirmed = True
+        tx.status = "confirmed"
+        tx.verification_status = "confirmed"
+        tx.accounting_status = "posted"
+    else:
+        tx.is_confirmed = False
+        tx.status = "rejected"
+        tx.verification_status = "rejected"
+        tx.accounting_status = "rejected"
+
+    extra = dict(tx.extra_data or {})
+    extra.update({
+        "reviewed_by_user_id": str(identity.user_id),
+        "reviewed_at": now_iso,
+        "review_action": payload.action,
+        "review_reason": payload.reason,
+    })
+    tx.extra_data = extra
+    flag_modified(tx, "extra_data")
+    db.commit()
+    db.refresh(tx)
+    tenant_cache.invalidate_tenant(identity.company_id)
+
+    return {
+        "id": str(tx.id),
+        "status": tx.status,
+        "is_confirmed": tx.is_confirmed,
+        "verification_status": tx.verification_status,
+        "accounting_status": tx.accounting_status,
+        "amount": tx.amount,
+        "category": tx.category,
+        "description": tx.description,
+        "currency": tx.currency,
     }
 
 

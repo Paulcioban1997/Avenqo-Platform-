@@ -25,6 +25,16 @@ import {
   SlidersHorizontal,
   BookOpenCheck,
   TrendingUp,
+  Download,
+  Printer,
+  FileSpreadsheet,
+  FileText,
+  Upload,
+  Check,
+  X,
+  ChevronDown,
+  BarChart3,
+  ShieldCheck,
 } from "lucide-react";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
@@ -47,6 +57,16 @@ import {
 interface FinancialStatementsPayload {
   available: boolean;
   currency?: string;
+  general_ledger?: Array<{
+    id: string;
+    date: string;
+    description: string;
+    debit_account: string;
+    credit_account: string;
+    amount: number;
+    currency: string;
+    reconciled: boolean;
+  }>;
   trial_balance?: {
     available?: boolean;
     accounts?: Array<{
@@ -84,6 +104,38 @@ interface FinancialStatementsPayload {
     reconciled_count?: number;
     unreconciled_count?: number;
   };
+}
+
+interface PendingProposalItem {
+  kind: "transaction" | "invoice";
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  amount: number;
+  currency: string;
+  date?: string | null;
+  category?: string | null;
+  source_module?: string | null;
+  direction?: "revenue" | "expense";
+  status?: string | null;
+  rationale?: string | null;
+}
+
+interface DepartmentProfitRow {
+  department: string;
+  sales?: number | null;
+  profit?: number | null;
+  expenses?: number | null;
+  net_amount?: number | null;
+  margin_pct?: number | null;
+}
+
+interface ProductProfitRow {
+  product: string;
+  profit: number;
+  sales: number;
+  margin_pct?: number | null;
+  rows?: number | null;
 }
 
 interface FinancialOverview {
@@ -132,6 +184,16 @@ interface FinancialOverview {
     reauthorization_required?: boolean;
     authorize_path?: string | null;
   };
+  ledger_status?: {
+    has_confirmed_entries?: boolean;
+    confirmed_tx_count?: number;
+    confirmed_inv_count?: number;
+    posted_revenue?: number | null;
+    operating_expenses?: number | null;
+    net_profit?: number | null;
+    is_balanced?: boolean;
+    currency?: string;
+  };
   visible_kpis?: DynamicKpiItem[];
   kpi_library?: DynamicKpiItem[];
   presets_available?: KpiPresetOption[];
@@ -154,6 +216,7 @@ interface FinancialOverview {
     series?: Array<{
       period: string;
       revenue?: number | null;
+      sales?: number | null;
       profit?: number | null;
       expenses?: number | null;
     }>;
@@ -173,23 +236,12 @@ interface FinancialOverview {
         min_date?: string | null;
         max_date?: string | null;
       }>;
-      profitability_by_product?: Array<{
-        product: string;
-        profit: number;
-        sales: number;
-        margin_pct?: number | null;
-      }>;
-      profitability_by_department?: Array<{
-        department: string;
-        sales?: number | null;
-        profit?: number | null;
-        expenses?: number | null;
-        net_amount?: number | null;
-        margin_pct?: number | null;
-      }>;
+      profitability_by_product?: ProductProfitRow[];
+      profitability_by_department?: DepartmentProfitRow[];
     };
     accounting_proposals?: {
       total_pending_count?: number;
+      pending_items?: PendingProposalItem[];
       can_generate_from_selected_source?: boolean;
     };
     confirmed_accounting?: Record<string, unknown>;
@@ -231,6 +283,9 @@ interface CashFlowForecast {
 
 interface TransactionItem extends LinkedLedgerEntry {
   tax_amount?: number;
+  verification_status?: string;
+  accounting_status?: string;
+  source_module?: string;
   extra_data?: Record<string, unknown>;
 }
 
@@ -238,8 +293,17 @@ type PeriodFilter = "all" | "this_month" | "last_30d" | "quarter" | "year";
 type StatusFilter = "all" | "confirmed" | "to_verify" | "paid" | "unpaid";
 type SourceFilter = "all" | "retail" | "crm" | "ocr" | "manual";
 type WorkspaceTab = "comparative" | "receivables" | "payables";
+type MainTab = "overview" | "pending" | "transactions" | "invoices" | "ledger" | "audit";
 
-const EXTERNAL_SOURCE_KEYS = ["source", "connector", "provider", "import_source", "bank", "origin", "source_module"];
+const EXTERNAL_SOURCE_KEYS = [
+  "source",
+  "connector",
+  "provider",
+  "import_source",
+  "bank",
+  "origin",
+  "source_module",
+];
 const INITIAL_ACCOUNTING_LIMIT = 150;
 const MAX_ACCOUNTING_LIMIT = 200;
 
@@ -255,13 +319,27 @@ function externalSource(extra: Record<string, unknown> | undefined): string | nu
 function classifySourceBucket(rawSource: string | null | undefined): Exclude<SourceFilter, "all"> {
   if (!rawSource) return "manual";
   const s = rawSource.toLowerCase();
-  if (s.includes("retail") || s.includes("shopify") || s.includes("woo") || s.includes("commerce") || s.includes("pos")) {
+  if (
+    s.includes("retail") ||
+    s.includes("shopify") ||
+    s.includes("woo") ||
+    s.includes("commerce") ||
+    s.includes("pos")
+  ) {
     return "retail";
   }
   if (s.includes("crm") || s.includes("client") || s.includes("deal")) {
     return "crm";
   }
-  if (s.includes("ocr") || s.includes("pdf") || s.includes("scan") || s.includes("xlsx") || s.includes("import") || s.includes("doc")) {
+  if (
+    s.includes("ocr") ||
+    s.includes("pdf") ||
+    s.includes("scan") ||
+    s.includes("xlsx") ||
+    s.includes("import") ||
+    s.includes("doc") ||
+    s.includes("dataset")
+  ) {
     return "ocr";
   }
   return "manual";
@@ -289,7 +367,10 @@ function matchesPeriod(isoDate: string | undefined, period: PeriodFilter): boole
   return true;
 }
 
-function enrichDuplicateFlags(invoices: EnrichedInvoiceItem[], isFr: boolean): EnrichedInvoiceItem[] {
+function enrichDuplicateFlags(
+  invoices: EnrichedInvoiceItem[],
+  isFr: boolean
+): EnrichedInvoiceItem[] {
   const groups = new Map<string, EnrichedInvoiceItem[]>();
   for (const inv of invoices) {
     const key = [
@@ -329,6 +410,16 @@ function enrichDuplicateFlags(invoices: EnrichedInvoiceItem[], isFr: boolean): E
   });
 }
 
+function kpiIconForKey(key: string): React.ReactNode {
+  if (key.includes("cash") || key.includes("working_capital")) return <Wallet size={14} />;
+  if (key.includes("margin") || key.includes("growth") || key.includes("ratio")) return <Percent size={14} />;
+  if (key.includes("invoice") || key.includes("ar_") || key.includes("ap_")) return <FileCheck2 size={14} />;
+  if (key.includes("pending")) return <Clock size={14} />;
+  if (key.includes("tax")) return <Scale size={14} />;
+  if (key.includes("profit") || key.includes("sales") || key.includes("revenue")) return <TrendingUp size={14} />;
+  return <BarChart3 size={14} />;
+}
+
 export function AccountingView() {
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
@@ -345,9 +436,7 @@ export function AccountingView() {
     userPerms.includes("accounting:read") ||
     userPerms.includes("accounting:write");
 
-  const canWriteAccounting =
-    isPlatformAdmin ||
-    userPerms.includes("accounting:write");
+  const canWriteAccounting = isPlatformAdmin || userPerms.includes("accounting:write");
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -364,7 +453,8 @@ export function AccountingView() {
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
   const [forecast, setForecast] = useState<CashFlowForecast | null>(null);
 
-  // Filters (F1) & Tabs (F3)
+  // Workspace Navigation & Filters
+  const [mainTab, setMainTab] = useState<MainTab>("overview");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
@@ -372,14 +462,43 @@ export function AccountingView() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [currencyFilter, setCurrencyFilter] = useState<string>("all");
 
-  // Selected Invoice Drawer (F2) & Cross-link highlight
+  // Interactive Drill-downs & Modals
   const [selectedInvoice, setSelectedInvoice] = useState<EnrichedInvoiceItem | null>(null);
   const [highlightedTxId, setHighlightedTxId] = useState<string | null>(null);
   const [statements, setStatements] = useState<FinancialStatementsPayload | null>(null);
-  const [statementTab, setStatementTab] = useState<"trial_balance" | "income_statement" | "balance_sheet" | "reconciliation">("trial_balance");
+  const [statementTab, setStatementTab] = useState<
+    "trial_balance" | "income_statement" | "balance_sheet" | "reconciliation"
+  >("trial_balance");
   const [kpiDrawerOpen, setKpiDrawerOpen] = useState(false);
   const [proposingEntries, setProposingEntries] = useState(false);
   const [proposalFeedback, setProposalFeedback] = useState<string | null>(null);
+
+  // Interactive Chart & Category Drill-down
+  const [selectedChartPeriod, setSelectedChartPeriod] = useState<string | null>(null);
+  const [selectedDeptRow, setSelectedDeptRow] = useState<DepartmentProfitRow | null>(null);
+
+  // Quick Approval Actions
+  const [reviewingKey, setReviewingKey] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  // Export Menu
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingFmt, setExportingFmt] = useState<string | null>(null);
+
+  // New Manual Entry Modal
+  const [newEntryOpen, setNewEntryOpen] = useState(false);
+  const [submittingEntry, setSubmittingEntry] = useState(false);
+  const [entryForm, setEntryForm] = useState({
+    transaction_date: new Date().toISOString().slice(0, 10),
+    transaction_type: "revenue" as "revenue" | "expense",
+    category: "sales",
+    description: "",
+    amount: "",
+    tax_amount: "0",
+    currency: "CAD",
+    reference_id: "",
+    is_confirmed: true,
+  });
 
   const loadData = useCallback(async () => {
     if (sourceSelectionState) return;
@@ -398,27 +517,38 @@ export function AccountingView() {
         fetch("/api/v1/accounting/anomalies", { headers }),
         fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers }),
       ]);
-      if (responses.some(response => !response.ok)) throw new Error("Accounting request failed");
-      const [ovData, mgData, invData, txData, anomData, fcData] =
-        await Promise.all(responses.map(response => response.json()));
+      if (responses.some((response) => !response.ok)) throw new Error("Accounting request failed");
+      const [ovData, mgData, invData, txData, anomData, fcData] = await Promise.all(
+        responses.map((response) => response.json())
+      );
       const stmtResp = await fetch("/api/v1/accounting/statements", { headers }).catch(() => null);
       const stmtData = stmtResp && stmtResp.ok ? await stmtResp.json().catch(() => null) : null;
       if (sequence !== loadSequence.current) return;
       const rawList: EnrichedInvoiceItem[] = Array.isArray(invData)
         ? invData
-        : Array.isArray(invData?.invoices) ? invData.invoices : [];
+        : Array.isArray(invData?.invoices)
+          ? invData.invoices
+          : [];
       setOverview(ovData);
       setMargins(mgData);
       setStatements(stmtData);
-      setInvoices(rawList.map(inv => ({
-        ...inv,
-        remaining_amount: inv.remaining_amount ?? Math.max(0, Number(inv.total_amount || 0) - Number(inv.paid_amount || 0)),
-      })));
-      setTransactions(Array.isArray(txData) ? txData.map((row: TransactionItem & { date?: string }) => ({
-        ...row,
-        transaction_date: row.transaction_date || row.date || "",
-        extra_data: row.extra_data && typeof row.extra_data === "object" ? row.extra_data : {},
-      })) : []);
+      setInvoices(
+        rawList.map((inv) => ({
+          ...inv,
+          remaining_amount:
+            inv.remaining_amount ??
+            Math.max(0, Number(inv.total_amount || 0) - Number(inv.paid_amount || 0)),
+        }))
+      );
+      setTransactions(
+        Array.isArray(txData)
+          ? txData.map((row: TransactionItem & { date?: string }) => ({
+              ...row,
+              transaction_date: row.transaction_date || row.date || "",
+              extra_data: row.extra_data && typeof row.extra_data === "object" ? row.extra_data : {},
+            }))
+          : []
+      );
       setAnomalies(Array.isArray(anomData?.anomalies) ? anomData.anomalies : []);
       setForecast(fcData);
       setLoadedSourceKey(sourceKey);
@@ -440,7 +570,9 @@ export function AccountingView() {
 
   useEffect(() => {
     void loadData();
-    return () => { loadSequence.current += 1; };
+    return () => {
+      loadSequence.current += 1;
+    };
   }, [loadData]);
 
   const handleRefresh = async () => {
@@ -448,6 +580,13 @@ export function AccountingView() {
     await loadData();
     setRefreshing(false);
   };
+
+  const overviewCurrency = overview?.currency || "CAD";
+  const currency = overviewCurrency;
+
+  useEffect(() => {
+    setEntryForm((prev) => ({ ...prev, currency }));
+  }, [currency]);
 
   const invoicesWithDuplicates = useMemo(
     () => enrichDuplicateFlags(invoices, isFr),
@@ -472,15 +611,16 @@ export function AccountingView() {
     return invoicesWithDuplicates.filter((inv) => {
       if (!matchesPeriod(inv.issue_date || inv.due_date, periodFilter)) return false;
       if (currencyFilter !== "all" && inv.currency !== currencyFilter) return false;
-      const srcBucket = classifySourceBucket(
-        inv.source_module || externalSource(inv.extra_data)
-      );
+      const srcBucket = classifySourceBucket(inv.source_module || externalSource(inv.extra_data));
       if (sourceFilter !== "all" && srcBucket !== sourceFilter) return false;
 
       if (statusFilter === "confirmed" && inv.is_confirmed === false) return false;
-      if (statusFilter === "to_verify" && inv.is_confirmed !== false && inv.status !== "to_verify") return false;
-      if (statusFilter === "paid" && inv.status !== "paid" && inv.remaining_amount > 0.005) return false;
-      if (statusFilter === "unpaid" && (inv.status === "paid" || inv.remaining_amount <= 0.005)) return false;
+      if (statusFilter === "to_verify" && inv.is_confirmed !== false && inv.status !== "to_verify")
+        return false;
+      if (statusFilter === "paid" && inv.status !== "paid" && inv.remaining_amount > 0.005)
+        return false;
+      if (statusFilter === "unpaid" && (inv.status === "paid" || inv.remaining_amount <= 0.005))
+        return false;
       return true;
     });
   }, [invoicesWithDuplicates, periodFilter, currencyFilter, sourceFilter, statusFilter]);
@@ -499,30 +639,92 @@ export function AccountingView() {
       if (ledgerFilter !== "all" && tx.transaction_type !== ledgerFilter) return false;
       if (!matchesPeriod(tx.transaction_date, periodFilter)) return false;
       if (currencyFilter !== "all" && tx.currency !== currencyFilter) return false;
-      const srcBucket = classifySourceBucket(externalSource(tx.extra_data));
+      const srcBucket = classifySourceBucket(tx.source_module || externalSource(tx.extra_data));
       if (sourceFilter !== "all" && srcBucket !== sourceFilter) return false;
       if (statusFilter === "confirmed" && tx.is_confirmed === false) return false;
-      if (statusFilter === "to_verify" && tx.is_confirmed !== false && tx.status !== "pending") return false;
+      if (
+        statusFilter === "to_verify" &&
+        tx.is_confirmed !== false &&
+        tx.status !== "pending" &&
+        tx.verification_status !== "to_verify"
+      )
+        return false;
       return true;
     });
   }, [transactions, ledgerFilter, periodFilter, currencyFilter, sourceFilter, statusFilter]);
 
-  // Financial Metrics (strictly distinguishing Confirmed Actuals vs AI Forecast / Pending)
-  // Global KPIs always retain the authoritative backend overview currency to prevent currency relabeling without FX conversion.
-  const overviewCurrency = overview?.currency || "CAD";
-  const currency = overviewCurrency;
+  // Unified Quick Approval Queue combining server pending_items + loaded pending txs/invoices
+  const pendingItems: PendingProposalItem[] = useMemo(() => {
+    const map = new Map<string, PendingProposalItem>();
+    const serverItems = overview?.epistemological_tiers?.accounting_proposals?.pending_items ?? [];
+    for (const item of serverItems) {
+      map.set(`${item.kind}:${item.id}`, item);
+    }
+    for (const tx of transactions) {
+      const pending =
+        (tx.is_confirmed === false ||
+          tx.verification_status === "to_verify" ||
+          tx.status === "pending" ||
+          tx.status === "proposed") &&
+        tx.status !== "rejected";
+      if (!pending) continue;
+      const key = `transaction:${tx.id}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          kind: "transaction",
+          id: tx.id,
+          title: tx.description || tx.category,
+          subtitle: `${tx.category} · ${tx.source_module || externalSource(tx.extra_data) || "journal"}`,
+          amount: Math.abs(Number(tx.amount || 0)),
+          currency: tx.currency || currency,
+          date: tx.transaction_date ? tx.transaction_date.slice(0, 10) : null,
+          category: tx.category,
+          source_module: tx.source_module || "dataset_import",
+          direction: tx.transaction_type === "revenue" ? "revenue" : "expense",
+          status: tx.verification_status || tx.status || "to_verify",
+        });
+      }
+    }
+    for (const inv of invoices) {
+      const typedInv = inv as EnrichedInvoiceItem & {
+        verification_status?: string;
+        document_nature?: string;
+      };
+      const pending =
+        (typedInv.is_confirmed === false ||
+          typedInv.verification_status === "to_verify" ||
+          typedInv.status === "to_verify") &&
+        typedInv.status !== "rejected";
+      if (!pending) continue;
+      const key = `invoice:${typedInv.id}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          kind: "invoice",
+          id: typedInv.id,
+          title: `#${typedInv.invoice_number} — ${typedInv.party_name}`,
+          subtitle: `${typedInv.invoice_type === "receivable" ? "Client (AR)" : "Fournisseur (AP)"} · ${typedInv.source_module || "document"}`,
+          amount: Math.abs(Number(typedInv.total_amount || 0)),
+          currency: typedInv.currency || currency,
+          date: typedInv.issue_date ? typedInv.issue_date.slice(0, 10) : null,
+          category: typedInv.document_nature || "invoice",
+          source_module: typedInv.source_module || "ocr",
+          direction: typedInv.invoice_type === "receivable" ? "revenue" : "expense",
+          status: typedInv.verification_status || typedInv.status || "to_verify",
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [overview, transactions, invoices, currency]);
+
+  const totalPendingCount = Math.max(
+    pendingItems.length,
+    Number(overview?.epistemological_tiers?.accounting_proposals?.total_pending_count ?? 0)
+  );
+
+  // Financial Metrics (strictly confirmed ledger totals)
   const revenue = overview?.total_revenue ?? 0;
   const expenses = overview?.total_expenses ?? 0;
   const netProfit = overview?.net_income ?? overview?.net_profit ?? revenue - expenses;
-  const grossMarginPct =
-    margins?.gross_margin_pct ??
-    overview?.gross_margin_pct ??
-    (revenue > 0 ? Number((((revenue - (overview?.cogs ?? 0)) / revenue) * 100).toFixed(1)) : null);
-  const operatingMarginPct =
-    margins?.operating_margin_pct ??
-    overview?.operating_margin_pct ??
-    overview?.profit_margin ??
-    (revenue > 0 ? Number(((netProfit / revenue) * 100).toFixed(1)) : null);
 
   const confirmedReceivableInvoices = useMemo(
     () =>
@@ -558,27 +760,9 @@ export function AccountingView() {
     confirmedPayableInvoices.filter((i) => i.status !== "paid" && i.remaining_amount > 0).length;
 
   const unpaidInvoicesCount = overview?.unpaid_invoices_count ?? arCount + apCount;
-  const unpaidInvoicesAmount = overview?.unpaid_invoices_amount ?? arDue + apDue;
-
-  const knownTaxes =
-    overview?.taxes_total ??
-    transactions
-      .filter((tx) => tx.is_confirmed !== false)
-      .reduce((acc, tx) => acc + Number(tx.tax_amount || 0), 0);
-
-  const pendingValidationCount =
-    overview?.pending_entries_count ??
-    transactions.filter((tx) => tx.is_confirmed === false || tx.status === "pending").length +
-      invoices.filter((inv) => inv.is_confirmed === false || inv.status === "to_verify").length;
-
-  const confirmedCashBalance = forecast?.current_confirmed_balance ?? netProfit;
-  const projectedBalance = forecast?.projected_final_balance ?? null;
 
   const unreconciled =
     transactions.length > 0 && transactions.every((tx) => !externalSource(tx.extra_data));
-  const recordedCaption = isFr
-    ? "Somme des écritures confirmées, source non indiquée"
-    : "Sum of confirmed entries, source not indicated";
 
   const linkedTransactionsForSelectedInvoice = useMemo(() => {
     if (!selectedInvoice) return [];
@@ -596,6 +780,259 @@ export function AccountingView() {
   const handleInvoiceUpdate = (updated: EnrichedInvoiceItem) => {
     setInvoices((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     setSelectedInvoice(updated);
+  };
+
+  const handleProposeEntries = async () => {
+    setProposingEntries(true);
+    setProposalFeedback(null);
+    setActionFeedback(null);
+    try {
+      const resp = await fetch("/api/v1/accounting/proposals/from-selected-source", {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      setProposalFeedback(
+        data.message ||
+          (isFr
+            ? "Propositions générées en statut « À vérifier »."
+            : "Proposals generated in 'To verify' status.")
+      );
+      await loadData();
+    } catch (err) {
+      setActionFeedback({
+        tone: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : isFr
+              ? "Erreur lors de la génération des propositions."
+              : "Error generating proposals.",
+      });
+    } finally {
+      setProposingEntries(false);
+    }
+  };
+
+  const handleReviewItem = async (
+    item: { kind: "transaction" | "invoice"; id: string; title: string },
+    action: "approve" | "reject"
+  ) => {
+    const key = `${item.kind}:${item.id}`;
+    setReviewingKey(key);
+    setActionFeedback(null);
+    try {
+      const endpoint =
+        item.kind === "transaction"
+          ? `/api/v1/accounting/transactions/${encodeURIComponent(item.id)}/review`
+          : `/api/v1/accounting/invoices/${encodeURIComponent(item.id)}/review`;
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({ action }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      setActionFeedback({
+        tone: "ok",
+        text:
+          action === "approve"
+            ? isFr
+              ? `Approuvé et comptabilisé au Grand Livre : ${item.title}`
+              : `Approved and posted to General Ledger: ${item.title}`
+            : isFr
+              ? `Proposition rejetée : ${item.title}`
+              : `Proposal rejected: ${item.title}`,
+      });
+      await loadData();
+    } catch (err) {
+      setActionFeedback({
+        tone: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : isFr
+              ? "Impossible d'appliquer la décision."
+              : "Unable to process review action.",
+      });
+    } finally {
+      setReviewingKey(null);
+    }
+  };
+
+  const handleExport = async (fmt: "pdf" | "xlsx" | "csv") => {
+    setExportMenuOpen(false);
+    setExportingFmt(fmt);
+    setActionFeedback(null);
+    try {
+      const url = `/api/v1/accounting/export?format=${fmt}&period=${encodeURIComponent(
+        periodFilter
+      )}&locale=${isFr ? "fr" : "en"}`;
+      const resp = await fetch(url, { headers: getAuthHeaders() });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.detail || `HTTP ${resp.status}`);
+      }
+      const blob = await resp.blob();
+      const disp = resp.headers.get("Content-Disposition") || "";
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const filename =
+        match?.[1] || `avenqo-dossier-comptable-${new Date().toISOString().slice(0, 10)}.${fmt}`;
+      const objUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(objUrl);
+      setActionFeedback({
+        tone: "ok",
+        text: isFr
+          ? `Export ${fmt.toUpperCase()} téléchargé (${filename}).`
+          : `${fmt.toUpperCase()} export downloaded (${filename}).`,
+      });
+    } catch (err) {
+      setActionFeedback({
+        tone: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : isFr
+              ? `Échec du téléchargement ${fmt.toUpperCase()}.`
+              : `Failed to download ${fmt.toUpperCase()} export.`,
+      });
+    } finally {
+      setExportingFmt(null);
+    }
+  };
+
+  const handleCreateTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmount = Number(entryForm.amount);
+    const numericTax = Number(entryForm.tax_amount || 0);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || !entryForm.description.trim()) {
+      setActionFeedback({
+        tone: "err",
+        text: isFr
+          ? "Veuillez saisir une description et un montant strictement positif."
+          : "Please enter a description and a positive amount.",
+      });
+      return;
+    }
+    setSubmittingEntry(true);
+    setActionFeedback(null);
+    try {
+      const resp = await fetch("/api/v1/accounting/transactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({
+          transaction_date: `${entryForm.transaction_date}T12:00:00Z`,
+          transaction_type: entryForm.transaction_type,
+          entry_kind: "journal_entry",
+          category: entryForm.category,
+          description: entryForm.description.trim(),
+          amount: numericAmount,
+          tax_amount: Number.isFinite(numericTax) && numericTax >= 0 ? numericTax : 0,
+          currency: entryForm.currency || currency,
+          status: entryForm.is_confirmed ? "confirmed" : "proposed",
+          is_confirmed: entryForm.is_confirmed,
+          reference_id: entryForm.reference_id.trim() || null,
+          source_module: "manual",
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      setNewEntryOpen(false);
+      setEntryForm({
+        transaction_date: new Date().toISOString().slice(0, 10),
+        transaction_type: "revenue",
+        category: "sales",
+        description: "",
+        amount: "",
+        tax_amount: "0",
+        currency,
+        reference_id: "",
+        is_confirmed: true,
+      });
+      setActionFeedback({
+        tone: "ok",
+        text: isFr
+          ? "Écriture comptable enregistrée et synchronisée."
+          : "Accounting entry saved and synchronized.",
+      });
+      await loadData();
+    } catch (err) {
+      setActionFeedback({
+        tone: "err",
+        text:
+          err instanceof Error
+            ? err.message
+            : isFr
+              ? "Impossible d'enregistrer l'écriture."
+              : "Unable to save accounting entry.",
+      });
+    } finally {
+      setSubmittingEntry(false);
+    }
+  };
+
+  const handleKpiClick = (item: DynamicKpiItem) => {
+    const targetTab = (item.action_target?.tab as MainTab | undefined) ?? undefined;
+    const targetFilter = item.action_target?.filter;
+    const targetSection = item.action_target?.section;
+
+    if (targetTab) {
+      setMainTab(targetTab);
+      if (targetTab === "invoices") {
+        if (targetFilter === "receivable") setActiveTab("receivables");
+        else if (targetFilter === "payable") setActiveTab("payables");
+        else setActiveTab("comparative");
+      }
+      if (
+        targetTab === "ledger" &&
+        (targetSection === "trial_balance" ||
+          targetSection === "income_statement" ||
+          targetSection === "balance_sheet" ||
+          targetSection === "reconciliation")
+      ) {
+        setStatementTab(targetSection);
+      }
+      return;
+    }
+
+    if (item.key.includes("pending_validation")) {
+      setMainTab("pending");
+    } else if (item.key.includes("invoice") || item.key.includes("ar_") || item.key.includes("ap_")) {
+      setMainTab("invoices");
+      if (item.key.includes("ar_") || item.key.includes("dso")) setActiveTab("receivables");
+      else if (item.key.includes("ap_") || item.key.includes("dpo")) setActiveTab("payables");
+      else setActiveTab("comparative");
+    } else if (
+      item.key.includes("posted_") ||
+      item.key === "net_profit" ||
+      item.key === "gross_profit" ||
+      item.key.includes("margin_pct") ||
+      item.key === "taxes_known"
+    ) {
+      setMainTab("ledger");
+    } else if (
+      item.key.includes("cash") ||
+      item.key.includes("working_capital") ||
+      item.key.includes("duplicate") ||
+      item.key.includes("anomal")
+    ) {
+      setMainTab("audit");
+    } else {
+      setMainTab("transactions");
+    }
   };
 
   const renderInvoiceTable = (list: EnrichedInvoiceItem[], emptyLabel: string) => {
@@ -626,7 +1063,8 @@ export function AccountingView() {
               const isRec = inv.invoice_type === "receivable";
               const isPaid = inv.status === "paid" || inv.remaining_amount <= 0.005;
               const isUnconfirmed = inv.is_confirmed === false || inv.status === "to_verify";
-              const srcName = inv.source_module || externalSource(inv.extra_data) || (isFr ? "Manuel" : "Manual");
+              const srcName =
+                inv.source_module || externalSource(inv.extra_data) || (isFr ? "Manuel" : "Manual");
               const linkedCount = transactions.filter(
                 (tx) =>
                   tx.reference_id &&
@@ -764,10 +1202,20 @@ export function AccountingView() {
     const failed = sourceSelectionState === "unconfirmed";
     return (
       <div className="p-6 space-y-3" role={failed ? "alert" : "status"}>
-        <p>{failed
-          ? (isFr ? "Impossible de confirmer la source comptable." : "Unable to confirm the accounting source.")
-          : (isFr ? "Confirmation de la source comptable…" : "Confirming accounting source…")}</p>
-        {failed && <button type="button" onClick={() => void session?.reload()} className="underline">{isFr ? "Réessayer" : "Retry"}</button>}
+        <p>
+          {failed
+            ? isFr
+              ? "Impossible de confirmer la source comptable."
+              : "Unable to confirm the accounting source."
+            : isFr
+              ? "Confirmation de la source comptable…"
+              : "Confirming accounting source…"}
+        </p>
+        {failed && (
+          <button type="button" onClick={() => void session?.reload()} className="underline">
+            {isFr ? "Réessayer" : "Retry"}
+          </button>
+        )}
       </div>
     );
   }
@@ -775,9 +1223,15 @@ export function AccountingView() {
   if (loading || loadedSourceKey !== sourceKey || loadError) {
     return (
       <div className="p-6 space-y-3" role={loadError && !loading ? "alert" : "status"}>
-        <p>{loadError && !loading
-          ? (isFr ? "Impossible de charger les données comptables de la source active." : "Unable to load accounting data for the active source.")
-          : (isFr ? "Chargement de la comptabilité…" : "Loading accounting…")}</p>
+        <p>
+          {loadError && !loading
+            ? isFr
+              ? "Impossible de charger les données comptables de la source active."
+              : "Unable to load accounting data for the active source."
+            : isFr
+              ? "Chargement de la comptabilité…"
+              : "Loading accounting…"}
+        </p>
         {loadError && !loading && (
           <button type="button" onClick={() => void loadData()} className="underline">
             {isFr ? "Réessayer" : "Retry"}
@@ -787,729 +1241,130 @@ export function AccountingView() {
     );
   }
 
-  return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
+  const dynamicVisible = Array.isArray(overview?.visible_kpis)
+    ? overview.visible_kpis.filter(
+        (k) => k.calculable && k.visible && k.value !== null && k.value !== undefined
+      )
+    : null;
+  const detectedSources = overview?.epistemological_tiers?.detected_analysis?.sources ?? [];
+  const canProposeFromSource = Boolean(
+    canWriteAccounting &&
+      overview?.epistemological_tiers?.accounting_proposals?.can_generate_from_selected_source
+  );
+  const hasConfirmedLedger =
+    Boolean(overview?.ledger_status?.has_confirmed_entries) ||
+    Number(overview?.confirmed_transactions_count ?? 0) > 0 ||
+    Boolean(statements?.available);
+  const deptRows = overview?.epistemological_tiers?.detected_analysis?.profitability_by_department ?? [];
+  const productRows = overview?.epistemological_tiers?.detected_analysis?.profitability_by_product ?? [];
+  const chartSeries = overview?.chart?.series ?? [];
+  const auditIssuesCount = duplicateInvoices.length + anomalies.length;
+
+  const renderFilterStrip = () => (
+    <div className="p-3 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-wrap items-center gap-2.5 text-xs print:hidden">
+      <div className="flex items-center gap-1.5 font-bold text-slate-600 dark:text-[#94A3B8] pr-1">
+        <Filter size={13} className="text-[#0076FF] dark:text-[#00D4FF]" />
+        <span>{isFr ? "Filtres :" : "Filters:"}</span>
+      </div>
+
+      <select
+        aria-label={isFr ? "Période" : "Period"}
+        value={periodFilter}
+        onChange={(e) => setPeriodFilter(e.target.value as PeriodFilter)}
+        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
+      >
+        <option value="all">{isFr ? "Toutes les périodes" : "All periods"}</option>
+        <option value="this_month">{isFr ? "Ce mois-ci" : "This month"}</option>
+        <option value="last_30d">{isFr ? "30 derniers jours" : "Last 30 days"}</option>
+        <option value="quarter">{isFr ? "Trimestre en cours" : "Current quarter"}</option>
+        <option value="year">{isFr ? "Année en cours" : "Current year"}</option>
+      </select>
+
+      <select
+        aria-label={isFr ? "Statut" : "Status"}
+        value={statusFilter}
+        onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
+      >
+        <option value="all">{isFr ? "Tous les statuts" : "All statuses"}</option>
+        <option value="confirmed">{isFr ? "Confirmé uniquement" : "Confirmed only"}</option>
+        <option value="to_verify">{isFr ? "À vérifier / En attente" : "To verify / Pending"}</option>
+        <option value="unpaid">{isFr ? "Factures impayées" : "Unpaid invoices"}</option>
+        <option value="paid">{isFr ? "Factures réglées" : "Paid invoices"}</option>
+      </select>
+
+      <select
+        aria-label={isFr ? "Source" : "Source"}
+        value={sourceFilter}
+        onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
+        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
+      >
+        <option value="all">{isFr ? "Toutes les sources" : "All sources"}</option>
+        <option value="retail">Retail / E-commerce</option>
+        <option value="crm">CRM</option>
+        <option value="ocr">{isFr ? "OCR / Document importé" : "OCR / Imported Document"}</option>
+        <option value="manual">{isFr ? "Saisie manuelle" : "Manual entry"}</option>
+      </select>
+
+      <select
+        aria-label={isFr ? "Devise" : "Currency"}
+        value={currencyFilter}
+        onChange={(e) => setCurrencyFilter(e.target.value)}
+        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
+      >
+        <option value="all">{isFr ? `Toutes devises (${currency})` : `All currencies (${currency})`}</option>
+        {availableCurrencies.map((curr) => (
+          <option key={curr} value={curr}>
+            {curr}
+          </option>
+        ))}
+      </select>
+
+      {(periodFilter !== "all" ||
+        statusFilter !== "all" ||
+        sourceFilter !== "all" ||
+        currencyFilter !== "all") && (
+        <button
+          type="button"
+          onClick={() => {
+            setPeriodFilter("all");
+            setStatusFilter("all");
+            setSourceFilter("all");
+            setCurrencyFilter("all");
+          }}
+          className="text-xs font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline ml-auto cursor-pointer"
+        >
+          {isFr ? "Réinitialiser" : "Reset"}
+        </button>
+      )}
+    </div>
+  );
+
+  const renderLedgerTransactionsSection = () => (
+    <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
         <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF]">
-              <ReceiptText size={22} />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
-                {t.navigation.accountingAi || (isFr ? "Comptabilité IA" : "Accounting AI")}
-              </h1>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-[#94A3B8]">
-                {unreconciled
-                  ? isFr
-                    ? "Totaux calculés sur les écritures confirmées de cette entreprise. Les projections IA sont isolées des soldes comptables."
-                    : "Totals calculated from confirmed company entries. AI projections are strictly separated from confirmed balances."
-                  : isFr
-                    ? "Grand livre, comptes clients (AR), comptes fournisseurs (AP), audit de factures et trésorerie."
-                    : "General ledger, accounts receivable (AR), accounts payable (AP), invoice audit, and cash flow."}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setKpiDrawerOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.04] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
-            >
-              <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
-              <span>{isFr ? "Personnaliser les KPI" : "Customize KPIs"}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing || loading}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.04] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
-          >
-            <RefreshCw size={14} className={refreshing ? "animate-spin text-[#0076FF]" : ""} />
-            <span>{isFr ? "Actualiser" : "Refresh"}</span>
-          </button>
-
-          <Link
-            href="/connections"
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors"
-          >
-            <Plus size={14} />
-            <span>{isFr ? "Sources de données" : "Data Sources"}</span>
-          </Link>
-        </div>
-      </div>
-
-      {overview?.source_context?.selection && (
-        <div
-          role={overview.source_context.state === "READY" ? "status" : "alert"}
-          className={`rounded-2xl border p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-            overview.source_context.state === "READY"
-              ? "border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-500/20 dark:bg-emerald-950/20 text-slate-800 dark:text-slate-200"
-              : "border-amber-300 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-950/25 text-amber-900 dark:text-amber-200"
-          }`}
-        >
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <strong>{isFr ? "Périmètre analytique actif : " : "Active analytical scope: "}</strong>
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {overview.source_context.name || (isFr ? "Sources actives" : "Active sources")}
-              </span>
-              {overview.source_context.provider && (
-                <span className="px-2 py-0.5 rounded-md bg-slate-900/10 dark:bg-white/10 text-[10px] font-bold uppercase">
-                  {overview.source_context.provider}
-                </span>
-              )}
-              {overview.currency && (
-                <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-[#0076FF] dark:text-[#00D4FF] text-[10px] font-bold">
-                  {overview.currency}
-                </span>
-              )}
-            </div>
-            <div className="text-[11px] opacity-85">
-              {overview.source_context.state === "READY"
-                ? (isFr
-                    ? overview.source_context.diagnostic_message_fr ||
-                      "Source synchronisée et prête. Les écritures confirmées du Grand Livre restent permanentes."
-                    : overview.source_context.diagnostic_message_en ||
-                      "Source synced and ready. Confirmed General Ledger entries remain persistent.")
-                : (isFr
-                    ? overview.source_context.diagnostic_message_fr ||
-                      "Source indisponible ou sans données exploitables. Aucun élargissement automatique du périmètre comptable."
-                    : overview.source_context.diagnostic_message_en ||
-                      "Source unavailable or without usable data. Accounting scope is not automatically widened.")}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] shrink-0">
-            {overview.source_context.entity_counts && (
-              <span className="px-2.5 py-1 rounded-lg bg-white/70 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/10 font-medium">
-                {Object.entries(overview.source_context.entity_counts)
-                  .filter(([, cnt]) => Number(cnt) > 0)
-                  .map(([k, cnt]) => `${cnt} ${k}`)
-                  .join(" · ") || (isFr ? "0 enregistrement" : "0 records")}
-              </span>
-            )}
-            {overview.source_context.last_synchronized_at && (
-              <span className="text-slate-500 dark:text-[#94A3B8]">
-                {isFr ? "Synchro : " : "Synced: "}
-                {overview.source_context.last_synchronized_at.slice(0, 16).replace("T", " ")}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Global Duplicate Warning Banner (F4) */}
-      {duplicateInvoices.length > 0 && (
-        <div
-          role="alert"
-          className="rounded-2xl p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="flex items-start gap-3">
-            <ShieldAlert size={20} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-900 dark:text-amber-200">
-              <div className="font-extrabold">
-                {isFr
-                  ? `${duplicateInvoices.length} facture(s) présentent un risque de doublon (numéro, tiers, montant et date identiques)`
-                  : `${duplicateInvoices.length} invoice(s) flagged for duplicate risk (matching number, party, amount, and date)`}
-              </div>
-              <p className="mt-0.5 text-amber-800/90 dark:text-amber-300/90">
-                {isFr
-                  ? "Cliquez sur la facture signalée pour inspecter sa pièce source et confirmer ou rejeter la proposition avant comptabilisation."
-                  : "Click a flagged invoice to inspect its source document and confirm or reject before posting."}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedInvoice(duplicateInvoices[0])}
-            className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer"
-          >
-            {isFr ? "Vérifier le doublon" : "Inspect Duplicate"}
-          </button>
-        </div>
-      )}
-
-      {/* Multi-Criteria Filter Bar (F1: Période, Statut, Source, Devise) */}
-      <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-wrap items-center gap-3 text-xs">
-        <div className="flex items-center gap-1.5 font-bold text-slate-600 dark:text-[#94A3B8] pr-1">
-          <Filter size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
-          <span>{isFr ? "Filtres :" : "Filters:"}</span>
-        </div>
-
-        <select
-          aria-label={isFr ? "Période" : "Period"}
-          value={periodFilter}
-          onChange={(e) => setPeriodFilter(e.target.value as PeriodFilter)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
-        >
-          <option value="all">{isFr ? "Toutes les périodes" : "All periods"}</option>
-          <option value="this_month">{isFr ? "Ce mois-ci" : "This month"}</option>
-          <option value="last_30d">{isFr ? "30 derniers jours" : "Last 30 days"}</option>
-          <option value="quarter">{isFr ? "Trimestre en cours" : "Current quarter"}</option>
-          <option value="year">{isFr ? "Année en cours" : "Current year"}</option>
-        </select>
-
-        <select
-          aria-label={isFr ? "Statut" : "Status"}
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
-        >
-          <option value="all">{isFr ? "Tous les statuts" : "All statuses"}</option>
-          <option value="confirmed">{isFr ? "Confirmé uniquement" : "Confirmed only"}</option>
-          <option value="to_verify">{isFr ? "À vérifier / En attente" : "To verify / Pending"}</option>
-          <option value="unpaid">{isFr ? "Factures impayées" : "Unpaid invoices"}</option>
-          <option value="paid">{isFr ? "Factures réglées" : "Paid invoices"}</option>
-        </select>
-
-        <select
-          aria-label={isFr ? "Source" : "Source"}
-          value={sourceFilter}
-          onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
-        >
-          <option value="all">{isFr ? "Toutes les sources" : "All sources"}</option>
-          <option value="retail">Retail / E-commerce</option>
-          <option value="crm">CRM</option>
-          <option value="ocr">{isFr ? "OCR / Document importé" : "OCR / Imported Document"}</option>
-          <option value="manual">{isFr ? "Saisie manuelle" : "Manual entry"}</option>
-        </select>
-
-        <select
-          aria-label={isFr ? "Devise" : "Currency"}
-          value={currencyFilter}
-          onChange={(e) => setCurrencyFilter(e.target.value)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111D3D] text-slate-800 dark:text-[#F4F7FB] font-medium"
-        >
-          <option value="all">{isFr ? `Toutes devises (${currency})` : `All currencies (${currency})`}</option>
-          {availableCurrencies.map((curr) => (
-            <option key={curr} value={curr}>
-              {curr}
-            </option>
-          ))}
-        </select>
-
-        {(periodFilter !== "all" || statusFilter !== "all" || sourceFilter !== "all" || currencyFilter !== "all") && (
-          <button
-            type="button"
-            onClick={() => {
-              setPeriodFilter("all");
-              setStatusFilter("all");
-              setSourceFilter("all");
-              setCurrencyFilter("all");
-            }}
-            className="text-xs font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline ml-auto cursor-pointer"
-          >
-            {isFr ? "Réinitialiser" : "Reset"}
-          </button>
-        )}
-
-        <div className="w-full pt-1 border-t border-slate-100 dark:border-white/[0.05] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#94A3B8]">
-          <span>
+          <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+            {isFr ? "Journal des transactions" : "Transaction Journal"}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
             {isFr
-              ? `${filteredInvoices.length} facture(s) affichée(s) sur ${invoices.length} chargée(s) (fenêtre max ${invoiceLimit}) · Les cartes KPI globales ci-dessous sont exprimées en ${overviewCurrency}.`
-              : `Showing ${filteredInvoices.length} of ${invoices.length} loaded invoice(s) (window max ${invoiceLimit}) · Global KPI cards below are reported in ${overviewCurrency}.`}
-          </span>
-          {invoices.length >= invoiceLimit && invoiceLimit < MAX_ACCOUNTING_LIMIT && (
+              ? "Écritures manuelles, propositions importées et mouvements synchronisés. Approuvez les propositions « À vérifier » pour les publier au Grand Livre."
+              : "Manual entries, imported proposals, and synced movements. Approve 'To verify' proposals to post to the General Ledger."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canWriteAccounting && (
             <button
               type="button"
-              onClick={() => setInvoiceLimit(MAX_ACCOUNTING_LIMIT)}
-              className="font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+              onClick={() => setNewEntryOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
             >
-              {isFr ? `Charger plus de factures (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})` : `Load more invoices (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`}
+              <Plus size={13} />
+              <span>{isFr ? "Nouvelle écriture" : "New entry"}</span>
             </button>
           )}
-        </div>
-      </div>
-
-      {/* Dynamic KPI Visibility Grid — Zero "N/D", zero "À calculer", zero artificial $0.00 */}
-      {(() => {
-        const dynamicVisible = Array.isArray(overview?.visible_kpis)
-          ? overview.visible_kpis.filter(
-              (k) => k.calculable && k.visible && k.value !== null && k.value !== undefined
-            )
-          : null;
-        const detectedSources = overview?.epistemological_tiers?.detected_analysis?.sources ?? [];
-        const canProposeFromSource = Boolean(
-          canWriteAccounting &&
-            overview?.epistemological_tiers?.accounting_proposals?.can_generate_from_selected_source
-        );
-        const hasConfirmedLedger = Number(overview?.confirmed_transactions_count ?? 0) > 0;
-
-        return (
-          <div className="space-y-4">
-            {/* Epistemological Governance Banner when an imported dataset is analyzed */}
-            {detectedSources.length > 0 && (
-              <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-[#111D3D]/70 border border-blue-200/80 dark:border-[#0076FF]/30 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-                <div className="space-y-1">
-                  <div className="font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2 flex-wrap">
-                    <Sparkles size={15} className="text-[#0076FF] dark:text-[#00D4FF]" />
-                    <span>
-                      {isFr
-                        ? `Analyse dynamique de la source sélectionnée : ${detectedSources.map((s) => s.name).join(", ")}`
-                        : `Dynamic analysis of selected source: ${detectedSources.map((s) => s.name).join(", ")}`}
-                    </span>
-                    {overview?.currency_confirmed === false && (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                        {isFr
-                          ? `Devise non spécifiée dans le fichier (affichée en ${currency})`
-                          : `Currency unspecified in file (displayed in ${currency})`}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-slate-600 dark:text-[#94A3B8]">
-                    {hasConfirmedLedger
-                      ? isFr
-                        ? "Les ventes importées et les écritures comptabilisées sont présentées séparément afin de préserver l'intégrité du grand livre."
-                        : "Imported sales and posted ledger entries are reported separately to preserve general ledger integrity."
-                      : isFr
-                        ? "Conformément aux normes comptables, les ventes commerciales importées ne sont jamais comptabilisées automatiquement comme revenus confirmés ni transformées en fausses factures."
-                        : "Per accounting governance, imported commercial sales are never auto-posted as confirmed revenue or turned into synthetic invoices."}
-                  </p>
-                  {proposalFeedback && (
-                    <p role="status" className="font-semibold text-[#0076FF] dark:text-[#00D4FF]">
-                      {proposalFeedback}
-                    </p>
-                  )}
-                </div>
-
-                {canProposeFromSource && (
-                  <button
-                    type="button"
-                    disabled={proposingEntries}
-                    onClick={async () => {
-                      setProposingEntries(true);
-                      setProposalFeedback(null);
-                      try {
-                        const resp = await fetch("/api/v1/accounting/proposals/from-selected-source", {
-                          method: "POST",
-                          headers: getAuthHeaders(),
-                        });
-                        const data = await resp.json().catch(() => ({}));
-                        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-                        setProposalFeedback(data.message || (isFr ? "Propositions générées (À vérifier)." : "Proposals generated (To verify)."));
-                        await loadData();
-                      } catch (err) {
-                        setProposalFeedback(
-                          err instanceof Error
-                            ? err.message
-                            : isFr
-                              ? "Erreur lors de la génération des propositions."
-                              : "Error generating proposals."
-                        );
-                      } finally {
-                        setProposingEntries(false);
-                      }
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
-                  >
-                    {proposingEntries
-                      ? isFr
-                        ? "Génération…"
-                        : "Generating…"
-                      : isFr
-                        ? "Proposer écritures mensuelles (À vérifier)"
-                        : "Propose monthly journal entries (To verify)"}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {dynamicVisible !== null ? (
-              dynamicVisible.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
-                  {dynamicVisible.map((item) => (
-                    <DynamicKpiTile
-                      key={item.key}
-                      item={item}
-                      locale={locale}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-dashed border-slate-200 dark:border-white/[0.08] text-center space-y-2">
-                  <div className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
-                    {isFr
-                      ? "Aucun indicateur financier calculable sur la sélection actuelle"
-                      : "No calculable financial KPIs for the current selection"}
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
-                    {isFr
-                      ? "Sélectionnez un fichier financier, un connecteur commercial ou saisissez des écritures confirmées. Consultez « Personnaliser les KPI » pour voir le détail des prérequis."
-                      : "Select a financial file, commerce connector, or record confirmed entries. Open 'Customize KPIs' to inspect indicator requirements."}
-                  </p>
-                </div>
-              )
-            ) : (
-              /* Legacy fallback when test mocks return plain overview without visible_kpis */
-              hasConfirmedLedger || invoices.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
-                  {hasConfirmedLedger && (
-                    <>
-                      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-                          <span>{isFr ? "Revenus comptabilisés" : "Posted Revenue"}</span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
-                            <ArrowUpRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
-                          </span>
-                        </div>
-                        <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
-                          <DisplayAmount amount={revenue} currency={currency} locale={locale} />
-                        </div>
-                      </div>
-                      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-                          <span>{isFr ? "Dépenses confirmées" : "Confirmed Expenses"}</span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
-                            <ArrowDownRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
-                          </span>
-                        </div>
-                        <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
-                          <DisplayAmount amount={expenses} currency={currency} locale={locale} />
-                        </div>
-                      </div>
-                      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
-                        <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-                          {isFr ? "Profit net comptabilisé" : "Posted Net Profit"}
-                        </div>
-                        <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
-                          <DisplayAmount amount={netProfit} currency={currency} locale={locale} />
-                        </div>
-                      </div>
-                    </>
-                  )}
-                  {invoices.length > 0 && (
-                    <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between">
-                      <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-                        {isFr ? "Factures impayées" : "Unpaid Invoices"}
-                      </div>
-                      <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
-                        {unpaidInvoicesCount}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : null
-            )}
-
-            {/* Real Dynamic Chronological Financial Chart (ONLY when real series exists!) */}
-            {overview?.chart?.available && Array.isArray(overview.chart.series) && overview.chart.series.length > 0 && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
-                      <TrendingUp size={16} className="text-[#0076FF]" />
-                      <span>{isFr ? "Évolution financière mensuelle réelle" : "Actual Monthly Financial Trend"}</span>
-                    </h2>
-                    <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                      {overview.chart.origin === "confirmed_ledger"
-                        ? isFr
-                          ? "Calculé exclusivement à partir des écritures comptables confirmées."
-                          : "Computed strictly from confirmed accounting ledger entries."
-                        : isFr
-                          ? "Calculé dynamiquement à partir des dates et montants de la source sélectionnée."
-                          : "Computed dynamically from dates and amounts in the selected source."}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold">
-                    <span className="inline-flex items-center gap-1 text-[#0076FF]">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-[#0076FF]" />
-                      {overview.chart.origin === "confirmed_ledger"
-                        ? isFr ? "Revenus" : "Revenue"
-                        : isFr ? "Ventes importées" : "Imported Sales"}
-                    </span>
-                    {overview.chart.series.some((p) => p.profit != null) && (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-                        {isFr ? "Profit" : "Profit"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <HorizontalScroller>
-                  <div
-                    className="h-44 flex items-end gap-2.5 pt-4"
-                    style={{ minWidth: `${Math.max(overview.chart.series.length * 52, 320)}px` }}
-                  >
-                    {(() => {
-                      const series = overview.chart!.series!;
-                      const maxVal = Math.max(
-                        ...series.map((s) => Math.max(Math.abs(Number(s.revenue ?? 0)), Math.abs(Number(s.profit ?? 0)))),
-                        1
-                      );
-                      return series.slice(-24).map((pt) => {
-                        const revH = Math.max(4, (Math.abs(Number(pt.revenue ?? 0)) / maxVal) * 100);
-                        const profVal = pt.profit != null ? Number(pt.profit) : null;
-                        const profH = profVal != null ? Math.max(4, (Math.abs(profVal) / maxVal) * 100) : 0;
-                        return (
-                          <div
-                            key={pt.period}
-                            title={`${pt.period}: ${pt.revenue ?? 0} ${currency}${profVal != null ? ` | Profit: ${profVal} ${currency}` : ""}`}
-                            className="flex-1 flex flex-col items-center h-full justify-end"
-                          >
-                            <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
-                              {pt.revenue != null && (
-                                <div
-                                  className="w-1/2 rounded-t bg-[#0076FF]"
-                                  style={{ height: `${revH}%` }}
-                                />
-                              )}
-                              {profVal != null && (
-                                <div
-                                  className={`w-1/2 rounded-t ${profVal >= 0 ? "bg-emerald-500" : "bg-rose-500"}`}
-                                  style={{ height: `${profH}%` }}
-                                />
-                              )}
-                            </div>
-                            <span className="mt-1.5 text-[10px] font-mono text-slate-500 dark:text-[#94A3B8]">
-                              {pt.period}
-                            </span>
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
-                </HorizontalScroller>
-              </div>
-            )}
-
-            {/* Dynamic Department / Category Profitability & AR/AP Aging when genuinely available */}
-            {((overview?.epistemological_tiers?.detected_analysis?.profitability_by_department?.length ?? 0) > 0 ||
-              confirmedReceivableInvoices.length > 0 ||
-              confirmedPayableInvoices.length > 0) && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {(overview?.epistemological_tiers?.detected_analysis?.profitability_by_department?.length ?? 0) > 0 && (
-                  <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-                      {isFr ? "Rentabilité par département / catégorie" : "Profitability by Department / Category"}
-                    </h3>
-                    <div className="space-y-2">
-                      {overview!.epistemological_tiers!.detected_analysis!.profitability_by_department!.slice(0, 6).map((d) => (
-                        <div key={d.department} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 dark:border-white/[0.05] last:border-0">
-                          <span className="font-semibold text-slate-800 dark:text-white truncate pr-2">{d.department}</span>
-                          <div className="flex items-center gap-3 shrink-0 font-mono">
-                            {d.sales != null && (
-                              <span className="text-slate-600 dark:text-slate-300">
-                                <DisplayAmount amount={d.sales} currency={currency} locale={locale} />
-                              </span>
-                            )}
-                            {(d.profit != null || d.net_amount != null) && (
-                              <span className={Number(d.profit ?? d.net_amount ?? 0) >= 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 font-bold"}>
-                                <DisplayAmount amount={Number(d.profit ?? d.net_amount ?? 0)} currency={currency} locale={locale} />
-                              </span>
-                            )}
-                            {d.margin_pct != null && (
-                              <span className="text-[11px] text-slate-500">({d.margin_pct}%)</span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {(confirmedReceivableInvoices.length > 0 || confirmedPayableInvoices.length > 0) && overview?.ar_aging && overview?.ap_aging && (
-                  <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-                      {isFr ? "Balance âgée (Créances AR & Dettes AP)" : "AR & AP Aging Schedule"}
-                    </h3>
-                    <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                      {[
-                        ["0_30", "0–30 j"],
-                        ["31_60", "31–60 j"],
-                        ["61_90", "61–90 j"],
-                        ["90_plus", "90+ j"],
-                      ].map(([bucket, lbl]) => (
-                        <div key={bucket} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                          <div className="text-[10px] font-bold text-slate-500">{lbl}</div>
-                          <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                            <DisplayAmount amount={overview.ar_aging?.[bucket] ?? 0} currency={currency} locale={locale} />
-                          </div>
-                          <div className="font-mono text-[11px] text-rose-600 dark:text-rose-400">
-                            <DisplayAmount amount={overview.ap_aging?.[bucket] ?? 0} currency={currency} locale={locale} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })()}
-
-      {/* Anomalies Alert Strip (when AI anomalies exist) */}
-      {anomalies.length > 0 && (
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-amber-300/70 dark:border-amber-600/30 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-              <Sparkles size={15} className="text-amber-500" />
-              <span>
-                {isFr
-                  ? `Anomalies de dépenses détectées (${anomalies.length})`
-                  : `Detected Expense Anomalies (${anomalies.length})`}
-              </span>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400">
-              {isFr ? "Analyse IA — À vérifier" : "AI Insight — To verify"}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {anomalies.slice(0, 4).map((anom) => (
-              <div
-                key={anom.id}
-                className="p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 text-xs"
-              >
-                <div className="font-bold text-slate-800 dark:text-white flex items-center justify-between">
-                  <span>{anom.description}</span>
-                  <span className="font-mono text-rose-600 dark:text-rose-400">
-                    {anom.amount.toFixed(2)} {currency}
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] mt-0.5">{anom.reason}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Receivables vs Payables vs Comparative Workspace (F3 & F2) */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
-          <div>
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-              {isFr ? "Factures, Créances Clients & Dettes Fournisseurs" : "Invoices, Receivables & Payables"}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-              {isFr
-                ? "Cliquez sur n'importe quelle facture pour ouvrir sa fiche détaillée, sa pièce originale, sa provenance et ses écritures liées."
-                : "Click any invoice to open its full detail drawer, original document, provenance, and linked entries."}
-            </p>
-          </div>
-
-          <HorizontalScroller>
-            <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
-              <button
-                type="button"
-                onClick={() => setActiveTab("comparative")}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                  activeTab === "comparative"
-                    ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {isFr
-                  ? `Vue comparative globale (${filteredInvoices.length})`
-                  : `Global Comparative View (${filteredInvoices.length})`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("receivables")}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                  activeTab === "receivables"
-                    ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {isFr
-                  ? `Revenus / Comptes clients (${receivableInvoices.length})`
-                  : `Revenue / Receivables (${receivableInvoices.length})`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("payables")}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                  activeTab === "payables"
-                    ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {isFr
-                  ? `Dépenses / Comptes fournisseurs (${payableInvoices.length})`
-                  : `Expenses / Payables (${payableInvoices.length})`}
-              </button>
-            </div>
-          </HorizontalScroller>
-        </div>
-
-        {activeTab === "comparative" && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div className="p-4 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-800/30 flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                    {isFr ? "Total à recevoir — Clients (AR)" : "Total Receivable — Customers (AR)"}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                    {receivableInvoices.length} {isFr ? "facture(s) filtrée(s)" : "filtered invoice(s)"}
-                  </div>
-                </div>
-                <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
-                  <DisplayAmount amount={arDue} currency={currency} locale={locale} align="end" />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-rose-50/40 dark:bg-rose-950/15 border border-rose-200/70 dark:border-rose-800/30 flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-rose-800 dark:text-rose-300">
-                    {isFr ? "Total à payer — Fournisseurs (AP)" : "Total Payable — Suppliers (AP)"}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                    {payableInvoices.length} {isFr ? "facture(s) filtrée(s)" : "filtered invoice(s)"}
-                  </div>
-                </div>
-                <div className="text-lg font-extrabold text-rose-700 dark:text-rose-400">
-                  <DisplayAmount amount={apDue} currency={currency} locale={locale} align="end" />
-                </div>
-              </div>
-            </div>
-
-            {renderInvoiceTable(
-              filteredInvoices,
-              isFr
-                ? "Aucune facture client ou fournisseur pour les filtres sélectionnés."
-                : "No customer or supplier invoices match the selected filters."
-            )}
-          </div>
-        )}
-
-        {activeTab === "receivables" &&
-          renderInvoiceTable(
-            receivableInvoices,
-            isFr
-              ? "Aucune facture client (AR) trouvée pour cette sélection."
-              : "No customer receivable invoices (AR) found for this selection."
-          )}
-
-        {activeTab === "payables" &&
-          renderInvoiceTable(
-            payableInvoices,
-            isFr
-              ? "Aucune facture fournisseur (AP) trouvée pour cette sélection."
-              : "No supplier payable invoices (AP) found for this selection."
-          )}
-      </div>
-
-      {/* Transactions & General Ledger with Cross-Links */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100 dark:border-white/[0.06]">
-          <div>
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-              {isFr ? "Journal des transactions & Grand livre" : "Transaction Ledger & Journal"}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-              {isFr
-                ? "Les totaux utilisent le cours du jour. Chaque écriture utilise le taux à sa date. Cliquez sur une référence de facture pour l'inspecter."
-                : "Totals use today's rate. Each entry uses the rate on its date. Click any invoice reference to inspect it."}
-            </p>
-          </div>
 
           <HorizontalScroller>
             <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
@@ -1549,311 +1404,1942 @@ export function AccountingView() {
             </div>
           </HorizontalScroller>
         </div>
+      </div>
 
-        {unreconciled && (
-          <p
-            role="status"
-            className="text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl px-3 py-2"
-          >
-            {isFr
-              ? "Aucune source bancaire ou connecteur n’est indiqué sur ces écritures. Elles restent dans le journal de cette entreprise et ne constituent pas un état financier rapproché."
-              : "No bank or connector source is recorded on these entries. They stay in this company’s journal and are not a reconciled financial statement."}
-          </p>
-        )}
+      {unreconciled && (
+        <p
+          role="status"
+          className="text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl px-3 py-2"
+        >
+          {isFr
+            ? "Certaines écritures proviennent d'une saisie ou d'un import fichier sans rapprochement bancaire automatique."
+            : "Some entries originate from manual entry or file import without automatic bank feed reconciliation."}
+        </p>
+      )}
 
-        {filteredTransactions.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl bg-slate-50/50 dark:bg-[#060B13]/30 border border-dashed border-slate-200 dark:border-white/[0.06] space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF] flex items-center justify-center mx-auto">
-              <ReceiptText size={24} />
+      {filteredTransactions.length === 0 ? (
+        <div className="p-10 text-center rounded-2xl bg-slate-50/50 dark:bg-[#060B13]/30 border border-dashed border-slate-200 dark:border-white/[0.06] space-y-3">
+          <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF] flex items-center justify-center mx-auto">
+            <ReceiptText size={22} />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-slate-800 dark:text-[#F4F7FB]">
+              {isFr ? "Aucune écriture dans ce filtre" : "No accounting transactions in this filter"}
             </div>
-            <div>
-              <div className="text-sm font-bold text-slate-800 dark:text-[#F4F7FB]">
-                {isFr ? "Aucune transaction comptable trouvée" : "No accounting transactions found"}
-              </div>
-              <p className="text-xs text-slate-400 dark:text-slate-500 max-w-md mx-auto mt-1">
-                {isFr
-                  ? "Connectez vos sources de données comptables ou effectuez des saisies pour activer l'analyse financière IA."
-                  : "Connect your accounting data sources or enter transactions to activate AI financial analytics."}
-              </p>
-            </div>
+            <p className="text-xs text-slate-400 dark:text-slate-500 max-w-md mx-auto mt-1">
+              {isFr
+                ? "Ajoutez une écriture manuelle, proposez les écritures mensuelles de votre source active ou importez une facture OCR."
+                : "Add a manual entry, propose monthly entries from your active source, or import an OCR invoice."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {canWriteAccounting && (
+              <button
+                type="button"
+                onClick={() => setNewEntryOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>{isFr ? "+ Nouvelle écriture" : "+ New entry"}</span>
+              </button>
+            )}
             <Link
               href="/connections"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-white"
             >
               <Plug size={14} />
               <span>{t.navigation.connections || (isFr ? "Connexions" : "Connections")}</span>
             </Link>
           </div>
-        ) : (
-          <HorizontalScroller>
-            <table className="w-max min-w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#060B13]/40 text-slate-500 dark:text-slate-400 font-semibold">
-                  <th className="py-3 px-4">{isFr ? "Date" : "Date"}</th>
-                  <th className="py-3 px-4">{isFr ? "Type" : "Type"}</th>
-                  <th className="py-3 px-4">{isFr ? "Catégorie" : "Category"}</th>
-                  <th className="py-3 px-4">{isFr ? "Description" : "Description"}</th>
-                  <th className="py-3 px-4">{isFr ? "Facture / Réf." : "Invoice / Ref."}</th>
-                  <th className="py-3 px-4 text-right">{isFr ? "Montant" : "Amount"}</th>
-                  <th className="py-3 px-4 text-right">{isFr ? "Statut" : "Status"}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-                {filteredTransactions.map((tx) => {
-                  const isRevenue = tx.transaction_type === "revenue";
-                  const dateStr = tx.transaction_date ? tx.transaction_date.slice(0, 10) : "—";
-                  const source = externalSource(tx.extra_data);
-                  const isPending = tx.is_confirmed === false || tx.status === "pending";
-                  const statusLabel = isPending
+        </div>
+      ) : (
+        <HorizontalScroller>
+          <table className="w-max min-w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#060B13]/40 text-slate-500 dark:text-slate-400 font-semibold">
+                <th className="py-3 px-4">{isFr ? "Date" : "Date"}</th>
+                <th className="py-3 px-4">{isFr ? "Type" : "Type"}</th>
+                <th className="py-3 px-4">{isFr ? "Catégorie" : "Category"}</th>
+                <th className="py-3 px-4">{isFr ? "Description" : "Description"}</th>
+                <th className="py-3 px-4">{isFr ? "Facture / Réf." : "Invoice / Ref."}</th>
+                <th className="py-3 px-4 text-right">{isFr ? "Montant" : "Amount"}</th>
+                <th className="py-3 px-4 text-right">{isFr ? "Statut / Action" : "Status / Action"}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
+              {filteredTransactions.map((tx) => {
+                const isRevenue = tx.transaction_type === "revenue";
+                const dateStr = tx.transaction_date ? tx.transaction_date.slice(0, 10) : "—";
+                const source = tx.source_module || externalSource(tx.extra_data);
+                const isRejected = tx.status === "rejected" || tx.verification_status === "rejected";
+                const isPending =
+                  !isRejected &&
+                  (tx.is_confirmed === false ||
+                    tx.verification_status === "to_verify" ||
+                    tx.status === "pending" ||
+                    tx.status === "proposed");
+                const statusLabel = isRejected
+                  ? isFr
+                    ? "Rejeté"
+                    : "Rejected"
+                  : isPending
                     ? isFr
                       ? "À vérifier"
                       : "To verify"
                     : source
-                      ? tx.status === "confirmed"
-                        ? isFr
-                          ? `Confirmé · ${source}`
-                          : `Confirmed · ${source}`
-                        : `${tx.status} · ${source}`
-                      : tx.status === "confirmed"
-                        ? isFr
-                          ? "Confirmé — source non indiquée"
-                          : "Confirmed — source not indicated"
-                        : tx.status;
+                      ? isFr
+                        ? `Confirmé · ${source}`
+                        : `Confirmed · ${source}`
+                      : isFr
+                        ? "Confirmé"
+                        : "Confirmed";
 
-                  const matchedInvoice = tx.reference_id
-                    ? invoicesWithDuplicates.find(
-                        (inv) =>
-                          inv.invoice_number.toLowerCase() === tx.reference_id!.toLowerCase() ||
-                          inv.id.toLowerCase() === tx.reference_id!.toLowerCase()
-                      )
-                    : undefined;
+                const matchedInvoice = tx.reference_id
+                  ? invoicesWithDuplicates.find(
+                      (inv) =>
+                        inv.invoice_number.toLowerCase() === tx.reference_id!.toLowerCase() ||
+                        inv.id.toLowerCase() === tx.reference_id!.toLowerCase()
+                    )
+                  : undefined;
+                const isReviewing = reviewingKey === `transaction:${tx.id}`;
 
-                  return (
-                    <tr
-                      key={tx.id}
-                      className={`transition-colors ${
-                        highlightedTxId === tx.id
-                          ? "bg-blue-50 dark:bg-[#0076FF]/20"
-                          : "hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
-                      }`}
-                    >
-                      <td className="py-3 px-4 text-slate-600 dark:text-[#94A3B8]">{dateStr}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                            isRevenue
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                              : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
-                          }`}
-                        >
-                          {isRevenue ? (isFr ? "Revenu" : "Revenue") : isFr ? "Dépense" : "Expense"}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-800 dark:text-[#F4F7FB] capitalize">
-                        {tx.category}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-xs truncate">
-                        {tx.description}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-[11px]">
-                        {matchedInvoice ? (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedInvoice(matchedInvoice)}
-                            className="text-[#0076FF] dark:text-[#00D4FF] font-bold hover:underline cursor-pointer"
-                          >
-                            #{matchedInvoice.invoice_number}
-                          </button>
-                        ) : (
-                          <span className="text-slate-400">{tx.reference_id || "—"}</span>
-                        )}
-                      </td>
-                      <td
-                        className={`py-3 px-4 font-mono font-bold text-right ${
-                          isRevenue ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"
+                return (
+                  <tr
+                    key={tx.id}
+                    className={`transition-colors ${
+                      highlightedTxId === tx.id
+                        ? "bg-blue-50 dark:bg-[#0076FF]/20"
+                        : "hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
+                    }`}
+                  >
+                    <td className="py-3 px-4 text-slate-600 dark:text-[#94A3B8]">{dateStr}</td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          isRevenue
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                            : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
                         }`}
                       >
-                        <DisplayAmount
-                          amount={(isRevenue ? 1 : -1) * Number(tx.amount || 0)}
-                          currency={tx.currency || currency}
-                          locale={locale}
-                          onDate={tx.transaction_date ? tx.transaction_date.slice(0, 10) : null}
-                          align="end"
-                        />
-                      </td>
-                      <td className="py-3 px-4 text-right">
+                        {isRevenue ? (isFr ? "Revenu" : "Revenue") : isFr ? "Dépense" : "Expense"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-slate-800 dark:text-[#F4F7FB] capitalize">
+                      {tx.category}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-xs truncate">
+                      {tx.description}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[11px]">
+                      {matchedInvoice ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoice(matchedInvoice)}
+                          className="text-[#0076FF] dark:text-[#00D4FF] font-bold hover:underline cursor-pointer"
+                        >
+                          #{matchedInvoice.invoice_number}
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">{tx.reference_id || "—"}</span>
+                      )}
+                    </td>
+                    <td
+                      className={`py-3 px-4 font-mono font-bold text-right ${
+                        isRevenue ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"
+                      }`}
+                    >
+                      <DisplayAmount
+                        amount={(isRevenue ? 1 : -1) * Number(tx.amount || 0)}
+                        currency={tx.currency || currency}
+                        locale={locale}
+                        onDate={tx.transaction_date ? tx.transaction_date.slice(0, 10) : null}
+                        align="end"
+                      />
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {isPending && canWriteAccounting ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isReviewing}
+                            onClick={() =>
+                              void handleReviewItem(
+                                { kind: "transaction", id: tx.id, title: tx.description || tx.category },
+                                "approve"
+                              )
+                            }
+                            className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {isFr ? "Approuver" : "Approve"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isReviewing}
+                            onClick={() =>
+                              void handleReviewItem(
+                                { kind: "transaction", id: tx.id, title: tx.description || tx.category },
+                                "reject"
+                              )
+                            }
+                            className="px-2 py-1 rounded-lg border border-rose-300 dark:border-rose-700/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[10px] font-bold cursor-pointer"
+                          >
+                            {isFr ? "Rejeter" : "Reject"}
+                          </button>
+                        </div>
+                      ) : (
                         <span
                           className={`inline-flex items-center gap-1 text-[10px] font-medium ${
-                            isPending
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-emerald-600 dark:text-emerald-400"
+                            isRejected
+                              ? "text-rose-600 dark:text-rose-400"
+                              : isPending
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-emerald-600 dark:text-emerald-400"
                           }`}
                         >
                           {isPending ? <AlertTriangle size={12} /> : <CheckCircle2 size={12} />}
                           <span>{statusLabel}</span>
                         </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </HorizontalScroller>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </HorizontalScroller>
+      )}
+    </div>
+  );
+
+  const renderInvoicesSection = () => (
+    <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
+        <div>
+          <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+            {isFr ? "Factures, Créances Clients & Dettes Fournisseurs" : "Invoices, Receivables & Payables"}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+            {isFr
+              ? "Cliquez sur n'importe quelle facture pour ouvrir sa fiche détaillée, sa pièce originale, sa provenance et ses écritures liées."
+              : "Click any invoice to open its full detail drawer, original document, provenance, and linked entries."}
+          </p>
+        </div>
+
+        <HorizontalScroller>
+          <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
+            <button
+              type="button"
+              onClick={() => setActiveTab("comparative")}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                activeTab === "comparative"
+                  ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {isFr
+                ? `Vue comparative globale (${filteredInvoices.length})`
+                : `Global Comparative View (${filteredInvoices.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("receivables")}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                activeTab === "receivables"
+                  ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {isFr
+                ? `Revenus / Comptes clients (${receivableInvoices.length})`
+                : `Revenue / Receivables (${receivableInvoices.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("payables")}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                activeTab === "payables"
+                  ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {isFr
+                ? `Dépenses / Comptes fournisseurs (${payableInvoices.length})`
+                : `Expenses / Payables (${payableInvoices.length})`}
+            </button>
+          </div>
+        </HorizontalScroller>
+      </div>
+
+      {activeTab === "comparative" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="p-4 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-800/30 flex items-center justify-between">
+              <div>
+                <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                  {isFr ? "Total à recevoir — Clients (AR)" : "Total Receivable — Customers (AR)"}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                  {receivableInvoices.length} {isFr ? "facture(s) filtrée(s)" : "filtered invoice(s)"}
+                </div>
+              </div>
+              <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
+                <DisplayAmount amount={arDue} currency={currency} locale={locale} align="end" />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-rose-50/40 dark:bg-rose-950/15 border border-rose-200/70 dark:border-rose-800/30 flex items-center justify-between">
+              <div>
+                <div className="text-xs font-bold text-rose-800 dark:text-rose-300">
+                  {isFr ? "Total à payer — Fournisseurs (AP)" : "Total Payable — Suppliers (AP)"}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                  {payableInvoices.length} {isFr ? "facture(s) filtrée(s)" : "filtered invoice(s)"}
+                </div>
+              </div>
+              <div className="text-lg font-extrabold text-rose-700 dark:text-rose-400">
+                <DisplayAmount amount={apDue} currency={currency} locale={locale} align="end" />
+              </div>
+            </div>
+          </div>
+
+          {renderInvoiceTable(
+            filteredInvoices,
+            isFr
+              ? "Aucune facture client ou fournisseur pour les filtres sélectionnés."
+              : "No customer or supplier invoices match the selected filters."
+          )}
+        </div>
+      )}
+
+      {activeTab === "receivables" &&
+        renderInvoiceTable(
+          receivableInvoices,
+          isFr
+            ? "Aucune facture client (AR) trouvée pour cette sélection."
+            : "No customer receivable invoices (AR) found for this selection."
+        )}
+
+      {activeTab === "payables" &&
+        renderInvoiceTable(
+          payableInvoices,
+          isFr
+            ? "Aucune facture fournisseur (AP) trouvée pour cette sélection."
+            : "No supplier payable invoices (AP) found for this selection."
+        )}
+    </div>
+  );
+
+  const renderPendingApprovalCard = (compact = false) => (
+    <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <Clock size={15} />
+          </span>
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+              {compact
+                ? isFr
+                  ? "File d'approbation rapide"
+                  : "Quick Approval Queue"
+                : isFr
+                  ? "Écritures & factures à valider"
+                  : "Entries & Invoices to Validate"}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+              {isFr
+                ? "Rien n'est comptabilisé au Grand Livre sans votre validation."
+                : "Nothing posts to the General Ledger without your approval."}
+            </p>
+          </div>
+        </div>
+        {totalPendingCount > 0 && (
+          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold">
+            {totalPendingCount}
+          </span>
         )}
       </div>
 
-      {/* Real Confirmed Financial Statements (Trial Balance, P&L, Balance Sheet, Bank Reconciliation) */}
-      {statements?.available && (
-        <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
-            <div className="flex items-center gap-2">
-              <BookOpenCheck size={18} className="text-[#0076FF] dark:text-[#00D4FF]" />
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-                  {isFr ? "États financiers comptables (Écritures confirmées)" : "Financial Statements (Confirmed Entries)"}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {isFr
-                    ? "Générés strictement à partir des écritures approuvées du grand livre — aucune donnée fictive."
-                    : "Generated strictly from approved general ledger entries — zero synthetic figures."}
-                </p>
-              </div>
-            </div>
-
-            <HorizontalScroller>
-              <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
-                {[
-                  ["trial_balance", isFr ? "Balance de vérification" : "Trial Balance"],
-                  ["income_statement", isFr ? "État des résultats" : "Income Statement"],
-                  ["balance_sheet", isFr ? "Bilan" : "Balance Sheet"],
-                  ["reconciliation", isFr ? "Rapprochement bancaire" : "Bank Reconciliation"],
-                ].map(([key, lbl]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setStatementTab(key as typeof statementTab)}
-                    className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                      statementTab === key
-                        ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+      {pendingItems.length === 0 ? (
+        <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-[#111D3D]/60 border border-dashed border-slate-200 dark:border-white/10 space-y-3 text-xs">
+          <div className="font-semibold text-slate-700 dark:text-slate-200">
+            {isFr
+              ? "Aucune proposition en attente de validation."
+              : "No pending proposals awaiting validation."}
+          </div>
+          {canProposeFromSource && (
+            <button
+              type="button"
+              disabled={proposingEntries}
+              onClick={() => void handleProposeEntries()}
+              className="w-full py-2 px-3 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+            >
+              {proposingEntries
+                ? isFr
+                  ? "Génération…"
+                  : "Generating…"
+                : isFr
+                  ? "Proposer écritures mensuelles (À vérifier)"
+                  : "Propose monthly journal entries (To verify)"}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {(compact ? pendingItems.slice(0, 5) : pendingItems).map((item) => {
+            const key = `${item.kind}:${item.id}`;
+            const isBusy = reviewingKey === key;
+            const matchedInv =
+              item.kind === "invoice" ? invoicesWithDuplicates.find((i) => i.id === item.id) : undefined;
+            return (
+              <div
+                key={key}
+                className="p-3 rounded-xl border border-slate-200/80 dark:border-white/[0.07] bg-slate-50/60 dark:bg-[#111D3D]/50 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    {matchedInv ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInvoice(matchedInv)}
+                        className="text-xs font-bold text-slate-900 dark:text-white hover:text-[#0076FF] text-left truncate block w-full cursor-pointer"
+                      >
+                        {item.title}
+                      </button>
+                    ) : (
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {item.title}
+                      </div>
+                    )}
+                    <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] truncate">
+                      {item.subtitle || ""}
+                      {item.date ? ` · ${item.date}` : ""}
+                    </div>
+                  </div>
+                  <div
+                    className={`text-xs font-mono font-extrabold shrink-0 ${
+                      item.direction === "expense"
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-slate-900 dark:text-[#00D4FF]"
                     }`}
                   >
-                    {lbl}
-                  </button>
-                ))}
+                    <DisplayAmount amount={item.amount} currency={item.currency || currency} locale={locale} align="end" />
+                  </div>
+                </div>
+
+                {canWriteAccounting && (
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleReviewItem(item, "reject")}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      <X size={12} />
+                      <span>{isFr ? "Rejeter" : "Reject"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleReviewItem(item, "approve")}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      <Check size={12} />
+                      <span>{isBusy ? "…" : isFr ? "Approuver" : "Approve"}</span>
+                    </button>
+                  </div>
+                )}
               </div>
-            </HorizontalScroller>
+            );
+          })}
+
+          {compact && pendingItems.length > 5 && (
+            <button
+              type="button"
+              onClick={() => setMainTab("pending")}
+              className="w-full py-1.5 text-xs font-bold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+            >
+              {isFr ? `Voir les ${pendingItems.length} éléments →` : `View all ${pendingItems.length} items →`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const selectedPoint =
+    chartSeries.find((pt) => pt.period === selectedChartPeriod) ??
+    (chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null);
+
+  return (
+    <div className="space-y-5 max-w-7xl mx-auto pb-12">
+      {/* 1. Clean Single-Row Executive Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF] shrink-0">
+            <ReceiptText size={22} />
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
+                {t.navigation.accountingAi || (isFr ? "Comptabilité IA" : "Accounting AI")}
+              </h1>
+
+              {overview?.source_context?.selection && (
+                <span
+                  role={overview.source_context.state === "READY" ? "status" : "alert"}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                    overview.source_context.state === "READY"
+                      ? "border-emerald-300/70 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-300"
+                      : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-300"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      overview.source_context.state === "READY" ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  <span>{overview.source_context.name || (isFr ? "Source active" : "Active source")}</span>
+                  <span className="opacity-60">·</span>
+                  <span>{currency}</span>
+                  {overview.source_context.last_synchronized_at && (
+                    <>
+                      <span className="opacity-60">·</span>
+                      <span className="font-normal">
+                        {overview.source_context.last_synchronized_at.slice(0, 10)}
+                      </span>
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+              {isFr
+                ? "Module complémentaire simple et contrôlé : Grand Livre, validation des écritures, factures AR/AP et dossier comptable prêt pour votre comptable ou Fisqora."
+                : "Simple, controlled business accounting companion: General Ledger, approval queue, AR/AP invoices, and accountant-ready exports."}
+            </p>
+          </div>
+        </div>
+
+        {/* Direct Action Toolbar */}
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          {canWriteAccounting && (
+            <button
+              type="button"
+              onClick={() => setNewEntryOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>{isFr ? "Nouvelle écriture" : "New entry"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setMainTab("pending");
+              setTimeout(() => {
+                document.getElementById("ocr-documents")?.scrollIntoView({ behavior: "smooth" });
+              }, 80);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+          >
+            <Upload size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
+            <span>{isFr ? "Importer facture" : "Import invoice"}</span>
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={exportMenuOpen}
+              onClick={() => setExportMenuOpen((v) => !v)}
+              disabled={Boolean(exportingFmt)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+            >
+              <Download size={14} className="text-emerald-600 dark:text-emerald-400" />
+              <span>
+                {exportingFmt
+                  ? isFr
+                    ? `Export ${exportingFmt.toUpperCase()}…`
+                    : `Exporting ${exportingFmt.toUpperCase()}…`
+                  : isFr
+                    ? "Exporter"
+                    : "Export"}
+              </span>
+              <ChevronDown size={13} />
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 shadow-xl p-1.5 z-40 space-y-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("pdf")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <FileText size={14} className="text-rose-500" />
+                  <div>
+                    <div>{isFr ? "Dossier comptable (PDF)" : "Accounting Pack (PDF)"}</div>
+                    <div className="text-[10px] font-normal text-slate-400">
+                      {isFr ? "Prêt pour comptable & Fisqora" : "Accountant & Fisqora ready"}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("xlsx")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <FileSpreadsheet size={14} className="text-emerald-500" />
+                  <span>{isFr ? "Classeur Excel (.xlsx)" : "Excel Workbook (.xlsx)"}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("csv")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <FileText size={14} className="text-[#0076FF]" />
+                  <span>{isFr ? "Tableau CSV (.csv)" : "CSV Spreadsheet (.csv)"}</span>
+                </button>
+                <div className="border-t border-slate-100 dark:border-white/10 my-1" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    if (typeof window !== "undefined" && typeof window.print === "function") {
+                      window.print();
+                    }
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  <Printer size={14} />
+                  <span>{isFr ? "Imprimer cette page" : "Print this page"}</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {statementTab === "trial_balance" && statements.trial_balance?.accounts && (
-            <HorizontalScroller>
-              <table className="w-max min-w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-white/10 text-slate-500">
-                    <th className="py-2 px-3">{isFr ? "Compte" : "Account"}</th>
-                    <th className="py-2 px-3">{isFr ? "Intitulé" : "Name"}</th>
-                    <th className="py-2 px-3 text-right">{isFr ? "Débit" : "Debit"}</th>
-                    <th className="py-2 px-3 text-right">{isFr ? "Crédit" : "Credit"}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                  {statements.trial_balance.accounts.map((acc) => (
-                    <tr key={acc.account_code}>
-                      <td className="py-2 px-3 font-mono font-bold">{acc.account_code}</td>
-                      <td className="py-2 px-3">{isFr ? acc.account_name_fr : acc.account_name_en}</td>
-                      <td className="py-2 px-3 text-right font-mono">
-                        <DisplayAmount amount={acc.debit} currency={currency} locale={locale} align="end" />
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono">
-                        <DisplayAmount amount={acc.credit} currency={currency} locale={locale} align="end" />
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="font-extrabold border-t-2 border-slate-300 dark:border-white/20">
-                    <td className="py-2.5 px-3" colSpan={2}>
-                      {isFr ? "Total Balance de vérification" : "Total Trial Balance"}{" "}
-                      {statements.trial_balance.is_balanced && (
-                        <span className="ml-2 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]">
-                          {isFr ? "Équilibrée" : "Balanced"}
+          {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setKpiDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
+              <span>{isFr ? "Personnaliser les KPI" : "Customize KPIs"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing || loading}
+            aria-label={isFr ? "Actualiser" : "Refresh"}
+            title={isFr ? "Actualiser" : "Refresh"}
+            className="p-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+          >
+            <RefreshCw size={14} className={refreshing ? "animate-spin text-[#0076FF]" : ""} />
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Single-Row Workspace Navigation Tabs */}
+      <HorizontalScroller>
+        <div
+          role="tablist"
+          aria-label={isFr ? "Espaces comptables" : "Accounting workspaces"}
+          className="flex w-max items-center gap-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/[0.08] p-1 text-xs font-semibold print:hidden"
+        >
+          {(
+            [
+              { id: "overview", label: isFr ? "Vue exécutive" : "Executive Overview" },
+              {
+                id: "pending",
+                label: isFr ? "À valider" : "To Validate",
+                badge: totalPendingCount > 0 ? totalPendingCount : undefined,
+                badgeTone: "amber",
+              },
+              {
+                id: "transactions",
+                label: isFr ? "Transactions" : "Transactions",
+                badge: filteredTransactions.length > 0 ? filteredTransactions.length : undefined,
+              },
+              {
+                id: "invoices",
+                label: isFr ? "Factures AR / AP" : "Invoices AR / AP",
+                badge: filteredInvoices.length > 0 ? filteredInvoices.length : undefined,
+              },
+              { id: "ledger", label: isFr ? "Grand Livre & États" : "General Ledger & Statements" },
+              {
+                id: "audit",
+                label: isFr ? "Trésorerie & Audit" : "Cash Flow & Audit",
+                badge: auditIssuesCount > 0 ? auditIssuesCount : undefined,
+                badgeTone: "amber",
+              },
+            ] as Array<{
+              id: MainTab;
+              label: string;
+              badge?: number;
+              badgeTone?: "amber";
+            }>
+          ).map((tab) => {
+            const active = mainTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMainTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
+                  active
+                    ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                      active
+                        ? "bg-slate-900/10 dark:bg-white/20 text-current"
+                        : tab.badgeTone === "amber"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </HorizontalScroller>
+
+      {/* Slim Single Contextual Status / Error / Action Strip (only when actionable) */}
+      {actionFeedback && (
+        <div
+          role={actionFeedback.tone === "err" ? "alert" : "status"}
+          className={`rounded-xl px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 border ${
+            actionFeedback.tone === "err"
+              ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300"
+              : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300"
+          }`}
+        >
+          <span>{actionFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {proposalFeedback && (
+        <p
+          role="status"
+          className="rounded-xl px-3.5 py-2 text-xs font-semibold bg-blue-50 dark:bg-[#111D3D] border border-blue-200/70 dark:border-[#0076FF]/30 text-[#0076FF] dark:text-[#00D4FF]"
+        >
+          {proposalFeedback}
+        </p>
+      )}
+
+      {overview?.source_context?.selection && overview.source_context.state !== "READY" && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-300 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-950/25 p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-900 dark:text-amber-200"
+        >
+          <div>
+            <strong>{overview.source_context.name || (isFr ? "Source" : "Source")} : </strong>
+            {isFr
+              ? overview.source_context.diagnostic_message_fr ||
+                "Source indisponible ou sans données exploitables."
+              : overview.source_context.diagnostic_message_en ||
+                "Source unavailable or without usable data."}
+          </div>
+          <Link
+            href={overview.source_context.authorize_path || "/connections"}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0"
+          >
+            {isFr ? "Configurer les sources" : "Configure sources"}
+          </Link>
+        </div>
+      )}
+
+      {duplicateInvoices.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-2xl px-4 py-3 bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <div className="flex items-center gap-2">
+            <ShieldAlert size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="font-bold">
+              {isFr
+                ? `${duplicateInvoices.length} facture(s) présentent un risque de doublon`
+                : `${duplicateInvoices.length} invoice(s) flagged for duplicate risk`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedInvoice(duplicateInvoices[0])}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+          >
+            {isFr ? "Vérifier le doublon" : "Inspect Duplicate"}
+          </button>
+        </div>
+      )}
+
+      {/* ==================== TAB 1: EXECUTIVE OVERVIEW ==================== */}
+      {mainTab === "overview" && (
+        <div className="space-y-5">
+          {/* Dynamic Clickable KPI Cards (4–6 primary indicators max) */}
+          {dynamicVisible !== null ? (
+            dynamicVisible.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+                {dynamicVisible.map((item) => (
+                  <DynamicKpiTile
+                    key={item.key}
+                    item={item}
+                    locale={locale}
+                    icon={kpiIconForKey(item.key)}
+                    onClick={() => handleKpiClick(item)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-dashed border-slate-200 dark:border-white/[0.08] text-center space-y-2">
+                <div className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
+                  {isFr
+                    ? "Aucun indicateur financier calculable sur la sélection actuelle"
+                    : "No calculable financial KPIs for the current selection"}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
+                  {isFr
+                    ? "Sélectionnez un fichier financier, un connecteur commercial ou ajoutez une écriture au Grand Livre."
+                    : "Select a financial file, commerce connector, or add a General Ledger entry."}
+                </p>
+              </div>
+            )
+          ) : hasConfirmedLedger || invoices.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+              {hasConfirmedLedger && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMainTab("ledger")}
+                    className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between w-full text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                      <span>{isFr ? "Revenus comptabilisés" : "Posted Revenue"}</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                        <ArrowUpRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
+                      </span>
+                    </div>
+                    <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
+                      <DisplayAmount amount={revenue} currency={currency} locale={locale} />
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMainTab("transactions")}
+                    className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between w-full text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                      <span>{isFr ? "Dépenses confirmées" : "Confirmed Expenses"}</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
+                        <ArrowDownRight size={12} /> {isFr ? "Confirmé" : "Confirmed"}
+                      </span>
+                    </div>
+                    <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
+                      <DisplayAmount amount={expenses} currency={currency} locale={locale} />
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMainTab("ledger")}
+                    className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
+                  >
+                    <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                      {isFr ? "Profit net comptabilisé" : "Posted Net Profit"}
+                    </div>
+                    <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
+                      <DisplayAmount amount={netProfit} currency={currency} locale={locale} />
+                    </div>
+                  </button>
+                </>
+              )}
+              {invoices.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMainTab("invoices")}
+                  className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
+                    {isFr ? "Factures impayées" : "Unpaid Invoices"}
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-2">
+                    {unpaidInvoicesCount}
+                  </div>
+                </button>
+              )}
+            </div>
+          ) : null}
+
+          {/* 2-Column Asymmetric Cockpit */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            {/* Left Main Analytical Column */}
+            <div className="xl:col-span-8 space-y-5">
+              {/* Interactive Chart */}
+              {overview?.chart?.available && chartSeries.length > 0 && (
+                <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
+                        <TrendingUp size={16} className="text-[#0076FF]" />
+                        <span>
+                          {isFr ? "Performance financière & Trésorerie" : "Financial Performance & Cash Flow"}
                         </span>
+                      </h2>
+                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                        {overview.chart.origin === "confirmed_ledger"
+                          ? isFr
+                            ? "Calculé exclusivement à partir du Grand Livre confirmé."
+                            : "Computed strictly from the confirmed General Ledger."
+                          : isFr
+                            ? `Source « ${detectedSources.map((s) => s.name).join(", ") || overview.source_context?.name || "Active"} » · Cliquez sur une barre pour inspecter la période.`
+                            : "Click any bar to inspect exact period figures."}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#111D3D] p-1 text-[11px] font-semibold">
+                      {(
+                        [
+                          ["all", isFr ? "Tout" : "All"],
+                          ["last_30d", "30 j"],
+                          ["quarter", isFr ? "Trim." : "Qtr"],
+                          ["year", isFr ? "Année" : "Year"],
+                        ] as Array<[PeriodFilter, string]>
+                      ).map(([pid, plabel]) => (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => setPeriodFilter(pid)}
+                          className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                            periodFilter === pid
+                              ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {plabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <HorizontalScroller>
+                    <div
+                      className="h-44 flex items-end gap-2 pt-3"
+                      style={{ minWidth: `${Math.max(chartSeries.slice(-24).length * 46, 320)}px` }}
+                    >
+                      {(() => {
+                        const visiblePts = chartSeries.slice(-24);
+                        const maxVal = Math.max(
+                          ...visiblePts.map((s) =>
+                            Math.max(
+                              Math.abs(Number(s.revenue ?? s.sales ?? 0)),
+                              Math.abs(Number(s.profit ?? 0))
+                            )
+                          ),
+                          1
+                        );
+                        return visiblePts.map((pt) => {
+                          const revNum = pt.revenue ?? pt.sales;
+                          const revH =
+                            revNum != null
+                              ? Math.max(4, (Math.abs(Number(revNum)) / maxVal) * 100)
+                              : 0;
+                          const profVal = pt.profit != null ? Number(pt.profit) : null;
+                          const profH =
+                            profVal != null
+                              ? Math.max(4, (Math.abs(profVal) / maxVal) * 100)
+                              : 0;
+                          const isSelected = selectedPoint?.period === pt.period;
+
+                          return (
+                            <button
+                              key={pt.period}
+                              type="button"
+                              onClick={() => setSelectedChartPeriod(pt.period)}
+                              title={`${pt.period}: ${revNum ?? 0} ${currency}${profVal != null ? ` | Profit: ${profVal} ${currency}` : ""}`}
+                              className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-1 py-0.5 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? "bg-blue-50/80 dark:bg-[#0076FF]/15 ring-1 ring-[#0076FF]/40"
+                                  : "hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                              }`}
+                            >
+                              <div className="w-full max-w-[26px] flex items-end gap-1 h-full justify-center">
+                                {revNum != null && (
+                                  <div
+                                    className="w-1/2 rounded-t bg-[#0076FF]"
+                                    style={{ height: `${revH}%` }}
+                                  />
+                                )}
+                                {profVal != null && (
+                                  <div
+                                    className={`w-1/2 rounded-t ${profVal >= 0 ? "bg-emerald-500" : "bg-rose-500"}`}
+                                    style={{ height: `${profH}%` }}
+                                  />
+                                )}
+                              </div>
+                              <span className="mt-1 text-[10px] font-mono text-slate-500 dark:text-[#94A3B8]">
+                                {pt.period}
+                              </span>
+                            </button>
+                          );
+                        });
+                      })()}
+                    </div>
+                  </HorizontalScroller>
+
+                  {selectedPoint && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs">
+                      <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+                        {isFr ? "Période" : "Period"} {selectedPoint.period}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-4">
+                        {(selectedPoint.revenue ?? selectedPoint.sales) != null && (
+                          <span className="text-[#0076FF] dark:text-[#00D4FF] font-bold">
+                            {overview.chart.origin === "confirmed_ledger"
+                              ? isFr
+                                ? "Revenus : "
+                                : "Revenue: "
+                              : isFr
+                                ? "Ventes : "
+                                : "Sales: "}
+                            <DisplayAmount
+                              amount={Number(selectedPoint.revenue ?? selectedPoint.sales ?? 0)}
+                              currency={currency}
+                              locale={locale}
+                            />
+                          </span>
+                        )}
+                        {selectedPoint.profit != null && (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                            {isFr ? "Profit : " : "Profit: "}
+                            <DisplayAmount
+                              amount={Number(selectedPoint.profit)}
+                              currency={currency}
+                              locale={locale}
+                            />
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Clickable Department / Product Profitability Breakdown */}
+              {(deptRows.length > 0 || productRows.length > 0) && (
+                <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                      {deptRows.length > 0
+                        ? isFr
+                          ? "Rentabilité par département / catégorie"
+                          : "Profitability by Department / Category"
+                        : isFr
+                          ? "Rentabilité par produit / service"
+                          : "Profitability by Product / Service"}
+                    </h3>
+                    <span className="text-[11px] text-slate-400">
+                      {isFr ? "Cliquez sur une ligne pour analyser" : "Click a row to inspect"}
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                    {(deptRows.length > 0
+                      ? deptRows.slice(0, 6)
+                      : productRows.slice(0, 6).map(
+                          (p): DepartmentProfitRow => ({
+                            department: p.product,
+                            sales: p.sales,
+                            profit: p.profit,
+                            margin_pct: p.margin_pct,
+                          })
+                        )
+                    ).map((d) => {
+                      const valProfit = Number(d.profit ?? d.net_amount ?? 0);
+                      return (
+                        <button
+                          key={d.department}
+                          type="button"
+                          onClick={() => setSelectedDeptRow(d)}
+                          className="w-full flex items-center justify-between gap-3 py-2.5 px-2 rounded-xl hover:bg-blue-50/50 dark:hover:bg-[#111D3D]/60 transition-colors text-left text-xs cursor-pointer group"
+                        >
+                          <span className="font-semibold text-slate-800 dark:text-white group-hover:text-[#0076FF] dark:group-hover:text-[#00D4FF] truncate">
+                            {d.department}
+                          </span>
+                          <div className="flex items-center gap-3 shrink-0 font-mono">
+                            {d.sales != null && (
+                              <span className="text-slate-600 dark:text-slate-300">
+                                <DisplayAmount amount={d.sales} currency={currency} locale={locale} />
+                              </span>
+                            )}
+                            {(d.profit != null || d.net_amount != null) && (
+                              <span
+                                className={
+                                  valProfit >= 0
+                                    ? "text-emerald-600 dark:text-emerald-400 font-bold"
+                                    : "text-rose-600 font-bold"
+                                }
+                              >
+                                <DisplayAmount amount={valProfit} currency={currency} locale={locale} />
+                              </span>
+                            )}
+                            {d.margin_pct != null && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                {d.margin_pct}%
+                              </span>
+                            )}
+                            <ArrowUpRight size={13} className="text-slate-400 group-hover:text-[#0076FF]" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Control Column: Quick Approval Queue + Grand Livre Health */}
+            <div className="xl:col-span-4 space-y-5">
+              {renderPendingApprovalCard(true)}
+
+              {/* État du Grand Livre Card */}
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF]">
+                      <BookOpenCheck size={15} />
+                    </span>
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                      {isFr ? "État du Grand Livre" : "General Ledger Status"}
+                    </h3>
+                  </div>
+
+                  {hasConfirmedLedger ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
+                      <ShieldCheck size={11} />
+                      {statements?.trial_balance?.is_balanced !== false
+                        ? isFr
+                          ? "Équilibré ✓"
+                          : "Balanced ✓"
+                        : isFr
+                          ? "À vérifier"
+                          : "Check"}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                      {isFr ? "En attente" : "Pending"}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] leading-relaxed">
+                  {isFr
+                    ? "Registre officiel chronologique (Débit = Crédit) de vos écritures validées — prêt à exporter en PDF/Excel pour votre comptable ou Fisqora."
+                    : "Official chronological ledger (Debit = Credit) of confirmed entries — ready to export in PDF/Excel for your accountant or Fisqora."}
+                </p>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70">
+                    <div className="text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+                      {isFr ? "Écritures validées" : "Confirmed entries"}
+                    </div>
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                      {overview?.ledger_status?.confirmed_tx_count ??
+                        overview?.confirmed_transactions_count ??
+                        0}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70">
+                    <div className="text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+                      {isFr ? "Résultat net validé" : "Posted Net Income"}
+                    </div>
+                    <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      {statements?.income_statement?.net_income != null ||
+                      overview?.ledger_status?.net_profit != null ? (
+                        <DisplayAmount
+                          amount={Number(
+                            statements?.income_statement?.net_income ??
+                              overview?.ledger_status?.net_profit ??
+                              0
+                          )}
+                          currency={currency}
+                          locale={locale}
+                        />
+                      ) : (
+                        "—"
                       )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
-                      <DisplayAmount amount={statements.trial_balance.total_debit ?? 0} currency={currency} locale={locale} align="end" />
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
-                      <DisplayAmount amount={statements.trial_balance.total_credit ?? 0} currency={currency} locale={locale} align="end" />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </HorizontalScroller>
-          )}
-
-          {statementTab === "income_statement" && statements.income_statement && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-              {[
-                [isFr ? "Produits comptabilisés" : "Posted Revenue", statements.income_statement.revenue ?? 0],
-                [isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", statements.income_statement.cogs ?? 0],
-                [isFr ? "Marge brute" : "Gross Profit", statements.income_statement.gross_profit ?? 0],
-                [isFr ? "Charges d'exploitation" : "Operating Expenses", statements.income_statement.operating_expenses ?? 0],
-                [isFr ? "Résultat net" : "Net Income", statements.income_statement.net_income ?? 0],
-              ].map(([lbl, val]) => (
-                <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
-                  <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
-                    <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                    </div>
                   </div>
                 </div>
-              ))}
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setMainTab("ledger")}
+                    className="flex-1 py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-xs font-bold text-slate-800 dark:text-white cursor-pointer"
+                  >
+                    {isFr ? "Ouvrir Grand Livre" : "Open Ledger"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleExport("pdf")}
+                    disabled={Boolean(exportingFmt)}
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>PDF</span>
+                  </button>
+                </div>
+              </div>
             </div>
-          )}
+          </div>
 
-          {statementTab === "balance_sheet" && statements.balance_sheet && (
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-500">{isFr ? "Total Actifs confirmés" : "Total Confirmed Assets"}</div>
-                  <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
-                    <DisplayAmount amount={statements.balance_sheet.assets ?? 0} currency={currency} locale={locale} />
-                  </div>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-500">{isFr ? "Total Passifs confirmés" : "Total Confirmed Liabilities"}</div>
-                  <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
-                    <DisplayAmount amount={statements.balance_sheet.liabilities ?? 0} currency={currency} locale={locale} />
-                  </div>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-500">{isFr ? "Résultats non distribués" : "Retained Earnings"}</div>
-                  <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
-                    <DisplayAmount amount={statements.balance_sheet.retained_earnings ?? 0} currency={currency} locale={locale} />
-                  </div>
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                {isFr ? statements.balance_sheet.scope_note_fr : statements.balance_sheet.scope_note_en}
-              </p>
-            </div>
-          )}
-
-          {statementTab === "reconciliation" && statements.bank_reconciliation && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/30">
-                <div className="font-bold text-emerald-800 dark:text-emerald-300">{isFr ? "Écritures rapprochées" : "Reconciled Entries"}</div>
-                <div className="text-xl font-extrabold mt-1">{statements.bank_reconciliation.reconciled_count ?? 0}</div>
-              </div>
-              <div className="p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/30">
-                <div className="font-bold text-amber-800 dark:text-amber-300">{isFr ? "Écritures en attente de rapprochement" : "Pending Reconciliation"}</div>
-                <div className="text-xl font-extrabold mt-1">{statements.bank_reconciliation.unreconciled_count ?? 0}</div>
-              </div>
+          {/* Slim Invoice Window Status Bar (always visible when invoices loaded so pagination stays 1 click) */}
+          {invoices.length > 0 && (
+            <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#94A3B8]">
+              <span>
+                {isFr
+                  ? `${filteredInvoices.length} facture(s) affichée(s) sur ${invoices.length} chargée(s) (fenêtre max ${invoiceLimit}) · Devise : ${overviewCurrency}.`
+                  : `Showing ${filteredInvoices.length} of ${invoices.length} loaded invoice(s) (window max ${invoiceLimit}) · Reporting currency: ${overviewCurrency}.`}
+              </span>
+              {invoices.length >= invoiceLimit && invoiceLimit < MAX_ACCOUNTING_LIMIT && (
+                <button
+                  type="button"
+                  onClick={() => setInvoiceLimit(MAX_ACCOUNTING_LIMIT)}
+                  className="font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+                >
+                  {isFr
+                    ? `Charger plus de factures (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`
+                    : `Load more invoices (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`}
+                </button>
+              )}
             </div>
           )}
         </div>
       )}
 
-      <SelectedDocumentInvoices key={`selected:${sourceKey}`} isFr={isFr} />
-      <OcrAccountingInbox key={sourceKey} isFr={isFr} onSelect={setSelectedInvoice} />
+      {/* ==================== TAB 2: À VALIDER (PENDING QUEUE) ==================== */}
+      {mainTab === "pending" && (
+        <div className="space-y-5">
+          {renderPendingApprovalCard(false)}
+        </div>
+      )}
+
+      {/* ==================== TAB 3: TRANSACTIONS ==================== */}
+      {mainTab === "transactions" && (
+        <div className="space-y-4">
+          {renderFilterStrip()}
+          {renderLedgerTransactionsSection()}
+        </div>
+      )}
+
+      {/* ==================== TAB 4: FACTURES AR / AP ==================== */}
+      {mainTab === "invoices" && (
+        <div className="space-y-4">
+          {renderFilterStrip()}
+          {invoices.length > 0 && (
+            <div className="px-4 py-2 rounded-xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#94A3B8]">
+              <span>
+                {isFr
+                  ? `${filteredInvoices.length} facture(s) affichée(s) sur ${invoices.length} chargée(s) (fenêtre max ${invoiceLimit}).`
+                  : `Showing ${filteredInvoices.length} of ${invoices.length} loaded invoice(s) (window max ${invoiceLimit}).`}
+              </span>
+              {invoices.length >= invoiceLimit && invoiceLimit < MAX_ACCOUNTING_LIMIT && (
+                <button
+                  type="button"
+                  onClick={() => setInvoiceLimit(MAX_ACCOUNTING_LIMIT)}
+                  className="font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+                >
+                  {isFr
+                    ? `Charger plus de factures (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`
+                    : `Load more invoices (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`}
+                </button>
+              )}
+            </div>
+          )}
+          {renderInvoicesSection()}
+        </div>
+      )}
+
+      {/* ==================== TAB 5: GRAND LIVRE & ÉTATS ==================== */}
+      {mainTab === "ledger" && (
+        <div className="space-y-5">
+          <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/[0.06]">
+              <div className="flex items-start gap-2.5">
+                <BookOpenCheck size={20} className="text-[#0076FF] dark:text-[#00D4FF] mt-0.5 shrink-0" />
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                    {isFr
+                      ? "Grand Livre & États financiers (Écritures confirmées)"
+                      : "General Ledger & Financial Statements (Confirmed Entries)"}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                    {isFr
+                      ? "Toutes vos écritures validées (Débit = Crédit), prêtes à télécharger pour votre comptable ou à transférer vers Fisqora."
+                      : "All confirmed entries (Debit = Credit), ready to download for your accountant or import into Fisqora."}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => void handleExport("pdf")}
+                  disabled={Boolean(exportingFmt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
+                >
+                  <FileText size={13} />
+                  <span>{isFr ? "Télécharger PDF" : "Download PDF"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport("xlsx")}
+                  disabled={Boolean(exportingFmt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                >
+                  <FileSpreadsheet size={13} className="text-emerald-500" />
+                  <span>Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport("csv")}
+                  disabled={Boolean(exportingFmt)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                >
+                  <span>CSV</span>
+                </button>
+              </div>
+            </div>
+
+            {statements?.available ? (
+              <>
+                <HorizontalScroller>
+                  <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
+                    {[
+                      ["trial_balance", isFr ? "Balance de vérification" : "Trial Balance"],
+                      ["income_statement", isFr ? "État des résultats" : "Income Statement"],
+                      ["balance_sheet", isFr ? "Bilan" : "Balance Sheet"],
+                      ["reconciliation", isFr ? "Rapprochement bancaire" : "Bank Reconciliation"],
+                    ].map(([key, lbl]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setStatementTab(key as typeof statementTab)}
+                        className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                          statementTab === key
+                            ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </HorizontalScroller>
+
+                {statementTab === "trial_balance" && statements.trial_balance?.accounts && (
+                  <HorizontalScroller>
+                    <table className="w-max min-w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-white/10 text-slate-500">
+                          <th className="py-2 px-3">{isFr ? "Compte" : "Account"}</th>
+                          <th className="py-2 px-3">{isFr ? "Intitulé" : "Name"}</th>
+                          <th className="py-2 px-3 text-right">{isFr ? "Débit" : "Debit"}</th>
+                          <th className="py-2 px-3 text-right">{isFr ? "Crédit" : "Credit"}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                        {statements.trial_balance.accounts.map((acc) => (
+                          <tr key={acc.account_code}>
+                            <td className="py-2 px-3 font-mono font-bold">{acc.account_code}</td>
+                            <td className="py-2 px-3">{isFr ? acc.account_name_fr : acc.account_name_en}</td>
+                            <td className="py-2 px-3 text-right font-mono">
+                              <DisplayAmount amount={acc.debit} currency={currency} locale={locale} align="end" />
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono">
+                              <DisplayAmount amount={acc.credit} currency={currency} locale={locale} align="end" />
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="font-extrabold border-t-2 border-slate-300 dark:border-white/20">
+                          <td className="py-2.5 px-3" colSpan={2}>
+                            {isFr ? "Total Balance de vérification" : "Total Trial Balance"}{" "}
+                            {statements.trial_balance.is_balanced && (
+                              <span className="ml-2 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]">
+                                {isFr ? "Équilibrée ✓" : "Balanced ✓"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono">
+                            <DisplayAmount
+                              amount={statements.trial_balance.total_debit ?? 0}
+                              currency={currency}
+                              locale={locale}
+                              align="end"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono">
+                            <DisplayAmount
+                              amount={statements.trial_balance.total_credit ?? 0}
+                              currency={currency}
+                              locale={locale}
+                              align="end"
+                            />
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </HorizontalScroller>
+                )}
+
+                {statementTab === "income_statement" && statements.income_statement && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+                    {[
+                      [isFr ? "Produits comptabilisés" : "Posted Revenue", statements.income_statement.revenue ?? 0],
+                      [isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", statements.income_statement.cogs ?? 0],
+                      [isFr ? "Marge brute" : "Gross Profit", statements.income_statement.gross_profit ?? 0],
+                      [
+                        isFr ? "Charges d'exploitation" : "Operating Expenses",
+                        statements.income_statement.operating_expenses ?? 0,
+                      ],
+                      [isFr ? "Résultat net" : "Net Income", statements.income_statement.net_income ?? 0],
+                    ].map(([lbl, val]) => (
+                      <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                        <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
+                        <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
+                          <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {statementTab === "balance_sheet" && statements.balance_sheet && (
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {isFr ? "Total Actifs confirmés" : "Total Confirmed Assets"}
+                        </div>
+                        <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
+                          <DisplayAmount amount={statements.balance_sheet.assets ?? 0} currency={currency} locale={locale} />
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {isFr ? "Total Passifs confirmés" : "Total Confirmed Liabilities"}
+                        </div>
+                        <div className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
+                          <DisplayAmount
+                            amount={statements.balance_sheet.liabilities ?? 0}
+                            currency={currency}
+                            locale={locale}
+                          />
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {isFr ? "Résultats non distribués" : "Retained Earnings"}
+                        </div>
+                        <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
+                          <DisplayAmount
+                            amount={statements.balance_sheet.retained_earnings ?? 0}
+                            currency={currency}
+                            locale={locale}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {isFr ? statements.balance_sheet.scope_note_fr : statements.balance_sheet.scope_note_en}
+                    </p>
+                  </div>
+                )}
+
+                {statementTab === "reconciliation" && statements.bank_reconciliation && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/30">
+                      <div className="font-bold text-emerald-800 dark:text-emerald-300">
+                        {isFr ? "Écritures rapprochées" : "Reconciled Entries"}
+                      </div>
+                      <div className="text-xl font-extrabold mt-1">
+                        {statements.bank_reconciliation.reconciled_count ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/30">
+                      <div className="font-bold text-amber-800 dark:text-amber-300">
+                        {isFr ? "Écritures en attente de rapprochement" : "Pending Reconciliation"}
+                      </div>
+                      <div className="text-xl font-extrabold mt-1">
+                        {statements.bank_reconciliation.unreconciled_count ?? 0}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="p-8 rounded-2xl bg-slate-50/70 dark:bg-[#111D3D]/50 border border-dashed border-slate-200 dark:border-white/10 text-center space-y-3">
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  {isFr
+                    ? "Votre Grand Livre est prêt — aucune écriture validée pour l'instant"
+                    : "Your General Ledger is ready — no confirmed entries posted yet"}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
+                  {isFr
+                    ? "Pour alimenter votre Grand Livre sans polluer vos vrais chiffres, approuvez les propositions dans « À valider » ou ajoutez une écriture manuelle."
+                    : "Approve entries in 'To Validate' or add a manual entry to populate your official General Ledger."}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {totalPendingCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMainTab("pending")}
+                      className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {isFr ? `Valider (${totalPendingCount})` : `Review (${totalPendingCount})`}
+                    </button>
+                  )}
+                  {canWriteAccounting && (
+                    <button
+                      type="button"
+                      onClick={() => setNewEntryOpen(true)}
+                      className="px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {isFr ? "+ Nouvelle écriture" : "+ New entry"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 6: TRÉSORERIE & AUDIT ==================== */}
+      {mainTab === "audit" && (
+        <div className="space-y-5">
+          {/* Aging Schedule */}
+          {(confirmedReceivableInvoices.length > 0 || confirmedPayableInvoices.length > 0) &&
+            overview?.ar_aging &&
+            overview?.ap_aging && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                  {isFr ? "Balance âgée (Créances AR & Dettes AP)" : "AR & AP Aging Schedule"}
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center text-xs">
+                  {[
+                    ["0_30", "0–30 j"],
+                    ["31_60", "31–60 j"],
+                    ["61_90", "61–90 j"],
+                    ["90_plus", "90+ j"],
+                  ].map(([bucket, lbl]) => (
+                    <div key={bucket} className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                      <div className="text-[10px] font-bold text-slate-500">{lbl}</div>
+                      <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                        <DisplayAmount amount={overview.ar_aging?.[bucket] ?? 0} currency={currency} locale={locale} />
+                      </div>
+                      <div className="font-mono text-[11px] text-rose-600 dark:text-rose-400">
+                        <DisplayAmount amount={overview.ap_aging?.[bucket] ?? 0} currency={currency} locale={locale} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          {/* Cash flow projection summary when available */}
+          {forecast && (forecast.projected_final_balance != null || forecast.current_confirmed_balance != null) && (
+            <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div>
+                <div className="text-slate-500 font-semibold">
+                  {isFr ? "Solde confirmé actuel" : "Current Confirmed Balance"}
+                </div>
+                <div className="text-lg font-extrabold font-mono mt-1">
+                  <DisplayAmount
+                    amount={Number(forecast.current_confirmed_balance ?? 0)}
+                    currency={forecast.currency || currency}
+                    locale={locale}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500 font-semibold">
+                  {isFr ? "Encaissements attendus (30j)" : "Expected AR (30d)"}
+                </div>
+                <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+                  <DisplayAmount
+                    amount={Number(forecast.expected_incoming_receivables ?? 0)}
+                    currency={forecast.currency || currency}
+                    locale={locale}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500 font-semibold">
+                  {isFr ? "Décaissements attendus (30j)" : "Expected AP (30d)"}
+                </div>
+                <div className="text-lg font-extrabold font-mono text-rose-600 dark:text-rose-400 mt-1">
+                  <DisplayAmount
+                    amount={Number(forecast.expected_outgoing_payables ?? 0)}
+                    currency={forecast.currency || currency}
+                    locale={locale}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Anomalies */}
+          {anomalies.length > 0 ? (
+            <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-amber-300/70 dark:border-amber-600/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                  <Sparkles size={15} className="text-amber-500" />
+                  <span>
+                    {isFr
+                      ? `Anomalies de dépenses détectées (${anomalies.length})`
+                      : `Detected Expense Anomalies (${anomalies.length})`}
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                  {isFr ? "Analyse IA — À vérifier" : "AI Insight — To verify"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {anomalies.map((anom) => (
+                  <div
+                    key={anom.id}
+                    className="p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 text-xs"
+                  >
+                    <div className="font-bold text-slate-800 dark:text-white flex items-center justify-between">
+                      <span>{anom.description}</span>
+                      <span className="font-mono text-rose-600 dark:text-rose-400">
+                        {anom.amount.toFixed(2)} {currency}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#94A3B8] mt-0.5">{anom.reason}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] text-center space-y-1.5 text-xs">
+              <CheckCircle2 size={22} className="mx-auto text-emerald-500" />
+              <div className="font-bold text-slate-800 dark:text-white">
+                {isFr
+                  ? "Aucune anomalie ni doublon critique détecté"
+                  : "No critical anomalies or duplicates detected"}
+              </div>
+              <p className="text-slate-500 dark:text-[#94A3B8]">
+                {isFr
+                  ? "Les indicateurs d'hygiène comptable (doublons, anomalies, écritures non catégorisées) sont surveillés automatiquement."
+                  : "Accounting hygiene controls (duplicates, anomalies, uncategorized entries) are monitored automatically."}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Always keep SelectedDocumentInvoices & OcrAccountingInbox mounted so initial OCR scope check runs immediately, visible cleanly in Overview (bottom) and Pending */}
+      <div className={mainTab === "overview" || mainTab === "pending" ? "space-y-4 print:hidden" : "hidden"}>
+        <SelectedDocumentInvoices key={`selected:${sourceKey}`} isFr={isFr} />
+        <OcrAccountingInbox key={sourceKey} isFr={isFr} onSelect={setSelectedInvoice} />
+      </div>
+
+      {/* Category / Department Profitability Detail Drawer */}
+      {selectedDeptRow && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedDeptRow.department}
+          onClick={() => setSelectedDeptRow(null)}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex justify-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md h-full bg-white dark:bg-[#0B132B] border-l border-slate-200 dark:border-white/10 p-6 flex flex-col justify-between shadow-2xl"
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-white/10">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0076FF] dark:text-[#00D4FF]">
+                    {isFr ? "Analyse détaillée" : "Detailed Breakdown"}
+                  </span>
+                  <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                    {selectedDeptRow.department}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDeptRow(null)}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                {selectedDeptRow.sales != null && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                    <div className="text-slate-500">{isFr ? "Ventes / Revenus" : "Sales / Revenue"}</div>
+                    <div className="text-base font-extrabold mt-1">
+                      <DisplayAmount amount={selectedDeptRow.sales} currency={currency} locale={locale} />
+                    </div>
+                  </div>
+                )}
+                {(selectedDeptRow.profit != null || selectedDeptRow.net_amount != null) && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                    <div className="text-slate-500">{isFr ? "Profit / Net" : "Profit / Net"}</div>
+                    <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+                      <DisplayAmount
+                        amount={Number(selectedDeptRow.profit ?? selectedDeptRow.net_amount ?? 0)}
+                        currency={currency}
+                        locale={locale}
+                      />
+                    </div>
+                  </div>
+                )}
+                {selectedDeptRow.margin_pct != null && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                    <div className="text-slate-500">{isFr ? "Marge" : "Margin"}</div>
+                    <div className="text-base font-extrabold mt-1">{selectedDeptRow.margin_pct} %</div>
+                  </div>
+                )}
+                {selectedDeptRow.expenses != null && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                    <div className="text-slate-500">{isFr ? "Dépenses" : "Expenses"}</div>
+                    <div className="text-base font-extrabold text-rose-600 mt-1">
+                      <DisplayAmount amount={selectedDeptRow.expenses} currency={currency} locale={locale} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-4 border-t border-slate-200 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDeptRow(null);
+                  setMainTab("transactions");
+                }}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
+              >
+                {isFr ? "Voir les écritures" : "View transactions"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExport("pdf")}
+                className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+              >
+                PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* + Nouvelle écriture Modal */}
+      {newEntryOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isFr ? "Nouvelle écriture comptable" : "New Accounting Entry"}
+          onClick={() => setNewEntryOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreateTransaction}
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-white/10">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {isFr ? "Nouvelle écriture comptable" : "New Accounting Entry"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setNewEntryOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isFr ? "Date" : "Date"}
+                </span>
+                <input
+                  type="date"
+                  required
+                  value={entryForm.transaction_date}
+                  onChange={(e) => setEntryForm((f) => ({ ...f, transaction_date: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isFr ? "Type" : "Type"}
+                </span>
+                <select
+                  value={entryForm.transaction_type}
+                  onChange={(e) =>
+                    setEntryForm((f) => ({
+                      ...f,
+                      transaction_type: e.target.value as "revenue" | "expense",
+                      category: e.target.value === "revenue" ? "sales" : "cogs",
+                    }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+                >
+                  <option value="revenue">{isFr ? "Revenu / Produit" : "Revenue / Income"}</option>
+                  <option value="expense">{isFr ? "Dépense / Charge" : "Expense / Cost"}</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isFr ? "Catégorie" : "Category"}
+                </span>
+                <select
+                  value={entryForm.category}
+                  onChange={(e) => setEntryForm((f) => ({ ...f, category: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+                >
+                  <option value="sales">{isFr ? "Ventes" : "Sales"}</option>
+                  <option value="cogs">{isFr ? "Coût des ventes (CMV)" : "COGS"}</option>
+                  <option value="marketing">Marketing</option>
+                  <option value="software">{isFr ? "Logiciels / SaaS" : "Software"}</option>
+                  <option value="utilities">{isFr ? "Services & Énergie" : "Utilities"}</option>
+                  <option value="tax">{isFr ? "Taxes" : "Taxes"}</option>
+                  <option value="other">{isFr ? "Autre" : "Other"}</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isFr ? "Montant TTC" : "Total Amount"} ({entryForm.currency})
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  placeholder="0.00"
+                  value={entryForm.amount}
+                  onChange={(e) => setEntryForm((f) => ({ ...f, amount: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isFr ? "Taxes incluses (TPS/TVQ/TVA)" : "Included Tax"}
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={entryForm.tax_amount}
+                  onChange={(e) => setEntryForm((f) => ({ ...f, tax_amount: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  {isFr ? "Référence / N° pièce" : "Reference / Doc #"}
+                </span>
+                <input
+                  type="text"
+                  placeholder="FAC-2026-001"
+                  value={entryForm.reference_id}
+                  onChange={(e) => setEntryForm((f) => ({ ...f, reference_id: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">
+                {isFr ? "Description" : "Description"}
+              </span>
+              <input
+                type="text"
+                required
+                placeholder={isFr ? "Ex. : Facture transport client ABC" : "e.g., Client freight invoice"}
+                value={entryForm.description}
+                onChange={(e) => setEntryForm((f) => ({ ...f, description: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
+              />
+            </label>
+
+            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={entryForm.is_confirmed}
+                onChange={(e) => setEntryForm((f) => ({ ...f, is_confirmed: e.target.checked }))}
+                className="rounded border-slate-300"
+              />
+              <span>
+                {isFr
+                  ? "Comptabiliser immédiatement au Grand Livre (sinon placer dans « À valider »)"
+                  : "Post immediately to General Ledger (otherwise queue in 'To Validate')"}
+              </span>
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setNewEntryOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                {isFr ? "Annuler" : "Cancel"}
+              </button>
+              <button
+                type="submit"
+                disabled={submittingEntry}
+                className="px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+              >
+                {submittingEntry
+                  ? isFr
+                    ? "Enregistrement…"
+                    : "Saving…"
+                  : isFr
+                    ? "Enregistrer l'écriture"
+                    : "Save Entry"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <KpiLibraryDrawer
         open={kpiDrawerOpen}
@@ -1867,7 +3353,7 @@ export function AccountingView() {
         onSaved={loadData}
       />
 
-      {/* Clickable Invoice Detail Drawer (F2) */}
+      {/* Clickable Invoice Detail Drawer */}
       <InvoiceDetailDrawer
         invoice={selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
@@ -1879,6 +3365,7 @@ export function AccountingView() {
         onSelectTransaction={(txId) => {
           setHighlightedTxId(txId);
           setSelectedInvoice(null);
+          setMainTab("transactions");
         }}
         onInvoiceUpdated={handleInvoiceUpdate}
       />
