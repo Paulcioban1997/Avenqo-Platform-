@@ -10,16 +10,15 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-describe("AccountingView interactive command center & exports", () => {
+describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () => {
   beforeEach(() => {
     window.localStorage.setItem("avenqo-locale", "fr");
     vi.restoreAllMocks();
   });
 
-  it("supports KPI drill-down, 1-click proposal approval, manual entry creation, and PDF export", async () => {
+  it("renders 4 tabs, max 4 KPIs, honest validation status, 1-click approve, manual entry, and PDF export", async () => {
     const calls: Array<{ url: string; method: string; body?: unknown }> = [];
 
-    // Mock URL object helpers used during blob download
     const createObjectURL = vi.fn(() => "blob:avenqo-pdf");
     const revokeObjectURL = vi.fn();
     Object.defineProperty(window.URL, "createObjectURL", { value: createObjectURL, writable: true });
@@ -89,6 +88,8 @@ describe("AccountingView interactive command center & exports", () => {
               confirmed_inv_count: 0,
               posted_revenue: 3200,
               net_profit: 1200,
+              total_debit: 3200,
+              total_credit: 3200,
               is_balanced: true,
               currency: "CAD",
             },
@@ -116,6 +117,7 @@ describe("AccountingView interactive command center & exports", () => {
               },
               accounting_proposals: {
                 total_pending_count: 1,
+                proposal_sync_status: "pending_review",
                 pending_items: [
                   {
                     kind: "transaction",
@@ -128,7 +130,7 @@ describe("AccountingView interactive command center & exports", () => {
                     direction: "revenue",
                   },
                 ],
-                can_generate_from_selected_source: true,
+                can_generate_from_selected_source: false,
               },
             },
             chart: { available: true, origin: "imported_source", series: [{ period: "2026-11", sales: 3200, profit: 1200 }] },
@@ -138,6 +140,7 @@ describe("AccountingView interactive command center & exports", () => {
           return Response.json({
             available: true,
             currency: "CAD",
+            confirmed_tx_count: 1,
             trial_balance: { available: true, accounts: [], total_debit: 3200, total_credit: 3200, is_balanced: true },
             income_statement: { available: true, revenue: 3200, cogs: 0, gross_profit: 3200, operating_expenses: 2000, net_income: 1200 },
           });
@@ -157,14 +160,24 @@ describe("AccountingView interactive command center & exports", () => {
       </LocaleProvider>
     );
 
-    // 1. Quick Approval Queue renders and 1-click Approuver works
+    // 1. Exact 4 top workspace tabs are present
     await screen.findByText("Ventes mensuelles 2026-11");
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Transactions & Factures/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Audit/i })).toBeInTheDocument();
+
+    // Never claims "Tout est à jour" when 1 item is still pending!
+    expect(screen.queryByText("Tout est à jour")).not.toBeInTheDocument();
+
+    // 2. 1-click Approuver posts proposal
     fireEvent.click(screen.getByRole("button", { name: "Approuver" }));
     await waitFor(() => {
       expect(calls.some((c) => c.url.endsWith("/transactions/tx-prop-1/review") && c.method === "POST")).toBe(true);
     });
 
-    // 2. Manual entry modal submits POST /transactions
+    // 3. Manual entry modal submits POST /transactions
     fireEvent.click(screen.getByRole("button", { name: /Nouvelle écriture/i }));
     fireEvent.change(screen.getByPlaceholderText(/Facture transport/i), { target: { value: "Assurance flotte" } });
     fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "500" } });
@@ -173,15 +186,15 @@ describe("AccountingView interactive command center & exports", () => {
       expect(calls.some((c) => c.url.endsWith("/api/v1/accounting/transactions") && c.method === "POST")).toBe(true);
     });
 
-    // 3. Export dropdown triggers PDF download
-    fireEvent.click(screen.getByRole("button", { name: /^Exporter$/i }));
+    // 4. Export dropdown triggers PDF download
+    fireEvent.click(screen.getByRole("button", { name: /Exporter PDF \/ Excel/i }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Dossier comptable \(PDF\)/i }));
     await waitFor(() => {
       expect(calls.some((c) => c.url.includes("/api/v1/accounting/export?format=pdf"))).toBe(true);
       expect(createObjectURL).toHaveBeenCalled();
     });
 
-    // 4. Clickable KPI tile switches to Grand Livre & États tab
+    // 5. Clickable KPI tile switches to Grand Livre & Export tab
     const kpiButton = screen.getByRole("button", { name: /Revenus comptabilisés/i });
     fireEvent.click(kpiButton);
     await screen.findByText(/Grand Livre & États financiers \(Écritures confirmées\)/i);

@@ -57,6 +57,13 @@ import {
 interface FinancialStatementsPayload {
   available: boolean;
   currency?: string;
+  confirmed_tx_count?: number;
+  confirmed_inv_count?: number;
+  taxes_summary?: {
+    collected_payable?: number;
+    input_credits?: number;
+    net_payable?: number;
+  };
   general_ledger?: Array<{
     id: string;
     date: string;
@@ -189,9 +196,17 @@ interface FinancialOverview {
     confirmed_tx_count?: number;
     confirmed_inv_count?: number;
     posted_revenue?: number | null;
+    posted_cogs?: number | null;
     operating_expenses?: number | null;
     net_profit?: number | null;
+    total_debit?: number;
+    total_credit?: number;
     is_balanced?: boolean;
+    taxes_summary?: {
+      collected_payable?: number;
+      input_credits?: number;
+      net_payable?: number;
+    };
     currency?: string;
   };
   visible_kpis?: DynamicKpiItem[];
@@ -241,6 +256,9 @@ interface FinancialOverview {
     };
     accounting_proposals?: {
       total_pending_count?: number;
+      existing_proposals_count?: number;
+      unproposed_periods_count?: number;
+      proposal_sync_status?: "pending_review" | "ready_to_propose" | "synced_to_ledger" | "no_data";
       pending_items?: PendingProposalItem[];
       can_generate_from_selected_source?: boolean;
     };
@@ -293,7 +311,8 @@ type PeriodFilter = "all" | "this_month" | "last_30d" | "quarter" | "year";
 type StatusFilter = "all" | "confirmed" | "to_verify" | "paid" | "unpaid";
 type SourceFilter = "all" | "retail" | "crm" | "ocr" | "manual";
 type WorkspaceTab = "comparative" | "receivables" | "payables";
-type MainTab = "overview" | "pending" | "transactions" | "invoices" | "ledger" | "audit";
+type MainTab = "overview" | "records" | "ledger" | "audit";
+type RecordsSubView = "transactions" | "pending" | "invoices" | "ocr";
 
 const EXTERNAL_SOURCE_KEYS = [
   "source",
@@ -453,8 +472,9 @@ export function AccountingView() {
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
   const [forecast, setForecast] = useState<CashFlowForecast | null>(null);
 
-  // Workspace Navigation & Filters
+  // 4 Simple Tabs + Sub-views
   const [mainTab, setMainTab] = useState<MainTab>("overview");
+  const [recordsView, setRecordsView] = useState<RecordsSubView>("transactions");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
@@ -471,7 +491,6 @@ export function AccountingView() {
   >("trial_balance");
   const [kpiDrawerOpen, setKpiDrawerOpen] = useState(false);
   const [proposingEntries, setProposingEntries] = useState(false);
-  const [proposalFeedback, setProposalFeedback] = useState<string | null>(null);
 
   // Interactive Chart & Category Drill-down
   const [selectedChartPeriod, setSelectedChartPeriod] = useState<string | null>(null);
@@ -653,7 +672,6 @@ export function AccountingView() {
     });
   }, [transactions, ledgerFilter, periodFilter, currencyFilter, sourceFilter, statusFilter]);
 
-  // Unified Quick Approval Queue combining server pending_items + loaded pending txs/invoices
   const pendingItems: PendingProposalItem[] = useMemo(() => {
     const map = new Map<string, PendingProposalItem>();
     const serverItems = overview?.epistemological_tiers?.accounting_proposals?.pending_items ?? [];
@@ -721,7 +739,7 @@ export function AccountingView() {
     Number(overview?.epistemological_tiers?.accounting_proposals?.total_pending_count ?? 0)
   );
 
-  // Financial Metrics (strictly confirmed ledger totals)
+  // Confirmed ledger totals (legacy fallback)
   const revenue = overview?.total_revenue ?? 0;
   const expenses = overview?.total_expenses ?? 0;
   const netProfit = overview?.net_income ?? overview?.net_profit ?? revenue - expenses;
@@ -784,7 +802,6 @@ export function AccountingView() {
 
   const handleProposeEntries = async () => {
     setProposingEntries(true);
-    setProposalFeedback(null);
     setActionFeedback(null);
     try {
       const resp = await fetch("/api/v1/accounting/proposals/from-selected-source", {
@@ -793,12 +810,16 @@ export function AccountingView() {
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-      setProposalFeedback(
-        data.message ||
-          (isFr
-            ? "Propositions générées en statut « À vérifier »."
-            : "Proposals generated in 'To verify' status.")
-      );
+      if ((data.created_count ?? 0) > 0) {
+        setActionFeedback({
+          tone: "ok",
+          text:
+            data.message ||
+            (isFr
+              ? `${data.created_count} écriture(s) préparée(s) dans « À valider ».`
+              : `${data.created_count} entry proposal(s) prepared for validation.`),
+        });
+      }
       await loadData();
     } catch (err) {
       setActionFeedback({
@@ -807,8 +828,8 @@ export function AccountingView() {
           err instanceof Error
             ? err.message
             : isFr
-              ? "Erreur lors de la génération des propositions."
-              : "Error generating proposals.",
+              ? "Erreur lors de la préparation des écritures."
+              : "Error preparing journal proposals.",
       });
     } finally {
       setProposingEntries(false);
@@ -965,8 +986,8 @@ export function AccountingView() {
       setActionFeedback({
         tone: "ok",
         text: isFr
-          ? "Écriture comptable enregistrée et synchronisée."
-          : "Accounting entry saved and synchronized.",
+          ? "Écriture comptable enregistrée et synchronisée au Grand Livre."
+          : "Accounting entry saved and synchronized with the General Ledger.",
       });
       await loadData();
     } catch (err) {
@@ -985,53 +1006,66 @@ export function AccountingView() {
   };
 
   const handleKpiClick = (item: DynamicKpiItem) => {
-    const targetTab = (item.action_target?.tab as MainTab | undefined) ?? undefined;
+    const targetTab = item.action_target?.tab;
     const targetFilter = item.action_target?.filter;
     const targetSection = item.action_target?.section;
 
-    if (targetTab) {
-      setMainTab(targetTab);
-      if (targetTab === "invoices") {
-        if (targetFilter === "receivable") setActiveTab("receivables");
-        else if (targetFilter === "payable") setActiveTab("payables");
-        else setActiveTab("comparative");
-      }
+    if (targetTab === "pending") {
+      setMainTab("records");
+      setRecordsView("pending");
+      return;
+    }
+    if (targetTab === "invoices") {
+      setMainTab("records");
+      setRecordsView("invoices");
+      if (targetFilter === "receivable") setActiveTab("receivables");
+      else if (targetFilter === "payable") setActiveTab("payables");
+      else setActiveTab("comparative");
+      return;
+    }
+    if (targetTab === "transactions") {
+      setMainTab("records");
+      setRecordsView("transactions");
+      return;
+    }
+    if (targetTab === "ledger") {
+      setMainTab("ledger");
       if (
-        targetTab === "ledger" &&
-        (targetSection === "trial_balance" ||
-          targetSection === "income_statement" ||
-          targetSection === "balance_sheet" ||
-          targetSection === "reconciliation")
+        targetSection === "trial_balance" ||
+        targetSection === "income_statement" ||
+        targetSection === "balance_sheet" ||
+        targetSection === "reconciliation"
       ) {
         setStatementTab(targetSection);
       }
       return;
     }
+    if (targetTab === "audit") {
+      setMainTab("audit");
+      return;
+    }
+    if (targetTab === "overview") {
+      if (targetSection === "profitability") {
+        document.getElementById("accounting-categories")?.scrollIntoView({ behavior: "smooth" });
+      } else {
+        document.getElementById("accounting-chart")?.scrollIntoView({ behavior: "smooth" });
+      }
+      return;
+    }
 
     if (item.key.includes("pending_validation")) {
-      setMainTab("pending");
+      setMainTab("records");
+      setRecordsView("pending");
     } else if (item.key.includes("invoice") || item.key.includes("ar_") || item.key.includes("ap_")) {
-      setMainTab("invoices");
-      if (item.key.includes("ar_") || item.key.includes("dso")) setActiveTab("receivables");
-      else if (item.key.includes("ap_") || item.key.includes("dpo")) setActiveTab("payables");
-      else setActiveTab("comparative");
-    } else if (
-      item.key.includes("posted_") ||
-      item.key === "net_profit" ||
-      item.key === "gross_profit" ||
-      item.key.includes("margin_pct") ||
-      item.key === "taxes_known"
-    ) {
+      setMainTab("records");
+      setRecordsView("invoices");
+    } else if (item.key.includes("posted_") || item.key === "net_profit" || item.key === "taxes_known") {
       setMainTab("ledger");
-    } else if (
-      item.key.includes("cash") ||
-      item.key.includes("working_capital") ||
-      item.key.includes("duplicate") ||
-      item.key.includes("anomal")
-    ) {
+    } else if (item.key.includes("cash") || item.key.includes("duplicate") || item.key.includes("anomal")) {
       setMainTab("audit");
     } else {
-      setMainTab("transactions");
+      setMainTab("records");
+      setRecordsView("transactions");
     }
   };
 
@@ -1241,24 +1275,52 @@ export function AccountingView() {
     );
   }
 
-  const dynamicVisible = Array.isArray(overview?.visible_kpis)
+  const isCustomLayout = overview?.preferences?.preset === "custom";
+  const rawDynamicVisible = Array.isArray(overview?.visible_kpis)
     ? overview.visible_kpis.filter(
         (k) => k.calculable && k.visible && k.value !== null && k.value !== undefined
       )
     : null;
+  const dynamicVisible =
+    rawDynamicVisible !== null
+      ? isCustomLayout
+        ? rawDynamicVisible
+        : rawDynamicVisible.slice(0, 4)
+      : null;
+
   const detectedSources = overview?.epistemological_tiers?.detected_analysis?.sources ?? [];
+  const proposalTier = overview?.epistemological_tiers?.accounting_proposals;
+  const proposalSyncStatus = proposalTier?.proposal_sync_status;
   const canProposeFromSource = Boolean(
-    canWriteAccounting &&
-      overview?.epistemological_tiers?.accounting_proposals?.can_generate_from_selected_source
+    canWriteAccounting && proposalTier?.can_generate_from_selected_source
   );
+  const confirmedTxCount =
+    statements?.confirmed_tx_count ??
+    overview?.ledger_status?.confirmed_tx_count ??
+    overview?.confirmed_transactions_count ??
+    0;
   const hasConfirmedLedger =
+    Boolean(statements?.available) ||
     Boolean(overview?.ledger_status?.has_confirmed_entries) ||
-    Number(overview?.confirmed_transactions_count ?? 0) > 0 ||
-    Boolean(statements?.available);
+    confirmedTxCount > 0;
+  const isLedgerBalanced =
+    statements?.trial_balance?.is_balanced ?? overview?.ledger_status?.is_balanced ?? true;
+  const balanceTotal =
+    statements?.trial_balance?.total_debit ?? overview?.ledger_status?.total_debit ?? null;
+
   const deptRows = overview?.epistemological_tiers?.detected_analysis?.profitability_by_department ?? [];
   const productRows = overview?.epistemological_tiers?.detected_analysis?.profitability_by_product ?? [];
   const chartSeries = overview?.chart?.series ?? [];
   const auditIssuesCount = duplicateInvoices.length + anomalies.length;
+  const recordsCount = filteredTransactions.length + filteredInvoices.length;
+  const sourceReady = overview?.source_context?.state === "READY";
+  const isStrictlyUpToDate =
+    Boolean(sourceReady) &&
+    totalPendingCount === 0 &&
+    !canProposeFromSource &&
+    (proposalSyncStatus === "synced_to_ledger" || hasConfirmedLedger);
+
+  const taxesSummary = statements?.taxes_summary ?? overview?.ledger_status?.taxes_summary;
 
   const renderFilterStrip = () => (
     <div className="p-3 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-wrap items-center gap-2.5 text-xs print:hidden">
@@ -1349,8 +1411,8 @@ export function AccountingView() {
           </h2>
           <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
             {isFr
-              ? "Écritures manuelles, propositions importées et mouvements synchronisés. Approuvez les propositions « À vérifier » pour les publier au Grand Livre."
-              : "Manual entries, imported proposals, and synced movements. Approve 'To verify' proposals to post to the General Ledger."}
+              ? "Écritures manuelles, propositions importées et mouvements synchronisés. Les écritures approuvées alimentent le Grand Livre."
+              : "Manual entries, imported proposals, and synced movements. Approved entries feed the General Ledger."}
           </p>
         </div>
 
@@ -1428,8 +1490,8 @@ export function AccountingView() {
             </div>
             <p className="text-xs text-slate-400 dark:text-slate-500 max-w-md mx-auto mt-1">
               {isFr
-                ? "Ajoutez une écriture manuelle, proposez les écritures mensuelles de votre source active ou importez une facture OCR."
-                : "Add a manual entry, propose monthly entries from your active source, or import an OCR invoice."}
+                ? "Ajoutez une écriture manuelle, importez une facture OCR ou sélectionnez une source active."
+                : "Add a manual entry, import an OCR invoice, or select an active source."}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1637,8 +1699,8 @@ export function AccountingView() {
               }`}
             >
               {isFr
-                ? `Vue comparative globale (${filteredInvoices.length})`
-                : `Global Comparative View (${filteredInvoices.length})`}
+                ? `Vue comparative (${filteredInvoices.length})`
+                : `Comparative (${filteredInvoices.length})`}
             </button>
             <button
               type="button"
@@ -1650,8 +1712,8 @@ export function AccountingView() {
               }`}
             >
               {isFr
-                ? `Revenus / Comptes clients (${receivableInvoices.length})`
-                : `Revenue / Receivables (${receivableInvoices.length})`}
+                ? `Clients AR (${receivableInvoices.length})`
+                : `Receivables AR (${receivableInvoices.length})`}
             </button>
             <button
               type="button"
@@ -1663,8 +1725,8 @@ export function AccountingView() {
               }`}
             >
               {isFr
-                ? `Dépenses / Comptes fournisseurs (${payableInvoices.length})`
-                : `Expenses / Payables (${payableInvoices.length})`}
+                ? `Fournisseurs AP (${payableInvoices.length})`
+                : `Payables AP (${payableInvoices.length})`}
             </button>
           </div>
         </HorizontalScroller>
@@ -1729,143 +1791,156 @@ export function AccountingView() {
     </div>
   );
 
-  const renderPendingApprovalCard = (compact = false) => (
-    <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
-            <Clock size={15} />
-          </span>
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-              {compact
-                ? isFr
-                  ? "File d'approbation rapide"
-                  : "Quick Approval Queue"
-                : isFr
-                  ? "Écritures & factures à valider"
-                  : "Entries & Invoices to Validate"}
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-              {isFr
-                ? "Rien n'est comptabilisé au Grand Livre sans votre validation."
-                : "Nothing posts to the General Ledger without your approval."}
-            </p>
-          </div>
-        </div>
-        {totalPendingCount > 0 && (
-          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold">
-            {totalPendingCount}
-          </span>
-        )}
-      </div>
+  const renderPendingApprovalCard = (compact = false) => {
+    if (compact && pendingItems.length === 0 && !(canProposeFromSource && proposalSyncStatus === "ready_to_propose")) {
+      return null;
+    }
 
-      {pendingItems.length === 0 ? (
-        <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-[#111D3D]/60 border border-dashed border-slate-200 dark:border-white/10 space-y-3 text-xs">
-          <div className="font-semibold text-slate-700 dark:text-slate-200">
-            {isFr
-              ? "Aucune proposition en attente de validation."
-              : "No pending proposals awaiting validation."}
+    return (
+      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <Clock size={15} />
+            </span>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
+                {compact
+                  ? isFr
+                    ? "File d'approbation rapide"
+                    : "Quick Approval Queue"
+                  : isFr
+                    ? "Écritures & factures à valider"
+                    : "Entries & Invoices to Validate"}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                {isFr
+                  ? "Rien n'est comptabilisé au Grand Livre sans votre validation."
+                  : "Nothing posts to the General Ledger without your approval."}
+              </p>
+            </div>
           </div>
-          {canProposeFromSource && (
-            <button
-              type="button"
-              disabled={proposingEntries}
-              onClick={() => void handleProposeEntries()}
-              className="w-full py-2 px-3 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-            >
-              {proposingEntries
-                ? isFr
-                  ? "Génération…"
-                  : "Generating…"
-                : isFr
-                  ? "Proposer écritures mensuelles (À vérifier)"
-                  : "Propose monthly journal entries (To verify)"}
-            </button>
+          {totalPendingCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold">
+              {totalPendingCount}
+            </span>
           )}
         </div>
-      ) : (
-        <div className="space-y-2.5">
-          {(compact ? pendingItems.slice(0, 5) : pendingItems).map((item) => {
-            const key = `${item.kind}:${item.id}`;
-            const isBusy = reviewingKey === key;
-            const matchedInv =
-              item.kind === "invoice" ? invoicesWithDuplicates.find((i) => i.id === item.id) : undefined;
-            return (
-              <div
-                key={key}
-                className="p-3 rounded-xl border border-slate-200/80 dark:border-white/[0.07] bg-slate-50/60 dark:bg-[#111D3D]/50 space-y-2"
+
+        {pendingItems.length === 0 ? (
+          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-[#111D3D]/60 border border-dashed border-slate-200 dark:border-white/10 space-y-3 text-xs">
+            <div className="font-semibold text-slate-700 dark:text-slate-200">
+              {isStrictlyUpToDate
+                ? isFr
+                  ? "Tout est à jour — aucune proposition en attente."
+                  : "All caught up — no pending proposals."
+                : isFr
+                  ? "Aucune proposition en attente de validation."
+                  : "No pending proposals awaiting validation."}
+            </div>
+            {canProposeFromSource && proposalSyncStatus === "ready_to_propose" && (
+              <button
+                type="button"
+                disabled={proposingEntries}
+                onClick={() => void handleProposeEntries()}
+                className="w-full py-2 px-3 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    {matchedInv ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedInvoice(matchedInv)}
-                        className="text-xs font-bold text-slate-900 dark:text-white hover:text-[#0076FF] text-left truncate block w-full cursor-pointer"
-                      >
-                        {item.title}
-                      </button>
-                    ) : (
-                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {item.title}
+                {proposingEntries
+                  ? isFr
+                    ? "Préparation…"
+                    : "Preparing…"
+                  : isFr
+                    ? "Préparer les écritures à valider (IA)"
+                    : "Prepare entries for validation (AI)"}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {(compact ? pendingItems.slice(0, 5) : pendingItems).map((item) => {
+              const key = `${item.kind}:${item.id}`;
+              const isBusy = reviewingKey === key;
+              const matchedInv =
+                item.kind === "invoice" ? invoicesWithDuplicates.find((i) => i.id === item.id) : undefined;
+              return (
+                <div
+                  key={key}
+                  className="p-3 rounded-xl border border-slate-200/80 dark:border-white/[0.07] bg-slate-50/60 dark:bg-[#111D3D]/50 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      {matchedInv ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoice(matchedInv)}
+                          className="text-xs font-bold text-slate-900 dark:text-white hover:text-[#0076FF] text-left truncate block w-full cursor-pointer"
+                        >
+                          {item.title}
+                        </button>
+                      ) : (
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {item.title}
+                        </div>
+                      )}
+                      <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] truncate">
+                        {item.subtitle || ""}
+                        {item.date ? ` · ${item.date}` : ""}
                       </div>
-                    )}
-                    <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] truncate">
-                      {item.subtitle || ""}
-                      {item.date ? ` · ${item.date}` : ""}
+                    </div>
+                    <div
+                      className={`text-xs font-mono font-extrabold shrink-0 ${
+                        item.direction === "expense"
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-slate-900 dark:text-[#00D4FF]"
+                      }`}
+                    >
+                      <DisplayAmount amount={item.amount} currency={item.currency || currency} locale={locale} align="end" />
                     </div>
                   </div>
-                  <div
-                    className={`text-xs font-mono font-extrabold shrink-0 ${
-                      item.direction === "expense"
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-slate-900 dark:text-[#00D4FF]"
-                    }`}
-                  >
-                    <DisplayAmount amount={item.amount} currency={item.currency || currency} locale={locale} align="end" />
-                  </div>
+
+                  {canWriteAccounting && (
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleReviewItem(item, "reject")}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        <X size={12} />
+                        <span>{isFr ? "Rejeter" : "Reject"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleReviewItem(item, "approve")}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        <Check size={12} />
+                        <span>{isBusy ? "…" : isFr ? "Approuver" : "Approve"}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
+              );
+            })}
 
-                {canWriteAccounting && (
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleReviewItem(item, "reject")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
-                    >
-                      <X size={12} />
-                      <span>{isFr ? "Rejeter" : "Reject"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleReviewItem(item, "approve")}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
-                    >
-                      <Check size={12} />
-                      <span>{isBusy ? "…" : isFr ? "Approuver" : "Approve"}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {compact && pendingItems.length > 5 && (
-            <button
-              type="button"
-              onClick={() => setMainTab("pending")}
-              className="w-full py-1.5 text-xs font-bold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
-            >
-              {isFr ? `Voir les ${pendingItems.length} éléments →` : `View all ${pendingItems.length} items →`}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+            {compact && pendingItems.length > 5 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMainTab("records");
+                  setRecordsView("pending");
+                }}
+                className="w-full py-1.5 text-xs font-bold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+              >
+                {isFr ? `Voir les ${pendingItems.length} éléments →` : `View all ${pendingItems.length} items →`}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const selectedPoint =
     chartSeries.find((pt) => pt.period === selectedChartPeriod) ??
@@ -1873,7 +1948,7 @@ export function AccountingView() {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-12">
-      {/* 1. Clean Single-Row Executive Header */}
+      {/* 1. Ultra-Clean Executive Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
         <div className="flex items-start sm:items-center gap-3">
           <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF] shrink-0">
@@ -1882,31 +1957,37 @@ export function AccountingView() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
-                {t.navigation.accountingAi || (isFr ? "Comptabilité IA" : "Accounting AI")}
+                {t.navigation.accountingAi || (isFr ? "Comptabilité" : "Accounting")}
               </h1>
 
               {overview?.source_context?.selection && (
                 <span
-                  role={overview.source_context.state === "READY" ? "status" : "alert"}
+                  role={sourceReady ? "status" : "alert"}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                    overview.source_context.state === "READY"
+                    sourceReady
                       ? "border-emerald-300/70 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-300"
                       : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-300"
                   }`}
                 >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      overview.source_context.state === "READY" ? "bg-emerald-500" : "bg-amber-500"
-                    }`}
-                  />
+                  <span className={`w-1.5 h-1.5 rounded-full ${sourceReady ? "bg-emerald-500" : "bg-amber-500"}`} />
                   <span>{overview.source_context.name || (isFr ? "Source active" : "Active source")}</span>
                   <span className="opacity-60">·</span>
                   <span>{currency}</span>
-                  {overview.source_context.last_synchronized_at && (
+                  {sourceReady && (
                     <>
                       <span className="opacity-60">·</span>
-                      <span className="font-normal">
-                        {overview.source_context.last_synchronized_at.slice(0, 10)}
+                      <span>
+                        {isStrictlyUpToDate
+                          ? isFr
+                            ? "✓ Synchronisé"
+                            : "✓ Synced"
+                          : totalPendingCount > 0
+                            ? isFr
+                              ? `${totalPendingCount} à valider`
+                              : `${totalPendingCount} to validate`
+                            : isFr
+                              ? "✓ Prêt"
+                              : "✓ Ready"}
                       </span>
                     </>
                   )}
@@ -1915,13 +1996,13 @@ export function AccountingView() {
             </div>
             <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
               {isFr
-                ? "Module complémentaire simple et contrôlé : Grand Livre, validation des écritures, factures AR/AP et dossier comptable prêt pour votre comptable ou Fisqora."
-                : "Simple, controlled business accounting companion: General Ledger, approval queue, AR/AP invoices, and accountant-ready exports."}
+                ? "Suivi financier simple et Grand Livre prêt pour votre comptable ou Fisqora."
+                : "Simple financial tracking and General Ledger ready for your accountant or Fisqora."}
             </p>
           </div>
         </div>
 
-        {/* Direct Action Toolbar */}
+        {/* Clean Primary Toolbar (matching mockup) */}
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           {canWriteAccounting && (
             <button
@@ -1934,27 +2015,13 @@ export function AccountingView() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setMainTab("pending");
-              setTimeout(() => {
-                document.getElementById("ocr-documents")?.scrollIntoView({ behavior: "smooth" });
-              }, 80);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
-          >
-            <Upload size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
-            <span>{isFr ? "Importer facture" : "Import invoice"}</span>
-          </button>
-
           <div className="relative">
             <button
               type="button"
               aria-expanded={exportMenuOpen}
               onClick={() => setExportMenuOpen((v) => !v)}
               disabled={Boolean(exportingFmt)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
             >
               <Download size={14} className="text-emerald-600 dark:text-emerald-400" />
               <span>
@@ -1963,8 +2030,8 @@ export function AccountingView() {
                     ? `Export ${exportingFmt.toUpperCase()}…`
                     : `Exporting ${exportingFmt.toUpperCase()}…`
                   : isFr
-                    ? "Exporter"
-                    : "Export"}
+                    ? "Exporter PDF / Excel"
+                    : "Export PDF / Excel"}
               </span>
               <ChevronDown size={13} />
             </button>
@@ -1984,7 +2051,7 @@ export function AccountingView() {
                   <div>
                     <div>{isFr ? "Dossier comptable (PDF)" : "Accounting Pack (PDF)"}</div>
                     <div className="text-[10px] font-normal text-slate-400">
-                      {isFr ? "Prêt pour comptable & Fisqora" : "Accountant & Fisqora ready"}
+                      {isFr ? "Prêt pour comptable & FISQORA" : "Accountant & FISQORA ready"}
                     </div>
                   </div>
                 </button>
@@ -2025,17 +2092,6 @@ export function AccountingView() {
             )}
           </div>
 
-          {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setKpiDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
-            >
-              <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
-              <span>{isFr ? "Personnaliser les KPI" : "Customize KPIs"}</span>
-            </button>
-          )}
-
           <button
             type="button"
             onClick={handleRefresh}
@@ -2049,81 +2105,89 @@ export function AccountingView() {
         </div>
       </div>
 
-      {/* 2. Single-Row Workspace Navigation Tabs */}
-      <HorizontalScroller>
-        <div
-          role="tablist"
-          aria-label={isFr ? "Espaces comptables" : "Accounting workspaces"}
-          className="flex w-max items-center gap-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/[0.08] p-1 text-xs font-semibold print:hidden"
-        >
-          {(
-            [
-              { id: "overview", label: isFr ? "Vue exécutive" : "Executive Overview" },
-              {
-                id: "pending",
-                label: isFr ? "À valider" : "To Validate",
-                badge: totalPendingCount > 0 ? totalPendingCount : undefined,
-                badgeTone: "amber",
-              },
-              {
-                id: "transactions",
-                label: isFr ? "Transactions" : "Transactions",
-                badge: filteredTransactions.length > 0 ? filteredTransactions.length : undefined,
-              },
-              {
-                id: "invoices",
-                label: isFr ? "Factures AR / AP" : "Invoices AR / AP",
-                badge: filteredInvoices.length > 0 ? filteredInvoices.length : undefined,
-              },
-              { id: "ledger", label: isFr ? "Grand Livre & États" : "General Ledger & Statements" },
-              {
-                id: "audit",
-                label: isFr ? "Trésorerie & Audit" : "Cash Flow & Audit",
-                badge: auditIssuesCount > 0 ? auditIssuesCount : undefined,
-                badgeTone: "amber",
-              },
-            ] as Array<{
-              id: MainTab;
-              label: string;
-              badge?: number;
-              badgeTone?: "amber";
-            }>
-          ).map((tab) => {
-            const active = mainTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setMainTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
-                  active
-                    ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
-                      active
-                        ? "bg-slate-900/10 dark:bg-white/20 text-current"
-                        : tab.badgeTone === "amber"
-                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          : "bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300"
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </HorizontalScroller>
+      {/* 2. Exact 4-Tab Bar + Right-Aligned "Personnaliser KPI" */}
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <HorizontalScroller>
+          <div
+            role="tablist"
+            aria-label={isFr ? "Espaces comptables" : "Accounting workspaces"}
+            className="flex w-max items-center gap-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/[0.08] p-1 text-xs font-semibold"
+          >
+            {(
+              [
+                { id: "overview", label: isFr ? "Résumé" : "Summary" },
+                {
+                  id: "records",
+                  label: isFr ? "Transactions & Factures" : "Transactions & Invoices",
+                  badge:
+                    totalPendingCount > 0
+                      ? totalPendingCount
+                      : recordsCount > 0
+                        ? recordsCount
+                        : undefined,
+                  badgeTone: totalPendingCount > 0 ? "amber" : undefined,
+                },
+                { id: "ledger", label: isFr ? "Grand Livre & Export" : "General Ledger & Export" },
+                {
+                  id: "audit",
+                  label: "Audit",
+                  badge: auditIssuesCount > 0 ? auditIssuesCount : undefined,
+                  badgeTone: auditIssuesCount > 0 ? "amber" : undefined,
+                },
+              ] as Array<{
+                id: MainTab;
+                label: string;
+                badge?: number;
+                badgeTone?: "amber";
+              }>
+            ).map((tab) => {
+              const active = mainTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setMainTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
+                    active
+                      ? "bg-[#0076FF] text-white font-bold shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : tab.badgeTone === "amber"
+                            ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            : "bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300"
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </HorizontalScroller>
 
-      {/* Slim Single Contextual Status / Error / Action Strip (only when actionable) */}
+        {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setKpiDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
+            <span>{isFr ? "Personnaliser KPI" : "Customize KPIs"}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Slim Feedback / Alert Strip */}
       {actionFeedback && (
         <div
           role={actionFeedback.tone === "err" ? "alert" : "status"}
@@ -2142,15 +2206,6 @@ export function AccountingView() {
             <X size={13} />
           </button>
         </div>
-      )}
-
-      {proposalFeedback && (
-        <p
-          role="status"
-          className="rounded-xl px-3.5 py-2 text-xs font-semibold bg-blue-50 dark:bg-[#111D3D] border border-blue-200/70 dark:border-[#0076FF]/30 text-[#0076FF] dark:text-[#00D4FF]"
-        >
-          {proposalFeedback}
-        </p>
       )}
 
       {overview?.source_context?.selection && overview.source_context.state !== "READY" && (
@@ -2198,12 +2253,12 @@ export function AccountingView() {
         </div>
       )}
 
-      {/* ==================== TAB 1: EXECUTIVE OVERVIEW ==================== */}
+      {/* ==================== TAB 1: RÉSUMÉ (4 KPIs + 2-COLUMN COCKPIT) ==================== */}
       {mainTab === "overview" && (
         <div className="space-y-5">
-          {/* Dynamic Clickable KPI Cards (4–6 primary indicators max) */}
+          {/* 4 KPI Row Maximum (never repeated numbers, never >4 in default mode) */}
           {dynamicVisible !== null ? (
-            dynamicVisible.length > 0 ? (
+            dynamicVisible.length > 0 || isStrictlyUpToDate || totalPendingCount > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
                 {dynamicVisible.map((item) => (
                   <DynamicKpiTile
@@ -2214,6 +2269,77 @@ export function AccountingView() {
                     onClick={() => handleKpiClick(item)}
                   />
                 ))}
+
+                {/* 4th Interactive Validation Status Card when < 4 KPIs are returned */}
+                {dynamicVisible.length < 4 && (isStrictlyUpToDate || totalPendingCount > 0 || canProposeFromSource) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMainTab("records");
+                      setRecordsView(totalPendingCount > 0 ? "pending" : "transactions");
+                    }}
+                    className="h-full min-h-[138px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 hover:shadow-md shadow-xs flex flex-col justify-between gap-2.5 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF]">
+                          {isStrictlyUpToDate ? <CheckCircle2 size={14} /> : <Clock size={14} />}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            isStrictlyUpToDate
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          {isStrictlyUpToDate
+                            ? isFr
+                              ? "✓ 0 en attente"
+                              : "✓ 0 pending"
+                            : totalPendingCount > 0
+                              ? isFr
+                                ? `${totalPendingCount} à valider`
+                                : `${totalPendingCount} to validate`
+                              : isFr
+                                ? "Nouvelles données"
+                                : "New data ready"}
+                        </span>
+                      </div>
+                      <div className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-[#CBD5E1]">
+                        {isFr ? "Statut validation" : "Validation Status"}
+                      </div>
+                    </div>
+
+                    <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
+                      {isStrictlyUpToDate
+                        ? isFr
+                          ? "Tout est à jour"
+                          : "Up to date"
+                        : totalPendingCount > 0
+                          ? isFr
+                            ? `${totalPendingCount} en attente`
+                            : `${totalPendingCount} pending`
+                          : isFr
+                            ? "À préparer"
+                            : "Ready to review"}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                      <span className="truncate">
+                        {hasConfirmedLedger && isLedgerBalanced
+                          ? isFr
+                            ? "Grand Livre équilibré"
+                            : "Balanced ledger"
+                          : isFr
+                            ? "Gouvernance active"
+                            : "Governance active"}
+                      </span>
+                      <span className="text-[10px] font-bold text-[#0076FF] dark:text-[#00D4FF] whitespace-nowrap">
+                        {isFr ? "Voir détail" : "View detail"} →
+                      </span>
+                    </div>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-dashed border-slate-200 dark:border-white/[0.08] text-center space-y-2">
@@ -2250,7 +2376,10 @@ export function AccountingView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMainTab("transactions")}
+                    onClick={() => {
+                      setMainTab("records");
+                      setRecordsView("transactions");
+                    }}
                     className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
                   >
                     <div className="flex items-center justify-between w-full text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
@@ -2269,7 +2398,7 @@ export function AccountingView() {
                     className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
                   >
                     <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-                      {isFr ? "Profit net comptabilisé" : "Posted Net Profit"}
+                      {isFr ? "Bénéfice net comptable" : "Confirmed Net Profit"}
                     </div>
                     <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
                       <DisplayAmount amount={netProfit} currency={currency} locale={locale} />
@@ -2280,7 +2409,10 @@ export function AccountingView() {
               {invoices.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setMainTab("invoices")}
+                  onClick={() => {
+                    setMainTab("records");
+                    setRecordsView("invoices");
+                  }}
                   className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0076FF]/60 shadow-xs flex flex-col justify-between text-left cursor-pointer"
                 >
                   <div className="text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
@@ -2294,29 +2426,32 @@ export function AccountingView() {
             </div>
           ) : null}
 
-          {/* 2-Column Asymmetric Cockpit */}
+          {/* 2-Column Asymmetric Layout */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             {/* Left Main Analytical Column */}
             <div className="xl:col-span-8 space-y-5">
-              {/* Interactive Chart */}
+              {/* Interactive Historical Chart */}
               {overview?.chart?.available && chartSeries.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                <div
+                  id="accounting-chart"
+                  className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3"
+                >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
                         <TrendingUp size={16} className="text-[#0076FF]" />
                         <span>
-                          {isFr ? "Performance financière & Trésorerie" : "Financial Performance & Cash Flow"}
+                          {isFr ? "Évolution mensuelle — Revenus & Profit" : "Monthly Evolution — Revenue & Profit"}
                         </span>
                       </h2>
                       <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                         {overview.chart.origin === "confirmed_ledger"
                           ? isFr
-                            ? "Calculé exclusivement à partir du Grand Livre confirmé."
-                            : "Computed strictly from the confirmed General Ledger."
+                            ? "Calculé à partir des dates réelles des écritures validées au Grand Livre."
+                            : "Computed from actual dates of confirmed General Ledger entries."
                           : isFr
-                            ? `Source « ${detectedSources.map((s) => s.name).join(", ") || overview.source_context?.name || "Active"} » · Cliquez sur une barre pour inspecter la période.`
-                            : "Click any bar to inspect exact period figures."}
+                            ? `Source « ${detectedSources.map((s) => s.name).join(", ") || overview.source_context?.name || "Active"} » · Dates réelles des données · Cliquez sur une barre pour inspecter.`
+                            : "Actual data dates · Click any bar to inspect exact period figures."}
                       </p>
                     </div>
 
@@ -2335,7 +2470,7 @@ export function AccountingView() {
                           onClick={() => setPeriodFilter(pid)}
                           className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                             periodFilter === pid
-                              ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                              ? "bg-[#0076FF] text-white font-bold shadow-xs"
                               : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                           }`}
                         >
@@ -2379,6 +2514,7 @@ export function AccountingView() {
                               key={pt.period}
                               type="button"
                               onClick={() => setSelectedChartPeriod(pt.period)}
+                              onMouseEnter={() => setSelectedChartPeriod(pt.period)}
                               title={`${pt.period}: ${revNum ?? 0} ${currency}${profVal != null ? ` | Profit: ${profVal} ${currency}` : ""}`}
                               className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-1 py-0.5 transition-colors cursor-pointer ${
                                 isSelected
@@ -2389,7 +2525,7 @@ export function AccountingView() {
                               <div className="w-full max-w-[26px] flex items-end gap-1 h-full justify-center">
                                 {revNum != null && (
                                   <div
-                                    className="w-1/2 rounded-t bg-[#0076FF]"
+                                    className="w-1/2 rounded-t bg-gradient-to-t from-[#0076FF] to-[#00D4FF]"
                                     style={{ height: `${revH}%` }}
                                   />
                                 )}
@@ -2417,7 +2553,8 @@ export function AccountingView() {
                       </span>
                       <div className="flex flex-wrap items-center gap-4">
                         {(selectedPoint.revenue ?? selectedPoint.sales) != null && (
-                          <span className="text-[#0076FF] dark:text-[#00D4FF] font-bold">
+                          <span className="inline-flex items-center gap-1.5 text-[#0076FF] dark:text-[#00D4FF] font-bold">
+                            <span className="w-2 h-2 rounded-xs bg-[#0076FF]" />
                             {overview.chart.origin === "confirmed_ledger"
                               ? isFr
                                 ? "Revenus : "
@@ -2433,7 +2570,8 @@ export function AccountingView() {
                           </span>
                         )}
                         {selectedPoint.profit != null && (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                          <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
+                            <span className="w-2 h-2 rounded-xs bg-emerald-500" />
                             {isFr ? "Profit : " : "Profit: "}
                             <DisplayAmount
                               amount={Number(selectedPoint.profit)}
@@ -2448,18 +2586,21 @@ export function AccountingView() {
                 </div>
               )}
 
-              {/* Clickable Department / Product Profitability Breakdown */}
+              {/* Clickable Top Categories / Departments */}
               {(deptRows.length > 0 || productRows.length > 0) && (
-                <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+                <div
+                  id="accounting-categories"
+                  className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
                       {deptRows.length > 0
                         ? isFr
-                          ? "Rentabilité par département / catégorie"
-                          : "Profitability by Department / Category"
+                          ? "Top Catégories"
+                          : "Top Categories"
                         : isFr
-                          ? "Rentabilité par produit / service"
-                          : "Profitability by Product / Service"}
+                          ? "Top Produits / Services"
+                          : "Top Products / Services"}
                     </h3>
                     <span className="text-[11px] text-slate-400">
                       {isFr ? "Cliquez sur une ligne pour analyser" : "Click a row to inspect"}
@@ -2508,7 +2649,7 @@ export function AccountingView() {
                             )}
                             {d.margin_pct != null && (
                               <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                                {d.margin_pct}%
+                                {d.margin_pct} %
                               </span>
                             )}
                             <ArrowUpRight size={13} className="text-slate-400 group-hover:text-[#0076FF]" />
@@ -2521,103 +2662,109 @@ export function AccountingView() {
               )}
             </div>
 
-            {/* Right Control Column: Quick Approval Queue + Grand Livre Health */}
+            {/* Right Control Column: Approval Queue (only when pending) + Accountant/FISQORA Export Card */}
             <div className="xl:col-span-4 space-y-5">
               {renderPendingApprovalCard(true)}
 
-              {/* État du Grand Livre Card */}
-              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-[#111D3D] text-[#0076FF] dark:text-[#00D4FF]">
-                      <BookOpenCheck size={15} />
-                    </span>
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB]">
-                      {isFr ? "État du Grand Livre" : "General Ledger Status"}
+                      {isFr ? "Prêt pour votre comptable / Fisqora" : "Ready for Accountant / Fisqora"}
                     </h3>
                   </div>
 
                   {hasConfirmedLedger ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold">
-                      <ShieldCheck size={11} />
-                      {statements?.trial_balance?.is_balanced !== false
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-extrabold">
+                      <ShieldCheck size={12} />
+                      {isLedgerBalanced
                         ? isFr
-                          ? "Équilibré ✓"
-                          : "Balanced ✓"
+                          ? "Grand Livre équilibré ✓"
+                          : "General Ledger Balanced ✓"
                         : isFr
-                          ? "À vérifier"
-                          : "Check"}
+                          ? "Équilibre à vérifier"
+                          : "Check balance"}
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
-                      {isFr ? "En attente" : "Pending"}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[11px] font-bold">
+                      {isFr ? "Aucune écriture confirmée" : "No confirmed entries yet"}
                     </span>
                   )}
                 </div>
 
-                <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] leading-relaxed">
-                  {isFr
-                    ? "Registre officiel chronologique (Débit = Crédit) de vos écritures validées — prêt à exporter en PDF/Excel pour votre comptable ou Fisqora."
-                    : "Official chronological ledger (Debit = Credit) of confirmed entries — ready to export in PDF/Excel for your accountant or Fisqora."}
-                </p>
-
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70">
-                    <div className="text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+                <div className="space-y-2 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70 flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-[#94A3B8] font-medium">
                       {isFr ? "Écritures validées" : "Confirmed entries"}
-                    </div>
-                    <div className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
-                      {overview?.ledger_status?.confirmed_tx_count ??
-                        overview?.confirmed_transactions_count ??
-                        0}
-                    </div>
+                    </span>
+                    <span className="font-extrabold text-slate-900 dark:text-white font-mono">
+                      {confirmedTxCount}
+                    </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70">
-                    <div className="text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8]">
-                      {isFr ? "Résultat net validé" : "Posted Net Income"}
-                    </div>
-                    <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                      {statements?.income_statement?.net_income != null ||
-                      overview?.ledger_status?.net_profit != null ? (
-                        <DisplayAmount
-                          amount={Number(
-                            statements?.income_statement?.net_income ??
-                              overview?.ledger_status?.net_profit ??
-                              0
-                          )}
-                          currency={currency}
-                          locale={locale}
-                        />
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]/70 flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-[#94A3B8] font-medium">
+                      {isFr ? "Balance" : "Trial Balance"}
+                    </span>
+                    <span className="font-extrabold text-slate-900 dark:text-white font-mono">
+                      {balanceTotal != null && balanceTotal > 0 ? (
+                        <DisplayAmount amount={Number(balanceTotal)} currency={currency} locale={locale} />
                       ) : (
                         "—"
                       )}
-                    </div>
+                    </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setMainTab("ledger")}
-                    className="flex-1 py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-xs font-bold text-slate-800 dark:text-white cursor-pointer"
-                  >
-                    {isFr ? "Ouvrir Grand Livre" : "Open Ledger"}
-                  </button>
+                <div className="space-y-2 pt-1">
                   <button
                     type="button"
                     onClick={() => void handleExport("pdf")}
                     disabled={Boolean(exportingFmt)}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
                   >
-                    <Download size={13} />
-                    <span>PDF</span>
+                    <Download size={14} />
+                    <span>{isFr ? "Télécharger Dossier PDF" : "Download PDF Pack"}</span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("xlsx")}
+                      disabled={Boolean(exportingFmt)}
+                      className="py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                    >
+                      Excel (.xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("csv")}
+                      disabled={Boolean(exportingFmt)}
+                      className="py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                    >
+                      CSV
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMainTab("records");
+                      setRecordsView("ocr");
+                      setTimeout(() => {
+                        document.getElementById("ocr-documents")?.scrollIntoView({ behavior: "smooth" });
+                      }, 80);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-slate-200/70 dark:border-white/[0.07] hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    <Upload size={13} />
+                    <span>{isFr ? "Importer une facture (OCR)" : "Import an invoice (OCR)"}</span>
                   </button>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Slim Invoice Window Status Bar (always visible when invoices loaded so pagination stays 1 click) */}
+          {/* Slim Invoice Window Pagination Bar */}
           {invoices.length > 0 && (
             <div className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#94A3B8]">
               <span>
@@ -2641,50 +2788,93 @@ export function AccountingView() {
         </div>
       )}
 
-      {/* ==================== TAB 2: À VALIDER (PENDING QUEUE) ==================== */}
-      {mainTab === "pending" && (
-        <div className="space-y-5">
-          {renderPendingApprovalCard(false)}
-        </div>
-      )}
-
-      {/* ==================== TAB 3: TRANSACTIONS ==================== */}
-      {mainTab === "transactions" && (
+      {/* ==================== TAB 2: TRANSACTIONS & FACTURES ==================== */}
+      {mainTab === "records" && (
         <div className="space-y-4">
-          {renderFilterStrip()}
-          {renderLedgerTransactionsSection()}
-        </div>
-      )}
-
-      {/* ==================== TAB 4: FACTURES AR / AP ==================== */}
-      {mainTab === "invoices" && (
-        <div className="space-y-4">
-          {renderFilterStrip()}
-          {invoices.length > 0 && (
-            <div className="px-4 py-2 rounded-xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#94A3B8]">
-              <span>
-                {isFr
-                  ? `${filteredInvoices.length} facture(s) affichée(s) sur ${invoices.length} chargée(s) (fenêtre max ${invoiceLimit}).`
-                  : `Showing ${filteredInvoices.length} of ${invoices.length} loaded invoice(s) (window max ${invoiceLimit}).`}
-              </span>
-              {invoices.length >= invoiceLimit && invoiceLimit < MAX_ACCOUNTING_LIMIT && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <HorizontalScroller>
+              <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-[#111D3D] p-1 text-xs font-semibold">
                 <button
                   type="button"
-                  onClick={() => setInvoiceLimit(MAX_ACCOUNTING_LIMIT)}
-                  className="font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+                  onClick={() => setRecordsView("transactions")}
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                    recordsView === "transactions"
+                      ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
                 >
-                  {isFr
-                    ? `Charger plus de factures (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`
-                    : `Load more invoices (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`}
+                  {isFr ? `Écritures (${filteredTransactions.length})` : `Entries (${filteredTransactions.length})`}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordsView("pending")}
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                    recordsView === "pending"
+                      ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {isFr ? `À valider (${totalPendingCount})` : `To Validate (${totalPendingCount})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordsView("invoices")}
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                    recordsView === "invoices"
+                      ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {isFr ? `Factures AR / AP (${filteredInvoices.length})` : `Invoices AR / AP (${filteredInvoices.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordsView("ocr")}
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                    recordsView === "ocr"
+                      ? "bg-white dark:bg-[#0076FF] text-slate-900 dark:text-white font-bold shadow-xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {isFr ? "OCR & Pièces" : "OCR & Documents"}
+                </button>
+              </div>
+            </HorizontalScroller>
+          </div>
+
+          {recordsView !== "ocr" && renderFilterStrip()}
+
+          {recordsView === "transactions" && renderLedgerTransactionsSection()}
+          {recordsView === "pending" && renderPendingApprovalCard(false)}
+          {recordsView === "invoices" && (
+            <div className="space-y-4">
+              {invoices.length > 0 && (
+                <div className="px-4 py-2 rounded-xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                  <span>
+                    {isFr
+                      ? `${filteredInvoices.length} facture(s) affichée(s) sur ${invoices.length} chargée(s) (fenêtre max ${invoiceLimit}).`
+                      : `Showing ${filteredInvoices.length} of ${invoices.length} loaded invoice(s) (window max ${invoiceLimit}).`}
+                  </span>
+                  {invoices.length >= invoiceLimit && invoiceLimit < MAX_ACCOUNTING_LIMIT && (
+                    <button
+                      type="button"
+                      onClick={() => setInvoiceLimit(MAX_ACCOUNTING_LIMIT)}
+                      className="font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline cursor-pointer"
+                    >
+                      {isFr
+                        ? `Charger plus de factures (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`
+                        : `Load more invoices (+${MAX_ACCOUNTING_LIMIT - invoiceLimit})`}
+                    </button>
+                  )}
+                </div>
               )}
+              {renderInvoicesSection()}
             </div>
           )}
-          {renderInvoicesSection()}
         </div>
       )}
 
-      {/* ==================== TAB 5: GRAND LIVRE & ÉTATS ==================== */}
+      {/* ==================== TAB 3: GRAND LIVRE & EXPORT ==================== */}
       {mainTab === "ledger" && (
         <div className="space-y-5">
           <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
@@ -2699,8 +2889,8 @@ export function AccountingView() {
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     {isFr
-                      ? "Toutes vos écritures validées (Débit = Crédit), prêtes à télécharger pour votre comptable ou à transférer vers Fisqora."
-                      : "All confirmed entries (Debit = Credit), ready to download for your accountant or import into Fisqora."}
+                      ? "Toutes vos écritures validées (Débit = Crédit), prêtes à télécharger pour votre comptable ou à transférer vers FISQORA."
+                      : "All confirmed entries (Debit = Credit), ready to download for your accountant or import into FISQORA."}
                   </p>
                 </div>
               </div>
@@ -2900,6 +3090,47 @@ export function AccountingView() {
                     </div>
                   </div>
                 )}
+
+                {taxesSummary && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs">
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {isFr ? "Taxes collectées (2100)" : "Collected Tax Payable (2100)"}
+                      </div>
+                      <div className="text-base font-extrabold font-mono mt-1">
+                        <DisplayAmount
+                          amount={Number(taxesSummary.collected_payable ?? 0)}
+                          currency={currency}
+                          locale={locale}
+                        />
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {isFr ? "Crédits sur intrants CTI/RTI (1300)" : "Input Tax Credits (1300)"}
+                      </div>
+                      <div className="text-base font-extrabold font-mono mt-1">
+                        <DisplayAmount
+                          amount={Number(taxesSummary.input_credits ?? 0)}
+                          currency={currency}
+                          locale={locale}
+                        />
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {isFr ? "Solde net de taxes documentées" : "Net Documented Tax Balance"}
+                      </div>
+                      <div className="text-base font-extrabold font-mono text-[#0076FF] dark:text-[#00D4FF] mt-1">
+                        <DisplayAmount
+                          amount={Number(taxesSummary.net_payable ?? 0)}
+                          currency={currency}
+                          locale={locale}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <div className="p-8 rounded-2xl bg-slate-50/70 dark:bg-[#111D3D]/50 border border-dashed border-slate-200 dark:border-white/10 text-center space-y-3">
@@ -2910,14 +3141,17 @@ export function AccountingView() {
                 </div>
                 <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
                   {isFr
-                    ? "Pour alimenter votre Grand Livre sans polluer vos vrais chiffres, approuvez les propositions dans « À valider » ou ajoutez une écriture manuelle."
-                    : "Approve entries in 'To Validate' or add a manual entry to populate your official General Ledger."}
+                    ? "Approuvez les propositions dans « Transactions & Factures » ou ajoutez une écriture manuelle pour alimenter vos états financiers."
+                    : "Approve proposals in 'Transactions & Invoices' or add a manual entry to populate your official statements."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {totalPendingCount > 0 && (
                     <button
                       type="button"
-                      onClick={() => setMainTab("pending")}
+                      onClick={() => {
+                        setMainTab("records");
+                        setRecordsView("pending");
+                      }}
                       className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer"
                     >
                       {isFr ? `Valider (${totalPendingCount})` : `Review (${totalPendingCount})`}
@@ -2939,10 +3173,9 @@ export function AccountingView() {
         </div>
       )}
 
-      {/* ==================== TAB 6: TRÉSORERIE & AUDIT ==================== */}
+      {/* ==================== TAB 4: AUDIT & TRÉSORERIE ==================== */}
       {mainTab === "audit" && (
         <div className="space-y-5">
-          {/* Aging Schedule */}
           {(confirmedReceivableInvoices.length > 0 || confirmedPayableInvoices.length > 0) &&
             overview?.ar_aging &&
             overview?.ap_aging && (
@@ -2971,12 +3204,11 @@ export function AccountingView() {
               </div>
             )}
 
-          {/* Cash flow projection summary when available */}
           {forecast && (forecast.projected_final_balance != null || forecast.current_confirmed_balance != null) && (
             <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
               <div>
                 <div className="text-slate-500 font-semibold">
-                  {isFr ? "Solde confirmé actuel" : "Current Confirmed Balance"}
+                  {isFr ? "Solde bancaire / rapprochement" : "Bank / Reconciled Balance"}
                 </div>
                 <div className="text-lg font-extrabold font-mono mt-1">
                   <DisplayAmount
@@ -3013,7 +3245,6 @@ export function AccountingView() {
             </div>
           )}
 
-          {/* Anomalies */}
           {anomalies.length > 0 ? (
             <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-amber-300/70 dark:border-amber-600/30 space-y-3">
               <div className="flex items-center justify-between">
@@ -3064,8 +3295,14 @@ export function AccountingView() {
         </div>
       )}
 
-      {/* Always keep SelectedDocumentInvoices & OcrAccountingInbox mounted so initial OCR scope check runs immediately, visible cleanly in Overview (bottom) and Pending */}
-      <div className={mainTab === "overview" || mainTab === "pending" ? "space-y-4 print:hidden" : "hidden"}>
+      {/* Keep SelectedDocumentInvoices & OcrAccountingInbox mounted on overview (compact) and records/ocr so OCR scope loads cleanly on initial render */}
+      <div
+        className={
+          mainTab === "overview" || (mainTab === "records" && (recordsView === "ocr" || recordsView === "pending"))
+            ? "space-y-4 print:hidden"
+            : "hidden"
+        }
+      >
         <SelectedDocumentInvoices key={`selected:${sourceKey}`} isFr={isFr} />
         <OcrAccountingInbox key={sourceKey} isFr={isFr} onSelect={setSelectedInvoice} />
       </div>
@@ -3145,7 +3382,8 @@ export function AccountingView() {
                 type="button"
                 onClick={() => {
                   setSelectedDeptRow(null);
-                  setMainTab("transactions");
+                  setMainTab("records");
+                  setRecordsView("transactions");
                 }}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
               >
@@ -3365,7 +3603,8 @@ export function AccountingView() {
         onSelectTransaction={(txId) => {
           setHighlightedTxId(txId);
           setSelectedInvoice(null);
-          setMainTab("transactions");
+          setMainTab("records");
+          setRecordsView("transactions");
         }}
         onInvoiceUpdated={handleInvoiceUpdate}
       />

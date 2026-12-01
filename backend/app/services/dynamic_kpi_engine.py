@@ -1339,19 +1339,23 @@ def apply_kpi_preferences(
     enabled_set = set(prefs.get("enabled_keys") or [])
     disabled_set = set(prefs.get("disabled_keys") or [])
     custom_order = list(prefs.get("order") or [])
+    preset_name = str(prefs.get("preset") or "").strip().lower()
     has_explicit_enabled = bool(prefs.get("has_explicit_enabled_keys", False))
+    is_custom_layout = has_explicit_enabled and preset_name in {"custom", ""}
     order_index = {k: idx for idx, k in enumerate(custom_order)}
 
     enriched: list[DynamicKPICard] = []
     for idx, card in enumerate(cards):
         if card.key in disabled_set:
             user_on = False
-        elif enabled_set:
+        elif enabled_set and is_custom_layout:
+            user_on = card.key in enabled_set
+        elif enabled_set and not is_custom_layout:
             user_on = card.key in enabled_set
         else:
             user_on = True
         if (
-            not has_explicit_enabled
+            not is_custom_layout
             and user_on
             and card.key in AUDIT_HYGIENE_ZERO_SUPPRESSED_KEYS
             and card.value is not None
@@ -1365,7 +1369,7 @@ def apply_kpi_preferences(
         card.order = order_index.get(card.key, 1000 + idx)
         enriched.append(card)
 
-    if not has_explicit_enabled and max_default_visible > 0:
+    if not is_custom_layout and max_default_visible > 0:
         calculable_candidates = [c for c in enriched if c.visible]
         if len(calculable_candidates) > max_default_visible:
             ranked_primary = sorted(
