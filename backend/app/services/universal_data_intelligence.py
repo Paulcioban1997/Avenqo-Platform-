@@ -1307,6 +1307,15 @@ class UniversalDataIntelligenceEngine:
         monthly_sales: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_orders: dict[str, int] = defaultdict(int)
         provenance_cells: list[dict[str, Any]] = []
+        extracted_lines_detail: list[dict[str, Any]] = []
+        extracted_taxes_detail: list[dict[str, Any]] = []
+        primary_issuer: str | None = None
+        primary_recipient: str | None = None
+        primary_invoice_no: str | None = None
+        primary_po_no: str | None = None
+        primary_issue_date: str | None = None
+        primary_due_date: str | None = None
+        primary_sheet_name: str | None = None
         valid_invoices_count = 0
 
         for inv in invoices:
@@ -1388,6 +1397,22 @@ class UniversalDataIntelligenceEngine:
                     ar_due_sum += tot_c
 
             cust_name = str(inv.get("customer") or "").strip()
+            vend_name = str(inv.get("vendor") or "").strip()
+            if not primary_issuer and vend_name:
+                primary_issuer = vend_name
+            if not primary_recipient and cust_name:
+                primary_recipient = cust_name
+            if not primary_invoice_no and inv.get("invoice_number"):
+                primary_invoice_no = str(inv.get("invoice_number")).strip()
+            if not primary_po_no and inv.get("po_number"):
+                primary_po_no = str(inv.get("po_number")).strip()
+            if not primary_issue_date and inv.get("issue_date"):
+                primary_issue_date = str(inv.get("issue_date"))[:10]
+            if not primary_due_date and inv.get("due_date"):
+                primary_due_date = str(inv.get("due_date"))[:10]
+            if not primary_sheet_name and inv.get("sheet_name"):
+                primary_sheet_name = str(inv.get("sheet_name"))
+
             if cust_name:
                 customers_set.add(cust_name)
                 customer_sales[cust_name] += sub_c
@@ -1397,6 +1422,27 @@ class UniversalDataIntelligenceEngine:
                 lt = _conv(parse_decimal_amount(li.get("line_total")) or Decimal("0"), inv_curr)
                 line_sales_by_desc[desc] += lt
                 line_counts_by_desc[desc] += 1
+                if len(extracted_lines_detail) < 50:
+                    qty_v = parse_decimal_amount(li.get("quantity"))
+                    up_v = parse_decimal_amount(li.get("unit_price"))
+                    extracted_lines_detail.append({
+                        "description": desc,
+                        "quantity": float(qty_v) if qty_v is not None else None,
+                        "unit_price": quantize_money(_conv(up_v, inv_curr)) if up_v is not None else None,
+                        "line_total": quantize_money(lt),
+                        "cell_ref": li.get("cell_ref"),
+                    })
+
+            for tx_item in inv.get("taxes") or ():
+                if isinstance(tx_item, Mapping) and len(extracted_taxes_detail) < 12:
+                    tx_amt = _conv(parse_decimal_amount(tx_item.get("amount")) or Decimal("0"), inv_curr)
+                    rate_v = parse_decimal_amount(tx_item.get("rate_percent"))
+                    extracted_taxes_detail.append({
+                        "tax_type": tx_item.get("tax_type") or "TAX",
+                        "rate_percent": float(rate_v) if rate_v is not None else None,
+                        "amount": quantize_money(tx_amt),
+                        "raw_label": tx_item.get("raw_label") or tx_item.get("tax_type") or "Taxe",
+                    })
 
             ym = f"{dt.year:04d}-{dt.month:02d}" if dt is not None else (
                 f"{dataset.uploaded_at.year:04d}-{dataset.uploaded_at.month:02d}"
@@ -1548,6 +1594,17 @@ class UniversalDataIntelligenceEngine:
                 "taxes_documented": quantize_money(tax_sum) if has_any_tax else None,
                 "total_ttc": quantize_money(gross_total_sum),
                 "exchange_rates_applied": rates_used,
+                "document_intelligence": {
+                    "issuer_name": primary_issuer,
+                    "recipient_name": primary_recipient,
+                    "invoice_number": primary_invoice_no,
+                    "po_number": primary_po_no,
+                    "issue_date": primary_issue_date,
+                    "due_date": primary_due_date,
+                    "sheet_name": primary_sheet_name,
+                    "line_items": extracted_lines_detail,
+                    "taxes": extracted_taxes_detail,
+                },
                 "cells": provenance_cells,
             },
         )

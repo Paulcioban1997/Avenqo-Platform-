@@ -1462,6 +1462,14 @@ class InvoiceExtractionService:
             re.IGNORECASE,
         )
 
+        corp_suffix_re = re.compile(
+            r"\b(?:inc\.?|lt[ée]e\.?|ltd\.?|llc|corp\.?|s\.a\.?|enr\.?|senc)\b|^[A-Z][A-Z0-9&.\-]{1,}\s+\d{3,4}(?:\s+(?:inc|lt[ée]e|ltd)\.?)?$",
+            re.IGNORECASE,
+        )
+        cust_label_re = re.compile(
+            r"(?:factur[ée]?\s*[aà]|bill\s*to|sold\s*to|ship\s*to|client|customer|destinataire|acheteur|redevable|pour)\s*:?",
+            re.IGNORECASE,
+        )
         for idx_rk, rk in enumerate(sorted_row_keys):
             rcells = rows_map[rk]
             for c_pos, cell in enumerate(rcells):
@@ -1478,11 +1486,9 @@ class InvoiceExtractionService:
                 )
                 next_ref = rcells[c_pos + 1].cell_ref if c_pos + 1 < len(rcells) else cell.cell_ref
 
-                # Fournisseur en haut de facture (ex: "CIM Trans Inc.")
-                if meta_out["vendor"] is None and idx_rk <= 4:
-                    if re.search(r"\b(?:inc\.?|lt[ée]e\.?|ltd\.?|llc|corp\.?|s\.a\.?|enr\.?|senc)\b", txt, re.IGNORECASE) and not any(
-                        k in folded for k in ("facture a", "facturer a", "bill to", "sold to", "client", "destinataire")
-                    ):
+                # Fournisseur / Émetteur en haut de facture (ex: "CIM Trans Inc.")
+                if meta_out["vendor"] is None and idx_rk <= 5:
+                    if re.search(r"\b(?:inc\.?|lt[ée]e\.?|ltd\.?|llc|corp\.?|s\.a\.?|enr\.?|senc)\b", txt, re.IGNORECASE) and not cust_label_re.search(folded):
                         meta_out["vendor"] = txt
                         meta_out["vendor_ref"] = cell.cell_ref
                     elif folded.startswith(("fournisseur", "emetteur", "vendor", "from")):
@@ -1491,22 +1497,53 @@ class InvoiceExtractionService:
                             meta_out["vendor"] = val
                             meta_out["vendor_ref"] = next_ref if val == next_val else cell.cell_ref
 
-                # Client ("Facturé à : JAF 2000 Inc." ou cellule en dessous / à droite)
-                if meta_out["customer"] is None:
-                    if any(k in folded for k in ("facture a", "facturer a", "bill to", "sold to", "client :", "destinataire")):
+                # Client / Destinataire ("Facturé à : JAF 2000", "Client : JAF 2000", "Pour JAF 2000", ou cellule adjacente/dessous)
+                if meta_out["customer"] is None and idx_rk <= 14:
+                    if cust_label_re.search(folded):
                         after_colon = txt.split(":", 1)[1].strip() if ":" in txt else ""
-                        if after_colon:
+                        if not after_colon:
+                            m_inline = re.match(
+                                r"^(?:factur[ée]?\s*[aà]|bill\s*to|sold\s*to|ship\s*to|client|customer|destinataire|acheteur|pour)\s+(.+)$",
+                                txt,
+                                re.IGNORECASE,
+                            )
+                            if m_inline:
+                                cand_inline = m_inline.group(1).strip(" :-")
+                                if cand_inline and _fold_text(cand_inline) not in {"inc", "name", "nom", "adresse", "address"}:
+                                    after_colon = cand_inline
+                        if after_colon and not _fold_text(after_colon).startswith(("montant", "total", "date", "qte", "qty")):
                             meta_out["customer"] = after_colon
                             meta_out["customer_ref"] = cell.cell_ref
-                        elif next_val:
+                        elif next_val and len(next_val) >= 2:
                             meta_out["customer"] = next_val
                             meta_out["customer_ref"] = next_ref
                         elif idx_rk + 1 < len(sorted_row_keys):
                             below_cells = rows_map[sorted_row_keys[idx_rk + 1]]
-                            below_match = next((bc for bc in below_cells if bc.column >= cell.column and (bc.normalized_value or bc.raw_value)), None)
+                            below_match = next(
+                                (
+                                    bc
+                                    for bc in below_cells
+                                    if bc.column >= cell.column
+                                    and (bc.normalized_value or bc.raw_value)
+                                    and _fold_text(str(bc.normalized_value or bc.raw_value)) not in {"description", "montant", "amount", "total"}
+                                ),
+                                None,
+                            )
                             if below_match:
                                 meta_out["customer"] = str(below_match.normalized_value or below_match.raw_value).strip()
                                 meta_out["customer_ref"] = below_match.cell_ref
+                    elif (
+                        meta_out["vendor"] is not None
+                        and idx_rk <= 10
+                        and _fold_text(txt) != _fold_text(meta_out["vendor"])
+                        and corp_suffix_re.search(txt)
+                        and not inv_re.search(txt)
+                        and not po_re.search(txt)
+                        and parse_textual_or_iso_date(txt) is None
+                        and len(txt) <= 80
+                    ):
+                        meta_out["customer"] = txt
+                        meta_out["customer_ref"] = cell.cell_ref
 
                 # Numéro de facture
                 if meta_out["invoice_number"] is None:

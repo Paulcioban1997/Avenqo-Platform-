@@ -502,8 +502,9 @@ def test_4_kpi_cap_cash_revenue_separation_historical_chart_and_multipage_legal_
     # Un-reconciled manual/dataset_import revenue MUST NEVER fake cash_balance
     assert "cash_balance" not in vis_keys
 
-    # 2. Persistent Grand Livre counter in ledger_status matches confirmed statements (includes manual entry!)
-    assert intel["ledger_status"]["confirmed_tx_count"] == 37
+    # 2. Persistent Grand Livre counter in ledger_status matches scoped statements (36 dataset entries isolated from unrelated manual entry)
+    assert intel["ledger_status"]["confirmed_tx_count"] == 36
+    assert intel["ledger_status"]["company_confirmed_tx_count"] == 37
     assert intel["ledger_status"]["is_balanced"] is True
 
     # 3. Anti-duplicate proposal sync state is "synced_to_ledger" & button flag is False
@@ -542,7 +543,7 @@ def test_4_kpi_cap_cash_revenue_separation_historical_chart_and_multipage_legal_
     assert "GENERAL JOURNAL" in iif_text
     assert "fisqora" not in iif_text.lower()
 
-    r_json = client.get("/api/v1/accounting/export?format=json&locale=fr", headers={"X-Test-User-Id": str(owner.id)})
+    r_json = client.get("/api/v1/accounting/export?format=json&locale=fr&scope=company", headers={"X-Test-User-Id": str(owner.id)})
     assert r_json.status_code == 200
     json_payload = r_json.json()
     assert json_payload["schema_version"] == "avenqo.accounting_pack.v2"
@@ -644,13 +645,14 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     )
     session.commit()
 
-    # Upload an unvalidated November 2026 Excel invoice workbook (like 08-21.11.2026.xlsx)
+    # Upload an unvalidated November 2026 Excel invoice workbook (like 08-21.11.2026.xlsx from CIM TRANS Inc. for JAF 2000)
     wb = openpyxl.Workbook()
     ws = wb.active
     assert ws is not None
     ws.title = "Facture simple"
-    ws["A1"] = "FACTURE"
-    ws["A2"] = "Client: CIM TRANS Inc."
+    ws["A1"] = "CIM TRANS Inc."
+    ws["D1"] = "FACTURE"
+    ws["A2"] = "Client: JAF 2000"
     ws["A3"] = "Facture #: 8 - 21 November 2026"
     ws["A4"] = "Date: 2026-11-22"
     ws["A6"] = "Description"
@@ -720,7 +722,33 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
         assert series[-1]["primary_value"] == 0.0
         assert series[-1]["has_activity"] is False
 
-    # 4. Exported PDF explicitly distinguishes the unposted November file from the August permanent Grand Livre
+    # 4. Strict single-source isolation on Grand Livre (/statements, /transactions) & Accountant + Client PDFs:
+    # Default scope=selected MUST NEVER leak unrelated company manual entries ($5,000) into 08-21.11.2026.xlsx!
+    r_stmt_sel = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_stmt_sel.status_code == 200
+    stmt_sel = r_stmt_sel.json()
+    assert stmt_sel["available"] is False
+    assert stmt_sel["confirmed_tx_count"] == 0
+    assert stmt_sel["company_confirmed_tx_count"] == 1
+    dossier = stmt_sel["source_dossier"]
+    assert dossier is not None
+    assert dossier["issuer_name"] == "CIM TRANS Inc."
+    assert dossier["recipient_name"] == "JAF 2000"
+    assert dossier["subtotal_amount"] == pytest.approx(12299.28)
+    assert dossier["prepared_entries"][0]["debit_account_code"] == "1100"
+    assert dossier["prepared_entries"][0]["credit_account_code"] == "4100"
+
+    r_tx_sel = client.get("/api/v1/accounting/transactions", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_tx_sel.status_code == 200
+    assert all(tx["description"] != "Honoraires permanents août" for tx in r_tx_sel.json())
+
+    # Global company scope remains accessible explicitly via ?scope=company
+    r_stmt_co = client.get("/api/v1/accounting/statements?scope=company", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_stmt_co.status_code == 200
+    assert r_stmt_co.json()["available"] is True
+    assert r_stmt_co.json()["income_statement"]["revenue"] == pytest.approx(5000.0)
+
+    # Accountant PDF (scoped) shows CIM TRANS Inc. -> JAF 2000 & 12 299.28 CAD, NEVER leaks 5 000.00 CAD!
     r_pdf = client.get(
         "/api/v1/accounting/export?format=pdf&locale=fr",
         headers={"X-Test-User-Id": str(owner.id)},
@@ -728,10 +756,23 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     assert r_pdf.status_code == 200
     pdf_txt = "\n".join(p.extract_text() or "" for p in PdfReader(BytesIO(r_pdf.content)).pages)
     assert "08-21.11.2026.xlsx" in pdf_txt
-    assert "Analyse de la source sélectionnée" in pdf_txt
-    assert "Montant facturé (à taxer)" in pdf_txt
+    assert "CIM TRANS Inc." in pdf_txt
+    assert "JAF 2000" in pdf_txt
     assert "12 299.28 CAD" in pdf_txt
-    assert "Grand Livre permanent confirmé" in pdf_txt
+    assert "5 000.00" not in pdf_txt
+
+    # Client-ready PDF (audience=client) renders clean invoice statement for JAF 2000, zero Fisqora, zero unrelated ledger
+    r_cli_pdf = client.get(
+        "/api/v1/accounting/export?format=pdf&locale=fr&audience=client",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_cli_pdf.status_code == 200
+    cli_txt = "\n".join(p.extract_text() or "" for p in PdfReader(BytesIO(r_cli_pdf.content)).pages)
+    assert "CIM TRANS Inc." in cli_txt
+    assert "JAF 2000" in cli_txt
+    assert "12 299.28 CAD" in cli_txt
+    assert "5 000.00" not in cli_txt
+    assert "fisqora" not in cli_txt.lower()
 
     # 5. Proposing from selected source creates a 2026-11 to_verify entry for 12299.28
     r_prop = client.post(
@@ -875,7 +916,7 @@ def test_cpa_trial_balance_chart_of_accounts_separation_and_exports(env):
     )
     session.commit()
 
-    r_stmt = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)})
+    r_stmt = client.get("/api/v1/accounting/statements?scope=company", headers={"X-Test-User-Id": str(owner.id)})
     assert r_stmt.status_code == 200
     stmt = r_stmt.json()
     assert stmt["available"] is True
@@ -910,11 +951,11 @@ def test_cpa_trial_balance_chart_of_accounts_separation_and_exports(env):
     assert len(stmt["balance_sheet"]["liability_breakdown"]) >= 2
 
     # FEC & IIF match exact same separated account codes
-    fec_txt = client.get("/api/v1/accounting/export?format=fec&locale=fr", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8-sig")
+    fec_txt = client.get("/api/v1/accounting/export?format=fec&locale=fr&scope=company", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8-sig")
     assert "\t6100\tSalaires et charges sociales\t" in fec_txt
     assert "\t6200\tMarketing et publicite\t" in fec_txt or "\t6200\tMarketing et publicité\t" in fec_txt
     assert "\t6800\tCharges facturees fournisseurs (AP)\t" in fec_txt
-    iif_txt = client.get("/api/v1/accounting/export?format=iif&locale=en", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8")
+    iif_txt = client.get("/api/v1/accounting/export?format=iif&locale=en&scope=company", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8")
     assert "\t6100 Payroll & Benefits\t" in iif_txt
     assert "\t6800 Billed Supplier Expenses (AP)\t" in iif_txt
 

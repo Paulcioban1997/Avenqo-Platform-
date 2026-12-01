@@ -281,16 +281,18 @@ def propose_journal_entries_from_selected_source(
 
 @router.get("/statements")
 def get_financial_statements(
+    scope: Literal["selected", "company"] = Query(default="selected"),
     tenant: TenantContext = Depends(get_tenant_context),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Grand livre, balance de vérification, état des résultats, bilan et rapprochement bancaire (sur écritures confirmées uniquement)."""
+    """Grand livre, balance de vérification, état des résultats, bilan et dossier préparatoire de source."""
     from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
 
     return AccountingDynamicEngine(db).build_financial_statements(
         tenant,
         actor_user=identity.user,
+        scope=scope,
     )
 
 
@@ -299,11 +301,13 @@ def export_accounting_package(
     export_format: Literal["pdf", "xlsx", "csv", "fec", "iif", "json"] = Query(default="pdf", alias="format"),
     period: str = Query(default="all"),
     locale: str = Query(default="fr"),
+    scope: Literal["selected", "company"] = Query(default="selected"),
+    audience: Literal["accountant", "client"] = Query(default="accountant"),
     tenant: TenantContext = Depends(get_tenant_context),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Exporte le Dossier Comptable professionnel (PDF, Excel .xlsx, CSV, FEC, QuickBooks .iif ou JSON) basé sur les données réelles du tenant."""
+    """Exporte le Dossier Comptable ou Document Client (PDF, Excel .xlsx, CSV, FEC, QuickBooks .iif ou JSON)."""
     from backend.app.services.accounting_export_service import AccountingExportService
 
     try:
@@ -313,6 +317,8 @@ def export_accounting_package(
             fmt=export_format,
             period=period,
             locale=locale,
+            scope=scope,
+            audience=audience,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -470,12 +476,13 @@ def list_transactions(
     entry_kind: str | None = Query(default=None),
     category: str | None = Query(default=None),
     verification_status: str | None = Query(default=None),
+    scope: Literal["selected", "company"] = Query(default="selected"),
     limit: int = Query(default=50, le=200),
     tenant: TenantContext = Depends(get_tenant_context),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """Liste des écritures et transactions financières du tenant (avec protection RBAC des salaires RH)."""
+    """Liste des écritures et transactions financières du tenant (strictement isolée à la source active par défaut)."""
     can_payroll, payroll_reason = can_access_hr_payroll_summary(db, tenant.company_id, identity.user)
     if category and category.strip().lower() in PAYROLL_CATEGORIES and not can_payroll:
         raise HTTPException(
@@ -485,20 +492,14 @@ def list_transactions(
                 "Nécessite le module HR AI actif et un rôle exécutif/direction autorisé."
             ),
         )
-    dataset_ids, source_context = resolve_accounting_dataset_scope(db, tenant)
-    scope_filter = apply_dataset_scope(AccountingTransaction, dataset_ids)
-    if source_context.get("state") == "READY" or dataset_ids is None:
-        scope_filter = or_(
-            scope_filter,
-            and_(
-                AccountingTransaction.dataset_id.is_(None),
-                AccountingTransaction.source_module == "manual",
-            ),
+    dataset_ids, _source_context = resolve_accounting_dataset_scope(db, tenant)
+    if scope == "company" or dataset_ids is None:
+        stmt = select(AccountingTransaction).where(AccountingTransaction.company_id == tenant.company_id)
+    else:
+        stmt = select(AccountingTransaction).where(
+            AccountingTransaction.company_id == tenant.company_id,
+            apply_dataset_scope(AccountingTransaction, dataset_ids),
         )
-    stmt = select(AccountingTransaction).where(
-        AccountingTransaction.company_id == tenant.company_id,
-        scope_filter,
-    )
     if transaction_type:
         stmt = stmt.where(AccountingTransaction.transaction_type == transaction_type)
     if entry_kind:
@@ -655,19 +656,22 @@ def list_invoices(
     document_nature: str | None = Query(default=None),
     source_module: str | None = Query(default=None),
     duplicate_warning: bool | None = Query(default=None),
+    scope: Literal["selected", "company"] = Query(default="selected"),
     limit: int = Query(default=50, le=200),
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
     """Liste des factures et propositions documentaires du tenant."""
     dataset_ids, _source_context = resolve_accounting_dataset_scope(db, tenant)
+    if document_scope:
+        inv_filter: Any = (AccountingInvoice.source_module == "ocr") & AccountingInvoice.document_id.is_not(None)
+    elif scope == "company" or dataset_ids is None:
+        inv_filter = AccountingInvoice.company_id == tenant.company_id
+    else:
+        inv_filter = apply_dataset_scope(AccountingInvoice, dataset_ids)
     stmt = select(AccountingInvoice).where(
         AccountingInvoice.company_id == tenant.company_id,
-        (
-            (AccountingInvoice.source_module == "ocr") & AccountingInvoice.document_id.is_not(None)
-            if document_scope
-            else apply_dataset_scope(AccountingInvoice, dataset_ids)
-        ),
+        inv_filter,
     )
     if invoice_type:
         stmt = stmt.where(AccountingInvoice.invoice_type == invoice_type)
