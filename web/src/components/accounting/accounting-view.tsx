@@ -58,6 +58,8 @@ import {
 interface FinancialStatementsPayload {
   available: boolean;
   currency?: string;
+  period_start?: string | null;
+  period_end?: string | null;
   confirmed_tx_count?: number;
   confirmed_inv_count?: number;
   taxes_summary?: {
@@ -82,6 +84,8 @@ interface FinancialStatementsPayload {
       account_name_fr: string;
       account_name_en: string;
       account_type: string;
+      account_class_fr?: string;
+      account_class_en?: string;
       debit: number;
       credit: number;
     }>;
@@ -96,6 +100,12 @@ interface FinancialStatementsPayload {
     gross_profit?: number;
     operating_expenses?: number;
     net_income?: number;
+    expense_breakdown?: Array<{
+      account_code: string;
+      account_name_fr: string;
+      account_name_en: string;
+      amount: number;
+    }>;
   };
   balance_sheet?: {
     available?: boolean;
@@ -104,6 +114,18 @@ interface FinancialStatementsPayload {
     retained_earnings?: number;
     liabilities_and_equity?: number;
     is_balanced?: boolean;
+    asset_breakdown?: Array<{
+      account_code: string;
+      account_name_fr: string;
+      account_name_en: string;
+      amount: number;
+    }>;
+    liability_breakdown?: Array<{
+      account_code: string;
+      account_name_fr: string;
+      account_name_en: string;
+      amount: number;
+    }>;
     scope_note_fr?: string;
     scope_note_en?: string;
   };
@@ -229,12 +251,27 @@ interface FinancialOverview {
   chart?: {
     available?: boolean;
     origin?: string;
+    context_kind?: string;
+    title_fr?: string;
+    title_en?: string;
+    subtitle_fr?: string;
+    subtitle_en?: string;
+    primary_label_fr?: string;
+    primary_label_en?: string;
+    secondary_label_fr?: string | null;
+    secondary_label_en?: string | null;
+    tax_status_note_fr?: string | null;
+    tax_status_note_en?: string | null;
     series?: Array<{
       period: string;
       revenue?: number | null;
       sales?: number | null;
       profit?: number | null;
       expenses?: number | null;
+      inflows?: number | null;
+      outflows?: number | null;
+      primary_value?: number | null;
+      secondary_value?: number | null;
       has_activity?: boolean;
     }>;
   };
@@ -2458,25 +2495,62 @@ export function AccountingView() {
             {/* Left Main Analytical Column */}
             <div className="xl:col-span-8 space-y-5">
               {/* Interactive Historical Chart */}
-              {overview?.chart?.available && chartSeries.length > 0 && (
+              {overview?.chart?.available && chartSeries.length > 0 && (() => {
+                const chartMeta = overview.chart;
+                const ctxKind = chartMeta.context_kind || "commercial_sales";
+                const chartTitle =
+                  (isFr ? chartMeta.title_fr : chartMeta.title_en) || ac.monthlyEvolution;
+                const chartSubtitle =
+                  (isFr ? chartMeta.subtitle_fr : chartMeta.subtitle_en) ||
+                  (chartMeta.origin === "confirmed_ledger"
+                    ? isFr
+                      ? "Calculé à partir des dates réelles des écritures validées au Grand Livre."
+                      : "Computed from actual dates of confirmed General Ledger entries."
+                    : isFr
+                      ? `Source « ${detectedSources.map((s) => s.name).join(", ") || overview.source_context?.name || "Active"} » · Dates réelles des données · Cliquez sur une barre pour inspecter.`
+                      : "Actual data dates · Click any bar to inspect exact period figures.");
+                const primaryLabel =
+                  (isFr ? chartMeta.primary_label_fr : chartMeta.primary_label_en) ||
+                  (chartMeta.origin === "confirmed_ledger"
+                    ? isFr
+                      ? "Revenus"
+                      : "Revenue"
+                    : isFr
+                      ? "Ventes"
+                      : "Sales");
+                const secondaryLabel =
+                  (isFr ? chartMeta.secondary_label_fr : chartMeta.secondary_label_en) ||
+                  (ctxKind === "bank_cashflow"
+                    ? isFr
+                      ? "Décaissements"
+                      : "Cash Outflows"
+                    : isFr
+                      ? "Profit"
+                      : "Profit");
+                const taxNote = isFr ? chartMeta.tax_status_note_fr : chartMeta.tax_status_note_en;
+                const isExpensePrimary = ctxKind === "supplier_expenses" || ctxKind === "payroll";
+                const isBankFlow = ctxKind === "bank_cashflow";
+
+                return (
                 <div
                   id="accounting-chart"
                   className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
-                        <TrendingUp size={16} className="text-[#0076FF]" />
-                        <span>{ac.monthlyEvolution}</span>
-                      </h2>
-                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                        {overview.chart.origin === "confirmed_ledger"
-                          ? isFr
-                            ? "Calculé à partir des dates réelles des écritures validées au Grand Livre."
-                            : "Computed from actual dates of confirmed General Ledger entries."
-                          : isFr
-                            ? `Source « ${detectedSources.map((s) => s.name).join(", ") || overview.source_context?.name || "Active"} » · Dates réelles des données · Cliquez sur une barre pour inspecter.`
-                            : "Actual data dates · Click any bar to inspect exact period figures."}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F7FB] flex items-center gap-2">
+                          <TrendingUp size={16} className={isExpensePrimary ? "text-amber-500" : isBankFlow ? "text-emerald-500" : "text-[#0076FF]"} />
+                          <span>{chartTitle}</span>
+                        </h2>
+                        {taxNote && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                            {taxNote}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] mt-0.5">
+                        {chartSubtitle}
                       </p>
                     </div>
 
@@ -2512,29 +2586,44 @@ export function AccountingView() {
                     >
                       {(() => {
                         const visiblePts = chartSeries.slice(-24);
+                        const getPrimary = (s: NonNullable<NonNullable<FinancialOverview["chart"]>["series"]>[number]) =>
+                          s.primary_value !== undefined
+                            ? s.primary_value
+                            : isExpensePrimary
+                              ? s.expenses
+                              : (s.revenue ?? s.sales);
+                        const getSecondary = (s: NonNullable<NonNullable<FinancialOverview["chart"]>["series"]>[number]) =>
+                          s.secondary_value !== undefined
+                            ? s.secondary_value
+                            : isBankFlow
+                              ? s.outflows
+                              : s.profit;
+
                         const maxVal = Math.max(
                           ...visiblePts.map((s) =>
                             Math.max(
-                              Math.abs(Number(s.revenue ?? s.sales ?? 0)),
-                              Math.abs(Number(s.profit ?? 0))
+                              Math.abs(Number(getPrimary(s) ?? 0)),
+                              Math.abs(Number(getSecondary(s) ?? 0))
                             )
                           ),
                           1
                         );
                         return visiblePts.map((pt) => {
-                          const revNum = pt.revenue ?? pt.sales;
-                          const profVal = pt.profit != null ? Number(pt.profit) : null;
+                          const pRaw = getPrimary(pt);
+                          const sRaw = getSecondary(pt);
+                          const pVal = pRaw != null ? Number(pRaw) : null;
+                          const sVal = sRaw != null ? Number(sRaw) : null;
                           const hasAct =
                             pt.has_activity !== false &&
-                            ((revNum != null && Math.abs(Number(revNum)) > 0) ||
-                              (profVal != null && Math.abs(profVal) > 0));
-                          const revH =
-                            revNum != null && Math.abs(Number(revNum)) > 0
-                              ? Math.max(4, (Math.abs(Number(revNum)) / maxVal) * 100)
+                            ((pVal != null && Math.abs(pVal) > 0) ||
+                              (sVal != null && Math.abs(sVal) > 0));
+                          const pH =
+                            pVal != null && Math.abs(pVal) > 0
+                              ? Math.max(4, (Math.abs(pVal) / maxVal) * 100)
                               : 0;
-                          const profH =
-                            profVal != null && Math.abs(profVal) > 0
-                              ? Math.max(4, (Math.abs(profVal) / maxVal) * 100)
+                          const sH =
+                            sVal != null && Math.abs(sVal) > 0
+                              ? Math.max(4, (Math.abs(sVal) / maxVal) * 100)
                               : 0;
                           const isSelected = selectedPoint?.period === pt.period;
 
@@ -2544,7 +2633,7 @@ export function AccountingView() {
                               type="button"
                               onClick={() => setSelectedChartPeriod(pt.period)}
                               onMouseEnter={() => setSelectedChartPeriod(pt.period)}
-                              title={`${pt.period}: ${revNum ?? 0} ${currency}${profVal != null ? ` | Profit: ${profVal} ${currency}` : ""}`}
+                              title={`${pt.period}: ${primaryLabel} ${pVal ?? 0} ${currency}${sVal != null ? ` | ${secondaryLabel}: ${sVal} ${currency}` : ""}`}
                               className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-1 py-0.5 transition-colors cursor-pointer ${
                                 isSelected
                                   ? "bg-blue-50/80 dark:bg-[#0076FF]/15 ring-1 ring-[#0076FF]/40"
@@ -2556,16 +2645,28 @@ export function AccountingView() {
                                   <div className="w-full h-1 rounded-full bg-slate-300/80 dark:bg-white/20" />
                                 ) : (
                                   <>
-                                    {revNum != null && (
+                                    {pVal != null && (
                                       <div
-                                        className="w-1/2 rounded-t bg-gradient-to-t from-[#0076FF] to-[#00D4FF]"
-                                        style={{ height: `${revH}%` }}
+                                        className={`w-1/2 rounded-t ${
+                                          isExpensePrimary
+                                            ? "bg-gradient-to-t from-amber-500 to-amber-300"
+                                            : isBankFlow
+                                              ? "bg-gradient-to-t from-emerald-600 to-emerald-400"
+                                              : "bg-gradient-to-t from-[#0076FF] to-[#00D4FF]"
+                                        }`}
+                                        style={{ height: `${pH}%` }}
                                       />
                                     )}
-                                    {profVal != null && (
+                                    {sVal != null && (
                                       <div
-                                        className={`w-1/2 rounded-t ${profVal >= 0 ? "bg-emerald-500" : "bg-rose-500"}`}
-                                        style={{ height: `${profH}%` }}
+                                        className={`w-1/2 rounded-t ${
+                                          isBankFlow
+                                            ? "bg-rose-500"
+                                            : sVal >= 0
+                                              ? "bg-emerald-500"
+                                              : "bg-rose-500"
+                                        }`}
+                                        style={{ height: `${sH}%` }}
                                       />
                                     )}
                                   </>
@@ -2581,7 +2682,20 @@ export function AccountingView() {
                     </div>
                   </HorizontalScroller>
 
-                  {selectedPoint && (
+                  {selectedPoint && (() => {
+                    const selPrimary =
+                      selectedPoint.primary_value !== undefined
+                        ? selectedPoint.primary_value
+                        : isExpensePrimary
+                          ? selectedPoint.expenses
+                          : (selectedPoint.revenue ?? selectedPoint.sales);
+                    const selSecondary =
+                      selectedPoint.secondary_value !== undefined
+                        ? selectedPoint.secondary_value
+                        : isBankFlow
+                          ? selectedPoint.outflows
+                          : selectedPoint.profit;
+                    return (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs">
                       <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
                         {isFr ? "Période" : "Period"} {selectedPoint.period}
@@ -2592,29 +2706,45 @@ export function AccountingView() {
                         )}
                       </span>
                       <div className="flex flex-wrap items-center gap-4">
-                        {(selectedPoint.revenue ?? selectedPoint.sales) != null && (
-                          <span className="inline-flex items-center gap-1.5 text-[#0076FF] dark:text-[#00D4FF] font-bold">
-                            <span className="w-2 h-2 rounded-xs bg-[#0076FF]" />
-                            {overview.chart.origin === "confirmed_ledger"
-                              ? isFr
-                                ? "Revenus : "
-                                : "Revenue: "
-                              : isFr
-                                ? "Ventes : "
-                                : "Sales: "}
+                        {selPrimary != null && (
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-bold ${
+                              isExpensePrimary
+                                ? "text-amber-600 dark:text-amber-400"
+                                : isBankFlow
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-[#0076FF] dark:text-[#00D4FF]"
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-xs ${
+                                isExpensePrimary ? "bg-amber-500" : isBankFlow ? "bg-emerald-500" : "bg-[#0076FF]"
+                              }`}
+                            />
+                            {`${primaryLabel} : `}
                             <DisplayAmount
-                              amount={Number(selectedPoint.revenue ?? selectedPoint.sales ?? 0)}
+                              amount={Number(selPrimary ?? 0)}
                               currency={currency}
                               locale={locale}
                             />
                           </span>
                         )}
-                        {selectedPoint.profit != null && (
-                          <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
-                            <span className="w-2 h-2 rounded-xs bg-emerald-500" />
-                            {isFr ? "Profit : " : "Profit: "}
+                        {selSecondary != null && (
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-bold ${
+                              isBankFlow
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-xs ${
+                                isBankFlow ? "bg-rose-500" : "bg-emerald-500"
+                              }`}
+                            />
+                            {`${secondaryLabel} : `}
                             <DisplayAmount
-                              amount={Number(selectedPoint.profit)}
+                              amount={Number(selSecondary)}
                               currency={currency}
                               locale={locale}
                             />
@@ -2622,9 +2752,11 @@ export function AccountingView() {
                         )}
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
-              )}
+                );
+              })()}
 
               {/* Clickable Top Categories / Departments */}
               {(deptRows.length > 0 || productRows.length > 0) && (
@@ -2954,12 +3086,12 @@ export function AccountingView() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 print:hidden">
                 <button
                   type="button"
                   onClick={() => void handleExport("pdf")}
                   disabled={Boolean(exportingFmt)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
                 >
                   <FileText size={13} />
                   <span>{ac.downloadPdf}</span>
@@ -2968,7 +3100,7 @@ export function AccountingView() {
                   type="button"
                   onClick={() => void handleExport("xlsx")}
                   disabled={Boolean(exportingFmt)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-white whitespace-nowrap cursor-pointer"
                 >
                   <FileSpreadsheet size={13} className="text-emerald-500" />
                   <span>{ac.exportExcel}</span>
@@ -2977,7 +3109,7 @@ export function AccountingView() {
                   type="button"
                   onClick={() => void handleExport("csv")}
                   disabled={Boolean(exportingFmt)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-white whitespace-nowrap cursor-pointer"
                 >
                   <span>{ac.exportCsv}</span>
                 </button>
@@ -2985,7 +3117,7 @@ export function AccountingView() {
                   type="button"
                   onClick={() => void handleExport("fec")}
                   disabled={Boolean(exportingFmt)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-white whitespace-nowrap cursor-pointer"
                 >
                   <span>{ac.exportFec}</span>
                 </button>
@@ -2993,7 +3125,7 @@ export function AccountingView() {
                   type="button"
                   onClick={() => void handleExport("iif")}
                   disabled={Boolean(exportingFmt)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-white whitespace-nowrap cursor-pointer"
                 >
                   <span>{ac.exportIif}</span>
                 </button>
@@ -3001,12 +3133,48 @@ export function AccountingView() {
                   type="button"
                   onClick={() => void handleExport("json")}
                   disabled={Boolean(exportingFmt)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-white whitespace-nowrap cursor-pointer"
                 >
                   <span>{ac.exportJson}</span>
                 </button>
               </div>
             </div>
+
+            {statements?.available && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/80 border border-slate-200/70 dark:border-white/[0.06] text-[11px]">
+                <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
+                  <span className="font-bold text-slate-800 dark:text-white">
+                    {isFr ? "Grand Livre permanent" : "Permanent General Ledger"}
+                  </span>
+                  {statements.period_start && statements.period_end && (
+                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                      ({statements.period_start} → {statements.period_end})
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold">
+                    {statements.confirmed_tx_count ?? 0} {isFr ? "écritures confirmées" : "confirmed entries"}
+                  </span>
+                </div>
+                {overview?.epistemological_tiers?.accounting_proposals?.proposal_sync_status &&
+                  ["ready_to_propose", "pending_review"].includes(
+                    overview.epistemological_tiers.accounting_proposals.proposal_sync_status
+                  ) &&
+                  detectedSources.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMainTab("records");
+                        setRecordsView("pending");
+                      }}
+                      className="text-left sm:text-right font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                    >
+                      {isFr
+                        ? `Source « ${detectedSources[0]?.name} » non encore intégrée → Valider`
+                        : `Source '${detectedSources[0]?.name}' not yet posted → Review`}
+                    </button>
+                  )}
+              </div>
+            )}
 
             {statements?.available ? (
               <>
@@ -3040,15 +3208,25 @@ export function AccountingView() {
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-white/10 text-slate-500">
                           <th className="py-2 px-3">{isFr ? "Compte" : "Account"}</th>
+                          <th className="py-2 px-3">{isFr ? "Classe" : "Class"}</th>
                           <th className="py-2 px-3">{isFr ? "Intitulé" : "Name"}</th>
                           <th className="py-2 px-3 text-right">{isFr ? "Débit" : "Debit"}</th>
                           <th className="py-2 px-3 text-right">{isFr ? "Crédit" : "Credit"}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                        {statements.trial_balance.accounts.map((acc) => (
+                        {statements.trial_balance.accounts.map((acc) => {
+                          const clsLbl =
+                            (isFr ? acc.account_class_fr : acc.account_class_en) ||
+                            acc.account_type;
+                          return (
                           <tr key={acc.account_code}>
                             <td className="py-2 px-3 font-mono font-bold">{acc.account_code}</td>
+                            <td className="py-2 px-3">
+                              <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/[0.06] text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                {clsLbl}
+                              </span>
+                            </td>
                             <td className="py-2 px-3">{isFr ? acc.account_name_fr : acc.account_name_en}</td>
                             <td className="py-2 px-3 text-right font-mono">
                               <DisplayAmount amount={acc.debit} currency={currency} locale={locale} align="end" />
@@ -3057,9 +3235,10 @@ export function AccountingView() {
                               <DisplayAmount amount={acc.credit} currency={currency} locale={locale} align="end" />
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                         <tr className="font-extrabold border-t-2 border-slate-300 dark:border-white/20">
-                          <td className="py-2.5 px-3" colSpan={2}>
+                          <td className="py-2.5 px-3" colSpan={3}>
                             {isFr ? "Total Balance de vérification" : "Total Trial Balance"}{" "}
                             {statements.trial_balance.is_balanced && (
                               <span className="ml-2 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]">
@@ -3090,24 +3269,50 @@ export function AccountingView() {
                 )}
 
                 {statementTab === "income_statement" && statements.income_statement && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-                    {[
-                      [isFr ? "Produits comptabilisés" : "Posted Revenue", statements.income_statement.revenue ?? 0],
-                      [isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", statements.income_statement.cogs ?? 0],
-                      [isFr ? "Marge brute" : "Gross Profit", statements.income_statement.gross_profit ?? 0],
-                      [
-                        isFr ? "Charges d'exploitation" : "Operating Expenses",
-                        statements.income_statement.operating_expenses ?? 0,
-                      ],
-                      [isFr ? "Résultat net" : "Net Income", statements.income_statement.net_income ?? 0],
-                    ].map(([lbl, val]) => (
-                      <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                        <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
-                        <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
-                          <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                      {[
+                        [isFr ? "Produits comptabilisés" : "Posted Revenue", statements.income_statement.revenue ?? 0],
+                        [isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", statements.income_statement.cogs ?? 0],
+                        [isFr ? "Marge brute" : "Gross Profit", statements.income_statement.gross_profit ?? 0],
+                        [
+                          isFr ? "Charges d'exploitation" : "Operating Expenses",
+                          statements.income_statement.operating_expenses ?? 0,
+                        ],
+                        [isFr ? "Résultat net" : "Net Income", statements.income_statement.net_income ?? 0],
+                      ].map(([lbl, val]) => (
+                        <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                          <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
+                          <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
+                            <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                    {statements.income_statement.expense_breakdown &&
+                      statements.income_statement.expense_breakdown.length > 0 && (
+                        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/60 border border-slate-200/70 dark:border-white/[0.06] space-y-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            {isFr ? "Détail des charges d'exploitation par poste" : "Operating Expense Breakdown"}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {statements.income_statement.expense_breakdown.map((eb) => (
+                              <div
+                                key={eb.account_code}
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#0B132B] border border-slate-200/60 dark:border-white/[0.06]"
+                              >
+                                <span className="truncate text-slate-700 dark:text-slate-300">
+                                  <span className="font-mono font-bold mr-1.5">{eb.account_code}</span>
+                                  {isFr ? eb.account_name_fr : eb.account_name_en}
+                                </span>
+                                <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                                  <DisplayAmount amount={eb.amount} currency={currency} locale={locale} align="end" />
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                   </div>
                 )}
 
@@ -3147,6 +3352,56 @@ export function AccountingView() {
                         </div>
                       </div>
                     </div>
+                    {(statements.balance_sheet.asset_breakdown?.length ||
+                      statements.balance_sheet.liability_breakdown?.length) && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/60 space-y-1.5">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            {isFr ? "Actifs (Détail)" : "Assets Breakdown"}
+                          </div>
+                          {(statements.balance_sheet.asset_breakdown || []).map((a) => (
+                            <div key={a.account_code} className="flex items-center justify-between gap-2">
+                              <span className="text-slate-700 dark:text-slate-300">
+                                <span className="font-mono font-bold mr-1.5">{a.account_code}</span>
+                                {isFr ? a.account_name_fr : a.account_name_en}
+                              </span>
+                              <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                <DisplayAmount amount={a.amount} currency={currency} locale={locale} align="end" />
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/60 space-y-1.5">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            {isFr ? "Passifs & Capitaux propres" : "Liabilities & Equity"}
+                          </div>
+                          {(statements.balance_sheet.liability_breakdown || []).map((l) => (
+                            <div key={l.account_code} className="flex items-center justify-between gap-2">
+                              <span className="text-slate-700 dark:text-slate-300">
+                                <span className="font-mono font-bold mr-1.5">{l.account_code}</span>
+                                {isFr ? l.account_name_fr : l.account_name_en}
+                              </span>
+                              <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                <DisplayAmount amount={l.amount} currency={currency} locale={locale} align="end" />
+                              </span>
+                            </div>
+                          ))}
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-white/10">
+                            <span className="text-slate-700 dark:text-slate-300 font-semibold">
+                              3000 {isFr ? "Résultats non distribués" : "Retained Earnings"}
+                            </span>
+                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              <DisplayAmount
+                                amount={statements.balance_sheet.retained_earnings ?? 0}
+                                currency={currency}
+                                locale={locale}
+                                align="end"
+                              />
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <p className="text-[11px] text-slate-500">
                       {isFr ? statements.balance_sheet.scope_note_fr : statements.balance_sheet.scope_note_en}
                     </p>

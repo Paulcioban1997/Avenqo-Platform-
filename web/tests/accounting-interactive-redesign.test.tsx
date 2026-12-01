@@ -237,6 +237,163 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     await screen.findByText(/Grand Livre & États financiers \(Écritures confirmées\)/i);
   });
 
+  it("renders context-aware pre-tax billing chart labels and CPA ledger class breakdowns", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input) => {
+        const url = String(input);
+        if (url.endsWith("/auth/me")) {
+          return Response.json({
+            user: { id: "u1", role: "owner", permissions: ["accounting:read", "accounting:write"] },
+            company: { id: "c1", name: "Produits Ero Inc.", currency_code: "CAD" },
+          });
+        }
+        if (url.endsWith("/sources/context")) {
+          return Response.json({
+            state: "READY",
+            source_type: "dataset",
+            source_id: "ds-nov",
+            sources: [
+              {
+                source_type: "dataset",
+                source_id: "ds-nov",
+                dataset_id: "ds-nov",
+                display_name: "08-21.11.2026.xlsx",
+                enabled: true,
+                status: "READY",
+              },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/accounting/overview")) {
+          return Response.json({
+            currency: "CAD",
+            currency_confirmed: true,
+            source_context: { state: "READY", selection: "dataset", name: "08-21.11.2026.xlsx" },
+            ledger_status: {
+              has_confirmed_entries: true,
+              confirmed_tx_count: 2,
+              is_balanced: true,
+              currency: "CAD",
+            },
+            visible_kpis: [
+              {
+                key: "imported_sales",
+                category: "financial_performance",
+                epistemological_tier: "imported_financials",
+                label_fr: "Montant facturé (à taxer / HT)",
+                label_en: "Billed Amount (Pre-tax / Taxable)",
+                unit: "currency",
+                calculable: true,
+                visible: true,
+                value: 12299.28,
+                currency: "CAD",
+                sub_value_fr: "1 facture détectée · Hors taxes",
+              },
+            ],
+            kpi_library: [],
+            epistemological_tiers: {
+              accounting_proposals: {
+                proposal_sync_status: "ready_to_propose",
+                pending_items: [],
+              },
+            },
+            chart: {
+              available: true,
+              origin: "imported_source",
+              context_kind: "pretax_billing",
+              title_fr: "Évolution mensuelle — Montant facturé (à taxer / HT)",
+              title_en: "Monthly Evolution — Taxable Billed Amount (Pre-tax)",
+              subtitle_fr: "Source « 08-21.11.2026.xlsx » · Pièce sans taxes appliquées.",
+              primary_label_fr: "Montant facturé (à taxer)",
+              primary_label_en: "Billed amount (pre-tax)",
+              secondary_label_fr: null,
+              tax_status_note_fr: "Hors taxes (HT) — taxes non appliquées sur la pièce",
+              series: [
+                { period: "2026-11", revenue: 12299.28, primary_value: 12299.28, has_activity: true },
+                { period: "2026-12", revenue: 0, primary_value: 0, has_activity: false },
+              ],
+            },
+          });
+        }
+        if (url.includes("/api/v1/accounting/statements")) {
+          return Response.json({
+            available: true,
+            currency: "CAD",
+            period_start: "2026-08-01",
+            period_end: "2026-09-11",
+            confirmed_tx_count: 2,
+            trial_balance: {
+              available: true,
+              accounts: [
+                {
+                  account_code: "6100",
+                  account_name_fr: "Salaires et charges sociales",
+                  account_name_en: "Payroll & Benefits",
+                  account_type: "expense",
+                  account_class_fr: "Charge",
+                  account_class_en: "Expense",
+                  debit: 9500,
+                  credit: 0,
+                },
+                {
+                  account_code: "6200",
+                  account_name_fr: "Marketing et publicité",
+                  account_name_en: "Marketing & Advertising",
+                  account_type: "expense",
+                  account_class_fr: "Charge",
+                  account_class_en: "Expense",
+                  debit: 4200,
+                  credit: 0,
+                },
+              ],
+              total_debit: 13700,
+              total_credit: 13700,
+              is_balanced: true,
+            },
+            income_statement: {
+              available: true,
+              revenue: 24500,
+              cogs: 0,
+              gross_profit: 24500,
+              operating_expenses: 13700,
+              net_income: 10800,
+              expense_breakdown: [
+                { account_code: "6100", account_name_fr: "Salaires et charges sociales", account_name_en: "Payroll & Benefits", amount: 9500 },
+                { account_code: "6200", account_name_fr: "Marketing et publicité", account_name_en: "Marketing & Advertising", amount: 4200 },
+              ],
+            },
+          });
+        }
+        return Response.json(url.includes("/anomalies") ? { anomalies: [] } : {});
+      })
+    );
+
+    render(
+      <LocaleProvider>
+        <SessionProvider>
+          <AccountingView />
+        </SessionProvider>
+      </LocaleProvider>
+    );
+
+    // 1. Context-aware chart shows pre-tax billing title, pill badge, and "Montant facturé (à taxer) :" (NOT "Ventes :")
+    await screen.findByText("Évolution mensuelle — Montant facturé (à taxer / HT)");
+    expect(screen.getByText("Hors taxes (HT) — taxes non appliquées sur la pièce")).toBeInTheDocument();
+    expect(screen.getByText(/Montant facturé \(à taxer\) :/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Ventes :/)).not.toBeInTheDocument();
+
+    // 2. Switch to Grand Livre & Export tab and verify CPA Class column, period strip, and expense breakdown
+    fireEvent.click(screen.getByRole("tab", { name: /Grand Livre & Export/i }));
+    await screen.findByText(/\(2026-08-01 → 2026-09-11\)/);
+    expect(screen.getByText("Salaires et charges sociales")).toBeInTheDocument();
+    expect(screen.getByText("Marketing et publicité")).toBeInTheDocument();
+    expect(screen.getAllByText("Charge").length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "État des résultats" }));
+    await screen.findByText("Détail des charges d'exploitation par poste");
+  });
+
   it("provides Ready-for-Accountant copy without Fisqora across all 44 platform locales", () => {
     expect(LOCALES.length).toBe(44);
     for (const loc of LOCALES) {

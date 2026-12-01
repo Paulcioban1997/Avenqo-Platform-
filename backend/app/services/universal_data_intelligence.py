@@ -1285,6 +1285,19 @@ class UniversalDataIntelligenceEngine:
         ar_due_sum = Decimal("0")
         has_any_amount = False
         has_any_ar = False
+        has_any_tax = False
+        inv_natures_raw = {
+            str(inv.get("invoice_type") or inv.get("document_type") or "").strip().lower()
+            for inv in invoices
+        }
+        is_all_supplier_bills = bool(invoices) and all(
+            t in {"payable", "supplier", "supplier_invoice", "vendor_bill", "bill", "fournisseur"}
+            for t in inv_natures_raw
+            if t
+        ) and any(
+            t in {"payable", "supplier", "supplier_invoice", "vendor_bill", "bill", "fournisseur"}
+            for t in inv_natures_raw
+        )
 
         all_dates: list[datetime] = []
         customers_set: set[str] = set()
@@ -1320,7 +1333,11 @@ class UniversalDataIntelligenceEngine:
             bal_obj = inv.get("balance_due") if isinstance(inv.get("balance_due"), Mapping) else None
             paid_obj = inv.get("amount_paid") if isinstance(inv.get("amount_paid"), Mapping) else None
 
-            tax_dec = parse_decimal_amount(inv.get("tax_total")) or Decimal("0")
+            raw_tax_dec = parse_decimal_amount(inv.get("tax_total"))
+            has_inv_tax_evidence = bool(inv.get("taxes")) or (
+                raw_tax_dec is not None and raw_tax_dec > Decimal("0")
+            )
+            tax_dec = raw_tax_dec or Decimal("0")
             tot_dec = parse_decimal_amount(tot_obj.get("amount") if tot_obj else None)
             sub_dec = parse_decimal_amount(sub_obj.get("amount") if sub_obj else None)
             disc_dec = parse_decimal_amount(disc_obj.get("amount") if disc_obj else None) or Decimal("0")
@@ -1353,7 +1370,9 @@ class UniversalDataIntelligenceEngine:
             else:
                 sales_net_total += sub_c
                 gross_total_sum += tot_c
-                tax_sum += tax_c
+                if has_inv_tax_evidence:
+                    has_any_tax = True
+                    tax_sum += tax_c
                 discount_sum += disc_c
 
                 bal_dec = parse_decimal_amount(bal_obj.get("amount") if bal_obj else None)
@@ -1434,34 +1453,61 @@ class UniversalDataIntelligenceEngine:
             return None
 
         fname_tok = normalize_col_token(dataset.name or "")
-        natures = ["customer_invoices"]
-        if any(k in fname_tok for k in ("transport", "voyage", "camion", "livraison")) or any(
-            any(k in normalize_col_token(desc) for k in ("transport", "voyage", "trajet", "livraison", "km"))
-            for desc in line_sales_by_desc
-        ):
-            natures.append("transport_operations")
+        if is_all_supplier_bills:
+            natures = ["supplier_invoices"]
+            monthly_series = [
+                {
+                    "period": ym,
+                    "sales": None,
+                    "profit": None,
+                    "expenses": quantize_money(monthly_sales[ym]),
+                    "orders": monthly_orders[ym],
+                }
+                for ym in sorted(monthly_sales)
+            ]
+        else:
+            natures = ["customer_invoices"]
+            if any(k in fname_tok for k in ("transport", "voyage", "camion", "livraison")) or any(
+                any(k in normalize_col_token(desc) for k in ("transport", "voyage", "trajet", "livraison", "km"))
+                for desc in line_sales_by_desc
+            ):
+                natures.append("transport_operations")
 
-        monthly_series = [
-            {
-                "period": ym,
-                "sales": quantize_money(monthly_sales[ym]),
-                "profit": None,
-                "expenses": None,
-                "orders": monthly_orders[ym],
-            }
-            for ym in sorted(monthly_sales)
-        ]
+            monthly_series = [
+                {
+                    "period": ym,
+                    "sales": quantize_money(monthly_sales[ym]),
+                    "profit": None,
+                    "expenses": None,
+                    "orders": monthly_orders[ym],
+                }
+                for ym in sorted(monthly_sales)
+            ]
 
         dept_list = [
             {
                 "department": desc,
-                "sales": quantize_money(amt),
+                "sales": None if is_all_supplier_bills else quantize_money(amt),
                 "profit": None,
-                "expenses": None,
+                "expenses": quantize_money(amt) if is_all_supplier_bills else None,
                 "margin_pct": None,
             }
             for desc, amt in sorted(line_sales_by_desc.items(), key=lambda kv: kv[1], reverse=True)[:10]
         ]
+
+        det_cols: dict[str, str] = {
+            "invoice_number": "cell_extraction.invoice_number",
+        }
+        if is_all_supplier_bills:
+            det_cols["expense_amount"] = "cell_extraction.subtotal_ht"
+            det_cols["ap_amount"] = "cell_extraction.total_ttc"
+            det_cols["supplier_name"] = "cell_extraction.vendor"
+        else:
+            det_cols["sales_amount"] = "cell_extraction.subtotal_ht"
+            det_cols["ar_amount"] = "cell_extraction.total_ttc"
+            det_cols["customer_id"] = "cell_extraction.customer"
+        if has_any_tax:
+            det_cols["tax_amount"] = "cell_extraction.taxes_tps_tvq"
 
         return DetectedFinancialDatasetAnalysis(
             dataset_id=str(dataset.id),
@@ -1469,13 +1515,7 @@ class UniversalDataIntelligenceEngine:
             source_format=dataset.type or Path(dataset.name or "").suffix.lstrip(".") or "xlsx",
             source_natures=natures,
             row_count=sum(line_counts_by_desc.values()) or valid_invoices_count,
-            detected_columns={
-                "invoice_number": "cell_extraction.invoice_number",
-                "sales_amount": "cell_extraction.subtotal_ht",
-                "tax_amount": "cell_extraction.taxes_tps_tvq",
-                "ar_amount": "cell_extraction.total_ttc",
-                "customer_id": "cell_extraction.customer",
-            },
+            detected_columns=det_cols,
             currency=display_currency,
             currency_confirmed=currency_confirmed,
             currency_provenance=currency_prov,
@@ -1488,12 +1528,14 @@ class UniversalDataIntelligenceEngine:
             distinct_entities=sorted(customers_set)[:10],
             duplicate_rows_count=0,
             missing_cells_ratio=0.0,
-            sales_total=max(Decimal("0"), sales_net_total - refund_sum),
-            gross_sales_total=gross_total_sum,
-            tax_total=tax_sum,
+            sales_total=None if is_all_supplier_bills else max(Decimal("0"), sales_net_total - refund_sum),
+            gross_sales_total=None if is_all_supplier_bills else gross_total_sum,
+            expense_total=sales_net_total if is_all_supplier_bills else None,
+            tax_total=tax_sum if has_any_tax else None,
             discount_total=discount_sum if discount_sum > Decimal("0") else None,
             refund_total=refund_sum if refund_sum > Decimal("0") else None,
-            ar_imported_total=ar_due_sum if has_any_ar else None,
+            ar_imported_total=(ar_due_sum if (has_any_ar and not is_all_supplier_bills) else None),
+            ap_imported_total=(ar_due_sum if (has_any_ar and is_all_supplier_bills) else None),
             department_profitability=dept_list,
             monthly_series=monthly_series,
             provenance_details={
@@ -1502,7 +1544,8 @@ class UniversalDataIntelligenceEngine:
                 "invoices_extracted": valid_invoices_count,
                 "math_verified": all(p.get("math_verified") for p in provenance_cells if p.get("math_verified") is not None),
                 "subtotal_ht": quantize_money(sales_net_total),
-                "taxes_documented": quantize_money(tax_sum),
+                "taxes_included_in_document": has_any_tax,
+                "taxes_documented": quantize_money(tax_sum) if has_any_tax else None,
                 "total_ttc": quantize_money(gross_total_sum),
                 "exchange_rates_applied": rates_used,
                 "cells": provenance_cells,

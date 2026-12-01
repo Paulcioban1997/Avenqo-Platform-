@@ -15,6 +15,7 @@ Enforces the 5-tier epistemological separation:
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import logging
@@ -56,6 +57,51 @@ def _is_cash_settlement_tx(t: AccountingTransaction) -> bool:
         or src in CASH_SOURCE_MODULES
         or kind in CASH_ENTRY_KINDS
     )
+
+
+_EXPENSE_ACCOUNT_RULES: tuple[tuple[frozenset[str], tuple[str, str, str]], ...] = (
+    (
+        frozenset({"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises", "inventory", "merchandise"}),
+        ("5000", "Coût des marchandises vendues", "Cost of Goods Sold"),
+    ),
+    (
+        frozenset({"payroll", "salaries", "salaires", "salaire", "wages", "paie", "hr", "benefits", "remuneration"}),
+        ("6100", "Salaires et charges sociales", "Payroll & Benefits"),
+    ),
+    (
+        frozenset({"marketing", "advertising", "ads", "publicite", "promotion", "growth", "influence"}),
+        ("6200", "Marketing et publicité", "Marketing & Advertising"),
+    ),
+    (
+        frozenset({"software", "saas", "cloud", "it", "ti", "tech", "technology", "hosting", "subscriptions", "abonnements"}),
+        ("6300", "Logiciels, cloud et TI", "Software, Cloud & IT"),
+    ),
+    (
+        frozenset({"utilities", "rent", "loyer", "office", "bureau", "telecom", "internet", "electricity", "facilities"}),
+        ("6400", "Loyer, bureaux et services publics", "Rent, Office & Utilities"),
+    ),
+    (
+        frozenset({"transport", "shipping", "freight", "livraison", "logistics", "travel", "deplacement", "fuel", "carburant"}),
+        ("6500", "Transport, livraison et logistique", "Transport, Freight & Logistics"),
+    ),
+    (
+        frozenset({"professional", "legal", "accounting", "consulting", "honoraires", "comptabilite", "juridique", "insurance", "assurance"}),
+        ("6600", "Honoraires et services professionnels", "Professional & Legal Fees"),
+    ),
+    (
+        frozenset({"bank_fees", "fees", "interest", "interets", "stripe_fees", "processing_fees", "frais_bancaires", "tax", "taxes"}),
+        ("6700", "Frais bancaires et financiers", "Bank & Financial Fees"),
+    ),
+)
+
+
+def resolve_expense_account(category: str | None) -> tuple[str, str, str]:
+    """Map an expense transaction category onto a deterministic CPA account code and bilingual title."""
+    cat = (category or "other").strip().lower().replace("-", "_").replace(" ", "_")
+    for keys, account in _EXPENSE_ACCOUNT_RULES:
+        if cat in keys:
+            return account
+    return ("6900", "Autres charges d'exploitation", "Other Operating Expenses")
 from backend.app.services.accounting_source_scope import (
     AccountingConnectorScope,
     apply_dataset_scope,
@@ -261,34 +307,25 @@ class AccountingDynamicEngine:
             currency=currency,
         )
 
-        # Build the full Dynamic KPI cards list and apply visibility rules
-        raw_cards = self._build_kpi_cards(
-            scope_empty=scope_empty,
-            source_context=source_context,
-            imported=imported_summary,
-            ledger=ledger_summary,
-            analyses=analyses,
-            currency=currency,
-            currency_confirmed=currency_confirmed,
-            currency_prov=currency_prov,
-        )
-        visible_cards, library_cards = apply_kpi_preferences(
-            raw_cards,
-            prefs,
-            max_default_visible=4,
-        )
-
-        # Normalize imported monthly series so `revenue` matches `sales` cleanly
-        imported_series = [
-            {
+        # Build context profile before KPI cards & chart serialization so KPIs, chart titles & legends agree 1:1
+        source_natures = {n for a in analyses for n in (a.source_natures or [])}
+        # Normalize imported monthly series across all financial document types
+        imported_series: list[dict[str, Any]] = []
+        prelim_has_profit = imported_summary["totals"].get("imported_profit") is not None
+        prelim_has_inflows = imported_summary["totals"].get("imported_bank_inflows") is not None
+        prelim_has_outflows = imported_summary["totals"].get("imported_bank_outflows") is not None
+        for pt in (imported_summary["monthly_series"] or []):
+            rev_v = pt.get("sales") if pt.get("sales") is not None else pt.get("revenue")
+            imported_series.append({
                 "period": pt.get("period"),
-                "revenue": pt.get("sales") if pt.get("sales") is not None else pt.get("revenue"),
-                "sales": pt.get("sales") if pt.get("sales") is not None else pt.get("revenue"),
+                "revenue": rev_v,
+                "sales": rev_v,
                 "profit": pt.get("profit"),
                 "expenses": pt.get("expenses"),
-            }
-            for pt in (imported_summary["monthly_series"] or [])
-        ]
+                "inflows": pt.get("inflows"),
+                "outflows": pt.get("outflows"),
+            })
+
         # Preserve multi-month historical chart from actual data dates instead of letting a single
         # global proposal/import-date entry collapse the entire historical chart to 1 bar.
         if len(ledger_summary["monthly_series"]) >= 2:
@@ -304,8 +341,56 @@ class AccountingDynamicEngine:
             chart_series = []
             chart_origin = "none"
 
+        context_profile = self._resolve_source_context_profile(
+            analyses=analyses,
+            source_context=source_context,
+            chart_origin=chart_origin,
+            imported_totals=imported_summary["totals"],
+            source_natures=source_natures,
+            has_profit=prelim_has_profit,
+            has_bank_flows=(prelim_has_inflows or prelim_has_outflows),
+        )
+
+        # Populate normalized `primary_value` / `secondary_value` per point according to resolved context
+        kind = context_profile["context_kind"]
+        enriched_series: list[dict[str, Any]] = []
+        for pt in chart_series:
+            row = dict(pt)
+            if kind == "bank_cashflow":
+                row["primary_value"] = row.get("inflows") if row.get("inflows") is not None else row.get("revenue")
+                row["secondary_value"] = row.get("outflows") if row.get("outflows") is not None else row.get("expenses")
+            elif kind in {"supplier_expenses", "payroll"}:
+                row["primary_value"] = row.get("expenses")
+                row["secondary_value"] = None
+            elif kind == "confirmed_ledger":
+                row["primary_value"] = row.get("revenue")
+                row["secondary_value"] = row.get("profit")
+            else:
+                row["primary_value"] = row.get("revenue") if row.get("revenue") is not None else row.get("sales")
+                row["secondary_value"] = row.get("profit")
+            enriched_series.append(row)
+        chart_series = enriched_series
+
         if chart_series and period in {"all", "year", "quarter"}:
             chart_series = self._pad_monthly_series_to_present(chart_series, now)
+
+        # Build the full Dynamic KPI cards list and apply visibility rules
+        raw_cards = self._build_kpi_cards(
+            scope_empty=scope_empty,
+            source_context=source_context,
+            imported=imported_summary,
+            ledger=ledger_summary,
+            analyses=analyses,
+            currency=currency,
+            currency_confirmed=currency_confirmed,
+            currency_prov=currency_prov,
+            context_profile=context_profile,
+        )
+        visible_cards, library_cards = apply_kpi_preferences(
+            raw_cards,
+            prefs,
+            max_default_visible=4,
+        )
 
         # Category profitability: keep rich multi-category source breakdown when ledger only has 1 bucket
         dept_prof = ledger_summary["profitability_by_department"]
@@ -417,8 +502,181 @@ class AccountingDynamicEngine:
             "chart": {
                 "available": len(chart_series) > 0,
                 "origin": chart_origin,
+                "context_kind": context_profile["context_kind"],
+                "title_fr": context_profile["chart_title_fr"],
+                "title_en": context_profile["chart_title_en"],
+                "subtitle_fr": context_profile["chart_subtitle_fr"],
+                "subtitle_en": context_profile["chart_subtitle_en"],
+                "primary_label_fr": context_profile["primary_label_fr"],
+                "primary_label_en": context_profile["primary_label_en"],
+                "secondary_label_fr": context_profile["secondary_label_fr"],
+                "secondary_label_en": context_profile["secondary_label_en"],
+                "tax_status_note_fr": context_profile["tax_status_note_fr"],
+                "tax_status_note_en": context_profile["tax_status_note_en"],
                 "series": chart_series,
             },
+        }
+
+    @staticmethod
+    def _resolve_source_context_profile(
+        *,
+        analyses: list[DetectedFinancialDatasetAnalysis],
+        source_context: dict[str, Any],
+        chart_origin: str,
+        imported_totals: Mapping[str, Any],
+        source_natures: set[str],
+        has_profit: bool,
+        has_bank_flows: bool,
+    ) -> dict[str, Any]:
+        """Derive semantic titles, tax context, and legend labels from the active document/ledger."""
+        src_name = source_context.get("name") or (analyses[0].dataset_name if analyses else "Source active")
+        orders_count = imported_totals.get("imported_orders_count")
+        has_explicit_tax = any(
+            (a.tax_total is not None and a.tax_total > 0)
+            or bool((a.provenance_details or {}).get("taxes_included_in_document"))
+            for a in analyses
+        )
+        is_invoice_doc = bool(source_natures & {"customer_invoices", "transport_operations"})
+
+        # Common KPI primary defaults (commercial sales)
+        cnt_txt_fr = f"{orders_count} commandes détectées" if orders_count is not None else None
+        cnt_txt_en = f"{orders_count} orders detected" if orders_count is not None else None
+        kpi_defaults = {
+            "kpi_primary_label_fr": "Ventes commerciales importées",
+            "kpi_primary_label_en": "Imported Commercial Sales",
+            "kpi_primary_sub_fr": cnt_txt_fr,
+            "kpi_primary_sub_en": cnt_txt_en,
+            "kpi_primary_badge_fr": "Importé · Non comptabilisé",
+            "kpi_primary_badge_en": "Imported · Unposted",
+            "kpi_primary_formula_fr": "Somme exacte de la colonne de ventes détectée dans la source sélectionnée (non comptabilisée d'office).",
+            "kpi_primary_formula_en": "Exact sum of the detected sales column in the selected source (not auto-posted to ledger).",
+        }
+
+        if chart_origin == "confirmed_ledger":
+            return {
+                **kpi_defaults,
+                "context_kind": "confirmed_ledger",
+                "chart_title_fr": "Évolution mensuelle — Revenus & Résultat net",
+                "chart_title_en": "Monthly Evolution — Revenue & Net Income",
+                "chart_subtitle_fr": "Calculé à partir des dates réelles des écritures validées au Grand Livre.",
+                "chart_subtitle_en": "Computed from actual dates of confirmed General Ledger entries.",
+                "primary_label_fr": "Revenus",
+                "primary_label_en": "Revenue",
+                "secondary_label_fr": "Résultat net",
+                "secondary_label_en": "Net Income",
+                "tax_status_note_fr": None,
+                "tax_status_note_en": None,
+            }
+
+        if "bank_statement" in source_natures and has_bank_flows and imported_totals.get("imported_sales") is None:
+            return {
+                **kpi_defaults,
+                "context_kind": "bank_cashflow",
+                "chart_title_fr": "Évolution mensuelle — Flux bancaires",
+                "chart_title_en": "Monthly Evolution — Bank Cash Flow",
+                "chart_subtitle_fr": f"Relevé bancaire « {src_name} » · Encaissements et décaissements selon les dates réelles.",
+                "chart_subtitle_en": f"Bank statement '{src_name}' · Cash inflows and outflows by actual transaction dates.",
+                "primary_label_fr": "Encaissements",
+                "primary_label_en": "Cash Inflows",
+                "secondary_label_fr": "Décaissements",
+                "secondary_label_en": "Cash Outflows",
+                "tax_status_note_fr": "Flux bancaires réels (non comptabilisés d'office)",
+                "tax_status_note_en": "Actual bank cash movements (unposted)",
+            }
+
+        if "payroll" in source_natures and imported_totals.get("imported_sales") is None:
+            return {
+                **kpi_defaults,
+                "context_kind": "payroll",
+                "chart_title_fr": "Évolution mensuelle — Masse salariale",
+                "chart_title_en": "Monthly Evolution — Payroll",
+                "chart_subtitle_fr": f"Registre de paie « {src_name} » · Salaires et charges sociales par période réelle.",
+                "chart_subtitle_en": f"Payroll source '{src_name}' · Wages and employer costs by actual period.",
+                "primary_label_fr": "Salaires & charges",
+                "primary_label_en": "Payroll & Benefits",
+                "secondary_label_fr": None,
+                "secondary_label_en": None,
+                "tax_status_note_fr": "Masse salariale brute détectée",
+                "tax_status_note_en": "Detected gross payroll cost",
+            }
+
+        if bool(source_natures & {"supplier_invoices", "expenses"}) and imported_totals.get("imported_sales") is None:
+            return {
+                **kpi_defaults,
+                "context_kind": "supplier_expenses",
+                "chart_title_fr": "Évolution mensuelle — Charges & Achats",
+                "chart_title_en": "Monthly Evolution — Expenses & Purchases",
+                "chart_subtitle_fr": f"Source de dépenses « {src_name} » · Dates réelles des pièces fournisseurs.",
+                "chart_subtitle_en": f"Expense source '{src_name}' · Actual document dates.",
+                "primary_label_fr": "Charges & Achats",
+                "primary_label_en": "Expenses & Purchases",
+                "secondary_label_fr": None,
+                "secondary_label_en": None,
+                "tax_status_note_fr": "Charges à valider avant intégration au Grand Livre",
+                "tax_status_note_en": "Expenses awaiting approval before posting",
+            }
+
+        if is_invoice_doc:
+            inv_cnt = int(orders_count or 1)
+            inv_plural_fr = "facture détectée" if inv_cnt <= 1 else "factures détectées"
+            inv_plural_en = "invoice detected" if inv_cnt <= 1 else "invoices detected"
+            if not has_explicit_tax:
+                return {
+                    "context_kind": "pretax_billing",
+                    "chart_title_fr": "Évolution mensuelle — Montant facturé (à taxer / HT)",
+                    "chart_title_en": "Monthly Evolution — Taxable Billed Amount (Pre-tax)",
+                    "chart_subtitle_fr": f"Source « {src_name} » · Pièce sans taxes appliquées (montant hors taxes à taxer).",
+                    "chart_subtitle_en": f"Source '{src_name}' · Pre-tax document with no taxes applied yet.",
+                    "primary_label_fr": "Montant facturé (à taxer)",
+                    "primary_label_en": "Billed amount (pre-tax)",
+                    "secondary_label_fr": None,
+                    "secondary_label_en": None,
+                    "tax_status_note_fr": "Hors taxes (HT) — taxes non appliquées sur la pièce",
+                    "tax_status_note_en": "Pre-tax (HT) — no taxes applied on source document",
+                    "kpi_primary_label_fr": "Montant facturé (à taxer / HT)",
+                    "kpi_primary_label_en": "Billed Amount (Pre-tax / Taxable)",
+                    "kpi_primary_sub_fr": f"{inv_cnt} {inv_plural_fr} · Hors taxes",
+                    "kpi_primary_sub_en": f"{inv_cnt} {inv_plural_en} · Pre-tax",
+                    "kpi_primary_badge_fr": "Facture · À taxer (HT)",
+                    "kpi_primary_badge_en": "Invoice · Pre-tax",
+                    "kpi_primary_formula_fr": "Sous-total hors taxes extrait de la facture ou feuille de prestation (avant application des taxes et avant validation au Grand Livre).",
+                    "kpi_primary_formula_en": "Pre-tax subtotal extracted from the invoice or billing sheet (before tax calculation and ledger posting).",
+                }
+            return {
+                "context_kind": "customer_invoices",
+                "chart_title_fr": "Évolution mensuelle — Facturation clients (HT)",
+                "chart_title_en": "Monthly Evolution — Customer Billing (Pre-tax)",
+                "chart_subtitle_fr": f"Source « {src_name} » · Dates réelles des factures · Cliquez sur une barre pour inspecter.",
+                "chart_subtitle_en": f"Source '{src_name}' · Actual invoice dates · Click any bar to inspect.",
+                "primary_label_fr": "Montant facturé (HT)",
+                "primary_label_en": "Billed amount (Pre-tax)",
+                "secondary_label_fr": None,
+                "secondary_label_en": None,
+                "tax_status_note_fr": "Taxes documentées sur la pièce",
+                "tax_status_note_en": "Taxes documented on source",
+                "kpi_primary_label_fr": "Facturation clients (HT)",
+                "kpi_primary_label_en": "Customer Billing (Pre-tax)",
+                "kpi_primary_sub_fr": f"{inv_cnt} {inv_plural_fr} · Taxes documentées",
+                "kpi_primary_sub_en": f"{inv_cnt} {inv_plural_en} · Taxes documented",
+                "kpi_primary_badge_fr": "Facture · Importé",
+                "kpi_primary_badge_en": "Invoice · Imported",
+                "kpi_primary_formula_fr": "Sous-total hors taxes extrait des factures clients sélectionnées (non comptabilisé d'office).",
+                "kpi_primary_formula_en": "Pre-tax subtotal extracted from selected customer invoices (not auto-posted).",
+            }
+
+        return {
+            **kpi_defaults,
+            "context_kind": "commercial_sales",
+            "chart_title_fr": "Évolution mensuelle — Ventes & Profit" if has_profit else "Évolution mensuelle — Ventes commerciales",
+            "chart_title_en": "Monthly Evolution — Sales & Profit" if has_profit else "Monthly Evolution — Commercial Sales",
+            "chart_subtitle_fr": f"Source « {src_name} » · Dates réelles des données · Cliquez sur une barre pour inspecter.",
+            "chart_subtitle_en": f"Source '{src_name}' · Actual data dates · Click any bar to inspect.",
+            "primary_label_fr": "Ventes",
+            "primary_label_en": "Sales",
+            "secondary_label_fr": "Profit" if has_profit else None,
+            "secondary_label_en": "Profit" if has_profit else None,
+            "tax_status_note_fr": None,
+            "tax_status_note_en": None,
         }
 
     @staticmethod
@@ -455,6 +713,9 @@ class AccountingDynamicEngine:
         has_sales = any(pt.get("sales") is not None for pt in by_period.values())
         has_profit = any(pt.get("profit") is not None for pt in by_period.values())
         has_expenses = any(pt.get("expenses") is not None for pt in by_period.values())
+        has_inflows = any(pt.get("inflows") is not None for pt in by_period.values())
+        has_outflows = any(pt.get("outflows") is not None for pt in by_period.values())
+        has_secondary = any(pt.get("secondary_value") is not None for pt in by_period.values())
 
         padded: list[dict[str, Any]] = []
         for idx_m in range(start_total, end_total + 1):
@@ -473,6 +734,10 @@ class AccountingDynamicEngine:
                     "sales": 0.0 if has_sales else None,
                     "profit": 0.0 if has_profit else None,
                     "expenses": 0.0 if has_expenses else None,
+                    "inflows": 0.0 if has_inflows else None,
+                    "outflows": 0.0 if has_outflows else None,
+                    "primary_value": 0.0,
+                    "secondary_value": 0.0 if has_secondary else None,
                     "has_activity": False,
                 })
         return padded
@@ -703,6 +968,8 @@ class AccountingDynamicEngine:
         has_sales_m = any(a.sales_total is not None for a in analyses)
         has_prof_m = any(a.profit_total is not None for a in analyses)
         has_exp_m = any(a.expense_total is not None for a in analyses)
+        has_inf_m = any(a.bank_inflows is not None for a in analyses)
+        has_out_m = any(a.bank_outflows is not None for a in analyses)
         for a in analyses:
             for pt in a.monthly_series:
                 ym = pt["period"]
@@ -712,6 +979,10 @@ class AccountingDynamicEngine:
                     merged_months[ym]["profit"] += Decimal(str(pt["profit"]))
                 if pt.get("expenses") is not None:
                     merged_months[ym]["expenses"] += Decimal(str(pt["expenses"]))
+                if pt.get("inflows") is not None:
+                    merged_months[ym]["inflows"] += Decimal(str(pt["inflows"]))
+                if pt.get("outflows") is not None:
+                    merged_months[ym]["outflows"] += Decimal(str(pt["outflows"]))
 
         monthly_series = [
             {
@@ -719,6 +990,8 @@ class AccountingDynamicEngine:
                 "revenue": quantize_money(vals["sales"]) if has_sales_m else None,
                 "profit": quantize_money(vals["profit"]) if has_prof_m else None,
                 "expenses": quantize_money(vals["expenses"]) if has_exp_m else None,
+                "inflows": quantize_money(vals["inflows"]) if has_inf_m else None,
+                "outflows": quantize_money(vals["outflows"]) if has_out_m else None,
             }
             for ym, vals in sorted(merged_months.items())
         ]
@@ -1141,6 +1414,7 @@ class AccountingDynamicEngine:
         currency: str,
         currency_confirmed: bool,
         currency_prov: str,
+        context_profile: Mapping[str, Any] | None = None,
     ) -> list[DynamicKPICard]:
         imp = imported["totals"]
         led = ledger["totals"]
@@ -1163,6 +1437,8 @@ class AccountingDynamicEngine:
             and (led.get("operating_expenses") or 0) == 0
             and (led.get("posted_cogs") or 0) == 0
         )
+        ctx = context_profile or {}
+        ctx_kind = str(ctx.get("context_kind") or "commercial_sales")
         pending_count_val = int(led.get("pending_validation") or 0)
         if has_confirmed_rev:
             _priority_map: dict[str, int] = {
@@ -1193,8 +1469,11 @@ class AccountingDynamicEngine:
         else:
             _priority_map = {
                 "cash_balance": 1,
+                "cash_inflows": 2 if ctx_kind == "bank_cashflow" else 12,
+                "cash_outflows": 3 if ctx_kind == "bank_cashflow" else 13,
+                "net_cash_flow": 4 if ctx_kind == "bank_cashflow" else 14,
                 "imported_sales": 2,
-                "operating_expenses": 3,
+                "operating_expenses": 2 if ctx_kind in {"supplier_expenses", "payroll"} else 3,
                 "imported_profit": 4,
                 "imported_margin_pct": 5,
                 "overdue_invoices": 6,
@@ -1203,9 +1482,6 @@ class AccountingDynamicEngine:
                 "ap_total": 9,
                 "taxes_known": 10,
                 "pending_validation": 11 if pending_count_val > 0 else 25,
-                "cash_inflows": 12,
-                "cash_outflows": 13,
-                "net_cash_flow": 14,
                 "unpaid_invoices": 15,
                 "posted_revenue": 16,
                 "total_expenses": 17,
@@ -1349,27 +1625,63 @@ class AccountingDynamicEngine:
         )
         taxes_val = led.get("taxes_known") if led.get("taxes_known") is not None else imp_taxes
 
+        imp_sales_label_fr = str(ctx.get("kpi_primary_label_fr") or "Ventes commerciales importées")
+        imp_sales_label_en = str(ctx.get("kpi_primary_label_en") or "Imported Commercial Sales")
+        imp_sales_formula_fr = str(
+            ctx.get("kpi_primary_formula_fr")
+            or "Somme exacte de la colonne de ventes détectée dans la source sélectionnée (non comptabilisée d'office)."
+        )
+        imp_sales_formula_en = str(
+            ctx.get("kpi_primary_formula_en")
+            or "Exact sum of the detected sales column in the selected source (not auto-posted to ledger)."
+        )
+        imp_sales_badge_fr = str(ctx.get("kpi_primary_badge_fr") or "Importé · Non comptabilisé")
+        imp_sales_badge_en = str(ctx.get("kpi_primary_badge_en") or "Imported · Unposted")
+        imp_sales_sub_fr = ctx.get("kpi_primary_sub_fr") or (f"{imp_orders} commandes détectées" if imp_orders is not None else None)
+        imp_sales_sub_en = ctx.get("kpi_primary_sub_en") or (f"{imp_orders} orders detected" if imp_orders is not None else None)
+
+        imp_ar_raw = imp.get("imported_ar")
+        ar_duplicates_primary_billing = (
+            not ledger["has_ar"]
+            and imp_ar_raw is not None
+            and imp_sales is not None
+            and abs(Decimal(str(imp_ar_raw)) - Decimal(str(imp_sales))) <= Decimal("0.01")
+        )
+        ar_card_val = led.get("ar_total") if ledger["has_ar"] else (None if ar_duplicates_primary_billing else imp_ar_raw)
+
+        opex_is_imported = led.get("operating_expenses") is None and imp.get("imported_expenses") is not None
+        opex_label_fr = (
+            "Masse salariale importée"
+            if opex_is_imported and ctx_kind == "payroll"
+            else ("Charges / Achats importés" if opex_is_imported else "Dépenses opérationnelles")
+        )
+        opex_label_en = (
+            "Imported Payroll"
+            if opex_is_imported and ctx_kind == "payroll"
+            else ("Imported Expenses & Purchases" if opex_is_imported else "Operating Expenses")
+        )
+
         return [
             # --- TIER 1: IMPORTED FINANCIAL DATA (Separated from Posted Accounting!) ---
             card(
                 "imported_sales",
                 "financial_performance",
                 "imported_financials",
-                "Ventes commerciales importées",
-                "Imported Commercial Sales",
+                imp_sales_label_fr,
+                imp_sales_label_en,
                 "currency",
                 imp_sales,
-                formula_fr="Somme exacte de la colonne de ventes détectée dans la source sélectionnée (non comptabilisée d'office).",
-                formula_en="Exact sum of the detected sales column in the selected source (not auto-posted to ledger).",
-                prov_fr=f"Source importée « {src_name} »" + (f" ({imp_orders} commandes)" if imp_orders else ""),
-                prov_en=f"Imported source '{src_name}'" + (f" ({imp_orders} orders)" if imp_orders else ""),
-                unavail_fr="Aucune colonne de ventes ou de chiffre d'affaires détectée dans le fichier sélectionné.",
-                unavail_en="No sales or revenue column detected in the selected file.",
+                formula_fr=imp_sales_formula_fr,
+                formula_en=imp_sales_formula_en,
+                prov_fr=f"Source importée « {src_name} »" + (f" ({imp_orders} pièce{'s' if imp_orders > 1 else ''})" if imp_orders and ctx_kind in {"pretax_billing", "customer_invoices"} else (f" ({imp_orders} commandes)" if imp_orders else "")),
+                prov_en=f"Imported source '{src_name}'" + (f" ({imp_orders} doc{'s' if imp_orders > 1 else ''})" if imp_orders and ctx_kind in {"pretax_billing", "customer_invoices"} else (f" ({imp_orders} orders)" if imp_orders else "")),
+                unavail_fr="Aucune colonne de ventes ou de facturation client détectée dans le fichier sélectionné.",
+                unavail_en="No sales or customer billing column detected in the selected file.",
                 tiers=["small", "medium", "large"],
-                badge_fr="Importé · Non comptabilisé",
-                badge_en="Imported · Unposted",
-                sub_fr=f"{imp_orders} commandes détectées" if imp_orders is not None else None,
-                sub_en=f"{imp_orders} orders detected" if imp_orders is not None else None,
+                badge_fr=imp_sales_badge_fr,
+                badge_en=imp_sales_badge_en,
+                sub_fr=imp_sales_sub_fr,
+                sub_en=imp_sales_sub_en,
             ),
             card(
                 "imported_cogs",
@@ -1483,9 +1795,9 @@ class AccountingDynamicEngine:
             card(
                 "operating_expenses",
                 "financial_performance",
-                "confirmed_accounting",
-                "Dépenses opérationnelles",
-                "Operating Expenses",
+                "confirmed_accounting" if not opex_is_imported else "imported_financials",
+                opex_label_fr,
+                opex_label_en,
                 "currency",
                 led.get("operating_expenses") if led.get("operating_expenses") is not None else imp.get("imported_expenses"),
                 formula_fr="Somme des charges d'exploitation hors CMV.",
@@ -1495,8 +1807,8 @@ class AccountingDynamicEngine:
                 unavail_fr="Aucune charge opérationnelle comptabilisée ni colonne de dépenses détectée dans la source.",
                 unavail_en="No posted operating expense or detected expense column in the selected source.",
                 tiers=["small", "medium", "large"],
-                badge_fr="Comptabilisé" if led.get("operating_expenses") is not None else "Importé",
-                badge_en="Posted" if led.get("operating_expenses") is not None else "Imported",
+                badge_fr="Comptabilisé" if led.get("operating_expenses") is not None else "Importé · Non comptabilisé",
+                badge_en="Posted" if led.get("operating_expenses") is not None else "Imported · Unposted",
             ),
             card(
                 "gross_profit",
@@ -1778,13 +2090,21 @@ class AccountingDynamicEngine:
                 "Total comptes clients (AR)",
                 "Total Accounts Receivable (AR)",
                 "currency",
-                led.get("ar_total") if ledger["has_ar"] else imp.get("imported_ar"),
-                formula_fr="Somme des soldes restants dus sur les factures clients confirmées.",
-                formula_en="Sum of remaining balances due on confirmed customer invoices.",
+                ar_card_val,
+                formula_fr="Somme des soldes restants dus sur les factures clients confirmées (ou total TTC distinct).",
+                formula_en="Sum of remaining balances due on confirmed customer invoices (or distinct gross AR).",
                 prov_fr="Factures clients (AR)",
                 prov_en="Customer invoices (AR)",
-                unavail_fr="Aucune facture client (AR) confirmée ni colonne de créances dans la source sélectionnée.",
-                unavail_en="No confirmed customer receivable invoices or AR column in the selected source.",
+                unavail_fr=(
+                    "Identique au montant facturé HT affiché ; validez la facture pour ouvrir un compte client (AR) au Grand Livre."
+                    if ar_duplicates_primary_billing
+                    else "Aucune facture client (AR) confirmée ni colonne de créances dans la source sélectionnée."
+                ),
+                unavail_en=(
+                    "Matches the pre-tax billed amount already shown; approve the invoice to open a confirmed AR balance."
+                    if ar_duplicates_primary_billing
+                    else "No confirmed customer receivable invoices or AR column in the selected source."
+                ),
                 tiers=["medium", "large"],
             ),
             card(
@@ -1912,8 +2232,16 @@ class AccountingDynamicEngine:
                 formula_en="Collected taxes (sales/AR) minus recoverable input tax credits on confirmed entries and invoices.",
                 prov_fr="Grand livre fiscal" if led.get("taxes_known") is not None else "Pièces fiscales / Colonne Taxes",
                 prov_en="Tax ledger" if led.get("taxes_known") is not None else "Tax records / Imported Tax column",
-                unavail_fr="Aucune taxe documentée ni colonne TVA/TPS/TVQ dans la source sélectionnée.",
-                unavail_en="No documented tax entries or VAT/GST/QST column in the selected source.",
+                unavail_fr=(
+                    "Aucune taxe appliquée sur la pièce importée — montant hors taxes (HT) à taxer."
+                    if ctx_kind == "pretax_billing"
+                    else "Aucune taxe documentée ni colonne TVA/TPS/TVQ dans la source sélectionnée."
+                ),
+                unavail_en=(
+                    "No taxes applied on the imported document — pre-tax (taxable) amount."
+                    if ctx_kind == "pretax_billing"
+                    else "No documented tax entries or VAT/GST/QST column in the selected source."
+                ),
                 tiers=["small", "medium", "large"],
                 badge_fr="Fiscalité" if led.get("taxes_known") is not None else "Analysé · Source",
                 badge_en="Taxes" if led.get("taxes_known") is not None else "Analyzed · Source",
@@ -2350,10 +2678,7 @@ class AccountingDynamicEngine:
                     "reconciled": t.accounting_status == "reconciled" or t.status == "reconciled",
                 })
             elif t.transaction_type in EXPENSE_POSTING_TYPES:
-                if cat in {"cogs", "cost_of_goods_sold", "achats", "marchandises"}:
-                    exp_code, exp_fr, exp_en = "5000", "Coût des marchandises vendues", "Cost of Goods Sold"
-                else:
-                    exp_code, exp_fr, exp_en = "6000", f"Charges — {cat.capitalize()}", f"Expense — {cat.capitalize()}"
+                exp_code, exp_fr, exp_en = resolve_expense_account(cat)
                 post(exp_code, exp_fr, exp_en, "expense", net, Decimal("0"))
                 if tax > Decimal("0"):
                     post("1300", "Taxes sur intrants à recevoir (CTI/RTI)", "Input Tax Credits Receivable", "asset", tax, Decimal("0"))
@@ -2376,9 +2701,15 @@ class AccountingDynamicEngine:
             post("1100", "Comptes clients (AR)", "Accounts Receivable (AR)", "asset", open_ar, Decimal("0"))
             post("4100", "Produits facturés à encaisser", "Billed Accrued Revenue", "revenue", Decimal("0"), open_ar)
         if open_ap > Decimal("0"):
-            post("6100", "Charges facturées fournisseurs", "Billed Supplier Expenses", "expense", open_ap, Decimal("0"))
+            post("6800", "Charges facturées fournisseurs (AP)", "Billed Supplier Expenses (AP)", "expense", open_ap, Decimal("0"))
             post("2000", "Comptes fournisseurs (AP)", "Accounts Payable (AP)", "liability", Decimal("0"), open_ap)
 
+        class_labels = {
+            "asset": ("Actif", "Asset"),
+            "liability": ("Passif", "Liability"),
+            "revenue": ("Produit", "Revenue"),
+            "expense": ("Charge", "Expense"),
+        }
         tb_accounts = []
         tot_debit = Decimal("0")
         tot_credit = Decimal("0")
@@ -2388,14 +2719,63 @@ class AccountingDynamicEngine:
             net_cr = max(Decimal("0"), acc["credit"] - acc["debit"])
             tot_debit += net_dr
             tot_credit += net_cr
+            if code == "5000":
+                cls_fr, cls_en = "CMV", "COGS"
+            else:
+                cls_fr, cls_en = class_labels.get(acc["account_type"], ("Autre", "Other"))
             tb_accounts.append({
                 "account_code": code,
                 "account_name_fr": acc["account_name_fr"],
                 "account_name_en": acc["account_name_en"],
                 "account_type": acc["account_type"],
+                "account_class_fr": cls_fr,
+                "account_class_en": cls_en,
                 "debit": quantize_money(net_dr),
                 "credit": quantize_money(net_cr),
             })
+
+        expense_breakdown = [
+            {
+                "account_code": code,
+                "account_name_fr": accounts[code]["account_name_fr"],
+                "account_name_en": accounts[code]["account_name_en"],
+                "amount": quantize_money(accounts[code]["debit"] - accounts[code]["credit"]),
+            }
+            for code in sorted(accounts.keys())
+            if accounts[code]["account_type"] == "expense" and code != "5000"
+        ]
+        asset_breakdown = [
+            {
+                "account_code": code,
+                "account_name_fr": accounts[code]["account_name_fr"],
+                "account_name_en": accounts[code]["account_name_en"],
+                "amount": quantize_money(accounts[code]["debit"] - accounts[code]["credit"]),
+            }
+            for code in sorted(accounts.keys())
+            if accounts[code]["account_type"] == "asset"
+        ]
+        liability_breakdown = [
+            {
+                "account_code": code,
+                "account_name_fr": accounts[code]["account_name_fr"],
+                "account_name_en": accounts[code]["account_name_en"],
+                "amount": quantize_money(accounts[code]["credit"] - accounts[code]["debit"]),
+            }
+            for code in sorted(accounts.keys())
+            if accounts[code]["account_type"] == "liability"
+        ]
+
+        stmt_dates: list[str] = [
+            t.transaction_date.date().isoformat()
+            for t in confirmed_txs
+            if t.transaction_date is not None
+        ] + [
+            (i.issue_date or i.due_date).date().isoformat()
+            for i in confirmed_invs
+            if (i.issue_date or i.due_date) is not None
+        ]
+        stmt_period_start = min(stmt_dates) if stmt_dates else None
+        stmt_period_end = max(stmt_dates) if stmt_dates else None
 
         rev_total = sum((a["credit"] - a["debit"] for a in accounts.values() if a["account_type"] == "revenue"), Decimal("0"))
         cogs_total = accounts["5000"]["debit"] - accounts["5000"]["credit"] if "5000" in accounts else Decimal("0")
@@ -2420,6 +2800,8 @@ class AccountingDynamicEngine:
         return {
             "available": has_any,
             "currency": currency,
+            "period_start": stmt_period_start,
+            "period_end": stmt_period_end,
             "source_context": source_context,
             "confirmed_tx_count": len(confirmed_txs),
             "confirmed_inv_count": len(confirmed_invs),
@@ -2443,6 +2825,7 @@ class AccountingDynamicEngine:
                 "gross_profit": quantize_money(rev_total - cogs_total),
                 "operating_expenses": quantize_money(opex_total),
                 "net_income": quantize_money(net_inc),
+                "expense_breakdown": expense_breakdown,
             },
             "balance_sheet": {
                 "available": has_any,
@@ -2451,6 +2834,8 @@ class AccountingDynamicEngine:
                 "retained_earnings": quantize_money(equity_retained),
                 "liabilities_and_equity": quantize_money(liab_total + equity_retained),
                 "is_balanced": abs(assets_total - (liab_total + equity_retained)) <= Decimal("0.01"),
+                "asset_breakdown": asset_breakdown,
+                "liability_breakdown": liability_breakdown,
                 "scope_note_fr": "Bilan généré exclusivement à partir des écritures et factures confirmées de cette entreprise.",
                 "scope_note_en": "Balance sheet generated strictly from confirmed company ledger entries and invoices.",
             },

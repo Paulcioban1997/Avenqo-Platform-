@@ -85,9 +85,9 @@ _SEMANTIC_HEADER_PATTERNS: dict[str, tuple[str, ...]] = {
         "wholesale_cost",
     ),
     "expense_amount": (
-        "expense", "expenses", "depense", "depenses", "charge", "charges",
-        "operating_expense", "operating_expenses", "opex", "frais", "gastos",
-        "cheltuieli", "ausgaben",
+        "expense_amount", "expense", "expenses", "depense", "depenses", "montant_depense",
+        "montant_depenses", "charge", "charges", "operating_expense", "operating_expenses",
+        "opex", "frais", "gastos", "cheltuieli", "ausgaben",
     ),
     "tax_amount": (
         "tax", "taxes", "tax_amount", "total_tax", "montant_taxe", "montant_taxes",
@@ -457,13 +457,31 @@ class SemanticDatasetFinancialAnalyzer:
             "customer_region": "region",
             "order_status": "status",
         }
+        specific_non_sales_roles = (
+            "expense_amount", "cost_amount", "bank_debit", "bank_credit",
+            "bank_balance", "ap_amount", "tax_amount", "refund_amount",
+        )
+        suppressed_canon_aliases: set[str] = set()
         if existing_canonical:
+            non_specific_mapped_to_total = False
+            specific_mapped_to_total = False
             for orig_col, canon_field in existing_canonical.items():
                 col_match = orig_col if orig_col in col_list else (canon_field if canon_field in col_list else None)
                 if not col_match:
                     continue
                 bridged = canon_map_bridge.get(canon_field)
                 if bridged:
+                    if canon_field == "total_amount":
+                        norm_orig = normalize_col_token(orig_col)
+                        orig_tokens = set(norm_orig.split("_")) if norm_orig else set()
+                        is_specific_non_sales = any(
+                            cls._match_header_score(norm_orig, orig_tokens, _SEMANTIC_HEADER_PATTERNS[r]) >= 0.80
+                            for r in specific_non_sales_roles
+                        )
+                        if is_specific_non_sales:
+                            specific_mapped_to_total = True
+                            continue
+                        non_specific_mapped_to_total = True
                     if bridged in cls.NUMERIC_ROLES and not cls._is_valid_numeric_column(col_match, sample_rows):
                         continue
                     if bridged in {"date", "due_date"} and not cls._is_valid_date_column(col_match, sample_rows):
@@ -474,6 +492,8 @@ class SemanticDatasetFinancialAnalyzer:
                         detected["discount_rate"] = (col_match, 0.90)
                     else:
                         detected["discount_amount"] = (col_match, 0.85)
+            if specific_mapped_to_total and not non_specific_mapped_to_total:
+                suppressed_canon_aliases.add("total_amount")
 
         used_cols: set[str] = set()
         for col in col_list:
@@ -483,6 +503,8 @@ class SemanticDatasetFinancialAnalyzer:
             tokens = set(norm.split("_"))
 
             for role, patterns in _SEMANTIC_HEADER_PATTERNS.items():
+                if role == "sales_amount" and norm in suppressed_canon_aliases:
+                    continue
                 score = cls._match_header_score(norm, tokens, patterns)
                 if score <= 0:
                     continue
@@ -502,7 +524,9 @@ class SemanticDatasetFinancialAnalyzer:
                 if prev is None or score > prev[1]:
                     detected[role] = (col, score)
 
-        # Ensure a single original column is not assigned to conflicting primary financial amounts
+        # Ensure a single original column is not assigned to conflicting primary financial amounts.
+        # Resolve numeric roles by highest confidence score first so exact matches (e.g. expense_amount = 1.0)
+        # are never stolen by lower-score canonical fallbacks (e.g. total_amount -> sales_amount = 0.85).
         final_map: dict[str, str] = {}
         priority_roles = [
             "sales_amount", "profit_amount", "cost_amount", "expense_amount",
@@ -516,16 +540,25 @@ class SemanticDatasetFinancialAnalyzer:
             "category", "sub_category", "date", "due_date", "currency",
             "region", "status",
         ]
+        role_rank = {r: idx for idx, r in enumerate(priority_roles)}
+        numeric_candidates = [
+            (r, detected[r])
+            for r in priority_roles
+            if r in detected and r in cls.NUMERIC_ROLES
+        ]
+        numeric_candidates.sort(key=lambda item: (-item[1][1], role_rank[item[0]]))
+        for role, (col_name, _score) in numeric_candidates:
+            if col_name in used_cols:
+                continue
+            final_map[role] = col_name
+            used_cols.add(col_name)
         for role in priority_roles:
+            if role in cls.NUMERIC_ROLES:
+                continue
             cand = detected.get(role)
             if cand is None:
                 continue
-            col_name = cand[0]
-            if col_name in used_cols and role in cls.NUMERIC_ROLES:
-                continue
-            final_map[role] = col_name
-            if role in cls.NUMERIC_ROLES:
-                used_cols.add(col_name)
+            final_map[role] = cand[0]
         return final_map
 
     @staticmethod
@@ -650,6 +683,8 @@ class SemanticDatasetFinancialAnalyzer:
             natures.append("customer_invoices")
         if "sales_amount" in roles and ("order_id" in roles or "product_name" in roles or "customer_id" in roles):
             natures.append("commercial_sales")
+        if any(k in fname for k in ("payroll", "salaires", "salaire", "paie", "wages", "remuneration")) and "sales_amount" not in roles:
+            natures.append("payroll")
         if "expense_amount" in roles and "sales_amount" not in roles:
             natures.append("expenses")
         if "inventory_qty" in roles and ("product_name" in roles or "unit_cost" in roles or "unit_price" in roles):
@@ -881,6 +916,8 @@ class SemanticDatasetFinancialAnalyzer:
         monthly_sales: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_profit: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_expense: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        monthly_inflows: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        monthly_outflows: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_orders: defaultdict[str, set[str]] = defaultdict(set)
 
         # Determine earliest order date per customer across ALL rows to distinguish new vs returning in period
@@ -898,6 +935,8 @@ class SemanticDatasetFinancialAnalyzer:
                         customer_first_date[cid] = dt_utc
 
         exp_col = detected.get("expense_amount")
+        bc_col = detected.get("bank_credit")
+        bd_col = detected.get("bank_debit")
         for idx, (r, dt) in enumerate(filtered_rows):
             oid = str(r.get(order_col) or "").strip() if order_col else ""
             if oid:
@@ -915,6 +954,8 @@ class SemanticDatasetFinancialAnalyzer:
             s_amt = parse_decimal_amount(r.get(sales_col)) if sales_col else None
             p_amt = parse_decimal_amount(r.get(prof_col)) if prof_col else None
             e_amt = parse_decimal_amount(r.get(exp_col)) if exp_col else None
+            bc_amt = parse_decimal_amount(r.get(bc_col)) if bc_col else None
+            bd_amt = parse_decimal_amount(r.get(bd_col)) if bd_col else None
 
             if cid and s_amt is not None:
                 customer_sales[cid] += s_amt
@@ -947,6 +988,10 @@ class SemanticDatasetFinancialAnalyzer:
                     monthly_profit[ym] += p_amt
                 if e_amt is not None:
                     monthly_expense[ym] += e_amt
+                if bc_amt is not None:
+                    monthly_inflows[ym] += bc_amt
+                if bd_amt is not None:
+                    monthly_outflows[ym] += bd_amt
                 if oid:
                     monthly_orders[ym].add(oid)
 
@@ -1024,13 +1069,21 @@ class SemanticDatasetFinancialAnalyzer:
                     "margin_pct": margin,
                 })
 
-        all_months = sorted(set(monthly_sales) | set(monthly_profit) | set(monthly_expense))
+        all_months = sorted(
+            set(monthly_sales)
+            | set(monthly_profit)
+            | set(monthly_expense)
+            | set(monthly_inflows)
+            | set(monthly_outflows)
+        )
         monthly_series = [
             {
                 "period": ym,
                 "sales": quantize_money(monthly_sales[ym]) if sales_col else None,
                 "profit": quantize_money(monthly_profit[ym]) if prof_col else None,
                 "expenses": quantize_money(monthly_expense[ym]) if exp_col else None,
+                "inflows": quantize_money(monthly_inflows[ym]) if bc_col else None,
+                "outflows": quantize_money(monthly_outflows[ym]) if bd_col else None,
                 "orders": len(monthly_orders[ym]) if order_col else None,
             }
             for ym in all_months

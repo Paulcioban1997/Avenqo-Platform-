@@ -32,7 +32,10 @@ from sqlalchemy.orm import Session
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
 from backend.app.models.company import Company
 from backend.app.models.company_legal_profile import CompanyLegalProfile
-from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+from backend.app.services.accounting_dynamic_engine import (
+    AccountingDynamicEngine,
+    resolve_expense_account,
+)
 from backend.app.services.accounting_source_scope import (
     apply_dataset_scope,
     resolve_accounting_dataset_scope,
@@ -341,9 +344,15 @@ class AccountingExportService:
         d_max = str(sources_list[0].get("max_date") or "")[:10] if sources_list else ""
         period_span = f"{d_min} -> {d_max}" if (d_min and d_max and d_min != d_max) else (d_min or d_max or None)
         entities = sources_list[0].get("detected_columns") or {}
+        chart_meta = intel.get("chart") or {}
         return {
             "source_name": source_name,
             "period": period_span,
+            "context_kind": chart_meta.get("context_kind"),
+            "primary_label_fr": chart_meta.get("primary_label_fr"),
+            "primary_label_en": chart_meta.get("primary_label_en"),
+            "tax_status_note_fr": chart_meta.get("tax_status_note_fr"),
+            "tax_status_note_en": chart_meta.get("tax_status_note_en"),
             "sales": imp_totals.get("imported_sales"),
             "expenses": imp_totals.get("imported_expenses") or imp_totals.get("imported_cogs"),
             "profit": imp_totals.get("imported_profit"),
@@ -565,12 +574,24 @@ class AccountingExportService:
                     f"{'Dates réelles détectées' if is_fr else 'Detected data dates'} : {selected_src['period']}"
                 )
             if selected_src.get("sales") is not None:
+                lbl_primary = (
+                    selected_src.get("primary_label_fr")
+                    if is_fr
+                    else selected_src.get("primary_label_en")
+                ) or ("Montant détecté (HT/Ventes)" if is_fr else "Detected sales amount")
                 src_lines.append(
-                    f"{'Montant détecté (HT/Ventes)' if is_fr else 'Detected sales amount'} : {_fmt_num(selected_src['sales'], 'currency', currency)}"
+                    f"{lbl_primary} : {_fmt_num(selected_src['sales'], 'currency', currency)}"
                 )
-            if selected_src.get("ar") is not None:
+            tax_note = (
+                selected_src.get("tax_status_note_fr") if is_fr else selected_src.get("tax_status_note_en")
+            )
+            if tax_note:
+                src_lines.append(f"{'Statut fiscal' if is_fr else 'Tax context'} : {tax_note}")
+            ar_val = selected_src.get("ar")
+            sales_val = selected_src.get("sales")
+            if ar_val is not None and (sales_val is None or abs(float(ar_val) - float(sales_val)) > 0.01):
                 src_lines.append(
-                    f"{'Total TTC / À recevoir' if is_fr else 'Gross / Receivable'} : {_fmt_num(selected_src['ar'], 'currency', currency)}"
+                    f"{'Total TTC / À recevoir' if is_fr else 'Gross / Receivable'} : {_fmt_num(ar_val, 'currency', currency)}"
                 )
             if selected_src.get("expenses") is not None:
                 src_lines.append(
@@ -695,13 +716,16 @@ class AccountingExportService:
         if statements.get("available") and tb_accounts:
             tb_rows: list[list[Any]] = [[
                 _p("Compte" if is_fr else "Code", cell_white_bold),
+                _p("Classe" if is_fr else "Class", cell_white_bold),
                 _p("Intitulé" if is_fr else "Account Name", cell_white_bold),
                 _p("Débit" if is_fr else "Debit", cell_white_right),
                 _p("Crédit" if is_fr else "Credit", cell_white_right),
             ]]
             for acc in tb_accounts:
+                cls_lbl = (acc.get("account_class_fr") if is_fr else acc.get("account_class_en")) or acc.get("account_type") or "—"
                 tb_rows.append([
                     _p(acc.get("account_code"), cell_bold),
+                    _p(cls_lbl, cell_style),
                     _p(acc.get("account_name_fr") if is_fr else acc.get("account_name_en"), cell_style),
                     _p(_fmt_num(acc.get("debit"), "currency", currency), cell_right),
                     _p(_fmt_num(acc.get("credit"), "currency", currency), cell_right),
@@ -713,13 +737,14 @@ class AccountingExportService:
             )
             tb_rows.append([
                 _p(tot_label, cell_bold),
+                _p("", cell_style),
                 _p(f"{ledger_status.get('confirmed_tx_count', 0)} {'écritures validées' if is_fr else 'confirmed entries'}", cell_style),
                 _p(_fmt_num(tb.get("total_debit"), "currency", currency), cell_right_bold),
                 _p(_fmt_num(tb.get("total_credit"), "currency", currency), cell_right_bold),
             ])
             tb_tbl = Table(
                 tb_rows,
-                colWidths=[0.95 * inch, 3.75 * inch, 1.4 * inch, 1.4 * inch],
+                colWidths=[0.75 * inch, 0.85 * inch, 3.3 * inch, 1.3 * inch, 1.3 * inch],
                 repeatRows=1,
             )
             tb_styles: list[Any] = [
@@ -771,8 +796,17 @@ class AccountingExportService:
                 [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Coût des marchandises vendues (CMV)" if is_fr else "Cost of Goods Sold", cell_style), _p(_fmt_num(inc.get("cogs"), "currency", currency), cell_right)],
                 [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Marge brute" if is_fr else "Gross Profit", cell_style), _p(_fmt_num(inc.get("gross_profit"), "currency", currency), cell_right)],
                 [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Charges d'exploitation" if is_fr else "Operating Expenses", cell_style), _p(_fmt_num(inc.get("operating_expenses"), "currency", currency), cell_right)],
-                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Résultat net comptabilisé" if is_fr else "Confirmed Net Income", cell_bold), _p(_fmt_num(inc.get("net_income"), "currency", currency), cell_right_bold)],
             ])
+            for eb in inc.get("expense_breakdown") or []:
+                eb_name = eb.get("account_name_fr") if is_fr else eb.get("account_name_en")
+                fin_rows.append([
+                    _p("Détail charges" if is_fr else "Expense detail", cell_style),
+                    _p(f"· {eb.get('account_code')} {eb_name}", cell_style),
+                    _p(_fmt_num(eb.get("amount"), "currency", currency), cell_right),
+                ])
+            fin_rows.append(
+                [_p("État des résultats" if is_fr else "Income Statement", cell_bold), _p("Résultat net comptabilisé" if is_fr else "Confirmed Net Income", cell_bold), _p(_fmt_num(inc.get("net_income"), "currency", currency), cell_right_bold)],
+            )
         if bal_sheet.get("available"):
             fin_rows.extend([
                 [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Total Actifs confirmés" if is_fr else "Total Confirmed Assets", cell_style), _p(_fmt_num(bal_sheet.get("assets"), "currency", currency), cell_right)],
@@ -1062,7 +1096,7 @@ class AccountingExportService:
             ws_tb.append([
                 acc.get("account_code"),
                 acc.get("account_name_fr") if is_fr else acc.get("account_name_en"),
-                acc.get("account_type"),
+                (acc.get("account_class_fr") if is_fr else acc.get("account_class_en")) or acc.get("account_type"),
                 float(acc.get("debit") or 0),
                 float(acc.get("credit") or 0),
             ])
@@ -1084,9 +1118,12 @@ class AccountingExportService:
             ("Produits comptabilisés" if is_fr else "Posted Revenue", inc.get("revenue")),
             ("CMV" if is_fr else "COGS", inc.get("cogs")),
             ("Charges d'exploitation" if is_fr else "Operating Expenses", inc.get("operating_expenses")),
-            ("Résultat net" if is_fr else "Net Income", inc.get("net_income")),
         ]:
             ws_tb.append([lbl, float(val) if val is not None else None])
+        for eb in inc.get("expense_breakdown") or []:
+            eb_name = eb.get("account_name_fr") if is_fr else eb.get("account_name_en")
+            ws_tb.append([f"  {eb.get('account_code')} {eb_name}", float(eb.get("amount") or 0)])
+        ws_tb.append(["Résultat net" if is_fr else "Net Income", float(inc.get("net_income")) if inc.get("net_income") is not None else None])
         autofit(ws_tb)
 
         # Sheet 3: Grand Livre
@@ -1251,10 +1288,8 @@ class AccountingExportService:
                     postings.append(("2100", "Taxes a remettre", 0.0, tax))
             else:
                 j_code, j_lib = "AC", "Achats et charges"
-                if cat in {"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises"}:
-                    exp_code, exp_lib = "5000", "Cout des marchandises vendues"
-                else:
-                    exp_code, exp_lib = "6000", f"Charges - {cat.capitalize()}"
+                exp_code, exp_fr, _ = resolve_expense_account(cat)
+                exp_lib = self._clean_delim_text(exp_fr)
                 postings = [(exp_code, exp_lib, net, 0.0)]
                 if tax > 0.005:
                     postings.append(("1300", "Taxes sur intrants a recevoir", tax, 0.0))
@@ -1285,7 +1320,7 @@ class AccountingExportService:
             else:
                 j_code, j_lib = "AP", "Comptes fournisseurs"
                 postings = [
-                    ("6100", "Charges facturees fournisseurs", amt, 0.0),
+                    ("6800", "Charges facturees fournisseurs (AP)", amt, 0.0),
                     ("2000", "Comptes fournisseurs (AP)", 0.0, amt),
                 ]
             for acct_code, acct_name, deb, cred in postings:
@@ -1331,7 +1366,8 @@ class AccountingExportService:
                 if tax > 0.005:
                     lines.append(f"SPL\t{row_id}T\tGENERAL JOURNAL\t{dt_str}\t2100 Sales Tax Payable\t\t{cat}\t{-tax:.2f}\t{docnum}\t{memo}")
             else:
-                acc = "5000 Cost of Goods Sold" if cat in {"cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises"} else f"6000 {cat.capitalize()}"
+                exp_code, _, exp_en = resolve_expense_account(cat)
+                acc = f"{exp_code} {self._clean_delim_text(exp_en)}"
                 lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t{acc}\t\t{cat}\t{net:.2f}\t{docnum}\t{memo}")
                 if tax > 0.005:
                     lines.append(f"SPL\t{row_id}T\tGENERAL JOURNAL\t{dt_str}\t1300 Input Tax Credits\t\t{cat}\t{tax:.2f}\t{docnum}\t{memo}")
@@ -1350,7 +1386,7 @@ class AccountingExportService:
                 lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t1100 Accounts Receivable\t{party}\t\t{amt:.2f}\t{docnum}\t{memo}")
                 lines.append(f"SPL\t{row_id}A\tGENERAL JOURNAL\t{dt_str}\t4100 Billed Revenue\t{party}\t\t{-amt:.2f}\t{docnum}\t{memo}")
             else:
-                lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t6100 Supplier Expenses\t{party}\t\t{amt:.2f}\t{docnum}\t{memo}")
+                lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t6800 Billed Supplier Expenses (AP)\t{party}\t\t{amt:.2f}\t{docnum}\t{memo}")
                 lines.append(f"SPL\t{row_id}A\tGENERAL JOURNAL\t{dt_str}\t2000 Accounts Payable\t{party}\t\t{-amt:.2f}\t{docnum}\t{memo}")
             lines.append("ENDTRNS")
 
