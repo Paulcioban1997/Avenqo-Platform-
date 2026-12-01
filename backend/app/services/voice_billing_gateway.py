@@ -1,4 +1,6 @@
 """A Voice number is one item on the existing subscription, never a second subscription."""
+from typing import Any, cast
+
 import stripe
 from backend.app.services.stripe_gateway import StripeGateway
 
@@ -29,11 +31,12 @@ class VoiceBillingGateway:
             "items": [{"price": price_id, "quantity": 1}], "proration_behavior": "always_invoice", "proration_date": proration_date}}
         if tax:
             args["automatic_tax"] = tax["automatic_tax"]
-        invoice = self.client.v1.invoices.create_preview(params=args).to_dict()
-        recurring_args={"customer":customer,"subscription":subscription,"preview_mode":"recurring",
-                        "subscription_details":{"items":[{"price":price_id,"quantity":1}],"proration_behavior":"none"}}
-        if tax:recurring_args["automatic_tax"]=tax["automatic_tax"]
-        renewal=self.client.v1.invoices.create_preview(params=recurring_args).to_dict()
+        invoice = self.client.v1.invoices.create_preview(params=cast(Any, args)).to_dict()
+        recurring_args: dict[str, Any] = {"customer": customer, "subscription": subscription, "preview_mode": "recurring",
+                        "subscription_details": {"items": [{"price": price_id, "quantity": 1}], "proration_behavior": "none"}}
+        if tax:
+            recurring_args["automatic_tax"] = tax["automatic_tax"]
+        renewal = self.client.v1.invoices.create_preview(params=cast(Any, recurring_args)).to_dict()
         if tax and any((value.get("automatic_tax") or {}).get("status") != "complete" for value in (invoice, renewal)):
             raise ValueError("Complete tax/address calculation is required")
         return {"currency": price["currency"].upper(), "number_monthly_amount": price["unit_amount"],
@@ -52,7 +55,7 @@ class VoiceBillingGateway:
                   "payment_behavior": "pending_if_incomplete", "proration_behavior": "always_invoice",
                   "proration_date": q["proration_date"], "expand": ["latest_invoice"],
                   "metadata": {**q["subscription_metadata"], "avenqo_voice_order_id": str(order.id)}}
-        sub = self.client.v1.subscriptions.update(order.stripe_subscription_id, params=params,
+        sub = self.client.v1.subscriptions.update(order.stripe_subscription_id, params=cast(Any, params),
                     options={"idempotency_key": f"voice-bill:{order.id}"}).to_dict()
         invoice = sub.get("latest_invoice")
         if isinstance(invoice, str):
@@ -93,9 +96,9 @@ class VoiceBillingGateway:
                      for x in invoice["lines"]["data"] if line_price(x) == order.snapshot["billing"]["price_id"]]
             if not lines:
                 raise ValueError("Voice invoice lines cannot be reconciled")
-            credit = self.client.v1.credit_notes.preview(params={"invoice": invoice["id"], "lines": lines}).to_dict()
-            self.client.v1.credit_notes.create(params={"invoice": invoice["id"], "lines": lines,
-                "refund_amount": credit["amount"]},
+            credit = self.client.v1.credit_notes.preview(params=cast(Any, {"invoice": invoice["id"], "lines": lines})).to_dict()
+            self.client.v1.credit_notes.create(params=cast(Any, {"invoice": invoice["id"], "lines": lines,
+                "refund_amount": credit["amount"]}),
                 options={"idempotency_key": f"voice-compensation:{order.id}"})
 
 def line_price(line):

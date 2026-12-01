@@ -376,9 +376,10 @@ def resolve_voice_architecture_mode(
     # Experimental S2S architecture A is Sandbox-first unless explicitly permitted in environment
     env = str(getattr(settings, "environment", "") or "").strip().lower()
     if mode == VoiceArchitectureMode.ARCHITECTURE_A_S2S and env == "production":
+        policy_obj = getattr(config, "call_policy", None)
         allow_prod = bool(
-            isinstance(getattr(config, "call_policy", None), dict)
-            and (config.call_policy or {}).get("s2s_production_certified", False)
+            isinstance(policy_obj, dict)
+            and policy_obj.get("s2s_production_certified", False)
         )
         if not allow_prod:
             return VoiceArchitectureMode.HYBRID_REALTIME_CENTRAL

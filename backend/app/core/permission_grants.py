@@ -160,5 +160,6 @@ def effective_permissions(user: object) -> tuple[str, ...]:
 
     stored = decode_grants(getattr(user, "permission_grants", None))
     if stored is None:
-        return permissions_for(getattr(user, "role", None))
+        role = getattr(user, "role", None)
+        return permissions_for(role) if role is not None else ()
     return stored

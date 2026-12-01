@@ -55,6 +55,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Stays root at startup: a Railway volume mounted at ARTIFACT_ROOT is
 # created root:root, which the entrypoint fixes before handing off to the
 # unprivileged application user (avenqo) via gosu.
+# checkov:skip=CKV_DOCKER_3:Entrypoint fixes Railway volume ownership then drops root via gosu avenqo
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 EXPOSE 8000

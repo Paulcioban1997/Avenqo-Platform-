@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 
 from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, DatasetVersionStatus
+
+
+if TYPE_CHECKING:
+    from backend.app.models.dataset import Dataset
 
 
 class DatasetVersion(Base):

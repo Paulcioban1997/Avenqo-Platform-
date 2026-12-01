@@ -71,8 +71,10 @@ def decrypt_mfa_secret(token: str) -> str:
 
 
 def rotate_mfa_secret(token: str) -> str:
+    from cryptography.fernet import MultiFernet
+
     cipher = _mfa_fernet()
-    if not hasattr(cipher, "rotate"):
+    if not isinstance(cipher, MultiFernet):
         raise ValueError("Explicit MFA encryption key ring required for rotation")
     original = cipher.decrypt(token.encode("ascii"))
     rotated = cipher.rotate(token.encode("ascii"))

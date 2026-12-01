@@ -78,6 +78,55 @@ jobs:
           path: artifacts/sbom/*.cdx.json
           retention-days: 30
 
+  native-security-scans:
+    name: Native Security Scans (CVE, SAST, IaC & Container)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Python dependency CVE audit & Bandit High SAST
+        run: |
+          python -m pip install --upgrade pip pip-audit bandit
+          pip-audit -r backend/requirements.txt --progress-spinner off
+          bandit -r backend/app -lll -q
+
+      - name: Frontend Node.js CVE audit (high/critical blocking)
+        working-directory: web
+        run: |
+          npm ci || npm install
+          npm audit --audit-level=high
+
+      - name: Install Trivy scanner (official Aqua Security APT repository)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | gpg --dearmor | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends trivy
+
+      - name: IaC & Dockerfile misconfiguration scan (Trivy config)
+        run: |
+          trivy config --severity CRITICAL,HIGH --ignorefile .trivyignore --exit-code 1 --format table .
+
+      - name: Build backend container image and scan for CVEs (Trivy image)
+        run: |
+          docker build -f backend/Dockerfile -t avenqo-backend:sec-${{ github.sha }} .
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore --exit-code 1 --format table avenqo-backend:sec-${{ github.sha }}
+
   crowdstrike-fcs-scan:
     name: CrowdStrike Falcon Cloud Security (Requires FALCON_CLIENT_ID License)
     runs-on: ubuntu-latest
@@ -102,11 +151,12 @@ jobs:
       - name: Report native fallback when CrowdStrike license is not configured
         if: steps.fcs_gate.outputs.configured != 'true'
         run: |
-          echo "::notice title=CrowdStrike Falcon Scan Skipped (No License)::SBOM CycloneDX généré et vérifié, mais le scan actif CrowdStrike Falcon est ignoré car les secrets FALCON_CLIENT_ID / FALCON_CLIENT_SECRET ne sont pas configurés."
+          echo "::notice title=CrowdStrike Falcon Scan Blocked (No Paid License)::FALCON_CLIENT_ID / FALCON_CLIENT_SECRET absents (licence CrowdStrike payante non fournie). Les scans réels bloquants (pip-audit, npm audit, Bandit, Trivy IaC + Container Image, SBOM CycloneDX) ont été exécutés dans native-sbom et native-security-scans."
           echo "### Statut CrowdStrike Falcon Cloud Security" >> "$GITHUB_STEP_SUMMARY"
-          echo "CrowdStrike FCS non configuré — SBOM natif généré, scan Falcon ignoré jusqu'à activation des secrets (\`FALCON_CLIENT_ID\`, \`FALCON_CLIENT_SECRET\`, \`FALCON_CID\`)." >> "$GITHUB_STEP_SUMMARY"
+          echo "CrowdStrike FCS non configuré — blocage licence payante signalé sans contournement (\`FALCON_CLIENT_ID\`, \`FALCON_CLIENT_SECRET\`, \`FALCON_CID\` absents). Scans réels IaC, dépendances, SAST, conteneur et SBOM exécutés via \`native-sbom\` et \`native-security-scans\`." >> "$GITHUB_STEP_SUMMARY"
           echo "- **SBOM CycloneDX (Python + Node.js)** : \`GÉNÉRÉ & VÉRIFIÉ\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Scan actif CrowdStrike Falcon** : \`IGNORÉ SANS LICENCE\` (aucune protection Falcon active tant que les secrets ne sont pas fournis)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Scans natifs réels (CVE / SAST / Trivy IaC + Image)** : \`EXÉCUTÉS & BLOQUANTS\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Scan actif CrowdStrike Falcon** : \`BLOQUÉ SANS LICENCE PAYANTE\` (aucun achat effectué, aucun faux statut protégé)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Mode d'hébergement : PaaS managé (Railway / Render) — aucun capteur noyau (\`falcon-sensor\`) requis." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare approved exceptions policy file if present

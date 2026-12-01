@@ -72,18 +72,18 @@ class AvenqoMemoryService:
                         super().__init__(config)
                         self.config.embedding_dims = 64
 
-                    def embed(self, text, *args, **kwargs):
+                    def embed(self, text, memory_action=None):  # pyright: ignore[reportIncompatibleMethodOverride]
                         h = hashlib.sha256(str(text).encode()).digest()
                         return [float(b) / 255.0 for b in (h + h)[:64]]
 
-                    def embed_batch(self, texts, *args, **kwargs):
-                        return [self.embed(t) for t in texts]
+                    def embed_batch(self, texts, memory_action=None):  # pyright: ignore[reportIncompatibleMethodOverride]
+                        return [self.embed(t, memory_action=memory_action) for t in texts]
 
                 class DeterministicLLM(LLMBase):
                     def __init__(self, config=None):
                         super().__init__(config)
 
-                    def generate_response(self, messages, response_format=None, tools=None, tool_choice=None):
+                    def generate_response(self, messages, tools=None, tool_choice="auto", **kwargs):  # pyright: ignore[reportIncompatibleMethodOverride]
                         return json.dumps({
                             "memory": [{"text": str(messages[-1]["content"]) if messages else "", "event": "ADD"}]
                         })
@@ -432,8 +432,8 @@ class AvenqoMemoryService:
         # Remove from vector index
         mem0_client = self._get_mem0()
         if mem0_client is not None and record.metadata_json and record.metadata_json.get("vector_id"):
+            v_id = record.metadata_json["vector_id"]
             try:
-                v_id = record.metadata_json["vector_id"]
                 mem0_client.delete(v_id)
             except Exception as exc:
                 logger.warning("Mem0 delete failed for vector_id %s: %s", v_id, exc)

@@ -348,9 +348,9 @@ class TenantDashboardService:
                 period_end=period["comparison_end"],
             )
         previous_sample_size = int(previous_overview["orders"]) if previous_overview else 0
-        previous = previous_overview[key] if previous_sample_size else None
+        previous = previous_overview[key] if (previous_overview is not None and previous_sample_size) else None
         absolute = current - previous if previous is not None else None
-        change = round((absolute / previous) * 100, 2) if previous not in {None, 0} else None
+        change = round((absolute / previous) * 100, 2) if (absolute is not None and previous is not None and previous != 0) else None
         monetary = key in {"revenue", "average_order_value"}
         metric = next(item for item in current_overview["metrics"] if item["metric_id"] == key)
         return DashboardKPI(
@@ -494,10 +494,13 @@ class TenantDashboardService:
                 timestamp = timestamp.astimezone(timezone.utc)
             return start <= timestamp <= end
 
+        p_start = period["start"]
+        p_end = period["end"]
         comparison_start = period["comparison_start"]
         comparison_end = period["comparison_end"]
         return (
-            tuple(row for row in prepared.rows if between(row, period["start"], period["end"])),
+            tuple(row for row in prepared.rows if between(row, p_start, p_end))
+            if p_start is not None and p_end is not None else (),
             tuple(
                 row
                 for row in prepared.rows

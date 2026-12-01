@@ -213,8 +213,9 @@ class CentralAIService:
         allow_existing_reservation: bool = False,
         attempt_sink: list[LLMProviderAttempt] | None = None,
         spoken_language_input: bool = False,
+        voice_path: bool = False,
     ) -> CentralAIResult:
-        is_voice_request = bool(page_context and page_context.startswith("/voice"))
+        is_voice_request = bool(voice_path or (page_context and page_context.startswith("/voice")))
         voice_allowed = None
         db = getattr(self._usage, "_db", None)
         if is_voice_request and db is not None:

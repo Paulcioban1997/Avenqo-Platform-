@@ -72,7 +72,7 @@ def get_dataset_import_service(
 def get_company_dataset_ingestion_service(
     db: Session = Depends(get_db),
     quota: DataImportPolicy = Depends(get_data_import_policy),
-    dispatcher: TrainingDispatcher = Depends(get_training_dispatcher),
+    dispatcher: TrainingDispatcher | None = Depends(get_training_dispatcher),
 ) -> CompanyDatasetIngestionService:
     settings = get_settings()
     local_storage = LocalDatasetStorage(Path(settings.artifact_root) / "company_datasets")

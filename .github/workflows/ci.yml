@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 'on':
   push:
     branches: [main, promotion/sandbox, integration/avenqo-sandbox-latest-20261113, 'fix/sandbox-architecture-*']
@@ -82,6 +85,10 @@ jobs:
           pip install -r backend/requirements.txt
           pip install "moto[s3]>=5.0.0" "pytest-timeout>=2.3,<3"
 
+      - name: Verify zero Pyright type errors across backend/app
+        timeout-minutes: 5
+        run: npx --yes pyright@1.1.414 backend/app
+
       - name: Run fast regression gate (database, credits, connectors, source isolation)
         timeout-minutes: 5
         run: >-
@@ -120,6 +127,8 @@ jobs:
           python -m pytest
           tests/backend/test_accounting_active_source.py
           tests/backend/test_accounting_unified_classification_and_rbac.py
+          tests/backend/test_accounting_interactive_ux_and_export.py
+          tests/backend/test_universal_reproducibility_matrix.py
           tests/backend/test_company_dataset_loader_formats.py
           -q
         env:

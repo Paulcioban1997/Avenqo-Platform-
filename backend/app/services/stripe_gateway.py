@@ -1,7 +1,7 @@
 """Adaptateur Stripe isolÃ© des cas d'usage de facturation Avenqo."""
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import stripe
 
@@ -112,12 +112,13 @@ class StripeGateway:
                 ) from exc
             raise
         # Stripe SDK resources expose to_dict(), but do not always expose get().
-        if hasattr(price, "to_dict"):
-            price = price.to_dict()
-        recurring = price.get("recurring") if hasattr(price, "get") else None
+        price_map: dict[str, Any] = (
+            cast(Any, price).to_dict() if hasattr(price, "to_dict") else dict(cast(Any, price))
+        )
+        recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
         if not recurring or recurring.get("interval") != "month":
             raise ValueError("Avenqo subscription prices must recur monthly")
-        if self._automatic_tax_enabled and price.get("tax_behavior") == "inclusive":
+        if self._automatic_tax_enabled and price_map.get("tax_behavior") == "inclusive":
             raise StripeTaxConfigurationError("Ce tarif Stripe inclut les taxes ; utilisez un nouveau tarif hors taxes.")
 
     def find_customer_by_company(self, company_id: str) -> str | None:
@@ -172,8 +173,14 @@ class StripeGateway:
         )
         extra_kwargs = {"idempotency_key": idempotency_key} if idempotency_key else {}
         try:
-            checkout = (stripe.StripeClient(self._api_key).v1.checkout.sessions.create(params=params, options=extra_kwargs)
-                        if tax_options else stripe.checkout.Session.create(**params, api_key=self._api_key, **extra_kwargs))
+            checkout = (
+                stripe.StripeClient(self._api_key).v1.checkout.sessions.create(
+                    params=cast(Any, params),
+                    options=cast(Any, extra_kwargs),
+                )
+                if tax_options
+                else stripe.checkout.Session.create(**cast(Any, params), api_key=self._api_key, **cast(Any, extra_kwargs))
+            )
         except stripe.InvalidRequestError as exc:
             if "No such customer" in str(exc):
                 raise StripeCustomerNotFoundError(
@@ -214,7 +221,7 @@ class StripeGateway:
             line_item = {"price": price_id, "quantity": 1} if (
                 price["currency"] == "cad" and price["unit_amount"] == amount
             ) else {"price_data": {"currency": "cad", "unit_amount": amount, "product": product}, "quantity": 1}
-        checkout = client.v1.checkout.sessions.create(params=dict(
+        checkout = client.v1.checkout.sessions.create(params=cast(Any, dict(
             mode="payment",
             customer=customer_id,
             currency="cad",
@@ -229,7 +236,7 @@ class StripeGateway:
             success_url=success_url,
             cancel_url=cancel_url,
             **self._tax_options(),
-        ))
+        )))
         if not checkout.url:
             raise RuntimeError("Stripe n'a pas retourné d'URL Checkout")
         return CreditCheckoutSession(id=str(checkout.id), url=str(checkout.url))

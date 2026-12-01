@@ -72,8 +72,11 @@ def build_churn_segmentation_signals(
     data = pd.read_csv(dataset.source)
     resolver = TargetResolutionService()
     churn_spec = MODULE_TRAINING_SPECS[module_code]["churn"]
+    target_aliases = getattr(churn_spec, "target_aliases", None)
+    if not target_aliases:
+        raise PortfolioAnalysisUnavailable("Churn spec does not define target aliases.")
     try:
-        churn_target = resolver.resolve(list(data.columns), churn_spec.target_aliases)
+        churn_target = resolver.resolve(list(data.columns), target_aliases)
     except TargetColumnUnresolved:
         raise PortfolioAnalysisUnavailable("Churn target column could not be resolved for this dataset.")
 
@@ -100,7 +103,7 @@ def build_churn_segmentation_signals(
     segment_counts: dict[object, int] = {}
     for segment in segment_by_customer.values():
         segment_counts[segment] = segment_counts.get(segment, 0) + 1
-    high_value_segment = max(segment_counts, key=segment_counts.get)
+    high_value_segment = max(segment_counts, key=lambda key: segment_counts[key])
     high_value_at_risk = [
         customer_id for customer_id, segment in segment_by_customer.items() if segment == high_value_segment
     ]
@@ -155,18 +158,22 @@ def build_recommendation_opportunity_signal(
     data = pd.read_csv(dataset.source)
     resolver = TargetResolutionService()
     spec = MODULE_TRAINING_SPECS[module_code]["recommendation"]
+    user_aliases = getattr(spec, "user_column_aliases", None)
+    if not user_aliases:
+        raise PortfolioAnalysisUnavailable("Recommendation spec does not define customer aliases.")
     try:
-        user_column = resolver.resolve(list(data.columns), spec.user_column_aliases)
+        user_column = resolver.resolve(list(data.columns), user_aliases)
     except TargetColumnUnresolved:
         raise PortfolioAnalysisUnavailable("Customer column could not be resolved for this dataset.")
 
     executor = resolve_executor(recommendation_type)
     customers = sorted({str(value) for value in data[user_column].dropna()})
 
+    top_k = int(getattr(spec, "top_k", 5) or 5)
     opportunity_customers: list[str] = []
     for customer_id in customers:
         outcome = prediction_service.predict(
-            tenant, module_code, "recommendation", {"customer_id": customer_id, "top_k": spec.top_k}, executor
+            tenant, module_code, "recommendation", {"customer_id": customer_id, "top_k": top_k}, executor
         )
         if outcome.get("result"):
             opportunity_customers.append(customer_id)
@@ -221,14 +228,17 @@ def _predict_regression_trend(
     data = pd.read_csv(dataset.source)
     resolver = TargetResolutionService()
     spec = MODULE_TRAINING_SPECS[module_code][task_code]
+    target_aliases = getattr(spec, "target_aliases", None)
+    if not target_aliases:
+        raise PortfolioAnalysisUnavailable(f"Task '{task_code}' spec does not define target aliases.")
     try:
-        target_column = resolver.resolve(list(data.columns), spec.target_aliases)
+        target_column = resolver.resolve(list(data.columns), target_aliases)
     except TargetColumnUnresolved:
         raise PortfolioAnalysisUnavailable(f"Target column could not be resolved for task '{task_code}'.")
 
     timestamp_column = _resolve_optional_column(list(data.columns), _TREND_TIMESTAMP_ALIASES)
     use_trend_split = timestamp_column is not None and len(data) >= _MINIMUM_TREND_ROWS
-    ordered = data.sort_values(timestamp_column) if use_trend_split else data
+    ordered = data.sort_values(timestamp_column) if (use_trend_split and timestamp_column is not None) else data
 
     executor = resolve_executor(model_type)
     predicted_values: list[float] = []
@@ -248,7 +258,8 @@ def _predict_regression_trend(
         previous_value = sum(historical_actual) / len(historical_actual) if historical_actual else None
     else:
         value = sum(predicted_values) / len(predicted_values)
-        previous_value = float(ordered[target_column].mean())
+        mean_val = pd.Series(ordered[target_column]).mean()
+        previous_value = float(mean_val) if pd.notna(mean_val) else None
 
     return value, previous_value, len(ordered)
 
@@ -382,7 +393,8 @@ def build_sales_forecast_signal(
         raise PortfolioAnalysisUnavailable("No active sales forecast model for this company.")
 
     spec = MODULE_TRAINING_SPECS[module_code]["weekly_forecast"]
-    effective_horizon = horizon if horizon and horizon > 0 else spec.horizon
+    default_horizon = int(getattr(spec, "horizon", 4) or 4)
+    effective_horizon = horizon if horizon and horizon > 0 else default_horizon
     executor = resolve_executor(model_type)
     outcome = prediction_service.predict(
         tenant, module_code, "weekly_forecast", {"horizon": effective_horizon}, executor
@@ -507,16 +519,16 @@ def _resolve_text_column(data: pd.DataFrame) -> str | None:
     confirmé par le contenu réel (texte libre, pas un identifiant court).
     """
 
-    lower_to_actual = {str(column).lower(): column for column in data.columns}
+    lower_to_actual = {str(column).lower(): str(column) for column in data.columns}
     for alias in _SENTIMENT_TEXT_ALIASES:
         actual = lower_to_actual.get(alias)
-        if actual is not None and _looks_like_free_text(data[actual]):
+        if actual is not None and _looks_like_free_text(pd.Series(data[actual])):
             return actual
 
     for column in data.columns:
         lowered = str(column).lower()
-        if any(token in lowered for token in _SENTIMENT_TEXT_NAME_TOKENS) and _looks_like_free_text(data[column]):
-            return column
+        if any(token in lowered for token in _SENTIMENT_TEXT_NAME_TOKENS) and _looks_like_free_text(pd.Series(data[column])):
+            return str(column)
 
     return None
 

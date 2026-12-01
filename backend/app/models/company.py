@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from uuid import UUID, uuid4
 
 from sqlalchemy import Enum as SAEnum, JSON, String
@@ -7,6 +9,20 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, CompanyStatus, TimestampMixin
+
+
+if TYPE_CHECKING:
+    from backend.app.models.ai_job import AIJob
+    from backend.app.models.company_contract import CompanyContract
+    from backend.app.models.company_legal_profile import CompanyLegalProfile
+    from backend.app.models.company_locale_profile import CompanyLocaleProfile
+    from backend.app.models.company_module import CompanyModule
+    from backend.app.models.company_onboarding import CompanyOnboarding
+    from backend.app.models.dataset import Dataset
+    from backend.app.models.model_registry import ModelRegistry
+    from backend.app.models.prediction import Prediction
+    from backend.app.models.training_job import TrainingJob
+    from backend.app.models.user import User
 
 
 class Company(TimestampMixin, Base):

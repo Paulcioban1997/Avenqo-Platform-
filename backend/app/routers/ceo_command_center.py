@@ -288,7 +288,7 @@ def get_revenue_and_subscriptions(
             "amount": inv.total / 100,
             "currency": inv.currency.upper(),
             "status": inv.status,
-            "period_start": inv.period_start.isoformat() if getattr(inv, "period_start", None) else None,
+            "period_start": (p_start.isoformat() if (p_start := getattr(inv, "period_start", None)) is not None else None),
             "created_at": inv.issued_at.isoformat(),
         }
         for inv in recent_invoices

@@ -236,8 +236,10 @@ def build_dashboard_dynamic_kpis(
     quality_val: float | None = None
     if snapshot.datasets and snapshot.status not in {"no_data", "source_unavailable"}:
         ds0 = snapshot.datasets[0]
-        if getattr(ds0, "quality_report", None) is not None and getattr(ds0.quality_report, "quality_score", None) is not None:
-            raw_q = float(ds0.quality_report.quality_score)
+        qr = getattr(ds0, "quality_report", None)
+        q_score = getattr(qr, "quality_score", None) if qr is not None else None
+        if q_score is not None:
+            raw_q = float(q_score)
             quality_val = round(raw_q * 100, 1) if raw_q <= 1.0 else round(raw_q, 1)
         elif primary is not None and primary.row_count > 0:
             dup_ratio = primary.duplicate_rows_count / max(primary.row_count, 1)

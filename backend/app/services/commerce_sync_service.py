@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -42,6 +43,8 @@ from backend.app.models import (
     NormalizedCommerceRecord,
 )
 from backend.app.services.commerce_connection_service import CommerceAuthorizationError
+
+logger = logging.getLogger(__name__)
 from shared.ai_engine.connectors.commerce import (
     ConnectorCapability,
     ConnectorSyncContext,

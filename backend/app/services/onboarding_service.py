@@ -564,12 +564,13 @@ class OnboardingService:
         elif step_id == "contracts":
             # A checkbox on this step is not a signature. The sign endpoint records consent.
             contracts_data = data.get("contracts") or data
-            draft["contracts_visit"] = {
+            contracts_visit: dict[str, Any] = {
                 "visited_at": datetime.now(timezone.utc).isoformat(),
                 "note": "visit_only",
             }
             if isinstance(contracts_data, dict):
-                draft["contracts_visit"]["requested_types"] = list(contracts_data.get("accepted_contract_types") or [])
+                contracts_visit["requested_types"] = list(contracts_data.get("accepted_contract_types") or [])
+            draft["contracts_visit"] = contracts_visit
 
         elif step_id == "subscription":
             sub_data = data.get("subscription") or data

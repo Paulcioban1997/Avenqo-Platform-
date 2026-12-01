@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import select
@@ -9,6 +10,9 @@ from backend.app.ai.chat.exceptions import ConversationNotFoundError
 from backend.app.models import AIConversation, AIMessage, AIMessageRole, AIMessageSource
 from backend.app.core.locale_catalog import resolve_locale
 from backend.app.core.tenant_execution import peek_tenant_execution
+
+if TYPE_CHECKING:
+    from backend.app.ai.chat.source_service import RetrievedSource
 
 
 class ConversationService:

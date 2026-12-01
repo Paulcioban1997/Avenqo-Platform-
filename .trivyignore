@@ -1,0 +1,5 @@
+# Documented container entrypoint exception for Trivy / AV scanners:
+# backend/Dockerfile stays root during ENTRYPOINT strictly to chown the mounted
+# Railway artifact volume (/data/artifacts) before immediately dropping root
+# privileges to unprivileged user `avenqo` via `gosu`.
+AVD-DS-0002
