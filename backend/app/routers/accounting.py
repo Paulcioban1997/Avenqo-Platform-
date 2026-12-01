@@ -211,15 +211,15 @@ def get_financial_overview(
     """Vue d'ensemble financière consolidée du tenant (données confirmées vs données importées vs propositions `to_verify`)."""
     from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
 
-    dataset_ids, source_context = resolve_accounting_dataset_scope(db, tenant)
-    service = AccountingIntelligenceService(db)
-    payload = service.get_financial_overview(tenant.company_id, dataset_ids=dataset_ids)
+    dataset_ids, _ = resolve_accounting_dataset_scope(db, tenant)
     dynamic = AccountingDynamicEngine(db).build_intelligence(
         tenant,
         actor_user=identity.user,
         period=period,
     )
-    payload["source_context"] = source_context
+    service = AccountingIntelligenceService(db)
+    payload = service.get_financial_overview(tenant.company_id, dataset_ids=dataset_ids)
+    payload["source_context"] = dynamic["source_context"]
     payload["currency"] = dynamic["currency"]
     payload["currency_confirmed"] = dynamic["currency_confirmed"]
     payload["currency_provenance"] = dynamic["currency_provenance"]

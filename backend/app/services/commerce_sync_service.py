@@ -382,6 +382,7 @@ class CommerceSyncService:
                 **{key: run.state[key] for key in ("settings", "shop") if key in run.state},
             }
             self._db.commit()
+            self._auto_sync_accounting_and_cache(tenant.company_id, connection.id)
             return CommerceSyncResult(
                 connection_id=connection.id,
                 status=connection.status,
@@ -1663,7 +1664,7 @@ class CommerceSyncService:
                     "inventory_level": variant.get("inventoryQuantity", ""),
                 }
             )
-        return {
+        normalized_order: dict[str, Any] = {
             "shopify_order_gid": self._text(record.get("id")),
             "order_id": self._text(record.get("name") or record.get("id")),
             "order_timestamp": self._text(record.get("createdAt")),
@@ -1680,6 +1681,28 @@ class CommerceSyncService:
             "sales_channel": self._text(record.get("sourceName")),
             "line_items": normalized_lines,
         }
+        if record.get("displayFinancialStatus") is not None:
+            normalized_order["financial_status"] = self._text(record.get("displayFinancialStatus")).lower()
+        if record.get("totalShippingPriceSet") is not None:
+            normalized_order["shipping_amount"] = self._money_text(record.get("totalShippingPriceSet"))
+        return normalized_order
+
+    def _auto_sync_accounting_and_cache(self, company_id: UUID, connection_id: UUID) -> None:
+        """Automatically propagate new/updated commerce records into Accounting proposals/ledger and invalidate caches."""
+        try:
+            from backend.app.core.cache import tenant_cache
+            from backend.app.services.financial_integration_service import FinancialIntegrationService
+
+            with self._db.begin_nested():
+                FinancialIntegrationService(self._db).sync_retail_commerce_to_accounting(
+                    company_id,
+                    connection_id=connection_id,
+                    commit=False,
+                )
+            self._db.commit()
+            tenant_cache.invalidate_tenant(company_id)
+        except Exception:
+            logger.debug("Non-fatal post-sync accounting propagation skipped for connection=%s", connection_id, exc_info=True)
 
     def _normalize_customer(self, record: Mapping[str, Any]) -> dict[str, Any]:
         address = self._mapping(record.get("defaultAddress"))

@@ -119,7 +119,19 @@ interface FinancialOverview {
   currency_provenance?: string;
   transactions_count?: number;
   confirmed_transactions_count?: number;
-  source_context?: { state: string | null; selection: string | null; name: string | null };
+  source_context?: {
+    state: string | null;
+    selection: string | null;
+    name: string | null;
+    provider?: string | null;
+    diagnostic_code?: string | null;
+    diagnostic_message_fr?: string | null;
+    diagnostic_message_en?: string | null;
+    entity_counts?: Record<string, number> | null;
+    last_synchronized_at?: string | null;
+    reauthorization_required?: boolean;
+    authorize_path?: string | null;
+  };
   visible_kpis?: DynamicKpiItem[];
   kpi_library?: DynamicKpiItem[];
   presets_available?: KpiPresetOption[];
@@ -834,11 +846,61 @@ export function AccountingView() {
       </div>
 
       {overview?.source_context?.selection && (
-        <div role={overview.source_context.state === "READY" ? "status" : "alert"} className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-3 text-xs">
-          <strong>{isFr ? "Source comptable : " : "Accounting source: "}</strong>
-          {overview.source_context.state === "READY"
-            ? (overview.source_context.name || (isFr ? "Sources actives" : "Active sources"))
-            : (isFr ? "Source indisponible ou sans données exploitables. Aucun élargissement automatique du périmètre comptable." : "Source unavailable or without usable data. Accounting scope is not automatically widened.")}
+        <div
+          role={overview.source_context.state === "READY" ? "status" : "alert"}
+          className={`rounded-2xl border p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+            overview.source_context.state === "READY"
+              ? "border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-500/20 dark:bg-emerald-950/20 text-slate-800 dark:text-slate-200"
+              : "border-amber-300 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-950/25 text-amber-900 dark:text-amber-200"
+          }`}
+        >
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>{isFr ? "Périmètre analytique actif : " : "Active analytical scope: "}</strong>
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {overview.source_context.name || (isFr ? "Sources actives" : "Active sources")}
+              </span>
+              {overview.source_context.provider && (
+                <span className="px-2 py-0.5 rounded-md bg-slate-900/10 dark:bg-white/10 text-[10px] font-bold uppercase">
+                  {overview.source_context.provider}
+                </span>
+              )}
+              {overview.currency && (
+                <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-[#0076FF] dark:text-[#00D4FF] text-[10px] font-bold">
+                  {overview.currency}
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] opacity-85">
+              {overview.source_context.state === "READY"
+                ? (isFr
+                    ? overview.source_context.diagnostic_message_fr ||
+                      "Source synchronisée et prête. Les écritures confirmées du Grand Livre restent permanentes."
+                    : overview.source_context.diagnostic_message_en ||
+                      "Source synced and ready. Confirmed General Ledger entries remain persistent.")
+                : (isFr
+                    ? overview.source_context.diagnostic_message_fr ||
+                      "Source indisponible ou sans données exploitables. Aucun élargissement automatique du périmètre comptable."
+                    : overview.source_context.diagnostic_message_en ||
+                      "Source unavailable or without usable data. Accounting scope is not automatically widened.")}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] shrink-0">
+            {overview.source_context.entity_counts && (
+              <span className="px-2.5 py-1 rounded-lg bg-white/70 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/10 font-medium">
+                {Object.entries(overview.source_context.entity_counts)
+                  .filter(([, cnt]) => Number(cnt) > 0)
+                  .map(([k, cnt]) => `${cnt} ${k}`)
+                  .join(" · ") || (isFr ? "0 enregistrement" : "0 records")}
+              </span>
+            )}
+            {overview.source_context.last_synchronized_at && (
+              <span className="text-slate-500 dark:text-[#94A3B8]">
+                {isFr ? "Synchro : " : "Synced: "}
+                {overview.source_context.last_synchronized_at.slice(0, 16).replace("T", " ")}
+              </span>
+            )}
+          </div>
         </div>
       )}
 

@@ -21,7 +21,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Company, CompanyMembership, Dataset
@@ -125,7 +125,11 @@ class AccountingDynamicEngine:
             and len(dataset_ids) == 0
         )
 
-        # 1. Inspect selected datasets / workbooks / documents
+        # 0. Auto-project newly synced connector orders/refunds into idempotent `to_verify` accounting entries
+        if not scope_empty and isinstance(dataset_ids, AccountingConnectorScope) and dataset_ids.connection_ids:
+            self._ensure_connector_accounting_projected(tenant.company_id, dataset_ids.connection_ids)
+
+        # 1. Inspect selected datasets / connectors / workbooks / documents via UniversalDataIntelligenceEngine
         analyses = [] if scope_empty else self._analyze_selected_datasets(
             tenant,
             dataset_ids=dataset_ids,
@@ -316,6 +320,55 @@ class AccountingDynamicEngine:
             return False
         return True
 
+    def _ensure_connector_accounting_projected(
+        self,
+        company_id: UUID,
+        connection_ids: tuple[str, ...],
+    ) -> None:
+        """Ensure normalized connector orders/refunds are idempotently projected into Accounting proposals."""
+        from backend.app.models import NormalizedCommerceRecord
+        from backend.app.services.financial_integration_service import FinancialIntegrationService
+
+        for raw_cid in connection_ids:
+            try:
+                cid = UUID(str(raw_cid))
+            except (TypeError, ValueError):
+                continue
+            has_orders_or_refunds = self._db.scalar(
+                select(NormalizedCommerceRecord.id)
+                .where(
+                    NormalizedCommerceRecord.company_id == company_id,
+                    NormalizedCommerceRecord.connection_id == cid,
+                    NormalizedCommerceRecord.entity_type.in_(("orders", "refunds")),
+                    NormalizedCommerceRecord.deleted.is_(False),
+                    NormalizedCommerceRecord.is_demo.is_(False),
+                )
+                .limit(1)
+            )
+            if has_orders_or_refunds is None:
+                continue
+            has_projected = self._db.scalar(
+                select(AccountingTransaction.id)
+                .where(
+                    AccountingTransaction.company_id == company_id,
+                    AccountingTransaction.source_module == "retail",
+                    AccountingTransaction.extra_data["connection_id"].as_string() == str(cid),
+                )
+                .limit(1)
+            )
+            if has_projected is not None:
+                continue
+            try:
+                with self._db.begin_nested():
+                    FinancialIntegrationService(self._db).sync_retail_commerce_to_accounting(
+                        company_id,
+                        connection_id=cid,
+                        commit=False,
+                    )
+                self._db.commit()
+            except Exception:
+                logger.debug("Non-fatal connector accounting auto-projection skipped for %s", cid, exc_info=True)
+
     def _analyze_selected_datasets(
         self,
         tenant: TenantContext,
@@ -325,82 +378,15 @@ class AccountingDynamicEngine:
         period_start: datetime | None,
         period_end: datetime | None,
     ) -> list[DetectedFinancialDatasetAnalysis]:
-        from backend.app.dependencies.datasets import (
-            get_company_dataset_ingestion_service,
-            get_data_import_policy,
+        from backend.app.services.universal_data_intelligence import UniversalDataIntelligenceEngine
+
+        return UniversalDataIntelligenceEngine(self._db).analyze_scope(
+            tenant,
+            scope=dataset_ids,
+            company_currency=company_currency,
+            period_start=period_start,
+            period_end=period_end,
         )
-
-        target_datasets: list[Dataset] = []
-        if isinstance(dataset_ids, frozenset):
-            if not dataset_ids:
-                return []
-            target_datasets = list(
-                self._db.scalars(
-                    select(Dataset).where(
-                        Dataset.company_id == tenant.company_id,
-                        Dataset.id.in_(dataset_ids),
-                    )
-                ).all()
-            )
-        elif isinstance(dataset_ids, AccountingConnectorScope):
-            if dataset_ids.dataset_ids:
-                target_datasets = list(
-                    self._db.scalars(
-                        select(Dataset).where(
-                            Dataset.company_id == tenant.company_id,
-                            Dataset.id.in_(dataset_ids.dataset_ids),
-                        )
-                    ).all()
-                )
-        else:
-            return []
-
-        if not target_datasets:
-            return []
-
-        ingestion = get_company_dataset_ingestion_service(
-            db=self._db,
-            quota=get_data_import_policy(self._db),
-            dispatcher=None,
-        )
-        results: list[DetectedFinancialDatasetAnalysis] = []
-        for ds in target_datasets:
-            rows: list[dict[str, Any]] = []
-            cols: list[str] = []
-            existing_canon: dict[str, str] = {}
-            if ds.mapping and isinstance(ds.mapping.mapping_json, dict):
-                existing_canon = dict(ds.mapping.mapping_json.get("accepted") or {})
-            try:
-                rows = [dict(r) for r in ingestion.get_cleaned_rows(tenant, ds.id)]
-            except Exception:
-                try:
-                    rows = [dict(r) for r in ingestion._reload_current_version_rows(ds)]
-                except Exception as exc:
-                    logger.warning("Could not load rows for accounting dataset %s: %s", ds.id, type(exc).__name__)
-                    rows = []
-            if rows:
-                cols = list(rows[0].keys())
-            elif ds.profile and isinstance(ds.profile.schema_json, dict):
-                cols = [
-                    str(c.get("name"))
-                    for c in (ds.profile.schema_json.get("columns") or [])
-                    if isinstance(c, dict) and c.get("name")
-                ]
-            if not rows and not cols:
-                continue
-            analysis = SemanticDatasetFinancialAnalyzer.analyze_rows(
-                dataset_id=str(ds.id),
-                dataset_name=ds.name,
-                source_format=ds.type or "csv",
-                columns=cols,
-                rows=rows[:50000],
-                company_default_currency=company_currency,
-                existing_canonical=existing_canon,
-                period_start=period_start,
-                period_end=period_end,
-            )
-            results.append(analysis)
-        return results
 
     @staticmethod
     def _resolve_display_currency(
@@ -906,6 +892,32 @@ class AccountingDynamicEngine:
             else f"Currency unspecified in file (displayed in profile {currency})"
         )
 
+        _priority_map: dict[str, int] = {
+            "posted_revenue": 1,
+            "net_profit": 2,
+            "operating_expenses": 3,
+            "cash_balance": 4,
+            "overdue_invoices": 5,
+            "imported_sales": 10,
+            "imported_profit": 11,
+            "imported_margin_pct": 12,
+            "imported_cogs": 13,
+            "taxes_known": 14,
+            "pending_validation": 15,
+            "ar_total": 16,
+            "ap_total": 17,
+            "unpaid_invoices": 18,
+            "gross_profit": 22,
+            "gross_margin_pct": 23,
+            "net_margin_pct": 24,
+            "revenue_growth_pct": 25,
+            "net_cash_flow": 26,
+            "working_capital": 27,
+            "cash_forecast_30d": 28,
+            "ebitda": 30,
+        }
+        primary_prov = dict(analyses[0].provenance_details) if (analyses and analyses[0].provenance_details) else None
+
         def card(
             key: str,
             category: str,
@@ -962,6 +974,17 @@ class AccountingDynamicEngine:
                 badge_en=badge_en,
                 sub_value_fr=sub_fr,
                 sub_value_en=sub_en,
+                priority_rank=_priority_map.get(key, 40),
+                provenance_details=(
+                    primary_prov
+                    if tier in {"imported_financials", "detected_analysis"} and primary_prov
+                    else {
+                        "adapter": "confirmed_ledger" if tier == "confirmed_accounting" else "governance_queue",
+                        "source_name": src_name,
+                        "confirmed_tx_count": ledger["confirmed_tx_count"],
+                        "confirmed_inv_count": ledger["confirmed_inv_count"],
+                    }
+                ),
             )
 
         imp_sales = imp.get("imported_sales")
@@ -1811,7 +1834,14 @@ class AccountingDynamicEngine:
             self._db.scalars(
                 select(AccountingTransaction).where(
                     AccountingTransaction.company_id == tenant.company_id,
-                    apply_dataset_scope(AccountingTransaction, dataset_ids),
+                    or_(
+                        apply_dataset_scope(AccountingTransaction, dataset_ids),
+                        and_(
+                            AccountingTransaction.dataset_id.is_(None),
+                            AccountingTransaction.is_confirmed.is_(True),
+                            AccountingTransaction.source_module == "manual",
+                        ),
+                    ),
                 ).order_by(AccountingTransaction.transaction_date.desc())
             ).all()
         )
@@ -1830,7 +1860,14 @@ class AccountingDynamicEngine:
             i for i in self._db.scalars(
                 select(AccountingInvoice).where(
                     AccountingInvoice.company_id == tenant.company_id,
-                    apply_dataset_scope(AccountingInvoice, dataset_ids),
+                    or_(
+                        apply_dataset_scope(AccountingInvoice, dataset_ids),
+                        and_(
+                            AccountingInvoice.dataset_id.is_(None),
+                            AccountingInvoice.is_confirmed.is_(True),
+                            AccountingInvoice.source_module == "manual",
+                        ),
+                    ),
                 )
             ).all()
             if i.is_confirmed and i.status not in {"rejected", "void", "to_verify"}

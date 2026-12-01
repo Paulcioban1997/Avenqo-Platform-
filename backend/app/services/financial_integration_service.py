@@ -192,14 +192,19 @@ class FinancialIntegrationService:
         company_id: UUID,
         *,
         actor_user_id: UUID | None = None,
+        connection_id: UUID | None = None,
         confirm_verified_settlements: bool | None = None,
         include_demo: bool = False,
+        commit: bool = True,
     ) -> dict[str, Any]:
         """Synchronise commandes, ventes, paiements, taxes, COGS connus, frais et remboursements Retail AI.
 
         Utilise des `idempotency_key` déterministes incluant la connexion (`{provider}[:{connection_id}]:{company_id}:{ext_id}:{event_type}`)
         garantissant ZÉRO double comptage et ZÉRO collision multi-boutiques.
         """
+        from backend.app.models import CommerceConnection
+        from backend.app.services.retail_source_service import RetailSourceService
+
         tenant = TenantContext(company_id=company_id, user_id=actor_user_id)
         if not ModuleEntitlementService(self._session).can_use_module(tenant, "retail"):
             return {
@@ -221,10 +226,19 @@ class FinancialIntegrationService:
             else bool(policy.auto_confirm_verified_connector_settlements if policy else False)
         )
 
+        conn_dataset_by_id: dict[str, UUID | None] = {}
+        conns_q = select(CommerceConnection).where(CommerceConnection.company_id == company_id)
+        if connection_id is not None:
+            conns_q = conns_q.where(CommerceConnection.id == connection_id)
+        for conn in self._session.scalars(conns_q).all():
+            conn_dataset_by_id[str(conn.id)] = RetailSourceService._connection_dataset_id(conn)
+
         stmt = select(NormalizedCommerceRecord).where(
             NormalizedCommerceRecord.company_id == company_id,
             NormalizedCommerceRecord.deleted.is_(False),
         )
+        if connection_id is not None:
+            stmt = stmt.where(NormalizedCommerceRecord.connection_id == connection_id)
         if not include_demo:
             stmt = stmt.where(NormalizedCommerceRecord.is_demo.is_(False))
 
@@ -247,6 +261,7 @@ class FinancialIntegrationService:
             provider = (ord_rec.provider or "shopify").lower().strip()
             conn_ns = self._connection_namespace(provider, ord_rec)
             conn_id_str = str(getattr(ord_rec, "connection_id", "") or "").strip() or None
+            conn_ds_id = conn_dataset_by_id.get(conn_id_str) if conn_id_str else None
             ext_order_id = str(ord_rec.source_record_id).strip()
             if "/" in ext_order_id and ext_order_id.startswith("gid://"):
                 ext_order_id = ext_order_id.rsplit("/", 1)[-1]
@@ -277,7 +292,9 @@ class FinancialIntegrationService:
                 default=Decimal("0.00"),
             ) or Decimal("0.00")
             explicit_subtotal = _to_decimal(
-                data.get("subtotal_price") if data.get("subtotal_price") is not None else data.get("subtotal"),
+                data.get("subtotal_amount")
+                if data.get("subtotal_amount") is not None
+                else (data.get("subtotal_price") if data.get("subtotal_price") is not None else data.get("subtotal")),
                 default=None,
             )
             net_subtotal = (
@@ -294,9 +311,12 @@ class FinancialIntegrationService:
                 or data.get("date_created")
                 or ord_rec.source_updated_at,
             )
-            order_number = str(data.get("order_number") or data.get("name") or f"ORD-{ext_order_id}")[:100]
+            order_number = str(
+                data.get("order_number") or data.get("order_id") or data.get("name") or f"ORD-{ext_order_id}"
+            )[:100]
             customer_name = str(
                 data.get("customer_name")
+                or data.get("customer_email")
                 or (data.get("customer") or {}).get("name")
                 or (data.get("customer") or {}).get("email")
                 or f"Client {provider.title()} #{order_number}"
@@ -316,7 +336,7 @@ class FinancialIntegrationService:
                 # L'absence de preuve explicite de paiement ne vaut JAMAIS `paid`
                 paid_dec = explicit_paid if (explicit_paid is not None and is_verified_settlement) else Decimal("0.00")
 
-            # 1. Facture commerciale liée à la commande (`invoice`)
+            # 1. Facture commerciale liée à la commande (`invoice`, `to_verify` par défaut)
             inv_idem = f"{conn_ns}:{company_id}:{ext_order_id}:invoice"
             inv = self._get_invoice_by_idempotency(company_id, inv_idem)
             raw_line_items = data.get("line_items") if isinstance(data.get("line_items"), list) else []
@@ -328,6 +348,7 @@ class FinancialIntegrationService:
             if inv is None:
                 inv = AccountingInvoice(
                     company_id=company_id,
+                    dataset_id=conn_ds_id,
                     invoice_number=f"ECOM-{order_number}"[:100],
                     invoice_type="receivable",
                     document_nature="customer_invoice",
@@ -375,6 +396,8 @@ class FinancialIntegrationService:
                     inv.total_amount = float(gross_total)
                     inv.paid_amount = float(paid_dec)
                     inv.currency = currency
+                    if conn_ds_id is not None and inv.dataset_id is None:
+                        inv.dataset_id = conn_ds_id
                     if should_confirm and not inv.is_confirmed:
                         inv.is_confirmed = True
                         inv.verification_status = verif_status
@@ -385,10 +408,13 @@ class FinancialIntegrationService:
             invoice_by_order_ext[scoped_order_ext] = inv
             invoice_by_order_ext.setdefault(ext_order_id, inv)
 
+            inv_id = inv.id
+
             # 2. Trace distincte de commande (`order`, non-P&L pour ne jamais doubler le CA)
             order_idem = f"{conn_ns}:{company_id}:{ext_order_id}:order"
             if self._upsert_tx_if_absent(
                 company_id=company_id,
+                dataset_id=conn_ds_id,
                 idempotency_key=order_idem,
                 transaction_date=order_date,
                 transaction_type="order",
@@ -405,7 +431,7 @@ class FinancialIntegrationService:
                 accounting_status=acct_status,
                 reference_id=order_number,
                 external_id=scoped_order_ext,
-                invoice_id=inv.id,
+                invoice_id=inv_id,
                 extra_data={"provider": provider, "connection_id": conn_id_str, "financial_status": fin_status, "non_pnl_memo": True},
             ):
                 created_transactions += 1
@@ -416,6 +442,7 @@ class FinancialIntegrationService:
             sale_idem = f"{conn_ns}:{company_id}:{ext_order_id}:sale_revenue"
             if self._upsert_tx_if_absent(
                 company_id=company_id,
+                dataset_id=conn_ds_id,
                 idempotency_key=sale_idem,
                 transaction_date=order_date,
                 transaction_type="revenue",
@@ -432,7 +459,7 @@ class FinancialIntegrationService:
                 accounting_status=acct_status,
                 reference_id=order_number,
                 external_id=scoped_order_ext,
-                invoice_id=inv.id,
+                invoice_id=inv_id,
                 extra_data={"provider": provider, "connection_id": conn_id_str, "gross_total": float(gross_total)},
             ):
                 created_transactions += 1
@@ -445,6 +472,7 @@ class FinancialIntegrationService:
                 pay_idem = f"{conn_ns}:{company_id}:{ext_order_id}:{pay_ext_id}:payment_collected"
                 if self._upsert_tx_if_absent(
                     company_id=company_id,
+                    dataset_id=conn_ds_id,
                     idempotency_key=pay_idem,
                     transaction_date=order_date,
                     transaction_type="payment",
@@ -461,7 +489,7 @@ class FinancialIntegrationService:
                     accounting_status="reconciled" if should_confirm else "proposed",
                     reference_id=order_number,
                     external_id=f"{conn_id_str}:{pay_ext_id}" if conn_id_str else pay_ext_id,
-                    invoice_id=inv.id,
+                    invoice_id=inv_id,
                     extra_data={"provider": provider, "connection_id": conn_id_str, "order_external_id": scoped_order_ext},
                 ):
                     created_transactions += 1
@@ -479,6 +507,7 @@ class FinancialIntegrationService:
                 cogs_idem = f"{conn_ns}:{company_id}:{ext_order_id}:cogs"
                 if self._upsert_tx_if_absent(
                     company_id=company_id,
+                    dataset_id=conn_ds_id,
                     idempotency_key=cogs_idem,
                     transaction_date=order_date,
                     transaction_type="expense",
@@ -495,7 +524,7 @@ class FinancialIntegrationService:
                     accounting_status=acct_status,
                     reference_id=order_number,
                     external_id=scoped_order_ext,
-                    invoice_id=inv.id,
+                    invoice_id=inv_id,
                     extra_data={"cogs_complete": cogs_complete, "provider": provider, "connection_id": conn_id_str},
                 ):
                     created_transactions += 1
@@ -511,6 +540,7 @@ class FinancialIntegrationService:
                 fee_idem = f"{conn_ns}:{company_id}:{ext_order_id}:processing_fee"
                 if self._upsert_tx_if_absent(
                     company_id=company_id,
+                    dataset_id=conn_ds_id,
                     idempotency_key=fee_idem,
                     transaction_date=order_date,
                     transaction_type="expense",
@@ -527,7 +557,7 @@ class FinancialIntegrationService:
                     accounting_status=acct_status,
                     reference_id=order_number,
                     external_id=scoped_order_ext,
-                    invoice_id=inv.id,
+                    invoice_id=inv_id,
                     extra_data={"provider": provider, "connection_id": conn_id_str},
                 ):
                     created_transactions += 1
@@ -541,9 +571,16 @@ class FinancialIntegrationService:
                 if not isinstance(ref_item, dict):
                     continue
                 ref_id = str(ref_item.get("id") or ref_item.get("refund_id") or f"{ext_order_id}-ref-{idx_ref + 1}").strip()
-                processed_refund_identities.add(f"{conn_ns}:{ref_id}")
+                if "/" in ref_id and ref_id.startswith("gid://"):
+                    ref_id = ref_id.rsplit("/", 1)[-1]
+                ref_ns_key = f"{conn_ns}:{ref_id}"
+                if ref_ns_key in processed_refund_identities:
+                    skipped_idempotent += 1
+                    continue
+                processed_refund_identities.add(ref_ns_key)
                 c_inv, c_tx, s_id = self._sync_single_refund(
                     company_id=company_id,
+                    dataset_id=conn_ds_id,
                     provider=provider,
                     conn_ns=conn_ns,
                     connection_id=conn_id_str,
@@ -570,9 +607,15 @@ class FinancialIntegrationService:
             provider = (ref_rec.provider or "shopify").lower().strip()
             conn_ns = self._connection_namespace(provider, ref_rec)
             conn_id_str = str(getattr(ref_rec, "connection_id", "") or "").strip() or None
+            conn_ds_id = conn_dataset_by_id.get(conn_id_str) if conn_id_str else None
             ref_ext_id = str(ref_rec.source_record_id).strip()
             if "/" in ref_ext_id and ref_ext_id.startswith("gid://"):
                 ref_ext_id = ref_ext_id.rsplit("/", 1)[-1]
+            ref_ns_key = f"{conn_ns}:{ref_ext_id}"
+            if ref_ns_key in processed_refund_identities:
+                skipped_idempotent += 1
+                continue
+            processed_refund_identities.add(ref_ns_key)
             _, _, _, _, ord_ext_id = _extract_canonical_refund_fields(rdata, default_date=ref_rec.source_updated_at)
             scoped_ord_ext = (f"{conn_id_str}:{ord_ext_id}" if conn_id_str else ord_ext_id) if ord_ext_id else ""
             linked_inv = invoice_by_order_ext.get(scoped_ord_ext) or invoice_by_order_ext.get(ord_ext_id)
@@ -582,6 +625,7 @@ class FinancialIntegrationService:
                 )
             c_inv, c_tx, s_id = self._sync_single_refund(
                 company_id=company_id,
+                dataset_id=conn_ds_id,
                 provider=provider,
                 conn_ns=conn_ns,
                 connection_id=conn_id_str,
@@ -607,8 +651,9 @@ class FinancialIntegrationService:
                 company_id=company_id,
                 action="accounting.integration.retail_sync",
                 target_type="NormalizedCommerceRecord",
-                target_id=str(company_id),
+                target_id=str(connection_id or company_id),
                 safe_metadata={
+                    "connection_id": str(connection_id) if connection_id else None,
                     "orders_processed": orders_synced,
                     "refunds_synced": refunds_synced,
                     "created_invoices": created_invoices,
@@ -618,7 +663,10 @@ class FinancialIntegrationService:
                 },
             )
         )
-        self._session.commit()
+        if commit:
+            self._session.commit()
+        else:
+            self._session.flush()
 
         return {
             "source_module": "retail",
@@ -634,6 +682,7 @@ class FinancialIntegrationService:
         self,
         *,
         company_id: UUID,
+        dataset_id: UUID | None = None,
         provider: str,
         conn_ns: str | None = None,
         connection_id: str | None = None,
@@ -667,6 +716,7 @@ class FinancialIntegrationService:
         if cn_inv is None:
             cn_inv = AccountingInvoice(
                 company_id=company_id,
+                dataset_id=dataset_id,
                 invoice_number=f"CN-{order_number}-{refund_ext_id[-6:]}"[:100],
                 invoice_type="credit_note",
                 document_nature="credit_note",
@@ -720,6 +770,7 @@ class FinancialIntegrationService:
         ref_idem = f"{eff_ns}:{company_id}:{refund_ext_id}:refund"
         if self._upsert_tx_if_absent(
             company_id=company_id,
+            dataset_id=dataset_id,
             idempotency_key=ref_idem,
             transaction_date=ref_date,
             transaction_type="refund",
@@ -804,6 +855,7 @@ class FinancialIntegrationService:
         self,
         *,
         company_id: UUID,
+        dataset_id: UUID | None = None,
         idempotency_key: str,
         transaction_date: datetime,
         transaction_type: str,
@@ -836,6 +888,8 @@ class FinancialIntegrationService:
                 existing.subtotal_amount = round(subtotal_amount, 2) if subtotal_amount is not None else None
                 existing.tax_amount = round(tax_amount, 2)
                 existing.currency = currency
+                if dataset_id is not None and existing.dataset_id is None:
+                    existing.dataset_id = dataset_id
                 if invoice_id is not None and existing.invoice_id is None:
                     existing.invoice_id = invoice_id
                 if is_confirmed and not existing.is_confirmed:
@@ -846,6 +900,7 @@ class FinancialIntegrationService:
             return False
         tx = AccountingTransaction(
             company_id=company_id,
+            dataset_id=dataset_id,
             transaction_date=transaction_date,
             transaction_type=transaction_type,
             entry_kind=entry_kind,

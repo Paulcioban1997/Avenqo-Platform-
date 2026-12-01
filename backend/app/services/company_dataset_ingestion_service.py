@@ -935,6 +935,7 @@ class CompanyDatasetIngestionService:
             raise EmptyDataset("Le classeur Excel ne contient aucune cellule exploitable.")
 
         # Cas standard mono-feuille sans formule non cachée : conserver le chargeur tabulaire historique
+        # sauf si la 1re ligne est une bannière de titre/facture (`Unnamed: 0`, `FACTURE`) cachant un tableau décalé.
         if (
             suffix != ".xlsm"
             and len(non_empty_sheets) == 1
@@ -943,6 +944,33 @@ class CompanyDatasetIngestionService:
         ):
             try:
                 loaded_std = loader.load(filename, content)
+                unnamed_cnt = sum(
+                    1 for col in loaded_std.columns if str(col).lower().startswith("unnamed:")
+                )
+                has_banner_unnamed = len(loaded_std.columns) > 0 and (
+                    unnamed_cnt >= max(1, len(loaded_std.columns) // 2)
+                )
+                if has_banner_unnamed:
+                    from backend.app.services.universal_data_intelligence import (
+                        extract_shifted_header_table_from_sheets,
+                    )
+
+                    shifted = extract_shifted_header_table_from_sheets(
+                        non_empty_sheets,
+                        coerce_fn=loader._coerce,
+                    )
+                    if shifted is not None:
+                        s_cols, s_rows, s_meta = shifted
+                        if workbook_meta is not None:
+                            workbook_meta["shifted_header_extraction"] = s_meta
+                        return (
+                            LoadedDataset(
+                                rows=tuple(s_rows),
+                                columns=tuple(s_cols),
+                                source_format=suffix.lstrip("."),
+                            ),
+                            workbook_meta,
+                        )
                 return loaded_std, workbook_meta
             except DatasetIngestionError:
                 pass

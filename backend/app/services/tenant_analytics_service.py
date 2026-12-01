@@ -669,6 +669,23 @@ class TenantAnalyticsService:
                 prep = self._ingestion.get_prepared_dataset(tenant, dataset.id)
                 if prep is None:
                     raise FileNotFoundError(f"Prepared dataset {dataset.id} unavailable on disk")
+                # If an Excel invoice/transport sheet was stored with broken `Unnamed:` columns, hydrate via UniversalDataIntelligenceEngine
+                unnamed_cnt = sum(1 for c in prep.canonical_columns if str(c).lower().startswith("unnamed:"))
+                if len(prep.canonical_columns) > 0 and unnamed_cnt >= max(1, len(prep.canonical_columns) // 2):
+                    from backend.app.services.universal_data_intelligence import (
+                        UniversalDataIntelligenceEngine,
+                        prepared_dataset_from_workbook_or_invoice,
+                    )
+
+                    uni_analysis = UniversalDataIntelligenceEngine(self._session).analyze_dataset(tenant, dataset)
+                    if uni_analysis is not None:
+                        hydrated = prepared_dataset_from_workbook_or_invoice(
+                            company_id=tenant.company_id,
+                            dataset=dataset,
+                            analysis=uni_analysis,
+                        )
+                        if hydrated is not None:
+                            prep = hydrated
                 result.append(prep)
             except Exception:
                 fallback = self._prepared_from_connector_records(tenant, dataset.id)
