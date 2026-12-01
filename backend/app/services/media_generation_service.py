@@ -27,11 +27,14 @@ class MediaGenerationError(RuntimeError):
 
 
 def resolve_media_analytics(session):
-    from backend.app.dependencies.datasets import get_company_dataset_ingestion_service
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
     from backend.app.dependencies.ai_engine import get_ai_engine_container, get_model_registry_root
     from backend.app.services.tenant_analytics_service import TenantAnalyticsService
     from backend.app.services.tenant_customers_service import TenantCustomersService
-    ingestion = get_company_dataset_ingestion_service(session, None, None)
+    ingestion = get_company_dataset_ingestion_service(session, get_data_import_policy(session), None)
     return TenantCustomersService(TenantAnalyticsService(session, ingestion),
         get_ai_engine_container(get_model_registry_root()).prediction_service())
 

@@ -110,7 +110,7 @@ class SigningChallengeService:
         ).execution_options(synchronize_session=False)
         if secrets.compare_digest(challenge.code_hash, digest):
             result = self._db.execute(stmt.values(used_at=now))
-            return result.rowcount == 1
+            return int(getattr(result, "rowcount", 0) or 0) == 1
         self._db.execute(stmt.values(attempts=ContractSigningChallenge.attempts + 1))
         self._db.commit()
         return False

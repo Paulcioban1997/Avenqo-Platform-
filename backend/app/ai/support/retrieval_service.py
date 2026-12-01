@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from backend.app.ai.chat.source_service import RetrievedSource
-from backend.app.ai.support.knowledge_base import get_documents
+from backend.app.ai.support.knowledge_base import KnowledgeDocument, get_documents
 
 _WORD_RE = re.compile(r"[a-zA-Z0-9]+")
 
@@ -26,7 +26,7 @@ class PlatformKnowledgeRetrievalService:
         query_tokens = _tokenize(query)
         if not query_tokens:
             return []
-        scored: list[tuple[int, object]] = []
+        scored: list[tuple[int, KnowledgeDocument]] = []
         for document in get_documents(self._root):
             doc_tokens = _tokenize(document.title) | _tokenize(document.content) | {tag.lower() for tag in document.tags}
             score = len(query_tokens & doc_tokens)

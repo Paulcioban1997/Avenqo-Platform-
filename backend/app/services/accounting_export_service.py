@@ -1233,7 +1233,8 @@ class AccountingExportService:
         for eb in inc.get("expense_breakdown") or []:
             eb_name = eb.get("account_name_fr") if is_fr else eb.get("account_name_en")
             ws_tb.append([f"  {eb.get('account_code')} {eb_name}", float(eb.get("amount") or 0)])
-        ws_tb.append(["Résultat net" if is_fr else "Net Income", float(inc.get("net_income")) if inc.get("net_income") is not None else None])
+        net_val = inc.get("net_income")
+        ws_tb.append(["Résultat net" if is_fr else "Net Income", float(net_val) if net_val is not None else None])
         autofit(ws_tb)
 
         # Sheet 3: Grand Livre

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 import unicodedata
 from uuid import UUID
 
@@ -433,7 +433,7 @@ class SemanticDatasetFinancialAnalyzer:
     def detect_columns(
         cls,
         columns: Iterable[str],
-        rows: Sequence_or_List,
+        rows: Sequence[Mapping[str, Any]],
         existing_canonical: Mapping[str, str] | None = None,
     ) -> dict[str, str]:
         sample_rows = list(rows[:300]) if rows else []
@@ -629,7 +629,7 @@ class SemanticDatasetFinancialAnalyzer:
     def detect_currency(
         cls,
         detected_cols: Mapping[str, str],
-        rows: list[Mapping[str, Any]],
+        rows: Sequence[Mapping[str, Any]],
         company_default_currency: str | None,
     ) -> tuple[str, bool, str, list[str]]:
         fallback = (company_default_currency or "CAD").strip().upper()
@@ -704,7 +704,7 @@ class SemanticDatasetFinancialAnalyzer:
         dataset_name: str,
         source_format: str,
         columns: Iterable[str],
-        rows: list[Mapping[str, Any]],
+        rows: Sequence[Mapping[str, Any]],
         company_default_currency: str | None = "CAD",
         existing_canonical: Mapping[str, str] | None = None,
         period_start: datetime | None = None,

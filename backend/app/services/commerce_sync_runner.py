@@ -195,19 +195,22 @@ class CommerceSyncRunner:
             tenant = TenantContext(company_id=receipt.company_id)
             apply_tenant_rls(session, receipt.company_id)
             service = self._service_factory(session)
+            if receipt.connection_id is None:
+                return
+            conn_id = receipt.connection_id
             try:
-                if service.is_active(tenant, receipt.connection_id):
+                if service.is_active(tenant, conn_id):
                     return
                 if receipt.topic.lower() == "app/uninstalled":
                     self._disconnect_uninstalled(session, receipt)
                     return
-                service.reserve(tenant, receipt.connection_id)
+                service.reserve(tenant, conn_id)
                 receipt.status = "PROCESSING"
                 receipt.error_category = None
                 session.commit()
                 await service.synchronize(
                     tenant,
-                    receipt.connection_id,
+                    conn_id,
                     reserved=True,
                 )
                 self._mark_receipts_processed(session, [receipt])
@@ -215,7 +218,7 @@ class CommerceSyncRunner:
                     session,
                     service,
                     tenant,
-                    receipt.connection_id,
+                    conn_id,
                 )
             except CommerceSyncAlreadyRunning:
                 receipt.status = "RECEIVED"

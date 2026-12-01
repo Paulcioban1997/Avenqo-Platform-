@@ -28,6 +28,12 @@ GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 CALENDAR_SCOPES = "Calendars.ReadWrite User.Read offline_access"
 
 
+class _BytesResponse(BytesIO):
+    def __init__(self, initial_bytes: bytes, *, status: int) -> None:
+        super().__init__(initial_bytes)
+        self.status = status
+
+
 @asynccontextmanager
 async def _open_response(request, *, timeout):
     def read_response():
@@ -35,8 +41,7 @@ async def _open_response(request, *, timeout):
             return response.read(), response.status
 
     body, status = await asyncio.to_thread(read_response)
-    with BytesIO(body) as response:
-        response.status = status
+    with _BytesResponse(body, status=int(status)) as response:
         yield response
 
 

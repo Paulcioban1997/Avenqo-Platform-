@@ -525,7 +525,11 @@ def list_retail_orders(
                 "created_at": row.get(reverse.get("order_timestamp", "")),
             })
             try:
-                order["total_amount"] = float(order["total_amount"]) + float(row.get(reverse.get("total_amount", "")) or 0)
+                prev_raw = order.get("total_amount")
+                prev_total = float(prev_raw) if isinstance(prev_raw, (int, float, str)) else 0.0
+                raw_row_total = row.get(reverse.get("total_amount", ""))
+                row_total = float(raw_row_total) if isinstance(raw_row_total, (int, float, str)) else 0.0
+                order["total_amount"] = prev_total + row_total
             except (TypeError, ValueError):
                 pass
         orders = list(grouped.values())

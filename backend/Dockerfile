@@ -19,6 +19,7 @@ WORKDIR /srv
 # Dépendances système minimales. Railway PostgreSQL tourne en 18.x ; le client
 # pg_dump doit être de la même version majeure (un pg_dump 17 refuse un serveur 18).
 RUN apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 upgrade -y --no-install-recommends \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates curl gosu \
     && install -d /usr/share/postgresql-common/pgdg \
     && (curl --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 -fsSL \
@@ -34,7 +35,9 @@ RUN apt-get -o Acquire::Retries=5 update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+RUN pip install --no-cache-dir --upgrade "setuptools>=80.9.0" "wheel>=0.46.2" \
+    && pip install --no-cache-dir -r backend/requirements.txt \
+    && rm -f /usr/local/lib/python3.11/ensurepip/_bundled/setuptools-*.whl
 
 COPY backend backend
 COPY alembic.ini alembic.ini
@@ -55,6 +58,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Stays root at startup: a Railway volume mounted at ARTIFACT_ROOT is
 # created root:root, which the entrypoint fixes before handing off to the
 # unprivileged application user (avenqo) via gosu.
+# checkov:skip=CKV_DOCKER_3:Entrypoint fixes Railway volume ownership then drops root via gosu avenqo
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 EXPOSE 8000

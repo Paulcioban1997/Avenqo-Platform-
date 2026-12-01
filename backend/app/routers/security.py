@@ -107,10 +107,11 @@ def sessions(identity: CurrentIdentity = Depends(get_current_identity), db: Sess
         AuthSession.revoked_at.is_(None),
         AuthSession.expires_at > now,
     ).order_by(AuthSession.created_at.desc())).all()
+    current_session_id = identity.auth_session.id if identity.auth_session is not None else None
     return [{"id": row.id, "created_at": row.created_at, "expires_at": row.expires_at,
              "ip_address": row.ip_address, "user_agent": row.user_agent,
              "last_seen_at": row.last_seen_at,
-             "current": row.id == identity.auth_session.id} for row in rows]
+             "current": row.id == current_session_id} for row in rows]
 
 
 @router.delete("/sessions/{session_id}", status_code=204)
@@ -121,10 +122,11 @@ def revoke_session(session_id: UUID, identity: CurrentIdentity = Depends(get_cur
     if row is None:
         raise HTTPException(404, "Session introuvable")
     if row.revoked_at is None:
+        current_session_id = identity.auth_session.id if identity.auth_session is not None else None
         row.revoked_at = datetime.now(timezone.utc)
         db.add(AuditLogEntry(actor_user_id=identity.user.id, company_id=identity.company_id,
                             action="session_revoked", target_type="auth_session", target_id=str(row.id),
-                            safe_metadata={"current_session": row.id == identity.auth_session.id}))
+                            safe_metadata={"current_session": row.id == current_session_id}))
         db.commit()
     return Response(status_code=204)
 

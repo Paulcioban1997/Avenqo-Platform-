@@ -1,7 +1,7 @@
 """Adaptateur Stripe isolÃ© des cas d'usage de facturation Avenqo."""
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import stripe
 
@@ -24,6 +24,17 @@ class StripePriceNotFoundError(StripeGatewayError, ValueError):
 class StripeWebhookSignatureError(ValueError):
     """La signature ou le payload du webhook Stripe est invalide."""
 
+
+
+def _stripe_obj_to_dict(obj: Any, *, recursive: bool = False) -> dict[str, Any]:
+    """Normalize a StripeObject or dict mock into a plain string-keyed dictionary."""
+    if recursive and hasattr(obj, "to_dict_recursive"):
+        return cast(dict[str, Any], obj.to_dict_recursive())
+    if hasattr(obj, "to_dict"):
+        return cast(dict[str, Any], obj.to_dict())
+    if isinstance(obj, dict):
+        return cast(dict[str, Any], obj)
+    return dict(cast(Any, obj))
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,12 +123,13 @@ class StripeGateway:
                 ) from exc
             raise
         # Stripe SDK resources expose to_dict(), but do not always expose get().
-        if hasattr(price, "to_dict"):
-            price = price.to_dict()
-        recurring = price.get("recurring") if hasattr(price, "get") else None
+        price_map: dict[str, Any] = (
+            cast(Any, price).to_dict() if hasattr(price, "to_dict") else dict(cast(Any, price))
+        )
+        recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
         if not recurring or recurring.get("interval") != "month":
             raise ValueError("Avenqo subscription prices must recur monthly")
-        if self._automatic_tax_enabled and price.get("tax_behavior") == "inclusive":
+        if self._automatic_tax_enabled and price_map.get("tax_behavior") == "inclusive":
             raise StripeTaxConfigurationError("Ce tarif Stripe inclut les taxes ; utilisez un nouveau tarif hors taxes.")
 
     def find_customer_by_company(self, company_id: str) -> str | None:
@@ -172,8 +184,14 @@ class StripeGateway:
         )
         extra_kwargs = {"idempotency_key": idempotency_key} if idempotency_key else {}
         try:
-            checkout = (stripe.StripeClient(self._api_key).v1.checkout.sessions.create(params=params, options=extra_kwargs)
-                        if tax_options else stripe.checkout.Session.create(**params, api_key=self._api_key, **extra_kwargs))
+            checkout = (
+                stripe.StripeClient(self._api_key).v1.checkout.sessions.create(
+                    params=cast(Any, params),
+                    options=cast(Any, extra_kwargs),
+                )
+                if tax_options
+                else stripe.checkout.Session.create(**cast(Any, params), api_key=self._api_key, **cast(Any, extra_kwargs))
+            )
         except stripe.InvalidRequestError as exc:
             if "No such customer" in str(exc):
                 raise StripeCustomerNotFoundError(
@@ -214,7 +232,7 @@ class StripeGateway:
             line_item = {"price": price_id, "quantity": 1} if (
                 price["currency"] == "cad" and price["unit_amount"] == amount
             ) else {"price_data": {"currency": "cad", "unit_amount": amount, "product": product}, "quantity": 1}
-        checkout = client.v1.checkout.sessions.create(params=dict(
+        checkout = client.v1.checkout.sessions.create(params=cast(Any, dict(
             mode="payment",
             customer=customer_id,
             currency="cad",
@@ -229,7 +247,7 @@ class StripeGateway:
             success_url=success_url,
             cancel_url=cancel_url,
             **self._tax_options(),
-        ))
+        )))
         if not checkout.url:
             raise RuntimeError("Stripe n'a pas retourné d'URL Checkout")
         return CreditCheckoutSession(id=str(checkout.id), url=str(checkout.url))
@@ -241,14 +259,7 @@ class StripeGateway:
             limit=min(max(limit, 1), 100),
             api_key=self._api_key,
         )
-        invoices: list[dict[str, Any]] = []
-        for invoice in result.data:
-            if hasattr(invoice, "to_dict_recursive"):
-                invoices.append(invoice.to_dict_recursive())
-            elif hasattr(invoice, "to_dict"):
-                invoices.append(invoice.to_dict())
-            else:
-                invoices.append(dict(invoice))
+        invoices: list[dict[str, Any]] = [_stripe_obj_to_dict(invoice, recursive=True) for invoice in result.data]
         return [self.enrich_invoice_taxes(invoice) for invoice in invoices]
 
     def change_subscription(self, subscription_id: str, price_id: str) -> None:
@@ -270,8 +281,11 @@ class StripeGateway:
 
     def get_account_id(self) -> str:
         try:
-            account = stripe.Account.retrieve(api_key=self._api_key)
-            return account.id if hasattr(account, "id") else account.get("id", "")
+            account: Any = stripe.Account.retrieve(api_key=self._api_key)
+            account_id = getattr(account, "id", None)
+            if account_id is not None:
+                return str(account_id)
+            return str(account.get("id", "")) if hasattr(account, "get") else ""
         except Exception as exc:
             raise StripeGatewayError(f"Impossible de récupérer l'ID de compte Stripe: {exc}") from exc
 
@@ -285,7 +299,7 @@ class StripeGateway:
             )
             data = getattr(subscriptions, "data", subscriptions)
             for sub in data:
-                sub_dict = sub.to_dict() if hasattr(sub, "to_dict") else dict(sub)
+                sub_dict = _stripe_obj_to_dict(sub)
                 if sub_dict.get("status") in {"active", "trialing", "past_due"}:
                     return sub_dict
             return None
@@ -315,7 +329,7 @@ class StripeGateway:
         if not data:
             return None
         method = data[0]
-        method_dict = method.to_dict() if hasattr(method, "to_dict") else dict(method)
+        method_dict = _stripe_obj_to_dict(method)
         card = method_dict.get("card") or {}
         return {
             "brand": card.get("brand"),
@@ -346,6 +360,6 @@ class StripeGateway:
 
     def construct_event(self, payload: bytes, signature: str, secret: str) -> dict[str, Any]:
         try:
-            return stripe.Webhook.construct_event(payload, signature, secret)
+            return cast(dict[str, Any], stripe.Webhook.construct_event(payload, signature, secret))
         except (stripe.SignatureVerificationError, ValueError) as exc:
             raise StripeWebhookSignatureError("Signature ou payload webhook Stripe invalide") from exc

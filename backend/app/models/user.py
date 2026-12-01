@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -8,6 +10,12 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, TimestampMixin, UserRole
+
+
+if TYPE_CHECKING:
+    from backend.app.models.account_token import AccountToken
+    from backend.app.models.auth_session import AuthSession
+    from backend.app.models.company import Company
 
 
 class User(TimestampMixin, Base):

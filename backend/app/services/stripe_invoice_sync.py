@@ -22,7 +22,11 @@ from backend.app.services.invoice_tax import invoice_tax_snapshot
 
 
 def _stripe_datetime(value: object) -> datetime | None:
-    return datetime.fromtimestamp(int(value), timezone.utc) if value else None
+    if isinstance(value, (int, float)) and value:
+        return datetime.fromtimestamp(int(value), timezone.utc)
+    if isinstance(value, str) and value.strip().isdigit():
+        return datetime.fromtimestamp(int(value.strip()), timezone.utc)
+    return None
 
 
 def _line_snapshot(line: dict[str, Any]) -> dict[str, Any]:

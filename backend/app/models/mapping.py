@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -8,6 +10,10 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base
+
+
+if TYPE_CHECKING:
+    from backend.app.models.dataset import Dataset
 
 
 class Mapping(Base):
@@ -27,7 +33,7 @@ class Mapping(Base):
         nullable=False,
         index=True,
     )
-    mapping_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    mapping_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(

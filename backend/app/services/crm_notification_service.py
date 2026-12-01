@@ -80,7 +80,7 @@ class CRMNotificationService:
             if not decision.allowed:
                 status = decision.status
 
-        if channel == "email" and status == "queued":
+        if channel == "email" and status == "queued" and recipient:
             communication = CRMCommunication(
                 company_id=company_id,
                 client_id=client.id,

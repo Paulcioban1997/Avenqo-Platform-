@@ -642,33 +642,32 @@ class WorkspaceService:
                 f"Ce courriel appartient déjà à {held_name}. "
                 "Une invitation ne modifie pas un compte existant. Utilisez le courriel de la personne."
             )
-        if existing is None:
-            PlanLimitsService(self._session).ensure_user_capacity(locked.company_id, adding=0)
-            user = User(
+        PlanLimitsService(self._session).ensure_user_capacity(locked.company_id, adding=0)
+        user = User(
+            company_id=locked.company_id,
+            first_name=first_name.strip(),
+            last_name=last_name.strip(),
+            email=locked.email,
+            password_hash=hash_password(password),
+            role=UserRole(locked.role),
+            job_title=locked.job_title,
+            department=locked.department,
+            permission_grants=locked.permission_grants
+            or encode_grants(grants_for_responsibility(locked.job_title, locked.role)),
+            is_active=True,
+            email_verified_at=now,
+        )
+        self._session.add(user)
+        self._session.flush()
+        self._session.add(
+            CompanyMembership(
+                user_id=user.id,
                 company_id=locked.company_id,
-                first_name=first_name.strip(),
-                last_name=last_name.strip(),
-                email=locked.email,
-                password_hash=hash_password(password),
-                role=UserRole(locked.role),
-                job_title=locked.job_title,
-                department=locked.department,
-                permission_grants=locked.permission_grants
-                or encode_grants(grants_for_responsibility(locked.job_title, locked.role)),
+                role=user.role,
                 is_active=True,
-                email_verified_at=now,
             )
-            self._session.add(user)
-            self._session.flush()
-            self._session.add(
-                CompanyMembership(
-                    user_id=user.id,
-                    company_id=locked.company_id,
-                    role=user.role,
-                    is_active=True,
-                )
-            )
-            self._assign_job_tasks(user, locked)
+        )
+        self._assign_job_tasks(user, locked)
         locked.accepted_at = now
         try:
             self._session.commit()

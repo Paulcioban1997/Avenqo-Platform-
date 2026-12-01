@@ -39,6 +39,7 @@ from backend.app.services.company_legal_profile_service import (
     LegalProfileValidationError,
 )
 from backend.app.services.signing_challenge_service import SigningChallengeService
+from backend.app.services.tenant_rls import apply_tenant_rls
 from ..services.contract_signature_service import (
     CommercialConfigMismatchError,
     ContractAlreadySignedError,
@@ -768,9 +769,11 @@ def approve_legal_contract_version(
     identity: CurrentIdentity = Depends(
         require_platform_role("PLATFORM_SUPER_ADMIN", "PLATFORM_LEGAL_REVIEWER")
     ),
+    db: Session = Depends(get_db),
     service: ContractSignatureService = Depends(_get_service),
 ) -> dict[str, Any]:
     """Authorize customer signing for a reviewed version. Not a countersignature."""
+    apply_tenant_rls(db, company_id, bypass=False)
     try:
         updated = service.approve_contract_version_for_signing(
             company_id=company_id,
@@ -808,9 +811,11 @@ def verify_wet_ink_contract(
     company_id: UUID,
     payload: VerifyWetInkRequest,
     identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN")),
+    db: Session = Depends(get_db),
     service: ContractSignatureService = Depends(_get_service),
 ) -> dict:
     """Validation indépendante par un opérateur plateforme explicitement autorisé."""
+    apply_tenant_rls(db, company_id, bypass=False)
     user = identity.user
     try:
         updated = service.verify_wet_ink_signature(

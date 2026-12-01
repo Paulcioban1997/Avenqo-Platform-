@@ -635,7 +635,7 @@ class BackupService:
                 resolved = (target_path / member.name).resolve()
                 if not str(resolved).startswith(str(target_path.resolve())):
                     raise BackupError(f"Traversée de chemin interdite : {member.name}")
-            tar.extractall(path=str(target_path))
+            tar.extractall(path=str(target_path), filter="data")
             for member in tar.getmembers():
                 if member.isfile():
                     file_path = target_path / member.name

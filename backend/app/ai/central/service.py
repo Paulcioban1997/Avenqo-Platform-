@@ -72,8 +72,9 @@ class CentralAIService:
         permissions: frozenset[str] = frozenset(),
         granted_voice_tools: frozenset[str] | None = None,
         tenant=None,
+        voice_path: bool = False,
     ) -> tuple[frozenset[str], dict[str, str]] | None:
-        is_voice = bool(page_context and page_context.startswith("/voice"))
+        is_voice = bool(voice_path or (page_context and page_context.startswith("/voice")))
         if is_voice:
             if tenant is not None and granted_voice_tools is None:
                 session = getattr(getattr(self._context_builder, "_entitlements", None), "_session", None)
@@ -213,8 +214,9 @@ class CentralAIService:
         allow_existing_reservation: bool = False,
         attempt_sink: list[LLMProviderAttempt] | None = None,
         spoken_language_input: bool = False,
+        voice_path: bool = False,
     ) -> CentralAIResult:
-        is_voice_request = bool(page_context and page_context.startswith("/voice"))
+        is_voice_request = bool(voice_path or (page_context and page_context.startswith("/voice")))
         voice_allowed = None
         db = getattr(self._usage, "_db", None)
         if is_voice_request and db is not None:
@@ -344,8 +346,9 @@ class CentralAIService:
             frozenset(context.active_modules),
             permissions=permissions,
             tenant=tenant,
+            voice_path=voice_path,
         )
-        is_voice = bool(page_context and page_context.startswith("/voice"))
+        is_voice = is_voice_request
         if central_is_included(tenant.company_id) and context.subscription_status.lower() not in {"active", "trialing"}:
             agent = None
             tool_scope = (frozenset(), {})

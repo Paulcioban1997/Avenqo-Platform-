@@ -205,7 +205,7 @@ class TenantProductsService:
             )
             change = (
                 round(((current_revenue - previous_revenue) / previous_revenue) * 100, 2)
-                if current_revenue is not None and previous_revenue not in {None, 0}
+                if current_revenue is not None and previous_revenue is not None and previous_revenue != 0
                 else None
             )
             product["current_revenue"] = current_revenue
@@ -241,7 +241,7 @@ class TenantProductsService:
         ranked_revenue = sorted(revenues, reverse=True)
         concentration = (
             round((ranked_revenue[0] / total_revenue) * 100, 2)
-            if total_revenue not in {None, 0} and len(ranked_revenue) > 1
+            if total_revenue is not None and total_revenue != 0 and len(ranked_revenue) > 1
             else None
         )
         total_quantity = round(sum(quantities), 2) if quantities else None
@@ -254,7 +254,7 @@ class TenantProductsService:
             "revenue": total_revenue,
             "units": total_quantity,
             "average_selling_price": round(total_revenue / total_quantity, 2)
-            if total_revenue is not None and total_quantity not in {None, 0} else None,
+            if total_revenue is not None and total_quantity is not None and total_quantity != 0 else None,
             "top_product_revenue_share": concentration,
             "out_of_stock_products": sum(1 for stock in stocks if float(stock) <= 0) if stocks else None,
         }

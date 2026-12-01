@@ -78,6 +78,7 @@ from shared.ai_engine.retraining.types import (
     RetrainingSignals,
 )
 from shared.ai_engine.scheduler.service import JobScheduler
+from shared.ai_engine.versioning.service import invalidate_dataset_versions
 from shared.ai_engine.task_resolution.service import TaskResolutionService
 from shared.ai_engine.training.run_context import TrainingRunContext
 from shared.ai_engine.training.service import TrainingService
@@ -172,7 +173,9 @@ class TrainingDispatcher:
         generation = dataset_generation or self._current_dataset_generation(dataset)
 
         module_code = dataset.profile.module_code if dataset.profile else None
-        module_specs = MODULE_TRAINING_SPECS.get(module_code or "")
+        if not module_code:
+            return []
+        module_specs = MODULE_TRAINING_SPECS.get(module_code)
         if not module_specs:
             return []
 
@@ -811,8 +814,13 @@ class TrainingDispatcher:
 
             def _decide(candidate_result: Any, drift_report: DriftReport | None, _previous_metrics: Mapping | None) -> bool:
                 severity = drift_report.overall_severity if drift_report is not None else None
+                numeric_previous = (
+                    {str(k): float(v) for k, v in previous_metrics.items() if isinstance(v, (int, float))}
+                    if previous_metrics is not None
+                    else None
+                )
                 comparison = compare_models(
-                    spec.family, previous_metrics, dict(candidate_result.metrics), severity
+                    spec.family, numeric_previous, dict(candidate_result.metrics), severity
                 )
                 return should_activate(comparison)
 
@@ -1069,13 +1077,17 @@ class TrainingDispatcher:
             # l'auditabilité du Run dans les trois cas.
             preparation=DataPreparationRecord(
                 mapping=(
-                    {"user": user_column, "item": item_column, "interaction": interaction_column or ""}
+                    {
+                        "user": user_column or "",
+                        "item": item_column or "",
+                        "interaction": interaction_column or "",
+                    }
                     if is_recommendation
                     else {}
                     if is_unsupervised
-                    else {target_column: "target", time_column: "time"}
+                    else {target_column or "": "target", time_column or "": "time"}
                     if is_temporal
-                    else {target_column: "target"}
+                    else {target_column or "": "target"}
                 )
             ),
             reproducibility=ReproducibilityRecord(
@@ -1134,6 +1146,8 @@ class TrainingDispatcher:
             )
             model_type = "clustering"
         elif spec.family == "recommendation":
+            if user_column is None or item_column is None:
+                raise TargetColumnUnresolved("Client and product columns are required for recommendation.")
             result = self._training.train_recommendation(
                 data=data,
                 user_column=user_column,
@@ -1161,6 +1175,8 @@ class TrainingDispatcher:
             )
             model_type = "anomaly_detection"
         elif spec.family == "forecasting":
+            if target_column is None or time_column is None:
+                raise TargetColumnUnresolved("Target and time columns are required for forecasting.")
             result = self._training.train_forecast(
                 data=data,
                 target_column=target_column,
@@ -1179,6 +1195,8 @@ class TrainingDispatcher:
             )
             model_type = "forecasting"
         elif spec.family == "regression":
+            if target_column is None:
+                raise TargetColumnUnresolved("Target column is required for regression.")
             result = self._training.train_regressor(
                 data=data,
                 target_column=target_column,
@@ -1195,6 +1213,8 @@ class TrainingDispatcher:
             )
             model_type = "regression"
         else:
+            if target_column is None:
+                raise TargetColumnUnresolved("Target column is required for classification.")
             result = self._training.train_classifier(
                 data=data,
                 target_column=target_column,

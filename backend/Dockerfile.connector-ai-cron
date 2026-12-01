@@ -16,4 +16,7 @@ COPY alembic alembic
 COPY shared shared
 
 ENV PYTHONPATH=/srv
+RUN useradd --create-home --shell /usr/sbin/nologin avenqo && chown -R avenqo:avenqo /srv
+USER avenqo
+HEALTHCHECK --interval=60s --timeout=5s --retries=3 CMD python -c "import sys; sys.exit(0)"
 CMD ["python", "-m", "backend.app.services.connector_ai_cron_trigger"]

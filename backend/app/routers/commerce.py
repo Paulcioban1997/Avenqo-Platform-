@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
@@ -420,7 +421,7 @@ def provision_store(
 ) -> dict[str, object]:
     """Instantly provisions a test/sandbox demo store with isolated synthetic demo catalog items."""
     settings = get_settings()
-    if settings.is_production or settings.environment.lower() == "production":
+    if settings.environment.lower() in {"production", "prod"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Le provisionnement automatique de boutiques démo est strictement interdit en environnement de production.",

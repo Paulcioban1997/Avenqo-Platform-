@@ -202,7 +202,22 @@ RLS_EXPANSION_0060 = (
     "company_locale_profiles",
 )
 
-TENANT_SCOPED_TABLES = TENANT_SCOPED_TABLES + RLS_EXPANSION_0060
+# Additive 0090 set: post-0060 tenant-scoped tables added in HR, Contracts, Accounting & Security.
+# `users` and `company_memberships` intentionally stay unscoped for login and tenant-switch resolution.
+RLS_EXPANSION_0090 = (
+    "accounting_classification_rules",
+    "accounting_tenant_policies",
+    "company_contracts",
+    "company_legal_profiles",
+    "contract_signing_challenges",
+    "employee_leaves",
+    "employee_performance_reviews",
+    "employee_skills",
+    "product_reservations",
+    "secure_download_nonces",
+)
+
+TENANT_SCOPED_TABLES = TENANT_SCOPED_TABLES + RLS_EXPANSION_0060 + RLS_EXPANSION_0090
 
 
 DATASET_CHILD_TABLES = (

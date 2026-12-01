@@ -1032,6 +1032,7 @@ class AIUsageService:
     ) -> TenantAIUsage:
         """Incrémente les compteurs APRÈS un appel IA réussi."""
 
+        request_id: str | None = None
         if attempts:
             request_id = next(
                 (attempt.usage.avenqo_request_id for attempt in attempts if attempt.usage.avenqo_request_id),

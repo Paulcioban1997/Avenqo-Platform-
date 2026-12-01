@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from uuid import UUID, uuid4
 
 from sqlalchemy import Boolean, Enum as SAEnum, ForeignKey, UniqueConstraint
@@ -7,6 +9,11 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, TimestampMixin, UserRole
+
+
+if TYPE_CHECKING:
+    from backend.app.models.company import Company
+    from backend.app.models.user import User
 
 
 class CompanyMembership(TimestampMixin, Base):

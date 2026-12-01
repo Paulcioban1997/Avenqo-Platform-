@@ -253,8 +253,8 @@ class VoicePremiumService:
             tenant,
             require_data_read=False,
         )
-        validated_langs = [
-            row["locale"]
+        validated_langs: list[str] = [
+            str(row["locale"])
             for row in voice_language_matrix()
             if row.get("LIVE_AUDIO_VALIDATED")
         ]
@@ -589,7 +589,8 @@ class VoicePremiumService:
         day_name = [
             "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
         ][now_local.weekday()]
-        weekly = hours.get("weekly") if isinstance(hours.get("weekly"), dict) else hours
+        raw_weekly = hours.get("weekly")
+        weekly: dict[str, Any] = raw_weekly if isinstance(raw_weekly, dict) else hours
         slot = weekly.get(day_name)
         if not slot:
             return False
@@ -730,7 +731,7 @@ class VoicePremiumService:
             )
         )
         self._db.commit()
-        return {"deleted_memories": int(res.rowcount or 0)}
+        return {"deleted_memories": int(getattr(res, "rowcount", 0) or 0)}
 
     def compute_roi_analytics(self, company_id: UUID) -> dict[str, Any]:
         """Feature #10: Voice ROI Analytics — 100% real database metrics, zero fabricated revenue/ROI."""
