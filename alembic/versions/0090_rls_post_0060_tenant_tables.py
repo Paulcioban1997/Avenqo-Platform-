@@ -6,7 +6,7 @@ Create Date: 2026-12-01
 """
 
 from alembic import op
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from backend.app.services.postgres_app_role import APP_ROLE
 from backend.app.services.tenant_rls import (
@@ -28,11 +28,14 @@ def upgrade() -> None:
             text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": APP_ROLE}
         ).scalar()
         if has_app_role:
-            bind.execute(
-                text(
-                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {APP_ROLE}"
-                )
-            )
+            existing_tables = set(inspect(bind).get_table_names())
+            for table in RLS_EXPANSION_0090:
+                if table in existing_tables:
+                    bind.execute(
+                        text(
+                            f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {table} TO {APP_ROLE}"
+                        )
+                    )
 
 
 def downgrade() -> None:

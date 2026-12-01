@@ -34,6 +34,13 @@ _ACTIVE_STATUSES = {"active", "trialing"}
 _PAST_DUE_STATUSES = {"past_due", "unpaid", "incomplete"}
 
 
+def _optional_int(value: Any) -> int | None:
+    """Convert non-null numeric credit balances to int while preserving None for unlimited tiers."""
+    if value is None:
+        return None
+    return int(value)
+
+
 @dataclass(frozen=True, slots=True)
 class DashboardSummary:
     total_companies: int
@@ -153,10 +160,10 @@ class AdminService:
                     plan_code=company.subscription_plan,
                     subscription_status=account.status if account else "inactive",
                     ai_requests_current_period=usage.ai_requests_count,
-                    monthly_credits=int(credit_balance["monthly_included"] or 0),
-                    monthly_credits_remaining=int(credit_balance["monthly_remaining"] or 0),
+                    monthly_credits=_optional_int(credit_balance["monthly_included"]),
+                    monthly_credits_remaining=_optional_int(credit_balance["monthly_remaining"]),
                     purchased_credits_remaining=int(credit_balance["purchased_remaining"] or 0),
-                    total_credits_remaining=int(credit_balance["total_remaining"] or 0),
+                    total_credits_remaining=_optional_int(credit_balance["total_remaining"]),
                     has_connected_data_source=has_dataset is not None,
                 )
             )
@@ -199,10 +206,10 @@ class AdminService:
             cancel_at_period_end=account.cancel_at_period_end if account else False,
             current_period_end=account.current_period_end if account else None,
             ai_requests_current_period=usage.ai_requests_count,
-            monthly_credits=int(credits["monthly_included"] or 0),
-            monthly_credits_remaining=int(credits["monthly_remaining"] or 0),
+            monthly_credits=_optional_int(credits["monthly_included"]),
+            monthly_credits_remaining=_optional_int(credits["monthly_remaining"]),
             purchased_credits_remaining=int(credits["purchased_remaining"] or 0),
-            total_credits_remaining=int(credits["total_remaining"] or 0),
+            total_credits_remaining=_optional_int(credits["total_remaining"]),
             users_count=int(users_count),
             datasets_count=int(datasets_count),
             trained_model_count=int(trained_model_count),

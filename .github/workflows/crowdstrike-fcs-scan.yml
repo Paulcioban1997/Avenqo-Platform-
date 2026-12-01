@@ -130,7 +130,7 @@ jobs:
   crowdstrike-fcs-scan:
     name: CrowdStrike Falcon Cloud Security (Requires FALCON_CLIENT_ID License)
     runs-on: ubuntu-latest
-    needs: [native-sbom]
+    needs: [native-sbom, native-security-scans]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
