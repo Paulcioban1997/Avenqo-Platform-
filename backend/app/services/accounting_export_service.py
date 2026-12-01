@@ -134,6 +134,8 @@ class AccountingExportService:
         fmt: str = "pdf",
         period: str = "all",
         locale: str = "fr",
+        scope: str = "selected",
+        audience: str = "accountant",
     ) -> tuple[bytes, str, str]:
         normalized_fmt = fmt.strip().lower()
         if normalized_fmt not in {"pdf", "xlsx", "csv", "fec", "iif", "json"}:
@@ -148,8 +150,16 @@ class AccountingExportService:
             actor_user=actor_user,
             period=period,
             generated_at=now,
+            scope=scope,
         )
 
+        if normalized_fmt == "pdf" and str(audience).strip().lower() == "client":
+            raw = self._build_client_pdf(bundle, is_fr=is_fr)
+            return (
+                raw,
+                "application/pdf",
+                f"avenqo-document-client-{date_stamp}.pdf",
+            )
         if normalized_fmt == "pdf":
             raw = self._build_pdf(bundle, is_fr=is_fr)
             return (
@@ -199,6 +209,7 @@ class AccountingExportService:
         actor_user: Any | None,
         period: str,
         generated_at: datetime,
+        scope: str = "selected",
     ) -> dict[str, Any]:
         company = self._db.get(Company, tenant.company_id)
         legal = self._db.scalar(
@@ -244,9 +255,11 @@ class AccountingExportService:
             actor_user=actor_user,
             period=period,
         )
+        scope_mode = "company" if str(scope or "selected").strip().lower() == "company" else "selected"
         statements = engine.build_financial_statements(
             tenant,
             actor_user=actor_user,
+            scope=scope_mode,
         )
 
         can_payroll = False
@@ -265,20 +278,23 @@ class AccountingExportService:
 
         txs: list[AccountingTransaction] = []
         invs: list[AccountingInvoice] = []
-        if not scope_empty:
+        if not scope_empty or scope_mode == "company":
+            if scope_mode == "company" or dataset_ids is None:
+                tx_filter: Any = (AccountingTransaction.company_id == tenant.company_id)
+                inv_filter: Any = (AccountingInvoice.company_id == tenant.company_id)
+            else:
+                tx_filter = and_(
+                    AccountingTransaction.company_id == tenant.company_id,
+                    apply_dataset_scope(AccountingTransaction, dataset_ids),
+                )
+                inv_filter = and_(
+                    AccountingInvoice.company_id == tenant.company_id,
+                    apply_dataset_scope(AccountingInvoice, dataset_ids),
+                )
             txs = list(
                 self._db.scalars(
                     select(AccountingTransaction)
-                    .where(
-                        AccountingTransaction.company_id == tenant.company_id,
-                        or_(
-                            apply_dataset_scope(AccountingTransaction, dataset_ids),
-                            and_(
-                                AccountingTransaction.dataset_id.is_(None),
-                                AccountingTransaction.source_module == "manual",
-                            ),
-                        ),
-                    )
+                    .where(tx_filter)
                     .order_by(desc(AccountingTransaction.transaction_date))
                     .limit(500)
                 ).all()
@@ -292,16 +308,7 @@ class AccountingExportService:
             invs = list(
                 self._db.scalars(
                     select(AccountingInvoice)
-                    .where(
-                        AccountingInvoice.company_id == tenant.company_id,
-                        or_(
-                            apply_dataset_scope(AccountingInvoice, dataset_ids),
-                            and_(
-                                AccountingInvoice.dataset_id.is_(None),
-                                AccountingInvoice.source_module == "manual",
-                            ),
-                        ),
-                    )
+                    .where(inv_filter)
                     .order_by(desc(AccountingInvoice.due_date))
                     .limit(500)
                 ).all()
@@ -314,11 +321,13 @@ class AccountingExportService:
             "company_name": company_name,
             "company_profile": company_profile,
             "source_name": source_name,
+            "scope": scope_mode,
             "period": period,
             "currency": currency,
             "generated_at": generated_at,
             "intelligence": intelligence,
             "statements": statements,
+            "source_dossier": statements.get("source_dossier"),
             "transactions": txs,
             "invoices": invs,
         }
@@ -562,7 +571,70 @@ class AccountingExportService:
         elements.append(Spacer(1, 8))
 
         selected_src = self._selected_source_analysis(bundle)
-        if selected_src is not None:
+        src_dossier = bundle.get("source_dossier")
+        if src_dossier is not None:
+            sd_title = (
+                f"Analyse contextuelle & préparation comptable — {src_dossier['source_name']}"
+                if is_fr
+                else f"Contextual Recognition & Preparation — {src_dossier['source_name']}"
+            )
+            sd_lines: list[str] = [
+                f"{'Type reconnu' if is_fr else 'Recognized type'} : {src_dossier['document_role_fr'] if is_fr else src_dossier['document_role_en']}",
+                f"{'Émetteur' if is_fr else 'Issuer'} : {src_dossier.get('issuer_name') or '—'}"
+                + (
+                    f"  |  {'Client / Destinataire' if is_fr else 'Client / Recipient'} : {src_dossier['recipient_name']}"
+                    if src_dossier.get("recipient_name")
+                    else ""
+                ),
+            ]
+            if src_dossier.get("invoice_number") or src_dossier.get("po_number"):
+                refs = [
+                    f"{'Facture #' if is_fr else 'Invoice #'}: {src_dossier['invoice_number']}" if src_dossier.get("invoice_number") else None,
+                    f"PO: {src_dossier['po_number']}" if src_dossier.get("po_number") else None,
+                ]
+                sd_lines.append("  |  ".join(r for r in refs if r))
+            if src_dossier.get("period_label"):
+                sd_lines.append(
+                    f"{'Dates réelles détectées' if is_fr else 'Detected dates'} : {src_dossier['period_label']}"
+                )
+            if src_dossier.get("subtotal_amount") is not None:
+                lbl_sub = (
+                    (selected_src or {}).get("primary_label_fr") if is_fr else (selected_src or {}).get("primary_label_en")
+                ) or ("Montant détecté" if is_fr else "Detected amount")
+                sd_lines.append(
+                    f"{lbl_sub} : {_fmt_num(src_dossier['subtotal_amount'], 'currency', currency)}"
+                )
+            tax_note_sd = src_dossier.get("tax_status_note_fr") if is_fr else src_dossier.get("tax_status_note_en")
+            if tax_note_sd:
+                sd_lines.append(f"{'Statut fiscal' if is_fr else 'Tax context'} : {tax_note_sd}")
+            for pe in src_dossier.get("prepared_entries") or []:
+                d_lbl = pe["debit_account_fr"] if is_fr else pe["debit_account_en"]
+                c_lbl = pe["credit_account_fr"] if is_fr else pe["credit_account_en"]
+                sd_lines.append(
+                    f"{'Écriture préparée' if is_fr else 'Prepared entry'} : "
+                    f"Débit {pe['debit_account_code']} {d_lbl} / Crédit {pe['credit_account_code']} {c_lbl} — "
+                    f"{_fmt_num(pe['amount'], 'currency', currency)}"
+                )
+            note_sd = src_dossier.get("accountant_notes_fr") if is_fr else src_dossier.get("accountant_notes_en")
+            if note_sd:
+                sd_lines.append(note_sd)
+            src_box = Table(
+                [[_p(sd_title, cell_bold)], [_p("\n".join(sd_lines), cell_style)]],
+                colWidths=[7.5 * inch],
+            )
+            src_box.setStyle(
+                TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), amber_bg),
+                    ("BOX", (0, 0), (-1, -1), 0.6, amber_fg),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (0, 0), 5),
+                    ("BOTTOMPADDING", (0, 1), (0, 1), 6),
+                ])
+            )
+            elements.append(src_box)
+            elements.append(Spacer(1, 8))
+        elif selected_src is not None:
             src_title = (
                 f"Analyse de la source sélectionnée (non encore comptabilisée) — {selected_src['source_name']}"
                 if is_fr
@@ -654,13 +726,29 @@ class AccountingExportService:
             c2_lbl = "Charges & CMV" if is_fr else "Expenses & COGS"
             c3_lbl = "Résultat net" if is_fr else "Net Income"
         else:
-            rev_val = imp_totals.get("imported_sales")
-            charges_val = imp_totals.get("imported_expenses") or imp_totals.get("imported_cogs")
-            net_val = imp_totals.get("imported_profit")
+            src_doss = bundle.get("source_dossier") or {}
+            chart_info = (bundle.get("intelligence") or {}).get("chart") or {}
+            ctx_k = src_doss.get("context_kind") or chart_info.get("context_kind")
+            if ctx_k in {"supplier_expenses", "payroll"}:
+                rev_val = None
+                charges_val = src_doss.get("subtotal_amount") or imp_totals.get("imported_expenses") or imp_totals.get("imported_cogs")
+                net_val = None
+                c1_lbl = "Revenus source" if is_fr else "Source Revenue"
+                c2_lbl = (chart_info.get("primary_label_fr") if is_fr else chart_info.get("primary_label_en")) or ("Charges détectées" if is_fr else "Detected Expenses")
+                c3_lbl = "Résultat" if is_fr else "Net"
+            else:
+                rev_val = imp_totals.get("imported_sales")
+                charges_val = imp_totals.get("imported_expenses") or imp_totals.get("imported_cogs")
+                net_val = imp_totals.get("imported_profit")
+                c1_lbl = (
+                    (chart_info.get("primary_label_fr") if is_fr else chart_info.get("primary_label_en"))
+                    or ("Ventes source" if is_fr else "Source Sales")
+                )
+                c2_lbl = "Coûts / Charges" if is_fr else "Costs / Expenses"
+                c3_lbl = "Taxes" if ctx_k in {"pretax_billing", "customer_invoices"} else ("Profit commercial" if is_fr else "Commercial Profit")
+                if ctx_k in {"pretax_billing", "customer_invoices"}:
+                    net_val = imp_totals.get("imported_taxes")
             bal_txt = "EN ATTENTE" if is_fr else "PENDING"
-            c1_lbl = "Ventes source" if is_fr else "Source Sales"
-            c2_lbl = "Coûts / Charges" if is_fr else "Costs / Expenses"
-            c3_lbl = "Profit commercial" if is_fr else "Commercial Profit"
 
         bal_style = ParagraphStyle(
             "AvBalBadge",
@@ -1062,7 +1150,29 @@ class AccountingExportService:
         ws_sum.append(["Crédits sur intrants CTI/RTI (1300)" if is_fr else "Input Tax Credits (1300)", float(taxes_summary.get("input_credits") or 0), currency, "Grand Livre"])
         ws_sum.append(["Taxes nettes à remettre" if is_fr else "Net Taxes Payable", float(taxes_summary.get("net_payable") or 0), currency, "Grand Livre"])
         selected_src = self._selected_source_analysis(bundle)
-        if selected_src is not None:
+        src_dossier = bundle.get("source_dossier")
+        if src_dossier is not None:
+            ws_sum.append([])
+            ws_sum.append([
+                "Analyse contextuelle (source sélectionnée)" if is_fr else "Contextual Analysis (Selected Source)",
+                src_dossier["source_name"],
+                src_dossier.get("period_label") or "",
+                src_dossier["document_role_fr"] if is_fr else src_dossier["document_role_en"],
+            ])
+            ws_sum.append([
+                "Émetteur -> Client" if is_fr else "Issuer -> Client",
+                f"{src_dossier.get('issuer_name') or '—'} -> {src_dossier.get('recipient_name') or '—'}",
+                "",
+                src_dossier.get("invoice_number") or "",
+            ])
+            if src_dossier.get("subtotal_amount") is not None:
+                ws_sum.append([
+                    "Montant détecté (source)" if is_fr else "Detected Source Amount",
+                    float(src_dossier["subtotal_amount"]),
+                    currency,
+                    src_dossier.get("tax_status_note_fr") if is_fr else (src_dossier.get("tax_status_note_en") or ""),
+                ])
+        elif selected_src is not None:
             ws_sum.append([])
             ws_sum.append([
                 "Source sélectionnée (non comptabilisée)" if is_fr else "Selected Source (unposted)",
@@ -1399,10 +1509,12 @@ class AccountingExportService:
         payload = {
             "schema_version": "avenqo.accounting_pack.v2",
             "generated_at": bundle["generated_at"].isoformat(),
+            "scope": bundle.get("scope", "selected"),
             "company_profile": bundle["company_profile"],
             "period": bundle["period"],
             "currency": bundle["currency"],
             "source_name": bundle["source_name"],
+            "source_dossier": bundle.get("source_dossier"),
             "selected_source_analysis": self._selected_source_analysis(bundle),
             "ledger_status": intel.get("ledger_status") or {},
             "taxes_summary": stmt.get("taxes_summary") or {},
@@ -1452,3 +1564,204 @@ class AccountingExportService:
             ],
         }
         return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+
+    def _build_client_pdf(self, bundle: dict[str, Any], *, is_fr: bool) -> bytes:
+        """Render a clean client-ready PDF (e.g. for JAF 2000) isolated to the active source."""
+        buf = BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=letter,
+            leftMargin=0.5 * inch,
+            rightMargin=0.5 * inch,
+            topMargin=0.5 * inch,
+            bottomMargin=0.65 * inch,
+            title=f"AVENQO - {'Document Client' if is_fr else 'Client Statement'}",
+        )
+        styles = getSampleStyleSheet()
+        navy = colors.HexColor("#0F172A")
+        blue = colors.HexColor("#0076FF")
+        slate = colors.HexColor("#475569")
+        light_bg = colors.HexColor("#F8FAFC")
+        border_col = colors.HexColor("#CBD5E1")
+        zebra_bg = colors.HexColor("#F1F5F9")
+
+        title_style = ParagraphStyle(
+            "AvCliTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=15, leading=19, textColor=colors.white, spaceAfter=2
+        )
+        sub_style = ParagraphStyle(
+            "AvCliSub", parent=styles["Normal"], fontName="Helvetica", fontSize=8.5, leading=11, textColor=colors.HexColor("#CBD5E1")
+        )
+        cell_bold = ParagraphStyle("AvCliB", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=11.5, textColor=navy)
+        cell_style = ParagraphStyle("AvCliC", parent=styles["Normal"], fontName="Helvetica", fontSize=8.5, leading=11.5, textColor=navy)
+        cell_right = ParagraphStyle("AvCliR", parent=cell_style, alignment=2)
+        cell_white_bold = ParagraphStyle("AvCliWB", parent=cell_bold, textColor=colors.white)
+        cell_white_right = ParagraphStyle("AvCliWR", parent=cell_white_bold, alignment=2)
+        note_style = ParagraphStyle("AvCliNote", parent=styles["Normal"], fontName="Helvetica-Oblique", fontSize=8, leading=11, textColor=slate)
+
+        src_dossier = bundle.get("source_dossier") or {}
+        profile = bundle["company_profile"]
+        currency = bundle["currency"]
+        source_name = bundle["source_name"]
+        issuer = src_dossier.get("issuer_name") or bundle["company_name"]
+        recipient = src_dossier.get("recipient_name") or ("Client" if is_fr else "Client")
+        inv_no = src_dossier.get("invoice_number") or source_name
+        date_txt = src_dossier.get("issue_date") or src_dossier.get("period_label") or bundle["generated_at"].strftime("%Y-%m-%d")
+
+        is_invoice = (src_dossier.get("context_kind") or "") in {"pretax_billing", "customer_invoices"}
+        doc_heading = (
+            ("FACTURE / RELEVÉ CLIENT" if is_invoice else "RELEVÉ FINANCIER CLIENT")
+            if is_fr
+            else ("INVOICE / CLIENT STATEMENT" if is_invoice else "CLIENT FINANCIAL SUMMARY")
+        )
+
+        elements: list[Any] = []
+        banner = Table(
+            [
+                [_p(f"{issuer} — {doc_heading}", title_style)],
+                [_p(f"{'Référence' if is_fr else 'Reference'} : {inv_no}  |  {'Date / Période' if is_fr else 'Date / Period'} : {date_txt}  |  {'Devise' if is_fr else 'Currency'} : {currency}", sub_style)],
+            ],
+            colWidths=[7.5 * inch],
+        )
+        banner.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), navy),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                ("TOPPADDING", (0, 0), (0, 0), 10),
+                ("BOTTOMPADDING", (0, 1), (0, 1), 10),
+                ("LINEBELOW", (0, 1), (-1, 1), 2.5, blue),
+            ])
+        )
+        elements.append(banner)
+        elements.append(Spacer(1, 10))
+
+        # Issuer & Recipient block
+        issuer_lines = [f"{'ÉMETTEUR' if is_fr else 'FROM'} : {issuer}"]
+        if profile.get("address"):
+            issuer_lines.append(str(profile["address"]))
+        if profile.get("email"):
+            issuer_lines.append(str(profile["email"]))
+        if profile.get("phone"):
+            issuer_lines.append(str(profile["phone"]))
+        tax_ids = [
+            f"{lbl} {profile[k]}"
+            for k, lbl in (("business_number", "BN"), ("tax_id_gst", "TPS/GST"), ("tax_id_qst", "TVQ/QST"))
+            if profile.get(k)
+        ]
+        if tax_ids:
+            issuer_lines.append(" · ".join(tax_ids))
+
+        recip_lines = [f"{'FACTURÉ À / DESTINATAIRE' if is_fr else 'BILL TO'} : {recipient}"]
+        if src_dossier.get("invoice_number"):
+            recip_lines.append(f"{'Document #' if is_fr else 'Document #'}: {src_dossier['invoice_number']}")
+        if src_dossier.get("po_number"):
+            recip_lines.append(f"PO : {src_dossier['po_number']}")
+        if src_dossier.get("due_date"):
+            recip_lines.append(f"{'Échéance' if is_fr else 'Due date'} : {src_dossier['due_date']}")
+        recip_lines.append(f"{'Source' if is_fr else 'Source'} : {source_name}")
+
+        party_tbl = Table(
+            [[_p("\n".join(issuer_lines), cell_style), _p("\n".join(recip_lines), cell_style)]],
+            colWidths=[3.75 * inch, 3.75 * inch],
+        )
+        party_tbl.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+                ("LINEBEFORE", (1, 0), (1, 0), 0.5, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ])
+        )
+        elements.append(party_tbl)
+        elements.append(Spacer(1, 10))
+
+        # Line items table
+        line_rows: list[list[Any]] = [[
+            _p("Description" if is_fr else "Description", cell_white_bold),
+            _p("Qté" if is_fr else "Qty", cell_white_right),
+            _p("Prix unit." if is_fr else "Unit Price", cell_white_right),
+            _p("Montant" if is_fr else "Amount", cell_white_right),
+        ]]
+        items = src_dossier.get("line_items") or []
+        if items:
+            for li in items:
+                line_rows.append([
+                    _p(li.get("description") or "Prestation", cell_style),
+                    _p(str(li["quantity"]) if li.get("quantity") is not None else "—", cell_right),
+                    _p(_fmt_num(li["unit_price"], "currency", currency) if li.get("unit_price") is not None else "—", cell_right),
+                    _p(_fmt_num(li.get("amount"), "currency", currency), cell_right),
+                ])
+        else:
+            line_rows.append([
+                _p(f"{src_dossier.get('document_role_fr' if is_fr else 'document_role_en') or source_name}", cell_style),
+                _p("1", cell_right),
+                _p("—", cell_right),
+                _p(_fmt_num(src_dossier.get("subtotal_amount"), "currency", currency), cell_right),
+            ])
+
+        items_tbl = Table(line_rows, colWidths=[3.8 * inch, 0.7 * inch, 1.45 * inch, 1.55 * inch], repeatRows=1)
+        items_styles: list[Any] = [
+            ("BACKGROUND", (0, 0), (-1, 0), navy),
+            ("GRID", (0, 0), (-1, -1), 0.4, border_col),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]
+        for r_idx in range(1, len(line_rows)):
+            if r_idx % 2 == 0:
+                items_styles.append(("BACKGROUND", (0, r_idx), (-1, r_idx), zebra_bg))
+        items_tbl.setStyle(TableStyle(items_styles))
+        elements.append(items_tbl)
+        elements.append(Spacer(1, 10))
+
+        # Client summary totals
+        sub_val = src_dossier.get("subtotal_amount")
+        tax_val = src_dossier.get("tax_amount")
+        tot_val = src_dossier.get("total_amount") or sub_val
+        has_tax = bool(src_dossier.get("taxes_included_in_document") and tax_val is not None)
+        sum_rows = [
+            [_p("Sous-total (Hors taxes)" if is_fr else "Subtotal (Pre-tax)", cell_bold), _p(_fmt_num(sub_val, "currency", currency), cell_right)],
+            [
+                _p(
+                    ("Taxes applicables" if has_tax else "Taxes (non incluses sur la pièce — à appliquer selon régime client)")
+                    if is_fr
+                    else ("Taxes" if has_tax else "Taxes (not included on source document)"),
+                    cell_style,
+                ),
+                _p(_fmt_num(tax_val, "currency", currency) if has_tax else ("En sus / À déterminer" if is_fr else "TBD"), cell_right),
+            ],
+            [_p("TOTAL" if has_tax else ("TOTAL HORS TAXES (À TAXER)" if is_fr else "TOTAL PRE-TAX"), cell_bold), _p(_fmt_num(tot_val, "currency", currency), cell_right)],
+        ]
+        sum_tbl = Table(sum_rows, colWidths=[5.4 * inch, 2.1 * inch])
+        sum_tbl.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, -1), (-1, -1), light_bg),
+                ("BOX", (0, 0), (-1, -1), 0.6, border_col),
+                ("LINEABOVE", (0, -1), (-1, -1), 1.0, blue),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ])
+        )
+        elements.append(sum_tbl)
+        elements.append(Spacer(1, 10))
+        elements.append(
+            _p(
+                f"{issuer} · Document préparé via AVENQO." if is_fr else f"{issuer} · Document prepared via AVENQO.",
+                note_style,
+            )
+        )
+
+        footer_left = f"{issuer} · {recipient}"
+        doc.build(
+            elements,
+            canvasmaker=lambda *a, **kw: _NumberedCanvas(*a, footer_left=footer_left, **kw),
+        )
+        return buf.getvalue()

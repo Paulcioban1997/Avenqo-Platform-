@@ -22,7 +22,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Company, CompanyMembership, Dataset
@@ -399,12 +399,14 @@ class AccountingDynamicEngine:
 
         pending_items = self._build_pending_items(proposed_txs, proposed_invs, currency)
 
-        # Compute persistent General Ledger status matching `build_financial_statements()` 1:1
-        statements_snapshot = self.build_financial_statements(tenant, actor_user=actor_user)
+        # Compute scoped General Ledger status matching `build_financial_statements(scope="selected")` 1:1
+        # NEVER leak unrelated company-wide manual entries (`$94k`) into single-source view!
+        statements_snapshot = self.build_financial_statements(tenant, actor_user=actor_user, scope="selected")
         stmt_inc = statements_snapshot.get("income_statement") or {}
         stmt_tb = statements_snapshot.get("trial_balance") or {}
-        persistent_confirmed_tx = int(statements_snapshot.get("confirmed_tx_count") or ledger_summary["confirmed_tx_count"] or 0)
-        persistent_confirmed_inv = int(statements_snapshot.get("confirmed_inv_count") or ledger_summary["confirmed_inv_count"] or 0)
+        persistent_confirmed_tx = int(statements_snapshot.get("confirmed_tx_count") or 0)
+        persistent_confirmed_inv = int(statements_snapshot.get("confirmed_inv_count") or 0)
+        company_confirmed_tx_count = int(statements_snapshot.get("company_confirmed_tx_count") or persistent_confirmed_tx)
         scoped_confirmed_count = len(confirmed_txs) + len(confirmed_invs)
         existing_proposals_count, unproposed_periods_count = self._compute_proposal_sync_state(
             tenant.company_id,
@@ -435,6 +437,7 @@ class AccountingDynamicEngine:
                 "has_confirmed_entries": bool(statements_snapshot.get("available") or ledger_summary["has_ledger"]),
                 "confirmed_tx_count": persistent_confirmed_tx,
                 "confirmed_inv_count": persistent_confirmed_inv,
+                "company_confirmed_tx_count": company_confirmed_tx_count,
                 "posted_revenue": stmt_inc.get("revenue") if statements_snapshot.get("available") else ledger_summary["totals"].get("posted_revenue"),
                 "posted_cogs": stmt_inc.get("cogs") if statements_snapshot.get("available") else ledger_summary["totals"].get("posted_cogs"),
                 "operating_expenses": stmt_inc.get("operating_expenses") if statements_snapshot.get("available") else ledger_summary["totals"].get("operating_expenses"),
@@ -2561,15 +2564,302 @@ class AccountingDynamicEngine:
             ),
         }
 
+    def _build_source_dossier(
+        self,
+        *,
+        tenant: TenantContext,
+        company: Company | None,
+        dataset_ids: AccountingConnectorScope | frozenset[UUID] | None,
+        source_context: Mapping[str, Any],
+        currency: str,
+        is_posted: bool,
+    ) -> dict[str, Any] | None:
+        """Build a context-aware document recognition & accountant/client preparation dossier
+        for the currently selected source without mixing unrelated company entries.
+        """
+        analyses = self._analyze_selected_datasets(
+            tenant,
+            dataset_ids=dataset_ids,
+            company_currency=currency,
+            period_start=None,
+            period_end=None,
+        )
+        if not analyses:
+            return None
+
+        imported = self._aggregate_imported(analyses, currency, True, "source")
+        imp = imported["totals"]
+        natures = {n for a in analyses for n in (a.source_natures or [])}
+        profile = self._resolve_source_context_profile(
+            analyses=analyses,
+            source_context=dict(source_context),
+            chart_origin="imported_source",
+            imported_totals=imp,
+            source_natures=natures,
+            has_profit=imp.get("imported_profit") is not None,
+            has_bank_flows=(imp.get("imported_bank_inflows") is not None or imp.get("imported_bank_outflows") is not None),
+        )
+        ctx_kind = profile["context_kind"]
+        primary_a = analyses[0]
+        prov = primary_a.provenance_details or {}
+        raw_doc_intel = prov.get("document_intelligence")
+        doc_intel: Mapping[str, Any] = raw_doc_intel if isinstance(raw_doc_intel, Mapping) else {}
+
+        issuer_name = (
+            str(doc_intel.get("issuer_name") or "").strip()
+            or getattr(company, "name", None)
+            or "Émetteur à confirmer"
+        )
+        recipient_name = (
+            str(doc_intel.get("recipient_name") or "").strip()
+            or (primary_a.distinct_entities[0] if primary_a.distinct_entities else None)
+            or (
+                f"{primary_a.distinct_customers} clients"
+                if primary_a.distinct_customers and primary_a.distinct_customers > 1
+                else None
+            )
+        )
+        d_min = primary_a.min_date.date().isoformat() if primary_a.min_date else None
+        d_max = primary_a.max_date.date().isoformat() if primary_a.max_date else None
+        period_label = (
+            f"{d_min} -> {d_max}"
+            if (d_min and d_max and d_min != d_max)
+            else (d_min or d_max or "Période courante")
+        )
+
+        # Extracted line items or structured category breakdown
+        raw_lines = doc_intel.get("line_items") if isinstance(doc_intel.get("line_items"), list) else []
+        line_items: list[dict[str, Any]] = []
+        if raw_lines:
+            for li in raw_lines[:25]:
+                if isinstance(li, Mapping):
+                    line_items.append({
+                        "description": str(li.get("description") or "Prestation").strip(),
+                        "quantity": li.get("quantity"),
+                        "unit_price": li.get("unit_price"),
+                        "amount": li.get("line_total"),
+                    })
+        elif primary_a.department_profitability:
+            for d in primary_a.department_profitability[:15]:
+                amt = d.get("sales") if d.get("sales") is not None else d.get("expenses")
+                if amt is not None:
+                    line_items.append({
+                        "description": str(d.get("department") or "Poste"),
+                        "quantity": None,
+                        "unit_price": None,
+                        "amount": amt,
+                    })
+
+        role_map = {
+            "pretax_billing": ("Facture client hors taxes (montant à taxer)", "Pre-tax Customer Invoice (Taxable Amount)"),
+            "customer_invoices": ("Facture client avec taxes documentées", "Customer Invoice with Documented Taxes"),
+            "supplier_expenses": ("Factures & charges fournisseurs", "Supplier Bills & Expenses"),
+            "payroll": ("Registre de paie & charges sociales", "Payroll & Employer Cost Register"),
+            "bank_cashflow": ("Relevé bancaire & flux de trésorerie", "Bank Statement & Cash Flow"),
+            "commercial_sales": ("Données de ventes commerciales", "Commercial Sales Dataset"),
+            "generic_financial": ("Document financier importé", "Imported Financial Source"),
+        }
+        doc_role_fr, doc_role_en = role_map.get(ctx_kind, role_map["generic_financial"])
+
+        has_taxes = bool(
+            (imp.get("imported_taxes") is not None and float(imp["imported_taxes"]) > 0)
+            or prov.get("taxes_included_in_document")
+        )
+        tax_amount = imp.get("imported_taxes") if has_taxes else None
+        subtotal_amount: float | None = None
+        total_amount: float | None = None
+
+        if ctx_kind in {"supplier_expenses", "payroll"}:
+            subtotal_amount = imp.get("imported_expenses") or imp.get("imported_cogs")
+            total_amount = (
+                quantize_money(_dec(subtotal_amount) + _dec(tax_amount))
+                if subtotal_amount is not None and tax_amount is not None
+                else subtotal_amount
+            )
+        elif ctx_kind == "bank_cashflow":
+            subtotal_amount = imp.get("imported_bank_inflows")
+            total_amount = imp.get("imported_bank_balance") or (
+                quantize_money(_dec(imp.get("imported_bank_inflows")) - _dec(imp.get("imported_bank_outflows")))
+                if (imp.get("imported_bank_inflows") is not None or imp.get("imported_bank_outflows") is not None)
+                else None
+            )
+        else:
+            subtotal_amount = imp.get("imported_sales")
+            total_amount = (
+                quantize_money(_dec(subtotal_amount) + _dec(tax_amount))
+                if subtotal_amount is not None and tax_amount is not None
+                else (imp.get("imported_ar") or subtotal_amount)
+            )
+
+        prepared_entries: list[dict[str, Any]] = []
+        if ctx_kind in {"pretax_billing", "customer_invoices"} and subtotal_amount is not None:
+            sub_f = float(subtotal_amount)
+            tax_f = float(tax_amount or 0.0)
+            tot_f = quantize_money(_dec(sub_f) + _dec(tax_f))
+            party_txt = f"{issuer_name} → {recipient_name}" if recipient_name else issuer_name
+            prepared_entries.append({
+                "debit_account_code": "1100",
+                "debit_account_fr": "Comptes clients (AR)",
+                "debit_account_en": "Accounts Receivable (AR)",
+                "credit_account_code": "4100",
+                "credit_account_fr": "Produits facturés à encaisser (HT)",
+                "credit_account_en": "Billed Accrued Revenue (Pre-tax)",
+                "amount": round(sub_f, 2),
+                "description_fr": f"Facturation client {party_txt} ({primary_a.dataset_name})",
+                "description_en": f"Customer billing {party_txt} ({primary_a.dataset_name})",
+            })
+            if tax_f > 0.005:
+                prepared_entries.append({
+                    "debit_account_code": "1100",
+                    "debit_account_fr": "Comptes clients (AR)",
+                    "debit_account_en": "Accounts Receivable (AR)",
+                    "credit_account_code": "2100",
+                    "credit_account_fr": "Taxes à remettre (TPS/TVQ/TVA)",
+                    "credit_account_en": "Sales Tax Payable",
+                    "amount": round(tax_f, 2),
+                    "description_fr": f"Taxes collectées facturées ({party_txt}) · Total TTC {tot_f:.2f} {currency}",
+                    "description_en": f"Billed sales taxes ({party_txt}) · Gross {tot_f:.2f} {currency}",
+                })
+        elif ctx_kind == "supplier_expenses" and subtotal_amount is not None:
+            prepared_entries.append({
+                "debit_account_code": "6800",
+                "debit_account_fr": "Charges facturées fournisseurs (AP)",
+                "debit_account_en": "Billed Supplier Expenses (AP)",
+                "credit_account_code": "2000",
+                "credit_account_fr": "Comptes fournisseurs (AP)",
+                "credit_account_en": "Accounts Payable (AP)",
+                "amount": round(float(subtotal_amount), 2),
+                "description_fr": f"Charges fournisseurs détectées ({primary_a.dataset_name})",
+                "description_en": f"Detected supplier expenses ({primary_a.dataset_name})",
+            })
+        elif ctx_kind == "payroll" and subtotal_amount is not None:
+            prepared_entries.append({
+                "debit_account_code": "6100",
+                "debit_account_fr": "Salaires et charges sociales",
+                "debit_account_en": "Payroll & Benefits",
+                "credit_account_code": "1000",
+                "credit_account_fr": "Encaisse et banque",
+                "credit_account_en": "Cash & Bank",
+                "amount": round(float(subtotal_amount), 2),
+                "description_fr": f"Masse salariale détectée ({primary_a.dataset_name})",
+                "description_en": f"Detected payroll ({primary_a.dataset_name})",
+            })
+        elif ctx_kind == "bank_cashflow":
+            if imp.get("imported_bank_inflows"):
+                prepared_entries.append({
+                    "debit_account_code": "1000",
+                    "debit_account_fr": "Encaisse et banque",
+                    "debit_account_en": "Cash & Bank",
+                    "credit_account_code": "4000",
+                    "credit_account_fr": "Encaissements / Produits à ventiler",
+                    "credit_account_en": "Cash Receipts / Revenue to Classify",
+                    "amount": round(float(imp["imported_bank_inflows"]), 2),
+                    "description_fr": f"Encaissements bancaires ({primary_a.dataset_name})",
+                    "description_en": f"Bank inflows ({primary_a.dataset_name})",
+                })
+            if imp.get("imported_bank_outflows"):
+                prepared_entries.append({
+                    "debit_account_code": "6900",
+                    "debit_account_fr": "Décaissements / Charges à ventiler",
+                    "debit_account_en": "Disbursements / Expenses to Classify",
+                    "credit_account_code": "1000",
+                    "credit_account_fr": "Encaisse et banque",
+                    "credit_account_en": "Cash & Bank",
+                    "amount": round(float(imp["imported_bank_outflows"]), 2),
+                    "description_fr": f"Décaissements bancaires ({primary_a.dataset_name})",
+                    "description_en": f"Bank outflows ({primary_a.dataset_name})",
+                })
+        elif subtotal_amount is not None:
+            prepared_entries.append({
+                "debit_account_code": "1100",
+                "debit_account_fr": "Comptes clients / Encaissements attendus",
+                "debit_account_en": "Accounts Receivable / Expected Settlements",
+                "credit_account_code": "4000",
+                "credit_account_fr": "Ventes et produits d'exploitation",
+                "credit_account_en": "Sales & Operating Revenue",
+                "amount": round(float(subtotal_amount), 2),
+                "description_fr": f"Ventes commerciales détectées ({primary_a.dataset_name})",
+                "description_en": f"Detected commercial sales ({primary_a.dataset_name})",
+            })
+
+        if ctx_kind == "pretax_billing":
+            note_fr = (
+                "Pièce reconnue comme facturation hors taxes (aucune TPS/TVQ/TVA sur la pièce) : "
+                "prête pour révision fiscale par votre comptable et envoi client après validation des taxes."
+            )
+            note_en = (
+                "Recognized as pre-tax billing (no sales tax applied on the source document): "
+                "ready for tax verification by your accountant and client delivery."
+            )
+        elif ctx_kind == "supplier_expenses":
+            note_fr = "Dépenses fournisseurs préparées pour imputation par poste de charge et récupération de taxes sur intrants (CTI/RTI)."
+            note_en = "Supplier bills prepared for expense account coding and input tax credit recovery."
+        elif ctx_kind == "bank_cashflow":
+            note_fr = "Flux bancaires préparés pour rapprochement avec les factures clients (AR) et fournisseurs (AP)."
+            note_en = "Bank cash flows prepared for reconciliation against AR/AP invoices."
+        else:
+            note_fr = "Synthèse préparée à partir de la source sélectionnée, isolée des autres dossiers de l'entreprise."
+            note_en = "Prepared summary strictly from the selected source, isolated from unrelated company entries."
+
+        amt_str = f"{quantize_money(subtotal_amount):,.2f} {currency}".replace(",", " ") if subtotal_amount is not None else "—"
+        summary_fr = (
+            f"{doc_role_fr} · {issuer_name}"
+            + (f" → Client : {recipient_name}" if recipient_name else "")
+            + f" · {amt_str}"
+        )
+        summary_en = (
+            f"{doc_role_en} · {issuer_name}"
+            + (f" -> Client: {recipient_name}" if recipient_name else "")
+            + f" · {amt_str}"
+        )
+
+        return {
+            "source_name": primary_a.dataset_name,
+            "context_kind": ctx_kind,
+            "document_role_fr": doc_role_fr,
+            "document_role_en": doc_role_en,
+            "summary_fr": summary_fr,
+            "summary_en": summary_en,
+            "issuer_name": issuer_name,
+            "recipient_name": recipient_name,
+            "invoice_number": doc_intel.get("invoice_number"),
+            "po_number": doc_intel.get("po_number"),
+            "issue_date": doc_intel.get("issue_date") or d_min,
+            "due_date": doc_intel.get("due_date"),
+            "period_label": period_label,
+            "currency": currency,
+            "currency_confirmed": primary_a.currency_confirmed,
+            "subtotal_amount": subtotal_amount,
+            "tax_amount": tax_amount,
+            "total_amount": total_amount,
+            "taxes_included_in_document": has_taxes,
+            "taxes_breakdown": list(doc_intel.get("taxes") or []),
+            "tax_status_note_fr": profile.get("tax_status_note_fr"),
+            "tax_status_note_en": profile.get("tax_status_note_en"),
+            "line_items": line_items,
+            "prepared_entries": prepared_entries,
+            "accountant_notes_fr": note_fr,
+            "accountant_notes_en": note_en,
+            "is_posted_to_ledger": is_posted,
+            "can_export_client_pdf": subtotal_amount is not None or total_amount is not None,
+        }
+
     def build_financial_statements(
         self,
         tenant: TenantContext,
         *,
         actor_user: Any | None = None,
+        scope: str = "selected",
     ) -> dict[str, Any]:
         """Build General Ledger, Trial Balance, Income Statement (P&L), Balance Sheet, and Bank Reconciliation
         strictly from real confirmed (`is_confirmed=True`, `posted`) accounting entries and invoices.
+
+        When ``scope="selected"`` and a specific dataset/connector is selected (`dataset_ids is not None`),
+        entries belonging to unrelated manual sources (`dataset_id IS NULL`) are strictly excluded
+        so an unposted workbook (e.g. a $12,299.28 invoice) never displays another source's $94k ledger.
+        Pass ``scope="company"`` to view the global permanent company ledger across all sources.
         """
+        scope_mode = "company" if str(scope or "selected").strip().lower() == "company" else "selected"
         company = self._db.get(Company, tenant.company_id)
         currency = (getattr(company, "currency_code", None) or "CAD").upper()
         can_payroll = False
@@ -2582,12 +2872,32 @@ class AccountingDynamicEngine:
             and isinstance(dataset_ids, frozenset)
             and len(dataset_ids) == 0
         )
-        if scope_empty:
+
+        company_confirmed_tx_count = int(
+            self._db.scalar(
+                select(func.count(AccountingTransaction.id)).where(
+                    AccountingTransaction.company_id == tenant.company_id,
+                    AccountingTransaction.is_confirmed.is_(True),
+                    AccountingTransaction.status.notin_(("rejected", "voided", "draft", "proposed")),
+                    AccountingTransaction.verification_status.notin_(("to_verify", "rejected")),
+                    AccountingTransaction.accounting_status.notin_(("draft", "proposed", "rejected", "voided")),
+                    AccountingTransaction.entry_kind.notin_(("order", "non_posting")),
+                )
+            )
+            or 0
+        )
+
+        if scope_empty and scope_mode == "selected":
             return {
                 "available": False,
+                "scope": scope_mode,
                 "reason": "Aucune source comptable active.",
                 "currency": currency,
                 "source_context": source_context,
+                "confirmed_tx_count": 0,
+                "confirmed_inv_count": 0,
+                "company_confirmed_tx_count": company_confirmed_tx_count,
+                "source_dossier": None,
                 "general_ledger": [],
                 "trial_balance": {"accounts": [], "total_debit": 0.0, "total_credit": 0.0, "is_balanced": True},
                 "income_statement": {"available": False},
@@ -2595,19 +2905,24 @@ class AccountingDynamicEngine:
                 "bank_reconciliation": {"available": False},
             }
 
+        if scope_mode == "company" or dataset_ids is None:
+            tx_scope_filter: Any = (AccountingTransaction.company_id == tenant.company_id)
+            inv_scope_filter: Any = (AccountingInvoice.company_id == tenant.company_id)
+        else:
+            tx_scope_filter = and_(
+                AccountingTransaction.company_id == tenant.company_id,
+                apply_dataset_scope(AccountingTransaction, dataset_ids),
+            )
+            inv_scope_filter = and_(
+                AccountingInvoice.company_id == tenant.company_id,
+                apply_dataset_scope(AccountingInvoice, dataset_ids),
+            )
+
         txs = list(
             self._db.scalars(
-                select(AccountingTransaction).where(
-                    AccountingTransaction.company_id == tenant.company_id,
-                    or_(
-                        apply_dataset_scope(AccountingTransaction, dataset_ids),
-                        and_(
-                            AccountingTransaction.dataset_id.is_(None),
-                            AccountingTransaction.is_confirmed.is_(True),
-                            AccountingTransaction.source_module == "manual",
-                        ),
-                    ),
-                ).order_by(AccountingTransaction.transaction_date.desc())
+                select(AccountingTransaction)
+                .where(tx_scope_filter)
+                .order_by(AccountingTransaction.transaction_date.desc())
             ).all()
         )
         if not can_payroll:
@@ -2623,17 +2938,7 @@ class AccountingDynamicEngine:
         ]
         confirmed_invs = [
             i for i in self._db.scalars(
-                select(AccountingInvoice).where(
-                    AccountingInvoice.company_id == tenant.company_id,
-                    or_(
-                        apply_dataset_scope(AccountingInvoice, dataset_ids),
-                        and_(
-                            AccountingInvoice.dataset_id.is_(None),
-                            AccountingInvoice.is_confirmed.is_(True),
-                            AccountingInvoice.source_module == "manual",
-                        ),
-                    ),
-                )
+                select(AccountingInvoice).where(inv_scope_filter)
             ).all()
             if i.is_confirmed and i.status not in {"rejected", "void", "to_verify"}
         ]
@@ -2797,14 +3102,29 @@ class AccountingDynamicEngine:
         taxes_net = taxes_collected - taxes_input
 
         has_any = bool(confirmed_txs or confirmed_invs)
+        source_dossier = (
+            self._build_source_dossier(
+                tenant=tenant,
+                company=company,
+                dataset_ids=dataset_ids,
+                source_context=source_context,
+                currency=currency,
+                is_posted=has_any,
+            )
+            if (scope_mode == "selected" and dataset_ids is not None and not scope_empty)
+            else None
+        )
         return {
             "available": has_any,
+            "scope": scope_mode,
             "currency": currency,
             "period_start": stmt_period_start,
             "period_end": stmt_period_end,
             "source_context": source_context,
             "confirmed_tx_count": len(confirmed_txs),
             "confirmed_inv_count": len(confirmed_invs),
+            "company_confirmed_tx_count": company_confirmed_tx_count,
+            "source_dossier": source_dossier,
             "taxes_summary": {
                 "collected_payable": quantize_money(taxes_collected),
                 "input_credits": quantize_money(taxes_input),

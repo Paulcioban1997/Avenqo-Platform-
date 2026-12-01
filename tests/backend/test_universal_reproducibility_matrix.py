@@ -437,7 +437,8 @@ def test_scenarios_5_to_15_csv_invoices_transport_multilang_multicurrency_switch
     assert intel_multi["epistemological_tiers"]["imported_financials"]["imported_sales"] > 200.0
     assert intel_multi["epistemological_tiers"]["imported_financials"]["imported_profit"] > 45.0
 
-    # Scenario 8 & 15: Rapid switching preserves persistent General Ledger & balanced Trial Balance
+    # Scenario 8 & 15: Rapid switching strictly isolates active source (scope='selected')
+    # while preserving the company-wide permanent General Ledger under scope='company'
     shopify = _seed_shopify_connection(db_session, company, with_orders=True)
     for target_type, target_id in (
         ("connector", shopify.id),
@@ -446,10 +447,14 @@ def test_scenarios_5_to_15_csv_invoices_transport_multilang_multicurrency_switch
         ("connector", shopify.id),
     ):
         source_svc.select_source(tenant, source_type=target_type, source_id=target_id)
-        stmts = engine.build_financial_statements(tenant)
-        assert stmts["available"] is True
-        assert stmts["trial_balance"]["is_balanced"] is True
-        assert any("Honoraires permanents" in row["description"] for row in stmts["general_ledger"])
+        stmts_sel = engine.build_financial_statements(tenant, scope="selected")
+        assert stmts_sel["company_confirmed_tx_count"] == 1
+        assert all("Honoraires permanents" not in row["description"] for row in stmts_sel["general_ledger"])
+
+        stmts_co = engine.build_financial_statements(tenant, scope="company")
+        assert stmts_co["available"] is True
+        assert stmts_co["trial_balance"]["is_balanced"] is True
+        assert any("Honoraires permanents" in row["description"] for row in stmts_co["general_ledger"])
 
     # Scenario 11: Historical date filtering (`all` vs `last_30_days`)
     old_csv = (

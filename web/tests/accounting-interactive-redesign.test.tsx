@@ -238,10 +238,14 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
   });
 
   it("renders context-aware pre-tax billing chart labels and CPA ledger class breakdowns", async () => {
+    const requestedUrls: string[] = [];
+    Object.defineProperty(window.URL, "createObjectURL", { value: vi.fn(() => "blob:cli"), writable: true });
+    Object.defineProperty(window.URL, "revokeObjectURL", { value: vi.fn(), writable: true });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input) => {
         const url = String(input);
+        requestedUrls.push(url);
         if (url.endsWith("/auth/me")) {
           return Response.json({
             user: { id: "u1", role: "owner", permissions: ["accounting:read", "accounting:write"] },
@@ -316,13 +320,53 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
             },
           });
         }
+        if (url.includes("/api/v1/accounting/export")) {
+          return new Response("%PDF-1.4\n", {
+            status: 200,
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition": 'attachment; filename="avenqo-document-client-2026-12-01.pdf"',
+            },
+          });
+        }
         if (url.includes("/api/v1/accounting/statements")) {
           return Response.json({
             available: true,
+            scope: "selected",
             currency: "CAD",
             period_start: "2026-08-01",
             period_end: "2026-09-11",
             confirmed_tx_count: 2,
+            company_confirmed_tx_count: 14,
+            source_dossier: {
+              source_name: "08-21.11.2026.xlsx",
+              context_kind: "pretax_billing",
+              document_role_fr: "Facture client hors taxes (montant à taxer)",
+              document_role_en: "Pre-tax Customer Invoice",
+              summary_fr: "Facture client hors taxes · CIM TRANS Inc. → Client : JAF 2000 · 12 299.28 CAD",
+              summary_en: "Pre-tax Customer Invoice · CIM TRANS Inc. -> Client: JAF 2000 · 12 299.28 CAD",
+              issuer_name: "CIM TRANS Inc.",
+              recipient_name: "JAF 2000",
+              period_label: "2026-11-22",
+              currency: "CAD",
+              subtotal_amount: 12299.28,
+              taxes_included_in_document: false,
+              prepared_entries: [
+                {
+                  debit_account_code: "1100",
+                  debit_account_fr: "Comptes clients (AR)",
+                  debit_account_en: "Accounts Receivable (AR)",
+                  credit_account_code: "4100",
+                  credit_account_fr: "Produits facturés à encaisser (HT)",
+                  credit_account_en: "Billed Accrued Revenue",
+                  amount: 12299.28,
+                  description_fr: "Facturation CIM TRANS Inc. → JAF 2000",
+                  description_en: "Billing CIM TRANS Inc. -> JAF 2000",
+                },
+              ],
+              accountant_notes_fr: "Prête pour révision fiscale et envoi client.",
+              can_export_client_pdf: true,
+            },
             trial_balance: {
               available: true,
               accounts: [
@@ -383,12 +427,21 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     expect(screen.getByText(/Montant facturé \(à taxer\) :/)).toBeInTheDocument();
     expect(screen.queryByText(/^Ventes :/)).not.toBeInTheDocument();
 
-    // 2. Switch to Grand Livre & Export tab and verify CPA Class column, period strip, and expense breakdown
+    // 2. Switch to Grand Livre & Export tab and verify contextual source_dossier, scope toggle, CPA Class column, and Client PDF export
     fireEvent.click(screen.getByRole("tab", { name: /Grand Livre & Export/i }));
-    await screen.findByText(/\(2026-08-01 → 2026-09-11\)/);
+    const issuerMatches = await screen.findAllByText(/CIM TRANS Inc\./);
+    expect(issuerMatches.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/JAF 2000/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Débit 1100 Comptes clients \(AR\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Grand Livre global \(14\)/i })).toBeInTheDocument();
     expect(screen.getByText("Salaires et charges sociales")).toBeInTheDocument();
     expect(screen.getByText("Marketing et publicité")).toBeInTheDocument();
     expect(screen.getAllByText("Charge").length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Document Client \(PDF\)/i })[0]);
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes("/api/v1/accounting/export") && u.includes("audience=client"))).toBe(true);
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "État des résultats" }));
     await screen.findByText("Détail des charges d'exploitation par poste");

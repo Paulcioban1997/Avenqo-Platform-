@@ -55,13 +55,64 @@ import {
   type LinkedLedgerEntry,
 } from "@/components/accounting/invoice-detail-drawer";
 
+interface SourceDossierLineItem {
+  description: string;
+  quantity?: number | null;
+  unit_price?: number | null;
+  amount?: number | null;
+}
+
+interface SourceDossierPreparedEntry {
+  debit_account_code: string;
+  debit_account_fr: string;
+  debit_account_en: string;
+  credit_account_code: string;
+  credit_account_fr: string;
+  credit_account_en: string;
+  amount: number;
+  description_fr: string;
+  description_en: string;
+}
+
+interface SourceDossierPayload {
+  source_name: string;
+  context_kind: string;
+  document_role_fr: string;
+  document_role_en: string;
+  summary_fr: string;
+  summary_en: string;
+  issuer_name?: string | null;
+  recipient_name?: string | null;
+  invoice_number?: string | null;
+  po_number?: string | null;
+  issue_date?: string | null;
+  due_date?: string | null;
+  period_label?: string | null;
+  currency?: string;
+  subtotal_amount?: number | null;
+  tax_amount?: number | null;
+  total_amount?: number | null;
+  taxes_included_in_document?: boolean;
+  tax_status_note_fr?: string | null;
+  tax_status_note_en?: string | null;
+  line_items?: SourceDossierLineItem[];
+  prepared_entries?: SourceDossierPreparedEntry[];
+  accountant_notes_fr?: string | null;
+  accountant_notes_en?: string | null;
+  is_posted_to_ledger?: boolean;
+  can_export_client_pdf?: boolean;
+}
+
 interface FinancialStatementsPayload {
   available: boolean;
+  scope?: "selected" | "company";
   currency?: string;
   period_start?: string | null;
   period_end?: string | null;
   confirmed_tx_count?: number;
   confirmed_inv_count?: number;
+  company_confirmed_tx_count?: number;
+  source_dossier?: SourceDossierPayload | null;
   taxes_summary?: {
     collected_payable?: number;
     input_credits?: number;
@@ -218,6 +269,7 @@ interface FinancialOverview {
     has_confirmed_entries?: boolean;
     confirmed_tx_count?: number;
     confirmed_inv_count?: number;
+    company_confirmed_tx_count?: number;
     posted_revenue?: number | null;
     posted_cogs?: number | null;
     operating_expenses?: number | null;
@@ -518,6 +570,11 @@ export function AccountingView() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
+  const [ledgerScope, setLedgerScope] = useState<"selected" | "company">("selected");
+
+  useEffect(() => {
+    setLedgerScope("selected");
+  }, [sourceKey]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [currencyFilter, setCurrencyFilter] = useState<string>("all");
@@ -568,11 +625,12 @@ export function AccountingView() {
     setHighlightedTxId(null);
     try {
       const headers = getAuthHeaders();
+      const scopeSuffix = ledgerScope === "company" ? "&scope=company" : "";
       const responses = await Promise.all([
         fetch(`/api/v1/accounting/overview?period=${encodeURIComponent(periodFilter)}`, { headers }),
         fetch("/api/v1/accounting/margins", { headers }),
-        fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}`, { headers }),
-        fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}`, { headers }),
+        fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}${scopeSuffix}`, { headers }),
+        fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}${scopeSuffix}`, { headers }),
         fetch("/api/v1/accounting/anomalies", { headers }),
         fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers }),
       ]);
@@ -580,7 +638,7 @@ export function AccountingView() {
       const [ovData, mgData, invData, txData, anomData, fcData] = await Promise.all(
         responses.map((response) => response.json())
       );
-      const stmtResp = await fetch("/api/v1/accounting/statements", { headers }).catch(() => null);
+      const stmtResp = await fetch(`/api/v1/accounting/statements?scope=${ledgerScope}`, { headers }).catch(() => null);
       const stmtData = stmtResp && stmtResp.ok ? await stmtResp.json().catch(() => null) : null;
       if (sequence !== loadSequence.current) return;
       const rawList: EnrichedInvoiceItem[] = Array.isArray(invData)
@@ -625,7 +683,7 @@ export function AccountingView() {
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [invoiceLimit, periodFilter, sourceKey, sourceSelectionState]);
+  }, [invoiceLimit, ledgerScope, periodFilter, sourceKey, sourceSelectionState]);
 
   useEffect(() => {
     void loadData();
@@ -932,14 +990,20 @@ export function AccountingView() {
     }
   };
 
-  const handleExport = async (fmt: "pdf" | "xlsx" | "csv" | "fec" | "iif" | "json") => {
+  const handleExport = async (
+    fmt: "pdf" | "xlsx" | "csv" | "fec" | "iif" | "json",
+    audience: "accountant" | "client" = "accountant"
+  ) => {
     setExportMenuOpen(false);
-    setExportingFmt(fmt);
+    setExportingFmt(audience === "client" ? "client-pdf" : fmt);
     setActionFeedback(null);
     try {
+      const extraParams =
+        (audience === "client" ? "&audience=client" : "") +
+        (ledgerScope === "company" && audience !== "client" ? "&scope=company" : "");
       const url = `/api/v1/accounting/export?format=${fmt}&period=${encodeURIComponent(
         periodFilter
-      )}&locale=${encodeURIComponent(locale || (isFr ? "fr" : "en"))}`;
+      )}&locale=${encodeURIComponent(locale || (isFr ? "fr" : "en"))}${extraParams}`;
       const resp = await fetch(url, { headers: getAuthHeaders() });
       if (!resp.ok) {
         const errData = await resp.json().catch(() => ({}));
@@ -2085,7 +2149,7 @@ export function AccountingView() {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => void handleExport("pdf")}
+                  onClick={() => void handleExport("pdf", "accountant")}
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
                 >
                   <FileText size={14} className="text-rose-500" />
@@ -2093,6 +2157,20 @@ export function AccountingView() {
                     <div>{ac.downloadPdf}</div>
                     <div className="text-[10px] font-normal text-slate-400">
                       {ac.readyForAccountant}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleExport("pdf", "client")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-left font-semibold text-slate-800 dark:text-white cursor-pointer"
+                >
+                  <FileText size={14} className="text-sky-500" />
+                  <div>
+                    <div>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</div>
+                    <div className="text-[10px] font-normal text-slate-400">
+                      {isFr ? "Facture / relevé prêt à envoyer au client" : "Invoice / statement ready for client"}
                     </div>
                   </div>
                 </button>
@@ -2884,13 +2962,24 @@ export function AccountingView() {
                 <div className="space-y-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => void handleExport("pdf")}
+                    onClick={() => void handleExport("pdf", "accountant")}
                     disabled={Boolean(exportingFmt)}
                     className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
                   >
                     <Download size={14} />
                     <span>{ac.downloadPdf}</span>
                   </button>
+                  {statements?.source_dossier?.can_export_client_pdf && (
+                    <button
+                      type="button"
+                      onClick={() => void handleExport("pdf", "client")}
+                      disabled={Boolean(exportingFmt)}
+                      className="w-full inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-50 text-sky-700 dark:text-sky-300 text-xs font-bold cursor-pointer"
+                    >
+                      <FileText size={13} />
+                      <span>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</span>
+                    </button>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -3089,13 +3178,24 @@ export function AccountingView() {
               <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 print:hidden">
                 <button
                   type="button"
-                  onClick={() => void handleExport("pdf")}
+                  onClick={() => void handleExport("pdf", "accountant")}
                   disabled={Boolean(exportingFmt)}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
                 >
                   <FileText size={13} />
                   <span>{ac.downloadPdf}</span>
                 </button>
+                {statements?.source_dossier?.can_export_client_pdf && (
+                  <button
+                    type="button"
+                    onClick={() => void handleExport("pdf", "client")}
+                    disabled={Boolean(exportingFmt)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 text-[11px] font-bold text-sky-700 dark:text-sky-300 whitespace-nowrap cursor-pointer"
+                  >
+                    <FileText size={13} />
+                    <span>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleExport("xlsx")}
@@ -3140,11 +3240,172 @@ export function AccountingView() {
               </div>
             </div>
 
+            {(detectedSources.length > 0 || Boolean(statements?.source_dossier)) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-100/80 dark:bg-[#111D3D]/80 text-[11px]">
+                <div className="flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
+                  <span>{isFr ? "Périmètre du Grand Livre :" : "Ledger Scope:"}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLedgerScope("selected")}
+                    className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                      ledgerScope === "selected"
+                        ? "bg-[#0076FF] text-white shadow-xs"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    {isFr
+                      ? `Source active (${statements?.source_dossier?.source_name || detectedSources[0]?.name || overview?.source_context?.name || "Active"})`
+                      : `Active source (${statements?.source_dossier?.source_name || detectedSources[0]?.name || overview?.source_context?.name || "Active"})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLedgerScope("company")}
+                    className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                      ledgerScope === "company"
+                        ? "bg-[#0076FF] text-white shadow-xs"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    {isFr
+                      ? `Grand Livre global${
+                          (statements?.company_confirmed_tx_count ?? overview?.ledger_status?.company_confirmed_tx_count) != null
+                            ? ` (${statements?.company_confirmed_tx_count ?? overview?.ledger_status?.company_confirmed_tx_count})`
+                            : ""
+                        }`
+                      : `Company Ledger${
+                          (statements?.company_confirmed_tx_count ?? overview?.ledger_status?.company_confirmed_tx_count) != null
+                            ? ` (${statements?.company_confirmed_tx_count ?? overview?.ledger_status?.company_confirmed_tx_count})`
+                            : ""
+                        }`}
+                  </button>
+                </div>
+                {statements?.source_dossier && (
+                  <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                    {isFr ? statements.source_dossier.document_role_fr : statements.source_dossier.document_role_en}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {ledgerScope === "selected" && statements?.source_dossier && (
+              <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-[#111D3D] border border-sky-200/80 dark:border-sky-500/25 space-y-3 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                      {isFr ? "Reconnaissance documentaire & dossier préparatoire" : "Contextual Document Recognition & Preparation"}
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+                      {isFr ? statements.source_dossier.summary_fr : statements.source_dossier.summary_en}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {statements.source_dossier.can_export_client_pdf && (
+                      <button
+                        type="button"
+                        onClick={() => void handleExport("pdf", "client")}
+                        disabled={Boolean(exportingFmt)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <FileText size={12} />
+                        <span>{isFr ? "Document Client (PDF)" : "Client Statement (PDF)"}</span>
+                      </button>
+                    )}
+                    {canProposeFromSource && proposalSyncStatus === "ready_to_propose" && (
+                      <button
+                        type="button"
+                        onClick={() => void handleProposeEntries()}
+                        disabled={proposingEntries}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <Sparkles size={12} />
+                        <span>{isFr ? "Préparer les écritures (IA)" : "Prepare entries (AI)"}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#0B132B]">
+                    <div className="text-[10px] font-semibold text-slate-500">{isFr ? "Émetteur" : "Issuer"}</div>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {statements.source_dossier.issuer_name || "—"}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#0B132B]">
+                    <div className="text-[10px] font-semibold text-slate-500">{isFr ? "Client / Destinataire" : "Client / Recipient"}</div>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {statements.source_dossier.recipient_name || "—"}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#0B132B]">
+                    <div className="text-[10px] font-semibold text-slate-500">{isFr ? "Période / Date réelle" : "Actual Date / Period"}</div>
+                    <div className="font-bold font-mono text-slate-900 dark:text-white">
+                      {statements.source_dossier.period_label || statements.source_dossier.issue_date || "—"}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#0B132B]">
+                    <div className="text-[10px] font-semibold text-slate-500">{isFr ? "Montant détecté (HT / Source)" : "Detected Amount"}</div>
+                    <div className="font-extrabold font-mono text-slate-900 dark:text-white">
+                      {statements.source_dossier.subtotal_amount != null ? (
+                        <DisplayAmount
+                          amount={statements.source_dossier.subtotal_amount}
+                          currency={statements.source_dossier.currency || currency}
+                          locale={locale}
+                        />
+                      ) : (
+                        "—"
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {statements.source_dossier.prepared_entries &&
+                  statements.source_dossier.prepared_entries.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {isFr ? "Écriture comptable préparée (Débit = Crédit)" : "Prepared Double-Entry Posting"}
+                      </div>
+                      {statements.source_dossier.prepared_entries.map((pe, peIdx) => (
+                        <div
+                          key={`${pe.debit_account_code}-${pe.credit_account_code}-${peIdx}`}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/85 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/[0.06]"
+                        >
+                          <div className="text-slate-700 dark:text-slate-200">
+                            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                              Débit {pe.debit_account_code} {isFr ? pe.debit_account_fr : pe.debit_account_en}
+                            </span>
+                            <span className="mx-2 text-slate-400">/</span>
+                            <span className="font-mono font-bold text-[#0076FF] dark:text-[#00D4FF]">
+                              Crédit {pe.credit_account_code} {isFr ? pe.credit_account_fr : pe.credit_account_en}
+                            </span>
+                          </div>
+                          <div className="font-mono font-extrabold text-slate-900 dark:text-white">
+                            <DisplayAmount amount={pe.amount} currency={currency} locale={locale} align="end" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                {(isFr ? statements.source_dossier.accountant_notes_fr : statements.source_dossier.accountant_notes_en) && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    {isFr ? statements.source_dossier.accountant_notes_fr : statements.source_dossier.accountant_notes_en}
+                  </p>
+                )}
+              </div>
+            )}
+
             {statements?.available && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/80 border border-slate-200/70 dark:border-white/[0.06] text-[11px]">
                 <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
                   <span className="font-bold text-slate-800 dark:text-white">
-                    {isFr ? "Grand Livre permanent" : "Permanent General Ledger"}
+                    {ledgerScope === "company"
+                      ? isFr
+                        ? "Grand Livre global permanent"
+                        : "Company-Wide Permanent Ledger"
+                      : isFr
+                        ? "Écritures validées pour cette source"
+                        : "Confirmed Entries for Active Source"}
                   </span>
                   {statements.period_start && statements.period_end && (
                     <span className="font-mono text-slate-500 dark:text-slate-400">
