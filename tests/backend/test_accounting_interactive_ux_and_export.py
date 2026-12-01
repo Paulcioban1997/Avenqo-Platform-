@@ -682,26 +682,42 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     # 1. Shows true extracted November workbook figures (12299.28), NOT August $5,000 manual entry!
     imp = intel["epistemological_tiers"]["imported_financials"]
     assert imp["imported_sales"] == pytest.approx(12299.28)
+    assert imp["imported_taxes"] is None  # Untaxed invoice must NOT fabricate 0.00 documented taxes
     vis = {c["key"]: c for c in intel["visible_kpis"]}
     assert "imported_sales" in vis
     assert vis["imported_sales"]["value"] == pytest.approx(12299.28)
+    assert "facturé" in vis["imported_sales"]["label_fr"].lower()
+    assert "à taxer" in vis["imported_sales"]["label_fr"].lower()
+    assert "commandes" not in (vis["imported_sales"].get("sub_value_fr") or "").lower()
+    assert "ar_total" not in vis  # Never duplicate identical 12299.28 in adjacent AR card
+    assert "taxes_known" not in vis  # Never display fake "Taxes documentées : 0,00 $" on untaxed invoice
     assert "posted_revenue" not in vis
+
+    lib_by_key = {c["key"]: c for c in intel["kpi_library"]}
+    assert lib_by_key["taxes_known"]["calculable"] is False
+    assert "hors taxes" in lib_by_key["taxes_known"]["unavailable_reason_fr"].lower()
 
     # 2. Honest proposal state: NEVER claims synced_to_ledger before validation!
     props = intel["epistemological_tiers"]["accounting_proposals"]
     assert props["proposal_sync_status"] == "ready_to_propose"
     assert props["can_generate_from_selected_source"] is True
 
-    # 3. Chart starts at real November data date (`2026-11`) and pads through current month (`2026-12` at 0.0)
-    series = intel["chart"]["series"]
+    # 3. Context-aware chart reflects untaxed billing (NOT "Ventes" / "Revenus & Profit"), starts at 2026-11 & pads to present
+    chart = intel["chart"]
+    assert chart["context_kind"] == "pretax_billing"
+    assert "à taxer" in chart["primary_label_fr"].lower()
+    assert "ventes" not in chart["primary_label_fr"].lower()
+    assert "revenus & profit" not in chart["title_fr"].lower()
+    assert "hors taxes" in (chart.get("tax_status_note_fr") or "").lower()
+    series = chart["series"]
     assert len(series) >= 1
     assert series[0]["period"] == "2026-11"
-    assert series[0]["sales"] == pytest.approx(12299.28)
+    assert series[0]["primary_value"] == pytest.approx(12299.28)
     assert series[0]["has_activity"] is True
     cur_ym = datetime.now(timezone.utc).strftime("%Y-%m")
     if cur_ym >= "2026-12":
         assert series[-1]["period"] == cur_ym
-        assert series[-1]["revenue"] == 0.0
+        assert series[-1]["primary_value"] == 0.0
         assert series[-1]["has_activity"] is False
 
     # 4. Exported PDF explicitly distinguishes the unposted November file from the August permanent Grand Livre
@@ -713,6 +729,7 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     pdf_txt = "\n".join(p.extract_text() or "" for p in PdfReader(BytesIO(r_pdf.content)).pages)
     assert "08-21.11.2026.xlsx" in pdf_txt
     assert "Analyse de la source sélectionnée" in pdf_txt
+    assert "Montant facturé (à taxer)" in pdf_txt
     assert "12 299.28 CAD" in pdf_txt
     assert "Grand Livre permanent confirmé" in pdf_txt
 
@@ -726,4 +743,178 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     after_prop = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)}).json()
     pending = after_prop["epistemological_tiers"]["accounting_proposals"]["pending_items"]
     assert any(item["date"] == "2026-11-01" and item["amount"] == pytest.approx(12299.28) for item in pending)
+
+
+def test_expense_and_bank_statement_and_commercial_sales_context_adaptation(env):
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "ctxmulti")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+
+    # 1) Supplier expenses CSV
+    exp_csv = (
+        "date,supplier,category,expense_amount,currency\n"
+        "2026-10-05,CloudHost Inc,software,1250.00,CAD\n"
+        "2026-11-12,Meta Ads,marketing,3400.50,CAD\n"
+    ).encode("utf-8")
+    ds_exp = ing.upload(tenant, "accounting", "factures_fournisseurs.csv", exp_csv)
+    session.commit()
+    assert ds_exp is not None
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds_exp.id)
+    intel_exp = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert intel_exp["chart"]["context_kind"] == "supplier_expenses"
+    assert intel_exp["chart"]["primary_label_fr"] == "Charges & Achats"
+    assert "Ventes" not in intel_exp["chart"]["title_fr"]
+    assert intel_exp["chart"]["series"][0]["primary_value"] == pytest.approx(1250.0)
+    assert intel_exp["chart"]["series"][1]["primary_value"] == pytest.approx(3400.5)
+
+    # 2) Bank statement CSV
+    bank_csv = (
+        "date,description,debit,credit,balance,currency\n"
+        "2026-10-02,Client Stripe Payout,0,9800.00,9800.00,CAD\n"
+        "2026-10-18,Loyer Montréal,2200.00,0,7600.00,CAD\n"
+    ).encode("utf-8")
+    ds_bank = ing.upload(tenant, "accounting", "releve_bancaire_oct.csv", bank_csv)
+    session.commit()
+    assert ds_bank is not None
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds_bank.id)
+    intel_bank = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert intel_bank["chart"]["context_kind"] == "bank_cashflow"
+    assert intel_bank["chart"]["primary_label_fr"] == "Encaissements"
+    assert intel_bank["chart"]["secondary_label_fr"] == "Décaissements"
+    assert intel_bank["chart"]["series"][0]["primary_value"] == pytest.approx(9800.0)
+    assert intel_bank["chart"]["series"][0]["secondary_value"] == pytest.approx(2200.0)
+
+    # 3) Commercial sales CSV (Superstore style) preserves retail sales & profit semantics
+    retail_csv = (
+        "Order ID,Order Date,Customer ID,Product Name,Sales,Profit\n"
+        "CA-101,2026-09-10,Cust-1,Laptop Stand,1500.00,320.00\n"
+        "CA-102,2026-10-14,Cust-2,Dock Pro,2100.00,480.00\n"
+    ).encode("utf-8")
+    ds_ret = ing.upload(tenant, "retail", "Superstore-sample.csv", retail_csv)
+    session.commit()
+    assert ds_ret is not None
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds_ret.id)
+    intel_ret = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert intel_ret["chart"]["context_kind"] == "commercial_sales"
+    assert intel_ret["chart"]["primary_label_fr"] == "Ventes"
+    assert intel_ret["chart"]["secondary_label_fr"] == "Profit"
+    vis_ret = {c["key"]: c for c in intel_ret["visible_kpis"]}
+    assert vis_ret["imported_sales"]["label_fr"] == "Ventes commerciales importées"
+
+
+def test_cpa_trial_balance_chart_of_accounts_separation_and_exports(env):
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "cpacoa")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    ModuleEntitlementService(session).activate_module(
+        TenantContext(company_id=company.id, user_id=owner.id),
+        "hr",
+    )
+
+    tx_rows = [
+        ("revenue", "sales", "Ventes Stripe", 50000.0, 5000.0, datetime(2026, 9, 10, tzinfo=timezone.utc)),
+        ("expense", "cogs", "Achat stock", 12000.0, 1200.0, datetime(2026, 9, 11, tzinfo=timezone.utc)),
+        ("expense", "payroll", "Paie équipe", 9500.0, 0.0, datetime(2026, 9, 12, tzinfo=timezone.utc)),
+        ("expense", "marketing", "Campagne Google Ads", 4200.0, 420.0, datetime(2026, 9, 13, tzinfo=timezone.utc)),
+        ("expense", "software", "Facture AWS", 1650.0, 150.0, datetime(2026, 9, 14, tzinfo=timezone.utc)),
+        ("expense", "utilities", "Loyer bureau", 2200.0, 200.0, datetime(2026, 9, 15, tzinfo=timezone.utc)),
+    ]
+    for ttype, cat, desc, amt, tax, dt in tx_rows:
+        session.add(
+            AccountingTransaction(
+                id=uuid4(),
+                company_id=company.id,
+                transaction_date=dt,
+                transaction_type=ttype,
+                entry_kind="journal_entry",
+                category=cat,
+                description=desc,
+                amount=amt,
+                tax_amount=tax,
+                currency="CAD",
+                status="confirmed",
+                is_confirmed=True,
+                verification_status="confirmed",
+                accounting_status="posted",
+                source_module="manual",
+            )
+        )
+    session.add(
+        AccountingInvoice(
+            id=uuid4(),
+            company_id=company.id,
+            invoice_number="AP-2026-99",
+            invoice_type="payable",
+            party_name="Fournisseur Logistique Inc.",
+            issue_date=datetime(2026, 9, 16, tzinfo=timezone.utc),
+            due_date=datetime(2026, 10, 16, tzinfo=timezone.utc),
+            tax_amount=0.0,
+            total_amount=3000.0,
+            paid_amount=0.0,
+            currency="CAD",
+            status="unpaid",
+            is_confirmed=True,
+            verification_status="confirmed",
+            accounting_status="posted",
+            source_module="manual",
+        )
+    )
+    session.commit()
+
+    r_stmt = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_stmt.status_code == 200
+    stmt = r_stmt.json()
+    assert stmt["available"] is True
+    assert stmt["period_start"] == "2026-09-10"
+    assert stmt["period_end"] == "2026-09-16"
+
+    tb = stmt["trial_balance"]
+    assert tb["is_balanced"] is True
+    assert tb["total_debit"] == pytest.approx(tb["total_credit"])
+
+    by_code = {a["account_code"]: a for a in tb["accounts"]}
+    # Distinct CPA accounts instead of dumping everything into 6000 Charges — Marketing!
+    assert "6000" not in by_code
+    assert by_code["5000"]["debit"] == pytest.approx(10800.0)
+    assert by_code["6100"]["account_name_fr"] == "Salaires et charges sociales"
+    assert by_code["6100"]["debit"] == pytest.approx(9500.0)
+    assert by_code["6200"]["account_name_fr"] == "Marketing et publicité"
+    assert by_code["6200"]["debit"] == pytest.approx(3780.0)
+    assert by_code["6300"]["account_name_fr"] == "Logiciels, cloud et TI"
+    assert by_code["6300"]["debit"] == pytest.approx(1500.0)
+    assert by_code["6400"]["account_name_fr"] == "Loyer, bureaux et services publics"
+    assert by_code["6400"]["debit"] == pytest.approx(2000.0)
+    assert by_code["6800"]["account_name_fr"] == "Charges facturées fournisseurs (AP)"
+    assert by_code["6800"]["debit"] == pytest.approx(3000.0)
+
+    # Itemized Income Statement & Balance Sheet breakdowns match
+    inc = stmt["income_statement"]
+    exp_codes = [e["account_code"] for e in inc["expense_breakdown"]]
+    assert exp_codes == ["6100", "6200", "6300", "6400", "6800"]
+    assert stmt["balance_sheet"]["is_balanced"] is True
+    assert len(stmt["balance_sheet"]["asset_breakdown"]) >= 2
+    assert len(stmt["balance_sheet"]["liability_breakdown"]) >= 2
+
+    # FEC & IIF match exact same separated account codes
+    fec_txt = client.get("/api/v1/accounting/export?format=fec&locale=fr", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8-sig")
+    assert "\t6100\tSalaires et charges sociales\t" in fec_txt
+    assert "\t6200\tMarketing et publicite\t" in fec_txt or "\t6200\tMarketing et publicité\t" in fec_txt
+    assert "\t6800\tCharges facturees fournisseurs (AP)\t" in fec_txt
+    iif_txt = client.get("/api/v1/accounting/export?format=iif&locale=en", headers={"X-Test-User-Id": str(owner.id)}).content.decode("utf-8")
+    assert "\t6100 Payroll & Benefits\t" in iif_txt
+    assert "\t6800 Billed Supplier Expenses (AP)\t" in iif_txt
 
