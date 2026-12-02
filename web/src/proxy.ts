@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { resolveAvenqoApiBase } from "@/lib/avenqo-api-base";
+import { isSandboxFrontend } from "@/lib/public-site";
 
 const API_BASE_URL = resolveAvenqoApiBase();
 
@@ -82,7 +83,24 @@ const PROTECTED_ROUTES = [
 const AUTH_ONLY_ROUTES = ["/login", "/register", "/forgot-password"];
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  const rawHost = (
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    request.nextUrl.hostname
+  )
+    .split(",")[0]
+    .trim()
+    .split(":")[0]
+    .toLowerCase();
+  if (
+    isSandboxFrontend() &&
+    rawHost === "avenqo-sandbox-web.onrender.com" &&
+    !pathname.startsWith("/api/")
+  ) {
+    return NextResponse.redirect(`https://sandbox.avenqo.ca${pathname}${search}`, { status: 308 });
+  }
+
   let token = request.cookies.get("avenqo_access_token")?.value;
   const refreshToken = request.cookies.get("avenqo_refresh_token")?.value;
 

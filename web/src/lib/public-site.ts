@@ -24,9 +24,8 @@ export function resolvePublicSiteUrl(env: Env = process.env as Env): string {
     const host = url.hostname.toLowerCase();
     if (
       url.protocol === "https:" &&
-      host !== "avenqo.ca" &&
-      !host.endsWith(".avenqo.ca") &&
-      host !== "api.avenqo.ca"
+      (host === "sandbox.avenqo.ca" ||
+        (host !== "avenqo.ca" && !host.endsWith(".avenqo.ca") && host !== "api.avenqo.ca"))
     ) {
       return url.origin;
     }

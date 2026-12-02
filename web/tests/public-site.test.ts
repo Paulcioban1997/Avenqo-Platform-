@@ -10,6 +10,10 @@ it("keeps the production site on avenqo.ca", () => {
 it("does not canonicalise a sandbox frontend to avenqo.ca", () => {
   expect(resolvePublicSiteUrl({
     AVENQO_ENVIRONMENT: "sandbox",
+    AVENQO_PUBLIC_URL: "https://sandbox.avenqo.ca",
+  })).toBe("https://sandbox.avenqo.ca");
+  expect(resolvePublicSiteUrl({
+    AVENQO_ENVIRONMENT: "sandbox",
     RENDER_EXTERNAL_URL: "https://avenqo-sandbox.onrender.com",
   })).toBe("https://avenqo-sandbox.onrender.com");
   expect(resolvePublicSiteUrl({

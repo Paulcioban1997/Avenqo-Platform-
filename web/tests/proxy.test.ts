@@ -51,3 +51,23 @@ it("allows the expired-session login page without redirecting on a revoked token
   }));
   expect(response.headers.get("location")).toBeNull();
 });
+
+it("redirects onrender sandbox page traffic to sandbox.avenqo.ca while preserving API routes", async () => {
+  const prevEnv = process.env.AVENQO_ENVIRONMENT;
+  process.env.AVENQO_ENVIRONMENT = "sandbox";
+  try {
+    const pageResp = await proxy(new NextRequest("https://avenqo-sandbox-web.onrender.com/accounting?tab=audit", {
+      headers: { host: "avenqo-sandbox-web.onrender.com" },
+    }));
+    expect(pageResp.status).toBe(308);
+    expect(pageResp.headers.get("location")).toBe("https://sandbox.avenqo.ca/accounting?tab=audit");
+
+    const customHostResp = await proxy(new NextRequest("https://sandbox.avenqo.ca/login", {
+      headers: { host: "sandbox.avenqo.ca" },
+    }));
+    expect(customHostResp.headers.get("location")).toBeNull();
+  } finally {
+    if (prevEnv === undefined) delete process.env.AVENQO_ENVIRONMENT;
+    else process.env.AVENQO_ENVIRONMENT = prevEnv;
+  }
+});

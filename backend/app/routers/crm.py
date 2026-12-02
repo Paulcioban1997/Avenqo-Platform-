@@ -220,10 +220,19 @@ def _verify_google_oauth_state(state: str, secret: str) -> dict[str, str]:
 
 
 _SANDBOX_RENDER_ORIGIN = "https://avenqo-sandbox-web.onrender.com"
+_SANDBOX_CUSTOM_ORIGIN = "https://sandbox.avenqo.ca"
+_SANDBOX_CUSTOM_HOSTS = frozenset({"sandbox.avenqo.ca"})
 
 
 def _is_sandbox(settings) -> bool:
     return str(getattr(settings, "environment", "")).lower() == "sandbox"
+
+
+def _is_production_avenqo_host(host: str) -> bool:
+    h = host.strip().lower()
+    if h in _SANDBOX_CUSTOM_HOSTS:
+        return False
+    return h == "avenqo.ca" or h.endswith(".avenqo.ca")
 
 
 def _allowed_calendar_origins(settings) -> set[str]:
@@ -235,6 +244,7 @@ def _allowed_calendar_origins(settings) -> set[str]:
     )
     if _is_sandbox(settings):
         allowed.add(_SANDBOX_RENDER_ORIGIN)
+        allowed.add(_SANDBOX_CUSTOM_ORIGIN)
     return {item for item in allowed if item}
 
 
@@ -245,7 +255,7 @@ def _calendar_return_origin(settings, origin: str) -> str:
     allowed = _allowed_calendar_origins(settings)
     if origin not in allowed or parsed.scheme != "https" or parsed.netloc != parsed.hostname or parsed.path or parsed.query or parsed.fragment:
         raise HTTPException(status_code=400, detail="Origine de retour Calendar non autorisée.")
-    if _is_sandbox(settings) and (parsed.hostname or "").endswith("avenqo.ca"):
+    if _is_sandbox(settings) and _is_production_avenqo_host(parsed.hostname or ""):
         raise HTTPException(status_code=400, detail="Origine de retour Calendar non autorisée.")
     return origin
 
@@ -354,7 +364,7 @@ def _sandbox_calendar_redirect(settings, origin: str | None, *, ok: bool) -> Red
             target = _SANDBOX_RENDER_ORIGIN
     parsed = urlsplit(target)
     host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or host == "avenqo.ca" or host.endswith(".avenqo.ca"):
+    if parsed.scheme != "https" or _is_production_avenqo_host(host):
         target = _SANDBOX_RENDER_ORIGIN
     flag = "connected" if ok else "failed"
     return RedirectResponse(

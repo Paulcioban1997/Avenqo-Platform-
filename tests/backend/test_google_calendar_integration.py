@@ -636,3 +636,32 @@ def test_google_oauth_configuration_error_is_not_misreported_as_revoked_token(mo
     monkeypatch.setattr('urllib.request.urlopen', bad_client)
     with pytest.raises(CalendarTokenTransientError):
         asyncio.run(GoogleCalendarProvider('fixture-client', 'fixture-secret').refresh_access_token('fixture-refresh'))
+
+
+def test_sandbox_custom_domain_calendar_return_allowed_while_production_blocked():
+    from fastapi import HTTPException
+    from backend.app.routers.crm import _calendar_return_origin, _sandbox_calendar_redirect
+
+    settings = SimpleNamespace(
+        environment="sandbox",
+        auth_jwt_secret="explicit-test-fixture",
+        frontend_url="https://sandbox.avenqo.ca",
+        cors_origins=["https://sandbox.avenqo.ca"],
+        google_calendar_return_origins="https://sandbox.avenqo.ca",
+    )
+    assert _calendar_return_origin(settings, "https://sandbox.avenqo.ca") == "https://sandbox.avenqo.ca"
+    red_ok = _sandbox_calendar_redirect(settings, "https://sandbox.avenqo.ca", ok=True)
+    assert red_ok.headers["location"] == "https://sandbox.avenqo.ca/crm?tab=connections&calendar_oauth=connected"
+
+    for prod_origin in ("https://avenqo.ca", "https://www.avenqo.ca", "https://api.avenqo.ca"):
+        settings_with_prod = SimpleNamespace(
+            environment="sandbox",
+            auth_jwt_secret="explicit-test-fixture",
+            frontend_url=prod_origin,
+            cors_origins=[prod_origin],
+            google_calendar_return_origins=prod_origin,
+        )
+        with pytest.raises(HTTPException):
+            _calendar_return_origin(settings_with_prod, prod_origin)
+        red_blocked = _sandbox_calendar_redirect(settings_with_prod, prod_origin, ok=True)
+        assert red_blocked.headers["location"].startswith("https://avenqo-sandbox-web.onrender.com/crm")
