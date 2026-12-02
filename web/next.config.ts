@@ -6,6 +6,9 @@ import { resolveAvenqoApiOrigin } from "./src/lib/avenqo-api-base";
 const backendOrigin = resolveAvenqoApiOrigin();
 
 const nextConfig: NextConfig = {
+  experimental: {
+    proxyTimeout: 120_000,
+  },
   async rewrites() {
     return [
       // Backend FastAPI Gateway — seul rewrite conservé

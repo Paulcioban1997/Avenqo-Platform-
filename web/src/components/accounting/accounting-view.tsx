@@ -395,6 +395,7 @@ interface TransactionItem extends LinkedLedgerEntry {
   verification_status?: string;
   accounting_status?: string;
   source_module?: string;
+  classification_rationale?: string | null;
   extra_data?: Record<string, unknown>;
 }
 
@@ -581,6 +582,7 @@ export function AccountingView() {
 
   // Interactive Drill-downs & Modals
   const [selectedInvoice, setSelectedInvoice] = useState<EnrichedInvoiceItem | null>(null);
+  const [selectedTransaction, setSelectedTransaction] = useState<TransactionItem | null>(null);
   const [highlightedTxId, setHighlightedTxId] = useState<string | null>(null);
   const [statements, setStatements] = useState<FinancialStatementsPayload | null>(null);
   const [statementTab, setStatementTab] = useState<
@@ -1529,17 +1531,6 @@ export function AccountingView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canWriteAccounting && (
-            <button
-              type="button"
-              onClick={() => setNewEntryOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold cursor-pointer"
-            >
-              <Plus size={13} />
-              <span>{isFr ? "Nouvelle écriture" : "New entry"}</span>
-            </button>
-          )}
-
           <HorizontalScroller>
             <div className="flex w-max items-center gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-[#111D3D]">
               <button
@@ -1680,10 +1671,12 @@ export function AccountingView() {
                 return (
                   <tr
                     key={tx.id}
-                    className={`transition-colors ${
+                    onClick={() => setSelectedTransaction(tx)}
+                    title={isFr ? "Cliquer pour inspecter le détail comptable de cette écriture" : "Click to inspect full accounting details"}
+                    className={`cursor-pointer transition-colors ${
                       highlightedTxId === tx.id
                         ? "bg-blue-50 dark:bg-[#0076FF]/20"
-                        : "hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
+                        : "hover:bg-slate-50/80 dark:hover:bg-white/[0.04]"
                     }`}
                   >
                     <td className="py-3 px-4 text-slate-600 dark:text-[#94A3B8]">{dateStr}</td>
@@ -1708,7 +1701,10 @@ export function AccountingView() {
                       {matchedInvoice ? (
                         <button
                           type="button"
-                          onClick={() => setSelectedInvoice(matchedInvoice)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedInvoice(matchedInvoice);
+                          }}
                           className="text-[#0076FF] dark:text-[#00D4FF] font-bold hover:underline cursor-pointer"
                         >
                           #{matchedInvoice.invoice_number}
@@ -1736,12 +1732,13 @@ export function AccountingView() {
                           <button
                             type="button"
                             disabled={isReviewing}
-                            onClick={() =>
+                            onClick={(e) => {
+                              e.stopPropagation();
                               void handleReviewItem(
                                 { kind: "transaction", id: tx.id, title: tx.description || tx.category },
                                 "approve"
-                              )
-                            }
+                              );
+                            }}
                             className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer"
                           >
                             {isFr ? "Approuver" : "Approve"}
@@ -1749,12 +1746,13 @@ export function AccountingView() {
                           <button
                             type="button"
                             disabled={isReviewing}
-                            onClick={() =>
+                            onClick={(e) => {
+                              e.stopPropagation();
                               void handleReviewItem(
                                 { kind: "transaction", id: tx.id, title: tx.description || tx.category },
                                 "reject"
-                              )
-                            }
+                              );
+                            }}
                             className="px-2 py-1 rounded-lg border border-rose-300 dark:border-rose-700/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[10px] font-bold cursor-pointer"
                           >
                             {isFr ? "Rejeter" : "Reject"}
@@ -2115,6 +2113,11 @@ export function AccountingView() {
             <button
               type="button"
               onClick={() => setNewEntryOpen(true)}
+              title={
+                isFr
+                  ? "Ajouter manuellement un revenu ou une dépense hors fichier (ex. loyer, essence, facture papier)"
+                  : "Manually record a revenue or expense outside an uploaded file (e.g., rent, receipt, cash payment)"
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
             >
               <Plus size={14} />
@@ -3520,53 +3523,80 @@ export function AccountingView() {
                   </HorizontalScroller>
                 )}
 
-                {statementTab === "income_statement" && statements.income_statement && (
-                  <div className="space-y-3 text-xs">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                      {[
-                        [isFr ? "Produits comptabilisés" : "Posted Revenue", statements.income_statement.revenue ?? 0],
-                        [isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", statements.income_statement.cogs ?? 0],
-                        [isFr ? "Marge brute" : "Gross Profit", statements.income_statement.gross_profit ?? 0],
-                        [
-                          isFr ? "Charges d'exploitation" : "Operating Expenses",
-                          statements.income_statement.operating_expenses ?? 0,
-                        ],
-                        [isFr ? "Résultat net" : "Net Income", statements.income_statement.net_income ?? 0],
-                      ].map(([lbl, val]) => (
-                        <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
-                          <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
-                          <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
-                            <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                {statementTab === "income_statement" && statements.income_statement && (() => {
+                  const rev = Number(statements.income_statement.revenue ?? 0);
+                  const cogs = Number(statements.income_statement.cogs ?? 0);
+                  const gp = Number(statements.income_statement.gross_profit ?? 0);
+                  const opex = Number(statements.income_statement.operating_expenses ?? 0);
+                  const net = Number(statements.income_statement.net_income ?? 0);
+                  const hasCogs = Math.abs(cogs) > 0.005;
+                  const hasOpex = Math.abs(opex) > 0.005;
+                  const pnlCards: Array<[string, number]> = [
+                    [isFr ? "Produits comptabilisés" : "Posted Revenue", rev],
+                  ];
+                  if (hasCogs) {
+                    pnlCards.push([isFr ? "Coût des ventes (CMV)" : "Cost of Goods Sold", cogs]);
+                    pnlCards.push([isFr ? "Marge brute" : "Gross Profit", gp]);
+                  }
+                  if (hasOpex) {
+                    pnlCards.push([isFr ? "Charges d'exploitation" : "Operating Expenses", opex]);
+                  }
+                  if (hasCogs || hasOpex) {
+                    pnlCards.push([isFr ? "Résultat net" : "Net Income", net]);
+                  }
+                  const salesOnlyPnl = !hasCogs && !hasOpex && Math.abs(rev) > 0.005;
+                  return (
+                    <div className="space-y-3 text-xs">
+                      <div
+                        className={`grid gap-3 ${
+                          pnlCards.length <= 2
+                            ? "grid-cols-1 sm:grid-cols-2"
+                            : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
+                        }`}
+                      >
+                        {pnlCards.map(([lbl, val]) => (
+                          <div key={String(lbl)} className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                            <div className="text-[11px] font-semibold text-slate-500">{lbl}</div>
+                            <div className="text-base font-extrabold text-slate-900 dark:text-white font-mono">
+                              <DisplayAmount amount={Number(val)} currency={currency} locale={locale} />
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                        {salesOnlyPnl && (
+                          <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-500/20 flex items-center text-[11px] text-amber-900 dark:text-amber-200">
+                            {isFr
+                              ? "Aucune charge ni CMV comptabilisé dans cette source. La marge brute et le résultat net apparaîtront automatiquement dès que vous importerez vos dépenses ou factures fournisseurs."
+                              : "No expenses or COGS posted in this source. Gross profit and net income will appear automatically once you import expenses or supplier bills."}
+                          </div>
+                        )}
+                      </div>
+                      {statements.income_statement.expense_breakdown &&
+                        statements.income_statement.expense_breakdown.length > 0 && (
+                          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/60 border border-slate-200/70 dark:border-white/[0.06] space-y-2">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                              {isFr ? "Détail des charges d'exploitation par poste" : "Operating Expense Breakdown"}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                              {statements.income_statement.expense_breakdown.map((eb) => (
+                                <div
+                                  key={eb.account_code}
+                                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#0B132B] border border-slate-200/60 dark:border-white/[0.06]"
+                                >
+                                  <span className="truncate text-slate-700 dark:text-slate-300">
+                                    <span className="font-mono font-bold mr-1.5">{eb.account_code}</span>
+                                    {isFr ? eb.account_name_fr : eb.account_name_en}
+                                  </span>
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                                    <DisplayAmount amount={eb.amount} currency={currency} locale={locale} align="end" />
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                     </div>
-                    {statements.income_statement.expense_breakdown &&
-                      statements.income_statement.expense_breakdown.length > 0 && (
-                        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D]/60 border border-slate-200/70 dark:border-white/[0.06] space-y-2">
-                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            {isFr ? "Détail des charges d'exploitation par poste" : "Operating Expense Breakdown"}
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                            {statements.income_statement.expense_breakdown.map((eb) => (
-                              <div
-                                key={eb.account_code}
-                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#0B132B] border border-slate-200/60 dark:border-white/[0.06]"
-                              >
-                                <span className="truncate text-slate-700 dark:text-slate-300">
-                                  <span className="font-mono font-bold mr-1.5">{eb.account_code}</span>
-                                  {isFr ? eb.account_name_fr : eb.account_name_en}
-                                </span>
-                                <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
-                                  <DisplayAmount amount={eb.amount} currency={currency} locale={locale} align="end" />
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                  </div>
-                )}
+                  );
+                })()}
 
                 {statementTab === "balance_sheet" && statements.balance_sheet && (
                   <div className="space-y-3 text-xs">
@@ -4141,6 +4171,113 @@ export function AccountingView() {
         </div>
       )}
 
+      {/* Selected Transaction Detail Modal */}
+      {selectedTransaction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isFr ? "Détail de l'écriture comptable" : "Accounting Entry Details"}
+          onClick={() => setSelectedTransaction(null)}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 shadow-2xl p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-white/10">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {isFr ? "Détail de l'écriture comptable" : "Accounting Entry Details"}
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {selectedTransaction.transaction_date ? selectedTransaction.transaction_date.slice(0, 10) : "—"} · {selectedTransaction.category}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={isFr ? "Fermer" : "Close"}
+                onClick={() => setSelectedTransaction(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-1">
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {isFr ? "Description complète" : "Full description"}
+                </div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white break-words">
+                  {selectedTransaction.description}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                  <div className="text-[11px] text-slate-500">{isFr ? "Montant" : "Amount"}</div>
+                  <div className={`text-base font-extrabold font-mono mt-1 ${selectedTransaction.transaction_type === "revenue" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"}`}>
+                    <DisplayAmount
+                      amount={(selectedTransaction.transaction_type === "revenue" ? 1 : -1) * Number(selectedTransaction.amount || 0)}
+                      currency={selectedTransaction.currency || currency}
+                      locale={locale}
+                    />
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                  <div className="text-[11px] text-slate-500">{isFr ? "Taxes documentées" : "Documented tax"}</div>
+                  <div className="text-base font-extrabold font-mono text-slate-900 dark:text-white mt-1">
+                    <DisplayAmount
+                      amount={Number(selectedTransaction.tax_amount || 0)}
+                      currency={selectedTransaction.currency || currency}
+                      locale={locale}
+                    />
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                  <div className="text-[11px] text-slate-500">{isFr ? "Type / Catégorie" : "Type / Category"}</div>
+                  <div className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 capitalize">
+                    {selectedTransaction.transaction_type === "revenue" ? (isFr ? "Revenu" : "Revenue") : (isFr ? "Dépense" : "Expense")} · {selectedTransaction.category}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D]">
+                  <div className="text-[11px] text-slate-500">{isFr ? "Origine & Statut" : "Source & Status"}</div>
+                  <div className="font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                    {selectedTransaction.source_module || "manual"} · {selectedTransaction.accounting_status || selectedTransaction.status}
+                  </div>
+                </div>
+              </div>
+
+              {selectedTransaction.reference_id && (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex items-center justify-between">
+                  <span className="text-slate-500">{isFr ? "Facture / Référence" : "Invoice / Ref."}</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">{selectedTransaction.reference_id}</span>
+                </div>
+              )}
+
+              {selectedTransaction.classification_rationale && (
+                <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-500/20 text-slate-700 dark:text-slate-200">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 mb-1">
+                    {isFr ? "Justification comptable (IA / Audit)" : "Accounting rationale"}
+                  </div>
+                  <p>{selectedTransaction.classification_rationale}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setSelectedTransaction(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#111D3D] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-800 dark:text-white cursor-pointer"
+              >
+                {isFr ? "Fermer" : "Close"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* + Nouvelle écriture Modal */}
       {newEntryOpen && (
         <div
@@ -4155,14 +4292,21 @@ export function AccountingView() {
             onSubmit={handleCreateTransaction}
             className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 shadow-2xl p-6 space-y-4"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-white/10">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                {isFr ? "Nouvelle écriture comptable" : "New Accounting Entry"}
-              </h2>
+            <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-100 dark:border-white/10">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {isFr ? "Nouvelle écriture comptable" : "New Accounting Entry"}
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isFr
+                    ? "Saisie manuelle d'un revenu ou d'une dépense hors fichier importé (ex. loyer, reçu papier, paiement direct au Grand Livre)."
+                    : "Manually record a revenue or expense outside an imported file (e.g., rent, paper receipt, direct ledger entry)."}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setNewEntryOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <X size={16} />
               </button>
