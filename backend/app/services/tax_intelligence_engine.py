@@ -546,8 +546,9 @@ class TaxIntelligenceEngine:
     ) -> list[dict[str, Any]]:
         """Evaluate every Federal + Quebec obligation strictly against real data."""
         rules = get_canada_tax_rules(fiscal_year)
-        sub_code = jurisdiction.get("subdivision_code") or "CA-QC"
+        sub_code = jurisdiction.get("subdivision_code") or ""
         is_qc = sub_code == "CA-QC"
+        missing_province = not sub_code
         currency = getattr(company, "display_currency", None) or getattr(company, "currency_code", None) or "CAD"
 
         bn = (getattr(legal_profile, "business_number", None) or "").strip()
@@ -1045,6 +1046,8 @@ class TaxIntelligenceEngine:
             prov_sbd, _ = PROVINCIAL_CORP_RATES.get(sub_code, (D("0.0320"), D("0.1150")))
             prov_corp_tax = q2(taxable_inc * prov_sbd)
             t2_miss: list[dict[str, Any]] = []
+            if missing_province:
+                t2_miss.append({"field": "province_state", "label_fr": "Province ou territoire canadien requis", "label_en": "Canadian province or territory required"})
             if not bn:
                 t2_miss.append({"field": "business_number", "label_fr": "Numéro d'entreprise fédéral (BN ARC) manquant", "label_en": "Missing CRA Federal Business Number"})
             t2_anom: list[dict[str, Any]] = []

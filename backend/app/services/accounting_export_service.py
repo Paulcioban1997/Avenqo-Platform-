@@ -1179,9 +1179,9 @@ class AccountingExportService:
             fin_rows.append([
                 _p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold),
                 _p(
-                    "Taxes vérifiées à zéro dans les écritures (Comptes 2100 / 1300)"
+                    "Solde des comptes fiscaux 2100/1300 nul (taxes sources non postées ou exonérées)"
                     if is_fr
-                    else "Zero sales tax recorded in ledger entries (2100 / 1300)",
+                    else "Ledger tax accounts 2100/1300 are zero (source taxes unposted or exempt)",
                     cell_style,
                 ),
                 _p(_fmt_num(0.0, "currency", currency, is_fr=is_fr), cell_right),
@@ -1245,8 +1245,11 @@ class AccountingExportService:
             items: Sequence[Mapping[str, Any]],
             name_key: str,
             val_keys: tuple[str, ...],
+            *,
+            limit: int | None = 6,
         ) -> None:
-            has_prof = any(it.get("profit") is not None for it in items[:6])
+            display_items = list(items) if limit is None else list(items[:limit])
+            has_prof = any(it.get("profit") is not None for it in display_items)
             tot_sum = sum(
                 float(next((it.get(vk) for vk in val_keys if it.get(vk) is not None), 0.0) or 0.0)
                 for it in items
@@ -1268,7 +1271,7 @@ class AccountingExportService:
                 ]]
                 widths = [4.5 * inch, 1.8 * inch, 1.2 * inch]
 
-            for it in items[:6]:
+            for it in display_items:
                 amt_v = float(next((it.get(vk) for vk in val_keys if it.get(vk) is not None), 0.0) or 0.0)
                 share = (amt_v / denom * 100.0) if denom > 0.0 else 0.0
                 cells: list[Any] = [
@@ -1355,6 +1358,7 @@ class AccountingExportService:
                     yearly_rows,
                     "year",
                     ("amount",),
+                    limit=None,
                 )
             elements.append(Spacer(1, 4))
             sec_num += 1

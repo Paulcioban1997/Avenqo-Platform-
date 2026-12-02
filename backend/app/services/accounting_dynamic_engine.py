@@ -82,6 +82,8 @@ def _is_cash_settlement_tx(t: AccountingTransaction) -> bool:
     src = (t.source_module or "").strip().lower()
     kind = (t.entry_kind or "").strip().lower()
     extra = t.extra_data if isinstance(t.extra_data, dict) else {}
+    if bool(extra.get("uncollected_receivable") or extra.get("unpaid_payable")):
+        return False
     if bool(extra.get("payment_verified") or extra.get("settlement_verified")):
         return True
     return bool(
@@ -3485,16 +3487,17 @@ class AccountingDynamicEngine:
             or any((float(i.tax_amount or 0.0) > 0.005) for i in confirmed_invs)
             or imp_taxes_stmt is not None
         )
+        has_equity_or_opening = bool("3000" in accounts or "3100" in accounts)
         balance_sheet_sufficient = bool(
             has_any
-            and (
-                (any_verified_cash_tx and (cogs_total > Decimal("0") or opex_total > Decimal("0") or liab_total > Decimal("0")))
-                or (liab_total > Decimal("0") and assets_total > Decimal("0"))
-            )
+            and assets_total > Decimal("0")
+            and (liab_total > Decimal("0") or has_equity_or_opening)
+            and (any_verified_cash_tx or has_equity_or_opening)
+            and (rev_total > Decimal("0") or cogs_total > Decimal("0") or opex_total > Decimal("0"))
         )
         if not has_any:
             completeness_level = "unposted_source"
-        elif balance_sheet_sufficient:
+        elif balance_sheet_sufficient and taxes_documented and any_verified_cash_tx:
             completeness_level = "complete_ledger"
         elif rev_total > Decimal("0") and cogs_total == Decimal("0") and opex_total == Decimal("0"):
             completeness_level = "partial_sales_only"
@@ -3661,7 +3664,10 @@ class AccountingDynamicEngine:
             changes["category"] = tx.category
         if economic_date is not None:
             dt_utc = economic_date if economic_date.tzinfo else economic_date.replace(tzinfo=timezone.utc)
+            if extra.get("economic_period_end") and not extra.get("original_economic_period_end"):
+                extra["original_economic_period_end"] = extra["economic_period_end"]
             extra["economic_date"] = dt_utc.date().isoformat()
+            extra["economic_period_end"] = extra["economic_date"]
             if not extra.get("original_posted_date"):
                 extra["original_posted_date"] = tx.transaction_date.isoformat() if tx.transaction_date else None
             tx.transaction_date = dt_utc

@@ -208,9 +208,8 @@ RULES_BY_YEAR: dict[int, CanadaYearTaxRules] = {
 def get_canada_tax_rules(fiscal_year: int) -> CanadaYearTaxRules:
     if fiscal_year in RULES_BY_YEAR:
         return RULES_BY_YEAR[fiscal_year]
-    if fiscal_year < 2024:
-        return RULES_BY_YEAR[2024]
-    return RULES_BY_YEAR[2026]
+    supported = ", ".join(str(y) for y in sorted(RULES_BY_YEAR))
+    raise ValueError(f"Unsupported tax rules year {fiscal_year}; validated years: {supported}")
 
 
 PROVINCIAL_SALES_TAX_RATES: dict[str, tuple[str, Decimal, Decimal]] = {

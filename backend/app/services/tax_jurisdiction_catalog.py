@@ -551,7 +551,7 @@ def normalize_country_code(raw: str | None) -> str:
         return "US"
     if any(tok in low for tok in ("united kingdom", "royaume-uni", "uk")):
         return "GB"
-    return up if len(up) == 2 else "CA"
+    return up if len(up) == 2 else "XX"
 
 
 def normalize_subdivision_code(country_code: str, raw: str | None) -> str | None:
@@ -560,7 +560,7 @@ def normalize_subdivision_code(country_code: str, raw: str | None) -> str | None
         return None
     val = (raw or "").strip()
     if not val:
-        return subs[0].code if country_code == "CA" else None
+        return None
     up = val.upper()
     for s in subs:
         if s.code.upper() == up or s.code.upper().endswith(f"-{up}"):
@@ -615,7 +615,19 @@ def resolve_company_jurisdiction(
         or "CA"
     )
     country_code = normalize_country_code(raw_country)
-    spec = COUNTRY_TAX_REGISTRY.get(country_code) or COUNTRY_TAX_REGISTRY["CA"]
+    spec = COUNTRY_TAX_REGISTRY.get(country_code) or _spec(
+        country_code,
+        str(raw_country),
+        str(raw_country),
+        getattr(company, "currency_code", None) or "USD",
+        "National Tax Authority (Unregistered)",
+        "Indirect Tax / VAT",
+        "IFRS",
+        "Subdivision / Region",
+        "Subdivision / Région",
+        "",
+        (),
+    )
 
     raw_sub = (
         override_subdivision
@@ -624,9 +636,6 @@ def resolve_company_jurisdiction(
     )
     sub_code = normalize_subdivision_code(spec.country_code, raw_sub)
     sub_obj = next((s for s in SUBDIVISIONS_BY_COUNTRY.get(spec.country_code, ()) if s.code == sub_code), None)
-    if sub_obj is None and SUBDIVISIONS_BY_COUNTRY.get(spec.country_code):
-        sub_obj = SUBDIVISIONS_BY_COUNTRY[spec.country_code][0]
-        sub_code = sub_obj.code
 
     return {
         **spec.to_dict(include_subdivisions=False),

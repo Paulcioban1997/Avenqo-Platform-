@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -129,6 +129,49 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const [showNonApplicable, setShowNonApplicable] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
   const [inspectedForm, setInspectedForm] = useState<TaxFormItem | null>(null);
+  const overviewReqSeqRef = useRef(0);
+  const overviewAbortRef = useRef<AbortController | null>(null);
+  const openerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeDialogBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+
+  const closeInspectDialog = useCallback(() => {
+    setInspectedForm(null);
+    const opener = openerBtnRef.current;
+    if (opener) {
+      setTimeout(() => opener.focus(), 0);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!inspectedForm) return;
+    closeDialogBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeInspectDialog();
+        return;
+      }
+      if (e.key === "Tab" && dialogPanelRef.current) {
+        const focusables = dialogPanelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inspectedForm, closeInspectDialog]);
 
   const fetchJurisdictions = useCallback(async () => {
     try {
@@ -144,39 +187,47 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
     }
   }, []);
 
-  const fetchOverview = useCallback(
-    async (cCode?: string, sCode?: string, yr: number = fiscalYear) => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams({ fiscal_year: String(yr) });
-        if (cCode) params.set("country_code", cCode);
-        if (sCode) params.set("subdivision_code", sCode);
-        const resp = await fetch(`/api/v1/tax/overview?${params.toString()}`, {
-          headers: getAuthHeaders(),
-        });
-        if (!resp.ok) {
-          const err = await resp.json().catch(() => ({}));
-          throw new Error(err.detail || `HTTP ${resp.status}`);
-        }
-        const data: TaxOverviewResponse = await resp.json();
-        setOverview(data);
-        if (!cCode && data.jurisdiction?.country_code) {
-          setSelectedCountry(data.jurisdiction.country_code);
-        }
-        if (!sCode && data.jurisdiction?.subdivision_code) {
-          setSelectedSubdivision(data.jurisdiction.subdivision_code);
-        }
-      } catch (err) {
-        setFeedback({
-          tone: "err",
-          text: err instanceof Error ? err.message : "Tax overview error",
-        });
-      } finally {
+  const fetchOverview = useCallback(async (cCode?: string, sCode?: string, yr: number = 2026) => {
+    const seq = ++overviewReqSeqRef.current;
+    overviewAbortRef.current?.abort();
+    const controller = new AbortController();
+    overviewAbortRef.current = controller;
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ fiscal_year: String(yr) });
+      if (cCode) params.set("country_code", cCode);
+      if (sCode) params.set("subdivision_code", sCode);
+      const resp = await fetch(`/api/v1/tax/overview?${params.toString()}`, {
+        headers: getAuthHeaders(),
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${resp.status}`);
+      }
+      const data: TaxOverviewResponse = await resp.json();
+      if (seq !== overviewReqSeqRef.current) return;
+      setOverview(data);
+      if (!cCode && data.jurisdiction?.country_code) {
+        setSelectedCountry(data.jurisdiction.country_code);
+      }
+      if (!sCode && data.jurisdiction?.subdivision_code) {
+        setSelectedSubdivision(data.jurisdiction.subdivision_code);
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError" || seq !== overviewReqSeqRef.current) {
+        return;
+      }
+      setFeedback({
+        tone: "err",
+        text: err instanceof Error ? err.message : "Tax overview error",
+      });
+    } finally {
+      if (seq === overviewReqSeqRef.current) {
         setLoading(false);
       }
-    },
-    [fiscalYear],
-  );
+    }
+  }, []);
 
   const fetchAudit = useCallback(async () => {
     try {
@@ -342,6 +393,27 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const applicableProvincial = (overview?.provincial_forms || []).filter((f) => f.applicable);
   const nonApplicable = (overview?.all_forms || []).filter((f) => !f.applicable);
 
+  const handleInspectForm = async (form: TaxFormItem, openerEl: HTMLButtonElement | null) => {
+    openerBtnRef.current = openerEl;
+    if (!form.id) {
+      setInspectedForm(form);
+      return;
+    }
+    try {
+      const resp = await fetch(`/api/v1/tax/preparations/${form.id}`, {
+        headers: getAuthHeaders(),
+      });
+      if (resp.ok) {
+        const saved = await resp.json();
+        setInspectedForm({ ...form, ...saved });
+        return;
+      }
+    } catch {
+      /* fall back to card item */
+    }
+    setInspectedForm(form);
+  };
+
   const renderFormCard = (f: TaxFormItem) => (
     <div
       key={f.form_code}
@@ -370,7 +442,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setInspectedForm(f)}
+            onClick={(e) => void handleInspectForm(f, e.currentTarget)}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
           >
             <Eye size={13} />
@@ -745,10 +817,11 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
           role="dialog"
           aria-modal="true"
           aria-label={isFr ? inspectedForm.title_fr : inspectedForm.title_en}
-          onClick={() => setInspectedForm(null)}
+          onClick={closeInspectDialog}
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
+            ref={dialogPanelRef}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 p-6 space-y-4 shadow-2xl"
           >
@@ -762,9 +835,10 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                 </h3>
               </div>
               <button
+                ref={closeDialogBtnRef}
                 type="button"
                 aria-label={copy.closeBtn}
-                onClick={() => setInspectedForm(null)}
+                onClick={closeInspectDialog}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X size={16} />

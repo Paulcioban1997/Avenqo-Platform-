@@ -14,6 +14,7 @@ import json
 from typing import Any
 from uuid import UUID
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 import zipfile
 
 import openpyxl
@@ -255,12 +256,14 @@ class TaxExportService:
         sub_style = ParagraphStyle("TaxSub", parent=styles["Normal"], fontSize=9, textColor=colors.HexColor("#334155"), spaceAfter=6)
 
         story: list[Any] = [
-            Paragraph(detail["preparatory_banner"], banner_style),
-            Paragraph(f"{detail['title']} ({detail['fiscal_year']})", h1),
+            Paragraph(escape(str(detail["preparatory_banner"])), banner_style),
+            Paragraph(escape(f"{detail['title']} ({detail['fiscal_year']})"), h1),
             Paragraph(
-                f"{'Authority' if is_en else 'Autorité'}: {detail['authority']} | "
-                f"{'Rule' if is_en else 'Règle'}: {detail['rule_version']} | "
-                f"v{detail['version']} | {'Status' if is_en else 'Statut'}: {detail['status']}",
+                escape(
+                    f"{'Authority' if is_en else 'Autorité'}: {detail['authority']} | "
+                    f"{'Rule' if is_en else 'Règle'}: {detail['rule_version']} | "
+                    f"v{detail['version']} | {'Status' if is_en else 'Statut'}: {detail['status']}"
+                ),
                 sub_style,
             ),
             Spacer(1, 6),
@@ -270,7 +273,7 @@ class TaxExportService:
         if compact:
             rows = [r for r in rows if "[" not in r[0]][:20]
         table_data = [["Champ / Case / Box" if not is_en else "Field / Box", "Valeur / Value"]] + [
-            [Paragraph(str(k)[:70], sub_style), Paragraph(str(v)[:180], sub_style)] for k, v in rows[:80]
+            [Paragraph(escape(str(k)[:70]), sub_style), Paragraph(escape(str(v)[:180]), sub_style)] for k, v in rows[:80]
         ]
         if len(table_data) == 1:
             table_data.append(["Info", "Aucune ligne détaillée" if not is_en else "No detailed lines"])
@@ -290,12 +293,14 @@ class TaxExportService:
                 story.append(Spacer(1, 8))
                 story.append(Paragraph("Informations manquantes :" if not is_en else "Missing information:", sub_style))
                 for m in detail["missing_fields"]:
-                    story.append(Paragraph(f"• {m.get('label_en' if is_en else 'label_fr') or m.get('field')}", sub_style))
+                    txt = str(m.get("label_en" if is_en else "label_fr") or m.get("field") or "")
+                    story.append(Paragraph(f"• {escape(txt)}", sub_style))
             if detail.get("anomalies"):
                 story.append(Spacer(1, 6))
                 story.append(Paragraph("Alertes & anomalies :" if not is_en else "Alerts & anomalies:", sub_style))
                 for a in detail["anomalies"]:
-                    story.append(Paragraph(f"• {a.get('message_en' if is_en else 'message_fr')}", sub_style))
+                    txt = str(a.get("message_en" if is_en else "message_fr") or "")
+                    story.append(Paragraph(f"• {escape(txt)}", sub_style))
 
         doc.build(story)
         return buf.getvalue()

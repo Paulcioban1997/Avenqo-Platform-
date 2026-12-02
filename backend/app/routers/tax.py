@@ -84,7 +84,7 @@ def list_tax_jurisdictions(
 
 @router.get("/overview")
 def get_tax_overview(
-    fiscal_year: int = Query(2026, ge=2010, le=2035),
+    fiscal_year: int = Query(2026, ge=2024, le=2026),
     country_code: str | None = Query(None),
     subdivision_code: str | None = Query(None),
     identity: CurrentIdentity = Depends(_require_tax_perm("tax:read")),
@@ -100,7 +100,7 @@ def get_tax_overview(
             subdivision_code=subdivision_code,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("/establishments")
@@ -208,22 +208,26 @@ def export_tax_preparation(
 
 @router.get("/export/pack")
 def export_tax_accountant_pack(
-    fiscal_year: int = Query(2026, ge=2010, le=2035),
+    fiscal_year: int = Query(2026, ge=2024, le=2026),
     country_code: str | None = Query(None),
     subdivision_code: str | None = Query(None),
     locale: str = Query("fr"),
     identity: CurrentIdentity = Depends(_require_tax_perm("tax:export")),
+    _prepare_guard: CurrentIdentity = Depends(_require_tax_perm("tax:prepare")),
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> Response:
-    data, media_type, filename = TaxExportService(db).export_accountant_pack_zip(
-        tenant,
-        identity.user,
-        fiscal_year=fiscal_year,
-        country_code=country_code,
-        subdivision_code=subdivision_code,
-        locale=locale,
-    )
+    try:
+        data, media_type, filename = TaxExportService(db).export_accountant_pack_zip(
+            tenant,
+            identity.user,
+            fiscal_year=fiscal_year,
+            country_code=country_code,
+            subdivision_code=subdivision_code,
+            locale=locale,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return Response(
         content=data,
         media_type=media_type,
