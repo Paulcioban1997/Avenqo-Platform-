@@ -19,6 +19,7 @@ from dataclasses import dataclass, asdict
 from typing import Any
 
 from backend.app.core.locale_catalog import LOCALES
+from backend.app.services.tax_packs import list_validated_pack_countries
 
 
 @dataclass(frozen=True)
@@ -71,12 +72,12 @@ class CountryTaxSpec:
             "subdivisions": subdivisions,
             "subdivision_count": len(SUBDIVISIONS_BY_COUNTRY.get(self.country_code, ())),
             "rules_disclaimer_fr": (
-                "Règles fiscales ARC et provinciales/territoriales (incluant Revenu Québec) versionnées pour 2024–2026. Documents préparatoires soumis à validation CPA."
+                f"Règles fiscales versionnées 2024–2026 pour {self.name_fr} ({self.tax_authority}). Dossier préparatoire soumis à validation par un comptable/CPA local — aucune télétransmission automatique."
                 if is_full
                 else f"Juridiction enregistrée au catalogue mondial AVENQO ({self.tax_authority}). Les formulaires fiscaux locaux ({self.indirect_tax_label}) ne sont pas encore certifiés dans le moteur fiscal ; aucun document fiscal local non vérifié n'est généré automatiquement."
             ),
             "rules_disclaimer_en": (
-                "CRA and provincial/territorial tax rules (including Revenu Québec) versioned for 2024–2026. Preparatory drafts subject to CPA validation."
+                f"Tax rules versioned 2024–2026 for {self.name_en} ({self.tax_authority}). Preparatory draft subject to local CPA/accountant review — no automatic government transmission."
                 if is_full
                 else f"Jurisdiction registered in the global AVENQO catalog ({self.tax_authority}). Local tax forms ({self.indirect_tax_label}) are not yet certified in the tax engine; no unverified local tax filing is fabricated automatically."
             ),
@@ -493,11 +494,31 @@ _BASE_COUNTRIES: list[CountryTaxSpec] = [
 
 
 def _build_registry() -> dict[str, CountryTaxSpec]:
-    registry: dict[str, CountryTaxSpec] = {item.country_code: item for item in _BASE_COUNTRIES}
+    validated = list_validated_pack_countries()
+    registry: dict[str, CountryTaxSpec] = {}
+    for item in _BASE_COUNTRIES:
+        cov = "full_rules_validated" if item.country_code in validated else "catalog_registered_pending_rules"
+        registry[item.country_code] = CountryTaxSpec(
+            country_code=item.country_code,
+            name_en=item.name_en,
+            name_fr=item.name_fr,
+            currency_code=item.currency_code,
+            tax_authority=item.tax_authority,
+            indirect_tax_label=item.indirect_tax_label,
+            accounting_standard=item.accounting_standard,
+            coverage_status=cov,
+            supports_fiscal_engine=(cov == "full_rules_validated"),
+            subdivision_label_en=item.subdivision_label_en,
+            subdivision_label_fr=item.subdivision_label_fr,
+            fiscal_year_default=item.fiscal_year_default,
+            supported_languages_hint=item.supported_languages_hint,
+            official_reference_url=item.official_reference_url,
+        )
     # Automatically absorb any country added later in backend/app/core/locale_catalog.py
     for loc in LOCALES:
         code = (loc.country_code or "").upper().strip()
         if code and code not in registry:
+            cov = "full_rules_validated" if code in validated else "catalog_registered_pending_rules"
             registry[code] = _spec(
                 code,
                 loc.country or code,
@@ -510,6 +531,7 @@ def _build_registry() -> dict[str, CountryTaxSpec]:
                 "Région / État",
                 "",
                 (loc.locale,),
+                coverage=cov,
             )
     return registry
 

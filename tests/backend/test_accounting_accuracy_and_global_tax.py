@@ -299,8 +299,8 @@ def test_global_49_country_catalog_and_iso_3166_2_coverage(env):
     assert len(SUBDIVISIONS_BY_COUNTRY["CA"]) == 13
     for cc in ("US", "FR", "DE", "GB", "MX", "JP", "CN", "IN", "AU", "BR", "MA", "ZA"):
         assert cc in COUNTRY_TAX_REGISTRY
-        assert by_code[cc]["coverage_status"] == "catalog_registered_pending_rules"
-        assert by_code[cc]["supports_fiscal_engine"] is False
+        assert by_code[cc]["coverage_status"] == "full_rules_validated"
+        assert by_code[cc]["supports_fiscal_engine"] is True
         assert len(by_code[cc]["subdivisions"]) >= 2
 
 
@@ -465,5 +465,14 @@ def test_tax_10_scenarios_7_formats_encryption_amendment_and_rbac(env):
     assert r_part["T5013"]["applicable"] is True and r_part["RL-15"]["applicable"] is True
 
     r_fr = client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=FR&subdivision_code=FR-IDF", headers={"X-Test-User-Id": str(owner_qc.id)}).json()
-    assert r_fr["jurisdiction"]["coverage_status"] == "catalog_registered_pending_rules"
-    assert r_fr["all_forms"] == []
+    assert r_fr["jurisdiction"]["coverage_status"] == "full_rules_validated"
+    assert r_fr["jurisdiction"]["tax_authority"] == "DGFiP"
+    fr_forms = {f["form_code"]: f for f in r_fr["all_forms"]}
+    assert "CA3-TVA" in fr_forms
+    assert fr_forms["2065-SD-IS"]["applicable"] is True
+    assert fr_forms["2777-SD-PFU"]["applicable"] is True
+    # Sales-only tenant switching to FR must NEVER fabricate DSN-MENSUELLE or 2777-SD-PFU
+    r_fr_sales = client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=FR&subdivision_code=FR-IDF", headers={"X-Test-User-Id": str(s_sales["owner"].id)}).json()
+    fr_sales_forms = {f["form_code"]: f for f in r_fr_sales["all_forms"]}
+    assert fr_sales_forms["DSN-MENSUELLE"]["applicable"] is False
+    assert fr_sales_forms["2777-SD-PFU"]["applicable"] is False

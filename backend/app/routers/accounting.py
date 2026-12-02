@@ -189,6 +189,7 @@ class ReviewTransactionProposalRequest(BaseModel):
 
 class ReclassifyTransactionRequest(BaseModel):
     payment_verified: bool | None = None
+    receivable_verified: bool | None = None
     category: str | None = None
     economic_date: datetime | None = None
     reason: str = Field(min_length=3, max_length=500)
@@ -671,6 +672,7 @@ def reclassify_confirmed_transaction_endpoint(
             transaction_id,
             actor_user_id=identity.user_id,
             target_payment_verified=payload.payment_verified,
+            target_receivable_verified=payload.receivable_verified,
             new_category=payload.category,
             economic_date=payload.economic_date,
             reason=payload.reason,
