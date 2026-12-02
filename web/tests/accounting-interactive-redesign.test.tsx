@@ -169,13 +169,14 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
       </LocaleProvider>
     );
 
-    // 1. Exact 4 top workspace tabs are present
+    // 1. Exact 5 top workspace tabs are present (including Tax & Filings)
     await screen.findByText("Ventes mensuelles 2026-11");
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Transactions & Factures/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Audit/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Fiscalité & Déclarations/i })).toBeInTheDocument();
 
     // Never claims "Tout est à jour" when 1 item is still pending!
     expect(screen.queryByText("Tout est à jour")).not.toBeInTheDocument();

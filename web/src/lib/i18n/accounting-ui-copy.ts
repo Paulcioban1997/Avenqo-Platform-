@@ -8,6 +8,7 @@ export interface AccountingUiCopy {
   tabRecords: string;
   tabLedger: string;
   tabAudit: string;
+  tabTax: string;
   customizeKpis: string;
   newEntry: string;
   exportMenu: string;
@@ -46,6 +47,7 @@ const FR_COPY: AccountingUiCopy = {
   tabRecords: "Transactions & Factures",
   tabLedger: "Grand Livre & Export",
   tabAudit: "Audit",
+  tabTax: "Fiscalité & Déclarations",
   customizeKpis: "Personnaliser KPI",
   newEntry: "Nouvelle écriture",
   exportMenu: "Exporter",
@@ -84,6 +86,7 @@ const EN_COPY: AccountingUiCopy = {
   tabRecords: "Transactions & Invoices",
   tabLedger: "General Ledger & Export",
   tabAudit: "Audit",
+  tabTax: "Tax & Filings",
   customizeKpis: "Customize KPIs",
   newEntry: "New entry",
   exportMenu: "Export",

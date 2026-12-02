@@ -188,8 +188,11 @@ _SEMANTIC_HEADER_PATTERNS: dict[str, tuple[str, ...]] = {
         "sub_category", "subcategory", "sous_categorie",
     ),
     "department": (
-        "department", "departement", "segment", "division", "business_unit",
+        "department", "departement", "division", "business_unit",
         "cost_center", "centre_de_cout", "service",
+    ),
+    "segment": (
+        "segment", "customer_segment", "market_segment", "client_segment",
     ),
     "entity_name": (
         "entity", "legal_entity", "subsidiary", "filiale", "entite",
@@ -414,6 +417,8 @@ class DetectedFinancialDatasetAnalysis:
     profitable_products: list[dict[str, Any]] = field(default_factory=list)
     loss_making_products: list[dict[str, Any]] = field(default_factory=list)
     department_profitability: list[dict[str, Any]] = field(default_factory=list)
+    segment_profitability: list[dict[str, Any]] = field(default_factory=list)
+    yearly_breakdown: list[dict[str, Any]] = field(default_factory=list)
     monthly_series: list[dict[str, Any]] = field(default_factory=list)
     provenance_details: dict[str, Any] = field(default_factory=dict)
 
@@ -536,7 +541,7 @@ class SemanticDatasetFinancialAnalyzer:
             "unit_price", "unit_cost", "quantity", "inventory_qty",
             "sessions_count", "converted_sessions", "return_flag",
             "invoice_number", "order_id", "customer_id", "supplier_name",
-            "product_name", "department", "entity_name", "account_code",
+            "product_name", "department", "segment", "entity_name", "account_code",
             "category", "sub_category", "date", "due_date", "currency",
             "region", "status",
         ]
@@ -894,7 +899,12 @@ class SemanticDatasetFinancialAnalyzer:
         order_col = detected.get("order_id") or detected.get("invoice_number")
         cust_col = detected.get("customer_id")
         prod_col = detected.get("product_name")
-        dept_col = detected.get("department") or detected.get("category")
+        dept_col = detected.get("category") or detected.get("department") or detected.get("segment")
+        seg_col: str | None = None
+        if detected.get("segment") and detected.get("segment") != dept_col:
+            seg_col = detected.get("segment")
+        elif detected.get("department") and detected.get("department") != dept_col:
+            seg_col = detected.get("department")
         entity_col = detected.get("entity_name")
         ret_col = detected.get("return_flag")
         sales_col = detected.get("sales_amount")
@@ -910,6 +920,9 @@ class SemanticDatasetFinancialAnalyzer:
         dept_sales: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         dept_profit: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         dept_expense: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        seg_sales: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        seg_profit: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        seg_expense: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         entities_set: set[str] = set()
         returned_orders: set[str] = set()
         returned_rows = 0
@@ -919,6 +932,10 @@ class SemanticDatasetFinancialAnalyzer:
         monthly_inflows: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_outflows: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_orders: defaultdict[str, set[str]] = defaultdict(set)
+        yearly_sales: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        yearly_profit: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        yearly_expense: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        yearly_orders: defaultdict[str, set[str]] = defaultdict(set)
 
         # Determine earliest order date per customer across ALL rows to distinguish new vs returning in period
         customer_first_date: dict[str, datetime] = {}
@@ -947,6 +964,7 @@ class SemanticDatasetFinancialAnalyzer:
                 customer_orders[cid].add(oid or f"row-{idx}")
             pname = str(r.get(prod_col) or "").strip() if prod_col else ""
             dname = str(r.get(dept_col) or "").strip() if dept_col else ""
+            sname = str(r.get(seg_col) or "").strip() if seg_col else ""
             ename = str(r.get(entity_col) or "").strip() if entity_col else ""
             if ename:
                 entities_set.add(ename)
@@ -972,6 +990,13 @@ class SemanticDatasetFinancialAnalyzer:
                     dept_profit[dname] += p_amt
                 if e_amt is not None:
                     dept_expense[dname] += e_amt
+            if sname:
+                if s_amt is not None:
+                    seg_sales[sname] += s_amt
+                if p_amt is not None:
+                    seg_profit[sname] += p_amt
+                if e_amt is not None:
+                    seg_expense[sname] += e_amt
 
             if ret_col:
                 rv = str(r.get(ret_col) or "").strip().lower()
@@ -982,18 +1007,23 @@ class SemanticDatasetFinancialAnalyzer:
 
             if dt is not None:
                 ym = f"{dt.year:04d}-{dt.month:02d}"
+                yr_key = f"{dt.year:04d}"
                 if s_amt is not None:
                     monthly_sales[ym] += s_amt
+                    yearly_sales[yr_key] += s_amt
                 if p_amt is not None:
                     monthly_profit[ym] += p_amt
+                    yearly_profit[yr_key] += p_amt
                 if e_amt is not None:
                     monthly_expense[ym] += e_amt
+                    yearly_expense[yr_key] += e_amt
                 if bc_amt is not None:
                     monthly_inflows[ym] += bc_amt
                 if bd_amt is not None:
                     monthly_outflows[ym] += bd_amt
                 if oid:
                     monthly_orders[ym].add(oid)
+                    yearly_orders[yr_key].add(oid)
 
         distinct_orders = len(order_set) if order_col else None
         distinct_customers = len(customer_orders) if cust_col else None
@@ -1069,6 +1099,34 @@ class SemanticDatasetFinancialAnalyzer:
                     "margin_pct": margin,
                 })
 
+        seg_list: list[dict[str, Any]] = []
+        if seg_col and (seg_sales or seg_profit or seg_expense):
+            skeys = set(seg_sales) | set(seg_profit) | set(seg_expense)
+            for skey in sorted(skeys, key=lambda k: seg_sales.get(k, Decimal("0")), reverse=True)[:15]:
+                ss = seg_sales.get(skey, Decimal("0"))
+                sp = seg_profit.get(skey) if prof_col else None
+                se = seg_expense.get(skey) if exp_col else None
+                margin = quantize_pct((sp / ss) * Decimal("100")) if (sp is not None and ss > Decimal("0")) else None
+                seg_list.append({
+                    "segment": skey,
+                    "sales": quantize_money(ss) if sales_col else None,
+                    "profit": quantize_money(sp) if sp is not None else None,
+                    "expenses": quantize_money(se) if se is not None else None,
+                    "margin_pct": margin,
+                })
+
+        all_years = sorted(set(yearly_sales) | set(yearly_profit) | set(yearly_expense))
+        yearly_list = [
+            {
+                "year": yr_k,
+                "sales": quantize_money(yearly_sales[yr_k]) if sales_col else None,
+                "profit": quantize_money(yearly_profit[yr_k]) if prof_col else None,
+                "expenses": quantize_money(yearly_expense[yr_k]) if exp_col else None,
+                "orders": len(yearly_orders[yr_k]) if order_col else None,
+            }
+            for yr_k in all_years
+        ]
+
         all_months = sorted(
             set(monthly_sales)
             | set(monthly_profit)
@@ -1135,6 +1193,8 @@ class SemanticDatasetFinancialAnalyzer:
             profitable_products=profitable_products,
             loss_making_products=loss_making_products,
             department_profitability=dept_list,
+            segment_profitability=seg_list,
+            yearly_breakdown=yearly_list,
             monthly_series=monthly_series,
             provenance_details={
                 "adapter": "semantic_tabular",

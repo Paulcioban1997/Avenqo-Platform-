@@ -14,6 +14,7 @@ Enforces the 5-tier epistemological separation:
 
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
@@ -25,8 +26,9 @@ from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
-from backend.app.models import Company, CompanyMembership, Dataset
+from backend.app.models import AuditLogEntry, Company, CompanyMembership, Dataset
 from backend.app.models.accounting import (
     AccountingInvoice,
     AccountingTenantPolicy,
@@ -49,15 +51,44 @@ CASH_ENTRY_KINDS: frozenset[str] = frozenset({
 })
 
 
+def is_payment_verified(t: AccountingTransaction) -> bool:
+    """Return True ONLY when verified payment/settlement/bank proof exists.
+
+    Imported commercial sales (`source_module == "dataset_import"`) without explicit
+    payment proof MUST NOT be treated as confirmed Cash & Bank (account 1000);
+    they post to Accounts Receivable (1100) or Accounts Payable (2000) until settled.
+    """
+    src = (t.source_module or "").strip().lower()
+    kind = (t.entry_kind or "").strip().lower()
+    extra = t.extra_data if isinstance(t.extra_data, dict) else {}
+    if bool(extra.get("uncollected_receivable") or extra.get("unpaid_payable")):
+        return False
+    if bool(extra.get("payment_verified") or extra.get("settlement_verified")):
+        return True
+    if (
+        t.accounting_status == "reconciled"
+        or t.status == "reconciled"
+        or src in (CASH_SOURCE_MODULES | {"bank_statement", "payment_gateway"})
+        or kind in (CASH_ENTRY_KINDS | {"payment_collected", "payment_disbursed"})
+    ):
+        return True
+    if src == "manual":
+        return True
+    return False
+
+
 def _is_cash_settlement_tx(t: AccountingTransaction) -> bool:
     """Return True only when an entry represents an actual bank/payment/reconciled cash movement."""
     src = (t.source_module or "").strip().lower()
     kind = (t.entry_kind or "").strip().lower()
+    extra = t.extra_data if isinstance(t.extra_data, dict) else {}
+    if bool(extra.get("payment_verified") or extra.get("settlement_verified")):
+        return True
     return bool(
         t.accounting_status == "reconciled"
         or t.status == "reconciled"
-        or src in CASH_SOURCE_MODULES
-        or kind in CASH_ENTRY_KINDS
+        or src in (CASH_SOURCE_MODULES | {"bank_statement", "payment_gateway"})
+        or kind in (CASH_ENTRY_KINDS | {"payment_collected", "payment_disbursed"})
     )
 
 
@@ -499,6 +530,20 @@ class AccountingDynamicEngine:
                 "taxes_summary": statements_snapshot.get("taxes_summary") or {},
                 "currency": currency,
             },
+            "financial_accuracy": statements_snapshot.get("financial_accuracy") or {
+                "imported_commercial_sales": imported_summary["totals"].get("imported_sales"),
+                "imported_commercial_profit": imported_summary["totals"].get("imported_profit"),
+                "imported_commercial_margin_pct": imported_summary["totals"].get("imported_margin_pct"),
+                "posted_revenue": ledger_summary["totals"].get("posted_revenue"),
+                "receivable_uncollected_revenue": 0.0,
+                "collected_cash_revenue": 0.0,
+                "taxes_documented": bool(ledger_summary["has_tax_evidence"] or imported_summary["totals"].get("imported_taxes") is not None),
+                "completeness_level": "unposted_source" if scope_empty or not statements_snapshot.get("available") else "partial_ledger",
+                "balance_sheet_sufficient": False,
+                "legal_profile_verified": False,
+                "segment_breakdown": imported_summary.get("segment_breakdown") or [],
+                "yearly_breakdown": imported_summary.get("yearly_breakdown") or [],
+            },
             "presets_available": [
                 {
                     "key": "small",
@@ -529,6 +574,8 @@ class AccountingDynamicEngine:
                     "sources": imported_summary["sources"],
                     "profitability_by_product": ledger_summary["profitability_by_product"] or imported_summary["profitability_by_product"],
                     "profitability_by_department": dept_prof,
+                    "profitability_by_segment": imported_summary.get("segment_breakdown") or [],
+                    "yearly_breakdown": imported_summary.get("yearly_breakdown") or [],
                 },
                 "accounting_proposals": {
                     "pending_transactions_count": len(proposed_txs),
@@ -1075,6 +1122,39 @@ class AccountingDynamicEngine:
             for ym, vals in sorted(merged_months.items())
         ]
 
+        merged_years: dict[str, dict[str, Any]] = {}
+        for a in analyses:
+            for ypt in getattr(a, "yearly_breakdown", None) or []:
+                yr_k = str(ypt.get("year") or "")
+                if not yr_k:
+                    continue
+                bucket = merged_years.setdefault(
+                    yr_k,
+                    {"year": yr_k, "sales": Decimal("0"), "profit": Decimal("0"), "expenses": Decimal("0"), "orders": 0, "_has_sales": False, "_has_profit": False, "_has_exp": False, "_has_ord": False},
+                )
+                if ypt.get("sales") is not None:
+                    bucket["sales"] += Decimal(str(ypt["sales"]))
+                    bucket["_has_sales"] = True
+                if ypt.get("profit") is not None:
+                    bucket["profit"] += Decimal(str(ypt["profit"]))
+                    bucket["_has_profit"] = True
+                if ypt.get("expenses") is not None:
+                    bucket["expenses"] += Decimal(str(ypt["expenses"]))
+                    bucket["_has_exp"] = True
+                if ypt.get("orders") is not None:
+                    bucket["orders"] += int(ypt["orders"])
+                    bucket["_has_ord"] = True
+        yearly_breakdown = [
+            {
+                "year": b["year"],
+                "sales": quantize_money(b["sales"]) if b["_has_sales"] else None,
+                "profit": quantize_money(b["profit"]) if b["_has_profit"] else None,
+                "expenses": quantize_money(b["expenses"]) if b["_has_exp"] else None,
+                "orders": b["orders"] if b["_has_ord"] else None,
+            }
+            for _k, b in sorted(merged_years.items())
+        ]
+
         return {
             "sources": sources_meta,
             "totals": {
@@ -1103,6 +1183,8 @@ class AccountingDynamicEngine:
             },
             "profitability_by_product": analyses[0].profitable_products + analyses[0].loss_making_products if analyses else [],
             "profitability_by_department": analyses[0].department_profitability if analyses else [],
+            "segment_breakdown": getattr(analyses[0], "segment_profitability", None) or [] if analyses else [],
+            "yearly_breakdown": yearly_breakdown,
             "monthly_series": monthly_series,
         }
 
@@ -2605,7 +2687,8 @@ class AccountingDynamicEngine:
                             skipped += 1
                             continue
                         year_i, month_i = (int(x) for x in ym.split("-"))
-                        tx_date = datetime(year_i, month_i, 1, tzinfo=timezone.utc)
+                        last_day = calendar.monthrange(year_i, month_i)[1]
+                        tx_date = datetime(year_i, month_i, last_day, tzinfo=timezone.utc)
                         gross_amt = amt_dec + tax_slice
                         tx = AccountingTransaction(
                             company_id=tenant.company_id,
@@ -2635,6 +2718,10 @@ class AccountingDynamicEngine:
                                 "dataset_id": a.dataset_id,
                                 "dataset_name": a.dataset_name,
                                 "period": ym,
+                                "economic_period_start": f"{year_i:04d}-{month_i:02d}-01",
+                                "economic_period_end": tx_date.date().isoformat(),
+                                "imported_at": now.isoformat(),
+                                "payment_verified": stream_key in {"bank_inflows", "bank_outflows"},
                                 "pretax_amount": float(amt_dec),
                                 "currency_confirmed": a.currency_confirmed,
                                 "proposed_by_user_id": str(actor_user_id) if actor_user_id else None,
@@ -2645,10 +2732,11 @@ class AccountingDynamicEngine:
                         created += 1
                 elif stream_total > Decimal("0"):
                     gross_total = stream_total + tax_total
+                    econ_end = a.max_date or now
                     tx = AccountingTransaction(
                         company_id=tenant.company_id,
                         dataset_id=ds_uuid,
-                        transaction_date=a.max_date or now,
+                        transaction_date=econ_end,
                         transaction_type=tx_type,
                         entry_kind="journal_entry",
                         category=cat,
@@ -2668,8 +2756,13 @@ class AccountingDynamicEngine:
                             "stream": stream_key,
                             "dataset_id": a.dataset_id,
                             "dataset_name": a.dataset_name,
+                            "economic_period_start": a.min_date.date().isoformat() if a.min_date else None,
+                            "economic_period_end": econ_end.date().isoformat(),
+                            "imported_at": now.isoformat(),
+                            "payment_verified": stream_key in {"bank_inflows", "bank_outflows"},
                             "pretax_amount": float(stream_total),
                             "currency_confirmed": a.currency_confirmed,
+                            "proposed_at": now.isoformat(),
                         },
                     )
                     self._db.add(tx)
@@ -3179,21 +3272,54 @@ class AccountingDynamicEngine:
             entry["credit"] += credit
 
         gl_lines: list[dict[str, Any]] = []
+        receivable_uncollected_rev = Decimal("0")
+        collected_cash_rev = Decimal("0")
+        any_verified_cash_tx = False
+        any_tx_tax = False
         for t in confirmed_txs:
             amt = abs(_dec(t.amount))
             tax = max(Decimal("0"), _dec(t.tax_amount))
+            if tax > Decimal("0"):
+                any_tx_tax = True
             net = max(Decimal("0"), amt - tax) if tax > Decimal("0") and amt >= tax else amt
             cat = (t.category or "other").strip().lower()
+            paid_verified = is_payment_verified(t)
+            extra = t.extra_data if isinstance(t.extra_data, dict) else {}
+            econ_date = (
+                str(extra.get("economic_period_end") or extra.get("economic_date") or "")[:10]
+                or (t.transaction_date.date().isoformat() if t.transaction_date else "")
+            )
+            imp_at = extra.get("imported_at") or extra.get("proposed_at") or (
+                t.created_at.isoformat() if getattr(t, "created_at", None) else None
+            )
+            app_at = extra.get("reviewed_at")
             if t.transaction_type in REVENUE_POSTING_TYPES:
-                post("1000", "Encaisse et banque", "Cash & Bank", "asset", amt, Decimal("0"))
+                if paid_verified:
+                    debit_code = "1000"
+                    debit_fr = "Encaisse et banque"
+                    debit_en = "Cash & Bank"
+                    debit_short = "1000 · Encaisse"
+                    collected_cash_rev += amt
+                    any_verified_cash_tx = True
+                else:
+                    debit_code = "1100"
+                    debit_fr = "Comptes clients / Ventes à encaisser"
+                    debit_en = "Accounts Receivable / Uncollected Sales"
+                    debit_short = "1100 · Comptes clients (AR)"
+                    receivable_uncollected_rev += amt
+                post(debit_code, debit_fr, debit_en, "asset", amt, Decimal("0"))
                 post("4000", "Ventes et produits d'exploitation", "Sales & Operating Revenue", "revenue", Decimal("0"), net)
                 if tax > Decimal("0"):
                     post("2100", "Taxes à remettre", "Sales Tax Payable", "liability", Decimal("0"), tax)
                 gl_lines.append({
                     "id": str(t.id),
                     "date": t.transaction_date.date().isoformat(),
+                    "economic_date": econ_date,
+                    "imported_at": imp_at,
+                    "approved_at": app_at,
+                    "payment_verified": paid_verified,
                     "description": t.description,
-                    "debit_account": "1000 · Encaisse",
+                    "debit_account": debit_short,
                     "credit_account": "4000 · Revenus",
                     "amount": quantize_money(amt),
                     "currency": t.currency or currency,
@@ -3204,13 +3330,30 @@ class AccountingDynamicEngine:
                 post(exp_code, exp_fr, exp_en, "expense", net, Decimal("0"))
                 if tax > Decimal("0"):
                     post("1300", "Taxes sur intrants à recevoir (CTI/RTI)", "Input Tax Credits Receivable", "asset", tax, Decimal("0"))
-                post("1000", "Encaisse et banque", "Cash & Bank", "asset", Decimal("0"), amt)
+                if paid_verified:
+                    credit_code = "1000"
+                    credit_fr = "Encaisse et banque"
+                    credit_en = "Cash & Bank"
+                    credit_short = "1000 · Encaisse"
+                    credit_cls = "asset"
+                    any_verified_cash_tx = True
+                else:
+                    credit_code = "2000"
+                    credit_fr = "Comptes fournisseurs (AP)"
+                    credit_en = "Accounts Payable (AP)"
+                    credit_short = "2000 · Comptes fournisseurs (AP)"
+                    credit_cls = "liability"
+                post(credit_code, credit_fr, credit_en, credit_cls, Decimal("0"), amt)
                 gl_lines.append({
                     "id": str(t.id),
                     "date": t.transaction_date.date().isoformat(),
+                    "economic_date": econ_date,
+                    "imported_at": imp_at,
+                    "approved_at": app_at,
+                    "payment_verified": paid_verified,
                     "description": t.description,
                     "debit_account": f"{exp_code} · {exp_fr}",
-                    "credit_account": "1000 · Encaisse",
+                    "credit_account": credit_short,
                     "amount": quantize_money(amt),
                     "currency": t.currency or currency,
                     "reconciled": t.accounting_status == "reconciled" or t.status == "reconciled",
@@ -3319,6 +3462,72 @@ class AccountingDynamicEngine:
         taxes_net = taxes_collected - taxes_input
 
         has_any = bool(confirmed_txs or confirmed_invs)
+        analyses_scoped: list[DetectedFinancialDatasetAnalysis] = []
+        if not scope_empty:
+            analyses_scoped = self._analyze_selected_datasets(
+                tenant,
+                dataset_ids=dataset_ids,
+                company_currency=currency,
+                period_start=None,
+                period_end=None,
+            )
+        imported_agg = self._aggregate_imported(analyses_scoped, currency, True, "statements_scope")
+        imp_totals_stmt = imported_agg.get("totals") or {}
+        imp_sales_stmt = imp_totals_stmt.get("imported_sales")
+        imp_profit_stmt = imp_totals_stmt.get("imported_profit")
+        imp_margin_stmt = imp_totals_stmt.get("imported_margin_pct")
+        imp_taxes_stmt = imp_totals_stmt.get("imported_taxes")
+
+        taxes_documented = bool(
+            abs(taxes_collected) > Decimal("0.005")
+            or abs(taxes_input) > Decimal("0.005")
+            or any_tx_tax
+            or any((float(i.tax_amount or 0.0) > 0.005) for i in confirmed_invs)
+            or imp_taxes_stmt is not None
+        )
+        balance_sheet_sufficient = bool(
+            has_any
+            and (
+                (any_verified_cash_tx and (cogs_total > Decimal("0") or opex_total > Decimal("0") or liab_total > Decimal("0")))
+                or (liab_total > Decimal("0") and assets_total > Decimal("0"))
+            )
+        )
+        if not has_any:
+            completeness_level = "unposted_source"
+        elif balance_sheet_sufficient:
+            completeness_level = "complete_ledger"
+        elif rev_total > Decimal("0") and cogs_total == Decimal("0") and opex_total == Decimal("0"):
+            completeness_level = "partial_sales_only"
+        elif rev_total == Decimal("0") and (cogs_total > Decimal("0") or opex_total > Decimal("0")):
+            completeness_level = "partial_expenses_only"
+        else:
+            completeness_level = "partial_ledger"
+
+        economic_date_audit_note_fr: str | None = None
+        economic_date_audit_note_en: str | None = None
+        if analyses_scoped and confirmed_txs:
+            max_econ = max((a.max_date for a in analyses_scoped if a.max_date is not None), default=None)
+            min_econ = min((a.min_date for a in analyses_scoped if a.min_date is not None), default=None)
+            if max_econ is not None and min_econ is not None:
+                mismatched = [
+                    t for t in confirmed_txs
+                    if (t.source_module or "").strip().lower() == "dataset_import"
+                    and t.transaction_date is not None
+                    and abs((t.transaction_date.date() - max_econ.date()).days) > 7
+                    and (t.transaction_date.date() > max_econ.date())
+                ]
+                if mismatched:
+                    span_txt = f"{min_econ.date().isoformat()} -> {max_econ.date().isoformat()}"
+                    post_dt = mismatched[0].transaction_date.date().isoformat()
+                    economic_date_audit_note_fr = (
+                        f"Audit dates : l'écriture confirmée ({post_dt}) reflète la date d'importation/validation "
+                        f"d'origine tandis que la période économique réelle des données source couvre {span_txt}."
+                    )
+                    economic_date_audit_note_en = (
+                        f"Date audit: confirmed entry ({post_dt}) reflects original import/approval posting date "
+                        f"while underlying source economic activity spans {span_txt}."
+                    )
+
         source_dossier = (
             self._build_source_dossier(
                 tenant=tenant,
@@ -3342,10 +3551,27 @@ class AccountingDynamicEngine:
             "confirmed_inv_count": len(confirmed_invs),
             "company_confirmed_tx_count": company_confirmed_tx_count,
             "source_dossier": source_dossier,
+            "financial_accuracy": {
+                "imported_commercial_sales": imp_sales_stmt,
+                "imported_commercial_profit": imp_profit_stmt,
+                "imported_commercial_margin_pct": imp_margin_stmt,
+                "posted_revenue": quantize_money(rev_total) if has_any else None,
+                "receivable_uncollected_revenue": quantize_money(receivable_uncollected_rev),
+                "collected_cash_revenue": quantize_money(collected_cash_rev),
+                "taxes_documented": taxes_documented,
+                "completeness_level": completeness_level,
+                "balance_sheet_sufficient": balance_sheet_sufficient,
+                "legal_profile_verified": False,
+                "segment_breakdown": imported_agg.get("segment_breakdown") or [],
+                "yearly_breakdown": imported_agg.get("yearly_breakdown") or [],
+                "economic_date_audit_note_fr": economic_date_audit_note_fr,
+                "economic_date_audit_note_en": economic_date_audit_note_en,
+            },
             "taxes_summary": {
                 "collected_payable": quantize_money(taxes_collected),
                 "input_credits": quantize_money(taxes_input),
                 "net_payable": quantize_money(taxes_net),
+                "taxes_documented": taxes_documented,
             },
             "general_ledger": gl_lines[:200],
             "trial_balance": {
@@ -3366,6 +3592,7 @@ class AccountingDynamicEngine:
             },
             "balance_sheet": {
                 "available": has_any,
+                "sufficient_data": balance_sheet_sufficient,
                 "assets": quantize_money(assets_total),
                 "liabilities": quantize_money(liab_total),
                 "retained_earnings": quantize_money(equity_retained),
@@ -3373,8 +3600,16 @@ class AccountingDynamicEngine:
                 "is_balanced": abs(assets_total - (liab_total + equity_retained)) <= Decimal("0.01"),
                 "asset_breakdown": asset_breakdown,
                 "liability_breakdown": liability_breakdown,
-                "scope_note_fr": "Bilan généré exclusivement à partir des écritures et factures confirmées de cette entreprise.",
-                "scope_note_en": "Balance sheet generated strictly from confirmed company ledger entries and invoices.",
+                "scope_note_fr": (
+                    "Bilan détaillé généré exclusivement à partir des écritures et factures confirmées."
+                    if balance_sheet_sufficient
+                    else "Informations insuffisantes pour établir un bilan complet (encaisse vérifiée, passifs ou soldes d'ouverture absents)."
+                ),
+                "scope_note_en": (
+                    "Detailed balance sheet generated strictly from confirmed company ledger entries and invoices."
+                    if balance_sheet_sufficient
+                    else "Insufficient data for a complete balance sheet (verified cash settlements, liabilities, or opening balances are missing)."
+                ),
             },
             "bank_reconciliation": {
                 "available": has_any,
@@ -3382,4 +3617,94 @@ class AccountingDynamicEngine:
                 "unreconciled_count": len(unreconciled_txs),
                 "unreconciled_entries": unreconciled_txs[:50],
             },
+        }
+
+    def reclassify_confirmed_transaction(
+        self,
+        tenant: TenantContext,
+        transaction_id: UUID,
+        *,
+        actor_user_id: UUID,
+        target_payment_verified: bool | None = None,
+        new_category: str | None = None,
+        economic_date: datetime | None = None,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        """Traceably reclassify or update payment proof / economic date on a confirmed entry.
+
+        Preserves the full revision history in `revision_history` and writes an immutable
+        `AuditLogEntry` without ever deleting or silently altering financial records.
+        """
+        tx = self._db.scalar(
+            select(AccountingTransaction).where(
+                AccountingTransaction.id == transaction_id,
+                AccountingTransaction.company_id == tenant.company_id,
+            )
+        )
+        if tx is None:
+            raise ValueError("Transaction not found")
+        if not reason or not reason.strip():
+            raise ValueError("Justification / reason is required for audited reclassification")
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        extra = dict(tx.extra_data or {})
+        prev_state = {
+            "category": tx.category,
+            "transaction_date": tx.transaction_date.isoformat() if tx.transaction_date else None,
+            "payment_verified": is_payment_verified(tx),
+            "accounting_status": tx.accounting_status,
+        }
+        changes: dict[str, Any] = {}
+
+        if new_category and new_category.strip() and new_category.strip() != tx.category:
+            tx.category = new_category.strip()
+            changes["category"] = tx.category
+        if economic_date is not None:
+            dt_utc = economic_date if economic_date.tzinfo else economic_date.replace(tzinfo=timezone.utc)
+            extra["economic_date"] = dt_utc.date().isoformat()
+            if not extra.get("original_posted_date"):
+                extra["original_posted_date"] = tx.transaction_date.isoformat() if tx.transaction_date else None
+            tx.transaction_date = dt_utc
+            changes["transaction_date"] = dt_utc.isoformat()
+        if target_payment_verified is not None:
+            extra["payment_verified"] = bool(target_payment_verified)
+            extra["uncollected_receivable"] = not bool(target_payment_verified)
+            if target_payment_verified:
+                extra["settlement_verified_at"] = now_iso
+            changes["payment_verified"] = bool(target_payment_verified)
+
+        history = list(tx.revision_history or [])
+        history.append({
+            "timestamp": now_iso,
+            "actor_user_id": str(actor_user_id),
+            "reason": reason.strip(),
+            "previous_state": prev_state,
+            "changes": changes,
+        })
+        tx.revision_history = history
+        tx.extra_data = extra
+        flag_modified(tx, "revision_history")
+        flag_modified(tx, "extra_data")
+
+        self._db.add(
+            AuditLogEntry(
+                actor_user_id=actor_user_id,
+                action="accounting.reclassify_confirmed_entry",
+                target_type="accounting_transaction",
+                target_id=str(tx.id),
+                company_id=tenant.company_id,
+                safe_metadata={
+                    "reason": reason.strip()[:200],
+                    "changed_fields": sorted(changes.keys()),
+                },
+            )
+        )
+        self._db.commit()
+        self._db.refresh(tx)
+        return {
+            "id": str(tx.id),
+            "category": tx.category,
+            "transaction_date": tx.transaction_date.isoformat(),
+            "payment_verified": is_payment_verified(tx),
+            "revision_history": list(tx.revision_history or []),
         }

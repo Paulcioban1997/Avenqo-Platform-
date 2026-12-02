@@ -775,7 +775,7 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     assert "5 000.00" not in cli_txt
     assert "fisqora" not in cli_txt.lower()
 
-    # 5. Proposing from selected source creates a 2026-11 to_verify entry for 12299.28
+    # 5. Proposing from selected source creates a 2026-11 to_verify entry for 12299.28 (real Nov 2026 economic date)
     r_prop = client.post(
         "/api/v1/accounting/proposals/from-selected-source",
         headers={"X-Test-User-Id": str(owner.id)},
@@ -784,7 +784,7 @@ def test_excel_invoice_workbook_isolated_from_manual_entries_and_padded_to_prese
     assert r_prop.json()["created_count"] >= 1
     after_prop = client.get("/api/v1/accounting/intelligence", headers={"X-Test-User-Id": str(owner.id)}).json()
     pending = after_prop["epistemological_tiers"]["accounting_proposals"]["pending_items"]
-    assert any(item["date"] == "2026-11-01" and item["amount"] == pytest.approx(12299.28) for item in pending)
+    assert any(item["date"].startswith("2026-11-") and item["amount"] == pytest.approx(12299.28) for item in pending)
 
 
 def test_expense_and_bank_statement_and_commercial_sales_context_adaptation(env):
