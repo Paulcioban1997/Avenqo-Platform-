@@ -1305,3 +1305,90 @@ def test_pr157_copilot_edge_cases_payroll_tax_slices_multi_customer_and_custom_k
     assert "posted_revenue" not in custom_vis
 
 
+def test_export_single_parse_per_request_and_tenant_isolated_cache(env, monkeypatch) -> None:
+    """Exporting after uploading parses a dataset at most once (instead of 3x),
+    reuses the short-lived cache for subsequent export formats, and isolates cache entries by tenant."""
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services import dynamic_kpi_engine as dke_mod
+    from backend.app.services import universal_data_intelligence as udi_mod
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    with udi_mod._DATASET_ANALYSIS_CACHE_LOCK:
+        udi_mod._DATASET_ANALYSIS_CACHE.clear()
+
+    session, client, tmp_path = env
+    seed_a = _seed_company(session, tmp_path, "cache_a")
+    seed_b = _seed_company(session, tmp_path, "cache_b")
+    owner_a: User = seed_a["owner"]
+    company_a: Company = seed_a["company"]
+    owner_b: User = seed_b["owner"]
+    company_b: Company = seed_b["company"]
+
+    tenant_a = TenantContext(company_id=company_a.id, user_id=owner_a.id)
+    tenant_b = TenantContext(company_id=company_b.id, user_id=owner_b.id)
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+
+    csv_a = (
+        "Order ID,Order Date,Customer Name,Category,Sales,Profit,Currency\n"
+        "ORD-A1,2026-10-01,Client A,Sales,1200.00,300.00,CAD\n"
+        "ORD-A2,2026-11-01,Client A2,Sales,800.00,200.00,CAD\n"
+    ).encode("utf-8")
+    csv_b = (
+        "Order ID,Order Date,Customer Name,Category,Sales,Profit,Currency\n"
+        "ORD-B1,2026-11-05,Client B,Sales,5500.00,1100.00,CAD\n"
+    ).encode("utf-8")
+
+    # Note: ing.upload may trigger auto-proposals via hook on upload; clear cache cleanly after upload
+    ds_a = ing.upload(tenant_a, "retail", "cache_sales.csv", csv_a)
+    ds_b = ing.upload(tenant_b, "retail", "cache_sales.csv", csv_b)
+    session.commit()
+    assert ds_a is not None and ds_b is not None
+
+    RetailSourceService(session).select_source(tenant_a, source_type="dataset", source_id=ds_a.id)
+    RetailSourceService(session).select_source(tenant_b, source_type="dataset", source_id=ds_b.id)
+
+    with udi_mod._DATASET_ANALYSIS_CACHE_LOCK:
+        udi_mod._DATASET_ANALYSIS_CACHE.clear()
+
+    parse_calls: list[str] = []
+    orig_analyze_rows = dke_mod.SemanticDatasetFinancialAnalyzer.analyze_rows
+
+    def _counting_analyze_rows(*args, **kwargs):
+        parse_calls.append(str(kwargs.get("dataset_id") or (args[0] if args else "")))
+        return orig_analyze_rows(*args, **kwargs)
+
+    monkeypatch.setattr(dke_mod.SemanticDatasetFinancialAnalyzer, "analyze_rows", _counting_analyze_rows)
+
+    # First export on Company A parses Dataset A at most once (NOT 3 times!)
+    r_pdf = client.get(
+        "/api/v1/accounting/export?format=pdf&locale=fr",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    )
+    assert r_pdf.status_code == 200 and r_pdf.content.startswith(b"%PDF")
+    assert parse_calls == [str(ds_a.id)]
+
+    # Subsequent export format on Company A hits cache (0 additional parses)
+    r_xlsx = client.get(
+        "/api/v1/accounting/export?format=xlsx&locale=fr",
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    )
+    assert r_xlsx.status_code == 200
+    assert parse_calls == [str(ds_a.id)]
+
+    # Company B never shares Company A's cached analysis even with the same filename
+    r_b_intel = client.get(
+        "/api/v1/accounting/intelligence",
+        headers={"X-Test-User-Id": str(owner_b.id)},
+    )
+    assert r_b_intel.status_code == 200
+    assert r_b_intel.json()["epistemological_tiers"]["imported_financials"]["imported_sales"] == pytest.approx(5500.0)
+    assert parse_calls == [str(ds_a.id), str(ds_b.id)]
+
+

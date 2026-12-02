@@ -159,6 +159,7 @@ class AccountingDynamicEngine:
 
     def __init__(self, db: Session) -> None:
         self._db = db
+        self._analyses_cache: dict[tuple[Any, ...], list[DetectedFinancialDatasetAnalysis]] = {}
 
     def build_intelligence(
         self,
@@ -919,13 +920,38 @@ class AccountingDynamicEngine:
     ) -> list[DetectedFinancialDatasetAnalysis]:
         from backend.app.services.universal_data_intelligence import UniversalDataIntelligenceEngine
 
-        return UniversalDataIntelligenceEngine(self._db).analyze_scope(
+        scope_key: Any
+        if isinstance(dataset_ids, AccountingConnectorScope):
+            scope_key = (
+                "conn_scope",
+                tuple(sorted(str(x) for x in dataset_ids.dataset_ids)),
+                tuple(sorted(str(x) for x in dataset_ids.connection_ids)),
+            )
+        elif isinstance(dataset_ids, frozenset):
+            scope_key = ("ds_set", tuple(sorted(str(x) for x in dataset_ids)))
+        else:
+            scope_key = ("all", None)
+
+        cache_key = (
+            str(tenant.company_id),
+            scope_key,
+            str(company_currency or "").upper(),
+            period_start.isoformat() if period_start else "",
+            period_end.isoformat() if period_end else "",
+        )
+        cached = self._analyses_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        result = UniversalDataIntelligenceEngine(self._db).analyze_scope(
             tenant,
             scope=dataset_ids,
             company_currency=company_currency,
             period_start=period_start,
             period_end=period_end,
         )
+        self._analyses_cache[cache_key] = result
+        return result
 
     @staticmethod
     def _resolve_display_currency(

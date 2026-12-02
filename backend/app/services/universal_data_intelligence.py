@@ -18,12 +18,16 @@ Supported source adapters:
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+import copy
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+import json
 import logging
 from pathlib import Path
 import re
+import threading
+import time
 from types import SimpleNamespace
 from typing import Any, Iterable, Mapping
 from uuid import UUID
@@ -67,6 +71,40 @@ from shared.ai_engine.dataset_ingestion.quality import assess_quality
 from shared.ai_engine.dataset_ingestion.readiness import assess_capability_readiness
 
 logger = logging.getLogger(__name__)
+
+# Short-lived, tenant- & version-isolated analysis cache so repeated dashboard / export calls
+# on a 10k+ row file never trigger triple full-file reparsing or Render 30s HTTP proxy timeouts.
+_DATASET_ANALYSIS_CACHE_LOCK = threading.Lock()
+_DATASET_ANALYSIS_CACHE: OrderedDict[tuple[Any, ...], tuple[float, DetectedFinancialDatasetAnalysis | None]] = OrderedDict()
+_DATASET_ANALYSIS_CACHE_MAXSIZE = 64
+_DATASET_ANALYSIS_CACHE_TTL_SECONDS = 60.0
+
+
+def _cache_get_dataset_analysis(
+    key: tuple[Any, ...],
+) -> tuple[bool, DetectedFinancialDatasetAnalysis | None]:
+    now = time.monotonic()
+    with _DATASET_ANALYSIS_CACHE_LOCK:
+        entry = _DATASET_ANALYSIS_CACHE.get(key)
+        if entry is None:
+            return False, None
+        ts, val = entry
+        if (now - ts) > _DATASET_ANALYSIS_CACHE_TTL_SECONDS:
+            _DATASET_ANALYSIS_CACHE.pop(key, None)
+            return False, None
+        _DATASET_ANALYSIS_CACHE.move_to_end(key)
+        return True, copy.deepcopy(val)
+
+
+def _cache_put_dataset_analysis(
+    key: tuple[Any, ...],
+    val: DetectedFinancialDatasetAnalysis | None,
+) -> None:
+    with _DATASET_ANALYSIS_CACHE_LOCK:
+        _DATASET_ANALYSIS_CACHE[key] = (time.monotonic(), copy.deepcopy(val))
+        _DATASET_ANALYSIS_CACHE.move_to_end(key)
+        while len(_DATASET_ANALYSIS_CACHE) > _DATASET_ANALYSIS_CACHE_MAXSIZE:
+            _DATASET_ANALYSIS_CACHE.popitem(last=False)
 
 _SUMMARY_FOOTER_TOKENS = frozenset({
     "total",
@@ -1078,6 +1116,31 @@ class UniversalDataIntelligenceEngine:
         if dataset.mapping and isinstance(dataset.mapping.mapping_json, dict):
             existing_canon = dict(dataset.mapping.mapping_json.get("accepted") or {})
 
+        versions_list = getattr(dataset, "versions", None)
+        current_ver_num: int | None = None
+        if isinstance(versions_list, list):
+            curr_ver = next((v for v in versions_list if getattr(v, "is_current", False)), None)
+            if curr_ver is not None:
+                current_ver_num = int(getattr(curr_ver, "version_number", 0) or 0)
+        cache_key: tuple[Any, ...] | None = None
+        if current_ver_num is not None:
+            cache_key = (
+                str(tenant.company_id),
+                str(ds_id),
+                current_ver_num,
+                str(getattr(dataset, "updated_at", None) or ""),
+                str(getattr(dataset, "rows_count", None) or ""),
+                json.dumps(existing_canon, sort_keys=True),
+                str(company_currency or "").upper(),
+                period_start.isoformat() if period_start else "",
+                period_end.isoformat() if period_end else "",
+            )
+            hit, cached_analysis = _cache_get_dataset_analysis(cache_key)
+            if hit:
+                if release_db_before_io and supports_rls(self._db):
+                    release_tenant_connection(self._db)
+                return cached_analysis
+
         raw_suffix = Path(ds_name).suffix.lower() or (
             f".{ds_type.strip().lower().lstrip('.')}" if ds_type else ""
         )
@@ -1197,6 +1260,8 @@ class UniversalDataIntelligenceEngine:
                 period_end=period_end,
             )
             if inv_analysis is not None:
+                if cache_key is not None:
+                    _cache_put_dataset_analysis(cache_key, inv_analysis)
                 return inv_analysis
 
         # Priority 2: If worksheet has a shifted table header (e.g. transport log / register below title banner)
@@ -1229,13 +1294,18 @@ class UniversalDataIntelligenceEngine:
 
         if not rows and not cols:
             if inv_meta and int(inv_meta.get("invoice_count") or 0) > 0:
-                return self._analysis_from_invoice_report(
+                res_inv = self._analysis_from_invoice_report(
                     dataset=ds_stub,
                     inv_meta=inv_meta,
                     company_currency=company_currency,
                     period_start=period_start,
                     period_end=period_end,
                 )
+                if cache_key is not None:
+                    _cache_put_dataset_analysis(cache_key, res_inv)
+                return res_inv
+            if cache_key is not None:
+                _cache_put_dataset_analysis(cache_key, None)
             return None
 
         analysis = SemanticDatasetFinancialAnalyzer.analyze_rows(
@@ -1266,6 +1336,8 @@ class UniversalDataIntelligenceEngine:
                 period_end=period_end,
             )
             if inv_fallback is not None:
+                if cache_key is not None:
+                    _cache_put_dataset_analysis(cache_key, inv_fallback)
                 return inv_fallback
 
         if shifted_meta:
@@ -1274,6 +1346,8 @@ class UniversalDataIntelligenceEngine:
                 "adapter": "shifted_header_workbook",
                 **shifted_meta,
             }
+        if cache_key is not None:
+            _cache_put_dataset_analysis(cache_key, analysis)
         return analysis
 
     def _analysis_from_invoice_report(
