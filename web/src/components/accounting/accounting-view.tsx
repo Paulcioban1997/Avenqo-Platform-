@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import Link from "next/link";
 import { OcrAccountingInbox } from "@/components/accounting/ocr-accounting-inbox";
 import { SelectedDocumentInvoices } from "@/components/accounting/selected-document-invoices";
+import { TaxIntelligencePanel } from "@/components/accounting/tax-intelligence-panel";
 import {
   ReceiptText,
   AlertTriangle,
@@ -403,7 +404,7 @@ type PeriodFilter = "all" | "this_month" | "last_30d" | "quarter" | "year";
 type StatusFilter = "all" | "confirmed" | "to_verify" | "paid" | "unpaid";
 type SourceFilter = "all" | "retail" | "crm" | "ocr" | "manual";
 type WorkspaceTab = "comparative" | "receivables" | "payables";
-type MainTab = "overview" | "records" | "ledger" | "audit";
+type MainTab = "overview" | "records" | "ledger" | "audit" | "tax";
 type RecordsSubView = "transactions" | "pending" | "invoices" | "ocr";
 
 const EXTERNAL_SOURCE_KEYS = [
@@ -2299,6 +2300,7 @@ export function AccountingView() {
                   badge: auditIssuesCount > 0 ? auditIssuesCount : undefined,
                   badgeTone: auditIssuesCount > 0 ? "amber" : undefined,
                 },
+                { id: "tax", label: ac.tabTax },
               ] as Array<{
                 id: MainTab;
                 label: string;
@@ -3756,11 +3758,19 @@ export function AccountingView() {
                         {isFr ? "Solde net de taxes documentées" : "Net Documented Tax Balance"}
                       </div>
                       <div className="text-base font-extrabold font-mono text-[#0076FF] dark:text-[#00D4FF] mt-1">
-                        <DisplayAmount
-                          amount={Number(taxesSummary.net_payable ?? 0)}
-                          currency={currency}
-                          locale={locale}
-                        />
+                        {(taxesSummary as { taxes_documented?: boolean })?.taxes_documented === false &&
+                        Number(taxesSummary.collected_payable ?? 0) === 0 &&
+                        Number(taxesSummary.input_credits ?? 0) === 0 ? (
+                          <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                            {isFr ? "Taxes non documentées" : "Taxes not documented"}
+                          </span>
+                        ) : (
+                          <DisplayAmount
+                            amount={Number(taxesSummary.net_payable ?? 0)}
+                            currency={currency}
+                            locale={locale}
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -4078,6 +4088,8 @@ export function AccountingView() {
           )}
         </div>
       )}
+
+      {mainTab === "tax" && <TaxIntelligencePanel locale={locale} />}
 
       {/* Keep SelectedDocumentInvoices & OcrAccountingInbox mounted cleanly in DOM so document_scope=true stays populated, while showing ONLY under Transactions & Factures -> OCR & Pièces (never cluttering Résumé) */}
       <div

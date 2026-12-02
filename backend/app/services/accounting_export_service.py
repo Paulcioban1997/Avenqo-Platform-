@@ -10,7 +10,7 @@ Never fabricates synthetic amounts or official government tax slips (e.g. T4/RL-
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import csv
 import json
 from datetime import datetime, timezone
@@ -35,6 +35,7 @@ from backend.app.models.company import Company
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.services.accounting_dynamic_engine import (
     AccountingDynamicEngine,
+    is_payment_verified,
     resolve_expense_account,
 )
 from backend.app.services.accounting_source_scope import (
@@ -65,7 +66,7 @@ _PERIOD_LABELS_EN: dict[str, str] = {
 }
 
 
-def _fmt_num(val: Any, unit: str = "currency", currency: str = "CAD") -> str:
+def _fmt_num(val: Any, unit: str = "currency", currency: str = "CAD", *, is_fr: bool = True) -> str:
     if val is None:
         return "—"
     try:
@@ -73,14 +74,14 @@ def _fmt_num(val: Any, unit: str = "currency", currency: str = "CAD") -> str:
     except (TypeError, ValueError):
         return str(val)
     if unit == "percent":
-        return f"{num:,.1f} %".replace(",", " ")
+        return f"{num:,.1f} %".replace(",", " ") if is_fr else f"{num:,.1f}%"
     if unit == "count":
-        return f"{int(round(num)):,}".replace(",", " ")
+        return f"{int(round(num)):,}".replace(",", " ") if is_fr else f"{int(round(num)):,}"
     if unit == "days":
-        return f"{num:,.1f} j".replace(",", " ")
+        return f"{num:,.1f} j".replace(",", " ") if is_fr else f"{num:,.1f} d"
     if unit == "ratio":
         return f"{num:,.2f}x"
-    return f"{num:,.2f} {currency}".replace(",", " ")
+    return f"{num:,.2f} {currency}".replace(",", " ") if is_fr else f"{num:,.2f} {currency}"
 
 
 def _p(text: Any, style: ParagraphStyle) -> Paragraph:
@@ -405,10 +406,10 @@ class AccountingExportService:
         doc = SimpleDocTemplate(
             buf,
             pagesize=letter,
-            leftMargin=0.5 * inch,
-            rightMargin=0.5 * inch,
-            topMargin=0.5 * inch,
-            bottomMargin=0.65 * inch,
+            leftMargin=0.48 * inch,
+            rightMargin=0.48 * inch,
+            topMargin=0.40 * inch,
+            bottomMargin=0.56 * inch,
             title=f"AVENQO - {'Dossier Comptable' if is_fr else 'Accounting Pack'}",
         )
         styles = getSampleStyleSheet()
@@ -552,8 +553,15 @@ class AccountingExportService:
         elements.append(banner_tbl)
         elements.append(Spacer(1, 6))
 
-        # Client Company Coordinates & Tax Registration Strip (strictly real profile fields)
-        coord_left = [f"Raison sociale : {profile['legal_name']}" if is_fr else f"Legal name: {profile['legal_name']}"]
+        # Client Company Coordinates & Tax Registration Strip (self-declared profile vs official registries)
+        coord_left = [
+            (
+                "Profil légal enregistré (auto-déclaré — non vérifié auprès des registres officiels)"
+                if is_fr
+                else "Registered legal profile (self-declared — not officially verified)"
+            ),
+            f"Raison sociale : {profile['legal_name']}" if is_fr else f"Legal name: {profile['legal_name']}",
+        ]
         if profile.get("trade_name"):
             coord_left.append(f"Nom commercial : {profile['trade_name']}" if is_fr else f"Trade name: {profile['trade_name']}")
         if profile.get("address"):
@@ -606,9 +614,16 @@ class AccountingExportService:
         inc = statements.get("income_statement") or {}
         taxes_summary = statements.get("taxes_summary") or {}
         bal_sheet = statements.get("balance_sheet") or {}
+        fin_acc = statements.get("financial_accuracy") or {}
         has_confirmed_stmt = bool(statements.get("available") and inc.get("available"))
         conf_cnt = int(ledger_status.get("confirmed_tx_count") or 0)
         is_already_posted = bool(has_confirmed_stmt and conf_cnt > 0)
+        taxes_documented = bool(
+            taxes_summary.get("taxes_documented") or fin_acc.get("taxes_documented")
+        )
+        bal_sufficient = bool(
+            bal_sheet.get("sufficient_data") or fin_acc.get("balance_sheet_sufficient")
+        )
 
         src0 = sources_list[0] if sources_list else {}
         vol_parts: list[str] = []
@@ -820,7 +835,15 @@ class AccountingExportService:
                     "AvCardValCompact", parent=card_val_style, fontSize=9.5, leading=12
                 )
                 c3_lbl = "Taxes documentées" if is_fr else "Documented Taxes"
-                c3_val = _fmt_num(taxes_summary.get("net_payable", 0.0), "currency", currency)
+                c3_val = (
+                    _fmt_num(taxes_summary.get("net_payable", 0.0), "currency", currency, is_fr=is_fr)
+                    if taxes_documented
+                    else ("Taxes non documentées" if is_fr else "Undocumented taxes")
+                )
+                if not taxes_documented:
+                    card_val_size_overrides[2] = ParagraphStyle(
+                        "AvCardValTaxUndoc", parent=card_val_style, fontSize=8.5, leading=11, textColor=slate
+                    )
             elif not has_rev and has_charges:
                 c1_lbl = "Charges & CMV validés" if is_fr else "Confirmed Expenses & COGS"
                 c1_val = _fmt_num(charges_num, "currency", currency)
@@ -912,7 +935,57 @@ class AccountingExportService:
             ])
         )
         elements.append(kpi_grid)
-        elements.append(Spacer(1, 6))
+        comp_lvl = str(fin_acc.get("completeness_level") or "")
+        if comp_lvl == "complete_ledger":
+            comp_txt = "Complétude : Comptabilité complète" if is_fr else "Completeness: Complete ledger"
+        elif comp_lvl == "partial_sales_only":
+            comp_txt = (
+                "Complétude : Partielle — ventes uniquement (encaissements, CMV, charges et passifs absents)"
+                if is_fr
+                else "Completeness: Partial — sales only (cash settlements, COGS, expenses, and liabilities missing)"
+            )
+        elif comp_lvl == "partial_expenses_only":
+            comp_txt = (
+                "Complétude : Partielle — dépenses uniquement"
+                if is_fr
+                else "Completeness: Partial — expenses only"
+            )
+        else:
+            comp_txt = (
+                "Complétude : Partielle — pièces ou mouvements complémentaires requis"
+                if is_fr
+                else "Completeness: Partial — additional records required"
+            )
+        eq_txt = (
+            ("Équilibre : Débit = Crédit ✓" if tb.get("is_balanced") else "Équilibre : À vérifier")
+            if is_fr
+            else ("Balance: Debit = Credit ✓" if tb.get("is_balanced") else "Balance: Check")
+        )
+        cpa_txt = "Validation : Révision CPA requise" if is_fr else "Assurance: CPA review required"
+        gov_tbl = Table(
+            [[_p(f"{eq_txt}  |  {comp_txt}  |  {cpa_txt}", note_style)]],
+            colWidths=[7.5 * inch],
+        )
+        gov_tbl.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+                ("BOX", (0, 0), (-1, -1), 0.35, border_col),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ])
+        )
+        elements.append(Spacer(1, 3))
+        elements.append(gov_tbl)
+        econ_audit_note = (
+            fin_acc.get("economic_date_audit_note_fr")
+            if is_fr
+            else fin_acc.get("economic_date_audit_note_en")
+        )
+        if econ_audit_note:
+            elements.append(_p(econ_audit_note, note_style))
+        elements.append(Spacer(1, 4))
 
         # Section 2 — Balance de vérification (Grand Livre)
         elements.append(
@@ -1054,51 +1127,76 @@ class AccountingExportService:
                         _p(_fmt_num(inc.get("net_income"), "currency", currency), cell_right_bold),
                     ])
         if bal_sheet.get("available"):
-            assets_v = float(bal_sheet.get("assets") or 0.0)
-            liab_v = float(bal_sheet.get("liabilities") or 0.0)
-            ret_v = float(bal_sheet.get("retained_earnings") or 0.0)
-            if abs(liab_v) <= 0.005 and not has_charges and abs(assets_v - ret_v) <= 0.01:
+            if bal_sufficient:
+                for ab in bal_sheet.get("asset_breakdown") or []:
+                    ab_name = ab.get("account_name_fr") if is_fr else ab.get("account_name_en")
+                    fin_rows.append([
+                        _p("Bilan — Actif" if is_fr else "Balance Sheet — Asset", cell_style),
+                        _p(f"· {ab.get('account_code')} {ab_name}", cell_style),
+                        _p(_fmt_num(ab.get("amount"), "currency", currency, is_fr=is_fr), cell_right),
+                    ])
+                fin_rows.append([
+                    _p("Bilan" if is_fr else "Balance Sheet", cell_bold),
+                    _p("Total Actifs confirmés" if is_fr else "Total Confirmed Assets", cell_bold),
+                    _p(_fmt_num(bal_sheet.get("assets"), "currency", currency, is_fr=is_fr), cell_right_bold),
+                ])
+                for lb in bal_sheet.get("liability_breakdown") or []:
+                    lb_name = lb.get("account_name_fr") if is_fr else lb.get("account_name_en")
+                    fin_rows.append([
+                        _p("Bilan — Passif" if is_fr else "Balance Sheet — Liability", cell_style),
+                        _p(f"· {lb.get('account_code')} {lb_name}", cell_style),
+                        _p(_fmt_num(lb.get("amount"), "currency", currency, is_fr=is_fr), cell_right),
+                    ])
+                fin_rows.extend([
+                    [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Total Passifs confirmés" if is_fr else "Total Confirmed Liabilities", cell_style), _p(_fmt_num(bal_sheet.get("liabilities"), "currency", currency, is_fr=is_fr), cell_right)],
+                    [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Capitaux propres / Résultats cumulés" if is_fr else "Retained Earnings", cell_style), _p(_fmt_num(bal_sheet.get("retained_earnings"), "currency", currency, is_fr=is_fr), cell_right)],
+                ])
+            else:
                 fin_rows.append([
                     _p("Bilan" if is_fr else "Balance Sheet", cell_bold),
                     _p(
-                        "Actifs confirmés = Capitaux propres (aucun passif enregistré)"
-                        if is_fr
-                        else "Confirmed Assets = Equity (no liabilities recorded)",
+                        bal_sheet.get("scope_note_fr" if is_fr else "scope_note_en")
+                        or ("Informations insuffisantes pour établir un bilan complet." if is_fr else "Insufficient data for a complete balance sheet."),
                         cell_style,
                     ),
-                    _p("Équilibré ✓" if is_fr else "Balanced ✓", cell_right_bold),
-                ])
-            else:
-                fin_rows.extend([
-                    [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Total Actifs confirmés" if is_fr else "Total Confirmed Assets", cell_style), _p(_fmt_num(bal_sheet.get("assets"), "currency", currency), cell_right)],
-                    [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Total Passifs confirmés" if is_fr else "Total Confirmed Liabilities", cell_style), _p(_fmt_num(bal_sheet.get("liabilities"), "currency", currency), cell_right)],
-                    [_p("Bilan" if is_fr else "Balance Sheet", cell_bold), _p("Capitaux propres / Résultats cumulés" if is_fr else "Retained Earnings", cell_style), _p(_fmt_num(bal_sheet.get("retained_earnings"), "currency", currency), cell_right)],
+                    _p("Données insuffisantes" if is_fr else "Insufficient data", cell_right),
                 ])
         t_col = float(taxes_summary.get("collected_payable") or 0.0)
         t_in = float(taxes_summary.get("input_credits") or 0.0)
         t_net = float(taxes_summary.get("net_payable") or 0.0)
-        if abs(t_col) <= 0.005 and abs(t_in) <= 0.005 and abs(t_net) <= 0.005:
+        if not taxes_documented and abs(t_col) <= 0.005 and abs(t_in) <= 0.005 and abs(t_net) <= 0.005:
             fin_rows.append([
                 _p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold),
                 _p(
-                    "Aucune TPS/TVQ documentée dans les écritures (Comptes 2100 / 1300)"
+                    "Aucune colonne ou pièce fiscale documentée dans la source et les écritures (Comptes 2100 / 1300)"
                     if is_fr
-                    else "No sales tax or ITC/ITR documented in ledger entries (2100 / 1300)",
+                    else "No sales tax column or tax slip documented in source or ledger (2100 / 1300)",
                     cell_style,
                 ),
-                _p(_fmt_num(0.0, "currency", currency), cell_right),
+                _p("Taxes non documentées" if is_fr else "Undocumented taxes", cell_right_bold),
+            ])
+        elif abs(t_col) <= 0.005 and abs(t_in) <= 0.005 and abs(t_net) <= 0.005:
+            fin_rows.append([
+                _p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold),
+                _p(
+                    "Solde des comptes fiscaux 2100/1300 nul (taxes sources non postées ou exonérées)"
+                    if is_fr
+                    else "Ledger tax accounts 2100/1300 are zero (source taxes unposted or exempt)",
+                    cell_style,
+                ),
+                _p(_fmt_num(0.0, "currency", currency, is_fr=is_fr), cell_right),
             ])
         else:
             fin_rows.extend([
-                [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Taxes perçues à remettre (Compte 2100)" if is_fr else "Collected Sales Tax Payable (2100)", cell_style), _p(_fmt_num(taxes_summary.get("collected_payable", 0.0), "currency", currency), cell_right)],
-                [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Crédits sur intrants CTI/RTI (Compte 1300)" if is_fr else "Input Tax Credits (1300)", cell_style), _p(_fmt_num(taxes_summary.get("input_credits", 0.0), "currency", currency), cell_right)],
-                [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Solde net de taxes au Grand Livre" if is_fr else "Net Ledger Tax Balance", cell_bold), _p(_fmt_num(taxes_summary.get("net_payable", 0.0), "currency", currency), cell_right_bold)],
+                [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Taxes perçues à remettre (Compte 2100)" if is_fr else "Collected Sales Tax Payable (2100)", cell_style), _p(_fmt_num(taxes_summary.get("collected_payable", 0.0), "currency", currency, is_fr=is_fr), cell_right)],
+                [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Crédits sur intrants CTI/RTI (Compte 1300)" if is_fr else "Input Tax Credits (1300)", cell_style), _p(_fmt_num(taxes_summary.get("input_credits", 0.0), "currency", currency, is_fr=is_fr), cell_right)],
+                [_p("Taxes documentées" if is_fr else "Documented Taxes", cell_bold), _p("Solde net de taxes au Grand Livre" if is_fr else "Net Ledger Tax Balance", cell_bold), _p(_fmt_num(taxes_summary.get("net_payable", 0.0), "currency", currency, is_fr=is_fr), cell_right_bold)],
             ])
         if imp_taxes is not None and abs(float(imp_taxes)) > 0.005:
             fin_rows.append([
                 _p("Taxes source" if is_fr else "Source Taxes", cell_bold),
                 _p(f"{'Taxes détectées dans' if is_fr else 'Taxes detected in'} {source_name}", cell_style),
-                _p(_fmt_num(imp_taxes, "currency", currency), cell_right),
+                _p(_fmt_num(imp_taxes, "currency", currency, is_fr=is_fr), cell_right),
             ])
         fin_tbl = Table(fin_rows, colWidths=[1.55 * inch, 4.35 * inch, 1.6 * inch], repeatRows=1)
         fin_tbl.setStyle(
@@ -1106,140 +1204,163 @@ class AccountingExportService:
                 ("BACKGROUND", (0, 0), (-1, 0), navy),
                 ("GRID", (0, 0), (-1, -1), 0.4, border_col),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
             ])
         )
         elements.append(fin_tbl)
-        elements.append(Spacer(1, 6))
+        elements.append(Spacer(1, 4))
 
-        # Section 4 (dynamique) — Ventilation analytique de la source (catégories / années réelles)
+        # Section 4 (dynamique) — Ventilation analytique de la source (années complètes, catégories, segments)
         sec_num = 4
         det_analysis = (intel.get("epistemological_tiers") or {}).get("detected_analysis") or {}
         dept_rows = [
             d for d in (det_analysis.get("profitability_by_department") or [])
             if isinstance(d, Mapping) and (d.get("sales") is not None or d.get("expenses") is not None)
         ]
-        chart_series = (intel.get("chart") or {}).get("series") or []
-        min_date_ym = str(src0.get("min_date") or "")[:7]
-        series_periods = [str(pt.get("period") or "") for pt in chart_series if isinstance(pt, Mapping) and pt.get("period")]
-        series_truncated = bool(min_date_ym and series_periods and min_date_ym < min(series_periods))
-        yearly_totals: dict[str, float] = {}
-        if not series_truncated:
-            for pt in chart_series:
-                if not isinstance(pt, Mapping):
-                    continue
-                yr_key = str(pt.get("period") or "")[:4]
-                if not (len(yr_key) == 4 and yr_key.isdigit()):
-                    continue
-                raw_v = pt.get("sales") if pt.get("sales") is not None else pt.get("primary_value")
-                if raw_v is None:
-                    continue
-                fval = float(raw_v)
-                if abs(fval) > 0.005:
-                    yearly_totals[yr_key] = round(yearly_totals.get(yr_key, 0.0) + fval, 2)
-        yearly_list = sorted(yearly_totals.items())
+        seg_rows = [
+            s_it for s_it in (fin_acc.get("segment_breakdown") or det_analysis.get("profitability_by_segment") or [])
+            if isinstance(s_it, Mapping) and (s_it.get("sales") is not None or s_it.get("expenses") is not None)
+        ]
+        raw_years = fin_acc.get("yearly_breakdown") or det_analysis.get("yearly_breakdown") or []
+        yearly_rows: list[dict[str, Any]] = []
+        for yr_it in raw_years:
+            if not isinstance(yr_it, Mapping):
+                continue
+            amt_v = yr_it.get("sales") if yr_it.get("sales") is not None else yr_it.get("expenses")
+            if amt_v is not None and abs(float(amt_v)) > 0.005:
+                p_v = yr_it.get("profit")
+                m_v = round(float(p_v) / float(amt_v) * 100.0, 2) if (p_v is not None and float(amt_v) > 0.0) else None
+                yearly_rows.append({
+                    "year": str(yr_it.get("year") or ""),
+                    "amount": float(amt_v),
+                    "profit": float(p_v) if p_v is not None else None,
+                    "margin_pct": m_v,
+                })
 
-        if len(dept_rows) >= 2 or len(yearly_list) >= 2:
+        def _append_analytical_table(
+            col_title: str,
+            items: Sequence[Mapping[str, Any]],
+            name_key: str,
+            val_keys: tuple[str, ...],
+            *,
+            limit: int | None = 6,
+        ) -> None:
+            display_items = list(items) if limit is None else list(items[:limit])
+            has_prof = any(it.get("profit") is not None for it in display_items)
+            tot_sum = sum(
+                float(next((it.get(vk) for vk in val_keys if it.get(vk) is not None), 0.0) or 0.0)
+                for it in items
+            )
+            denom = float(imp_totals.get("imported_sales") or imp_totals.get("imported_expenses") or tot_sum or 0.0)
+            if has_prof:
+                rows_tbl: list[list[Any]] = [[
+                    _p(col_title, cell_white_bold),
+                    _p("Ventes / Montant" if is_fr else "Sales / Amount", cell_white_right),
+                    _p("Part" if is_fr else "Share", cell_white_right),
+                    _p("Profit / Marge comm." if is_fr else "Comm. Profit / Margin", cell_white_right),
+                ]]
+                widths = [2.85 * inch, 1.55 * inch, 0.9 * inch, 2.2 * inch]
+            else:
+                rows_tbl = [[
+                    _p(col_title, cell_white_bold),
+                    _p("Ventes / Montant" if is_fr else "Sales / Amount", cell_white_right),
+                    _p("Part" if is_fr else "Share", cell_white_right),
+                ]]
+                widths = [4.5 * inch, 1.8 * inch, 1.2 * inch]
+
+            for it in display_items:
+                amt_v = float(next((it.get(vk) for vk in val_keys if it.get(vk) is not None), 0.0) or 0.0)
+                share = (amt_v / denom * 100.0) if denom > 0.0 else 0.0
+                cells: list[Any] = [
+                    _p(it.get(name_key) or "—", cell_bold),
+                    _p(_fmt_num(amt_v, "currency", currency, is_fr=is_fr), cell_right),
+                    _p(_fmt_num(share, "percent", currency, is_fr=is_fr), cell_right),
+                ]
+                if has_prof:
+                    p_v = it.get("profit")
+                    m_v = it.get("margin_pct")
+                    pm_txt = (
+                        f"{_fmt_num(p_v, 'currency', currency, is_fr=is_fr)} ({_fmt_num(m_v, 'percent', currency, is_fr=is_fr)})"
+                        if (p_v is not None and m_v is not None)
+                        else (_fmt_num(p_v, "currency", currency, is_fr=is_fr) if p_v is not None else "—")
+                    )
+                    cells.append(_p(pm_txt, cell_right))
+                rows_tbl.append(cells)
+
+            tbl = Table(rows_tbl, colWidths=widths, repeatRows=1)
+            st: list[Any] = [
+                ("BACKGROUND", (0, 0), (-1, 0), navy),
+                ("GRID", (0, 0), (-1, -1), 0.35, border_col),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4.5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4.5),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+            ]
+            for r_i in range(1, len(rows_tbl)):
+                if r_i % 2 == 0:
+                    st.append(("BACKGROUND", (0, r_i), (-1, r_i), zebra_bg))
+            tbl.setStyle(TableStyle(st))
+            elements.append(KeepTogether([tbl]))
+
+        imp_comm_profit = fin_acc.get("imported_commercial_profit")
+        imp_comm_margin = fin_acc.get("imported_commercial_margin_pct")
+        if len(dept_rows) >= 2 or len(seg_rows) >= 2 or len(yearly_rows) >= 2 or imp_comm_profit is not None:
             elements.append(
                 _p(
                     f"{sec_num}. {'Ventilation analytique de la source' if is_fr else 'Source Analytical Breakdown'}",
                     section_style,
                 )
             )
-            if len(dept_rows) >= 2:
-                has_dept_profit = any(d.get("profit") is not None for d in dept_rows[:6])
-                dept_sum = sum(
-                    float((d.get("sales") if d.get("sales") is not None else d.get("expenses")) or 0.0)
-                    for d in dept_rows
+            if imp_comm_profit is not None:
+                m_part = (
+                    f" ({_fmt_num(imp_comm_margin, 'percent', currency, is_fr=is_fr)})"
+                    if imp_comm_margin is not None
+                    else ""
                 )
-                dept_denom = float(imp_totals.get("imported_sales") or imp_totals.get("imported_expenses") or dept_sum or 0.0)
-                if has_dept_profit:
-                    d_tbl_rows: list[list[Any]] = [[
-                        _p("Catégorie / Segment" if is_fr else "Category / Segment", cell_white_bold),
-                        _p("Montant" if is_fr else "Amount", cell_white_right),
-                        _p("Part" if is_fr else "Share", cell_white_right),
-                        _p("Profit / Marge" if is_fr else "Profit / Margin", cell_white_right),
-                    ]]
-                    d_widths = [3.0 * inch, 1.55 * inch, 0.95 * inch, 2.0 * inch]
-                else:
-                    d_tbl_rows = [[
-                        _p("Catégorie / Segment" if is_fr else "Category / Segment", cell_white_bold),
-                        _p("Montant" if is_fr else "Amount", cell_white_right),
-                        _p("Part" if is_fr else "Share", cell_white_right),
-                    ]]
-                    d_widths = [4.5 * inch, 1.8 * inch, 1.2 * inch]
-
-                for d_item in dept_rows[:6]:
-                    d_amt = float((d_item.get("sales") if d_item.get("sales") is not None else d_item.get("expenses")) or 0.0)
-                    share_pct = (d_amt / dept_denom * 100.0) if dept_denom > 0.0 else 0.0
-                    row_cells: list[Any] = [
-                        _p(d_item.get("department") or "—", cell_bold),
-                        _p(_fmt_num(d_amt, "currency", currency), cell_right),
-                        _p(_fmt_num(share_pct, "percent", currency), cell_right),
-                    ]
-                    if has_dept_profit:
-                        p_val = d_item.get("profit")
-                        m_pct = d_item.get("margin_pct")
-                        pm_txt = (
-                            f"{_fmt_num(p_val, 'currency', currency)} ({_fmt_num(m_pct, 'percent', currency)})"
-                            if (p_val is not None and m_pct is not None)
-                            else (_fmt_num(p_val, "currency", currency) if p_val is not None else "—")
-                        )
-                        row_cells.append(_p(pm_txt, cell_right))
-                    d_tbl_rows.append(row_cells)
-
-                d_tbl = Table(d_tbl_rows, colWidths=d_widths, repeatRows=1)
-                d_styles: list[Any] = [
-                    ("BACKGROUND", (0, 0), (-1, 0), navy),
-                    ("GRID", (0, 0), (-1, -1), 0.35, border_col),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-                ]
-                for r_idx in range(1, len(d_tbl_rows)):
-                    if r_idx % 2 == 0:
-                        d_styles.append(("BACKGROUND", (0, r_idx), (-1, r_idx), zebra_bg))
-                d_tbl.setStyle(TableStyle(d_styles))
-                elements.append(KeepTogether([d_tbl]))
-
-            if len(yearly_list) >= 2:
+                elements.append(
+                    _p(
+                        (
+                            f"Indicateur analytique (source importée — distinct du résultat net comptable) : "
+                            f"Profit commercial = {_fmt_num(imp_comm_profit, 'currency', currency, is_fr=is_fr)}{m_part}."
+                            if is_fr
+                            else f"Analytical indicator (imported source — distinct from accounting net income): "
+                            f"Commercial profit = {_fmt_num(imp_comm_profit, 'currency', currency, is_fr=is_fr)}{m_part}."
+                        ),
+                        note_style,
+                    )
+                )
+                elements.append(Spacer(1, 3))
+            if len(dept_rows) >= 2:
+                _append_analytical_table(
+                    "Catégorie de produits" if is_fr else "Product Category",
+                    dept_rows,
+                    "department",
+                    ("sales", "expenses"),
+                )
+            if len(seg_rows) >= 2:
                 if len(dept_rows) >= 2:
-                    elements.append(Spacer(1, 5))
-                yr_denom = sum(v for _, v in yearly_list) or 0.0
-                y_tbl_rows: list[list[Any]] = [[
-                    _p("Année (données source)" if is_fr else "Year (source data)", cell_white_bold),
-                    _p("Montant" if is_fr else "Amount", cell_white_right),
-                    _p("Part" if is_fr else "Share", cell_white_right),
-                ]]
-                for yr_lbl, yr_val in yearly_list:
-                    yr_pct = (yr_val / yr_denom * 100.0) if yr_denom > 0.0 else 0.0
-                    y_tbl_rows.append([
-                        _p(yr_lbl, cell_bold),
-                        _p(_fmt_num(yr_val, "currency", currency), cell_right),
-                        _p(_fmt_num(yr_pct, "percent", currency), cell_right),
-                    ])
-                y_tbl = Table(y_tbl_rows, colWidths=[4.5 * inch, 1.8 * inch, 1.2 * inch], repeatRows=1)
-                y_styles: list[Any] = [
-                    ("BACKGROUND", (0, 0), (-1, 0), navy),
-                    ("GRID", (0, 0), (-1, -1), 0.35, border_col),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-                ]
-                for r_idx in range(1, len(y_tbl_rows)):
-                    if r_idx % 2 == 0:
-                        y_styles.append(("BACKGROUND", (0, r_idx), (-1, r_idx), zebra_bg))
-                y_tbl.setStyle(TableStyle(y_styles))
-                elements.append(KeepTogether([y_tbl]))
-
-            elements.append(Spacer(1, 6))
+                    elements.append(Spacer(1, 3))
+                _append_analytical_table(
+                    "Segment client" if is_fr else "Customer Segment",
+                    seg_rows,
+                    "segment",
+                    ("sales", "expenses"),
+                )
+            if len(yearly_rows) >= 2:
+                if len(dept_rows) >= 2 or len(seg_rows) >= 2:
+                    elements.append(Spacer(1, 3))
+                _append_analytical_table(
+                    "Année économique (données source)" if is_fr else "Economic Year (source data)",
+                    yearly_rows,
+                    "year",
+                    ("amount",),
+                    limit=None,
+                )
+            elements.append(Spacer(1, 4))
             sec_num += 1
 
         # Section Journal des écritures (Grand Livre, multipage si volume)
@@ -1270,6 +1391,9 @@ class AccountingExportService:
             ]
             for idx, tx in enumerate(txs[:300], start=1):
                 dt_s = tx.transaction_date.date().isoformat() if tx.transaction_date else "—"
+                extra_tx = tx.extra_data if isinstance(tx.extra_data, dict) else {}
+                econ_dt = str(extra_tx.get("economic_period_end") or extra_tx.get("economic_date") or "")[:10]
+                dt_cell_txt = f"{econ_dt}\n(imp. {dt_s})" if (econ_dt and econ_dt != dt_s) else dt_s
                 is_conf = bool(tx.is_confirmed)
                 stat_s = (
                     ("Confirmé" if is_conf else "À vérifier")
@@ -1283,11 +1407,11 @@ class AccountingExportService:
                     textColor=emerald_fg if is_conf else amber_fg,
                 )
                 tx_rows.append([
-                    _p(dt_s, cell_style),
+                    _p(dt_cell_txt, cell_style),
                     _p(tx.transaction_type, cell_style),
                     _p(tx.category, cell_style),
                     _p(f"{tx.description}" + (f" ({tx.reference_id})" if tx.reference_id else ""), cell_style),
-                    _p(_fmt_num(tx.amount, "currency", tx.currency or currency), cell_right),
+                    _p(_fmt_num(tx.amount, "currency", tx.currency or currency, is_fr=is_fr), cell_right),
                     _p(stat_s, stat_style),
                 ])
                 if idx % 2 == 0:
@@ -1705,10 +1829,11 @@ class AccountingExportService:
             label = self._clean_delim_text(tx.description or f"Transaction {cat}")[:120]
             tx_curr = (tx.currency or currency).upper()
 
+            paid_verified = is_payment_verified(tx)
             if tx.transaction_type in {"revenue", "sale", "income"}:
-                j_code, j_lib = "VT", "Ventes"
+                j_code, j_lib = ("VT", "Ventes") if paid_verified else ("VE", "Ventes a encaisser")
                 postings = [
-                    ("1000", "Encaisse et banque", amt, 0.0),
+                    ("1000", "Encaisse et banque", amt, 0.0) if paid_verified else ("1100", "Comptes clients (AR)", amt, 0.0),
                     ("4000", "Ventes et produits d'exploitation", 0.0, net),
                 ]
                 if tax > 0.005:
@@ -1720,7 +1845,7 @@ class AccountingExportService:
                 postings = [(exp_code, exp_lib, net, 0.0)]
                 if tax > 0.005:
                     postings.append(("1300", "Taxes sur intrants a recevoir", tax, 0.0))
-                postings.append(("1000", "Encaisse et banque", 0.0, amt))
+                postings.append(("1000", "Encaisse et banque", 0.0, amt) if paid_verified else ("2000", "Comptes fournisseurs (AP)", 0.0, amt))
 
             for acct_code, acct_name, deb, cred in postings:
                 lines.append("\t".join([
@@ -1787,18 +1912,21 @@ class AccountingExportService:
             docnum = self._clean_delim_text(tx.reference_id or str(tx.id)[:8])
             memo = self._clean_delim_text(tx.description or f"Transaction {cat}")[:120]
 
+            paid_verified = is_payment_verified(tx)
             if tx.transaction_type in {"revenue", "sale", "income"}:
-                lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t1000 Cash & Bank\t\t{cat}\t{amt:.2f}\t{docnum}\t{memo}")
+                debit_acct = "1000 Cash & Bank" if paid_verified else "1100 Accounts Receivable"
+                lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t{debit_acct}\t\t{cat}\t{amt:.2f}\t{docnum}\t{memo}")
                 lines.append(f"SPL\t{row_id}A\tGENERAL JOURNAL\t{dt_str}\t4000 Sales Revenue\t\t{cat}\t{-net:.2f}\t{docnum}\t{memo}")
                 if tax > 0.005:
                     lines.append(f"SPL\t{row_id}T\tGENERAL JOURNAL\t{dt_str}\t2100 Sales Tax Payable\t\t{cat}\t{-tax:.2f}\t{docnum}\t{memo}")
             else:
                 exp_code, _, exp_en = resolve_expense_account(cat)
                 acc = f"{exp_code} {self._clean_delim_text(exp_en)}"
+                credit_acct = "1000 Cash & Bank" if paid_verified else "2000 Accounts Payable"
                 lines.append(f"TRNS\t{row_id}\tGENERAL JOURNAL\t{dt_str}\t{acc}\t\t{cat}\t{net:.2f}\t{docnum}\t{memo}")
                 if tax > 0.005:
                     lines.append(f"SPL\t{row_id}T\tGENERAL JOURNAL\t{dt_str}\t1300 Input Tax Credits\t\t{cat}\t{tax:.2f}\t{docnum}\t{memo}")
-                lines.append(f"SPL\t{row_id}A\tGENERAL JOURNAL\t{dt_str}\t1000 Cash & Bank\t\t{cat}\t{-amt:.2f}\t{docnum}\t{memo}")
+                lines.append(f"SPL\t{row_id}A\tGENERAL JOURNAL\t{dt_str}\t{credit_acct}\t\t{cat}\t{-amt:.2f}\t{docnum}\t{memo}")
             lines.append("ENDTRNS")
 
         for inv in confirmed_invs:

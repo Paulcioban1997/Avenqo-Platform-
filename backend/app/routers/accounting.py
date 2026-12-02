@@ -187,6 +187,13 @@ class ReviewTransactionProposalRequest(BaseModel):
     amount: float | None = Field(default=None, gt=0)
 
 
+class ReclassifyTransactionRequest(BaseModel):
+    payment_verified: bool | None = None
+    category: str | None = None
+    economic_date: datetime | None = None
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class RetailSyncRequest(BaseModel):
     confirm_verified_settlements: bool | None = None
     include_demo: bool = False
@@ -645,6 +652,33 @@ def review_transaction_proposal(
         "description": tx.description,
         "currency": tx.currency,
     }
+
+
+@router.post("/transactions/{transaction_id}/reclassify")
+def reclassify_confirmed_transaction_endpoint(
+    transaction_id: UUID,
+    payload: ReclassifyTransactionRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Audit-logged reclassification (payment proof, category, or real economic date) preserving history."""
+    from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+    try:
+        res = AccountingDynamicEngine(db).reclassify_confirmed_transaction(
+            tenant,
+            transaction_id,
+            actor_user_id=identity.user_id,
+            target_payment_verified=payload.payment_verified,
+            new_category=payload.category,
+            economic_date=payload.economic_date,
+            reason=payload.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    tenant_cache.invalidate_tenant(tenant.company_id)
+    return res
 
 
 @router.get("/invoices")

@@ -6,6 +6,7 @@ from backend.app.routers.ai_chat import router as ai_chat_router
 from backend.app.routers.ai_memory import router as ai_memory_router
 from backend.app.routers.ai_support import router as ai_support_router
 from backend.app.routers.accounting import router as accounting_router
+from backend.app.routers.tax import router as tax_router
 from backend.app.routers.admin import router as admin_router
 from backend.app.routers.ceo_command_center import router as ceo_command_center_router
 from backend.app.routers.assistants import router as assistants_router
@@ -171,6 +172,11 @@ api_router.include_router(voice_router, prefix="/api/v1")
 api_router.include_router(voice_provisioning_router, prefix="/api/v1")
 api_router.include_router(
 	accounting_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	tax_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )

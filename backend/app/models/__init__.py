@@ -3,6 +3,7 @@ from backend.app.models.contract_signing_challenge import ContractSigningChallen
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.account_token import AccountToken
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
+from backend.app.models.tax_intelligence import TaxAuditEvent, TaxEstablishment, TaxPreparation
 from backend.app.models.ai_job import AIJob
 from backend.app.models.ai_chat import AIConversation, AIMessage, AIMessageRole, AIMessageSource
 from backend.app.models.ai_memory import AIEnterpriseMemory, MemoryScope, MemoryType
@@ -98,6 +99,9 @@ __all__ = [
     "VoiceAuthSession",
     "AccountingInvoice",
     "AccountingTransaction",
+    "TaxAuditEvent",
+    "TaxEstablishment",
+    "TaxPreparation",
     "AccountToken",
     "AccountTokenPurpose",
     "AIJob",
