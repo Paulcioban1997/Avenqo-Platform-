@@ -132,14 +132,17 @@ def generate_tax_preparations(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> dict:
-    return TaxIntelligenceEngine(db).generate_preparations(
-        tenant,
-        identity.user,
-        fiscal_year=payload.fiscal_year,
-        country_code=payload.country_code,
-        subdivision_code=payload.subdivision_code,
-        form_codes=payload.form_codes,
-    )
+    try:
+        return TaxIntelligenceEngine(db).generate_preparations(
+            tenant,
+            identity.user,
+            fiscal_year=payload.fiscal_year,
+            country_code=payload.country_code,
+            subdivision_code=payload.subdivision_code,
+            form_codes=payload.form_codes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("/preparations/{preparation_id}")

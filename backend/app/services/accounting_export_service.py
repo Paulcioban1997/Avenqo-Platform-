@@ -985,6 +985,16 @@ class AccountingExportService:
         )
         if econ_audit_note:
             elements.append(_p(econ_audit_note, note_style))
+        unproven_ar_amt = fin_acc.get("unproven_receivable_revenue")
+        if fin_acc.get("receivable_verified") is False and unproven_ar_amt:
+            ar_unproven_note = (
+                f"Statut des créances : ventes commerciales importées ({_fmt_num(unproven_ar_amt, 'currency', currency)}) "
+                "classées en attente de rapprochement / preuve de paiement ou facture — non confirmées comme créances clients exigibles."
+                if is_fr
+                else f"Receivables status: imported commercial sales ({_fmt_num(unproven_ar_amt, 'currency', currency)}) "
+                "flagged pending payment proof or customer invoice — not treated as legally verified Accounts Receivable."
+            )
+            elements.append(_p(ar_unproven_note, note_style))
         elements.append(Spacer(1, 4))
 
         # Section 2 — Balance de vérification (Grand Livre)

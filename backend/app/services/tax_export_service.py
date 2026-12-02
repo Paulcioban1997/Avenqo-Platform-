@@ -32,14 +32,16 @@ from backend.app.services.tax_intelligence_engine import (
     TaxIntelligenceEngine,
     _mask_dict_recursive,
 )
+from backend.app.services.tax_packs import get_international_form_meta
 from backend.app.services.tax_rules_canada import FEDERAL_FORMS_META, QUEBEC_FORMS_META
 from shared.ai_engine.contracts import TenantContext
 
 
-def _draft_banner(locale: str) -> str:
+def _draft_banner(locale: str, authority: str | None = None) -> str:
+    auth_txt = (authority or "CRA / Revenu Québec").strip()
     if (locale or "fr").lower().startswith("en"):
-        return "PREPARATORY TAX DRAFT — CPA / ACCOUNTANT VALIDATION REQUIRED — NOT TRANSMITTED TO CRA / REVENU QUÉBEC"
-    return "DOCUMENT FISCAL PRÉPARATOIRE — VALIDATION CPA REQUISE — NON TRANSMIS À L'ARC / REVENU QUÉBEC"
+        return f"PREPARATORY TAX DRAFT — CPA / ACCOUNTANT VALIDATION REQUIRED — NOT TRANSMITTED TO {auth_txt.upper()}"
+    return f"DOCUMENT FISCAL PRÉPARATOIRE — VALIDATION CPA REQUISE — NON TRANSMIS À {auth_txt.upper()}"
 
 
 def _flatten_rows(detail: dict[str, Any]) -> list[tuple[str, str]]:
@@ -111,7 +113,12 @@ class TaxExportService:
         if prep is None:
             raise KeyError("Tax preparation not found")
 
-        meta = FEDERAL_FORMS_META.get(prep.form_code) or QUEBEC_FORMS_META.get(prep.form_code) or {}
+        meta = (
+            FEDERAL_FORMS_META.get(prep.form_code)
+            or QUEBEC_FORMS_META.get(prep.form_code)
+            or get_international_form_meta(prep.country_code, prep.form_code)
+            or {}
+        )
         masked_summary = _mask_dict_recursive(prep.summary_json or {})
         detail = {
             "id": str(prep.id),
@@ -125,7 +132,7 @@ class TaxExportService:
             "status": prep.status,
             "rule_version": prep.rule_version,
             "currency_code": prep.currency_code,
-            "preparatory_banner": _draft_banner(locale),
+            "preparatory_banner": _draft_banner(locale, prep.authority),
             "summary": masked_summary,
             "missing_fields": prep.missing_fields_json or [],
             "anomalies": prep.anomalies_json or [],
@@ -200,7 +207,7 @@ class TaxExportService:
                 "legal_name": overview["legal_name"],
                 "fiscal_year": fiscal_year,
                 "jurisdiction": overview["jurisdiction"],
-                "preparatory_banner": _draft_banner(locale),
+                "preparatory_banner": _draft_banner(locale, (overview.get("jurisdiction") or {}).get("tax_authority")),
                 "kpis": overview["kpis"],
                 "non_applicable_forms": [
                     {

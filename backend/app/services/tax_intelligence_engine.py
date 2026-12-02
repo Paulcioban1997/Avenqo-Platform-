@@ -49,6 +49,11 @@ from backend.app.services.tax_jurisdiction_catalog import (
     normalize_subdivision_code,
     resolve_company_jurisdiction,
 )
+from backend.app.services.tax_packs import (
+    evaluate_international_tax_pack,
+    get_international_form_meta,
+    get_international_tax_pack,
+)
 from backend.app.services.tax_rules_canada import (
     D,
     FEDERAL_FORMS_META,
@@ -1157,7 +1162,13 @@ class TaxIntelligenceEngine:
         return results
 
     def _serialize_prep(self, prep: TaxPreparation, *, meta: dict[str, str] | None = None) -> dict[str, Any]:
-        m = meta or FEDERAL_FORMS_META.get(prep.form_code) or QUEBEC_FORMS_META.get(prep.form_code) or {}
+        m = (
+            meta
+            or FEDERAL_FORMS_META.get(prep.form_code)
+            or QUEBEC_FORMS_META.get(prep.form_code)
+            or get_international_form_meta(prep.country_code, prep.form_code)
+            or {}
+        )
         return {
             "id": str(prep.id),
             "establishment_id": str(prep.establishment_id) if prep.establishment_id else None,
@@ -1210,8 +1221,8 @@ class TaxIntelligenceEngine:
         jurisdiction = resolve_company_jurisdiction(
             company,
             legal_profile,
-            override_country=country_code or (primary_est.country_code if primary_est and not country_code else None),
-            override_subdivision=subdivision_code or (primary_est.subdivision_code if primary_est and not subdivision_code else None),
+            override_country=country_code or (primary_est.country_code if primary_est else None),
+            override_subdivision=subdivision_code or (primary_est.subdivision_code if primary_est and not country_code else None),
         )
 
         # Fetch latest persisted preparations for this jurisdiction & year
@@ -1234,14 +1245,30 @@ class TaxIntelligenceEngine:
         forms_output: list[dict[str, Any]] = []
         if jurisdiction["coverage_status"] == "full_rules_validated":
             signals = self._collect_source_signals(tenant, actor_user, fiscal_year)
-            evaluated = self._evaluate_canada_forms(
-                company=company,
-                legal_profile=legal_profile,
-                establishment=primary_est,
-                jurisdiction=jurisdiction,
-                fiscal_year=fiscal_year,
-                signals=signals,
-            )
+            if jurisdiction["country_code"] == "CA":
+                evaluated = self._evaluate_canada_forms(
+                    company=company,
+                    legal_profile=legal_profile,
+                    establishment=primary_est,
+                    jurisdiction=jurisdiction,
+                    fiscal_year=fiscal_year,
+                    signals=signals,
+                )
+            else:
+                pack = get_international_tax_pack(jurisdiction["country_code"])
+                evaluated = (
+                    evaluate_international_tax_pack(
+                        pack,
+                        company=company,
+                        legal_profile=legal_profile,
+                        establishment=primary_est,
+                        jurisdiction=jurisdiction,
+                        fiscal_year=fiscal_year,
+                        signals=signals,
+                    )
+                    if pack is not None
+                    else []
+                )
             for item in evaluated:
                 persisted = latest_by_code.get(item["form_code"])
                 item_clean = {k: v for k, v in item.items() if k != "payload_sensitive"}
@@ -1267,6 +1294,14 @@ class TaxIntelligenceEngine:
         to_validate_count = sum(1 for f in applicable_forms if f["status"] in {"draft_generated", "ready_for_cpa"})
         missing_count = sum(len(f.get("missing_fields") or []) for f in applicable_forms)
 
+        national_forms = [
+            f
+            for f in forms_output
+            if f.get("form_scope", "national" if f["authority"] == "CRA" else "regional") != "regional"
+        ]
+        regional_forms = [f for f in forms_output if f not in national_forms]
+        tax_auth = jurisdiction["tax_authority"]
+
         return {
             "company_id": str(company.id),
             "company_name": company.name,
@@ -1282,11 +1317,15 @@ class TaxIntelligenceEngine:
                 "missing_information": missing_count,
                 "applicable_documents": len(applicable_forms),
             },
-            "federal_forms": [f for f in forms_output if f["authority"] == "CRA"],
-            "provincial_forms": [f for f in forms_output if f["authority"] != "CRA"],
+            "federal_forms": national_forms,
+            "provincial_forms": regional_forms,
             "all_forms": forms_output,
-            "preparatory_notice_fr": "AVERTISSEMENT : Tous les documents fiscaux AVENQO sont des dossiers préparatoires destinés à la révision par un CPA ou comptable. AVENQO n'effectue aucune transmission électronique automatique à l'ARC ou à Revenu Québec.",
-            "preparatory_notice_en": "NOTICE: All AVENQO tax documents are preparatory drafts intended for CPA or accountant review. AVENQO does not automatically transmit filings to the CRA or Revenu Québec.",
+            "preparatory_notice_fr": (
+                f"AVERTISSEMENT : Tous les documents fiscaux AVENQO sont des dossiers préparatoires destinés à la révision par un CPA ou comptable. AVENQO n'effectue aucune transmission électronique automatique à {tax_auth}."
+            ),
+            "preparatory_notice_en": (
+                f"NOTICE: All AVENQO tax documents are preparatory drafts intended for CPA or accountant review. AVENQO does not automatically transmit filings to {tax_auth}."
+            ),
             "supported_export_formats": ["pdf", "summary_pdf", "xlsx", "csv", "json", "xml", "zip"],
         }
 
@@ -1312,8 +1351,8 @@ class TaxIntelligenceEngine:
         jurisdiction = resolve_company_jurisdiction(
             company,
             legal_profile,
-            override_country=country_code,
-            override_subdivision=subdivision_code,
+            override_country=country_code or (primary_est.country_code if primary_est else None),
+            override_subdivision=subdivision_code or (primary_est.subdivision_code if primary_est and not country_code else None),
         )
         if jurisdiction["coverage_status"] != "full_rules_validated":
             return {
@@ -1326,14 +1365,30 @@ class TaxIntelligenceEngine:
             }
 
         signals = self._collect_source_signals(tenant, actor_user, fiscal_year)
-        evaluated = self._evaluate_canada_forms(
-            company=company,
-            legal_profile=legal_profile,
-            establishment=primary_est,
-            jurisdiction=jurisdiction,
-            fiscal_year=fiscal_year,
-            signals=signals,
-        )
+        if jurisdiction["country_code"] == "CA":
+            evaluated = self._evaluate_canada_forms(
+                company=company,
+                legal_profile=legal_profile,
+                establishment=primary_est,
+                jurisdiction=jurisdiction,
+                fiscal_year=fiscal_year,
+                signals=signals,
+            )
+        else:
+            pack = get_international_tax_pack(jurisdiction["country_code"])
+            evaluated = (
+                evaluate_international_tax_pack(
+                    pack,
+                    company=company,
+                    legal_profile=legal_profile,
+                    establishment=primary_est,
+                    jurisdiction=jurisdiction,
+                    fiscal_year=fiscal_year,
+                    signals=signals,
+                )
+                if pack is not None
+                else []
+            )
         wanted = {c.strip().upper() for c in form_codes} if form_codes else None
         cipher = get_tax_secret_cipher()
         created_or_updated: list[dict[str, Any]] = []
@@ -1351,7 +1406,7 @@ class TaxIntelligenceEngine:
                 .where(
                     TaxPreparation.company_id == tenant.company_id,
                     TaxPreparation.fiscal_year == fiscal_year,
-                    TaxPreparation.country_code == "CA",
+                    TaxPreparation.country_code == jurisdiction["country_code"],
                     TaxPreparation.form_code == item["form_code"],
                     TaxPreparation.status != "cancelled",
                 )
@@ -1386,7 +1441,7 @@ class TaxIntelligenceEngine:
                     company_id=tenant.company_id,
                     establishment_id=primary_est.id if primary_est else None,
                     fiscal_year=fiscal_year,
-                    country_code="CA",
+                    country_code=jurisdiction["country_code"],
                     subdivision_code=item["subdivision_code"],
                     authority=item["authority"],
                     form_code=item["form_code"],

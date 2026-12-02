@@ -77,6 +77,26 @@ def is_payment_verified(t: AccountingTransaction) -> bool:
     return False
 
 
+def is_receivable_verified(t: AccountingTransaction) -> bool:
+    """Return True only when an enforceable AR/AP invoice or explicit verification exists.
+
+    Imported commercial sales (`source_module == "dataset_import"`) without an attached
+    invoice, bank settlement proof, or explicit CPA verification must not automatically
+    be presented as legally confirmed customer Accounts Receivable.
+    """
+    if is_payment_verified(t):
+        return True
+    if getattr(t, "invoice_id", None) is not None:
+        return True
+    extra = t.extra_data if isinstance(t.extra_data, dict) else {}
+    if extra.get("receivable_verified") is not None:
+        return bool(extra.get("receivable_verified"))
+    src = (t.source_module or "").strip().lower()
+    if src == "dataset_import":
+        return False
+    return True
+
+
 def _is_cash_settlement_tx(t: AccountingTransaction) -> bool:
     """Return True only when an entry represents an actual bank/payment/reconciled cash movement."""
     src = (t.source_module or "").strip().lower()
@@ -3054,10 +3074,19 @@ class AccountingDynamicEngine:
                     "description_en": f"Bank outflows ({primary_a.dataset_name})",
                 })
         elif subtotal_amount is not None:
+            is_pretax_ar = ctx_kind == "pretax_billing"
             prepared_entries.append({
                 "debit_account_code": "1100",
-                "debit_account_fr": "Comptes clients / Encaissements attendus",
-                "debit_account_en": "Accounts Receivable / Expected Settlements",
+                "debit_account_fr": (
+                    "Comptes clients (AR) — Facturation HT à percevoir"
+                    if is_pretax_ar
+                    else "Ventes commerciales à rapprocher (paiement / créance non prouvés)"
+                ),
+                "debit_account_en": (
+                    "Accounts Receivable (AR) — Pre-tax Billing"
+                    if is_pretax_ar
+                    else "Commercial Sales Pending Payment / Receivable Proof"
+                ),
                 "credit_account_code": "4000",
                 "credit_account_fr": "Ventes et produits d'exploitation",
                 "credit_account_en": "Sales & Operating Revenue",
@@ -3275,6 +3304,7 @@ class AccountingDynamicEngine:
 
         gl_lines: list[dict[str, Any]] = []
         receivable_uncollected_rev = Decimal("0")
+        unproven_receivable_rev = Decimal("0")
         collected_cash_rev = Decimal("0")
         any_verified_cash_tx = False
         any_tx_tax = False
@@ -3286,6 +3316,7 @@ class AccountingDynamicEngine:
             net = max(Decimal("0"), amt - tax) if tax > Decimal("0") and amt >= tax else amt
             cat = (t.category or "other").strip().lower()
             paid_verified = is_payment_verified(t)
+            recv_verified = is_receivable_verified(t)
             extra = t.extra_data if isinstance(t.extra_data, dict) else {}
             econ_date = (
                 str(extra.get("economic_period_end") or extra.get("economic_date") or "")[:10]
@@ -3303,12 +3334,19 @@ class AccountingDynamicEngine:
                     debit_short = "1000 · Encaisse"
                     collected_cash_rev += amt
                     any_verified_cash_tx = True
-                else:
+                elif recv_verified:
                     debit_code = "1100"
                     debit_fr = "Comptes clients / Ventes à encaisser"
                     debit_en = "Accounts Receivable / Uncollected Sales"
                     debit_short = "1100 · Comptes clients (AR)"
                     receivable_uncollected_rev += amt
+                else:
+                    debit_code = "1100"
+                    debit_fr = "Comptes clients / Ventes à rapprocher (statut non prouvé)"
+                    debit_en = "Accounts Receivable / Sales Pending Payment Proof"
+                    debit_short = "1100 · Ventes à rapprocher"
+                    receivable_uncollected_rev += amt
+                    unproven_receivable_rev += amt
                 post(debit_code, debit_fr, debit_en, "asset", amt, Decimal("0"))
                 post("4000", "Ventes et produits d'exploitation", "Sales & Operating Revenue", "revenue", Decimal("0"), net)
                 if tax > Decimal("0"):
@@ -3560,6 +3598,12 @@ class AccountingDynamicEngine:
                 "imported_commercial_margin_pct": imp_margin_stmt,
                 "posted_revenue": quantize_money(rev_total) if has_any else None,
                 "receivable_uncollected_revenue": quantize_money(receivable_uncollected_rev),
+                "unproven_receivable_revenue": quantize_money(unproven_receivable_rev),
+                "receivable_verified": not bool(
+                    unproven_receivable_rev > Decimal("0")
+                    and receivable_uncollected_rev == unproven_receivable_rev
+                    and not confirmed_invs
+                ),
                 "collected_cash_revenue": quantize_money(collected_cash_rev),
                 "taxes_documented": taxes_documented,
                 "completeness_level": completeness_level,
@@ -3629,6 +3673,7 @@ class AccountingDynamicEngine:
         *,
         actor_user_id: UUID,
         target_payment_verified: bool | None = None,
+        target_receivable_verified: bool | None = None,
         new_category: str | None = None,
         economic_date: datetime | None = None,
         reason: str = "",
@@ -3655,6 +3700,7 @@ class AccountingDynamicEngine:
             "category": tx.category,
             "transaction_date": tx.transaction_date.isoformat() if tx.transaction_date else None,
             "payment_verified": is_payment_verified(tx),
+            "receivable_verified": is_receivable_verified(tx),
             "accounting_status": tx.accounting_status,
         }
         changes: dict[str, Any] = {}
@@ -3678,6 +3724,9 @@ class AccountingDynamicEngine:
             if target_payment_verified:
                 extra["settlement_verified_at"] = now_iso
             changes["payment_verified"] = bool(target_payment_verified)
+        if target_receivable_verified is not None:
+            extra["receivable_verified"] = bool(target_receivable_verified)
+            changes["receivable_verified"] = bool(target_receivable_verified)
 
         history = list(tx.revision_history or [])
         history.append({
@@ -3712,5 +3761,6 @@ class AccountingDynamicEngine:
             "category": tx.category,
             "transaction_date": tx.transaction_date.isoformat(),
             "payment_verified": is_payment_verified(tx),
+            "receivable_verified": is_receivable_verified(tx),
             "revision_history": list(tx.revision_history or []),
         }

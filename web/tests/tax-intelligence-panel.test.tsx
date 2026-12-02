@@ -45,12 +45,13 @@ describe("TaxIntelligencePanel (5th Accounting Tab + Global 49-Country Catalog +
         tax_authority: "DGFiP",
         indirect_tax_label: "TVA (20%)",
         accounting_standard: "PCG France",
-        coverage_status: "catalog_registered_pending_rules",
-        supports_fiscal_engine: false,
+        coverage_status: "full_rules_validated",
+        supports_fiscal_engine: true,
         subdivision_label_en: "Region",
         subdivision_label_fr: "Région",
-        rules_disclaimer_fr: "Juridiction enregistrée au catalogue mondial AVENQO — Règles locales non certifiées.",
-        rules_disclaimer_en: "Registered in AVENQO global catalog — Local rules pending certification.",
+        official_reference_url: "https://www.impots.gouv.fr",
+        rules_disclaimer_fr: "Règles fiscales versionnées 2024–2026 pour France (DGFiP).",
+        rules_disclaimer_en: "Versioned 2024–2026 tax rules for France (DGFiP).",
         subdivisions: [
           { code: "FR-IDF", name_en: "Île-de-France", name_fr: "Île-de-France", local_authority: "DGFiP", subdivision_tax_system: "standard" },
         ],
@@ -93,10 +94,31 @@ describe("TaxIntelligencePanel (5th Accounting Tab + Global 49-Country Catalog +
               : { ...countriesFixture[0], subdivision_code: "CA-QC", available_subdivisions: countriesFixture[0].subdivisions },
             inspected_sources: ["payroll-2026.csv"],
             kpis: isFrCountry
-              ? { prepared_documents: 0, to_validate: 0, missing_information: 0, applicable_documents: 0 }
+              ? { prepared_documents: 1, to_validate: 1, missing_information: 0, applicable_documents: 1 }
               : { prepared_documents: 2, to_validate: 2, missing_information: 1, applicable_documents: 2 },
             federal_forms: isFrCountry
-              ? []
+              ? [
+                  {
+                    id: "prep-fr-1",
+                    form_code: "CA3-TVA",
+                    authority: "DGFiP",
+                    form_category: "indirect_tax",
+                    form_scope: "national",
+                    title_fr: "CA3 — Déclaration de TVA (20 %)",
+                    title_en: "Form CA3 — VAT Return (20%)",
+                    deadline: "Monthly / Quarterly",
+                    applicable: true,
+                    status: "ready_for_cpa",
+                    version: 1,
+                    rule_version: "FR-2026.1",
+                    currency_code: "EUR",
+                    summary: { net_tax_due: 2000 },
+                    missing_fields: [],
+                    anomalies: [],
+                    reconciliation: {},
+                    justifications: [],
+                  },
+                ]
               : [
                   {
                     id: "prep-1",
@@ -170,10 +192,15 @@ describe("TaxIntelligencePanel (5th Accounting Tab + Global 49-Country Catalog +
       expect(calls.some((c) => c.url.includes("/api/v1/tax/preparations/prep-1/review"))).toBe(true);
     });
 
-    // Switch country to France -> honest pending-rules disclaimer shown, zero fake T4
+    // Switch country to France -> validated DGFiP forms + official link shown
     const countrySelect = screen.getByLabelText(/Pays \/ Juridiction/i);
     fireEvent.change(countrySelect, { target: { value: "FR" } });
-    await screen.findByText(/Règles locales non certifiées/i);
+    await screen.findByText("CA3 — Déclaration de TVA (20 %)");
+    expect(screen.getByText(/Règles fiscales versionnées 2024–2026/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Source officielle/i })).toHaveAttribute(
+      "href",
+      "https://www.impots.gouv.fr",
+    );
   });
 
   it("provides full 44-locale coverage for TaxIntelligenceCopy and AccountingUiCopy.tabTax", () => {

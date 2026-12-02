@@ -6,6 +6,7 @@ import {
   Archive,
   CheckCircle2,
   Download,
+  ExternalLink,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -41,6 +42,7 @@ interface CountryJurisdiction {
   supports_fiscal_engine: boolean;
   subdivision_label_en: string;
   subdivision_label_fr: string;
+  official_reference_url?: string;
   rules_disclaimer_fr: string;
   rules_disclaimer_en: string;
   subdivisions: SubdivisionOption[];
@@ -51,6 +53,7 @@ interface TaxFormItem {
   form_code: string;
   authority: string;
   form_category: string;
+  form_scope?: string;
   title_fr: string;
   title_en: string;
   deadline: string;
@@ -60,6 +63,7 @@ interface TaxFormItem {
   persisted?: boolean;
   rule_version: string;
   currency_code: string;
+  official_reference_url?: string;
   summary: Record<string, unknown>;
   missing_fields: Array<{ field?: string; label_fr?: string; label_en?: string }>;
   anomalies: Array<{ severity?: string; message_fr?: string; message_en?: string }>;
@@ -656,8 +660,19 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
           </div>
 
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex flex-col justify-center">
-            <div className="text-[10px] font-bold uppercase text-slate-400">
-              {overview?.jurisdiction.tax_authority || "CRA & Revenu Québec"}
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase text-slate-400">
+              <span>{overview?.jurisdiction.tax_authority || "CRA & Revenu Québec"}</span>
+              {overview?.jurisdiction.official_reference_url && (
+                <a
+                  href={overview.jurisdiction.official_reference_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 text-[#0076FF] hover:underline normal-case font-semibold"
+                >
+                  <span>{isFr ? "Source officielle" : "Official portal"}</span>
+                  <ExternalLink size={10} />
+                </a>
+              )}
             </div>
             <div className="font-bold text-slate-800 dark:text-white mt-0.5">
               {overview?.jurisdiction.indirect_tax_label || "GST / HST / QST"}
@@ -733,7 +748,11 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
             <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <FileText size={15} className="text-[#0076FF]" />
-                <span>{copy.federalSection}</span>
+                <span>
+                  {overview?.jurisdiction.country_code && overview.jurisdiction.country_code !== "CA"
+                    ? `${isFr ? "Déclarations nationales" : "National tax filings"} — ${overview.jurisdiction.tax_authority}`
+                    : copy.federalSection}
+                </span>
               </h3>
               <div className="space-y-2.5">{applicableFederal.map(renderFormCard)}</div>
             </div>
@@ -743,7 +762,11 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
             <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <FileText size={15} className="text-[#00D4FF]" />
-                <span>{copy.provincialSection}</span>
+                <span>
+                  {overview?.jurisdiction.country_code && overview.jurisdiction.country_code !== "CA"
+                    ? `${overview.jurisdiction.local_authority || overview.jurisdiction.subdivision_label_en}`
+                    : copy.provincialSection}
+                </span>
               </h3>
               <div className="space-y-2.5">{applicableProvincial.map(renderFormCard)}</div>
             </div>
