@@ -25,6 +25,7 @@ from backend.app.dependencies.datasets import (
     get_data_import_policy,
 )
 from backend.app.models import Company, CompanyLegalProfile, Dataset
+from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
 from backend.app.models.base import DatasetStatus
 from backend.app.models.tax_intelligence import (
     TaxAuditEvent,
@@ -32,7 +33,11 @@ from backend.app.models.tax_intelligence import (
     TaxPreparation,
 )
 from backend.app.models.user import User
-from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+from backend.app.services.accounting_dynamic_engine import (
+    EXPENSE_POSTING_TYPES,
+    REVENUE_POSTING_TYPES,
+    AccountingDynamicEngine,
+)
 from backend.app.services.accounting_source_scope import (
     AccountingConnectorScope,
     resolve_accounting_dataset_scope,
@@ -133,7 +138,7 @@ def _mask_dict_recursive(obj: Any) -> Any:
         out: dict[str, Any] = {}
         for k, v in obj.items():
             kl = str(k).lower()
-            if any(tok in kl for tok in ("sin", "nas", "ssn", "tin")) and not kl.endswith("_masked") and isinstance(v, str):
+            if any(tok in kl for tok in ("sin", "nas", "ssn", "tin", "id_raw")) and not kl.endswith("_masked") and isinstance(v, str):
                 out[k] = mask_sensitive_id(v)
             else:
                 out[k] = _mask_dict_recursive(v)
@@ -399,6 +404,7 @@ class TaxIntelligenceEngine:
                         "sin_raw": _str_val(r, sin_col),
                         "gross_pay": gross,
                         "income_tax_deducted": _dec_val(r, fed_tax_col),
+                        "income_tax_declared": bool(fed_tax_col is not None and _str_val(r, fed_tax_col) != ""),
                         "quebec_tax_deducted": _dec_val(r, qc_tax_col),
                         "cpp_qpp_declared": _dec_val(r, cpp_col) if cpp_col else None,
                         "ei_declared": _dec_val(r, ei_col) if ei_col else None,
@@ -516,6 +522,7 @@ class TaxIntelligenceEngine:
                         "sin_raw": "",
                         "gross_pay": amt,
                         "income_tax_deducted": D("0.00"),
+                        "income_tax_declared": False,
                         "quebec_tax_deducted": D("0.00"),
                         "cpp_qpp_declared": None,
                         "ei_declared": None,
@@ -523,12 +530,87 @@ class TaxIntelligenceEngine:
                         "union_dues": D("0.00"),
                     })
 
+        # Compute full fiscal-year-scoped accounting totals directly from confirmed ledger rows
+        fy_prefix = str(fiscal_year)
+        fy_txs = list(
+            self._db.scalars(
+                select(AccountingTransaction).where(
+                    AccountingTransaction.company_id == tenant.company_id,
+                    AccountingTransaction.is_confirmed.is_(True),
+                    AccountingTransaction.status.notin_(("rejected", "voided", "draft", "proposed")),
+                    AccountingTransaction.verification_status.notin_(("to_verify", "rejected")),
+                    AccountingTransaction.accounting_status.notin_(("draft", "proposed", "rejected", "voided")),
+                    AccountingTransaction.entry_kind.notin_(("order", "non_posting")),
+                )
+            ).all()
+        )
+        fy_invs = list(
+            self._db.scalars(
+                select(AccountingInvoice).where(
+                    AccountingInvoice.company_id == tenant.company_id,
+                    AccountingInvoice.is_confirmed.is_(True),
+                    AccountingInvoice.status.notin_(("rejected", "void", "to_verify")),
+                )
+            ).all()
+        )
+        fy_rev = D("0.00")
+        fy_exp = D("0.00")
+        fy_tax_collected = D("0.00")
+        fy_tax_itc = D("0.00")
+        fy_any_tax = False
+        for tx in fy_txs:
+            extra_tx = tx.extra_data if isinstance(tx.extra_data, dict) else {}
+            tx_dt = (
+                str(extra_tx.get("economic_period_end") or extra_tx.get("economic_date") or "")[:10]
+                or (tx.transaction_date.date().isoformat() if tx.transaction_date else "")
+            )
+            if not tx_dt.startswith(fy_prefix):
+                continue
+            amt = q2(abs(Decimal(str(tx.amount or 0))))
+            tax_amt = q2(max(D("0.00"), Decimal(str(tx.tax_amount or 0))))
+            net = amt - tax_amt if tax_amt > D("0.00") and amt >= tax_amt else amt
+            if tx.transaction_type in REVENUE_POSTING_TYPES:
+                fy_rev += net
+                if tax_amt > D("0.00"):
+                    fy_tax_collected += tax_amt
+                    fy_any_tax = True
+            elif tx.transaction_type in EXPENSE_POSTING_TYPES:
+                fy_exp += net
+                if tax_amt > D("0.00"):
+                    fy_tax_itc += tax_amt
+                    fy_any_tax = True
+
+        for inv in fy_invs:
+            inv_dt = inv.issue_date.date().isoformat() if inv.issue_date else ""
+            if not inv_dt.startswith(fy_prefix):
+                continue
+            rem = q2(max(D("0.00"), Decimal(str((inv.total_amount or 0) - (inv.paid_amount or 0)))))
+            if inv.invoice_type == "receivable" and rem > D("0.00"):
+                fy_rev += rem
+            elif inv.invoice_type == "payable" and rem > D("0.00"):
+                fy_exp += rem
+            inv_tax = q2(max(D("0.00"), Decimal(str(inv.tax_amount or 0))))
+            if inv_tax > D("0.00"):
+                fy_any_tax = True
+                if inv.invoice_type == "receivable":
+                    fy_tax_collected += inv_tax
+                elif inv.invoice_type == "payable":
+                    fy_tax_itc += inv_tax
+
         return {
             "statements": stmts,
             "intelligence": intel,
             "inspected_sources": inspected_sources,
             "hr_authorized": can_hr,
             "hr_reason": hr_reason,
+            "fy_accounting": {
+                "fiscal_year": fiscal_year,
+                "gl_revenue": float(q2(fy_rev)),
+                "gl_expenses": float(q2(fy_exp)),
+                "tax_collected": float(q2(fy_tax_collected)),
+                "tax_itc": float(q2(fy_tax_itc)),
+                "taxes_documented": fy_any_tax,
+            },
             "payroll_rows": payroll_rows,
             "dividend_rows": dividend_rows,
             "t4a_rows": t4a_rows,
@@ -1225,7 +1307,13 @@ class TaxIntelligenceEngine:
             override_subdivision=subdivision_code or (primary_est.subdivision_code if primary_est and not country_code else None),
         )
 
-        # Fetch latest persisted preparations for this jurisdiction & year
+        # Fetch latest persisted preparations for this jurisdiction, subdivision & year
+        overview_sub = jurisdiction.get("subdivision_code") or None
+        overview_sub_filter = (
+            TaxPreparation.subdivision_code.is_(None)
+            if overview_sub is None
+            else TaxPreparation.subdivision_code == overview_sub
+        )
         existing_preps = list(
             self._db.scalars(
                 select(TaxPreparation)
@@ -1233,6 +1321,7 @@ class TaxIntelligenceEngine:
                     TaxPreparation.company_id == tenant.company_id,
                     TaxPreparation.fiscal_year == fiscal_year,
                     TaxPreparation.country_code == jurisdiction["country_code"],
+                    overview_sub_filter,
                 )
                 .order_by(TaxPreparation.form_code, desc(TaxPreparation.version))
             ).all()
@@ -1401,12 +1490,19 @@ class TaxIntelligenceEngine:
                 skipped_na += 1
                 continue
 
+            prep_sub = item.get("subdivision_code") or None
+            prep_sub_filter = (
+                TaxPreparation.subdivision_code.is_(None)
+                if prep_sub is None
+                else TaxPreparation.subdivision_code == prep_sub
+            )
             existing = self._db.scalar(
                 select(TaxPreparation)
                 .where(
                     TaxPreparation.company_id == tenant.company_id,
                     TaxPreparation.fiscal_year == fiscal_year,
                     TaxPreparation.country_code == jurisdiction["country_code"],
+                    prep_sub_filter,
                     TaxPreparation.form_code == item["form_code"],
                     TaxPreparation.status != "cancelled",
                 )

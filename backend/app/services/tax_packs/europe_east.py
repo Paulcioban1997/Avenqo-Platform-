@@ -137,6 +137,8 @@ EUROPE_EAST_PACKS: dict[str, InternationalTaxPackSpec] = {
             y: ("0.1500", "0.1500", "0.0000", "0.0100", "0.0200", "0.0200", "0.2000", None, "0.1800", "0.0000", "0.0500", f"Tax Code of Georgia rs.ge ({y})")
             for y in (2024, 2025, 2026)
         }),
+        self_employed_tax_base="gross_turnover",
+        corporate_tax_base="distributed_profit",
     ),
     "AM": InternationalTaxPackSpec(
         country_code="AM",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from backend.app.services.tax_packs.americas import _years_uniform
 from backend.app.services.tax_packs.base import InternationalTaxPackSpec, TaxFormSpec
+from backend.app.services.tax_rules_canada import D
 
 
 def _ap_pack(
@@ -22,6 +23,9 @@ def _ap_pack(
     url: str,
     forms: tuple[TaxFormSpec, ...],
     years: dict[int, tuple[str, str, str, str, str, str, str, str | None, str, str, str, str]],
+    *,
+    dividend_exemption_threshold=D("0.00"),
+    corp_sme_cap=None,
 ) -> InternationalTaxPackSpec:
     return InternationalTaxPackSpec(
         country_code=code,
@@ -39,6 +43,8 @@ def _ap_pack(
         official_url=url,
         forms=forms,
         years=_years_uniform(years),
+        dividend_exemption_threshold=dividend_exemption_threshold,
+        corp_sme_cap=corp_sme_cap,
     )
 
 
@@ -236,6 +242,7 @@ ASIA_PACIFIC_PACKS: dict[str, InternationalTaxPackSpec] = {
             2025: ("0.1500", "0.2400", "0.0000", "0.1500", "0.1100", "0.1300", "0.1000", None, "0.0800", "0.0600", "0.0200", "Budget 2025 (2% Div >RM100k)"),
             2026: ("0.1500", "0.2400", "0.0000", "0.1500", "0.1100", "0.1300", "0.1000", None, "0.0800", "0.0600", "0.0200", "LHDN Income Tax Act 1967 (2026)"),
         },
+        dividend_exemption_threshold=D("100000"),
     ),
     "PH": _ap_pack(
         "PH", "Philippines", "Philippines", "BIR", "Bureau of Internal Revenue (BIR)", "PHP",

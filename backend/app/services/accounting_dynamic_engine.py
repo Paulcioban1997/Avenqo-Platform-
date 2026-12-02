@@ -3599,11 +3599,7 @@ class AccountingDynamicEngine:
                 "posted_revenue": quantize_money(rev_total) if has_any else None,
                 "receivable_uncollected_revenue": quantize_money(receivable_uncollected_rev),
                 "unproven_receivable_revenue": quantize_money(unproven_receivable_rev),
-                "receivable_verified": not bool(
-                    unproven_receivable_rev > Decimal("0")
-                    and receivable_uncollected_rev == unproven_receivable_rev
-                    and not confirmed_invs
-                ),
+                "receivable_verified": unproven_receivable_rev <= Decimal("0"),
                 "collected_cash_revenue": quantize_money(collected_cash_rev),
                 "taxes_documented": taxes_documented,
                 "completeness_level": completeness_level,

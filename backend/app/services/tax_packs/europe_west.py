@@ -37,6 +37,7 @@ EUROPE_WEST_PACKS: dict[str, InternationalTaxPackSpec] = {
             y: ("0.1500", "0.2500", "0.0000", "0.2460", "0.2150", "0.4200", "0.1400", None, "0.2000", "0.0550", "0.3000", f"CGI art. 219 / BOSS URSSAF {y}")
             for y in (2024, 2025, 2026)
         }),
+        corp_sme_cap=D("42500"),
     ),
     "GB": InternationalTaxPackSpec(
         country_code="GB",
@@ -66,6 +67,7 @@ EUROPE_WEST_PACKS: dict[str, InternationalTaxPackSpec] = {
             2025: ("0.1900", "0.2500", "0.0000", "0.2000", "0.0800", "0.1500", "0.1500", None, "0.2000", "0.0500", "0.0000", "HMRC Autumn Budget 2025 (Employer NIC 15%)"),
             2026: ("0.1900", "0.2500", "0.0000", "0.2000", "0.0800", "0.1500", "0.1500", None, "0.2000", "0.0500", "0.0000", "HMRC Rates & Thresholds 2026-27"),
         }),
+        corp_sme_cap=D("50000"),
     ),
     "DE": InternationalTaxPackSpec(
         country_code="DE",
@@ -94,10 +96,22 @@ EUROPE_WEST_PACKS: dict[str, InternationalTaxPackSpec] = {
             for y in (2024, 2025, 2026)
         }),
         subdivision_overrides={
+            "DE-BW": SubdivisionRateOverride("DE-BW", "Finanzamt Baden-Württemberg", corp_local_rate=D("0.1400")),
             "DE-BY": SubdivisionRateOverride("DE-BY", "Finanzamt Bayern", corp_local_rate=D("0.1400")),
             "DE-BE": SubdivisionRateOverride("DE-BE", "Finanzamt Berlin", corp_local_rate=D("0.1435")),
+            "DE-BB": SubdivisionRateOverride("DE-BB", "Finanzamt Brandenburg", corp_local_rate=D("0.1400")),
+            "DE-HB": SubdivisionRateOverride("DE-HB", "Finanzamt Bremen", corp_local_rate=D("0.1610")),
             "DE-HH": SubdivisionRateOverride("DE-HH", "Finanzamt Hamburg", corp_local_rate=D("0.1645")),
+            "DE-HE": SubdivisionRateOverride("DE-HE", "Finanzamt Hessen", corp_local_rate=D("0.1610")),
+            "DE-MV": SubdivisionRateOverride("DE-MV", "Finanzamt Mecklenburg-Vorpommern", corp_local_rate=D("0.1400")),
+            "DE-NI": SubdivisionRateOverride("DE-NI", "Finanzamt Niedersachsen", corp_local_rate=D("0.1540")),
             "DE-NW": SubdivisionRateOverride("DE-NW", "Finanzamt NRW", corp_local_rate=D("0.1575")),
+            "DE-RP": SubdivisionRateOverride("DE-RP", "Finanzamt Rheinland-Pfalz", corp_local_rate=D("0.1470")),
+            "DE-SL": SubdivisionRateOverride("DE-SL", "Finanzamt Saarland", corp_local_rate=D("0.1610")),
+            "DE-SN": SubdivisionRateOverride("DE-SN", "Finanzamt Sachsen", corp_local_rate=D("0.1575")),
+            "DE-ST": SubdivisionRateOverride("DE-ST", "Finanzamt Sachsen-Anhalt", corp_local_rate=D("0.1470")),
+            "DE-SH": SubdivisionRateOverride("DE-SH", "Finanzamt Schleswig-Holstein", corp_local_rate=D("0.1435")),
+            "DE-TH": SubdivisionRateOverride("DE-TH", "Finanzamt Thüringen", corp_local_rate=D("0.1435")),
         },
     ),
     "ES": InternationalTaxPackSpec(
@@ -233,8 +247,13 @@ EUROPE_WEST_PACKS: dict[str, InternationalTaxPackSpec] = {
         subdivision_overrides={
             "CH-ZG": SubdivisionRateOverride("CH-ZG", "Steuerverwaltung Zug", corp_local_rate=D("0.0350")),
             "CH-ZH": SubdivisionRateOverride("CH-ZH", "Steueramt Zürich", corp_local_rate=D("0.1120")),
+            "CH-BE": SubdivisionRateOverride("CH-BE", "Steuerverwaltung Bern", corp_local_rate=D("0.1250")),
             "CH-GE": SubdivisionRateOverride("CH-GE", "AFC Genève", corp_local_rate=D("0.0550")),
             "CH-VD": SubdivisionRateOverride("CH-VD", "ACI Vaud", corp_local_rate=D("0.0550")),
+            "CH-BS": SubdivisionRateOverride("CH-BS", "Steuerverwaltung Basel-Stadt", corp_local_rate=D("0.0650")),
+            "CH-TI": SubdivisionRateOverride("CH-TI", "Divisione contribuzioni Ticino", corp_local_rate=D("0.0800")),
+            "CH-LU": SubdivisionRateOverride("CH-LU", "Dienststelle Steuern Luzern", corp_local_rate=D("0.0450")),
+            "CH-VS": SubdivisionRateOverride("CH-VS", "Service des contributions Valais", corp_local_rate=D("0.0840")),
         },
     ),
     "SE": InternationalTaxPackSpec(

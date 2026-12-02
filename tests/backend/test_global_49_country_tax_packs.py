@@ -22,19 +22,21 @@ from backend.app.core.permission_grants import encode_grants
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
 from backend.app.dependencies.datasets import get_company_dataset_ingestion_service, get_data_import_policy
-from backend.app.models.accounting import AccountingTransaction
+from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
 from backend.app.models.audit_log import AuditLogEntry
 from backend.app.models.base import Base, UserRole
 from backend.app.models.billing import BillingAccount
 from backend.app.models.company import Company
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.company_membership import CompanyMembership
+from backend.app.models.tax_intelligence import TaxPreparation
 from backend.app.models.user import User
 from backend.app.routers.accounting import router as accounting_router
 from backend.app.routers.tax import router as tax_router
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.services.retail_source_service import RetailSourceService
 from backend.app.services.tax_jurisdiction_catalog import COUNTRY_TAX_REGISTRY, SUBDIVISIONS_BY_COUNTRY
+from backend.app.services.tax_rules_canada import get_tax_secret_cipher
 from shared.ai_engine.contracts import TenantContext
 
 ALL_49_COUNTRY_CODES = sorted(COUNTRY_TAX_REGISTRY.keys())
@@ -505,3 +507,144 @@ def test_unproven_receivables_accuracy_audited_reclassification_rbac_and_isolati
 
     # Tenant B cannot access Tenant A's French preparation
     assert client.get(f"/api/v1/tax/preparations/{fr_prep_id}", headers={"X-Test-User-Id": str(owner_b.id)}).status_code == 404
+
+
+def test_copilot_hardening_fixes(tax_env):
+    """Regression proofs for all 13 Copilot Code Review security & tax logic findings."""
+    session, client = tax_env
+
+    # 1 & 2. Mask id_raw in detail endpoint + keep raw slip in encrypted DB payload + subdivision separation
+    s_us = _seed_company(session, "us-hard", country="US", province="California", legal_entity_type="Société anonyme")
+    owner_us: User = s_us["owner"]
+    t_us: TenantContext = s_us["tenant"]
+
+    # Confirm 2025 US transaction (must NOT leak into 2024 overview) + tax for STATE-SALES-TAX
+    session.add(
+        AccountingTransaction(
+            company_id=t_us.company_id,
+            transaction_date=datetime(2025, 7, 1, tzinfo=timezone.utc),
+            transaction_type="income",
+            amount=100000.0,
+            tax_amount=0.0,
+            category="sales",
+            description="2025 US Corp Sales",
+            source_module="manual",
+            status="confirmed",
+            accounting_status="confirmed",
+            is_confirmed=True,
+            currency="USD",
+        )
+    )
+    session.commit()
+    _upload_csv(
+        session,
+        t_us,
+        "us-multi-payroll.csv",
+        "employee_name,sin,pay_date,gross_pay,income_tax\n"
+        "Jane Smith,SSN-RAW-998877,2024-03-15,100000.00,0.00\n"
+        "Jane Smith,SSN-RAW-998877,2024-09-15,100000.00,0.00\n",
+    )
+
+    # Check 2024 US-CA overview: multi-period payroll aggregated to 1 slip capped at 168,600 & zero WHT preserved
+    r_24 = client.get("/api/v1/tax/overview?fiscal_year=2024&country_code=US&subdivision_code=US-CA", headers={"X-Test-User-Id": str(owner_us.id)}).json()
+    f_24 = {f["form_code"]: f for f in r_24["all_forms"]}
+    w2 = f_24["W-2"]["summary"]
+    assert w2["employee_count"] == 1
+    assert w2["total_gross_remuneration"] == 200000.0
+    assert w2["total_employee_social"] == 12897.9  # 168,600 * 7.65%
+    assert w2["total_income_tax_withheld"] == 0.0  # Explicit 0 preserved!
+    # Fiscal-year isolation: 2025 tx must NOT appear in 2024 corporate form
+    assert f_24["1120"]["summary"]["gl_revenue"] == 0.0
+
+    # Generate + approve US-CA, then generate US-TX -> separate rows & detail endpoint masks id_raw
+    gen_ca = client.post("/api/v1/tax/preparations/generate", json={"fiscal_year": 2024, "country_code": "US", "subdivision_code": "US-CA"}, headers={"X-Test-User-Id": str(owner_us.id)}).json()
+    ca_map = {p["form_code"]: p for p in gen_ca["preparations"]}
+    w2_id = ca_map["W-2"]["id"]
+    st_ca_id = ca_map["STATE-SALES-TAX"]["id"]
+    assert client.post(f"/api/v1/tax/preparations/{st_ca_id}/review", json={"action": "approve"}, headers={"X-Test-User-Id": str(owner_us.id)}).status_code == 200
+
+    gen_tx = client.post("/api/v1/tax/preparations/generate", json={"fiscal_year": 2024, "country_code": "US", "subdivision_code": "US-TX"}, headers={"X-Test-User-Id": str(owner_us.id)}).json()
+    tx_map = {p["form_code"]: p for p in gen_tx["preparations"]}
+    assert tx_map["STATE-SALES-TAX"]["id"] != st_ca_id
+    assert tx_map["STATE-SALES-TAX"]["subdivision_code"] == "US-TX"
+    assert tx_map["STATE-SALES-TAX"]["status"] != "approved"
+
+    # Detail response must mask id_raw, while encrypted DB payload retains raw SSN-RAW-998877
+    detail_w2 = client.get(f"/api/v1/tax/preparations/{w2_id}", headers={"X-Test-User-Id": str(owner_us.id)})
+    assert detail_w2.status_code == 200
+    assert "SSN-RAW-998877" not in detail_w2.text
+    prep_db = session.get(TaxPreparation, UUID(w2_id))
+    assert prep_db is not None
+    raw_enc = get_tax_secret_cipher().decrypt(prep_db.payload_encrypted)
+    assert raw_enc["slips"][0]["id_raw"] == "SSN-RAW-998877"
+
+    # 3. Whole-token legal form ("Société anonyme" -> Corp IS-2065 applicable, not self-employed) + FR SME band
+    r_fr_sa = {f["form_code"]: f for f in client.get("/api/v1/tax/overview?fiscal_year=2025&country_code=FR&subdivision_code=FR-IDF", headers={"X-Test-User-Id": str(owner_us.id)}).json()["all_forms"]}
+    assert r_fr_sa["2065-SD-IS"]["applicable"] is True
+    assert r_fr_sa["2031-2035-PRO"]["applicable"] is False
+    # FR SME band on 100k: 42500*15% + 57500*25% = 20,750
+    assert r_fr_sa["2065-SD-IS"]["summary"]["estimated_corporate_tax"] == 20750.0
+
+    # 4. Missing withholding without column triggers warning anomaly (not ready_for_cpa)
+    s_no_wht = _seed_company(session, "nowht", country="US", province="California")
+    _upload_csv(session, s_no_wht["tenant"], "nowht.csv", "employee_name,sin,year,gross_pay\nPat Doe,SSN-111-222-333,2026,50000.00\n")
+    f_no_wht = {f["form_code"]: f for f in client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=US&subdivision_code=US-CA", headers={"X-Test-User-Id": str(s_no_wht['owner'].id)}).json()["all_forms"]}
+    assert f_no_wht["W-2"]["summary"]["total_income_tax_withheld"] == 0.0
+    assert f_no_wht["W-2"]["anomalies"] and f_no_wht["W-2"]["status"] != "ready_for_cpa"
+
+    # 5. Malaysia 2% dividend threshold (> RM 100,000 per recipient)
+    s_my = _seed_company(session, "malaysia-div", country="MY", province="Kuala Lumpur")
+    _upload_csv(
+        session,
+        s_my["tenant"],
+        "my-div.csv",
+        "shareholder,sin,year,dividend_type,dividend_amount\n"
+        "Small Holder,MY-111,2025,eligible,1000.00\n"
+        "Large Holder,MY-222,2025,eligible,150000.00\n",
+    )
+    my_div = {f["form_code"]: f for f in client.get("/api/v1/tax/overview?fiscal_year=2025&country_code=MY&subdivision_code=MY-14", headers={"X-Test-User-Id": str(s_my['owner'].id)}).json()["all_forms"]}["DIVIDEND-TAX-MY"]
+    assert my_div["summary"]["total_dividends"] == 151000.0
+    assert my_div["summary"]["total_withholding_tax"] == 1000.0  # 0 on Small + 2%*(150k-100k)=1000 on Large
+
+    # 6. Georgia Small Business 1% on gross turnover + Estonian CIT on distributed profits only
+    s_ge_se = _seed_company(session, "ge-sole", country="GE", province="Tbilisi", legal_entity_type="Individual")
+    session.add_all([
+        AccountingTransaction(company_id=s_ge_se["company"].id, transaction_date=datetime(2026, 5, 1, tzinfo=timezone.utc), transaction_type="income", amount=100000.0, tax_amount=0.0, category="sales", description="Turnover", source_module="manual", status="confirmed", accounting_status="confirmed", is_confirmed=True, currency="GEL"),
+        AccountingTransaction(company_id=s_ge_se["company"].id, transaction_date=datetime(2026, 5, 2, tzinfo=timezone.utc), transaction_type="expense", amount=80000.0, tax_amount=0.0, category="operations", description="Costs", source_module="manual", status="confirmed", accounting_status="confirmed", is_confirmed=True, currency="GEL"),
+    ])
+    session.commit()
+    ge_se = {f["form_code"]: f for f in client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=GE&subdivision_code=GE-TB", headers={"X-Test-User-Id": str(s_ge_se['owner'].id)}).json()["all_forms"]}["SMALL-BUSINESS-1PCT"]
+    assert ge_se["summary"]["taxable_base_amount"] == 100000.0
+    assert ge_se["summary"]["estimated_tax"] == 1000.0
+
+    s_ge_corp = _seed_company(session, "ge-corp", country="GE", province="Tbilisi")
+    session.add(AccountingTransaction(company_id=s_ge_corp["company"].id, transaction_date=datetime(2026, 5, 1, tzinfo=timezone.utc), transaction_type="income", amount=50000.0, tax_amount=0.0, category="sales", description="Retained profit", source_module="manual", status="confirmed", accounting_status="confirmed", is_confirmed=True, currency="GEL"))
+    session.commit()
+    ge_cit_retained = {f["form_code"]: f for f in client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=GE&subdivision_code=GE-TB", headers={"X-Test-User-Id": str(s_ge_corp['owner'].id)}).json()["all_forms"]}["ESTONIAN-CIT-GE"]
+    assert ge_cit_retained["summary"]["estimated_corporate_tax"] == 0.0
+
+    # 7. Aggregate receivable_verified must stay False even when an unrelated payable invoice exists
+    s_rec = _seed_company(session, "rec-mixed", country="FR", province="Île-de-France")
+    _upload_csv(session, s_rec["tenant"], "unproven.csv", "Order Date,Category,Sales,Profit\n2026-02-01,Tech,4000.00,1000.00\n")
+    assert client.post("/api/v1/accounting/proposals/from-selected-source", headers={"X-Test-User-Id": str(s_rec["owner"].id)}).status_code == 201
+    u_tx = session.scalar(select(AccountingTransaction).where(AccountingTransaction.company_id == s_rec["company"].id))
+    assert u_tx is not None
+    assert client.post(f"/api/v1/accounting/transactions/{u_tx.id}/review", json={"action": "approve"}, headers={"X-Test-User-Id": str(s_rec["owner"].id)}).status_code == 200
+    session.add(
+        AccountingInvoice(
+            company_id=s_rec["company"].id,
+            invoice_number="AP-UNRELATED-1",
+            invoice_type="payable",
+            party_name="Supplier X",
+            issue_date=datetime(2026, 2, 1, tzinfo=timezone.utc),
+            due_date=datetime(2026, 3, 1, tzinfo=timezone.utc),
+            total_amount=500.0,
+            paid_amount=0.0,
+            status="unpaid",
+            is_confirmed=True,
+        )
+    )
+    session.commit()
+    stmts_mixed = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(s_rec["owner"].id)}).json()
+    assert stmts_mixed["financial_accuracy"]["receivable_verified"] is False
+

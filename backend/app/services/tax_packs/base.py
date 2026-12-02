@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
+import re
 from typing import Any
 
 from backend.app.services.tax_rules_canada import D, mask_sensitive_id, q2
@@ -91,6 +92,10 @@ class InternationalTaxPackSpec:
     forms: tuple[TaxFormSpec, ...]
     years: dict[int, YearRateProfile]
     subdivision_overrides: dict[str, SubdivisionRateOverride] = field(default_factory=dict)
+    corp_sme_cap: Decimal | None = None
+    dividend_exemption_threshold: Decimal = D("0.00")
+    self_employed_tax_base: str = "net_profit"  # "net_profit" | "gross_turnover"
+    corporate_tax_base: str = "net_income"  # "net_income" | "distributed_profit"
 
     @property
     def supported_years(self) -> tuple[int, ...]:
@@ -135,8 +140,14 @@ def evaluate_international_tax_pack(
         or "Corporation"
     )
     ent_low = entity_raw.lower()
-    is_sole_prop = any(tok in ent_low for tok in ("sole", "propriet", "autonome", "individual", "indépendant", "freelanc", "pfa", "me", "ei", "fop", "enreg"))
-    is_partnership = any(tok in ent_low for tok in ("partner", "llp", "senc", "snc", "kg", "ohg", "société de personnes"))
+    ent_tokens = set(re.findall(r"[a-z0-9à-ÿ]+", ent_low))
+    is_sole_prop = bool(ent_tokens & {"me", "ei", "pfa", "fop"}) or any(
+        tok in ent_low
+        for tok in ("sole", "propriet", "autonome", "individual", "indépendant", "freelanc", "enreg")
+    )
+    is_partnership = bool(ent_tokens & {"llp", "senc", "snc", "kg", "ohg"}) or any(
+        tok in ent_low for tok in ("partner", "société de personnes")
+    )
     is_corp = not is_sole_prop and not is_partnership
 
     payroll_rows = signals["payroll_rows"]
@@ -146,24 +157,37 @@ def evaluate_international_tax_pack(
 
     stmts = signals["statements"]
     gl_entries = stmts.get("general_ledger") if isinstance(stmts.get("general_ledger"), list) else []
-    inc = stmts.get("income_statement") or {}
-    tax_sec = stmts.get("taxes_summary") or stmts.get("taxes") or {}
     fin_acc = stmts.get("financial_accuracy") or {}
     intel = signals["intelligence"]
     imp_tier = (intel.get("epistemological_tiers") or {}).get("imported_financials") or {}
 
-    yr_rev = D("0.00")
-    yr_exp = D("0.00")
-    for t in gl_entries:
-        d_str = str(t.get("economic_date") or t.get("date") or "")
-        if d_str.startswith(str(fiscal_year)):
-            amt = q2(t.get("amount") or 0)
-            if t.get("transaction_type") in {"revenue", "sale", "income"} or t.get("type") in {"revenue", "sale", "income"}:
-                yr_rev += amt
-            elif t.get("transaction_type") in {"expense", "purchase", "bill_payment"} or t.get("type") in {"expense", "purchase", "bill_payment"}:
-                yr_exp += amt
-    gl_rev = yr_rev if yr_rev > D("0.00") else q2(inc.get("revenue") or 0)
-    gl_exp = yr_exp if yr_exp > D("0.00") else q2(inc.get("operating_expenses") or 0) + q2(inc.get("cogs") or inc.get("cost_of_goods_sold") or 0)
+    fy_acc = signals.get("fy_accounting")
+    if isinstance(fy_acc, dict):
+        gl_rev = q2(fy_acc.get("gl_revenue") or 0)
+        gl_exp = q2(fy_acc.get("gl_expenses") or 0)
+        taxes_documented = bool(fy_acc.get("taxes_documented"))
+        tax_collected = q2(fy_acc.get("tax_collected") or 0)
+        tax_itc = q2(fy_acc.get("tax_itc") or 0)
+    else:
+        yr_rev = D("0.00")
+        yr_exp = D("0.00")
+        yr_tax_col = D("0.00")
+        yr_tax_itc = D("0.00")
+        for t in gl_entries:
+            d_str = str(t.get("economic_date") or t.get("date") or "")
+            if d_str.startswith(str(fiscal_year)):
+                amt = q2(t.get("amount") or 0)
+                t_type = t.get("transaction_type") or t.get("type")
+                if t_type in {"revenue", "sale", "income"} or str(t.get("credit_account") or "").startswith("4000"):
+                    yr_rev += amt
+                elif t_type in {"expense", "purchase", "bill_payment"} or str(t.get("credit_account") or "").startswith(("2000", "1000")):
+                    yr_exp += amt
+        gl_rev = yr_rev
+        gl_exp = yr_exp
+        taxes_documented = False
+        tax_collected = yr_tax_col
+        tax_itc = yr_tax_itc
+
     gl_net = gl_rev - gl_exp
 
     imported_yr_sales = D("0.00")
@@ -171,17 +195,14 @@ def evaluate_international_tax_pack(
         if str(yrow.get("year")) == str(fiscal_year):
             imported_yr_sales = q2(yrow.get("sales") or 0)
             break
-    if imported_yr_sales == D("0.00") and yr_rev == D("0.00") and imp_tier.get("imported_sales"):
+    if imported_yr_sales == D("0.00") and gl_rev == D("0.00") and imp_tier.get("imported_sales"):
         p_start = str(imp_tier.get("period_start") or "")
         p_end = str(imp_tier.get("period_end") or "")
         if (str(fiscal_year) in p_start) or (str(fiscal_year) in p_end) or (not p_start and not p_end):
             imported_yr_sales = q2(imp_tier.get("imported_sales") or 0)
 
     has_activity = gl_rev != D("0.00") or gl_exp != D("0.00") or imported_yr_sales > D("0.00") or len(payroll_rows) > 0
-    taxes_documented = bool(tax_sec.get("taxes_documented"))
     ds_tax_sum = q2(sum((r["tax"] for r in signals["tax_dataset_rows"]), D("0.00")))
-    tax_collected = q2(tax_sec.get("collected_payable") or tax_sec.get("collected_gst_tps") or 0)
-    tax_itc = q2(tax_sec.get("input_credits") or tax_sec.get("iti_paid_deductible") or 0)
     indirect_reg = bool(indirect_id or (establishment and establishment.gst_hst_registered))
     has_indirect_signal = indirect_reg or taxes_documented or ds_tax_sum != D("0.00")
 
@@ -249,32 +270,54 @@ def evaluate_international_tax_pack(
             tot_er_soc = D("0.00")
             tot_wht = D("0.00")
             miss: list[dict[str, Any]] = []
+            pay_anom: list[dict[str, Any]] = []
             if not tax_id:
                 miss.append({"field": "business_number", "label_fr": f"{pack.tax_id_label_fr} manquant", "label_en": f"Missing {pack.tax_id_label_en}"})
 
+            grouped_payroll: dict[str, list[dict[str, Any]]] = {}
+            for r in payroll_rows:
+                ekey = str(r.get("sin_raw") or "").strip().lower() or str(r.get("employee_name") or "").strip().lower() or "unnamed"
+                grouped_payroll.setdefault(ekey, []).append(r)
+
             local_pay_rate = sub_ovr.payroll_local_rate if sub_ovr else D("0.00")
-            for idx, r in enumerate(payroll_rows, 1):
-                gross = q2(r["gross_pay"])
+            for idx, (_ekey, erows) in enumerate(grouped_payroll.items(), 1):
+                emp_name = str(erows[0].get("employee_name") or "Employee")
+                sin_raw = next((str(x.get("sin_raw") or "") for x in erows if x.get("sin_raw")), "")
+                gross = q2(sum((q2(x["gross_pay"]) for x in erows), D("0.00")))
+                decl_wht_sum = q2(sum((q2(x.get("income_tax_deducted") or 0) for x in erows), D("0.00")))
+                any_wht_declared = any(
+                    bool(x.get("income_tax_declared")) or q2(x.get("income_tax_deducted") or 0) > D("0.00")
+                    for x in erows
+                )
                 tot_gross += gross
                 taxable_soc = min(gross, yr.payroll_social_cap) if yr.payroll_social_cap else gross
                 emp_soc = q2(taxable_soc * yr.payroll_emp_social_rate)
                 er_soc = q2(taxable_soc * (yr.payroll_er_social_rate + local_pay_rate))
-                decl_wht = q2(r.get("income_tax_deducted") or 0)
-                wht = decl_wht if decl_wht > D("0.00") else q2(gross * yr.payroll_income_wht_default)
+                if any_wht_declared:
+                    wht = decl_wht_sum
+                else:
+                    wht = D("0.00")
+                    pay_anom.append({
+                        "severity": "warning",
+                        "field": f"employee_{idx}_withholding",
+                        "message_fr": f"Retenue à la source manquante pour {emp_name} : aucune valeur fournie (non estimée automatiquement ; vérification paie requise).",
+                        "message_en": f"Income tax withholding missing for {emp_name}: no amount supplied in payroll source (not estimated; review required).",
+                    })
                 tot_emp_soc += emp_soc
                 tot_er_soc += er_soc
                 tot_wht += wht
-                sin_raw = str(r.get("sin_raw") or "")
                 if not sin_raw:
-                    miss.append({"field": f"employee_{idx}_id", "label_fr": f"Identifiant fiscal manquant pour {r['employee_name']}", "label_en": f"Missing tax ID for {r['employee_name']}"})
+                    miss.append({"field": f"employee_{idx}_id", "label_fr": f"Identifiant fiscal manquant pour {emp_name}", "label_en": f"Missing tax ID for {emp_name}"})
                 slips.append({
-                    "employee_name": r["employee_name"],
+                    "employee_name": emp_name,
                     "id_raw": sin_raw,
                     "id_masked": mask_sensitive_id(sin_raw) or "Manquant / Missing",
+                    "period_rows": len(erows),
                     "gross_pay": float(gross),
                     "employee_social_contributions": float(emp_soc),
                     "employer_social_contributions": float(er_soc),
                     "income_tax_withheld": float(wht),
+                    "withholding_declared": any_wht_declared,
                 })
 
             summary_obj: dict[str, Any] = {
@@ -293,8 +336,9 @@ def evaluate_international_tax_pack(
                 form,
                 applicable=True,
                 summary=summary_obj,
-                payload_sensitive={"slips": slips, **summary_obj},
+                payload_sensitive={**summary_obj, "slips": slips},
                 missing_fields=miss,
+                anomalies=pay_anom,
                 reconciliation={"gl_payroll_reference": float(q2(gl_exp)), "gross_payroll_total": float(tot_gross)},
                 justifications=[{
                     "rule": f"{rule_version} ({yr.official_citation})",
@@ -345,7 +389,8 @@ def evaluate_international_tax_pack(
             )
 
         elif form.domain == "corporate":
-            if not is_corp or not has_activity:
+            has_dist = bool(dividend_rows)
+            if not is_corp or (not has_activity and not (pack.corporate_tax_base == "distributed_profit" and has_dist)):
                 add_result(
                     form,
                     applicable=False,
@@ -354,31 +399,75 @@ def evaluate_international_tax_pack(
                 )
                 continue
 
-            taxable_inc = max(D("0.00"), gl_net)
-            local_cit_rate = sub_ovr.corp_local_rate if sub_ovr else D("0.00")
-            eff_cit_rate = yr.corp_small_rate * (D("1.00") + yr.corp_surcharge_rate) + local_cit_rate
-            est_cit = q2(taxable_inc * eff_cit_rate)
             cit_miss = [] if tax_id else [{"field": "business_number", "label_fr": f"{pack.tax_id_label_fr} manquant", "label_en": f"Missing {pack.tax_id_label_en}"}]
-            cit_anom = []
+            cit_anom: list[dict[str, Any]] = []
+            if pack.subdivision_overrides and sub_code and sub_ovr is None:
+                cit_miss.append({
+                    "field": "subdivision_local_rate",
+                    "label_fr": f"Taux d'imposition local manquant pour {sub_code}",
+                    "label_en": f"Missing local corporate tax rate for {sub_code}",
+                })
+
+            local_cit_rate = sub_ovr.corp_local_rate if sub_ovr else D("0.00")
             if gl_rev == D("0.00") and imported_yr_sales > D("0.00"):
                 cit_anom.append({
                     "severity": "warning",
                     "message_fr": f"Ventes commerciales importées non confirmées ({float(imported_yr_sales):,.2f} {currency}) non encore postées au Grand Livre.",
                     "message_en": f"Unconfirmed imported commercial sales ({float(imported_yr_sales):,.2f} {currency}) not yet posted to General Ledger.",
                 })
+
+            if pack.corporate_tax_base == "distributed_profit":
+                dist_base = q2(sum((q2(r["actual_amount"]) for r in dividend_rows), D("0.00")))
+                taxable_inc = dist_base
+                est_cit = q2(taxable_inc * (yr.corp_general_rate + local_cit_rate))
+                effective_rate_applied = yr.corp_general_rate
+            else:
+                taxable_inc = max(D("0.00"), gl_net)
+                if yr.corp_small_rate != yr.corp_general_rate:
+                    if pack.corp_sme_cap is not None:
+                        sme_slice = min(taxable_inc, pack.corp_sme_cap)
+                        gen_slice = max(D("0.00"), taxable_inc - pack.corp_sme_cap)
+                        base_cit = sme_slice * yr.corp_small_rate + gen_slice * yr.corp_general_rate
+                        effective_rate_applied = yr.corp_small_rate if taxable_inc <= pack.corp_sme_cap else yr.corp_general_rate
+                        if taxable_inc > D("0.00"):
+                            cit_anom.append({
+                                "severity": "info",
+                                "message_fr": f"Barème PME ({float(yr.corp_small_rate*100):.2f}% jusqu'à {float(pack.corp_sme_cap):,.0f} {currency}, puis {float(yr.corp_general_rate*100):.2f}%) : éligibilité PME à confirmer par le comptable.",
+                                "message_en": f"SME band ({float(yr.corp_small_rate*100):.2f}% up to {float(pack.corp_sme_cap):,.0f} {currency}, then {float(yr.corp_general_rate*100):.2f}%): accountant must confirm SME eligibility.",
+                            })
+                    else:
+                        base_cit = taxable_inc * yr.corp_general_rate
+                        effective_rate_applied = yr.corp_general_rate
+                        if taxable_inc > D("0.00"):
+                            cit_anom.append({
+                                "severity": "info",
+                                "message_fr": f"Taux général ({float(yr.corp_general_rate*100):.2f}%) appliqué par prudence — éligibilité au taux réduit ({float(yr.corp_small_rate*100):.2f}%) non présumée.",
+                                "message_en": f"Standard corporate rate ({float(yr.corp_general_rate*100):.2f}%) conservatively applied — reduced SME rate ({float(yr.corp_small_rate*100):.2f}%) eligibility not assumed.",
+                            })
+                    est_cit = q2(base_cit * (D("1.00") + yr.corp_surcharge_rate) + taxable_inc * local_cit_rate)
+                else:
+                    effective_rate_applied = yr.corp_general_rate
+                    est_cit = q2(taxable_inc * (yr.corp_general_rate * (D("1.00") + yr.corp_surcharge_rate) + local_cit_rate))
+
             cit_sum = {
                 "legal_name": getattr(legal_profile, "legal_name", None) or company.name,
                 "tax_id_masked": mask_sensitive_id(tax_id) or "Manquant",
                 "accounting_standard": pack.accounting_standard,
+                "corporate_tax_base": pack.corporate_tax_base,
                 "gl_revenue": float(gl_rev),
                 "gl_expenses": float(gl_exp),
                 "net_income_before_tax": float(gl_net),
+                "taxable_base_amount": float(taxable_inc),
                 "imported_unposted_sales": float(imported_yr_sales),
                 "sme_rate_pct": float(yr.corp_small_rate * D("100")),
                 "general_rate_pct": float(yr.corp_general_rate * D("100")),
-                "surcharge_or_local_pct": float((yr.corp_small_rate * yr.corp_surcharge_rate + local_cit_rate) * D("100")),
+                "applied_base_rate_pct": float(effective_rate_applied * D("100")),
+                "surcharge_or_local_pct": float((effective_rate_applied * yr.corp_surcharge_rate + local_cit_rate) * D("100")),
                 "estimated_corporate_tax": float(est_cit),
             }
+            if pack.corporate_tax_base == "distributed_profit":
+                cit_sum["distributed_profit_base"] = float(taxable_inc)
+                cit_sum["retained_earnings_deferred"] = float(max(D("0.00"), gl_net))
             add_result(
                 form,
                 applicable=True,
@@ -386,7 +475,7 @@ def evaluate_international_tax_pack(
                 payload_sensitive=cit_sum,
                 missing_fields=cit_miss,
                 anomalies=cit_anom,
-                reconciliation={"gl_net_income": float(gl_net)},
+                reconciliation={"gl_net_income": float(gl_net), "taxable_base": float(taxable_inc)},
                 justifications=[{"rule": f"{rule_version} Corporate Income Tax ({yr.official_citation})", "official_url": pack.official_url}],
             )
 
@@ -399,14 +488,20 @@ def evaluate_international_tax_pack(
                     na_en="For sole proprietors / self-employed individuals only.",
                 )
                 continue
-            base_inc = max(D("0.00"), (gl_rev or imported_yr_sales) - gl_exp)
+            gross_rev = gl_rev or imported_yr_sales
+            if pack.self_employed_tax_base == "gross_turnover":
+                base_inc = max(D("0.00"), gross_rev)
+            else:
+                base_inc = max(D("0.00"), gross_rev - gl_exp)
             est_pit = q2(base_inc * yr.self_employed_rate)
             se_sum = {
                 "business_name": company.name,
                 "tax_id_masked": mask_sensitive_id(tax_id) or "Manquant",
-                "gross_income": float(gl_rev or imported_yr_sales),
+                "tax_base_mode": pack.self_employed_tax_base,
+                "gross_income": float(gross_rev),
                 "expenses": float(gl_exp),
-                "net_business_income": float(base_inc),
+                "net_business_income": float(max(D("0.00"), gross_rev - gl_exp)),
+                "taxable_base_amount": float(base_inc),
                 "reference_effective_rate_pct": float(yr.self_employed_rate * D("100")),
                 "estimated_tax": float(est_pit),
             }
@@ -432,20 +527,27 @@ def evaluate_international_tax_pack(
             tot_div = D("0.00")
             tot_div_wht = D("0.00")
             div_miss: list[dict[str, Any]] = []
-            for idx, r in enumerate(dividend_rows, 1):
-                amt = q2(r["actual_amount"])
-                wht = q2(amt * yr.dividend_wht_rate)
+            grouped_div: dict[str, list[dict[str, Any]]] = {}
+            for r in dividend_rows:
+                dkey = str(r.get("sin_raw") or "").strip().lower() or str(r.get("recipient") or "").strip().lower() or "shareholder"
+                grouped_div.setdefault(dkey, []).append(r)
+            for idx, (_dkey, drows) in enumerate(grouped_div.items(), 1):
+                recip_name = str(drows[0].get("recipient") or "Shareholder")
+                s_raw = next((str(x.get("sin_raw") or "") for x in drows if x.get("sin_raw")), "")
+                amt = q2(sum((q2(x["actual_amount"]) for x in drows), D("0.00")))
+                taxable_div = max(D("0.00"), amt - pack.dividend_exemption_threshold)
+                wht = q2(taxable_div * yr.dividend_wht_rate)
                 tot_div += amt
                 tot_div_wht += wht
-                s_raw = str(r.get("sin_raw") or "")
                 if not s_raw:
-                    div_miss.append({"field": f"shareholder_{idx}_id", "label_fr": f"ID fiscal manquant pour {r['recipient']}", "label_en": f"Missing tax ID for {r['recipient']}"})
+                    div_miss.append({"field": f"shareholder_{idx}_id", "label_fr": f"ID fiscal manquant pour {recip_name}", "label_en": f"Missing tax ID for {recip_name}"})
                 d_slips.append({
-                    "recipient": r["recipient"],
+                    "recipient": recip_name,
                     "id_raw": s_raw,
                     "id_masked": mask_sensitive_id(s_raw) or "Manquant",
-                    "dividend_type": r["dividend_type"],
+                    "dividend_type": drows[0]["dividend_type"],
                     "gross_dividend": float(amt),
+                    "taxable_dividend_above_threshold": float(taxable_div),
                     "withholding_tax": float(wht),
                     "wht_rate_pct": float(yr.dividend_wht_rate * D("100")),
                 })
