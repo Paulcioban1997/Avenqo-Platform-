@@ -10,6 +10,7 @@ Never fabricates synthetic amounts or official government tax slips (e.g. T4/RL-
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import csv
 import json
 from datetime import datetime, timezone
@@ -44,6 +45,7 @@ from backend.app.services.financial_integration_service import (
     PAYROLL_CATEGORIES,
     can_access_hr_payroll_summary,
 )
+from backend.app.services.tenant_rls import release_tenant_connection, supports_rls
 from shared.ai_engine.contracts import TenantContext
 
 _PERIOD_LABELS_FR: dict[str, str] = {
@@ -154,6 +156,13 @@ class AccountingExportService:
         )
 
         if normalized_fmt == "pdf" and str(audience).strip().lower() == "client":
+            dossier = bundle.get("source_dossier") if isinstance(bundle, Mapping) else None
+            if not (isinstance(dossier, Mapping) and bool(dossier.get("can_export_client_pdf"))):
+                raise ValueError(
+                    "Le document client (PDF) est uniquement disponible pour une facture client nominative."
+                    if is_fr
+                    else "Client Document (PDF) is only available for a single named customer invoice."
+                )
             raw = self._build_client_pdf(bundle, is_fr=is_fr)
             return (
                 raw,
@@ -249,18 +258,28 @@ class AccountingExportService:
             "tax_id_other": getattr(legal, "tax_id_other", None),
         }
 
+        # Release open Postgres transactions before parsing multi-thousand-row CSV/XLSX
+        # files on disk so Railway's idle_in_transaction_session_timeout never kills _db.
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
+
         engine = AccountingDynamicEngine(self._db)
         intelligence = engine.build_intelligence(
             tenant,
             actor_user=actor_user,
             period=period,
         )
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
+
         scope_mode = "company" if str(scope or "selected").strip().lower() == "company" else "selected"
         statements = engine.build_financial_statements(
             tenant,
             actor_user=actor_user,
             scope=scope_mode,
         )
+        if supports_rls(self._db):
+            release_tenant_connection(self._db)
 
         can_payroll = False
         if actor_user is not None:
@@ -316,6 +335,16 @@ class AccountingExportService:
 
         currency = str(intelligence.get("currency") or "CAD").upper()
         source_name = str(source_context.get("name") or "Source active")
+
+        if supports_rls(self._db):
+            expunge = getattr(self._db, "expunge", None)
+            if callable(expunge):
+                for obj in (*txs, *invs):
+                    try:
+                        expunge(obj)
+                    except Exception:
+                        pass
+            release_tenant_connection(self._db)
 
         return {
             "company_name": company_name,

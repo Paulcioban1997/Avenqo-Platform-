@@ -31,6 +31,7 @@ from backend.app.models import (
 )
 from backend.app.services.data_import_policy import DataImportPolicy
 from backend.app.services import retail_kpi_cache
+from backend.app.services.tenant_rls import release_tenant_connection, supports_rls
 from .document_extraction import (
     DocumentExtractionBundle,
     EXCEL_SUFFIXES,
@@ -461,6 +462,8 @@ class CompanyDatasetIngestionService:
         self,
         tenant: TenantContext,
         dataset_id: UUID,
+        *,
+        release_connection_before_read: bool = False,
     ) -> tuple[dict, ...]:
         dataset = self.get(tenant, dataset_id)
         current_version = next((item for item in dataset.versions if item.is_current), None)
@@ -474,6 +477,8 @@ class CompanyDatasetIngestionService:
         # `artifact_path.parent.parent` incohérent avec l'endroit où
         # `_persist_cleaning` écrit réellement le JSON nettoyé.
         prepared_path = self._storage.prepared_path(tenant.company_id, dataset.id, version_number)
+        if release_connection_before_read and supports_rls(self._session):
+            release_tenant_connection(self._session)
         try:
             payload = json.loads(prepared_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
