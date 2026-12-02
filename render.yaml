@@ -1,6 +1,6 @@
 # Free temporary Avenqo frontend. It talks only to the Railway Sandbox API.
 # Applying this file creates a Render service and requires a Render account login.
-# Keep the plan on free. Do not point this service at avenqo.ca or api.avenqo.ca.
+# Keep the plan on free. Do not point this service at avenqo.ca or api.avenqo.ca (only sandbox.avenqo.ca).
 services:
   - type: web
     name: avenqo-sandbox-web
@@ -18,6 +18,8 @@ services:
         value: sandbox
       - key: NEXT_PUBLIC_AVENQO_ENVIRONMENT
         value: sandbox
+      - key: AVENQO_PUBLIC_URL
+        value: https://sandbox.avenqo.ca
       - key: BACKEND_API_URL
         value: https://avenqo-platform-sandbox.up.railway.app
       - key: AVENQO_API_BASE_URL
