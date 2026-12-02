@@ -1530,3 +1530,83 @@ def test_summary_footer_detection_speed_and_single_flight_dedup(monkeypatch) -> 
     assert float(results[0].sales_total) == pytest.approx(500.0)
     assert float(results[1].sales_total) == pytest.approx(500.0)
 
+
+def test_sales_only_accountant_pdf_eliminates_duplicate_totals_and_includes_breakdown(env) -> None:
+    """For a confirmed sales-only multi-category source (like Superstore-utf8.csv), the accountant PDF must
+    eliminate duplicate KPI cards / zero-COGS rows / TOTAL wrap, include category + year analytical breakdowns,
+    and never leak unrelated branding."""
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    from backend.app.dependencies.datasets import (
+        get_company_dataset_ingestion_service,
+        get_data_import_policy,
+    )
+    from backend.app.services.retail_source_service import RetailSourceService
+
+    session, client, tmp_path = env
+    seed = _seed_company(session, tmp_path, "pdf_dedup")
+    owner: User = seed["owner"]
+    company: Company = seed["company"]
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    ing = get_company_dataset_ingestion_service(
+        db=session,
+        quota=get_data_import_policy(session),
+        dispatcher=None,  # type: ignore[arg-type]
+    )
+
+    csv_bytes = (
+        "Order ID,Order Date,Customer Name,Category,Sales,Profit,Quantity,Currency\n"
+        "ORD-1,2024-03-10,Client A,Furniture,1500.00,300.00,2,CAD\n"
+        "ORD-2,2024-09-18,Client B,Office Supplies,2500.00,500.00,3,CAD\n"
+        "ORD-3,2025-05-22,Client C,Technology,6000.00,1200.00,4,CAD\n"
+    ).encode("utf-8")
+    ds = ing.upload(tenant, "retail", "superstore_sample.csv", csv_bytes)
+    session.commit()
+    assert ds is not None
+
+    RetailSourceService(session).select_source(tenant, source_type="dataset", source_id=ds.id)
+
+    r_prop = client.post(
+        "/api/v1/accounting/proposals/from-selected-source",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_prop.status_code == 201
+    r_txs = client.get("/api/v1/accounting/transactions?limit=20", headers={"X-Test-User-Id": str(owner.id)})
+    assert r_txs.status_code == 200
+    for tx in r_txs.json():
+        if not tx.get("is_confirmed"):
+            r_rev = client.post(
+                f"/api/v1/accounting/transactions/{tx['id']}/review",
+                json={"action": "approve"},
+                headers={"X-Test-User-Id": str(owner.id)},
+            )
+            assert r_rev.status_code == 200
+
+    r_pdf = client.get(
+        "/api/v1/accounting/export?format=pdf&locale=fr",
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_pdf.status_code == 200 and r_pdf.content.startswith(b"%PDF")
+    reader = PdfReader(BytesIO(r_pdf.content))
+    pdf_txt = "\n".join(p.extract_text() or "" for p in reader.pages)
+
+    # 1. Total amount (10 000.00 CAD) appears only where structurally distinct:
+    # 1x Synthèse, 4x Balance de vérification (Debit/Credit + Total Debit/Total Credit), 1x État des résultats, 1x Journal (<= 7x, not 12+)
+    assert pdf_txt.count("10 000.00 CAD") <= 7
+
+    # 2. Zero duplicate / empty-zero P&L or Bilan filler rows on sales-only source
+    assert "Marge brute" not in pdf_txt
+    assert "Coût des marchandises vendues" not in pdf_txt
+    assert "Total Passifs confirmés" not in pdf_txt
+    assert "TOTAL ÉQ" not in pdf_txt
+    assert "Volume analysé" in pdf_txt
+    assert "Taxes documentées" in pdf_txt
+
+    # 3. Real source analytical breakdowns present
+    assert "Ventilation analytique de la source" in pdf_txt
+    assert "Furniture" in pdf_txt
+    assert "Office Supplies" in pdf_txt
+    assert "Technology" in pdf_txt
+    assert "2024" in pdf_txt and "2025" in pdf_txt
+    assert "fisqora" not in pdf_txt.lower()
