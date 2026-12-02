@@ -1392,3 +1392,141 @@ def test_export_single_parse_per_request_and_tenant_isolated_cache(env, monkeypa
     assert parse_calls == [str(ds_a.id), str(ds_b.id)]
 
 
+def test_summary_footer_detection_speed_and_single_flight_dedup(monkeypatch) -> None:
+    """is_summary_footer_row stays accurate on all footer variants while filtering 9,994x21 Superstore rows
+    in <1.5s, and concurrent analyze_dataset calls share a single parse via single-flight coalescing."""
+    import threading
+    import time
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from backend.app.dependencies import datasets as datasets_deps
+    from backend.app.services import universal_data_intelligence as udi_mod
+
+    # 1. Accuracy assertions across footer variants & normal data rows
+    for footer_label in (
+        "Total",
+        "Sous-total",
+        "TPS",
+        "TVQ",
+        "Montant dû",
+        "Solde à payer",
+        "Grand Total",
+        "Total général",
+    ):
+        assert udi_mod.is_summary_footer_row(
+            {"Order Date": "", "Product Name": footer_label, "Sales": "1250.00"},
+            primary_id_cols=("Order Date",),
+        )
+
+    assert not udi_mod.is_summary_footer_row(
+        {"Order Date": "2026-11-15", "Product Name": "Xerox Total Paper", "Sales": "125.00"},
+        primary_id_cols=("Order Date",),
+    )
+    assert not udi_mod.is_summary_footer_row(
+        {"Order Date": "2026-11-15", "Product Name": "Total", "Sales": "99.00"},
+        primary_id_cols=("Order Date",),
+    )
+
+    # 2. Speed guard on 9,994 x 21 Superstore-shaped rows
+    superstore_rows = [
+        {
+            "Row ID": str(i),
+            "Order ID": f"CA-2016-{100000 + (i // 2)}",
+            "Order Date": f"{(i % 12) + 1}/{(i % 28) + 1}/{2014 + (i % 4)}",
+            "Ship Date": f"{(i % 12) + 1}/{(i % 28) + 1}/{2014 + (i % 4)}",
+            "Ship Mode": "Second Class",
+            "Customer ID": f"CG-{10000 + (i % 793)}",
+            "Customer Name": f"Customer {i % 793}",
+            "Segment": "Consumer",
+            "Country": "United States",
+            "City": "Henderson",
+            "State": "Kentucky",
+            "Postal Code": "42420",
+            "Region": "South",
+            "Product ID": f"FUR-BO-{10000000 + (i % 1800)}",
+            "Category": "Office Supplies",
+            "Sub-Category": "Paper",
+            "Product Name": f"Xerox Total Solution {i % 1800}",
+            "Sales": "125.40",
+            "Quantity": "2",
+            "Discount": "0.1",
+            "Profit": "15.20",
+        }
+        for i in range(1, 9995)
+    ]
+    t0 = time.perf_counter()
+    kept = [
+        r
+        for r in superstore_rows
+        if not udi_mod.is_summary_footer_row(r, primary_id_cols=("Order Date", "Order ID"))
+    ]
+    elapsed = time.perf_counter() - t0
+    assert len(kept) == 9994
+    assert elapsed < 1.5, f"is_summary_footer_row too slow on 9,994x21 rows: {elapsed:.2f}s"
+
+    # 3. Single-flight deduplication under concurrent analyze_dataset calls
+    with udi_mod._DATASET_ANALYSIS_CACHE_LOCK:
+        udi_mod._DATASET_ANALYSIS_CACHE.clear()
+        udi_mod._DATASET_ANALYSIS_INFLIGHT.clear()
+
+    read_calls = 0
+    read_lock = threading.Lock()
+    entered_read = threading.Event()
+
+    class _FakeIngestion:
+        def get_cleaned_rows(self, _tenant, _ds_id, **_kwargs):
+            nonlocal read_calls
+            with read_lock:
+                read_calls += 1
+            entered_read.set()
+            time.sleep(0.08)
+            return (
+                {"Order Date": "2026-11-01", "Order ID": "ORD-1", "Sales": "500.00", "Currency": "CAD"},
+            )
+
+    monkeypatch.setattr(datasets_deps, "get_company_dataset_ingestion_service", lambda **_kw: _FakeIngestion())
+    monkeypatch.setattr(datasets_deps, "get_data_import_policy", lambda _db: None)
+
+    ds_stub = SimpleNamespace(
+        id=uuid4(),
+        name="concurrent_sales.csv",
+        type="csv",
+        uploaded_at=None,
+        updated_at=None,
+        rows_count=1,
+        profile=None,
+        mapping=None,
+        versions=[SimpleNamespace(version_number=1, is_current=True)],
+    )
+    tenant = TenantContext(company_id=uuid4(), user_id=uuid4())
+
+    results: list[Any] = []
+    errors: list[BaseException] = []
+
+    def _worker(wait_first: bool) -> None:
+        try:
+            if wait_first:
+                assert entered_read.wait(timeout=2.0)
+            res = udi_mod.UniversalDataIntelligenceEngine(None).analyze_dataset(  # type: ignore[arg-type]
+                tenant,
+                ds_stub,  # type: ignore[arg-type]
+                company_currency="CAD",
+            )
+            results.append(res)
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    t1 = threading.Thread(target=_worker, args=(False,))
+    t2 = threading.Thread(target=_worker, args=(True,))
+    t1.start()
+    t2.start()
+    t1.join(timeout=5.0)
+    t2.join(timeout=5.0)
+
+    assert not errors
+    assert len(results) == 2
+    assert read_calls == 1
+    assert float(results[0].sales_total) == pytest.approx(500.0)
+    assert float(results[1].sales_total) == pytest.approx(500.0)
+

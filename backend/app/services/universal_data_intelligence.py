@@ -72,28 +72,65 @@ from shared.ai_engine.dataset_ingestion.readiness import assess_capability_readi
 
 logger = logging.getLogger(__name__)
 
-# Short-lived, tenant- & version-isolated analysis cache so repeated dashboard / export calls
-# on a 10k+ row file never trigger triple full-file reparsing or Render 30s HTTP proxy timeouts.
+# Short-lived, tenant- & version-isolated analysis cache (+ single-flight coalescing) so
+# repeated / concurrent dashboard / overview / export calls on a 10k+ row file never trigger
+# redundant full-file reparsing or Render 30s HTTP proxy timeouts.
 _DATASET_ANALYSIS_CACHE_LOCK = threading.Lock()
 _DATASET_ANALYSIS_CACHE: OrderedDict[tuple[Any, ...], tuple[float, DetectedFinancialDatasetAnalysis | None]] = OrderedDict()
+_DATASET_ANALYSIS_INFLIGHT: dict[tuple[Any, ...], threading.Event] = {}
 _DATASET_ANALYSIS_CACHE_MAXSIZE = 64
-_DATASET_ANALYSIS_CACHE_TTL_SECONDS = 60.0
+_DATASET_ANALYSIS_CACHE_TTL_SECONDS = 300.0
+
+
+def _cache_get_dataset_analysis_locked(
+    key: tuple[Any, ...],
+) -> tuple[bool, DetectedFinancialDatasetAnalysis | None]:
+    now = time.monotonic()
+    entry = _DATASET_ANALYSIS_CACHE.get(key)
+    if entry is None:
+        return False, None
+    ts, val = entry
+    if (now - ts) > _DATASET_ANALYSIS_CACHE_TTL_SECONDS:
+        _DATASET_ANALYSIS_CACHE.pop(key, None)
+        return False, None
+    _DATASET_ANALYSIS_CACHE.move_to_end(key)
+    return True, copy.deepcopy(val)
 
 
 def _cache_get_dataset_analysis(
     key: tuple[Any, ...],
 ) -> tuple[bool, DetectedFinancialDatasetAnalysis | None]:
-    now = time.monotonic()
     with _DATASET_ANALYSIS_CACHE_LOCK:
-        entry = _DATASET_ANALYSIS_CACHE.get(key)
-        if entry is None:
-            return False, None
-        ts, val = entry
-        if (now - ts) > _DATASET_ANALYSIS_CACHE_TTL_SECONDS:
-            _DATASET_ANALYSIS_CACHE.pop(key, None)
-            return False, None
-        _DATASET_ANALYSIS_CACHE.move_to_end(key)
-        return True, copy.deepcopy(val)
+        return _cache_get_dataset_analysis_locked(key)
+
+
+def _cache_acquire_or_wait(
+    key: tuple[Any, ...],
+) -> tuple[bool, DetectedFinancialDatasetAnalysis | None, threading.Event | None]:
+    while True:
+        with _DATASET_ANALYSIS_CACHE_LOCK:
+            hit, val = _cache_get_dataset_analysis_locked(key)
+            if hit:
+                return True, val, None
+            wait_ev = _DATASET_ANALYSIS_INFLIGHT.get(key)
+            if wait_ev is None:
+                ev = threading.Event()
+                _DATASET_ANALYSIS_INFLIGHT[key] = ev
+                return False, None, ev
+        if not wait_ev.wait(timeout=30.0):
+            return False, None, None
+
+
+def _cache_release_inflight(
+    key: tuple[Any, ...] | None,
+    ev: threading.Event | None,
+) -> None:
+    if key is None or ev is None:
+        return
+    with _DATASET_ANALYSIS_CACHE_LOCK:
+        if _DATASET_ANALYSIS_INFLIGHT.get(key) is ev:
+            _DATASET_ANALYSIS_INFLIGHT.pop(key, None)
+        ev.set()
 
 
 def _cache_put_dataset_analysis(
@@ -133,6 +170,20 @@ _SUMMARY_FOOTER_TOKENS = frozenset({
     "total_taxes",
     "remise_totale",
 })
+
+_FAST_FOOTER_HINT_RE = re.compile(
+    r"(?:^|\b)(?:total|grand|sous|sub|tps|tvq|tva|hst|gst|qst|tax|solde|balance|amount|montant|net|remise)",
+    re.IGNORECASE,
+)
+
+_SUMMARY_FOOTER_PREFIXES = (
+    "total_",
+    "sous_total",
+    "subtotal",
+    "montant_total",
+    "solde_a_payer",
+    "net_a_payer",
+)
 
 _HEADER_CANDIDATE_TOKENS = frozenset({
     "date", "jour", "periode", "client", "customer", "destinataire", "fournisseur",
@@ -189,38 +240,35 @@ def _parse_any_datetime(raw: Any) -> datetime | None:
 
 def is_summary_footer_row(row: Mapping[str, Any], primary_id_cols: tuple[str, ...] = ()) -> bool:
     """Detect subtotal / tax / grand-total footer rows so line-item sums never double-count."""
-    non_empty_texts: list[str] = []
+    has_footer_candidate = False
     for k, v in row.items():
-        if k.startswith("_") or v is None:
+        if k.startswith("_") or v is None or isinstance(v, (int, float, Decimal)):
             continue
-        if isinstance(v, (int, float, Decimal)):
+        s = v.strip() if isinstance(v, str) else str(v).strip()
+        if not s or len(s) > 80 or not _FAST_FOOTER_HINT_RE.search(s):
             continue
-        s = str(v).strip()
-        if not s or parse_decimal_amount(s) is not None or _parse_any_datetime(s) is not None:
-            continue
-        non_empty_texts.append(normalize_col_token(s))
+        tok = normalize_col_token(s)
+        if tok in _SUMMARY_FOOTER_TOKENS or tok.startswith(_SUMMARY_FOOTER_PREFIXES):
+            has_footer_candidate = True
+            break
 
-    if not non_empty_texts:
+    if not has_footer_candidate:
         return False
 
-    # If a row has an explicit non-summary order/date/invoice identifier AND multiple descriptive tokens, keep it
+    # Preserve data rows carrying an explicit non-summary date identifier (e.g. a product named "Total").
     for id_col in primary_id_cols:
         id_val = row.get(id_col)
         if id_val is not None and str(id_val).strip():
             tok = normalize_col_token(str(id_val))
-            if tok and tok not in _SUMMARY_FOOTER_TOKENS and not any(tok.startswith(st + "_") for st in _SUMMARY_FOOTER_TOKENS):
-                if _parse_any_datetime(id_val) is not None:
-                    return False
+            if (
+                tok
+                and tok not in _SUMMARY_FOOTER_TOKENS
+                and not any(tok.startswith(st + "_") for st in _SUMMARY_FOOTER_TOKENS)
+                and _parse_any_datetime(id_val) is not None
+            ):
+                return False
 
-    for tok in non_empty_texts:
-        if tok in _SUMMARY_FOOTER_TOKENS:
-            return True
-        if any(
-            tok.startswith(prefix)
-            for prefix in ("total_", "sous_total", "subtotal", "montant_total", "solde_a_payer", "net_a_payer")
-        ):
-            return True
-    return False
+    return True
 
 
 def extract_shifted_header_table_from_sheets(
@@ -1123,6 +1171,7 @@ class UniversalDataIntelligenceEngine:
             if curr_ver is not None:
                 current_ver_num = int(getattr(curr_ver, "version_number", 0) or 0)
         cache_key: tuple[Any, ...] | None = None
+        inflight_ev: threading.Event | None = None
         if current_ver_num is not None:
             cache_key = (
                 str(tenant.company_id),
@@ -1135,12 +1184,56 @@ class UniversalDataIntelligenceEngine:
                 period_start.isoformat() if period_start else "",
                 period_end.isoformat() if period_end else "",
             )
-            hit, cached_analysis = _cache_get_dataset_analysis(cache_key)
+            hit, cached_analysis, inflight_ev = _cache_acquire_or_wait(cache_key)
             if hit:
                 if release_db_before_io and supports_rls(self._db):
                     release_tenant_connection(self._db)
                 return cached_analysis
 
+        try:
+            return self._analyze_dataset_uncached(
+                tenant=tenant,
+                dataset=dataset,
+                ds_id=ds_id,
+                ds_name=ds_name,
+                ds_type=ds_type,
+                ds_stub=ds_stub,
+                ingestion=ingestion,
+                base_ingestion=base_ingestion,
+                schema_json=schema_json,
+                inv_meta=inv_meta,
+                existing_canon=existing_canon,
+                cache_key=cache_key,
+                company_currency=company_currency,
+                period_start=period_start,
+                period_end=period_end,
+                release_db_before_io=release_db_before_io,
+            )
+        finally:
+            _cache_release_inflight(cache_key, inflight_ev)
+
+    def _analyze_dataset_uncached(
+        self,
+        *,
+        tenant: TenantContext,
+        dataset: Dataset,
+        ds_id: UUID,
+        ds_name: str,
+        ds_type: str,
+        ds_stub: Any,
+        ingestion: Any,
+        base_ingestion: Any,
+        schema_json: dict[str, Any],
+        inv_meta: dict[str, Any] | None,
+        existing_canon: dict[str, str],
+        cache_key: tuple[Any, ...] | None,
+        company_currency: str,
+        period_start: datetime | None,
+        period_end: datetime | None,
+        release_db_before_io: bool,
+    ) -> DetectedFinancialDatasetAnalysis | None:
+        rows: list[dict[str, Any]] = []
+        cols: list[str] = []
         raw_suffix = Path(ds_name).suffix.lower() or (
             f".{ds_type.strip().lower().lstrip('.')}" if ds_type else ""
         )
@@ -1160,18 +1253,16 @@ class UniversalDataIntelligenceEngine:
                 resolved_raw_path = None
 
         try:
-            rows = [
-                dict(r)
-                for r in ingestion.get_cleaned_rows(
-                    tenant,
-                    ds_id,
-                    release_connection_before_read=release_db_before_io,
-                )
-            ]
+            raw_rows = ingestion.get_cleaned_rows(
+                tenant,
+                ds_id,
+                release_connection_before_read=release_db_before_io,
+            )
+            rows = [r if isinstance(r, dict) else dict(r) for r in raw_rows]
         except TypeError:
             # Test doubles stubbing get_cleaned_rows(tenant, dataset_id) with 2 args
             try:
-                rows = [dict(r) for r in ingestion.get_cleaned_rows(tenant, ds_id)]
+                rows = [r if isinstance(r, dict) else dict(r) for r in ingestion.get_cleaned_rows(tenant, ds_id)]
             except Exception:
                 rows = []
         except Exception:
@@ -1180,7 +1271,7 @@ class UniversalDataIntelligenceEngine:
                 if release_db_before_io:
                     ds_for_reload = self._db.get(Dataset, ds_id)
                 if ds_for_reload is not None:
-                    rows = [dict(r) for r in ingestion._reload_current_version_rows(ds_for_reload)]
+                    rows = [r if isinstance(r, dict) else dict(r) for r in ingestion._reload_current_version_rows(ds_for_reload)]
                 if release_db_before_io and supports_rls(self._db):
                     release_tenant_connection(self._db)
             except Exception as exc:

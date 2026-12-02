@@ -554,6 +554,7 @@ export function AccountingView() {
   const [loadError, setLoadError] = useState(false);
   const [loadedSourceKey, setLoadedSourceKey] = useState<string | null>(null);
   const loadSequence = useRef(0);
+  const activeLoadController = useRef<AbortController | null>(null);
   const sourceKey = `${session?.identity?.company?.id ?? ""}:${session?.identity?.user?.id ?? ""}:${session?.sourceRevision ?? 0}`;
   const sourceSelectionState = session?.sourceSelectionState;
   const [refreshing, setRefreshing] = useState(false);
@@ -620,6 +621,10 @@ export function AccountingView() {
 
   const loadData = useCallback(async () => {
     if (sourceSelectionState) return;
+    activeLoadController.current?.abort();
+    const controller = new AbortController();
+    activeLoadController.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
     const sequence = ++loadSequence.current;
     setLoading(true);
     setLoadError(false);
@@ -628,19 +633,23 @@ export function AccountingView() {
     try {
       const headers = getAuthHeaders();
       const scopeSuffix = ledgerScope === "company" ? "&scope=company" : "";
+      const signal = controller.signal;
       const responses = await Promise.all([
-        fetch(`/api/v1/accounting/overview?period=${encodeURIComponent(periodFilter)}`, { headers }),
-        fetch("/api/v1/accounting/margins", { headers }),
-        fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}${scopeSuffix}`, { headers }),
-        fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}${scopeSuffix}`, { headers }),
-        fetch("/api/v1/accounting/anomalies", { headers }),
-        fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers }),
+        fetch(`/api/v1/accounting/overview?period=${encodeURIComponent(periodFilter)}`, { headers, signal }),
+        fetch("/api/v1/accounting/margins", { headers, signal }),
+        fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }),
+        fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }),
+        fetch("/api/v1/accounting/anomalies", { headers, signal }),
+        fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers, signal }),
       ]);
       if (responses.some((response) => !response.ok)) throw new Error("Accounting request failed");
       const [ovData, mgData, invData, txData, anomData, fcData] = await Promise.all(
         responses.map((response) => response.json())
       );
-      const stmtResp = await fetch(`/api/v1/accounting/statements?scope=${ledgerScope}`, { headers }).catch(() => null);
+      const stmtResp = await fetch(`/api/v1/accounting/statements?scope=${ledgerScope}`, {
+        headers,
+        signal,
+      }).catch(() => null);
       const stmtData = stmtResp && stmtResp.ok ? await stmtResp.json().catch(() => null) : null;
       if (sequence !== loadSequence.current) return;
       const rawList: EnrichedInvoiceItem[] = Array.isArray(invData)
@@ -683,6 +692,10 @@ export function AccountingView() {
       setLoadError(true);
       setLoadedSourceKey(sourceKey);
     } finally {
+      window.clearTimeout(timeoutId);
+      if (activeLoadController.current === controller) {
+        activeLoadController.current = null;
+      }
       if (sequence === loadSequence.current) setLoading(false);
     }
   }, [invoiceLimit, ledgerScope, periodFilter, sourceKey, sourceSelectionState]);
@@ -691,6 +704,7 @@ export function AccountingView() {
     void loadData();
     return () => {
       loadSequence.current += 1;
+      activeLoadController.current?.abort();
     };
   }, [loadData]);
 
