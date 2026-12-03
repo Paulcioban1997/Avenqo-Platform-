@@ -152,10 +152,10 @@ class TaxExportService:
             self._log_export(tenant.company_id, actor_user, norm_fmt, preparation=prep)
             return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f"{base_name}.xlsx"
 
-        if norm_fmt in {"docx", "txt"}:
-            data = self._build_docx(detail) if norm_fmt == "docx" else self._build_txt(detail)
+        if norm_fmt in {"docx", "txt", "html"}:
+            data = self._build_docx(detail) if norm_fmt == "docx" else self._build_word_preview(detail) if norm_fmt == "html" else self._build_txt(detail)
             self._log_export(tenant.company_id, actor_user, norm_fmt, preparation=prep)
-            media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if norm_fmt == "docx" else "text/plain; charset=utf-8"
+            media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if norm_fmt == "docx" else "text/html; charset=utf-8" if norm_fmt == "html" else "text/plain; charset=utf-8"
             return data, media, f"{base_name}.{norm_fmt}"
 
         if norm_fmt == "csv":
@@ -353,6 +353,21 @@ class TaxExportService:
         output = BytesIO()
         document.save(output)
         return output.getvalue()
+
+    def _build_word_preview(self, detail: dict[str, Any]) -> bytes:
+        # An escaped, script-free preview of the same complete content as DOCX.
+        # Word pagination depends on the reader's fonts and printer settings.
+        rows = "".join(f"<tr><th>{escape(key)}</th><td>{escape(value)}</td></tr>" for key, value in self._document_rows(detail))
+        html = ("<!doctype html><html><head><meta charset='utf-8'><style>"
+                "body{font:14px Arial;color:#172033;margin:2em}table{border-collapse:collapse;width:100%}"
+                "th,td{border:1px solid #ccd3df;text-align:left;padding:8px;overflow-wrap:anywhere}"
+                "thead{display:table-header-group}tr{break-inside:avoid}header{background:#fff1ca;padding:12px}"
+                "@page{size:letter;margin:15mm}</style></head><body>"
+                f"<header>{escape(str(detail['preparatory_banner']))}</header>"
+                f"<h1>{escape(str(detail['title']))}</h1>"
+                f"<p>{detail['fiscal_year']} | {escape(str(detail['currency_code']))} | v{detail['version']}</p>"
+                f"<table><thead><tr><th>Champ / Field</th><th>Valeur / Value</th></tr></thead><tbody>{rows}</tbody></table></body></html>")
+        return html.encode("utf-8")
 
     def _build_xlsx(self, detail: dict[str, Any]) -> bytes:
         wb = openpyxl.Workbook()

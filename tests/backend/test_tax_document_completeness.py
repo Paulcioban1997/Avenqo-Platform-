@@ -25,3 +25,7 @@ def test_full_document_retains_all_rows_and_nested_values():
     assert "TEST-124" in word_text and "source-124" in word_text
     assert "tax_identifier" in word_text
     assert "source-124" in service._build_txt(detail).decode("utf-8")
+    detail["summary"]["untrusted_label"] = "<script>alert(1)</script>"
+    html = service._build_word_preview(detail).decode("utf-8")
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "source-124" in html

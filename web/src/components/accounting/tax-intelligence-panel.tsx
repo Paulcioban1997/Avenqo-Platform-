@@ -179,6 +179,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const [pdfPreviewState, setPdfPreviewState] = useState<"idle" | "loading" | "ready" | "unavailable">("idle");
   const pdfPreviewReqRef = useRef(0);
   const pdfFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const [wordPreview, setWordPreview] = useState<string | null>(null);
   const overviewReqSeqRef = useRef(0);
   const overviewAbortRef = useRef<AbortController | null>(null);
   const openerBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -186,6 +187,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const dialogPanelRef = useRef<HTMLDivElement | null>(null);
 
   const closeInspectDialog = useCallback(() => {
+    setWordPreview(null);
     setInspectedForm(null);
     pdfPreviewReqRef.current += 1;
     setPdfPreviewState("idle");
@@ -456,6 +458,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
 
   /** Load the real server-generated PDF so the client sees the exact paper document, never raw data. */
   const loadPdfPreview = async (prepId: string) => {
+    setWordPreview(null);
     const reqId = ++pdfPreviewReqRef.current;
     setPdfPreviewUrl(null);
     if (typeof URL.createObjectURL !== "function") {
@@ -988,6 +991,16 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
             {pdfPreviewState === "ready" && pdfPreviewUrl && (
               <div className="rounded-xl bg-slate-200 dark:bg-slate-800 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button type="button" className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold" onClick={async () => {
+                    if (wordPreview) { setWordPreview(null); return; }
+                    const requestId = pdfPreviewReqRef.current;
+                    try {
+                      const response = await fetch(`/api/v1/tax/preparations/${inspectedForm.id}/export?format=html`, { headers: getAuthHeaders() });
+                      if (!response.ok) return;
+                      const html = await response.text();
+                      if (requestId === pdfPreviewReqRef.current) setWordPreview(html);
+                    } catch { /* Keep the complete PDF available if Word preview fails. */ }
+                  }}>{wordPreview ? "PDF" : (isFr ? "Aperçu du contenu Word" : "Word content preview")}</button>
                   <button type="button" onClick={() => void pdfFrameRef.current?.requestFullscreen()} className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold">
                     {isFr ? "Plein écran" : "Full screen"}
                   </button>
@@ -1012,6 +1025,8 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                   </a>
                 </div>
                 <iframe
+                  sandbox={wordPreview ? "allow-same-origin allow-modals" : undefined}
+                  srcDoc={wordPreview || undefined}
                   ref={pdfFrameRef}
                   title={isFr ? "Aperçu PDF du document fiscal" : "Tax document PDF preview"}
                   src={`${pdfPreviewUrl}#view=FitH`}
