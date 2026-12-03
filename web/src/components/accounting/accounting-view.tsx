@@ -578,9 +578,13 @@ export function AccountingView() {
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
   const [ledgerScope, setLedgerScope] = useState<"selected" | "company">("selected");
+  const ledgerSourceKey = useRef(sourceKey);
 
   useEffect(() => {
-    setLedgerScope("selected");
+    if (ledgerSourceKey.current !== sourceKey) {
+      ledgerSourceKey.current = sourceKey;
+      setLedgerScope("selected");
+    }
   }, [sourceKey]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
@@ -1387,7 +1391,9 @@ export function AccountingView() {
     );
   }
 
-  if (loading || loadedSourceKey !== sourceKey || loadError) {
+  // A same-source refresh must not unmount the tax workspace and its filters.
+  // Source changes and failures still hide stale or unauthorized data.
+  if (loadedSourceKey !== sourceKey || loadError) {
     return (
       <div className="p-6 space-y-3" role={loadError && !loading ? "alert" : "status"}>
         <p>
@@ -2077,7 +2083,8 @@ export function AccountingView() {
       (chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null));
 
   return (
-    <div className="space-y-5 w-full pb-12">
+    <div className="space-y-5 w-full pb-12" aria-busy={loading}>
+      {loading && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{isFr ? "Actualisation des données comptables…" : "Refreshing accounting data…"}</p>}
       {/* 1. Ultra-Clean Executive Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
         <div className="flex items-start sm:items-center gap-3">

@@ -22,23 +22,28 @@ function LegalProfileEditor({ onSaved }: Props) {
   const copy = getContractsUi(locale).copy;
   const [profile, setProfile] = useState<Record<string, string | boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
+    setLoaded(false);
+    setError(null);
     void (async () => {
       try {
         const response = await apiFetch("/api/v1/contracts/legal-profile", { headers: getAuthHeaders(), signal: controller.signal });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        if (!controller.signal.aborted) setProfile(data || {});
+        if (!controller.signal.aborted) { setProfile(data || {}); setLoaded(true); }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : copy.validationError);
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [copy.validationError]);
+  }, [copy.validationError, loadAttempt]);
 
   const fields: Array<[string, string, boolean, string?]> = [
     ["legal_name", copy.legalName, true], ["trade_name", copy.tradeName, false],
@@ -60,7 +65,10 @@ function LegalProfileEditor({ onSaved }: Props) {
   ];
   const change = (key: string, value: string | boolean) => { setSaved(false); setProfile(p => ({ ...p, [key]: value })); };
   const save = async (event: FormEvent) => {
-    event.preventDefault(); setSaving(true); setError(null); setSaved(false);
+    event.preventDefault();
+    if (!loaded || saving) return;
+    if (!String(profile.legal_entity_type || "").trim()) { setError(copy.validationError); return; }
+    setSaving(true); setError(null); setSaved(false);
     try {
       const response = await apiFetch("/api/v1/contracts/legal-profile", {
         method: "POST", headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
@@ -76,10 +84,23 @@ function LegalProfileEditor({ onSaved }: Props) {
     finally { setSaving(false); }
   };
   if (loading) return <p role="status">{copy.pdfLoading}</p>;
+  if (!loaded) return <div className="space-y-3" role="alert">
+    <p>{error || copy.validationError}</p>
+    <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white">{fr ? "Réessayer" : "Retry"}</button>
+  </div>;
   return <form onSubmit={save} className="space-y-5 rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 dark:border-white/15 dark:bg-[#0B132B] dark:text-white">
     <h2 className="text-lg font-bold">{fr ? "Identité légale et fiscale" : "Legal and tax identity"}</h2>
     <p className="text-sm text-slate-600 dark:text-slate-300">{fr ? "Renseignez les identifiants qui s’appliquent à votre entreprise. Ils alimentent ses documents fiscaux ; un champ absent restera signalé comme manquant." : "Enter the identifiers applicable to your company. They supply its tax documents; missing information remains explicitly marked."}</p>
     <div className="grid gap-4 sm:grid-cols-2">
+      <label className="text-sm">{fr ? "Forme juridique" : "Legal entity type"} *
+        <select required name="legal_entity_type" value={String(profile.legal_entity_type || "")} onChange={e => change("legal_entity_type", e.target.value)} className="mt-1 block w-full rounded-lg border p-2 dark:bg-slate-900">
+          <option value="">{fr ? "Choisir" : "Choose"}</option>
+          <option value="Corporation">{fr ? "Société par actions" : "Corporation"}</option>
+          <option value="Sole Proprietorship">{fr ? "Entreprise individuelle" : "Sole proprietorship"}</option>
+          <option value="Partnership">{fr ? "Société de personnes" : "Partnership"}</option>
+          {profile.legal_entity_type && !["Corporation", "Sole Proprietorship", "Partnership"].includes(String(profile.legal_entity_type)) && <option value={String(profile.legal_entity_type)}>{String(profile.legal_entity_type)}</option>}
+        </select>
+      </label>
       {fields.map(([key, label, required, type]) => <label key={key} className="text-sm">{label}{required ? " *" : ""}
         <input name={key} type={type || "text"} required={required} value={String(profile[key] ?? "")} onChange={e => change(key, e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-transparent p-2 dark:border-white/20" />
       </label>)}

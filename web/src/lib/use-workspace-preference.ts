@@ -13,7 +13,9 @@ export function useWorkspacePreference<T extends string | number>(
       const stored: unknown = key ? JSON.parse(localStorage.getItem(key) || "null") : null;
       if (accepts(stored)) value = stored;
     } catch { /* Storage may be disabled; filters still work in memory. */ }
-    setEntry({ key, value });
+    // Activity reconnects effects on resume. Retained state is authoritative
+    // for the same scope, including when storage writes have failed.
+    setEntry(previous => previous.key === key ? previous : { key, value });
   }, [key, fallback, accepts]);
   const setValue = useCallback<Dispatch<SetStateAction<T>>>((next) => {
     setEntry(previous => {
