@@ -4,6 +4,14 @@ import { LiveDashboardPanel } from "@/components/dashboard/live-dashboard-panel"
 import { LIVE_BI_COPY } from "@/lib/i18n/live-bi-copy";
 import { LOCALES } from "@/lib/i18n/locales";
 
+const { sessionIdentity } = vi.hoisted(() => ({
+  sessionIdentity: { company: { id: "test-company" }, user: { id: "test-user" } },
+}));
+
+vi.mock("@/lib/session-context", () => ({
+  useSession: () => ({ identity: sessionIdentity }),
+}));
+
 describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -35,6 +43,8 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
         }
         if (url.includes("/api/v1/live/dashboard")) {
           return Response.json({
+            company_id: sessionIdentity.company.id,
+            actor_user_id: sessionIdentity.user.id,
             company_name: "Transport Express QC",
             currency: "CAD",
             window_days: 30,
@@ -115,6 +125,8 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
       expect(postBodies).toHaveLength(1);
       expect(postBodies[0].product_or_service).toBe("Livraison #88");
       expect(postBodies[0].amount).toBe(350);
+      expect(postBodies[0].expected_company_id).toBe(sessionIdentity.company.id);
+      expect(postBodies[0].expected_user_id).toBe(sessionIdentity.user.id);
     });
   });
 
