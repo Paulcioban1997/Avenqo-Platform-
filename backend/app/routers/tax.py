@@ -160,6 +160,21 @@ def get_tax_preparation_detail(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.post("/preparations/{preparation_id}/refresh")
+def refresh_tax_preparation(
+    preparation_id: UUID,
+    identity: CurrentIdentity = Depends(_require_tax_perm("tax:prepare")),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict:
+    try:
+        return TaxIntelligenceEngine(db).refresh_preparation(tenant, identity.user, preparation_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.post("/preparations/{preparation_id}/review")
 def review_tax_preparation(
     preparation_id: UUID,

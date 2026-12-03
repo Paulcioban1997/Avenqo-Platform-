@@ -18,6 +18,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { useOptionalSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { getTaxIntelligenceCopy } from "@/lib/i18n/tax-intelligence-copy";
 import type { LocaleCode } from "@/lib/i18n/types";
@@ -160,6 +161,8 @@ export function TaxDetailValue({ value, locale, isFr }: { value: unknown; locale
 export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = (locale || "fr").toLowerCase().startsWith("fr");
   const copy = getTaxIntelligenceCopy(locale);
+  const session = useOptionalSession();
+  const canPrepare = session?.identity?.user.permissions?.includes("tax:prepare") ?? false;
   const numberLocale = String(locale || "fr").toLowerCase().startsWith("fr") ? "fr-CA" : String(locale || "en");
 
   const [jurisdictions, setJurisdictions] = useState<CountryJurisdiction[]>([]);
@@ -178,6 +181,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [pdfPreviewState, setPdfPreviewState] = useState<"idle" | "loading" | "ready" | "unavailable">("idle");
   const pdfPreviewReqRef = useRef(0);
+  const inspectReqRef = useRef(0);
   const pdfFrameRef = useRef<HTMLIFrameElement | null>(null);
   const [wordPreview, setWordPreview] = useState<string | null>(null);
   const overviewReqSeqRef = useRef(0);
@@ -187,6 +191,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const dialogPanelRef = useRef<HTMLDivElement | null>(null);
 
   const closeInspectDialog = useCallback(() => {
+    inspectReqRef.current += 1;
     setWordPreview(null);
     setInspectedForm(null);
     pdfPreviewReqRef.current += 1;
@@ -483,6 +488,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   };
 
   const handleInspectForm = async (form: TaxFormItem, openerEl: HTMLButtonElement | null) => {
+    const requestId = ++inspectReqRef.current;
     openerBtnRef.current = openerEl;
     if (!form.id) {
       pdfPreviewReqRef.current += 1;
@@ -491,20 +497,23 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
       setInspectedForm(form);
       return;
     }
-    void loadPdfPreview(form.id);
+    setFeedback(null);
     try {
-      const resp = await fetch(`/api/v1/tax/preparations/${form.id}`, {
-        headers: getAuthHeaders(),
+      const refresh = canPrepare && !["approved", "amended", "cancelled"].includes(form.status);
+      const resp = await fetch(`/api/v1/tax/preparations/${form.id}${refresh ? "/refresh" : ""}`, {
+        method: refresh ? "POST" : "GET", headers: getAuthHeaders(),
       });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       if (resp.ok) {
         const saved = await resp.json();
+        if (requestId !== inspectReqRef.current) return;
         setInspectedForm({ ...form, ...saved });
+        void loadPdfPreview(form.id);
         return;
       }
-    } catch {
-      /* fall back to card item */
+    } catch (error) {
+      if (requestId === inspectReqRef.current) setFeedback({ tone: "err", text: `${isFr ? "Impossible de vérifier le document actuel" : "Unable to verify the current document"}: ${error instanceof Error ? error.message : ""}` });
     }
-    setInspectedForm(form);
   };
 
   const renderFormCard = (f: TaxFormItem) => (
@@ -962,6 +971,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                 <div className="font-bold text-amber-700 dark:text-amber-300">
                   {copy.missingFieldsTitle}
                 </div>
+                <a href="/settings/legal-profile" className="inline-block py-2 font-semibold underline">{isFr ? "Compléter le profil légal et fiscal" : "Complete legal and tax profile"}</a>
                 {inspectedForm.missing_fields.map((m, idx) => (
                   <div key={idx}>• {isFr ? m.label_fr : m.label_en}</div>
                 ))}
@@ -995,7 +1005,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                     if (wordPreview) { setWordPreview(null); return; }
                     const requestId = pdfPreviewReqRef.current;
                     try {
-                      const response = await fetch(`/api/v1/tax/preparations/${inspectedForm.id}/export?format=html`, { headers: getAuthHeaders() });
+                      const response = await fetch(`/api/v1/tax/preparations/${inspectedForm.id}/export?format=html&locale=${encodeURIComponent(String(locale || "fr"))}`, { headers: getAuthHeaders() });
                       if (!response.ok) return;
                       const html = await response.text();
                       if (requestId === pdfPreviewReqRef.current) setWordPreview(html);

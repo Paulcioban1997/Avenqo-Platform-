@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
+import { useWorkspacePreference, isPreferenceString, isLiveWindow } from "@/lib/use-workspace-preference";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
 import type { LocaleCode } from "@/lib/i18n/types";
 
@@ -95,6 +96,7 @@ interface LiveDashboardData {
     expenses: number;
   };
   series: Array<{ period: string; revenue: number; settled: number; events: number }>;
+  hourly_activity?: Array<{ period: string; events: number }>;
   recent_events: LiveEventItem[];
   sources: LiveSourceItem[];
   establishments: Array<{ id: string; label: string; subdivision_code?: string | null }>;
@@ -123,6 +125,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const companyId = identity?.company.id;
   const userId = identity?.user.id;
   const queueKey = companyId && userId ? `${OFFLINE_STORAGE_KEY}:${companyId}:${userId}` : null;
+  const preferenceKey = (filter: string) => companyId && userId ? `avenqo:live:${companyId}:${userId}:${filter}` : null;
 
   const [data, setData] = useState<LiveDashboardData | null>(null);
   const [catalogSectors, setCatalogSectors] = useState<SectorOption[]>([]);
@@ -135,10 +138,10 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filters
-  const [windowDays, setWindowDays] = useState(30);
-  const [selectedSector, setSelectedSector] = useState<string>("");
-  const [selectedEst, setSelectedEst] = useState<string>("");
-  const [productFilter, setProductFilter] = useState<string>("");
+  const [windowDays, setWindowDays] = useWorkspacePreference(preferenceKey("days"), 30, isLiveWindow);
+  const [selectedSector, setSelectedSector] = useWorkspacePreference(preferenceKey("sector"), "", isPreferenceString);
+  const [selectedEst, setSelectedEst] = useWorkspacePreference(preferenceKey("establishment"), "", isPreferenceString);
+  const [productFilter, setProductFilter] = useWorkspacePreference(preferenceKey("product"), "", isPreferenceString);
 
   // Multi-sector editor modal toggle
   const [showSectorsCfg, setShowSectorsCfg] = useState(false);
@@ -565,6 +568,19 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         ))}
       </div>
 
+      {data && <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-white/10 dark:bg-[#0B132B]">
+        <h3 className="font-bold">{isFr ? "Activité horaire — opérations reçues" : "Hourly activity — received operations"}</h3>
+        <p className="mt-1 text-xs text-slate-500">{isFr ? "Période et filtres sélectionnés. Heures affichées dans le fuseau de votre appareil." : "Selected period and filters. Times displayed in your device’s time zone."}</p>
+        {(data.hourly_activity || []).length === 0 ? <p className="mt-4 text-sm text-slate-500">{copy.noEventsYet}</p> : <div className="mt-5 flex h-48 items-end gap-3 overflow-x-auto pb-9" role="list" aria-label={isFr ? "Opérations par heure" : "Operations per hour"}>
+          {(data.hourly_activity || []).map(point => <div role="listitem" key={point.period} className="relative flex h-full min-w-14 flex-1 items-end" title={`${new Date(point.period).toLocaleString(String(locale))}: ${point.events}`}>
+            <div className="w-full rounded-t-lg bg-blue-500 dark:bg-blue-400" style={{ height: `${Math.max(2, point.events / Math.max(1, ...data.hourly_activity!.map(row => row.events)) * 100)}%` }}>
+              <span className="block text-center text-xs font-bold text-white">{point.events}</span>
+            </div>
+            <time dateTime={point.period} className="absolute -bottom-8 left-0 w-full text-center text-[10px] text-slate-500">{new Date(point.period).toLocaleString(String(locale), { month: "numeric", day: "numeric", hour: "2-digit" })}</time>
+          </div>)}
+        </div>}
+      </section>}
+
       {/* Financial Truth Pipeline */}
       {data && (
         <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
@@ -722,6 +738,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                     </span>
                   )}
                   <span className="text-slate-400">#{ev.seq_id}</span>
+                  <time dateTime={ev.occurred_at} className="text-slate-500">{new Date(ev.occurred_at).toLocaleString(String(locale))}</time>
                 </div>
               </div>
             ))}
