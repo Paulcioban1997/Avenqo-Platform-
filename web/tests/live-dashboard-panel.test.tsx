@@ -20,6 +20,9 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
 
   it("renders live sector KPIs, financial funnel, honest idle status, and direct operation submission", async () => {
     const postBodies: Array<Record<string, unknown>> = [];
+    let releaseRefresh: (() => void) | undefined;
+    let holdRefresh = false;
+    let failRefresh = false;
 
     vi.stubGlobal(
       "fetch",
@@ -42,6 +45,8 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
           return Response.json({ duplicate: false, event: { id: "e1", seq_id: 1 } }, { status: 201 });
         }
         if (url.includes("/api/v1/live/dashboard")) {
+          if (holdRefresh) await new Promise<void>((resolve) => { releaseRefresh = resolve; });
+          if (failRefresh) return Response.json({ detail: "Test unavailable" }, { status: 503 });
           return Response.json({
             company_id: sessionIdentity.company.id,
             actor_user_id: sessionIdentity.user.id,
@@ -115,6 +120,25 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
     expect(screen.getByText("Livraisons complétées")).toBeInTheDocument();
     expect(screen.getByText("+40% vs N-1")).toBeInTheDocument();
     expect(screen.getByText(/Chaîne de vérité financière/i)).toBeInTheDocument();
+    const refreshButton = screen.getByRole("button", { name: "Actualiser" });
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    holdRefresh = true;
+    fireEvent.click(refreshButton);
+    expect(refreshButton).toBeDisabled();
+    expect(refreshButton).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Actualisation en cours");
+    holdRefresh = false;
+    releaseRefresh?.();
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    expect(screen.getByRole("status")).toHaveTextContent(/Données actualisées à.*Requête/);
+    expect(screen.queryByText(/18.4 ms/)).not.toBeInTheDocument();
+    // A failed refresh must finish visibly and preserve the previously read KPIs.
+    failRefresh = true;
+    fireEvent.click(refreshButton);
+    await screen.findByText("Test unavailable");
+    expect(refreshButton).toBeEnabled();
+    expect(screen.getByText("Livraisons complétées")).toBeInTheDocument();
+    failRefresh = false;
 
     // Direct Mode C submission
     fireEvent.change(screen.getByPlaceholderText(/Service \/ Livraison/i), { target: { value: "Livraison #88" } });
