@@ -185,7 +185,7 @@ def review_tax_preparation(
 @router.get("/preparations/{preparation_id}/export")
 def export_tax_preparation(
     preparation_id: UUID,
-    format: Literal["pdf", "summary_pdf", "xlsx", "csv", "json", "xml"] = Query("pdf"),
+    format: Literal["pdf", "summary_pdf", "docx", "txt", "html", "xlsx", "csv", "json", "xml"] = Query("pdf"),
     locale: str = Query("fr"),
     identity: CurrentIdentity = Depends(_require_tax_perm("tax:export")),
     tenant: TenantContext = Depends(get_tenant_context),

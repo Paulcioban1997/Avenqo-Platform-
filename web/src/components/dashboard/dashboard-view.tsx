@@ -29,6 +29,8 @@ import { useSession } from "@/lib/session-context";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
+import { LiveDashboardPanel } from "@/components/dashboard/live-dashboard-panel";
+import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
 import {
   DynamicKpiTile,
   KpiLibraryDrawer,
@@ -141,6 +143,8 @@ export function DashboardView({
   const [greeting, setGreeting] = useState(t.dashboard.greetingMorning);
 
   // Section 7 P0 Rule: Default period is ALWAYS "all" ("Toute la période") on mount and navigation entry!
+  const [viewMode, setViewMode] = useState<"classic" | "live">("classic");
+  const liveCopy = getLiveBiCopy(locale);
   const [dateRange, setDateRange] = useState<DateRangeMode>("all");
   const [customFrom, setCustomFrom] = useState<string>("");
   const [customTo, setCustomTo] = useState<string>("");
@@ -403,8 +407,33 @@ export function DashboardView({
           </p>
         </div>
 
-        {/* Date Range Picker & KPI Customization Controls */}
+        {/* Date Range Picker, Classic/Live Mode Toggle & KPI Customization Controls */}
         <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("classic")}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                viewMode === "classic"
+                  ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
+                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {liveCopy.classicModeBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("live")}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                viewMode === "live"
+                  ? "bg-emerald-600 text-white shadow-2xs"
+                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{liveCopy.liveModeBtn}</span>
+            </button>
+          </div>
           <div className="min-w-0 max-w-full flex-1 sm:flex-initial">
             <HorizontalScroller>
               <div className="inline-flex w-max rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
@@ -545,7 +574,11 @@ export function DashboardView({
         </div>
       )}
 
-      {calendarReconnectNeeded && (
+      {viewMode === "live" ? (
+        <LiveDashboardPanel locale={locale} />
+      ) : (
+        <>
+          {calendarReconnectNeeded && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in shadow-xs">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -887,6 +920,8 @@ export function DashboardView({
         canSaveOrgDefault={canSaveOrgKpis}
         onSaved={fetchDashboardData}
       />
+        </>
+      )}
     </div>
   );
 }

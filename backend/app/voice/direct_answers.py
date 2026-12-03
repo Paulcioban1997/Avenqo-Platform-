@@ -281,6 +281,82 @@ def is_executive_strategic_question(text: str) -> bool:
     return strategic and point
 
 
+def is_live_operations_question(text: str) -> bool:
+    """Detect authenticated staff live operational BI queries (today's sales, deliveries, appointments, payments, anomalies)."""
+    norm = unicodedata.normalize("NFKD", text.casefold())
+    norm = "".join(c for c in norm if not unicodedata.combining(c))
+    if re.search(
+        r"\b(combien\s+de\s+livraisons|ventes?\s+d[' ]?aujourd[' ]?hui|rendez[- ]vous\s+termines?|"
+        r"paiements?\s+recus?|factures?\s+en\s+attente|anomalies?\s+operationnelles?|stocks?\s+disponibles?|"
+        r"quel\s+chauffeur|missions?\s+terminees?|temps\s+reel|en\s+direct|"
+        r"today'?s\s+sales|deliveries\s+completed|completed\s+appointments|payments?\s+received|pending\s+invoices|operational\s+anomalies)\b",
+        norm,
+    ):
+        return True
+    words = _words(text)
+    live_subject = bool(words & {"livraison", "livraisons", "chauffeur", "paiements", "factures", "rendez", "anomalies", "deliveries", "payments", "invoices", "ventes"})
+    live_scope = bool(words & {"aujourd", "hui", "today", "direct", "live", "reel", "termines", "terminees", "effectuees", "completed", "attente", "pending"})
+    return live_subject and live_scope
+
+
+def spoken_live_operations_answer(
+    db: Session,
+    company_id: UUID,
+    actor: User,
+    *,
+    locale: str = "fr-CA",
+) -> str:
+    """Build an RBAC/RLS-scoped spoken summary of live company operations, flagging stale data if not live."""
+    from backend.app.core.permission_grants import effective_permissions
+    from backend.app.services.live_intelligence_engine import LiveIntelligenceEngine
+    from shared.ai_engine.contracts import TenantContext
+
+    loc = (locale or "fr-CA").lower()
+    held = set(effective_permissions(actor))
+    if "live:read" not in held and "data:read" not in held:
+        return (
+            "Votre profil n'inclut pas l'accès de lecture aux indicateurs opérationnels en direct."
+            if loc.startswith("fr")
+            else "Your role does not include read access to live operational metrics."
+        )
+
+    snap = LiveIntelligenceEngine(db).query_live_for_voice(TenantContext(company_id=company_id, user_id=actor.id), actor)
+    fin = snap["financial_lifecycle"]
+    cur = snap["currency"]
+    kpi_parts = [
+        f"{(k['label_fr'] if loc.startswith('fr') else k['label_en'])}: {k['value']:g}"
+        for k in (snap.get("kpis") or [])[:3]
+    ]
+    kpi_txt = ", ".join(kpi_parts)
+    if loc.startswith("fr"):
+        stale_note = (
+            " Attention : aucune opération en direct récente détectée (données non fraîches)."
+            if snap["stale_warning"]
+            else " Données actualisées en temps réel."
+        )
+        return (
+            f"Aujourd'hui : {fin['operations_count']} opération(s) enregistrée(s), "
+            f"{fin['sales_recorded']:g} {cur} de ventes enregistrées et "
+            f"{fin['confirmed_bank_settlement']:g} {cur} d'encaissements confirmés"
+            + (f" ({kpi_txt})" if kpi_txt else "")
+            + f". Anomalies ou rejets en attente : {snap['open_dead_letters_count']}."
+            + stale_note
+        )
+    stale_note = (
+        " Notice: no recent live events detected (data may be stale)."
+        if snap["stale_warning"]
+        else " Data updated in real time."
+    )
+    return (
+        f"Today: {fin['operations_count']} recorded operation(s), "
+        f"{fin['sales_recorded']:g} {cur} in recorded sales and "
+        f"{fin['confirmed_bank_settlement']:g} {cur} in confirmed bank settlements"
+        + (f" ({kpi_txt})" if kpi_txt else "")
+        + f". Pending operational anomalies: {snap['open_dead_letters_count']}."
+        + stale_note
+    )
+
+
 def is_marketing_acquisition_question(text: str) -> bool:
     """Detect inquiries seeking customer acquisition, business growth, or marketing advice."""
     norm = unicodedata.normalize("NFKD", text.casefold())
@@ -1381,6 +1457,7 @@ def resolve_direct_voice_answer(
     has_briefing = is_coach_briefing_question(transcript)
     has_optimize = is_coach_optimize_task_question(transcript)
     has_exec = is_executive_strategic_question(transcript)
+    has_live_ops = is_live_operations_question(transcript)
 
     is_internal_staff_request = (
         has_identity
@@ -1390,6 +1467,7 @@ def resolve_direct_voice_answer(
         or has_briefing
         or has_optimize
         or has_exec
+        or has_live_ops
     )
 
     if is_internal_staff_request:
@@ -1402,6 +1480,7 @@ def resolve_direct_voice_answer(
                 or has_tasks
                 or has_briefing
                 or has_exec
+                or has_live_ops
                 or bool(_words(transcript) & {"tache", "taches", "briefing", "quart", "shift", "priorite", "priorites", "employe", "employes", "collaborateur", "module", "modules", "qui"})
             )
             if not is_explicit_internal_inquiry:
@@ -1518,6 +1597,12 @@ def resolve_direct_voice_answer(
             summary_exec = exec_briefing.get("spoken_summary")
             if summary_exec and summary_exec not in parts:
                 parts.append(str(summary_exec))
+
+        # Part H: Real-Time Operational BI Snapshot
+        if has_live_ops:
+            live_txt = spoken_live_operations_answer(db, company_id, actor, locale=locale)
+            if live_txt and live_txt not in parts:
+                parts.append(live_txt)
 
         if parts:
             return " ".join(parts)

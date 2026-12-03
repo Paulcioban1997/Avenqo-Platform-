@@ -1066,7 +1066,7 @@ async def shopify_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Shopify webhook",
         ) from exc
-    if acceptance.should_process and acceptance.receipt_id is not None:
+    if acceptance.should_process and acceptance.receipt_id is not None and acceptance.tenant_id is not None:
         background_tasks.add_task(runner.run_webhook, acceptance.receipt_id)
     return CommerceWebhookResponse(
         accepted=acceptance.connection_id is not None,
@@ -1099,7 +1099,7 @@ async def woocommerce_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid WooCommerce webhook",
         ) from exc
-    if acceptance.should_process and acceptance.receipt_id is not None:
+    if acceptance.should_process and acceptance.receipt_id is not None and acceptance.tenant_id is not None:
         background_tasks.add_task(runner.run_webhook, acceptance.receipt_id)
     return CommerceWebhookResponse(
         accepted=acceptance.connection_id is not None,

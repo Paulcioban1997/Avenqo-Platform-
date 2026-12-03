@@ -46,20 +46,17 @@ def _draft_banner(locale: str, authority: str | None = None) -> str:
 
 def _flatten_rows(detail: dict[str, Any]) -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = []
-    summary = detail.get("summary") or {}
-    for k, v in summary.items():
-        if isinstance(v, list):
-            for idx, item in enumerate(v, 1):
-                if isinstance(item, dict):
-                    desc = " | ".join(f"{sk}={sv}" for sk, sv in item.items() if "raw" not in sk.lower())
-                    rows.append((f"{k}[{idx}]", desc))
-                else:
-                    rows.append((f"{k}[{idx}]", str(item)))
-        elif isinstance(v, dict):
-            for sk, sv in v.items():
-                rows.append((f"{k}.{sk}", str(sv)))
+    def visit(path: str, value: Any) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if "raw" not in str(key).lower():
+                    visit(f"{path}.{key}" if path else str(key), item)
+        elif isinstance(value, list):
+            for index, item in enumerate(value, 1):
+                visit(f"{path}[{index}]", item)
         else:
-            rows.append((str(k), str(v)))
+            rows.append((path, "—" if value is None else str(value)))
+    visit("", detail.get("summary") or {})
     return rows
 
 
@@ -154,6 +151,12 @@ class TaxExportService:
             data = self._build_xlsx(detail)
             self._log_export(tenant.company_id, actor_user, norm_fmt, preparation=prep)
             return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f"{base_name}.xlsx"
+
+        if norm_fmt in {"docx", "txt", "html"}:
+            data = self._build_docx(detail) if norm_fmt == "docx" else self._build_word_preview(detail) if norm_fmt == "html" else self._build_txt(detail)
+            self._log_export(tenant.company_id, actor_user, norm_fmt, preparation=prep)
+            media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if norm_fmt == "docx" else "text/html; charset=utf-8" if norm_fmt == "html" else "text/plain; charset=utf-8"
+            return data, media, f"{base_name}.{norm_fmt}"
 
         if norm_fmt == "csv":
             data = self._build_csv(detail)
@@ -280,11 +283,11 @@ class TaxExportService:
         if compact:
             rows = [r for r in rows if "[" not in r[0]][:20]
         table_data = [["Champ / Case / Box" if not is_en else "Field / Box", "Valeur / Value"]] + [
-            [Paragraph(escape(str(k)[:70]), sub_style), Paragraph(escape(str(v)[:180]), sub_style)] for k, v in rows[:80]
+            [Paragraph(escape(str(k)), sub_style), Paragraph(escape(str(v)), sub_style)] for k, v in rows
         ]
         if len(table_data) == 1:
             table_data.append(["Info", "Aucune ligne détaillée" if not is_en else "No detailed lines"])
-        tbl = Table(table_data, colWidths=[2.7 * inch, 4.7 * inch], repeatRows=1)
+        tbl = Table(table_data, colWidths=[2.7 * inch, 4.7 * inch], repeatRows=1, splitInRow=1)
         tbl.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -309,8 +312,62 @@ class TaxExportService:
                     txt = str(a.get("message_en" if is_en else "message_fr") or "")
                     story.append(Paragraph(f"• {escape(txt)}", sub_style))
 
-        doc.build(story)
+        if not compact:
+            for section in ("reconciliation", "justifications"):
+                for key, value in _flatten_rows({"summary": {section: detail.get(section) or []}}):
+                    story.append(Paragraph(escape(f"{key}: {value}"), sub_style))
+        def footer(canvas: Any, document: Any) -> None:
+            canvas.saveState()
+            canvas.setFont("Helvetica", 8)
+            canvas.drawRightString(7.9 * inch, 0.25 * inch, f"AVENQO | v{detail['version']} | Page {document.page}")
+            canvas.restoreState()
+        doc.build(story, onFirstPage=footer, onLaterPages=footer)
         return buf.getvalue()
+
+    def _document_rows(self, detail: dict[str, Any]) -> list[tuple[str, str]]:
+        rows = _flatten_rows(detail)
+        for section in ("missing_fields", "anomalies", "reconciliation", "justifications"):
+            rows.extend(_flatten_rows({"summary": {section: detail.get(section) or []}}))
+        return rows
+
+    def _build_txt(self, detail: dict[str, Any]) -> bytes:
+        lines = [str(detail["preparatory_banner"]), str(detail["title"]),
+                 f"{detail['fiscal_year']} | {detail['currency_code']} | v{detail['version']} | {detail['rule_version']}"]
+        lines.extend(f"{key}: {value}" for key, value in self._document_rows(detail))
+        return "\n".join(lines).encode("utf-8")
+
+    def _build_docx(self, detail: dict[str, Any]) -> bytes:
+        from docx import Document
+        document = Document()
+        document.add_paragraph(str(detail["preparatory_banner"]), style="Subtitle")
+        document.add_heading(str(detail["title"]), 0)
+        document.add_paragraph(f"{detail['fiscal_year']} | {detail['currency_code']} | v{detail['version']} | {detail['rule_version']}")
+        table = document.add_table(rows=1, cols=2)
+        table.style = "Light Shading Accent 1"
+        table.rows[0].cells[0].text = "Champ / Field"
+        table.rows[0].cells[1].text = "Valeur / Value"
+        for key, value in self._document_rows(detail):
+            cells = table.add_row().cells
+            cells[0].text, cells[1].text = key, value
+        document.sections[0].footer.paragraphs[0].text = f"AVENQO — {detail['form_code']} — v{detail['version']}"
+        output = BytesIO()
+        document.save(output)
+        return output.getvalue()
+
+    def _build_word_preview(self, detail: dict[str, Any]) -> bytes:
+        # An escaped, script-free preview of the same complete content as DOCX.
+        # Word pagination depends on the reader's fonts and printer settings.
+        rows = "".join(f"<tr><th>{escape(key)}</th><td>{escape(value)}</td></tr>" for key, value in self._document_rows(detail))
+        html = ("<!doctype html><html><head><meta charset='utf-8'><style>"
+                "body{font:14px Arial;color:#172033;margin:2em}table{border-collapse:collapse;width:100%}"
+                "th,td{border:1px solid #ccd3df;text-align:left;padding:8px;overflow-wrap:anywhere}"
+                "thead{display:table-header-group}tr{break-inside:avoid}header{background:#fff1ca;padding:12px}"
+                "@page{size:letter;margin:15mm}</style></head><body>"
+                f"<header>{escape(str(detail['preparatory_banner']))}</header>"
+                f"<h1>{escape(str(detail['title']))}</h1>"
+                f"<p>{detail['fiscal_year']} | {escape(str(detail['currency_code']))} | v{detail['version']}</p>"
+                f"<table><thead><tr><th>Champ / Field</th><th>Valeur / Value</th></tr></thead><tbody>{rows}</tbody></table></body></html>")
+        return html.encode("utf-8")
 
     def _build_xlsx(self, detail: dict[str, Any]) -> bytes:
         wb = openpyxl.Workbook()

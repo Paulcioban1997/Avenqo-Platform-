@@ -223,7 +223,18 @@ RLS_EXPANSION_0091 = (
     "tax_audit_events",
 )
 
-TENANT_SCOPED_TABLES = TENANT_SCOPED_TABLES + RLS_EXPANSION_0060 + RLS_EXPANSION_0090 + RLS_EXPANSION_0091
+RLS_EXPANSION_0092 = (
+    "live_industry_profiles",
+    "live_data_sources",
+    "live_business_events",
+    "live_event_outbox",
+    "live_event_dead_letters",
+    "live_alert_rules",
+)
+
+TENANT_SCOPED_TABLES = (
+    TENANT_SCOPED_TABLES + RLS_EXPANSION_0060 + RLS_EXPANSION_0090 + RLS_EXPANSION_0091 + RLS_EXPANSION_0092
+)
 
 
 DATASET_CHILD_TABLES = (

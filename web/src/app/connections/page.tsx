@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 export default function ConnectionsPage() {
   return (
     <AppShell>
+      <a className="block p-4 underline" href="/settings/live">Live Intelligence — secteurs, indicateurs et configuration</a>
       <ConnectionsView />
     </AppShell>
   );

@@ -242,6 +242,9 @@ jobs:
           tests/backend/test_security_audit_and_crowdstrike_optional.py
           tests/backend/test_voice_premium_operational_readiness.py
           tests/backend/test_sandbox_enterprise_intelligence_regression.py
+          tests/backend/test_live_business_intelligence_engine.py
+          tests/backend/test_live_security_regressions.py
+          tests/backend/test_tax_document_completeness.py
           -q
         env:
           PYTHONPATH: .

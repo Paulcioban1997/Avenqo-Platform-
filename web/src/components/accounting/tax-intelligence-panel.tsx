@@ -116,9 +116,51 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30",
 };
 
+/** Turn a backend snake_case key into a readable label (never shown as raw code to clients). */
+export function humanizeTaxKey(key: string): string {
+  const spaced = String(key || "")
+    .replace(/[_\-.]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .trim();
+  if (!spaced) return "—";
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** Format any tax value for a human reader: numbers localized, booleans worded, nested data as lines. */
+export function formatTaxValue(value: unknown, locale: string, isFr: boolean, depth = 0): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") {
+    return Number.isFinite(value)
+      ? new Intl.NumberFormat(locale || "fr-CA", { maximumFractionDigits: 2 }).format(value)
+      : "—";
+  }
+  if (typeof value === "boolean") return value ? (isFr ? "Oui" : "Yes") : isFr ? "Non" : "No";
+  if (typeof value === "string") return value;
+  if (depth > 2) return "…";
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "—";
+    return value.map((v) => formatTaxValue(v, locale, isFr, depth + 1)).join(" · ");
+  }
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return "—";
+    return entries
+      .map(([k, v]) => `${humanizeTaxKey(k)} : ${formatTaxValue(v, locale, isFr, depth + 1)}`)
+      .join(" · ");
+  }
+  return String(value);
+}
+
+export function TaxDetailValue({ value, locale, isFr }: { value: unknown; locale: string; isFr: boolean }): React.ReactNode {
+  if (Array.isArray(value)) return <ol className="space-y-2 text-left">{value.map((item, index) => <li key={index}><TaxDetailValue value={item} locale={locale} isFr={isFr} /></li>)}</ol>;
+  if (value && typeof value === "object") return <dl className="space-y-1 text-left">{Object.entries(value).map(([key, item]) => <div key={key}><dt className="font-semibold">{humanizeTaxKey(key)}</dt><dd className="pl-3"><TaxDetailValue value={item} locale={locale} isFr={isFr} /></dd></div>)}</dl>;
+  return formatTaxValue(value, locale, isFr);
+}
+
 export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = (locale || "fr").toLowerCase().startsWith("fr");
   const copy = getTaxIntelligenceCopy(locale);
+  const numberLocale = String(locale || "fr").toLowerCase().startsWith("fr") ? "fr-CA" : String(locale || "en");
 
   const [jurisdictions, setJurisdictions] = useState<CountryJurisdiction[]>([]);
   const [countrySearch, setCountrySearch] = useState("");
@@ -133,6 +175,11 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const [showNonApplicable, setShowNonApplicable] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
   const [inspectedForm, setInspectedForm] = useState<TaxFormItem | null>(null);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewState, setPdfPreviewState] = useState<"idle" | "loading" | "ready" | "unavailable">("idle");
+  const pdfPreviewReqRef = useRef(0);
+  const pdfFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const [wordPreview, setWordPreview] = useState<string | null>(null);
   const overviewReqSeqRef = useRef(0);
   const overviewAbortRef = useRef<AbortController | null>(null);
   const openerBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -140,12 +187,24 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const dialogPanelRef = useRef<HTMLDivElement | null>(null);
 
   const closeInspectDialog = useCallback(() => {
+    setWordPreview(null);
     setInspectedForm(null);
+    pdfPreviewReqRef.current += 1;
+    setPdfPreviewState("idle");
+    setPdfPreviewUrl(null);
     const opener = openerBtnRef.current;
     if (opener) {
       setTimeout(() => opener.focus(), 0);
     }
   }, []);
+
+  // Release the in-memory PDF blob whenever the preview changes or the panel unmounts.
+  useEffect(() => {
+    if (!pdfPreviewUrl) return;
+    return () => {
+      if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(pdfPreviewUrl);
+    };
+  }, [pdfPreviewUrl]);
 
   useEffect(() => {
     if (!inspectedForm) return;
@@ -397,12 +456,42 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const applicableProvincial = (overview?.provincial_forms || []).filter((f) => f.applicable);
   const nonApplicable = (overview?.all_forms || []).filter((f) => !f.applicable);
 
+  /** Load the real server-generated PDF so the client sees the exact paper document, never raw data. */
+  const loadPdfPreview = async (prepId: string) => {
+    setWordPreview(null);
+    const reqId = ++pdfPreviewReqRef.current;
+    setPdfPreviewUrl(null);
+    if (typeof URL.createObjectURL !== "function") {
+      setPdfPreviewState("unavailable");
+      return;
+    }
+    setPdfPreviewState("loading");
+    try {
+      const resp = await fetch(
+        `/api/v1/tax/preparations/${prepId}/export?format=pdf&locale=${encodeURIComponent(String(locale || "fr"))}`,
+        { headers: getAuthHeaders() },
+      );
+      const contentType = resp.headers?.get?.("content-type") || "";
+      if (!resp.ok || !contentType.toLowerCase().includes("pdf")) throw new Error("pdf_unavailable");
+      const blob = await resp.blob();
+      if (reqId !== pdfPreviewReqRef.current) return;
+      setPdfPreviewUrl(URL.createObjectURL(new Blob([blob], { type: "application/pdf" })));
+      setPdfPreviewState("ready");
+    } catch {
+      if (reqId === pdfPreviewReqRef.current) setPdfPreviewState("unavailable");
+    }
+  };
+
   const handleInspectForm = async (form: TaxFormItem, openerEl: HTMLButtonElement | null) => {
     openerBtnRef.current = openerEl;
     if (!form.id) {
+      pdfPreviewReqRef.current += 1;
+      setPdfPreviewUrl(null);
+      setPdfPreviewState("unavailable");
       setInspectedForm(form);
       return;
     }
+    void loadPdfPreview(form.id);
     try {
       const resp = await fetch(`/api/v1/tax/preparations/${form.id}`, {
         headers: getAuthHeaders(),
@@ -455,7 +544,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
 
           {f.id ? (
             <>
-              {(["pdf", "summary_pdf", "xlsx", "csv", "json", "xml"] as const).map((fmt) => (
+              {(["pdf", "summary_pdf", "docx", "txt", "xlsx", "csv", "json", "xml"] as const).map((fmt) => (
                 <button
                   key={fmt}
                   type="button"
@@ -821,8 +910,8 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                   className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex flex-wrap items-center justify-between gap-2"
                 >
                   <span className="font-bold uppercase text-[#0076FF]">{ev.event_type}</span>
-                  <span className="font-mono text-[11px] text-slate-500">
-                    {JSON.stringify(ev.safe_metadata)}
+                  <span className="text-[11px] text-slate-500">
+                    {formatTaxValue(ev.safe_metadata, numberLocale, isFr)}
                   </span>
                   <span className="text-[11px] text-slate-400">
                     {ev.created_at ? ev.created_at.slice(0, 19).replace("T", " ") : ""}
@@ -846,7 +935,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
           <div
             ref={dialogPanelRef}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/10 p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-2 border-b border-slate-200 dark:border-white/10 pb-3">
               <div>
@@ -890,22 +979,136 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
               </div>
             )}
 
-            <div className="space-y-1.5 text-xs">
-              <div className="font-bold text-slate-700 dark:text-slate-200">
-                {copy.justificationsTitle}
+            {/* Real server-generated PDF rendered on paper (exact document the CPA receives) */}
+            {pdfPreviewState === "loading" && (
+              <div
+                role="status"
+                className="h-40 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-[#111D3D] text-xs text-slate-500"
+              >
+                {isFr ? "Génération de l'aperçu PDF…" : "Rendering PDF preview…"}
               </div>
-              <pre className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D] overflow-x-auto text-[11px] font-mono">
-                {JSON.stringify(
-                  {
-                    summary: inspectedForm.summary,
-                    reconciliation: inspectedForm.reconciliation,
-                    justifications: inspectedForm.justifications,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
+            )}
+            {pdfPreviewState === "ready" && pdfPreviewUrl && (
+              <div className="rounded-xl bg-slate-200 dark:bg-slate-800 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button type="button" className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold" onClick={async () => {
+                    if (wordPreview) { setWordPreview(null); return; }
+                    const requestId = pdfPreviewReqRef.current;
+                    try {
+                      const response = await fetch(`/api/v1/tax/preparations/${inspectedForm.id}/export?format=html`, { headers: getAuthHeaders() });
+                      if (!response.ok) return;
+                      const html = await response.text();
+                      if (requestId === pdfPreviewReqRef.current) setWordPreview(html);
+                    } catch { /* Keep the complete PDF available if Word preview fails. */ }
+                  }}>{wordPreview ? "PDF" : (isFr ? "Aperçu du contenu Word" : "Word content preview")}</button>
+                  <button type="button" onClick={() => void pdfFrameRef.current?.requestFullscreen()} className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold">
+                    {isFr ? "Plein écran" : "Full screen"}
+                  </button>
+                  <a href={pdfPreviewUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold">
+                    {isFr ? "Ouvrir le document complet" : "Open complete document"}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => pdfFrameRef.current?.contentWindow?.print()}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold border border-slate-300 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <FileText size={12} />
+                    {isFr ? "Imprimer" : "Print"}
+                  </button>
+                  <a
+                    href={pdfPreviewUrl}
+                    download={`tax-${inspectedForm.form_code}-${fiscalYear}.pdf`}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0076FF] text-white text-xs font-bold hover:bg-blue-600"
+                  >
+                    <Download size={12} />
+                    {isFr ? "Télécharger le PDF" : "Download PDF"}
+                  </a>
+                </div>
+                <iframe
+                  sandbox={wordPreview ? "allow-same-origin allow-modals" : undefined}
+                  srcDoc={wordPreview || undefined}
+                  ref={pdfFrameRef}
+                  title={isFr ? "Aperçu PDF du document fiscal" : "Tax document PDF preview"}
+                  src={`${pdfPreviewUrl}#view=FitH`}
+                  className="w-full h-[65vh] rounded-md bg-white shadow-lg border-0"
+                />
+              </div>
+            )}
+
+            {/* White A4 paper sheet: readable fallback when no persisted PDF exists yet */}
+            {inspectedForm && (
+            <div className="rounded-xl bg-white text-slate-900 border border-slate-200 p-5 shadow-inner space-y-3 text-xs">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    AVENQO · {inspectedForm.authority} · {inspectedForm.rule_version}
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900">
+                    {isFr ? inspectedForm.title_fr : inspectedForm.title_en}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {overview?.legal_name || overview?.company_name} · {fiscalYear} · {inspectedForm.currency_code}
+                  </div>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  {copy.preparatoryBadge}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-1.5 pr-3 font-bold">{isFr ? "Champ / Ligne fiscale" : "Tax Field / Line"}</th>
+                      <th className="py-1.5 font-bold text-right">{isFr ? "Valeur" : "Value"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(inspectedForm.summary || {})
+                      .map(([k, v]) => (
+                        <tr key={k} className="border-b border-slate-100">
+                          <td className="py-1.5 pr-3 text-slate-700">{humanizeTaxKey(k)}</td>
+                          <td className="py-1.5 text-right font-semibold text-slate-900">
+                            {<TaxDetailValue value={v} locale={numberLocale} isFr={isFr} />}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-[10px] text-slate-500">
+                <span>{isFr ? "Délai réglementaire :" : "Regulatory deadline:"} {inspectedForm.deadline}</span>
+                <span>{isFr ? "Validation CPA / Comptable requise : ____________________" : "CPA / Accountant sign-off: ____________________"}</span>
+              </div>
             </div>
+            )}
+
+            {(Object.keys(inspectedForm.reconciliation || {}).length > 0 ||
+              (inspectedForm.justifications || []).length > 0) && (
+              <div className="space-y-1.5 text-xs">
+                <div className="font-bold text-slate-700 dark:text-slate-200">
+                  {copy.justificationsTitle}
+                </div>
+                <dl className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D] grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
+                  {Object.entries(inspectedForm.reconciliation || {}).map(([k, v]) => (
+                    <div key={`rec-${k}`} className="flex justify-between gap-3 border-b border-slate-200/60 dark:border-white/5 py-0.5">
+                      <dt className="text-slate-500">{humanizeTaxKey(k)}</dt>
+                      <dd className="font-semibold text-slate-800 dark:text-slate-100 text-right">
+                        {<TaxDetailValue value={v} locale={numberLocale} isFr={isFr} />}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {(inspectedForm.justifications || []).length > 0 && (
+                  <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                    {(inspectedForm.justifications || []).map((j, idx) => (
+                      <li key={`just-${idx}`}>• {formatTaxValue(j, numberLocale, isFr)}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {inspectedForm.id && (
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-white/10">
