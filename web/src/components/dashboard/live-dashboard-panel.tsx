@@ -128,6 +128,10 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const [catalogSectors, setCatalogSectors] = useState<SectorOption[]>([]);
   const [sseState, setSseState] = useState<"connecting" | "connected" | "reconnecting">("connecting");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [refreshDurationMs, setRefreshDurationMs] = useState<number | null>(null);
+  const requestIdRef = useRef(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filters
@@ -153,6 +157,10 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   useEffect(() => {
     lastSeqRef.current = 0;
     setData(null);
+    setLastUpdatedAt(null);
+    setRefreshDurationMs(null);
+    setRefreshing(false);
+    setErrorMsg(null);
     try {
       const saved: OfflineQueuedOp[] = queueKey ? JSON.parse(localStorage.getItem(queueKey) || "[]") : [];
       setOfflineQueue(saved.filter(op => op.expected_company_id === companyId && op.expected_user_id === userId));
@@ -168,29 +176,40 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
     setOfflineQueue(next);
   }, [queueKey]);
 
-  const fetchLive = useCallback(async () => {
+  const fetchLive = useCallback(async (manual = false) => {
+    const requestId = ++requestIdRef.current;
+    const startedAt = performance.now();
+    if (manual) setRefreshing(true);
     try {
       const params = new URLSearchParams({ window_days: String(windowDays) });
       if (selectedSector) params.set("sector_code", selectedSector);
       if (selectedEst) params.set("establishment_id", selectedEst);
       if (productFilter.trim()) params.set("product_or_service", productFilter.trim());
-      const resp = await fetch(`/api/v1/live/dashboard?${params.toString()}`, { headers: getAuthHeaders() });
+      const resp = await fetch(`/api/v1/live/dashboard?${params.toString()}`, { headers: getAuthHeaders(), cache: "no-store" });
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${resp.status}`);
       }
       const json: LiveDashboardData = await resp.json();
-      if (activeQueueKey.current !== queueKey || json.company_id !== companyId || json.actor_user_id !== userId) return;
+      if (requestId !== requestIdRef.current || activeQueueKey.current !== queueKey) return;
+      if (json.company_id !== companyId || json.actor_user_id !== userId) throw new Error("Live session mismatch");
       setData(json);
+      setLastUpdatedAt(new Date());
+      setRefreshDurationMs(Math.max(1, Math.round(performance.now() - startedAt)));
       lastSeqRef.current = Math.max(lastSeqRef.current, json.latest_seq_id || 0);
       if (pickedSectors.length === 0 && json.active_sectors?.length) {
         setPickedSectors(json.active_sectors.map((s) => s.sector_code));
       }
       setErrorMsg(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Live fetch error");
+      if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
+        setErrorMsg(err instanceof Error ? err.message : "Live fetch error");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [windowDays, selectedSector, selectedEst, productFilter, pickedSectors.length, queueKey, companyId, userId]);
 
@@ -353,13 +372,13 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
 
   const statusPill = () => {
     if (!data) return { cls: "bg-slate-200 text-slate-700", text: copy.statusIdle };
-    if (data.open_dead_letters_count > 0 || data.live_status === "error") {
+    if (errorMsg || data.open_dead_letters_count > 0 || data.live_status === "error") {
       return { cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300", text: copy.statusError };
     }
     if (sseState === "reconnecting") {
       return { cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300", text: copy.statusDisconnected };
     }
-    if (data.is_live) {
+    if (data.is_live && sseState === "connected") {
       return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", text: copy.statusConnected };
     }
     if (data.live_status === "delayed") {
@@ -382,11 +401,21 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${pill.cls}`}>{pill.text}</span>
               {data && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#0076FF]/10 text-[#0076FF]">
-                  {data.metrics.avg_ingestion_latency_ms} ms · seq #{data.latest_seq_id}
+                  seq #{data.latest_seq_id}
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">{copy.liveHeaderSubtitle}</p>
+            <p role="status" className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
+              {refreshing
+                ? (isFr ? "Actualisation en cours…" : "Refreshing…")
+                : lastUpdatedAt && `${isFr ? "Données actualisées à" : "Data refreshed at"} ${lastUpdatedAt.toLocaleTimeString(locale)} · ${isFr ? "Requête" : "Request"} ${refreshDurationMs} ms`}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
+              {isFr
+                ? "Actualiser relit les opérations enregistrées avec ces filtres. Sans nouvelle opération, les chiffres restent identiques. Un fichier importé est un instantané ; il ne crée pas un flux continu."
+                : "Refresh reloads recorded operations with these filters. Without new operations, figures stay unchanged. An imported file is a snapshot; it does not create a continuous stream."}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -400,10 +429,12 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
             </button>
             <button
               type="button"
-              onClick={() => void fetchLive()}
+              onClick={() => void fetchLive(true)}
+              disabled={loading || refreshing}
+              aria-busy={loading || refreshing}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] text-white font-bold cursor-pointer"
             >
-              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={13} className={loading || refreshing ? "animate-spin" : ""} />
               <span>{isFr ? "Actualiser" : "Refresh"}</span>
             </button>
           </div>
