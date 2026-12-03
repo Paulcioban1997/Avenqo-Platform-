@@ -245,6 +245,9 @@ jobs:
           tests/backend/test_live_business_intelligence_engine.py
           tests/backend/test_live_security_regressions.py
           tests/backend/test_tax_document_completeness.py
+          tests/backend/test_accounting_accuracy_and_global_tax.py
+          tests/backend/test_contracts_and_onboarding.py
+          tests/backend/test_multistep_onboarding.py
           -q
         env:
           PYTHONPATH: .
