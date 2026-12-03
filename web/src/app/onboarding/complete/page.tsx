@@ -19,6 +19,7 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { LiveSectorSettings } from "@/components/dashboard/live-sector-settings";
 
 export default function OnboardingCompletePage() {
   const router = useRouter();
@@ -101,6 +102,7 @@ export default function OnboardingCompletePage() {
       nextLabel={copy.navigation.goToDashboard}
     >
       <div className="max-w-3xl mx-auto space-y-8 animate-in fade-in duration-300">
+        {activationResult && <LiveSectorSettings />}
         {/* Celebration Header Card */}
         <div className="p-8 rounded-3xl bg-gradient-to-b from-[#0076FF]/20 via-[#0B132B] to-[#060B13] border border-[#0076FF]/40 text-center space-y-4 shadow-2xl relative overflow-hidden">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-400 text-white flex items-center justify-center mx-auto shadow-lg shadow-blue-500/30">

@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
   return (
     <AppShell>
+      <a className="block p-4 underline" href="/settings/live">Configurer les secteurs et indicateurs Live Intelligence</a>
       <SettingsView />
     </AppShell>
   );

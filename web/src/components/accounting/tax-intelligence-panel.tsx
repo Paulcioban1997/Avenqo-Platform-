@@ -541,7 +541,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
 
           {f.id ? (
             <>
-              {(["pdf", "summary_pdf", "xlsx", "csv", "json", "xml"] as const).map((fmt) => (
+              {(["pdf", "summary_pdf", "docx", "txt", "xlsx", "csv", "json", "xml"] as const).map((fmt) => (
                 <button
                   key={fmt}
                   type="button"
@@ -988,6 +988,12 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
             {pdfPreviewState === "ready" && pdfPreviewUrl && (
               <div className="rounded-xl bg-slate-200 dark:bg-slate-800 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button type="button" onClick={() => void pdfFrameRef.current?.requestFullscreen()} className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold">
+                    {isFr ? "Plein écran" : "Full screen"}
+                  </button>
+                  <a href={pdfPreviewUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold">
+                    {isFr ? "Ouvrir le document complet" : "Open complete document"}
+                  </a>
                   <button
                     type="button"
                     onClick={() => pdfFrameRef.current?.contentWindow?.print()}
