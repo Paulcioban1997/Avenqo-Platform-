@@ -34,7 +34,7 @@ from backend.app.models.user import User
 from backend.app.models.voice import VoiceBusinessConfig
 from backend.app.routers.accounting import router as accounting_router
 from backend.app.routers.dashboard import router as dashboard_router
-from backend.app.routers.live_intelligence import router as live_router
+from backend.app.routers.live_intelligence import router as live_router, webhook_router
 from backend.app.routers.tax import router as tax_router
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.voice.direct_answers import resolve_direct_voice_answer
@@ -42,7 +42,9 @@ from shared.ai_engine.contracts import TenantContext
 
 
 @pytest.fixture
-def live_env(tmp_path: Path):
+def live_env(tmp_path: Path, monkeypatch):
+    import secrets
+    monkeypatch.setenv("LIVE_WEBHOOK_SECRET_KEY", secrets.token_urlsafe(48))
     engine = create_engine(
         f"sqlite:///{tmp_path / 'live_bi.db'}",
         connect_args={"check_same_thread": False},
@@ -52,7 +54,9 @@ def live_env(tmp_path: Path):
     session = session_factory()
 
     app = FastAPI()
-    app.include_router(live_router, prefix="/api/v1")
+    from backend.app.dependencies.subscription import require_active_subscription
+    app.include_router(live_router, prefix="/api/v1", dependencies=[Depends(require_active_subscription)])
+    app.include_router(webhook_router, prefix="/api/v1")
     app.include_router(accounting_router, prefix="/api/v1")
     app.include_router(tax_router, prefix="/api/v1")
     app.include_router(dashboard_router, prefix="/api/v1")
@@ -276,7 +280,9 @@ def test_live_sale_delivery_settlement_refund_accounting_and_tax_coherence(live_
     stmts = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)}).json()
     assert stmts["financial_accuracy"]["collected_cash_revenue"] == 0.0
 
-    # PaymentSettled confirms bank settlement
+    tax_before = client.get("/api/v1/tax/overview?fiscal_year=2026", headers={"X-Test-User-Id": str(owner.id)}).json()
+    t2_before = {f["form_code"]: f for f in tax_before["all_forms"]}["T2"]
+    # A declared PaymentSettled cannot fabricate proof of bank settlement.
     r_settle = client.post(
         "/api/v1/live/events",
         json={
@@ -290,14 +296,14 @@ def test_live_sale_delivery_settlement_refund_accounting_and_tax_coherence(live_
     )
     assert r_settle.status_code == 201
     dash2 = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner.id)}).json()
-    assert dash2["financial_lifecycle"]["confirmed_bank_settlement"] == 1650.0
+    assert dash2["financial_lifecycle"]["confirmed_bank_settlement"] == 0.0
     stmts2 = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)}).json()
-    assert stmts2["financial_accuracy"]["collected_cash_revenue"] == 1650.0
+    assert stmts2["financial_accuracy"]["collected_cash_revenue"] == 0.0
 
     # Tax Intelligence reflects settled GL revenue without error
     tax_ov = client.get("/api/v1/tax/overview?fiscal_year=2026", headers={"X-Test-User-Id": str(owner.id)}).json()
     t2 = {f["form_code"]: f for f in tax_ov["all_forms"]}["T2"]
-    assert t2["applicable"] is True
+    assert t2["applicable"] == t2_before["applicable"]
 
     # Refund + Immutable cancel/correct revisions
     assert client.post(
@@ -312,6 +318,10 @@ def test_live_sale_delivery_settlement_refund_accounting_and_tax_coherence(live_
     )
     assert r_corr.status_code == 200
     assert r_corr.json()["original_status"] == "corrected"
+    corrected = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert corrected["financial_lifecycle"]["sales_recorded"] == 1550.0
+    tx_id = r_sale.json()["event"]["accounting_transaction_id"]
+    assert session.get(AccountingTransaction, UUID(tx_id)).amount == 900.0
 
 
 def test_webhook_hmac_replay_dedup_x3_dead_letter_and_sse_reconnect_isolation(live_env):
@@ -374,18 +384,12 @@ def test_webhook_hmac_replay_dedup_x3_dead_letter_and_sse_reconnect_isolation(li
 
     # 4. Out-of-order past event + simulated outbox failure -> Dead-Letter retry recovery
     past_dt = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
-    r_ooo = client.post(
-        "/api/v1/live/events",
-        json={
-            "event_type": "SaleCreated",
-            "idempotency_key": "ooo-1",
-            "amount": 100.0,
-            "occurred_at": past_dt,
-            "simulate_outbox_failure": True,
-        },
-        headers={"X-Test-User-Id": str(owner_a.id)},
+    from backend.app.services.live_intelligence_engine import LiveIntelligenceEngine
+    r_ooo = LiveIntelligenceEngine(session).ingest_event(
+        s_a["tenant"], event_type="SaleCreated", idempotency_key="ooo-1",
+        amount=100.0, occurred_at=datetime.fromisoformat(past_dt), simulate_outbox_failure=True,
     )
-    assert r_ooo.status_code == 201 and r_ooo.json()["event"]["out_of_order"] is True
+    assert r_ooo["event"]["out_of_order"] is True
     dlq_failed = session.scalar(
         select(LiveEventDeadLetter).where(
             LiveEventDeadLetter.company_id == s_a["company"].id,
@@ -460,7 +464,7 @@ def test_voice_master_live_queries_stale_warning_and_100_event_load_benchmark(li
     dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner.id)}).json()
     assert dash["financial_lifecycle"]["operations_count"] == 100
     assert dash["financial_lifecycle"]["sales_recorded"] == 2500.0
-    assert dash["financial_lifecycle"]["confirmed_bank_settlement"] == 2500.0
+    assert dash["financial_lifecycle"]["confirmed_bank_settlement"] == 0.0
 
     # Authenticated Voice Master after live events -> real-time answer without stale warning
     auth_live = resolve_direct_voice_answer(

@@ -22,6 +22,8 @@ _BOOKS_READ = ("accounting:read", "tasks:own")
 _MARKETING = ("marketing:read", "marketing:connect", "tasks:own")
 _STOCK = ("retail:read", "tasks:own")
 
+_FIELD_OPERATIONS = ("tasks:own", "live:read", "live:write_ops")
+
 _BY_TITLE: dict[str, tuple[str, ...]] = {
     "adjoint administratif": _AGENDA,
     "administrative assistant": _AGENDA,
@@ -57,8 +59,12 @@ _BY_TITLE: dict[str, tuple[str, ...]] = {
     "sales representative": _SALES,
     "chargé de grands comptes": _SALES,
     "key account manager": _SALES,
-    "technicien de service": _OFFICE,
-    "service technician": _OFFICE,
+    "technicien de service": _FIELD_OPERATIONS,
+    "chauffeur": _FIELD_OPERATIONS,
+    "driver": _FIELD_OPERATIONS,
+    "field operator": _FIELD_OPERATIONS,
+    "opérateur terrain": _FIELD_OPERATIONS,
+    "service technician": _FIELD_OPERATIONS,
     "technicien": _OFFICE,
     "technician": _OFFICE,
     "spécialiste au soutien": _OFFICE,

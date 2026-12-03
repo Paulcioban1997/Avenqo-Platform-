@@ -100,6 +100,7 @@ class LiveBusinessEvent(Base):
             sqlite_where=text("external_id IS NOT NULL"),
         ),
         Index("ix_live_events_company_seq", "company_id", "seq_id"),
+        Index("uq_live_events_company_seq", "company_id", "seq_id", unique=True),
         Index("ix_live_events_company_occurred", "company_id", "occurred_at"),
     )
 

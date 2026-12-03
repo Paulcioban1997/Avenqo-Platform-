@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+import math
 import hashlib
 import hmac
 import json
@@ -20,7 +22,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -81,19 +83,12 @@ SUPPORTED_SOURCE_MODES: frozenset[str] = frozenset({
 _DEFAULT_REPLAY_WINDOW_SEC = 300
 _WEBHOOK_BUCKET: dict[str, list[float]] = defaultdict(list)
 
-# Fallback deterministic key for local SQLite tests only when AVENQO_SECRET_KEY / JWT_SECRET is absent.
-_FALLBACK_FERNET = Fernet(
-    Fernet.generate_key() if not os.getenv("JWT_SECRET") else Fernet(
-        __import__("base64").urlsafe_b64encode(
-            hashlib.sha256(os.getenv("JWT_SECRET", "avenqo-dev").encode("utf-8")).digest()
-        )
-    )._signing_key  # pragma: no cover
-) if False else None
-
-
 def _get_live_fernet() -> Fernet:
-    raw = os.getenv("LIVE_WEBHOOK_SECRET_KEY") or os.getenv("JWT_SECRET") or os.getenv("SECRET_KEY") or "avenqo-sandbox-live-key"
     import base64
+    from backend.app.config.settings import get_settings
+    raw = os.getenv("LIVE_WEBHOOK_SECRET_KEY") or get_settings().auth_jwt_secret
+    if not raw or len(raw.strip()) < 32 or raw in {"avenqo-sandbox-live-key", "change-me-in-production", "development-only-change-this-jwt-secret"}:
+        raise ValueError("A configured secret of at least 32 characters is required for Live webhooks")
     key_bytes = base64.urlsafe_b64encode(hashlib.sha256(raw.encode("utf-8")).digest())
     return Fernet(key_bytes)
 
@@ -326,7 +321,11 @@ class LiveIntelligenceEngine:
         )
         for c in conns:
             synced_at = c.last_successful_sync or c.sync_completed_at
-            fresh = _freshness_state(synced_at, synced_at, mode="connector_sync")
+            event_at = self._db.scalar(select(func.max(LiveBusinessEvent.received_at)).where(
+                LiveBusinessEvent.company_id == company_id,
+                LiveBusinessEvent.provenance == f"connector:{c.provider}:{c.id}",
+            ))
+            fresh = _freshness_state(event_at, synced_at, mode="connector_sync")
             out.append({
                 "id": f"connector:{c.id}",
                 "name": f"{str(c.provider).title()} ({c.external_account_id})",
@@ -339,7 +338,7 @@ class LiveIntelligenceEngine:
                 "freshness_label_en": fresh["freshness_label_en"],
                 "refresh_frequency_sec": 300,
                 "last_sync_at": synced_at.isoformat() if synced_at else None,
-                "last_event_at": synced_at.isoformat() if synced_at else None,
+                "last_event_at": event_at.isoformat() if event_at else None,
                 "events_processed_count": int(c.records_processed or 0),
                 "error_count": int(c.records_failed or 0),
                 "last_error": c.sync_error_message,
@@ -433,7 +432,14 @@ class LiveIntelligenceEngine:
     # ------------------------------------------------------------------
     # 3. Universal Event Engine + Outbox + Idempotency + Accounting Bridge
     # ------------------------------------------------------------------
+    def _lock_tenant_events(self, company_id: UUID) -> None:
+        # Transaction lock serializes allocation AND commit order across workers.
+        if self._db.get_bind().dialect.name == "postgresql":
+            lock_id = int.from_bytes(hashlib.sha256(f"live:{company_id}".encode()).digest()[:8], "big", signed=True)
+            self._db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id})
+
     def _next_seq_id(self, company_id: UUID) -> int:
+        self._lock_tenant_events(company_id)
         cur_max = self._db.scalar(
             select(func.max(LiveBusinessEvent.seq_id)).where(LiveBusinessEvent.company_id == company_id)
         )
@@ -492,10 +498,12 @@ class LiveIntelligenceEngine:
             cat = "sales"
         elif etype == "PaymentSettled":
             tx_type = "income"
-            confirmed = True  # Bank settlement explicitly verified
-            paid_proof = True
-            acct_status = "reconciled"
-            verif_status = "verified_connector"
+            # An event name (or HMAC from a customer source) is not bank evidence.
+            # Confirmation remains in the authorized accounting review workflow.
+            confirmed = False
+            paid_proof = False
+            acct_status = "proposed"
+            verif_status = "to_verify"
             cat = "settlement"
         elif etype == "PaymentRefunded":
             tx_type = "expense"
@@ -538,7 +546,7 @@ class LiveIntelligenceEngine:
                 "live_event_id": str(ev.id),
                 "live_event_type": etype,
                 "payment_verified": paid_proof,
-                "receivable_verified": etype in {"InvoiceCreated", "PaymentSettled"},
+                "receivable_verified": False,
                 "economic_date": ev.occurred_at.date().isoformat(),
                 "sector_code": ev.sector_code,
             },
@@ -568,6 +576,7 @@ class LiveIntelligenceEngine:
         payload: dict[str, Any] | None = None,
         parent_event_id: UUID | None = None,
         simulate_outbox_failure: bool = False,
+        create_accounting_proposal: bool = True,
     ) -> dict[str, Any]:
         t0 = perf_counter()
         norm_type = event_type.strip()
@@ -593,6 +602,14 @@ class LiveIntelligenceEngine:
             else:
                 idem = f"auto:{uuid4()}"
 
+        self._lock_tenant_events(tenant.company_id)
+        if amount is not None and (not math.isfinite(amount) or amount < 0):
+            raise ValueError("Amount must be finite and nonnegative")
+        for model, ref in ((LiveDataSource, source_id), (TaxEstablishment, establishment_id), (User, employee_user_id)):
+            if ref is not None:
+                related = self._db.get(model, ref)
+                if related is None or related.company_id != tenant.company_id:
+                    raise ValueError("Referenced resource is outside the tenant")
         # Deduplication fast path
         dup = self._db.scalar(
             select(LiveBusinessEvent).where(
@@ -609,6 +626,12 @@ class LiveIntelligenceEngine:
                 )
             )
         if dup is not None:
+            if tenant.user_id is not None and dup.employee_user_id != tenant.user_id:
+                actor = self._db.get(User, tenant.user_id)
+                if actor is None or not is_executive_role(resolve_verified_staff_role(
+                    self._db, tenant.company_id, tenant.user_id, fallback_role=actor.role,
+                )):
+                    raise PermissionError("Idempotency key belongs to another operational scope")
             LIVE_EVENT_BUS.record_duplicate(tenant.company_id)
             return {"duplicate": True, "event": self._serialize_event(dup)}
 
@@ -619,9 +642,11 @@ class LiveIntelligenceEngine:
         is_ooo = bool(latest_occ is not None and occ_utc < _utc(latest_occ))
 
         eff_currency = (currency or getattr(company, "currency_code", None) or "CAD").upper()[:8]
+        if eff_currency != (company.currency_code or "CAD").upper():
+            raise ValueError("Event currency must match the company reporting currency; conversion is not configured")
         val_info = dict(validation_info or {})
         val_info.setdefault("validated_at", datetime.now(timezone.utc).isoformat())
-        val_info.setdefault("financial_effect", "confirmed_settlement" if norm_type == "PaymentSettled" else "staged_proposal_or_operational")
+        val_info["financial_effect"] = "staged_proposal_or_operational"
 
         ev = LiveBusinessEvent(
             seq_id=self._next_seq_id(tenant.company_id),
@@ -663,7 +688,7 @@ class LiveIntelligenceEngine:
             raise
 
         # Stage accounting proposal / settlement (never double-counted thanks to idempotency guard above)
-        acct_tx_id = self._create_accounting_proposal_for_event(ev)
+        acct_tx_id = self._create_accounting_proposal_for_event(ev) if create_accounting_proposal else None
         if acct_tx_id is not None:
             ev.accounting_transaction_id = acct_tx_id
 
@@ -684,10 +709,10 @@ class LiveIntelligenceEngine:
             event_id=ev.id,
             topic="live.dashboard",
             payload_json=ser,
-            status="failed" if simulate_outbox_failure else "dispatched",
+            status="failed" if simulate_outbox_failure else "pending",
             attempts=1,
             last_error="Simulated outbox dispatch failure" if simulate_outbox_failure else None,
-            dispatched_at=None if simulate_outbox_failure else datetime.now(timezone.utc),
+            dispatched_at=None,
         )
         self._db.add(outbox)
         if simulate_outbox_failure:
@@ -712,8 +737,33 @@ class LiveIntelligenceEngine:
         tenant_cache.invalidate_tenant(tenant.company_id)
         latency_ms = (perf_counter() - t0) * 1000.0
         if not simulate_outbox_failure:
-            LIVE_EVENT_BUS.publish(tenant.company_id, ser, latency_ms=latency_ms)
+            self.dispatch_pending(tenant.company_id)
         return {"duplicate": False, "event": ser, "latency_ms": round(latency_ms, 2)}
+
+    def dispatch_pending(self, company_id: UUID) -> int:
+        """Retry committed outbox work; crashes leave pending rows, never false receipts.
+
+        SSE also reads the durable event log, so process-local bus loss is recoverable.
+        Called on ingestion and stream catch-up, including after a server restart.
+        """
+        rows = list(self._db.scalars(select(LiveEventOutbox).where(
+            LiveEventOutbox.company_id == company_id,
+            LiveEventOutbox.status == "pending",
+        ).order_by(LiveEventOutbox.created_at).limit(100).with_for_update(skip_locked=True)).all())
+        delivered = 0
+        for row in rows:
+            row.attempts = int(row.attempts or 0) + 1
+            try:
+                LIVE_EVENT_BUS.publish(company_id, row.payload_json)
+            except Exception as exc:
+                row.last_error = type(exc).__name__
+            else:
+                row.status = "dispatched"
+                row.dispatched_at = datetime.now(timezone.utc)
+                row.last_error = None
+                delivered += 1
+        self._db.commit()
+        return delivered
 
     def revise_event(
         self,
@@ -726,6 +776,7 @@ class LiveIntelligenceEngine:
         corrected_amount: float | None = None,
         external_reference: str | None = None,
     ) -> dict[str, Any]:
+        self._lock_tenant_events(tenant.company_id)
         orig = self._db.scalar(
             select(LiveBusinessEvent).where(
                 LiveBusinessEvent.id == event_id,
@@ -737,6 +788,33 @@ class LiveIntelligenceEngine:
         if action not in {"cancel", "correct", "reconcile"}:
             raise ValueError(f"Unsupported event revision action: {action}")
 
+        actor = self._db.get(User, actor_user_id)
+        if actor is None or actor.company_id != tenant.company_id:
+            raise PermissionError("Invalid actor")
+        role = resolve_verified_staff_role(self._db, tenant.company_id, actor_user_id, fallback_role=actor.role)
+        executive = is_executive_role(role)
+        if not executive and orig.employee_user_id != actor_user_id:
+            raise PermissionError("Event is outside your operational scope")
+        if action == "reconcile" and not executive:
+            raise PermissionError("Reconciliation requires an executive role")
+        if orig.event_type.startswith("Event") or orig.status == "cancelled":
+            raise ValueError("Revise an active business event, not a revision record")
+        tx = self._db.get(AccountingTransaction, orig.accounting_transaction_id) if orig.accounting_transaction_id else None
+        if tx is not None and (tx.company_id != tenant.company_id or tx.is_confirmed):
+            raise ValueError("Confirmed accounting records require the accounting reversal workflow")
+        previous_amount = orig.amount
+        if action == "correct":
+            if corrected_amount is None or not math.isfinite(corrected_amount) or corrected_amount < 0:
+                raise ValueError("A finite nonnegative corrected amount is required")
+            orig.amount = corrected_amount
+            orig.version += 1
+            if tx is not None:
+                tx.amount = corrected_amount
+                tx.subtotal_amount = corrected_amount
+        if action == "cancel" and tx is not None:
+            tx.status = "rejected"
+            tx.accounting_status = "rejected"
+            tx.is_confirmed = False
         if action == "cancel":
             orig.status = "cancelled"
             new_type = "EventCancelled"
@@ -764,7 +842,7 @@ class LiveIntelligenceEngine:
             amount=amt,
             currency=orig.currency,
             provenance=f"revision:{action}",
-            validation_info={"reason": reason.strip(), "target_event_id": str(orig.id), "external_reference": external_reference},
+            validation_info={"reason": reason.strip(), "target_event_id": str(orig.id), "external_reference": external_reference, "previous_amount": previous_amount},
             payload={"parent_event_id": str(orig.id), "action": action, "reason": reason.strip()},
             parent_event_id=orig.id,
         )
@@ -822,6 +900,12 @@ class LiveIntelligenceEngine:
             raise ValueError("Invalid JSON webhook payload") from exc
 
         tenant = TenantContext(company_id=src.company_id)
+        from backend.app.dependencies.subscription import require_active_subscription
+        require_active_subscription(tenant=tenant, db=self._db)
+        if not isinstance(body, dict):
+            raise ValueError("Webhook payload must be an object")
+        if str(body.get("event_type", "")).startswith("Event"):
+            raise ValueError("Use the authorized revision endpoint")
         occ_dt = None
         if body.get("occurred_at"):
             occ_dt = datetime.fromisoformat(str(body["occurred_at"]).replace("Z", "+00:00"))
@@ -884,6 +968,7 @@ class LiveIntelligenceEngine:
             )
             if ev is not None and outbox is not None:
                 ser = self._serialize_event(ev)
+                LIVE_EVENT_BUS.publish(tenant.company_id, ser)
                 outbox.status = "dispatched"
                 outbox.attempts = int(outbox.attempts or 0) + 1
                 outbox.dispatched_at = datetime.now(timezone.utc)
@@ -892,19 +977,19 @@ class LiveIntelligenceEngine:
                 dlq.retry_count = int(dlq.retry_count or 0) + 1
                 dlq.resolved_at = datetime.now(timezone.utc)
                 self._db.commit()
-                LIVE_EVENT_BUS.publish(tenant.company_id, ser)
                 return {"resolved": True, "event": ser}
         dlq.retry_count = int(dlq.retry_count or 0) + 1
         self._db.commit()
         return {"resolved": False, "dead_letter_id": str(dlq.id)}
 
-    def list_events_since(self, company_id: UUID, after_seq_id: int = 0, limit: int = 100) -> list[dict[str, Any]]:
+    def list_events_since(self, company_id: UUID, after_seq_id: int = 0, limit: int = 100, employee_user_id: UUID | None = None) -> list[dict[str, Any]]:
         rows = list(
             self._db.scalars(
                 select(LiveBusinessEvent)
                 .where(
                     LiveBusinessEvent.company_id == company_id,
                     LiveBusinessEvent.seq_id > after_seq_id,
+                    *([LiveBusinessEvent.employee_user_id == employee_user_id] if employee_user_id is not None else []),
                 )
                 .order_by(LiveBusinessEvent.seq_id)
                 .limit(limit)
@@ -940,7 +1025,7 @@ class LiveIntelligenceEngine:
         buckets: dict[str, dict[str, Any]] = {}
 
         for ev in events:
-            if ev.status == "cancelled" or ev.event_type in {"EventCancelled", "EventReconciled"}:
+            if ev.status == "cancelled" or ev.event_type in {"EventCancelled", "EventCorrected", "EventReconciled"}:
                 continue
             metrics["total_events"] += 1.0
             if ev.employee_user_id:
@@ -962,8 +1047,13 @@ class LiveIntelligenceEngine:
             elif et == "PaymentReceived":
                 metrics["payment_received"] += amt
             elif et == "PaymentSettled":
-                metrics["confirmed_cash"] += amt
-                b["settled"] += amt
+                # A declared settlement remains unverified until accounting review.
+                tx = self._db.get(AccountingTransaction, ev.accounting_transaction_id) if ev.accounting_transaction_id else None
+                if tx is not None and tx.company_id == ev.company_id and tx.is_confirmed:
+                    from backend.app.services.accounting_dynamic_engine import is_payment_verified
+                    if is_payment_verified(tx):
+                        metrics["confirmed_cash"] += amt
+                        b["settled"] += amt
             elif et == "PaymentRefunded":
                 metrics["refund_amount"] += amt
             elif et == "ExpenseRecorded":
@@ -1005,6 +1095,7 @@ class LiveIntelligenceEngine:
         actor_user: User | None = None,
         *,
         window_days: int = 30,
+        calendar_today: bool = False,
         establishment_id: UUID | None = None,
         employee_user_id: UUID | None = None,
         product_or_service: str | None = None,
@@ -1018,10 +1109,19 @@ class LiveIntelligenceEngine:
         now = datetime.now(timezone.utc)
         cur_start = now - timedelta(days=max(1, window_days))
         prev_start = cur_start - timedelta(days=max(1, window_days))
+        if calendar_today:
+            try:
+                tz = ZoneInfo(company.timezone or "UTC")
+            except ZoneInfoNotFoundError:
+                tz = ZoneInfo("UTC")
+            local_midnight = now.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+            cur_start = local_midnight.astimezone(timezone.utc)
+            prev_start = (local_midnight - timedelta(days=1)).astimezone(timezone.utc)
 
         stmt = select(LiveBusinessEvent).where(
             LiveBusinessEvent.company_id == tenant.company_id,
             LiveBusinessEvent.occurred_at >= prev_start,
+            LiveBusinessEvent.occurred_at <= now,
         )
         # Non-executive staff only see their own operational events
         if actor_user is not None:
@@ -1044,8 +1144,10 @@ class LiveIntelligenceEngine:
         cur_rows = [r for r in all_rows if _utc(r.occurred_at) >= cur_start]
         prev_rows = [r for r in all_rows if _utc(r.occurred_at) < cur_start]
 
-        cur_agg = self._aggregate_events(cur_rows)
-        prev_agg = self._aggregate_events(prev_rows)
+        # Historical foreign-currency events are excluded, never relabelled as local money.
+        reporting_currency = (company.currency_code or "CAD").upper()
+        cur_agg = self._aggregate_events([r for r in cur_rows if r.currency == reporting_currency])
+        prev_agg = self._aggregate_events([r for r in prev_rows if r.currency == reporting_currency])
 
         sectors = self.get_company_sectors(tenant.company_id)
         active_sector = (
@@ -1116,6 +1218,8 @@ class LiveIntelligenceEngine:
         return {
             "company_id": str(company.id),
             "company_name": company.name,
+            "actor_user_id": str(actor_user.id) if actor_user else None,
+            "excluded_currency_events": sum(r.currency != reporting_currency for r in cur_rows),
             "currency": company.currency_code or "CAD",
             "window_days": window_days,
             "latest_seq_id": latest_seq,
@@ -1183,9 +1287,7 @@ class LiveIntelligenceEngine:
         actor_user: User | None = None,
     ) -> dict[str, Any]:
         """Return today's live operational snapshot with explicit staleness notice for Voice Master."""
-        dash = self.build_live_dashboard(tenant, actor_user=actor_user, window_days=1)
-        today_str = datetime.now(timezone.utc).date().isoformat()
-        today_events = [e for e in dash["recent_events"] if str(e.get("occurred_at") or "").startswith(today_str)]
+        dash = self.build_live_dashboard(tenant, actor_user=actor_user, window_days=1, calendar_today=True)
         stale_warning = not dash["is_live"]
         return {
             "is_live": dash["is_live"],
@@ -1193,7 +1295,7 @@ class LiveIntelligenceEngine:
             "freshness_label_fr": dash["freshness_label_fr"],
             "freshness_label_en": dash["freshness_label_en"],
             "currency": dash["currency"],
-            "today_event_count": len(today_events),
+            "today_event_count": dash["financial_lifecycle"]["operations_count"],
             "financial_lifecycle": dash["financial_lifecycle"],
             "kpis": dash["kpis"],
             "triggered_alerts": dash["triggered_alerts"],

@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.core.permission_grants import effective_permissions
+from backend.app.core.permissions import is_executive_role, resolve_verified_staff_role
+from backend.app.dependencies.subscription import require_active_subscription
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
 from backend.app.dependencies.commerce import get_commerce_connector_registry
@@ -24,6 +26,7 @@ from shared.ai_engine.connectors.registry import CommerceConnectorRegistry
 from shared.ai_engine.contracts import TenantContext
 
 router = APIRouter(prefix="/live", tags=["live_intelligence"])
+webhook_router = APIRouter(prefix="/live", tags=["live_intelligence"])
 
 
 def _require_live_perm(perm: str):
@@ -76,7 +79,8 @@ class IngestLiveEventRequest(BaseModel):
     currency: str | None = Field(None, max_length=8)
     provenance: str = Field("direct_entry", max_length=120)
     payload: dict[str, Any] = Field(default_factory=dict)
-    simulate_outbox_failure: bool = False
+    expected_company_id: UUID | None = None
+    expected_user_id: UUID | None = None
 
 
 class ReviseLiveEventRequest(BaseModel):
@@ -158,6 +162,8 @@ def rotate_live_source_secret(
 ) -> dict[str, Any]:
     try:
         return LiveIntelligenceEngine(db).rotate_source_secret(tenant, identity.user.id, source_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -170,13 +176,19 @@ def ingest_live_event(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    if payload.expected_company_id is not None and payload.expected_company_id != identity.user.company_id:
+        raise HTTPException(status_code=409, detail="Operation belongs to another company")
+    if payload.expected_user_id is not None and payload.expected_user_id != identity.user.id:
+        raise HTTPException(status_code=409, detail="Operation belongs to another user")
+    if payload.event_type.startswith("Event"):
+        raise HTTPException(status_code=400, detail="Use the authorized revision endpoint")
     try:
         return LiveIntelligenceEngine(db).ingest_event(
             tenant,
             event_type=payload.event_type,
             sector_code=payload.sector_code,
             source_id=payload.source_id,
-            source_mode=payload.source_mode,
+            source_mode="direct_entry",
             external_id=payload.external_id,
             idempotency_key=payload.idempotency_key or x_idempotency_key,
             employee_user_id=identity.user.id,
@@ -185,10 +197,11 @@ def ingest_live_event(
             occurred_at=payload.occurred_at,
             amount=payload.amount,
             currency=payload.currency,
-            provenance=payload.provenance,
+            provenance="authenticated_direct_entry",
             payload=payload.payload,
-            simulate_outbox_failure=payload.simulate_outbox_failure,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -212,13 +225,15 @@ def revise_live_event(
             corrected_amount=payload.corrected_amount,
             external_reference=payload.external_reference,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@router.post("/webhooks/{source_id}", include_in_schema=False)
+@webhook_router.post("/webhooks/{source_id}", include_in_schema=False)
 async def ingest_signed_webhook(
     source_id: UUID,
     request: Request,
@@ -288,26 +303,37 @@ async def stream_live_events(
     if last_event_id and last_event_id.isdigit():
         resume_from = max(resume_from, int(last_event_id))
 
-    replay_items = LiveIntelligenceEngine(db).list_events_since(company_id, after_seq_id=resume_from)
-    if resume_from > 0:
-        LIVE_EVENT_BUS.record_reconnect_replay(company_id, len(replay_items))
+    from backend.app.services.tenant_rls import release_tenant_connection
+    user_id = identity.user.id
+    role = resolve_verified_staff_role(db, company_id, user_id, fallback_role=identity.user.role)
+    employee_scope = None if is_executive_role(role) else user_id
+    release_tenant_connection(db)
 
     async def _gen():
-        queue = LIVE_EVENT_BUS.subscribe(company_id)
+        cursor = resume_from
+        heartbeat_at = 0.0
         try:
-            for item in replay_items:
-                yield f"id: {item['seq_id']}\nevent: business_event\ndata: {json.dumps(item, default=str)}\n\n"
-            yield f"event: heartbeat\ndata: {json.dumps({'connected': True, 'company_id': str(company_id)})}\n\n"
-            if once:
-                return
             while True:
-                try:
-                    ev = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"id: {ev['seq_id']}\nevent: business_event\ndata: {json.dumps(ev, default=str)}\n\n"
-                except asyncio.TimeoutError:
-                    yield f"event: heartbeat\ndata: {json.dumps({'keepalive': True})}\n\n"
+                # Durable polling also recovers cross-worker publication and queue loss.
+                # Each page releases the pool connection BEFORE yielding or waiting.
+                engine = LiveIntelligenceEngine(db)
+                engine.dispatch_pending(company_id)
+                items = engine.list_events_since(company_id, after_seq_id=cursor, employee_user_id=employee_scope)
+                release_tenant_connection(db)
+                for item in items:
+                    cursor = item["seq_id"]
+                    yield f"id: {cursor}\nevent: business_event\ndata: {json.dumps(item, default=str)}\n\n"
+                if len(items) == 100:
+                    continue
+                now = asyncio.get_running_loop().time()
+                if once or now - heartbeat_at >= 15:
+                    yield f"event: heartbeat\ndata: {json.dumps({'connected': True})}\n\n"
+                    heartbeat_at = now
+                if once:
+                    return
+                await asyncio.sleep(1)
         finally:
-            LIVE_EVENT_BUS.unsubscribe(company_id, queue)
+            release_tenant_connection(db)
 
     return StreamingResponse(
         _gen(),
@@ -325,6 +351,8 @@ def retry_live_dead_letter(
 ) -> dict[str, Any]:
     try:
         return LiveIntelligenceEngine(db).retry_dead_letter(tenant, dead_letter_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 

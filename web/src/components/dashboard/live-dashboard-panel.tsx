@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   WifiOff,
 } from "lucide-react";
+import { useSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
 import type { LocaleCode } from "@/lib/i18n/types";
@@ -70,6 +71,8 @@ interface SectorOption {
 }
 
 interface LiveDashboardData {
+  company_id: string;
+  actor_user_id: string;
   company_name: string;
   currency: string;
   window_days: number;
@@ -101,6 +104,8 @@ interface LiveDashboardData {
 }
 
 interface OfflineQueuedOp {
+  expected_company_id: string;
+  expected_user_id: string;
   idempotency_key: string;
   event_type: string;
   sector_code: string;
@@ -114,6 +119,10 @@ const OFFLINE_STORAGE_KEY = "avenqo_live_offline_queue_v1";
 export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = String(locale || "fr").toLowerCase().startsWith("fr");
   const copy = getLiveBiCopy(locale);
+  const { identity } = useSession();
+  const companyId = identity?.company.id;
+  const userId = identity?.user.id;
+  const queueKey = companyId && userId ? `${OFFLINE_STORAGE_KEY}:${companyId}:${userId}` : null;
 
   const [data, setData] = useState<LiveDashboardData | null>(null);
   const [catalogSectors, setCatalogSectors] = useState<SectorOption[]>([]);
@@ -136,28 +145,28 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const [opItem, setOpItem] = useState("");
   const [opAmount, setOpAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedOp[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem(OFFLINE_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as OfflineQueuedOp[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedOp[]>([]);
   const lastSeqRef = useRef<number>(0);
+  const activeQueueKey = useRef(queueKey);
+  activeQueueKey.current = queueKey;
+
+  useEffect(() => {
+    lastSeqRef.current = 0;
+    setData(null);
+    try {
+      const saved: OfflineQueuedOp[] = queueKey ? JSON.parse(localStorage.getItem(queueKey) || "[]") : [];
+      setOfflineQueue(saved.filter(op => op.expected_company_id === companyId && op.expected_user_id === userId));
+    } catch {
+      setOfflineQueue([]);
+    }
+  }, [queueKey, companyId, userId]);
 
   const persistQueue = useCallback((next: OfflineQueuedOp[]) => {
+    if (!queueKey || activeQueueKey.current !== queueKey) return;
+    // Persist before acknowledging capture; never silently swallow quota failures.
+    window.localStorage.setItem(queueKey, JSON.stringify(next));
     setOfflineQueue(next);
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(OFFLINE_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
-  }, []);
+  }, [queueKey]);
 
   const fetchLive = useCallback(async () => {
     try {
@@ -171,6 +180,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         throw new Error(err.detail || `HTTP ${resp.status}`);
       }
       const json: LiveDashboardData = await resp.json();
+      if (activeQueueKey.current !== queueKey || json.company_id !== companyId || json.actor_user_id !== userId) return;
       setData(json);
       lastSeqRef.current = Math.max(lastSeqRef.current, json.latest_seq_id || 0);
       if (pickedSectors.length === 0 && json.active_sectors?.length) {
@@ -182,11 +192,11 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
     } finally {
       setLoading(false);
     }
-  }, [windowDays, selectedSector, selectedEst, productFilter, pickedSectors.length]);
+  }, [windowDays, selectedSector, selectedEst, productFilter, pickedSectors.length, queueKey, companyId, userId]);
 
   useEffect(() => {
     void fetchLive();
-  }, [fetchLive]);
+  }, [fetchLive, queueKey]);
 
   useEffect(() => {
     void fetch("/api/v1/live/sectors", { headers: getAuthHeaders() })
@@ -220,12 +230,12 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         let buffer = "";
         while (!cancelled) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) throw new Error("SSE stream closed");
           buffer += decoder.decode(value, { stream: true });
           const frames = buffer.split("\n\n");
           buffer = frames.pop() || "";
           for (const frame of frames) {
-            if (frame.includes("event: business_event")) {
+            if (frame.includes("event: business_event") || frame.includes("event: heartbeat")) {
               void fetchLive();
             }
           }
@@ -246,15 +256,21 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       ctrl.abort();
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [fetchLive]);
+  }, [fetchLive, queueKey]);
 
   const submitOperation = async (op: OfflineQueuedOp, removeIdx?: number) => {
+    if (!queueKey || op.expected_company_id !== companyId || op.expected_user_id !== userId) {
+      setErrorMsg(isFr ? "Cette opération appartient à une autre session." : "This operation belongs to another session.");
+      return;
+    }
     setSubmitting(true);
     try {
       const resp = await fetch("/api/v1/live/events", {
         method: "POST",
         headers: { ...getAuthHeaders(), "Content-Type": "application/json", "X-Idempotency-Key": op.idempotency_key },
         body: JSON.stringify({
+          expected_company_id: op.expected_company_id,
+          expected_user_id: op.expected_user_id,
           event_type: op.event_type,
           sector_code: op.sector_code || undefined,
           source_mode: "direct_entry",
@@ -274,7 +290,11 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       await fetchLive();
     } catch {
       if (removeIdx === undefined) {
-        persistQueue([...offlineQueue, op]);
+        try {
+          persistQueue([...offlineQueue, op]);
+        } catch {
+          setErrorMsg(isFr ? "Stockage indisponible : opération non enregistrée." : "Storage unavailable: operation was not saved.");
+        }
       }
     } finally {
       setSubmitting(false);
@@ -285,7 +305,10 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
     e.preventDefault();
     const sec = selectedSector || data?.primary_sector?.sector_code || "retail";
     const parsedAmt = opAmount.trim() ? Number(opAmount) : null;
+    if (!companyId || !userId) return;
     const op: OfflineQueuedOp = {
+      expected_company_id: companyId,
+      expected_user_id: userId,
       idempotency_key: `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       event_type: opType,
       sector_code: sec,

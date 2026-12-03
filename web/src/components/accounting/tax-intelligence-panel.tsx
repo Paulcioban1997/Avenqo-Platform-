@@ -151,6 +151,12 @@ export function formatTaxValue(value: unknown, locale: string, isFr: boolean, de
   return String(value);
 }
 
+export function TaxDetailValue({ value, locale, isFr }: { value: unknown; locale: string; isFr: boolean }): React.ReactNode {
+  if (Array.isArray(value)) return <ol className="space-y-2 text-left">{value.map((item, index) => <li key={index}><TaxDetailValue value={item} locale={locale} isFr={isFr} /></li>)}</ol>;
+  if (value && typeof value === "object") return <dl className="space-y-1 text-left">{Object.entries(value).map(([key, item]) => <div key={key}><dt className="font-semibold">{humanizeTaxKey(key)}</dt><dd className="pl-3"><TaxDetailValue value={item} locale={locale} isFr={isFr} /></dd></div>)}</dl>;
+  return formatTaxValue(value, locale, isFr);
+}
+
 export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = (locale || "fr").toLowerCase().startsWith("fr");
   const copy = getTaxIntelligenceCopy(locale);
@@ -1009,7 +1015,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
             )}
 
             {/* White A4 paper sheet: readable fallback when no persisted PDF exists yet */}
-            {pdfPreviewState !== "ready" && (
+            {inspectedForm && (
             <div className="rounded-xl bg-white text-slate-900 border border-slate-200 p-5 shadow-inner space-y-3 text-xs">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
                 <div>
@@ -1038,12 +1044,11 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                   </thead>
                   <tbody>
                     {Object.entries(inspectedForm.summary || {})
-                      .filter(([k]) => k !== "slips")
                       .map(([k, v]) => (
                         <tr key={k} className="border-b border-slate-100">
                           <td className="py-1.5 pr-3 text-slate-700">{humanizeTaxKey(k)}</td>
                           <td className="py-1.5 text-right font-semibold text-slate-900">
-                            {formatTaxValue(v, numberLocale, isFr)}
+                            {<TaxDetailValue value={v} locale={numberLocale} isFr={isFr} />}
                           </td>
                         </tr>
                       ))}
@@ -1069,7 +1074,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                     <div key={`rec-${k}`} className="flex justify-between gap-3 border-b border-slate-200/60 dark:border-white/5 py-0.5">
                       <dt className="text-slate-500">{humanizeTaxKey(k)}</dt>
                       <dd className="font-semibold text-slate-800 dark:text-slate-100 text-right">
-                        {formatTaxValue(v, numberLocale, isFr)}
+                        {<TaxDetailValue value={v} locale={numberLocale} isFr={isFr} />}
                       </dd>
                     </div>
                   ))}

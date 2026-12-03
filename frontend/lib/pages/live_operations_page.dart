@@ -1,10 +1,14 @@
 import 'dart:math';
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/material.dart';
 import 'package:avenqo/core/api_client.dart';
 
 class OfflineLiveOperation {
   OfflineLiveOperation({
+    required this.companyId,
+    required this.userId,
     required this.idempotencyKey,
     required this.eventType,
     required this.sectorCode,
@@ -13,6 +17,8 @@ class OfflineLiveOperation {
     required this.occurredAt,
   });
 
+  final String companyId;
+  final String userId;
   final String idempotencyKey;
   final String eventType;
   final String sectorCode;
@@ -20,7 +26,20 @@ class OfflineLiveOperation {
   final double? amount;
   final String occurredAt;
 
+  factory OfflineLiveOperation.fromJson(Map<String, dynamic> json) => OfflineLiveOperation(
+    companyId: json['expected_company_id'] as String,
+    userId: json['expected_user_id'] as String,
+    idempotencyKey: json['idempotency_key'] as String,
+    eventType: json['event_type'] as String,
+    sectorCode: json['sector_code'] as String,
+    productOrService: json['product_or_service'] as String,
+    amount: (json['amount'] as num?)?.toDouble(),
+    occurredAt: json['occurred_at'] as String,
+  );
+
   Map<String, dynamic> toJson() => {
+        'expected_company_id': companyId,
+        'expected_user_id': userId,
         'event_type': eventType,
         'sector_code': sectorCode,
         'source_mode': 'direct_entry',
@@ -45,6 +64,29 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
   final TextEditingController _itemController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
   final List<OfflineLiveOperation> _offlineQueue = <OfflineLiveOperation>[];
+
+  static const _queueStorage = FlutterSecureStorage();
+  String? _companyId;
+  String? _userId;
+  String? get _queueKey => _companyId == null || _userId == null ? null : 'avenqo_live_queue_v2:$_companyId:$_userId';
+
+  Future<void> _loadQueue() async {
+    final key = _queueKey;
+    if (key == null) return;
+    final raw = await _queueStorage.read(key: key);
+    final decoded = raw == null ? <dynamic>[] : jsonDecode(raw) as List<dynamic>;
+    if (!mounted || key != _queueKey) return;
+    setState(() {
+      _offlineQueue.clear();
+      _offlineQueue.addAll(decoded.map((item) => OfflineLiveOperation.fromJson(Map<String, dynamic>.from(item as Map)))
+        .where((op) => op.companyId == _companyId && op.userId == _userId));
+    });
+  }
+
+  Future<void> _saveQueue(List<OfflineLiveOperation> next, String key) async {
+    await _queueStorage.write(key: key, value: jsonEncode(next.map((op) => op.toJson()).toList()));
+    if (mounted && key == _queueKey) setState(() { _offlineQueue.clear(); _offlineQueue.addAll(next); });
+  }
 
   String _sectorCode = 'transport_logistics';
   String _eventType = 'DeliveryCompleted';
@@ -89,10 +131,16 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
     try {
       final res = await widget.api.get('/live/dashboard?window_days=30&sector_code=$_sectorCode');
       if (mounted && res is Map<String, dynamic>) {
+        final nextCompany = res['company_id'] as String?;
+        final nextUser = res['actor_user_id'] as String?;
+        final changed = nextCompany != _companyId || nextUser != _userId;
         setState(() {
+          _companyId = nextCompany;
+          _userId = nextUser;
           _dashboard = res;
           _loading = false;
         });
+        if (changed) await _loadQueue();
       }
     } catch (_) {
       if (mounted) {
@@ -107,9 +155,12 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
   }
 
   Future<void> _submitEvent() async {
+    if (_companyId == null || _userId == null) return;
     final rawAmt = _amountController.text.trim();
     final parsedAmt = rawAmt.isEmpty ? null : double.tryParse(rawAmt.replaceAll(',', '.'));
     final op = OfflineLiveOperation(
+      companyId: _companyId!,
+      userId: _userId!,
       idempotencyKey: _newIdemKey(),
       eventType: _eventType,
       sectorCode: _sectorCode,
@@ -121,38 +172,38 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
   }
 
   Future<void> _dispatchOp(OfflineLiveOperation op, {int? removeOfflineAt}) async {
+    final key = _queueKey;
+    if (key == null || op.companyId != _companyId || op.userId != _userId) return;
     setState(() => _submitting = true);
+    final pending = removeOfflineAt == null ? [..._offlineQueue, op] : [..._offlineQueue];
+    // Persist BEFORE sending: an interrupted request is replayed with the same idempotency key.
+    try {
+      if (removeOfflineAt == null) await _saveQueue(pending, key);
+    } catch (_) {
+      if (mounted) setState(() { _statusMessage = 'Stockage indisponible : opération non enregistrée'; _submitting = false; });
+      return;
+    }
     try {
       await widget.api.post('/live/events', body: op.toJson());
+      await _saveQueue(pending.where((item) => item.idempotencyKey != op.idempotencyKey).toList(), key);
+      if (mounted && key == _queueKey) setState(() {
+        _itemController.clear();
+        _amountController.clear();
+        _statusMessage = 'Opération synchronisée (${op.eventType})';
+      });
       if (mounted) {
-        setState(() {
-          if (removeOfflineAt != null) {
-            _offlineQueue.removeAt(removeOfflineAt);
-          } else {
-            _itemController.clear();
-            _amountController.clear();
-          }
-          _statusMessage = 'Opération synchronisée (${op.eventType})';
-          _submitting = false;
-        });
+        await _loadDashboard();
       }
-      await _loadDashboard();
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          if (removeOfflineAt == null) {
-            _offlineQueue.add(op);
-          }
-          _statusMessage = 'Hors ligne : opération mise en file idempotente (${_offlineQueue.length})';
-          _submitting = false;
-        });
-      }
+      if (mounted) setState(() { _statusMessage = 'Synchronisation en attente (${_offlineQueue.length})'; });
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
   Future<void> _syncOfflineQueue() async {
-    for (var i = _offlineQueue.length - 1; i >= 0; i--) {
-      await _dispatchOp(_offlineQueue[i], removeOfflineAt: i);
+    for (final op in [..._offlineQueue].reversed) {
+      await _dispatchOp(op, removeOfflineAt: 0);
     }
   }
 

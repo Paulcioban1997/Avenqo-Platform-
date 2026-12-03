@@ -290,6 +290,8 @@ class CommerceSyncRunner:
     ) -> None:
         processed_at = datetime.now(timezone.utc)
         for receipt in receipts:
+            from backend.app.services.live_commerce_bridge import emit_reconciled_commerce_event
+            emit_reconciled_commerce_event(session, receipt)
             receipt.status = "PROCESSED"
             receipt.error_category = None
             receipt.processed_at = processed_at
