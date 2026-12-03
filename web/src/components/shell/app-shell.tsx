@@ -49,13 +49,20 @@ import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
+import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
 
 export interface AppShellProps {
   children: React.ReactNode;
 }
 
 export function AppShell({ children }: AppShellProps) {
+  return <IntelligenceModeProvider><AppShellContent>{children}</AppShellContent></IntelligenceModeProvider>;
+}
+
+function AppShellContent({ children }: AppShellProps) {
   const pathname = usePathname();
+  const intelligence = useIntelligenceMode();
+  const showHistoricalSource = !["/dashboard", "/accounting"].includes(pathname) || intelligence?.mode === "history";
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
   const chrome = getWorkspaceChrome(locale).copy;
@@ -385,7 +392,7 @@ export function AppShell({ children }: AppShellProps) {
           )}
 
           <div data-testid="header-dataset-desktop" className="hidden min-w-0 md:block md:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[16rem]">
-            <GlobalSourceSelector />
+            {showHistoricalSource ? <GlobalSourceSelector /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Live Intelligence</span> : null}
           </div>
         </div>
 
@@ -465,7 +472,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
         {allows(["data:read", "data:manage", "retail:read"]) && (
           <div data-testid="header-dataset-mobile" className="min-w-0 px-2 pb-2 md:hidden sm:px-4">
-            <GlobalSourceSelector wide />
+            {showHistoricalSource ? <GlobalSourceSelector wide /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Live Intelligence</span> : null}
           </div>
         )}
         <div data-testid="header-search-tablet" className="hidden min-w-0 px-2 pb-2 md:block lg:hidden sm:px-4">

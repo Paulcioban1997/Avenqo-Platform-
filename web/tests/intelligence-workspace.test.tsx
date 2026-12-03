@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IntelligenceWorkspace } from "@/components/dashboard/intelligence-workspace";
+import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
 
 const state = vi.hoisted(() => ({ identity: { company: { id: "tenant-a" }, user: { id: "user-a" } }, connected: vi.fn(), disconnected: vi.fn() }));
 vi.mock("@/lib/session-context", () => ({ useSession: () => ({ identity: state.identity }) }));
@@ -16,6 +17,19 @@ vi.mock("@/components/dashboard/live-dashboard-panel", () => ({ LiveDashboardPan
 
 describe("exclusive intelligence modes", () => {
   beforeEach(() => { vi.clearAllMocks(); state.identity.company.id = "tenant-a"; });
+  it("informs the shell which source controls belong to the visible mode", () => {
+    function SourceHeader() {
+      const mode = useIntelligenceMode()?.mode;
+      return <p role="status">{mode === "history" ? "Historical source selector" : mode === "live" ? "Live source status" : "Choose a mode"}</p>;
+    }
+    render(<IntelligenceModeProvider><SourceHeader /><IntelligenceWorkspace /></IntelligenceModeProvider>);
+    expect(screen.getByRole("status")).toHaveTextContent("Choose a mode");
+    fireEvent.click(screen.getByRole("button", { name: /Intelligence historique/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Historical source selector");
+    fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
+    fireEvent.click(screen.getByRole("button", { name: /Live Intelligence/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Live source status");
+  });
   it("starts with a choice and preserves independent filters while suspending hidden live effects", async () => {
     render(<IntelligenceWorkspace />);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();

@@ -1,6 +1,7 @@
 "use client";
 
-import { Activity, useState } from "react";
+import { Activity, useEffect, useState } from "react";
+import { useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { ArrowLeftRight, ArrowRight, ChartNoAxesCombined, Radio } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/lib/session-context";
@@ -21,6 +22,12 @@ function Workspace({ accounting }: { accounting: boolean }) {
   const fr = locale.startsWith("fr");
   const [mode, setMode] = useState<Mode | null>(null);
   const [visited, setVisited] = useState<Mode[]>([]);
+  const shell = useIntelligenceMode();
+  const setShellMode = shell?.setMode;
+  useEffect(() => {
+    setShellMode?.(mode);
+    return () => setShellMode?.(null);
+  }, [mode, setShellMode]);
   const select = (next: Mode) => {
     setVisited((previous) => previous.includes(next) ? previous : [...previous, next]);
     setMode(next);
