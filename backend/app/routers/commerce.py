@@ -1066,8 +1066,27 @@ async def shopify_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Shopify webhook",
         ) from exc
-    if acceptance.should_process and acceptance.receipt_id is not None:
+    if acceptance.should_process and acceptance.receipt_id is not None and acceptance.tenant_id is not None:
         background_tasks.add_task(runner.run_webhook, acceptance.receipt_id)
+        try:
+            from backend.app.services.live_intelligence_engine import LiveIntelligenceEngine
+            topic = str(request.headers.get("x-shopify-topic") or "orders/create").lower()
+            ev_type = (
+                "PaymentRefunded"
+                if "refund" in topic
+                else ("PaymentSettled" if "paid" in topic else "SaleCreated")
+            )
+            LiveIntelligenceEngine(sync._db).ingest_event(
+                TenantContext(company_id=acceptance.tenant_id),
+                event_type=ev_type,
+                sector_code="ecommerce",
+                source_mode="connector_sync",
+                external_id=str(acceptance.receipt_id),
+                idempotency_key=f"shopify:{acceptance.receipt_id}",
+                provenance="connector:shopify_webhook",
+            )
+        except Exception:
+            pass
     return CommerceWebhookResponse(
         accepted=acceptance.connection_id is not None,
         duplicate=acceptance.duplicate,
@@ -1099,8 +1118,27 @@ async def woocommerce_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid WooCommerce webhook",
         ) from exc
-    if acceptance.should_process and acceptance.receipt_id is not None:
+    if acceptance.should_process and acceptance.receipt_id is not None and acceptance.tenant_id is not None:
         background_tasks.add_task(runner.run_webhook, acceptance.receipt_id)
+        try:
+            from backend.app.services.live_intelligence_engine import LiveIntelligenceEngine
+            topic = str(request.headers.get("x-wc-webhook-topic") or "order.created").lower()
+            ev_type = (
+                "PaymentRefunded"
+                if "refund" in topic
+                else ("PaymentSettled" if "completed" in topic else "SaleCreated")
+            )
+            LiveIntelligenceEngine(sync._db).ingest_event(
+                TenantContext(company_id=acceptance.tenant_id),
+                event_type=ev_type,
+                sector_code="ecommerce",
+                source_mode="connector_sync",
+                external_id=str(acceptance.receipt_id),
+                idempotency_key=f"woo:{acceptance.receipt_id}",
+                provenance="connector:woocommerce_webhook",
+            )
+        except Exception:
+            pass
     return CommerceWebhookResponse(
         accepted=acceptance.connection_id is not None,
         duplicate=acceptance.duplicate,

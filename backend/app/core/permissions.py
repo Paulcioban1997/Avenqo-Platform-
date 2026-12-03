@@ -43,6 +43,9 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "tasks:own",
         "ai:use",
         "trading:read",
+        "live:read",
+        "live:write_ops",
+        "live:manage",
     ),
     UserRole.ADMIN: (
         "users:manage",
@@ -63,6 +66,9 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "tasks:own",
         "ai:use",
         "trading:read",
+        "live:read",
+        "live:write_ops",
+        "live:manage",
     ),
     UserRole.MANAGER: (
         "data:manage",
@@ -76,10 +82,13 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "retail:read",
         "tasks:own",
         "ai:use",
+        "live:read",
+        "live:write_ops",
+        "live:manage",
     ),
-    UserRole.ANALYST: ("data:read", "marketing:read", "accounting:read", "tax:read", "tasks:own", "ai:use"),
-    UserRole.USER: ("tasks:own", "ai:use"),
-    UserRole.VIEWER: ("data:read", "marketing:read", "tasks:own"),
+    UserRole.ANALYST: ("data:read", "marketing:read", "accounting:read", "tax:read", "tasks:own", "ai:use", "live:read"),
+    UserRole.USER: ("tasks:own", "ai:use", "live:write_ops"),
+    UserRole.VIEWER: ("data:read", "marketing:read", "tasks:own", "live:read"),
 }
 
 

@@ -12,6 +12,7 @@ import 'package:avenqo/pages/billing_page.dart';
 import 'package:avenqo/pages/assistant_page.dart';
 import 'package:avenqo/pages/crm_page.dart';
 import 'package:avenqo/pages/accounting_page.dart';
+import 'package:avenqo/pages/live_operations_page.dart';
 import 'package:avenqo/pages/support_page.dart';
 import 'package:avenqo/pages/business_page.dart';
 import 'package:avenqo/pages/connections_page.dart';
@@ -81,6 +82,7 @@ class _AvenqoAppState extends State<AvenqoApp> {
           if (destination.path != '/retail' && destination.path != '/dashboard')
             GoRoute(path: destination.path, builder: (context, state) => _protectedPage(destination.path, widget.auth)),
         GoRoute(path: '/central-ai', builder: (context, state) => _protectedPage('/central-ai', widget.auth)),
+        GoRoute(path: '/live', builder: (context, state) => _protectedPage('/live', widget.auth)),
         GoRoute(path: '/data', builder: (context, state) => _protectedPage('/data', widget.auth)),
         GoRoute(path: '/integrations', builder: (context, state) => _protectedPage('/integrations', widget.auth)),
         ShellRoute(builder: (context, state, child) => RetailAgentShell(api: widget.auth.api, currentPath: state.uri.path, child: child), routes: [
@@ -133,6 +135,6 @@ Locale _localeFromCode(String code) {
       : Locale(parts[0]);
 }
 List<Locale> _supportedLocalesFrom(List<LocaleInfo> locales) { final supported = <Locale>{const Locale('en')}; for (final locale in locales) { final candidate = _localeFromCode(locale.code); if (GlobalMaterialLocalizations.delegate.isSupported(candidate)) supported.add(candidate); } return supported.toList(growable: false); }
-Widget _protectedPage(String path, AuthController auth) => switch (path) { '/dashboard' => CommandCenterPage(auth: auth), '/crm' => CrmPage(api: auth.api), '/accounting' => AccountingPage(api: auth.api), '/agents' => AgentsPage(api: auth.api), '/assistant' || '/central-ai' => AssistantPage(api: auth.api), '/support' => SupportPage(api: auth.api), '/team' => EmployeesPage(api: auth.api), '/billing' => BillingPage(api: auth.api), '/connections' || '/data' || '/integrations' => ConnectionsPage(api: auth.api), '/settings' => SettingsPage(auth: auth), _ => BusinessPage(destination: destinationFor(path)), };
+Widget _protectedPage(String path, AuthController auth) => switch (path) { '/dashboard' => CommandCenterPage(auth: auth), '/live' => LiveOperationsPage(api: auth.api), '/crm' => CrmPage(api: auth.api), '/accounting' => AccountingPage(api: auth.api), '/agents' => AgentsPage(api: auth.api), '/assistant' || '/central-ai' => AssistantPage(api: auth.api), '/support' => SupportPage(api: auth.api), '/team' => EmployeesPage(api: auth.api), '/billing' => BillingPage(api: auth.api), '/connections' || '/data' || '/integrations' => ConnectionsPage(api: auth.api), '/settings' => SettingsPage(auth: auth), _ => BusinessPage(destination: destinationFor(path)), };
 const _legacyRetailRoutes = <String, String>{'/sales': '/retail/sales', '/customers': '/retail/customers', '/products': '/retail/products', '/recommendations': '/retail/recommendations'};
 Widget _retailPage(String path, AuthController auth, {String? productId, String? sourceId}) { final companyId = auth.company?['id']; return switch (path) { '/retail' => DashboardPage(key: ValueKey('retail-$companyId-$sourceId'), auth: auth), '/retail/sales' => SalesPage(key: ValueKey('sales-$companyId-$sourceId'), api: auth.api), '/retail/products' => ProductsPage(key: ValueKey('products-$companyId-$productId-$sourceId'), api: auth.api, initialProductId: productId), '/retail/customers' => CustomersPage(key: ValueKey('customers-$companyId-$sourceId'), api: auth.api), '/retail/inventory' => RetailInventoryPage(key: ValueKey('inventory-$companyId-$sourceId'), api: auth.api), '/retail/forecasts' => RetailForecastsPage(key: ValueKey('forecasts-$companyId-$sourceId'), api: auth.api), '/retail/anomalies' => RetailAnomaliesPage(key: ValueKey('anomalies-$companyId-$sourceId'), api: auth.api), '/retail/recommendations' => RecommendationsPage(key: ValueKey('recommendations-$companyId-$sourceId'), api: auth.api), _ => DashboardPage(key: ValueKey('retail-$companyId-$sourceId'), auth: auth), }; }

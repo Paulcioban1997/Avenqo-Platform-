@@ -3,6 +3,14 @@ from backend.app.models.contract_signing_challenge import ContractSigningChallen
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.account_token import AccountToken
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
+from backend.app.models.live_intelligence import (
+    LiveAlertRule,
+    LiveBusinessEvent,
+    LiveDataSource,
+    LiveEventDeadLetter,
+    LiveEventOutbox,
+    LiveIndustryProfile,
+)
 from backend.app.models.tax_intelligence import TaxAuditEvent, TaxEstablishment, TaxPreparation
 from backend.app.models.ai_job import AIJob
 from backend.app.models.ai_chat import AIConversation, AIMessage, AIMessageRole, AIMessageSource
@@ -99,6 +107,12 @@ __all__ = [
     "VoiceAuthSession",
     "AccountingInvoice",
     "AccountingTransaction",
+    "LiveAlertRule",
+    "LiveBusinessEvent",
+    "LiveDataSource",
+    "LiveEventDeadLetter",
+    "LiveEventOutbox",
+    "LiveIndustryProfile",
     "TaxAuditEvent",
     "TaxEstablishment",
     "TaxPreparation",

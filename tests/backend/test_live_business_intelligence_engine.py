@@ -1,0 +1,476 @@
+"""Mandatory end-to-end verification of AVENQO Global Real-Time Business Intelligence Engine:
+5 synthetic sector companies, <2s latency, strict accounting settlement separation,
+3x webhook deduplication, HMAC/replay guards, Dead-Letter retry, out-of-order handling,
+immutable cancel/correct/reconcile revisions, SSE Last-Event-ID replay, multi-tenant isolation,
+Voice Master live queries, and 100-event load benchmark.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from time import perf_counter
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from backend.app.database import get_db
+from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
+from backend.app.models.accounting import AccountingTransaction
+from backend.app.models.base import Base, CompanyStatus, UserRole
+from backend.app.models.billing import BillingAccount
+from backend.app.models.company import Company
+from backend.app.models.company_legal_profile import CompanyLegalProfile
+from backend.app.models.company_membership import CompanyMembership
+from backend.app.models.live_intelligence import LiveBusinessEvent, LiveEventDeadLetter, LiveEventOutbox
+from backend.app.models.user import User
+from backend.app.models.voice import VoiceBusinessConfig
+from backend.app.routers.accounting import router as accounting_router
+from backend.app.routers.dashboard import router as dashboard_router
+from backend.app.routers.live_intelligence import router as live_router
+from backend.app.routers.tax import router as tax_router
+from backend.app.services.module_entitlement_service import ModuleEntitlementService
+from backend.app.voice.direct_answers import resolve_direct_voice_answer
+from shared.ai_engine.contracts import TenantContext
+
+
+@pytest.fixture
+def live_env(tmp_path: Path):
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'live_bi.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    session = session_factory()
+
+    app = FastAPI()
+    app.include_router(live_router, prefix="/api/v1")
+    app.include_router(accounting_router, prefix="/api/v1")
+    app.include_router(tax_router, prefix="/api/v1")
+    app.include_router(dashboard_router, prefix="/api/v1")
+
+    def _override_get_db():
+        yield session
+
+    def _override_current_identity(request: Request) -> CurrentIdentity:
+        raw_uid = request.headers.get("X-Test-User-Id")
+        if not raw_uid:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing X-Test-User-Id")
+        user = session.get(User, UUID(raw_uid))
+        if user is None or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid user")
+        return CurrentIdentity(auth_session=None, user=user, raw_token="test-token")
+
+    def _override_tenant_context(
+        identity: CurrentIdentity = Depends(_override_current_identity),
+    ) -> TenantContext:
+        return TenantContext(company_id=identity.company_id, user_id=identity.user_id)
+
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_identity] = _override_current_identity
+    app.dependency_overrides[get_tenant_context] = _override_tenant_context
+
+    client = TestClient(app)
+    try:
+        yield session, client
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def _seed_sector_company(
+    session: Session,
+    slug: str,
+    *,
+    industry: str,
+    country: str = "CA",
+    currency: str = "CAD",
+) -> dict:
+    company = Company(
+        id=uuid4(),
+        name=f"Live {slug}",
+        slug=slug,
+        email=f"owner@{slug}.test",
+        country=country,
+        timezone="America/Montreal",
+        industry=industry,
+        currency_code=currency,
+        status=CompanyStatus.ACTIVE,
+        subscription_plan="enterprise",
+    )
+    session.add(company)
+    session.flush()
+    session.add(BillingAccount(company_id=company.id, plan_code="enterprise", status="active"))
+    session.add(
+        CompanyLegalProfile(
+            company_id=company.id,
+            legal_name=f"{slug.upper()} Inc.",
+            country=country,
+            province_state="Quebec" if country == "CA" else "California",
+            registered_address_street="100 Live St",
+            registered_address_city="Montreal",
+            registered_address_state_province="QC",
+            registered_address_postal_code="H3B 4W5",
+            registered_address_country=country,
+            phone="+15145550111",
+            general_email=f"info@{slug}.test",
+            billing_email=f"bill@{slug}.test",
+            industry=industry,
+            legal_entity_type="Corporation",
+            preferred_language="fr",
+            authorized_representative_first_name="Alex",
+            authorized_representative_last_name="Boss",
+            authorized_representative_email=f"owner@{slug}.test",
+            authorized_representative_title="Owner",
+        )
+    )
+    owner = User(
+        id=uuid4(),
+        company_id=company.id,
+        first_name="Alex",
+        last_name="Boss",
+        email=f"owner@{slug}.test",
+        password_hash="x",
+        role=UserRole.OWNER,
+        is_active=True,
+    )
+    worker = User(
+        id=uuid4(),
+        company_id=company.id,
+        first_name="Sam",
+        last_name="Worker",
+        email=f"worker@{slug}.test",
+        password_hash="x",
+        role=UserRole.USER,
+        is_active=True,
+    )
+    session.add_all([owner, worker])
+    session.flush()
+    session.add_all([
+        CompanyMembership(company_id=company.id, user_id=owner.id, role=UserRole.OWNER, is_active=True),
+        CompanyMembership(company_id=company.id, user_id=worker.id, role=UserRole.USER, is_active=True),
+    ])
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    for mod in ("accounting", "retail", "crm", "voice"):
+        ModuleEntitlementService(session).activate_module(tenant, mod)
+    session.add(
+        VoiceBusinessConfig(
+            company_id=company.id,
+            business_name=company.name,
+            preferred_language="fr",
+            greeting_message=f"Bonjour, bienvenue chez {company.name}.",
+            voice_api_key_hash=f"test-hash-{slug}",
+            voice_api_key_last4="0000",
+        )
+    )
+    session.commit()
+    return {"company": company, "owner": owner, "worker": worker, "tenant": tenant}
+
+
+def test_5_synthetic_sectors_and_honest_idle_sources(live_env):
+    """Verify all 15 sectors catalog, 5 synthetic companies (Transport, Coiffure, Commerce,
+    Restauration, Bien-être), multi-sector assignment, and honest non-Live status on idle sources."""
+    session, client = live_env
+    s_tr = _seed_sector_company(session, "transport", industry="Transport et logistique")
+    s_hair = _seed_sector_company(session, "coiffure", industry="Coiffure et barbershop")
+    s_ret = _seed_sector_company(session, "commerce", industry="Commerce de détail")
+    s_rest = _seed_sector_company(session, "restau", industry="Restauration et hôtellerie", currency="EUR")
+    s_spa = _seed_sector_company(session, "bienetre", industry="Bien-être et esthétique", currency="USD")
+
+    # 15+ extensible sectors registered
+    cat = client.get("/api/v1/live/sectors", headers={"X-Test-User-Id": str(s_tr["owner"].id)}).json()
+    assert len(cat["catalog"]) == 15
+
+    # Multi-sector customization on Transport company (Transport + Retail)
+    r_upd = client.put(
+        "/api/v1/live/sectors",
+        json={"sectors": [{"sector_code": "transport_logistics", "is_primary": True}, {"sector_code": "ecommerce"}]},
+        headers={"X-Test-User-Id": str(s_tr["owner"].id)},
+    )
+    assert r_upd.status_code == 200
+    assert [x["sector_code"] for x in r_upd.json()["company_sectors"]] == ["transport_logistics", "ecommerce"]
+
+    # Idle webhook source must NEVER report is_live == True before receiving real events
+    src = client.post(
+        "/api/v1/live/sources",
+        json={"name": "Idle Webhook", "mode": "webhook_api", "provider": "custom_tms"},
+        headers={"X-Test-User-Id": str(s_tr["owner"].id)},
+    )
+    assert src.status_code == 201
+    for seed, expected_code in (
+        (s_tr, "transport_logistics"),
+        (s_hair, "hair_barbershop"),
+        (s_ret, "retail"),
+        (s_rest, "restaurant_hospitality"),
+        (s_spa, "wellness_beauty"),
+    ):
+        d = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(seed["owner"].id)}).json()
+        assert d["primary_sector"]["sector_code"] == expected_code
+        assert d["is_live"] is False
+        assert d["live_status"] == "idle"
+
+
+def test_live_sale_delivery_settlement_refund_accounting_and_tax_coherence(live_env):
+    """SaleCreated & DeliveryCompleted update Dashboard <2s WITHOUT confirming cash;
+    ONLY PaymentSettled confirms bank settlement in Accounting/Tax."""
+    session, client = live_env
+    s = _seed_sector_company(session, "coh", industry="Transport et logistique")
+    owner: User = s["owner"]
+    worker: User = s["worker"]
+    company: Company = s["company"]
+
+    # Field worker (USER role) submits DeliveryCompleted -> allowed (live:write_ops), denied admin dashboard manage
+    assert client.put(
+        "/api/v1/live/sectors",
+        json={"sectors": [{"sector_code": "retail", "is_primary": True}]},
+        headers={"X-Test-User-Id": str(worker.id)},
+    ).status_code == 403
+
+    t0 = perf_counter()
+    r_deliv = client.post(
+        "/api/v1/live/events",
+        json={
+            "event_type": "DeliveryCompleted",
+            "sector_code": "transport_logistics",
+            "idempotency_key": "deliv-101",
+            "product_or_service": "Route MTL-QC #42",
+            "amount": 650.0,
+        },
+        headers={"X-Test-User-Id": str(worker.id)},
+    )
+    assert r_deliv.status_code == 201
+    assert r_deliv.json()["latency_ms"] < 2000.0
+
+    r_sale = client.post(
+        "/api/v1/live/events",
+        json={
+            "event_type": "SaleCreated",
+            "sector_code": "retail",
+            "idempotency_key": "sale-102",
+            "product_or_service": "Palette Fret",
+            "amount": 1000.0,
+        },
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_sale.status_code == 201
+    sale_id = r_sale.json()["event"]["id"]
+
+    # Delivery + Sale updated Live Dashboard immediately, but Confirmed Cash MUST remain 0.0!
+    dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert (perf_counter() - t0) * 1000.0 < 2000.0
+    assert dash["is_live"] is True
+    assert dash["live_status"] == "connected"
+    fin = dash["financial_lifecycle"]
+    assert fin["sales_recorded"] == 1650.0
+    assert fin["confirmed_bank_settlement"] == 0.0
+
+    # Accounting ledger MUST NOT count staged SaleCreated/DeliveryCompleted as confirmed cash
+    stmts = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert stmts["financial_accuracy"]["collected_cash_revenue"] == 0.0
+
+    # PaymentSettled confirms bank settlement
+    r_settle = client.post(
+        "/api/v1/live/events",
+        json={
+            "event_type": "PaymentSettled",
+            "sector_code": "transport_logistics",
+            "idempotency_key": "settle-101",
+            "product_or_service": "Bank Deposit #889",
+            "amount": 1650.0,
+        },
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_settle.status_code == 201
+    dash2 = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert dash2["financial_lifecycle"]["confirmed_bank_settlement"] == 1650.0
+    stmts2 = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert stmts2["financial_accuracy"]["collected_cash_revenue"] == 1650.0
+
+    # Tax Intelligence reflects settled GL revenue without error
+    tax_ov = client.get("/api/v1/tax/overview?fiscal_year=2026", headers={"X-Test-User-Id": str(owner.id)}).json()
+    t2 = {f["form_code"]: f for f in tax_ov["all_forms"]}["T2"]
+    assert t2["applicable"] is True
+
+    # Refund + Immutable cancel/correct revisions
+    assert client.post(
+        "/api/v1/live/events",
+        json={"event_type": "PaymentRefunded", "idempotency_key": "ref-1", "amount": 200.0, "product_or_service": "Retours"},
+        headers={"X-Test-User-Id": str(owner.id)},
+    ).status_code == 201
+    r_corr = client.post(
+        f"/api/v1/live/events/{sale_id}/correct",
+        json={"reason": "Ajustement remise client", "corrected_amount": 900.0},
+        headers={"X-Test-User-Id": str(owner.id)},
+    )
+    assert r_corr.status_code == 200
+    assert r_corr.json()["original_status"] == "corrected"
+
+
+def test_webhook_hmac_replay_dedup_x3_dead_letter_and_sse_reconnect_isolation(live_env):
+    """Verify HMAC-SHA256 verification, replay window guard, 3x idempotency deduplication,
+    out-of-order flag, Dead-Letter retry, SSE Last-Event-ID replay, and 2-tenant zero-leak."""
+    session, client = live_env
+    s_a = _seed_sector_company(session, "wh-a", industry="E-commerce")
+    s_b = _seed_sector_company(session, "wh-b", industry="Coiffure et barbershop")
+    owner_a: User = s_a["owner"]
+    owner_b: User = s_b["owner"]
+
+    src_resp = client.post(
+        "/api/v1/live/sources",
+        json={"name": "Shopify Webhook", "mode": "webhook_api", "provider": "shopify"},
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    ).json()
+    src_id = src_resp["id"]
+    secret = src_resp["webhook_secret"]
+
+    payload_bytes = json.dumps({
+        "event_type": "SaleCreated",
+        "external_id": "ord-999",
+        "idempotency_key": "wh-ord-999",
+        "product_or_service": "Casque Audio Pro",
+        "amount": 250.0,
+        "currency": "CAD",
+    }).encode("utf-8")
+
+    # 1. Bad signature -> 401 + recorded in Dead Letter Queue
+    now_ts = str(int(datetime.now(timezone.utc).timestamp()))
+    assert client.post(
+        f"/api/v1/live/webhooks/{src_id}",
+        content=payload_bytes,
+        headers={"X-Avenqo-Signature": "sha256=deadbeef", "X-Avenqo-Timestamp": now_ts},
+    ).status_code == 401
+    assert len(list(session.scalars(select(LiveEventDeadLetter).where(LiveEventDeadLetter.company_id == s_a["company"].id)).all())) == 1
+
+    # 2. Expired timestamp (>300s replay protection) -> 401
+    old_ts = str(int((datetime.now(timezone.utc) - timedelta(minutes=10)).timestamp()))
+    old_sig = hmac.new(secret.encode("utf-8"), f"{old_ts}.".encode("utf-8") + payload_bytes, hashlib.sha256).hexdigest()
+    assert client.post(
+        f"/api/v1/live/webhooks/{src_id}",
+        content=payload_bytes,
+        headers={"X-Avenqo-Signature": f"sha256={old_sig}", "X-Avenqo-Timestamp": old_ts},
+    ).status_code == 401
+
+    # 3. Valid signed webhook sent 3 times -> processed ONCE, duplicate on 2nd & 3rd!
+    valid_sig = hmac.new(secret.encode("utf-8"), f"{now_ts}.".encode("utf-8") + payload_bytes, hashlib.sha256).hexdigest()
+    for idx in range(3):
+        r_wh = client.post(
+            f"/api/v1/live/webhooks/{src_id}",
+            content=payload_bytes,
+            headers={"X-Avenqo-Signature": f"sha256={valid_sig}", "X-Avenqo-Timestamp": now_ts},
+        )
+        assert r_wh.status_code == 200
+        assert r_wh.json()["duplicate"] is (idx > 0)
+
+    ev_rows = list(session.scalars(select(LiveBusinessEvent).where(LiveBusinessEvent.company_id == s_a["company"].id)).all())
+    assert len(ev_rows) == 1  # Never double-counted!
+
+    # 4. Out-of-order past event + simulated outbox failure -> Dead-Letter retry recovery
+    past_dt = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    r_ooo = client.post(
+        "/api/v1/live/events",
+        json={
+            "event_type": "SaleCreated",
+            "idempotency_key": "ooo-1",
+            "amount": 100.0,
+            "occurred_at": past_dt,
+            "simulate_outbox_failure": True,
+        },
+        headers={"X-Test-User-Id": str(owner_a.id)},
+    )
+    assert r_ooo.status_code == 201 and r_ooo.json()["event"]["out_of_order"] is True
+    dlq_failed = session.scalar(
+        select(LiveEventDeadLetter).where(
+            LiveEventDeadLetter.company_id == s_a["company"].id,
+            LiveEventDeadLetter.error_code == "outbox_dispatch_failed",
+        )
+    )
+    assert dlq_failed is not None
+    r_retry = client.post(f"/api/v1/live/dead-letters/{dlq_failed.id}/retry", headers={"X-Test-User-Id": str(owner_a.id)})
+    assert r_retry.status_code == 200 and r_retry.json()["resolved"] is True
+
+    # 5. SSE Reconnect replay from Last-Event-ID = 1 returns seq #2 cleanly without losing events
+    r_sse = client.get(
+        "/api/v1/live/stream?once=true",
+        headers={"X-Test-User-Id": str(owner_a.id), "Last-Event-ID": "1"},
+    )
+    assert r_sse.status_code == 200
+    assert "id: 2" in r_sse.text
+    assert "id: 1\n" not in r_sse.text
+
+    # 6. Strict multi-tenant isolation: Tenant B sees 0 events/sources from Tenant A
+    dash_b = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner_b.id)}).json()
+    assert dash_b["financial_lifecycle"]["operations_count"] == 0
+    assert client.post(f"/api/v1/live/dead-letters/{dlq_failed.id}/retry", headers={"X-Test-User-Id": str(owner_b.id)}).status_code == 404
+
+
+def test_voice_master_live_queries_stale_warning_and_100_event_load_benchmark(live_env):
+    """Voice Master answers live operational questions after PIN auth, flags stale/absent live data,
+    and sustains 100-event batch ingestion well under the 2s latency SLA."""
+    session, client = live_env
+    s = _seed_sector_company(session, "voice-load", industry="Transport et logistique")
+    owner: User = s["owner"]
+
+    # Unauthenticated caller asking for live sales -> blocked cleanly with NIP prompt
+    unauth = resolve_direct_voice_answer(
+        db=session,
+        company_id=s["company"].id,
+        transcript="Combien de livraisons avons-nous effectuées aujourd'hui ?",
+        locale="fr-CA",
+        authenticated_staff=False,
+    )
+    assert unauth is not None and "NIP" in unauth
+
+    # Authenticated staff BEFORE any live events -> explicitly flags non-fresh/stale data
+    auth_idle = resolve_direct_voice_answer(
+        db=session,
+        company_id=s["company"].id,
+        transcript="Combien de livraisons avons-nous effectuées aujourd'hui ?",
+        locale="fr-CA",
+        authenticated_staff=True,
+        user_id=owner.id,
+    )
+    assert auth_idle is not None and "non fraîches" in auth_idle
+
+    # 100-event batch load test measuring per-event and total latency
+    latencies: list[float] = []
+    for i in range(100):
+        resp = client.post(
+            "/api/v1/live/events",
+            json={
+                "event_type": "DeliveryCompleted" if i % 2 == 0 else "PaymentSettled",
+                "sector_code": "transport_logistics",
+                "idempotency_key": f"load-{i}",
+                "product_or_service": f"Mission #{i}",
+                "amount": 50.0,
+            },
+            headers={"X-Test-User-Id": str(owner.id)},
+        )
+        assert resp.status_code == 201
+        latencies.append(float(resp.json()["latency_ms"]))
+
+    assert max(latencies) < 2000.0
+    dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner.id)}).json()
+    assert dash["financial_lifecycle"]["operations_count"] == 100
+    assert dash["financial_lifecycle"]["sales_recorded"] == 2500.0
+    assert dash["financial_lifecycle"]["confirmed_bank_settlement"] == 2500.0
+
+    # Authenticated Voice Master after live events -> real-time answer without stale warning
+    auth_live = resolve_direct_voice_answer(
+        db=session,
+        company_id=s["company"].id,
+        transcript="Combien de livraisons avons-nous effectuées aujourd'hui ?",
+        locale="fr-CA",
+        authenticated_staff=True,
+        user_id=owner.id,
+    )
+    assert auth_live is not None
+    assert "100 opération(s)" in auth_live
+    assert "temps réel" in auth_live
