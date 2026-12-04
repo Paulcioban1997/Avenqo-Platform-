@@ -14,7 +14,7 @@ from backend.app.core.platform_privacy import PLATFORM_ROLES
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_auth_service
 from backend.app.models import Base, Company, User, UserRole, BillingInvoice
-from backend.app.routers import auth, accounting, datasets, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads
+from backend.app.routers import auth, accounting, datasets, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads, documents
 from backend.app.services.tenant_rls import apply_platform_rls, apply_tenant_rls, set_rls_bypass
 
 
@@ -31,7 +31,7 @@ def platform_client(tmp_path):
         user = User(company_id=companies[0].id, first_name="Platform", last_name="Operator", email="operator@example.com", password_hash="test-only", role=UserRole.OWNER, is_active=True, is_platform_admin=True)
         db.add(user); db.commit()
         app = FastAPI()
-        for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router):
+        for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router, documents.ocr_router):
             app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[get_db] = lambda: db
         app.dependency_overrides[get_auth_service] = lambda: SimpleNamespace(authenticate=lambda token: (SimpleNamespace(), user))
@@ -48,6 +48,8 @@ def platform_client(tmp_path):
     ("GET", "/live/dashboard"), ("GET", "/live/stream?once=true"),
     ("GET", "/ai/chat/conversations"), ("POST", "/auth/switch-tenant"),
     ("GET", "/secure-downloads/previously-issued-token"),
+    ("GET", "/ocr/documents/00000000-0000-0000-0000-000000000001/original"),
+    ("GET", "/ocr/documents/00000000-0000-0000-0000-000000000001/preview"),
 ])
 def test_operator_cannot_read_business_routes_even_with_company_id(platform_client, method, path):
     client, db, user, companies = platform_client

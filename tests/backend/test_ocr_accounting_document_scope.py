@@ -167,11 +167,72 @@ def test_original_download_preserves_bytes_and_rejects_paths_outside_tenant(db_s
                   db=db_session, service=DocumentAIService(db_session), _=None)
     response = documents.download_ocr_original(**kwargs)
     assert Path(response.path).read_bytes() == original
+    assert response.headers["cache-control"] == "private, no-store"
+    other = _company(db_session, "original-b")
+    other_actor = _user(db_session, other)
+    with pytest.raises(HTTPException) as denied:
+        documents.download_ocr_original(**{**kwargs, "identity": SimpleNamespace(user=other_actor), "tenant": TenantContext(company_id=other.id)})
+    assert denied.value.status_code == 404
     document.storage_path = "../outside.pdf"
     db_session.commit()
     with pytest.raises(HTTPException) as error:
         documents.download_ocr_original(**kwargs)
     assert error.value.status_code == 404
+
+
+def test_office_original_preview_is_passive_preserves_source_and_checks_tenant(db_session, monkeypatch, tmp_path):
+    from fastapi import HTTPException
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from backend.app.routers import documents
+    company = _company(db_session, "preview-a")
+    actor = _user(db_session, company)
+    document = _document(db_session, company, actor)
+    relative = f"tenant_documents/{company.id}/ocr/invoice.xlsx"
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True)
+    workbook = Workbook()
+    workbook.active.title = "Original sheet"
+    workbook.active["A1"] = '<script>alert("private")</script>'
+    workbook.active["A1"].font = Font(bold=True)
+    workbook.active.merge_cells("A1:B1")
+    workbook.active["A2"] = "=SUM(B2:B4)"
+    workbook.save(path)
+    original_bytes = path.read_bytes()
+    document.filename = "invoice.xlsx"
+    document.storage_path = relative
+    db_session.commit()
+    monkeypatch.setattr(documents, "_require_module", lambda *_: None)
+    monkeypatch.setattr(documents, "get_settings", lambda: SimpleNamespace(artifact_root=tmp_path))
+    kwargs = dict(document_id=document.id, identity=SimpleNamespace(user=actor), tenant=TenantContext(company_id=company.id), db=db_session, service=DocumentAIService(db_session), _=None)
+    response = documents.preview_ocr_original(**kwargs)
+    html = bytes(response.body).decode()
+    assert "Original sheet" in html and 'colspan="2"' in html
+    assert "=SUM(B2:B4)" in html and "font-weight:bold" in html
+    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "1379.70" not in html  # Never reconstruct a preview from extracted text.
+    assert response.headers["content-security-policy"].startswith("sandbox;")
+    assert response.headers["cache-control"] == "private, no-store"
+    assert path.read_bytes() == original_bytes
+    other = _company(db_session, "preview-b")
+    other_actor = _user(db_session, other)
+    with pytest.raises(HTTPException) as denied:
+        documents.preview_ocr_original(**{**kwargs, "identity": SimpleNamespace(user=other_actor), "tenant": TenantContext(company_id=other.id)})
+    assert denied.value.status_code == 404
+
+
+def test_word_preview_preserves_paragraphs_tables_and_escapes_active_markup(tmp_path):
+    from docx import Document
+    from backend.app.services.document_original_preview import render_office_original
+    source = Document()
+    source.add_paragraph("Original title").runs[0].bold = True
+    source.add_table(rows=1, cols=1).cell(0, 0).text = "<iframe src='https://example.test/private'>"
+    path = tmp_path / "original.docx"
+    source.save(path)
+    html = render_office_original(path)
+    assert "Original title" in html and "font-weight:bold" in html
+    assert "<table>" in html and "&lt;iframe" in html
+    assert "<iframe" not in html
 
 def test_voice_refresh_observes_browser_selection_from_another_database_session(db_session):
     from backend.app.models import UserSourceSelection
@@ -195,3 +256,17 @@ def test_voice_refresh_observes_browser_selection_from_another_database_session(
     assert selection.dataset_id == first.id
     refreshed = resolve_voice_source_context(db_session, tenant)
     assert refreshed["sources"][0]["dataset_id"] == str(second.id)
+
+
+def test_office_preview_rejects_sparse_grid_before_allocating_cells(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+    from backend.app.services.document_original_preview import render_office_original
+    import openpyxl
+    path = tmp_path / "oversized.xlsx"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("xl/worksheets/sheet1.xml", '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:B1"/><mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells></worksheet>')
+    def forbidden_load(*args, **kwargs):
+        pytest.fail("Large grid must be rejected before workbook allocation")
+    monkeypatch.setattr(openpyxl, "load_workbook", forbidden_load)
+    with pytest.raises(ValueError, match="preview_too_large"):
+        render_office_original(path)

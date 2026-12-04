@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useState, useRef } from "react";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
+import { OriginalDocumentPreview } from "./original-document-preview";
+import { DocumentExtractionDetails } from "./document-extraction-details";
+import { useSession } from "@/lib/session-context";
 import { useLocale } from "@/lib/i18n/locale-context";
 import {
   FileText,
   Upload,
   Trash2,
   AlertTriangle,
-  CheckCircle,
   Sparkles,
   RefreshCw,
   Lock,
   ArrowRight,
-  Eye,
   FileCheck,
 } from "lucide-react";
 
@@ -28,7 +29,15 @@ type DocumentRow = {
   created_at: string | null;
 };
 
-export function DocumentWorkspace({
+type WorkspaceProps = { kind: "ocr" | "legal"; titleFr: string; titleEn: string };
+
+export function DocumentWorkspace(props: WorkspaceProps) {
+  const { identity } = useSession();
+  if (!identity || identity.user.is_platform_admin) return null;
+  return <TenantDocumentWorkspace key={`${identity.company.id}:${identity.user.id}:${props.kind}`} {...props} />;
+}
+
+function TenantDocumentWorkspace({
   kind,
   titleFr,
   titleEn,
@@ -62,6 +71,8 @@ export function DocumentWorkspace({
     } catch (err) {
       if (err instanceof ApiRequestError) {
         if (err.status === 403 || err.category === "unauthorized") {
+          setRows([]);
+          setPreview(null);
           setIsInactive(true);
           setError("");
           return;
@@ -192,7 +203,7 @@ export function DocumentWorkspace({
               Avenqo {kind.toUpperCase()} AI
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-medium">
-              v7.6 Live
+              {fr ? "Documents importés" : "Imported documents"}
             </span>
           </div>
           <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -301,16 +312,8 @@ export function DocumentWorkspace({
         </div>
       </div>
 
-      {preview && <div role="dialog" aria-modal="true" aria-label={fr ? "Aperçu des données extraites" : "Extracted data preview"} className="fixed inset-0 z-50 overflow-auto bg-white p-8 text-slate-900">
-        <style>{`@media print { body * { visibility: hidden; } [role="dialog"], [role="dialog"] * { visibility: visible; } [role="dialog"] { position: absolute; inset: 0; overflow: visible; } .document-preview-actions { display: none; } }`}</style>
-        <div className="document-preview-actions flex gap-4 mb-6">
-          <button type="button" onClick={() => window.print()}>{fr ? "Imprimer / PDF" : "Print / PDF"}</button>
-          <button type="button" onClick={() => setPreview(null)}>{fr ? "Fermer" : "Close"}</button>
-        </div>
-        <h2 className="text-xl font-bold">{preview.filename}</h2>
-        <p>{fr ? "Texte extrait — vérifier avec le document original." : "Extracted text — verify against the original document."}</p>
-        <pre className="whitespace-pre-wrap my-6">{preview.extracted_text}</pre>
-      </div>}
+      {preview && <DocumentInspection key={preview.id} row={preview} endpoint={endpoint} fr={fr}
+        onClose={() => setPreview(null)} onDownload={() => void downloadOriginal(preview)} />}
 
       {/* DOCUMENT LIST */}
       <div className="space-y-4">
@@ -344,7 +347,7 @@ export function DocumentWorkspace({
                     <FileText className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="font-bold text-slate-900 dark:text-white text-sm">{row.filename}</p>
+                    <button type="button" onClick={() => setPreview(row)} className="text-left font-bold text-slate-900 hover:underline dark:text-white text-sm">{row.filename}</button>
                     <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-medium">
                         {row.classification || (fr ? "Général" : "General")}
@@ -390,29 +393,13 @@ export function DocumentWorkspace({
                   </a>
                 </div>
               )}
-              {/* STRUCTURED ANALYSIS IF PRESENT */}
-              {row.analysis && typeof row.analysis === "object" && Object.keys(row.analysis).length > 0 && (
-                <div className="p-3.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40">
-                  <div className="flex items-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-300 mb-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[#0076FF]" />
-                    <span>{fr ? "Données extraites par l'IA" : "AI Extracted Fields"}</span>
-                  </div>
-                  <pre className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap font-mono overflow-auto max-h-40">
-                    {JSON.stringify(row.analysis, null, 2)}
-                  </pre>
-                </div>
-              )}
-
-              {/* EXTRACTED TEXT */}
-              <div>
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>{fr ? "Texte extrait" : "Extracted Content"}</span>
-                </p>
-                <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 dark:bg-slate-900/80 p-3.5 text-xs text-slate-700 dark:text-slate-300 font-mono border border-slate-200 dark:border-slate-800">
-                  {row.extracted_text || (fr ? "Aucun texte extractible trouvé dans ce document." : "No extractable text found in this document.")}
-                </pre>
-              </div>
+              {kind === "ocr" && <button type="button" onClick={() => setPreview(row)}
+                aria-label={`${fr ? "Ouvrir l’original" : "Open original"} : ${row.filename}`}
+                className="block w-full max-w-sm text-left focus-visible:outline-2 focus-visible:outline-blue-500">
+                <OriginalDocumentPreview endpoint={`${endpoint}/${row.id}/original`} filename={row.filename} fr={fr} compact />
+                <span className="mt-2 block text-xs text-blue-600 dark:text-blue-300">{fr ? "Cliquer pour agrandir et voir l’extraction" : "Click to enlarge and view extraction"}</span>
+              </button>}
+              {kind === "legal" && <DocumentExtractionDetails analysis={row.analysis} text={row.extracted_text} fr={fr} />}
 
               {row.disclaimer && (
                 <p className="text-xs text-slate-400 italic border-t border-slate-100 dark:border-slate-800/60 pt-2">
@@ -425,4 +412,33 @@ export function DocumentWorkspace({
       </div>
     </div>
   );
+}
+
+function DocumentInspection({ row, endpoint, fr, onClose, onDownload }: {
+  row: DocumentRow; endpoint: string; fr: boolean; onClose: () => void; onDownload: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  return <dialog ref={dialog} onCancel={onClose} aria-label={fr ? "Document original et extraction" : "Original document and extraction"}
+    className="fixed inset-0 m-auto h-[94dvh] w-[96vw] max-w-7xl overflow-auto rounded-2xl border border-slate-300 bg-white p-4 text-slate-900 shadow-2xl backdrop:bg-black/60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 sm:p-6">
+    <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-700">
+      <h2 className="min-w-0 break-all text-lg font-bold">{row.filename}</h2>
+      <div className="flex flex-wrap gap-4 text-sm">
+        <button type="button" onClick={onDownload}>{fr ? "Télécharger l’original" : "Download original"}</button>
+        <button type="button" autoFocus onClick={onClose} className="rounded-lg border px-3 py-2">{fr ? "Fermer" : "Close"}</button>
+      </div>
+    </header>
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section className="min-w-0">
+        <h3 className="mb-3 font-semibold">{fr ? "Document original" : "Original document"}</h3>
+        {endpoint.includes("/ocr/") ? <OriginalDocumentPreview endpoint={`${endpoint}/${row.id}/original`} filename={row.filename} fr={fr} />
+          : <p>{fr ? "Aperçu original non disponible pour ce type de document." : "Original preview unavailable for this document type."}</p>}
+      </section>
+      <aside className="min-w-0 lg:max-h-[74vh] lg:overflow-auto"><DocumentExtractionDetails analysis={row.analysis} text={row.extracted_text} fr={fr} /></aside>
+    </div>
+  </dialog>;
 }
