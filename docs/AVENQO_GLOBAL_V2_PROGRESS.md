@@ -85,3 +85,29 @@ HEAD 167531149561d2752f894fde157e4fe8c831cee1 (local bba47e13); preserve it and
 incorporate this repair without rewriting either branch. Previous failed results
 must not be presented as all-green. No new deployment or PMC account assignment
 has happened. Railway SUCCESS / Render live still serve a527feeadb58fcf78a167736a3f7c618f1fd8bfd.
+
+## Remaining CI regression - 2026-12-04 America/Toronto
+
+HEAD ac752f6f95c23ad2603a175ab5d766b3120b4fa8, CI 47262628843:
+- Secret Guard job 144805552109: **71 passed, 0 skipped**, including all seven
+  PostgreSQL transition/transaction/app-role/Voice-resolver/adversarial checks.
+- Backend job 144805552093: Pyright, fast gate, core suites and complete isolated
+  PostgreSQL migration rehearsal **passed**. Fresh accounting tables, tenant
+  isolation, denied platform SQL access and preservation assertions executed.
+- One legacy Enterprise-suite test still expected security-auditor HTTP access
+  to `/admin/security/*`; 148 other tests passed in that step. It now verifies
+  denial for both security and finance operators and the safe `/platform/overview`
+  projection. Technical posture, honest unlicensed status and normalized alert
+  checks remain exercised directly through the service. No runtime permission,
+  CI protection or scanner was changed.
+  Targeted local suite after correction: **10 passed** (one audioop deprecation).
+- Next.js, Flutter, GitGuardian, CycloneDX, pip/npm audits, Bandit, Trivy IaC and
+  Container succeeded. CrowdStrike proprietary scan steps were SKIPPED because
+  credentials/license were absent; the successful gate is not a successful scan.
+
+PR #168 original-document previews and concurrent PR #169 migration are preserved
+at 289796e09f5d0ea68d058e06edc08e2323f67ac7, local a8a69e96, tree
+2775cb550840982471f7400405054210e9c048b5. Its 0096 merge revision retains both
+additive accounting fixes; two migration-order regressions passed locally.
+Carry this last test correction into #168 before its own merge gate.
+No PR merged or new deployment claimed at this checkpoint.

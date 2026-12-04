@@ -35,6 +35,7 @@ from backend.app.security.crowdstrike_siem import (
     CrowdStrikeSIEMConnector,
     SecurityEventType,
     build_normalized_event,
+    get_crowdstrike_connector,
     reset_crowdstrike_connector,
 )
 from backend.app.services.security_posture_service import SecurityPostureService
@@ -493,11 +494,33 @@ def test_admin_security_endpoints_enforce_strict_rbac_and_honest_posture(auth_en
     )
     assert cross_switch.status_code == 403
 
-    # 5) Authorized PLATFORM_SECURITY_AUDITOR -> 200 with honest native posture & normalized events
+    # 5) Platform security roles cannot read legacy cross-tenant diagnostic routes.
+    # They use the same narrow SaaS projection as other platform operators.
     sec_hdrs = _bearer_headers(platform_sec_admin)
-    posture_res = client.get("/api/v1/admin/security/posture", headers=sec_hdrs)
-    assert posture_res.status_code == 200
-    posture = posture_res.json()
+    for headers in (sec_hdrs, fin_hdrs):
+        assert client.get("/api/v1/admin/security/posture", headers=headers).status_code == 403
+        assert client.get("/api/v1/admin/security/events?limit=20", headers=headers).status_code == 403
+        assert client.post("/api/v1/admin/security/crowdstrike/test-connection", headers=headers).status_code == 403
+        overview = client.get("/api/v1/platform/overview", headers=headers)
+        assert overview.status_code == 200
+        assert overview.headers["cache-control"] == "no-store"
+        payload = overview.json()
+        assert payload["scope"] == "platform_metadata_only"
+        assert payload["business_access"] is False
+        assert payload["impersonation"] is False
+        assert payload["infrastructure"]["ai_providers"] == "not_measured"
+        assert payload["infrastructure"]["voice"] == "not_measured"
+        assert "events" not in payload
+        assert "owner-a@acme.ca" not in overview.text
+        assert "owner-b@beta.ca" not in overview.text
+
+    # Preserve technical posture/normalization coverage through the controlled
+    # service boundary, without granting the operator an HTTP diagnostic bypass.
+    connector = get_crowdstrike_connector()
+    with session_factory() as db:
+        service = SecurityPostureService(db=db, connector=connector)
+        posture = service.evaluate_posture()
+        events_payload = service.list_normalized_events(limit=100)
     assert posture["crowdstrike"]["siem_enabled"] is False
     assert posture["crowdstrike"]["status"] == "disabled"
     assert posture["crowdstrike"]["protected_by_crowdstrike"] is False
@@ -508,14 +531,9 @@ def test_admin_security_endpoints_enforce_strict_rbac_and_honest_posture(auth_en
     rls_ctrl = next(c for c in posture["controls"] if c["id"] == "postgres_tenant_rls")
     assert rls_ctrl["evidence"]["postgresql_rls_active"] is False
 
-    test_conn_res = client.post("/api/v1/admin/security/crowdstrike/test-connection", headers=sec_hdrs)
-    assert test_conn_res.status_code == 200
-    assert test_conn_res.json()["status"] == "disabled"
-    assert test_conn_res.json()["protected_by_crowdstrike"] is False
-
-    events_res = client.get("/api/v1/admin/security/events?limit=20", headers=sec_hdrs)
-    assert events_res.status_code == 200
-    events_payload = events_res.json()
+    test_connection = connector.test_connection().to_dict()
+    assert test_connection["status"] == "disabled"
+    assert test_connection["protected_by_crowdstrike"] is False
     event_types = {ev["event_type"] for ev in events_payload["events"]}
     assert "rbac_permission_denied" in event_types
     assert "cross_tenant_access_attempt" in event_types
