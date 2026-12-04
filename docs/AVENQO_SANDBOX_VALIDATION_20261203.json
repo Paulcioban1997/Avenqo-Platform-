@@ -1,0 +1,71 @@
+{
+  "environment": "AVENQO Sandbox only",
+  "observed_date_local": "2026-12-03",
+  "timezone": "America/Toronto",
+  "privacy_pr": 167,
+  "privacy_head": "fc048950ff71925935df1c7658ebeabf25c74bf0",
+  "ci_run": 47249066006,
+  "security_run": 47249066061,
+  "checks": {
+    "backend_fastapi_ai_pyright_release_migrations": "in_progress_unconfirmed",
+    "nextjs": "success",
+    "flutter": "success",
+    "secret_guard_gitleaks": "success",
+    "gitguardian": "success",
+    "cyclonedx": "success",
+    "python_cve_audit": "success",
+    "node_cve_audit": "success",
+    "bandit": "success",
+    "trivy_iac": "success",
+    "trivy_container": "success",
+    "crowdstrike_licensed_scan": "skipped_no_license",
+    "vercel": "blocked_billing_authorized_exception"
+  },
+  "postgresql_isolated_job": {
+    "job_id": 144759904526,
+    "passed": 71,
+    "skipped": 0,
+    "formerly_skipped_tests_now_passed": [
+      "test_new_login_preserves_data_then_old_login_is_effectively_revoked",
+      "test_tenant_context_survives_commit_rollback_without_pool_leakage",
+      "test_app_role_force_rls_hides_foreign_tenant_rows",
+      "test_direct_app_role_login_enforces_rls_and_blocks_ddl",
+      "test_0060_force_rls_with_avenqo_app_login_hides_foreign_tenants_and_blocks_bypass_ddl",
+      "test_phone_resolver_sees_binding_when_table_owner_cannot_bypass_force_rls",
+      "test_postgres_adversarial_suite"
+    ]
+  },
+  "documents_local": {
+    "branch": "fix/sandbox-document-original-preview-20261204",
+    "backend_platform_prior_passed": 32,
+    "office_followup_passed": 3,
+    "counts_overlap": true,
+    "web_viewer_passed": 5,
+    "typescript": "passed",
+    "targeted_pyright_errors": 0,
+    "targeted_pyright_warnings": [
+      "xlrd missing module source locally; dependency already in backend requirements"
+    ]
+  },
+  "catalog_inventory": {
+    "canonical_locales": 44,
+    "tax_registry_countries": 49,
+    "live_sector_profiles": 15,
+    "universal_sector_profiles": 16,
+    "verified_150_plus_sectors": false,
+    "international_fiscal_certification": false
+  },
+  "merge": false,
+  "all_green_notification_sent": false,
+  "last_known_deployed_sha": "a527feeadb58fcf78a167736a3f7c618f1fd8bfd",
+  "pending": [
+    "Backend completion and migration 0094 rehearsal evidence",
+    "PR privacy review and exact-head merge gate",
+    "Documents successor CI",
+    "Post-merge CI and exact-SHA Sandbox deployments",
+    "Audited verified owner provisioning",
+    "Real authenticated PMC and Documents browser acceptance/screenshots",
+    "Voice/NIP and external provider acceptance without paid calls",
+    "Remaining Global V2 catalog/onboarding/tax/management batches"
+  ]
+}

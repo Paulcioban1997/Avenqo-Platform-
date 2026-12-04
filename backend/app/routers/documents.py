@@ -2,7 +2,7 @@
 
 from uuid import UUID
 from pathlib import Path
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from backend.app.config.settings import get_settings
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -119,7 +119,30 @@ def download_ocr_original(
     path = (root / document.storage_path).resolve()
     if not path.is_relative_to(root / "tenant_documents" / str(identity.user.company_id) / "ocr") or not path.is_file():
         raise HTTPException(404, "Original indisponible")
-    return FileResponse(path, filename=Path(document.filename).name, media_type="application/octet-stream")
+    return FileResponse(path, filename=Path(document.filename).name, media_type="application/octet-stream",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@ocr_router.get("/documents/{document_id}/preview")
+def preview_ocr_original(
+    document_id: UUID,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    service: DocumentAIService = Depends(_service),
+    _: None = Depends(require_active_subscription),
+) -> HTMLResponse:
+    from backend.app.services.document_original_preview import render_office_original
+    # Reuse the original's tenant, module, storage-root and existence checks.
+    original = download_ocr_original(document_id, identity, tenant, db, service, _)
+    try:
+        html = render_office_original(Path(original.path))
+    except Exception as exc:
+        raise HTTPException(422, "original_preview_unavailable") from exc
+    return HTMLResponse(html, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'",
+    })
 
 
 @ocr_router.delete("/documents/{document_id}", status_code=204)

@@ -10,7 +10,9 @@ profile fields and approved-document preservation are the starting point.
 ## Active batch: platform zero-access
 
 Branch: `fix/sandbox-platform-zero-access-20261204`.
-Implementation in progress, not deployed or certified:
+Published PR #167, HEAD `fc048950ff71925935df1c7658ebeabf25c74bf0`.
+Local equivalent `af2cd9e2`, identical tree
+`059edbdc52cb4bc6cf7c82d5801199b7b378d9a0`. Not merged/deployed or certified:
 
 - Explicit HTTP route allowlist for platform identities; deny tenant switching,
   business APIs, exports and former support routes.
@@ -35,13 +37,80 @@ checks after support/provisioning changes: 25 security-center / AI / Voice PIN
 tests passed, 23 platform privacy tests passed, 1 owner-provisioning test passed,
 and 3 security-center Web tests passed. Suites overlap; counts are not additive.
 
-PostgreSQL proof must use an isolated database. Docker Desktop is unavailable;
-the installed PostgreSQL command-line package lacks `share/postgres.bki`.
-The CI PostgreSQL rehearsal now checks SQL role grants, private-column refusal,
-SECURITY DEFINER access, transaction restoration and pooled-connection cleanup.
-Flutter local execution is blocked by the SDK's non-writable cache lockfile;
-Flutter CI is required. No live customer data is used. Browser control is not
-available in this session; no real browser screenshot has been captured.
+### Verified CI checkpoint - 2026-12-03, America/Toronto
+
+- CI: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/47249066006
+- Security: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/47249066061
+- Secret Guard / Gitleaks / credential-transition job 144759904526: **71 passed,
+  zero skipped**, including all seven formerly skipped PostgreSQL checks.
+  The adversarial test now creates a fresh guarded `rotation_test_*` database,
+  migrates to head, uses synthetic tenants and proves forged bypass variables,
+  cross-tenant updates, transaction restoration and pooled-context isolation.
+- Next.js, Flutter, GitGuardian, CycloneDX, Python/Node audits, Bandit and
+  Trivy IaC/container completed successfully on this same HEAD.
+- Backend Core job 144759904167 still running at the last bounded check.
+  Final backend/Pyright results and the separate migration 0094 rehearsal
+  (platform SQL role, private columns, SECURITY DEFINER denial, pool cleanup)
+  are **not yet confirmed**. Do not merge or send all-green notification yet.
+- CrowdStrike actual licensed scan **SKIPPED/BLOCKED**: absent license credentials.
+  Its successful gate job is not a successful Falcon scan. Vercel billing failure
+  remains the explicitly authorized exception; no purchase or billing action.
+
+Local PostgreSQL remains unavailable; real PostgreSQL evidence above comes from
+isolated CI databases, not from Sandbox/customer data. Flutter's two published
+corrections passed CI and must not be redone. Browser control is not exposed;
+no actual screenshot, deployed PMC login, real Voice/NIP call or provider
+acceptance test is claimed. Owner provisioning remains pending.
+
+### Documents original preview batch
+
+Branch: `fix/sandbox-document-original-preview-20261204`, built on the exact
+PR #167 content above. Keep this separate so the existing privacy CI can finish.
+Both PRs target Sandbox integration; do not merge this follow-up before #167.
+
+- Original-file thumbnails, click-to-enlarge dialog, PDF page controls and zoom,
+  native PDF open/print, original download and readable extracted fields beside
+  the document. Imported files remain historical.
+- PDF/image originals rendered from stored bytes; text rendered escaped.
+  Word/Excel use a passive adapted preview from original file contents, with
+  explicit layout limitations (pagination/fonts/objects/cell formatting).
+  No macros/formulas/scripts or public preview services execute.
+- Authenticated tenant-scoped original/preview routes, private/no-store headers,
+  sandboxed Office iframe, escaped markup, bounded expanded archives and sparse
+  worksheet grids. Platform administrators cannot fetch either endpoint.
+- Company changes clear the viewer and remount the tenant workspace; original
+  requests abort and blob URLs are revoked. Missing originals stay unavailable;
+  extracted text is never substituted for an original document.
+- Local validation: document + platform suites **32 passed** before the extra
+  sparse-grid guard; follow-up Office/Word checks **3 passed** (overlap), web
+  viewer **5 passed**, TypeScript passed. Targeted Pyright is recorded in the
+  validation JSON. No browser visual acceptance or screenshot yet.
+
+### Resume without repeating completed work
+
+1. Read PR #167 HEAD and new reviews before mutations. Check the pending Backend
+   job once; if unchanged, do other useful work or stop this verification.
+2. Once every applicable check on the same HEAD is successful, send the separate
+   all-green notification with SHA and individual results (do not count Vercel
+   or the skipped Falcon scan as passed).
+3. Merge only to `integration/avenqo-sandbox-latest-20261113`, using
+   `expected_head_sha`; never force-push or auto-merge ahead of results.
+4. Verify post-merge CI, Railway/Render exact deployed SHA, migrations and
+   /api/v1/health + /api/v1/ready. Last known deployed SHA remains
+   `a527feeadb58fcf78a167736a3f7c618f1fd8bfd`; do not call the new work live yet.
+5. Finish the Documents follow-up checks/deployment and authenticated UI review.
+6. Run audited Sandbox owner provisioning only for the already-verified account,
+   then capture the real PMC console when browser control becomes available.
+7. Continue Global V2 batches below. Preserve the existing changes and tests.
+
+### Catalog inventory (code inspection, not international certification)
+
+- Canonical locale JSON contains **44** entries; tax jurisdiction registry returns
+  **49** countries. These counts remain preserved.
+- Live intelligence currently defines **15** sector profiles; the universal
+  business profile list defines **16**. Neither proves 150+ complete workflows.
+- Voice/onboarding has a separate industry taxonomy. Reconcile canonical IDs
+  before expanding it; do not conflate catalog entries with implemented features.
 
 ## Remaining Global V2 batches
 
