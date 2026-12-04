@@ -32,6 +32,8 @@ def supports_rls(session: Session) -> bool:
 
 
 def set_rls_bypass(session: Session, *, enabled: bool) -> None:
+    if enabled and getattr(session, "info", {}).get("avenqo_platform_operator"):
+        raise PermissionError("Platform sessions cannot bypass tenant isolation")
     if not supports_rls(session):
         return
     info = getattr(session, "info", None)
@@ -40,9 +42,20 @@ def set_rls_bypass(session: Session, *, enabled: bool) -> None:
 
 
 def apply_tenant_rls(session: Session, company_id: UUID, *, bypass: bool = False) -> None:
+    if getattr(session, "info", {}).get("avenqo_platform_operator"):
+        raise PermissionError("Platform sessions cannot bind a business tenant")
     if not supports_rls(session):
         return
     _set_context(session, str(company_id), bypass)
+
+
+def apply_platform_rls(session: Session) -> None:
+    """Bind a transaction-local zero-tenant context, restored across commits."""
+    info = getattr(session, "info", None)
+    if isinstance(info, dict):
+        info["avenqo_platform_operator"] = True
+    if supports_rls(session):
+        _set_context(session, "", False)
 
 
 def bind_webhook_tenant(session: Session, company_id: UUID) -> None:
@@ -84,7 +97,8 @@ def release_tenant_connection(session: object | None) -> None:
 _CONTEXT_SQL = text(
     "SELECT set_config('app.current_company_id', :cid, true), "
     "set_config('app.current_tenant_id', :cid, true), "
-    "set_config('app.bypass_rls', :flag, true)"
+    "set_config('app.bypass_rls', :flag, true), "
+    "set_config('app.platform_operator', :platform, true)"
 )
 
 
@@ -94,15 +108,20 @@ def _restore_transaction_context(session: Session, transaction, connection) -> N
     # on each transaction without leaving tenant state on a pooled connection.
     context = session.info.get("avenqo_rls")
     if context is not None and connection.dialect.name == "postgresql":
+        if context.get("platform") == "on":
+            connection.execute(text("SET LOCAL ROLE avenqo_platform"))
         connection.execute(_CONTEXT_SQL, context)
 
 
 def _set_context(session: Session, company_id: str, bypass: bool = False) -> None:
-    context = {"cid": company_id, "flag": "on" if bypass else "off"}
+    context = {"cid": company_id, "flag": "on" if bypass else "off",
+               "platform": "on" if getattr(session, "info", {}).get("avenqo_platform_operator") else "off"}
     info = getattr(session, "info", None)
     if isinstance(info, dict):
         info["avenqo_rls"] = context
         if session.in_transaction():
+            if context["platform"] == "on":
+                session.execute(text("SET LOCAL ROLE avenqo_platform"))
             session.execute(_CONTEXT_SQL, context)
         elif hasattr(session, "connection"):
             session.connection()

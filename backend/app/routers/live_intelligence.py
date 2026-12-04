@@ -314,6 +314,15 @@ async def stream_live_events(
         heartbeat_at = 0.0
         try:
             while True:
+                from backend.app.models import User
+                from backend.app.core.platform_privacy import is_platform_operator
+                from backend.app.core.permission_grants import effective_permissions
+                current_user = db.get(User, user_id, populate_existing=True)
+                if (current_user is None or not current_user.is_active
+                    or current_user.company_id != company_id
+                    or is_platform_operator(current_user)
+                    or "live:read" not in effective_permissions(current_user)):
+                    return
                 # Durable polling also recovers cross-worker publication and queue loss.
                 # Each page releases the pool connection BEFORE yielding or waiting.
                 engine = LiveIntelligenceEngine(db)

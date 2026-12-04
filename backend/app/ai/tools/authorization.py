@@ -76,9 +76,11 @@ class ToolAuthorizationPolicy:
             if is_public_voice_caller(context.permissions):
                 return
 
-        user = self._db.get(User, context.user_id)
+        user = self._db.get(User, context.user_id, populate_existing=True)
+        from backend.app.core.platform_privacy import is_platform_operator
         if (
             user is None
+            or is_platform_operator(user)
             or not user.is_active
             or user.company_id != context.tenant.company_id
         ):

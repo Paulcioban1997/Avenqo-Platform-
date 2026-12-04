@@ -164,6 +164,9 @@ def decode_grants(raw: str | None) -> tuple[str, ...] | None:
 def effective_permissions(user: object) -> tuple[str, ...]:
     """Droits réellement appliqués. Une liste vide enregistrée n'accorde rien."""
 
+    from backend.app.core.platform_privacy import is_platform_operator
+    if is_platform_operator(user):
+        return ()
     stored = decode_grants(getattr(user, "permission_grants", None))
     if stored is None:
         role = getattr(user, "role", None)

@@ -83,6 +83,7 @@ def get_db() -> Generator[Session, None, None]:
         info = getattr(session, "info", None)
         if isinstance(info, dict):
             info.pop("avenqo_rls", None)
+            info.pop("avenqo_platform_operator", None)
         session.close()
 
 

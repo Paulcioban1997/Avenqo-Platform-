@@ -3,6 +3,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
+from fastapi import HTTPException
+
 from starlette.requests import Request
 
 from backend.app.core.tenant_execution import peek_tenant_execution, reset_tenant_execution, tenant_execution_var
@@ -126,13 +129,15 @@ def test_get_current_identity_platform_admin_does_not_bypass_rls(monkeypatch) ->
     request = Request({"type": "http", "method": "GET", "path": "/api/v1/crm/clients", "headers": []})
     previous = tenant_execution_var.set(None)
     try:
-        get_current_identity(
-            request,
-            credentials=SimpleNamespace(scheme="Bearer", credentials="access-token"),
-            service=SimpleNamespace(authenticate=lambda _token: (auth_session, user)),
-            db=db,
-        )
-        assert observed == [(db, company_id, False)]
+        with pytest.raises(HTTPException) as error:
+            get_current_identity(
+                request,
+                credentials=SimpleNamespace(scheme="Bearer", credentials="access-token"),
+                service=SimpleNamespace(authenticate=lambda _token: (auth_session, user)),
+                db=db,
+            )
+        assert error.value.status_code == 403
+        assert observed == []
     finally:
         reset_tenant_execution(previous)
 
@@ -164,7 +169,7 @@ def test_get_tenant_context_applies_tenant_rls_on_auth_path() -> None:
 
     assert tenant == TenantContext(company_id=company_id, user_id=user_id)
     assert observed == [(db, company_id, False)]
-    assert db.statements[-1][1] == {"flag": "off", "cid": str(company_id)}
+    assert db.statements[-1][1] == {"flag": "off", "cid": str(company_id), "platform": "off"}
 
 
 def test_retell_webhook_binds_tenant_after_company_id(monkeypatch) -> None:
@@ -189,15 +194,11 @@ def test_retell_webhook_binds_tenant_after_company_id(monkeypatch) -> None:
     assert observed == [(db, company_id)]
 
 
-def test_admin_support_enables_bypass_before_cross_tenant_audit() -> None:
-    from pathlib import Path
-
+def test_admin_support_cannot_bind_business_context() -> None:
     from backend.app.dependencies import admin as admin_mod
-
-    source = Path(admin_mod.__file__).read_text(encoding="utf-8")
-    apply_at = source.index("apply_tenant_rls(db, company_id, bypass=True)")
-    audit_at = source.index('action="support_retail_access"')
-    assert apply_at < audit_at
+    with pytest.raises(HTTPException) as error:
+        admin_mod.get_admin_tenant_context(uuid4(), SimpleNamespace(), _FakeSession())
+    assert error.value.status_code == 403
 
 
 def test_admin_router_enables_rls_bypass_after_platform_admin_gate() -> None:

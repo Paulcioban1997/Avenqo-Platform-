@@ -1,4 +1,5 @@
 import { SessionProvider } from "@/lib/session-context";
+import { PlatformBoundary } from "@/components/admin/platform-boundary";
 import { isSandboxFrontend, resolvePublicSiteUrl } from "@/lib/public-site";
 import type { Metadata } from "next";
 import { Geist, Manrope } from "next/font/google";
@@ -112,7 +113,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         {sandboxSite ? null : <StructuredData />}
-        <LocaleProvider><SessionProvider>{children}</SessionProvider></LocaleProvider>
+        <LocaleProvider><SessionProvider><PlatformBoundary>{children}</PlatformBoundary></SessionProvider></LocaleProvider>
       </body>
     </html>
   );

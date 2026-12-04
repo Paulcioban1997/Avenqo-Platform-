@@ -66,8 +66,8 @@ def test_platform_admin_has_no_implicit_tenant_membership(auth_environment):
         user = db.scalar(select(User).where(User.email == "admin@example.ca"))
         user.is_platform_admin = True
         db.commit()
-    orgs = client.get("/api/v1/auth/organizations", headers=headers(first)).json()
-    assert [o["id"] for o in orgs] == [first["company"]["id"]]
+    assert client.get("/api/v1/auth/organizations", headers=headers(first)).status_code == 403
+    assert client.get("/api/v1/auth/me", headers=headers(first)).json()["organizations"] == []
     assert client.post("/api/v1/auth/switch-tenant", headers=headers(first),
                        json={"company_id": other["company"]["id"]}).status_code == 403
 
@@ -100,7 +100,8 @@ def test_switch_rotates_cookies_revokes_previous_sessions_and_uses_membership_ro
     assert returned.status_code == 200 and returned.json()["user"]["role"] == "owner"
 
 
-def test_support_consent_is_scoped_expiring_revocable_and_owner_only(auth_environment):
+
+def test_platform_support_consent_is_disabled_and_legacy_grants_cannot_authorize(auth_environment):
     client, factory, notifier = auth_environment
     owner = account(client, notifier, "owner@example.ca", "Customer")
     support = account(client, notifier, "support@example.ca", "Support")
@@ -112,33 +113,21 @@ def test_support_consent_is_scoped_expiring_revocable_and_owner_only(auth_enviro
                                                           AuthSession.revoked_at.is_(None)))
         identity = CurrentIdentity(auth_session, user, support["access_token"])
         company_id = db.scalar(select(User).where(User.email == "owner@example.ca")).company_id
-        with pytest.raises(HTTPException) as denied:
-            get_admin_tenant_context(company_id, identity, db)
-        assert denied.value.status_code == 403
-    grant = client.post("/api/v1/security/support-access", headers=headers(owner),
-                        json={"recipient_email": "support@example.ca", "reason": "Diagnostiquer une synchronisation", "duration_minutes": 15})
-    assert grant.status_code == 201 and grant.json()["scope"] == "retail:read"
-    with factory() as db:
-        user = db.scalar(select(User).where(User.email == "support@example.ca"))
-        auth_session = db.scalar(select(AuthSession).where(AuthSession.user_id == user.id,
-                                                          AuthSession.revoked_at.is_(None)))
-        identity = CurrentIdentity(auth_session, user, support["access_token"])
-        assert get_admin_tenant_context(company_id, identity, db).company_id == company_id
-        row = db.scalar(select(AuditLogEntry).where(AuditLogEntry.action == "support_access_granted"))
-        row.safe_metadata = {**row.safe_metadata, "expires_at": (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()}
+        # Preserve and exercise an existing grant; it must no longer give access.
+        row = AuditLogEntry(actor_user_id=user.id, company_id=company_id,
+            action="support_access_granted", target_type="user", target_id=str(user.id),
+            safe_metadata={"expires_at": (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat(), "scope": "retail:read"})
+        db.add(row)
         db.commit()
-        with pytest.raises(HTTPException):
-            get_admin_tenant_context(company_id, identity, db)
-    assert client.get("/api/v1/security/support-access", headers=headers(owner)).json() == []
+        for target in (company_id, user.company_id):
+            with pytest.raises(HTTPException) as denied:
+                get_admin_tenant_context(target, identity, db)
+            assert denied.value.status_code == 403
+        assert db.get(AuditLogEntry, row.id) is not None
+    client.cookies.clear()
     grant = client.post("/api/v1/security/support-access", headers=headers(owner),
-                        json={"recipient_email": "support@example.ca", "reason": "Nouvelle autorisation de diagnostic"})
-    grant_id = grant.json()["id"]
-    assert client.delete(f"/api/v1/security/support-access/{grant_id}", headers=headers(support)).status_code == 404
-    assert client.delete(f"/api/v1/security/support-access/{grant_id}", headers=headers(owner)).status_code == 204
-    assert client.get("/api/v1/security/support-access", headers=headers(owner)).json() == []
+        json={"recipient_email": "support@example.ca", "reason": "Diagnostiquer une synchronisation"})
+    assert grant.status_code == 403
     with factory() as db:
-        user = db.scalar(select(User).where(User.email == "owner@example.ca"))
-        user.role = UserRole.ADMIN
-        db.commit()
-    assert client.post("/api/v1/security/support-access", headers=headers(owner),
-                       json={"recipient_email": "support@example.ca", "reason": "Diagnostiquer une synchronisation"}).status_code == 403
+        assert len(db.scalars(select(AuditLogEntry).where(AuditLogEntry.action == "support_access_granted")).all()) == 1
+    assert client.get("/api/v1/security/support-access", headers=headers(support)).status_code == 403

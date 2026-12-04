@@ -32,5 +32,5 @@ def active_support_grants(db: Session, company_id: UUID, recipient_id: UUID | No
 
 
 def support_can_read_retail(db: Session, company_id: UUID, recipient_id: UUID) -> bool:
-    return any(grant.safe_metadata.get("scope") == "retail:read"
-               for grant in active_support_grants(db, company_id, recipient_id))
+    # Historical grants remain in the audit ledger, but no longer confer access.
+    return False

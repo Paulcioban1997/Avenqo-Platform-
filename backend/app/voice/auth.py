@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.config.settings import Settings
 from backend.app.core.permissions import permissions_for
+from backend.app.core.platform_privacy import is_platform_operator
 from backend.app.core.rate_limit import _FixedWindowLimiter, get_voice_auth_rate_limiter
 from backend.app.core.security import hash_password, verify_password
 from backend.app.models import CompanyMembership, CRMClient, User, UserRole, VoiceAuthSession, VoiceCall, VoiceCallerCredential, VoiceBusinessConfig, VoiceToolAction
@@ -159,6 +160,8 @@ class VoiceCallerAuth:
         membership: CompanyMembership | None = None
         if principal_type == "USER":
             principal = self.db.scalar(select(User).where(User.id == principal_uuid, User.company_id == company_uuid, User.is_active.is_(True)))
+            if principal is not None and is_platform_operator(principal):
+                raise PermissionError("platform_business_access_forbidden")
             membership = self.db.scalar(select(CompanyMembership).where(CompanyMembership.user_id == principal_uuid, CompanyMembership.company_id == company_uuid, CompanyMembership.is_active.is_(True)))
             if membership is None:
                 raise PermissionError("Principal is not an active tenant member")
@@ -414,7 +417,7 @@ class VoiceCallerAuth:
         validate_voice_pin(pin)
         owner_uid = owner_user_id if isinstance(owner_user_id, UUID) else UUID(str(owner_user_id))
         owner_user = self.db.get(User, owner_uid)
-        if owner_user is None or owner_user.company_id != call.company_id or not owner_user.is_active:
+        if owner_user is None or is_platform_operator(owner_user) or owner_user.company_id != call.company_id or not owner_user.is_active:
             return False
         caller_phone = normalized_phone(call.caller_phone)
         if not caller_phone:
@@ -436,7 +439,7 @@ class VoiceCallerAuth:
         if call.caller_type in {"OWNER", "EMPLOYEE"} and call.authenticated_user_id:
             principal = self.db.scalar(select(User).where(User.id == call.authenticated_user_id, User.company_id == call.company_id, User.is_active.is_(True)))
             membership = self.db.scalar(select(CompanyMembership).where(CompanyMembership.user_id == call.authenticated_user_id, CompanyMembership.company_id == call.company_id, CompanyMembership.is_active.is_(True)))
-            if principal is None or membership is None:
+            if principal is None or is_platform_operator(principal) or membership is None:
                 raise PermissionError("Principal unavailable")
             caller_type = "OWNER" if membership.role == UserRole.OWNER else "EMPLOYEE"
             permissions = list(permissions_for(membership.role)); principal_id = principal.id
@@ -480,9 +483,9 @@ class VoiceCallerAuth:
         if session.caller_type == "CUSTOMER":
             principal = self.db.scalar(select(CRMClient).where(CRMClient.id == session.principal_id, CRMClient.company_id == call.company_id, CRMClient.is_deleted.is_(False)))
             return session if principal is not None and call.verified_client_id == principal.id and normalized_phone(principal.phone) == normalized_phone(call.caller_phone) else None
-        principal = self.db.scalar(select(User).where(User.id == session.principal_id, User.company_id == call.company_id, User.is_active.is_(True)))
+        principal = self.db.scalar(select(User).where(User.id == session.principal_id, User.company_id == call.company_id, User.is_active.is_(True)).execution_options(populate_existing=True))
         membership = self.db.scalar(select(CompanyMembership).where(CompanyMembership.user_id == session.principal_id, CompanyMembership.company_id == call.company_id, CompanyMembership.is_active.is_(True)))
-        if principal is None or membership is None or call.authenticated_user_id != principal.id:
+        if principal is None or is_platform_operator(principal) or membership is None or call.authenticated_user_id != principal.id:
             return None
         credential = self.db.scalar(select(VoiceCallerCredential).where(
             VoiceCallerCredential.company_id == call.company_id,
@@ -852,8 +855,8 @@ class VoiceCallerAuth:
             return {**failed, "reason": "invalid_pin"}
 
         principal_model = User if credential.principal_type == "USER" else CRMClient
-        principal = self.db.get(principal_model, credential.principal_id)
-        if principal is None or principal.company_id != call.company_id:
+        principal = self.db.get(principal_model, credential.principal_id, populate_existing=True)
+        if principal is None or is_platform_operator(principal) or principal.company_id != call.company_id:
             self.db.flush()
             self._record_tenant_failure(call.company_id, is_already_locked_account=False)
             return {**failed, "reason": "unauthorized_principal"}

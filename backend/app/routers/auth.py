@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from backend.app.config.settings import get_settings
 from backend.app.core.error_localization import catalog_message, localized_api_message
 from backend.app.core.permission_grants import effective_permissions
+from backend.app.core.platform_privacy import is_platform_operator, require_business_identity
 from backend.app.core.rate_limit import rate_limit
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_account_notifier, get_auth_service, get_current_identity
@@ -56,9 +57,17 @@ def _user_response(user: User) -> UserResponse:
         role=user.role,
         permissions=effective_permissions(user),
         is_active=user.is_active,
-        is_platform_admin=user.is_platform_admin,
+        is_platform_admin=is_platform_operator(user),
         email_verified_at=user.email_verified_at,
     )
+
+
+def _account_company(user: User) -> CompanyResponse:
+    if is_platform_operator(user):
+        return CompanyResponse(id=user.company_id, name="PMC Solutions AI Inc.",
+            slug="platform-administration", subscription_plan="platform",
+            onboarding_status="completed", billing_email="")
+    return _company_response(user.company)
 
 
 def _company_response(company: Company) -> CompanyResponse:
@@ -193,7 +202,7 @@ def verify_email(
             access_expires_at=result.access_expires_at,
             refresh_expires_at=result.refresh_expires_at,
             user=_user_response(result.user),
-            company=_company_response(result.user.company),
+            company=_account_company(result.user),
             organizations=_get_user_organizations(db, result.user),
         )
     except AuthenticationError as exc:
@@ -280,7 +289,7 @@ def login(
         access_expires_at=result.access_expires_at,
         refresh_expires_at=result.refresh_expires_at,
         user=_user_response(result.user),
-        company=_company_response(result.user.company),
+        company=_account_company(result.user),
     )
 
 
@@ -310,11 +319,13 @@ def refresh(
         access_expires_at=result.access_expires_at,
         refresh_expires_at=result.refresh_expires_at,
         user=_user_response(result.user),
-        company=_company_response(result.user.company),
+        company=_account_company(result.user),
     )
 
 
 def _get_user_organizations(db: Session, user: User) -> list[OrganizationMembershipResponse]:
+    if is_platform_operator(user):
+        return []
     """Liste uniquement les entreprises liées par une adhésion explicite."""
     memberships_dict: dict[UUID, OrganizationMembershipResponse] = {}
     if user.company and user.company.status == CompanyStatus.ACTIVE:
@@ -397,6 +408,12 @@ def me(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> CurrentAccountResponse:
+    if is_platform_operator(identity.user):
+        return CurrentAccountResponse(
+            user=_user_response(identity.user),
+            company=_account_company(identity.user),
+            organizations=[],
+        )
     orgs = _get_user_organizations(db, identity.user)
     return CurrentAccountResponse(
         user=_user_response(identity.user),
@@ -421,6 +438,7 @@ def switch_tenant(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> AuthResponse:
+    require_business_identity(identity.user)
     target_company = db.get(Company, request_data.company_id)
     if not target_company:
         raise HTTPException(

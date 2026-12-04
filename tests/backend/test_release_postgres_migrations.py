@@ -70,6 +70,40 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
         ):
             protected = connection.execute(text("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname=:table"), {"table": table}).scalar_one()
             assert protected
+    # Platform SQL permissions remain restricted even with a forged company GUC.
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.orm import Session as PrivacySession
+    from backend.app.services.tenant_rls import apply_platform_rls
+    with PrivacySession(engine) as platform_db:
+        apply_platform_rls(platform_db)
+        assert platform_db.scalar(text("SELECT current_user")) == "avenqo_platform"
+        assert not platform_db.scalar(text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user"))
+        assert platform_db.scalar(text("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege(current_user,p.oid,'EXECUTE')")) == 0
+        platform_db.execute(text("SELECT id, name, country, subscription_plan FROM companies"))
+        platform_db.commit()
+        assert platform_db.scalar(text("SELECT current_user")) == "avenqo_platform"
+        for forbidden in (
+            "SELECT * FROM companies", "SELECT email FROM companies",
+            "SELECT * FROM users", "SELECT * FROM datasets",
+            "SELECT * FROM ai_messages", "SELECT * FROM voice_calls",
+            "SELECT * FROM company_legal_profiles", "SELECT * FROM accounting_invoices",
+            "SELECT stripe_invoice_id FROM billing_invoices",
+        ):
+            # Verify the table exists so an undefined-table error cannot pass the test.
+            table = forbidden.split("FROM ")[1]
+            with engine.connect() as inspect_db:
+                assert inspect(inspect_db).has_table(table)
+            with pytest.raises(DBAPIError) as denied:
+                platform_db.execute(text(forbidden))
+            assert getattr(denied.value.orig, "pgcode", None) == "42501"
+            platform_db.rollback()
+        platform_db.execute(text("SELECT set_config('app.current_company_id', :id, true), set_config('app.bypass_rls','on',true)"), {"id": str(uuid4())})
+        with pytest.raises(DBAPIError) as denied:
+            platform_db.execute(text("SELECT * FROM datasets"))
+        assert getattr(denied.value.orig, "pgcode", None) == "42501"
+        platform_db.rollback()
+    with engine.connect() as next_request:
+        assert next_request.scalar(text("SELECT current_user")) != "avenqo_platform"
     # Exercise the real PostgreSQL policies as a non-superuser, not just SQLite filters.
     from datetime import datetime, timezone
     from sqlalchemy.orm import Session

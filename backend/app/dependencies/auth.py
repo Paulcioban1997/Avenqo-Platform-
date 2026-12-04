@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from backend.app.core.permission_grants import effective_permissions
+from backend.app.core.platform_privacy import enforce_platform_route, is_platform_operator, require_business_identity
 from backend.app.core.request_context import request_id_var
 from backend.app.core.tenant_execution import TenantExecutionContext, bind_tenant_execution
 from backend.app.config.settings import get_settings
@@ -26,6 +27,7 @@ from backend.app.services.account_notifications import (
 )
 from backend.app.services.auth_service import AuthenticationError, AuthService
 from backend.app.services.tenant_rls import apply_tenant_rls
+from backend.app.services.tenant_rls import apply_platform_rls
 from shared.ai_engine.contracts import TenantContext
 
 _bearer = HTTPBearer(auto_error=False)
@@ -156,9 +158,11 @@ def get_current_identity(
         ) from exc
     if request.url.path.endswith("/auth/me"):
         logger.info("auth_identity_resolved request_id=%s user_id=%s tenant_id=%s", request_id_var.get(), user.id, user.company_id)
-    # Platform admins keep their tenant GUC. Cross-tenant support must go
-    # through admin dependencies that re-check access, then set bypass.
-    apply_tenant_rls(db, user.company_id, bypass=False)
+    enforce_platform_route(user, request.method, request.url.path)
+    if is_platform_operator(user) and request.url.path.rstrip("/") != "/api/v1/auth/logout":
+        apply_platform_rls(db)
+    elif not is_platform_operator(user):
+        apply_tenant_rls(db, user.company_id, bypass=False)
     bind_tenant_execution(
         TenantExecutionContext(
             tenant=TenantContext(company_id=user.company_id, user_id=user.id),
@@ -178,6 +182,7 @@ def get_tenant_context(
 ) -> TenantContext:
     """Construit le contexte AI Engine depuis l'identité authentifiée."""
 
+    require_business_identity(identity.user)
     apply_tenant_rls(db, identity.user.company_id, bypass=False)
     return TenantContext(company_id=identity.user.company_id, user_id=identity.user.id)
 
@@ -208,7 +213,7 @@ def require_platform_admin(
     plateforme Avenqo.
     """
 
-    if not identity.user.is_platform_admin:
+    if not is_platform_operator(identity.user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès réservé aux administrateurs Avenqo",

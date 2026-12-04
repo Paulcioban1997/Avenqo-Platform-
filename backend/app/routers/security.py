@@ -1,6 +1,6 @@
 """Account security controls, available independently of AI credits or billing."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -35,19 +35,7 @@ class SupportConsent(BaseModel):
 def grant_support_access(payload: SupportConsent,
                          identity: CurrentIdentity = Depends(require_permission("company:manage")),
                          db: Session = Depends(get_db)) -> dict:
-    recipient = db.scalar(select(User).where(User.email == str(payload.recipient_email).lower(),
-                                              User.is_active.is_(True), User.is_platform_admin.is_(True)))
-    if recipient is None:
-        raise HTTPException(400, "Compte de support autorisé introuvable")
-    now = datetime.now(timezone.utc)
-    expires = now + timedelta(minutes=payload.duration_minutes)
-    row = AuditLogEntry(actor_user_id=identity.user_id, company_id=identity.company_id,
-                        action="support_access_granted", target_type="user", target_id=str(recipient.id),
-                        safe_metadata={"expires_at": expires.isoformat(), "reason": payload.reason,
-                                       "scope": "retail:read"})
-    db.add(row)
-    db.commit()
-    return {"id": row.id, "expires_at": expires, "scope": "retail:read"}
+    raise HTTPException(403, "platform_support_business_access_disabled")
 
 
 @router.get("/support-access")
@@ -93,7 +81,7 @@ def overview(identity: CurrentIdentity = Depends(get_current_identity), db: Sess
         "mfa_supported": True,
         "mfa_enabled": bool(identity.user.mfa_enabled),
         "session_revocation_supported": True,
-        "support_access": "explicit_consent_required",
+        "support_access": "business_access_disabled",
         "recommendations": recommendations,
         "plan_tier": identity.user.company.subscription_plan if identity.user.company else "base",
     }

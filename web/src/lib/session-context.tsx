@@ -108,6 +108,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           tenantId.current = data.company.id;
         }
         setIdentity(data); setError(null);
+        if (data.user.is_platform_admin) {
+          tenantId.current = null;
+          sourceApi.current = null;
+          setSourceChoices([]); setActiveDataSources([]); setSourceContext(null);
+          setCredits(unknownCredits); setCreditBalance(null);
+          return;
+        }
         sourceApi.current = sourceApiFor(data.user.permissions);
         if (typeof window !== "undefined" && data.company.preferred_language) {
           window.dispatchEvent(new CustomEvent("avenqo:company-preferred-language", { detail: data.company.preferred_language }));
