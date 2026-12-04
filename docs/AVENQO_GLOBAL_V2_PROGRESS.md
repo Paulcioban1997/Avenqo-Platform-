@@ -177,3 +177,33 @@ Full PostgreSQL validation of this combined branch remains a CI gate.
 PR #167 repair ac752f6f95c23ad2603a175ab5d766b3120b4fa8 has CI 47262628843
 and security 47262629019. Latest bounded check: Next.js, Flutter and Secret Guard
 succeeded; Backend was still running. Do not infer its final result from these.
+
+## Remaining CI regression - 2026-12-04 America/Toronto
+
+HEAD ac752f6f95c23ad2603a175ab5d766b3120b4fa8, CI 47262628843:
+- Secret Guard job 144805552109: **71 passed, 0 skipped**, including all seven
+  PostgreSQL transition/transaction/app-role/Voice-resolver/adversarial checks.
+- Backend job 144805552093: Pyright, fast gate, core suites and complete isolated
+  PostgreSQL migration rehearsal **passed**. Fresh accounting tables, tenant
+  isolation, denied platform SQL access and preservation assertions executed.
+- One legacy Enterprise-suite test still expected security-auditor HTTP access
+  to `/admin/security/*`; 148 other tests passed in that step. It now verifies
+  denial for both security and finance operators and the safe `/platform/overview`
+  projection. Technical posture, honest unlicensed status and normalized alert
+  checks remain exercised directly through the service. No runtime permission,
+  CI protection or scanner was changed.
+  Targeted local suite after correction: **10 passed** (one audioop deprecation).
+- Next.js, Flutter, GitGuardian, CycloneDX, pip/npm audits, Bandit, Trivy IaC and
+  Container succeeded. CrowdStrike proprietary scan steps were SKIPPED because
+  credentials/license were absent; the successful gate is not a successful scan.
+
+PR #168 original-document previews and concurrent PR #169 migration are preserved
+at 289796e09f5d0ea68d058e06edc08e2323f67ac7, local a8a69e96, tree
+2775cb550840982471f7400405054210e9c048b5. Its 0096 merge revision retains both
+additive accounting fixes; two migration-order regressions passed locally.
+Carry this last test correction into #168 before its own merge gate.
+No PR merged or new deployment claimed at this checkpoint.
+
+The last diagnostic-test correction was incorporated into the Documents branch;
+its full exact-HEAD CI remains required. Privacy repair remote HEAD is
+433407cfc040dac0c050bf9a34dcca23d139a1e9 (local af0d18ea).
