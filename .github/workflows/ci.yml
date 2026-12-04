@@ -98,6 +98,7 @@ jobs:
           tests/backend/test_commerce_router.py
           tests/backend/test_data_source_isolation.py
           tests/backend/test_ocr_accounting_document_scope.py
+          tests/backend/test_accounting_base_migration.py
           tests/backend/test_voice_source_refresh.py
           tests/backend/test_voice_selected_source_intelligence.py
           tests/backend/test_accounting_active_source.py
@@ -331,7 +332,7 @@ jobs:
       - name: Verify connector re-encryption and PostgreSQL login transition
         run: |
           pip install -r backend/requirements.txt
-          python -m pytest tests/backend/test_calendar_fixture_repair.py tests/backend/test_connector_secret_cipher.py tests/backend/test_connector_secret_rotation.py tests/backend/test_connector_rotation_cli.py tests/backend/test_mfa_key_rotation.py tests/backend/test_mfa_secret_rotation.py tests/backend/test_backup_credential_privacy.py tests/backend/test_backup_db_detection.py tests/backend/test_backup_env_diagnostic.py tests/backend/test_backup_alembic_revision.py tests/backend/test_phase34_backup_restore.py tests/backend/test_operational_database_credentials.py tests/backend/test_secret_commit_guard.py tests/security/test_isolated_postgres_gate.py tests/security/test_postgres_credential_transition.py tests/security/test_rls_transaction_context.py tests/security/test_postgres_app_role.py tests/security/test_rls_0060_isolated.py tests/security/test_tenant_execution_reset.py tests/security/test_permissions_role_strings.py tests/security/test_voice_phone_resolver_rls.py -q
+          python -m pytest tests/backend/test_calendar_fixture_repair.py tests/backend/test_connector_secret_cipher.py tests/backend/test_connector_secret_rotation.py tests/backend/test_connector_rotation_cli.py tests/backend/test_mfa_key_rotation.py tests/backend/test_mfa_secret_rotation.py tests/backend/test_backup_credential_privacy.py tests/backend/test_backup_db_detection.py tests/backend/test_backup_env_diagnostic.py tests/backend/test_backup_alembic_revision.py tests/backend/test_phase34_backup_restore.py tests/backend/test_operational_database_credentials.py tests/backend/test_secret_commit_guard.py tests/security/test_isolated_postgres_gate.py tests/security/test_postgres_credential_transition.py tests/security/test_rls_transaction_context.py tests/security/test_postgres_app_role.py tests/security/test_rls_0060_isolated.py tests/security/test_tenant_execution_reset.py tests/security/test_permissions_role_strings.py tests/security/test_voice_phone_resolver_rls.py tests/security/test_adversarial_rls_hardening.py -vv
         env:
           PYTHONPATH: .
           ENVIRONMENT: test

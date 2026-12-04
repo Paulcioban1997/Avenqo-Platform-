@@ -49,8 +49,12 @@ class VoiceToolGuard:
     ) -> None:
         perms = frozenset(permissions)
         public_caller = is_public_voice_caller(perms)
+        user_id = user_id if user_id is not None else tenant.user_id
         if user_id is not None and not public_caller:
             user = self._session.get(User, user_id, populate_existing=True)
+            from backend.app.core.platform_privacy import is_platform_operator
+            if user is not None and is_platform_operator(user):
+                raise VoiceToolDenied("platform_business_access_forbidden")
             membership = self._session.scalar(
                 select_membership(tenant.company_id, user_id).execution_options(populate_existing=True)
             )

@@ -135,6 +135,11 @@ def resolve_verified_staff_role(
     if db is not None and company_id is not None and user_id is not None:
         from backend.app.models.company_membership import CompanyMembership
         from backend.app.models.user import User
+        from backend.app.core.platform_privacy import is_platform_operator
+
+        principal = db.get(User, user_id)
+        if principal is not None and is_platform_operator(principal):
+            return ""
 
         membership = db.scalar(
             select(CompanyMembership).where(

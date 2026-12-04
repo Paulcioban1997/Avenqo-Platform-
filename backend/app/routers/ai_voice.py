@@ -24,6 +24,7 @@ from backend.app.core.locale_catalog import (
     resolve_locale,
 )
 from backend.app.core.permissions import permissions_for
+from backend.app.core.platform_privacy import is_platform_operator
 from backend.app.core.request_context import request_id_var
 from backend.app.core.tenant_execution import (
     TenantExecutionContext,
@@ -374,6 +375,10 @@ async def _stream_session(
         await websocket.close(code=4401)
         return
 
+    user = db.get(User, user_id, populate_existing=True)
+    if user is None or is_platform_operator(user):
+        await websocket.close(code=4403)
+        return
     apply_tenant_rls(db, tenant_id, bypass=False)
     session = db.scalar(
         select(VoiceCentralSession).where(
@@ -402,7 +407,7 @@ async def _stream_session(
             db.refresh(membership)
         db.refresh(session)
         if (
-            user is None or not user.is_active or user.company_id != tenant_id
+            user is None or is_platform_operator(user) or not user.is_active or user.company_id != tenant_id
             or auth_session is None or auth_session.revoked_at is not None
             or auth_session.expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
             or session.status != "active"

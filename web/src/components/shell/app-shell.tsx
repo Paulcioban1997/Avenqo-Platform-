@@ -50,12 +50,16 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
 import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
+import { PlatformConsole } from "@/components/admin/platform-console";
 
 export interface AppShellProps {
   children: React.ReactNode;
 }
 
 export function AppShell({ children }: AppShellProps) {
+  const session = useSession();
+  if (session.loading) return null;
+  if (session.identity?.user.is_platform_admin) return <PlatformConsole />;
   return <IntelligenceModeProvider><AppShellContent>{children}</AppShellContent></IntelligenceModeProvider>;
 }
 

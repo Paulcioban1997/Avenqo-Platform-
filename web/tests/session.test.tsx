@@ -14,6 +14,16 @@ function Snapshot() {
   return <div>{identity?.company.name}:{identity?.user.id}:{identity?.company.id}:{identity?.company.subscription_plan}:{credits.remaining}:{creditError?.category}:{error?.category}</div>;
 }
 
+it("platform sessions never fetch customer sources or credits, including on focus", async () => {
+  const fetch = vi.fn(async () => Response.json({ user: { id: "operator", is_platform_admin: true }, company: { id: "internal", name: "PMC", subscription_plan: "platform" }, organizations: [] }));
+  vi.stubGlobal("fetch", fetch);
+  const view = render(<SessionProvider><Snapshot /></SessionProvider>);
+  await screen.findByText("PMC:operator:internal:platform:::");
+  act(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("avenqo:ai-credits-updated")); });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  view.unmount();
+});
+
 it("keeps one backend identity and ledger throughout the exact navigation flow", async () => {
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
