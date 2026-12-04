@@ -1575,6 +1575,30 @@ class TaxIntelligenceEngine:
             "preparations": created_or_updated,
         }
 
+    def refresh_preparation(
+        self, tenant: TenantContext, actor_user: User | None, preparation_id: UUID,
+    ) -> dict[str, Any]:
+        """Refresh an editable draft from current authorized data and legal identity.
+
+        Approved and archived versions are immutable. A changed approved document
+        must go through the existing amendment/review flow.
+        """
+        prep = self._db.scalar(select(TaxPreparation).where(
+            TaxPreparation.company_id == tenant.company_id,
+            TaxPreparation.id == preparation_id,
+        ).with_for_update())
+        if prep is None:
+            raise KeyError("Tax preparation not found")
+        if prep.status not in {"approved", "amended", "cancelled"}:
+            generated = self.generate_preparations(
+                tenant, actor_user, fiscal_year=prep.fiscal_year,
+                country_code=prep.country_code, subdivision_code=prep.subdivision_code,
+                form_codes=[prep.form_code],
+            )
+            if not any(str(item["id"]) == str(preparation_id) for item in generated["preparations"]):
+                raise ValueError("This draft cannot be refreshed for the current data and jurisdiction.")
+        return self.get_preparation_detail(tenant, actor_user, preparation_id)
+
     def get_preparation_detail(
         self,
         tenant: TenantContext,

@@ -1148,6 +1148,15 @@ class LiveIntelligenceEngine:
         reporting_currency = (company.currency_code or "CAD").upper()
         cur_agg = self._aggregate_events([r for r in cur_rows if r.currency == reporting_currency])
         prev_agg = self._aggregate_events([r for r in prev_rows if r.currency == reporting_currency])
+        # Same authorized, filtered event set as the dashboard; never just the
+        # latest 40 rows shown in the activity feed. UTC buckets remain unambiguous
+        # across daylight-saving changes; the client formats them locally.
+        hourly_counts: dict[str, int] = {}
+        for event in cur_rows:
+            if event.status == "cancelled" or event.event_type in {"EventCancelled", "EventCorrected", "EventReconciled"}:
+                continue
+            hour = _utc(event.occurred_at).replace(minute=0, second=0, microsecond=0).isoformat()
+            hourly_counts[hour] = hourly_counts.get(hour, 0) + 1
 
         sectors = self.get_company_sectors(tenant.company_id)
         active_sector = (
@@ -1241,6 +1250,7 @@ class LiveIntelligenceEngine:
                 "expenses": cur_agg["metrics"]["expenses_total"],
             },
             "series": cur_agg["series"],
+            "hourly_activity": [{"period": hour, "events": hourly_counts[hour]} for hour in sorted(hourly_counts)],
             "recent_events": [self._serialize_event(r) for r in cur_rows[:40]],
             "sources": self.list_sources(tenant.company_id),
             "establishments": establishments,

@@ -2,6 +2,7 @@ from io import BytesIO
 from docx import Document
 from pypdf import PdfReader
 from backend.app.services.tax_export_service import TaxExportService
+from backend.app.services.tax_document_presentation import presentation_rows
 
 
 def test_full_document_retains_all_rows_and_nested_values():
@@ -29,3 +30,19 @@ def test_full_document_retains_all_rows_and_nested_values():
     html = service._build_word_preview(detail).decode("utf-8")
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source-124" in html
+
+
+def test_presentation_labels_locale_missing_values_and_machine_export_stability():
+    detail = {"summary": {"legal_name": "Synthetic Test Inc.", "business_number_masked": None,
+                          "gl_revenue": 1357.25, "imported_unposted_sales": 0,
+                          "unknown_future_field": "001234", "sensitive_raw": "excluded"}}
+    fr = dict(presentation_rows(detail, "fr-CA"))
+    en = dict(presentation_rows(detail, "en"))
+    assert fr["Revenus du Grand Livre"] == "1 357,25"
+    assert en["General Ledger revenue"] == "1,357.25"
+    assert fr["Numéro d’entreprise fédéral (masqué)"] == "Non renseigné"
+    assert en["Unknown future field"] == "001234"
+    assert all("_" not in label for label in fr)
+    assert "excluded" not in fr.values()
+    from backend.app.services.tax_export_service import _flatten_rows
+    assert dict(_flatten_rows(detail))["gl_revenue"] == "1357.25"

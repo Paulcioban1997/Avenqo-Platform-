@@ -275,6 +275,13 @@ def test_live_sale_delivery_settlement_refund_accounting_and_tax_coherence(live_
     fin = dash["financial_lifecycle"]
     assert fin["sales_recorded"] == 1650.0
     assert fin["confirmed_bank_settlement"] == 0.0
+    assert sum(point["events"] for point in dash["hourly_activity"]) == 2
+    assert client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(worker.id)}).status_code == 403
+    from backend.app.services.live_intelligence_engine import LiveIntelligenceEngine
+    worker_dash = LiveIntelligenceEngine(session).build_live_dashboard(
+        TenantContext(company_id=company.id, user_id=worker.id), actor_user=worker,
+    )
+    assert sum(point["events"] for point in worker_dash["hourly_activity"]) == 1
 
     # Accounting ledger MUST NOT count staged SaleCreated/DeliveryCompleted as confirmed cash
     stmts = client.get("/api/v1/accounting/statements", headers={"X-Test-User-Id": str(owner.id)}).json()

@@ -16,6 +16,7 @@ import {
   Bookmark,
 } from "lucide-react";
 import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizard-layout";
+import { CompanyLegalProfileForm } from "@/components/onboarding/company-legal-profile-form";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -632,6 +633,16 @@ export default function OnboardingCompanyPage() {
           </div>
         </div>
       </div>
+      <CompanyLegalProfileForm onSaved={(profile) => setFormData(previous => ({
+        ...previous,
+        legal_name: String(profile.legal_name || ""),
+        country: String(profile.country || previous.country),
+        region: String(profile.province_state || previous.region),
+        industry: String(profile.industry || previous.industry),
+        authorized_rep_first_name: String(profile.authorized_representative_first_name || ""),
+        authorized_rep_last_name: String(profile.authorized_representative_last_name || ""),
+        authorized_rep_title: String(profile.authorized_representative_title || ""),
+      }))} />
     </OnboardingWizardLayout>
   );
 }

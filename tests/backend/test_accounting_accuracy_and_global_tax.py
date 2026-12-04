@@ -285,6 +285,35 @@ def test_pillar_a_ar_1100_reclassification_taxes_undocumented_and_clean_pdf(env)
     assert any(a.action == "accounting.reclassify_confirmed_entry" for a in audits)
 
 
+def test_refresh_uses_current_legal_identity_and_preserves_approved_versions(env):
+    session, client, _tmp = env
+    seed = _seed_tenant(session, "refresh-draft")
+    _upload_csv(session, seed["tenant"], "synthetic-refresh.csv", "date,sales,profit,category\n2026-05-04,150,25,Test\n")
+    headers = {"X-Test-User-Id": str(seed["owner"].id)}
+    result = client.post("/api/v1/tax/preparations/generate", json={
+        "fiscal_year": 2026, "country_code": "CA", "subdivision_code": "CA-QC", "form_codes": ["T2"],
+    }, headers=headers)
+    assert result.status_code == 201
+    prep = result.json()["preparations"][0]
+    seed["legal"].legal_name = "Updated synthetic company"
+    session.commit()
+    url = f"/api/v1/tax/preparations/{prep['id']}/refresh"
+    response = client.post(url, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["summary"]["legal_name"] == "Updated synthetic company"
+    assert client.post(url, headers={"X-Test-User-Id": str(seed["analyst"].id)}).status_code == 403
+    other = _seed_tenant(session, "refresh-other")
+    assert client.post(url, headers={"X-Test-User-Id": str(other["owner"].id)}).status_code == 404
+    stored = session.get(TaxPreparation, UUID(prep["id"]))
+    stored.status = "approved"
+    session.commit()
+    seed["legal"].legal_name = "Later synthetic change"
+    session.commit()
+    immutable = client.post(url, headers=headers)
+    assert immutable.status_code == 200
+    assert immutable.json()["summary"]["legal_name"] == "Updated synthetic company"
+
+
 def test_global_49_country_catalog_and_iso_3166_2_coverage(env):
     _session, client, _tmp = env
     seed = _seed_tenant(env[0], "catalog")

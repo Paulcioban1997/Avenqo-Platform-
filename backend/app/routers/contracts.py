@@ -217,9 +217,13 @@ def get_wizard_status(
 @router.get("/legal-profile")
 def get_company_legal_profile(
     tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> dict[str, Any] | None:
     """Récupère le profil juridique de l'entreprise cliente."""
+    role = str(getattr(identity.user.role, "value", identity.user.role) or "").lower()
+    if role not in {"owner", "admin"} or identity.user.company_id != tenant.company_id:
+        raise HTTPException(status_code=403, detail="Legal identity access requires a company administrator.")
     legal_svc = CompanyLegalProfileService(db)
     profile = legal_svc.get_profile(tenant.company_id)
     if not profile:
@@ -227,7 +231,7 @@ def get_company_legal_profile(
         return {
             "legal_name": company.name if company else "",
             "country": company.country if company else "Canada",
-            "province_state": "Québec" if (company and company.country == "Canada") else "",
+            "province_state": "",
             "phone": (company.phone or "") if company else "",
             "general_email": company.email if company else "",
             "billing_email": company.billing_email if company else "",

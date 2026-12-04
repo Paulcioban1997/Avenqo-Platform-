@@ -10,12 +10,15 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_account_notifier
 from backend.app.models import Base, Company, User, CompanyOnboarding
+from backend.app.models.company_contract import CompanyContract
+from backend.app.models.billing import BillingAccount
+from backend.app.services.contract_signature_service import REQUIRED_SAAS_CONTRACTS
 from backend.main import create_application
 
 from shared.themes.theme_catalog import ALL_30_THEMES
@@ -58,6 +61,32 @@ def register_user(client: TestClient, notifier: RecordingNotifier, email: str, c
     token = session_data["access_token"]
     assert isinstance(token, str)
     return token
+
+
+
+def _record_server_commercial_state(factory, email, *, contracts=False, payment=False):
+    """Synthetic persisted outcomes from the signature / payment services.
+
+    Client checkboxes and checkout_status must never authorize workspace access.
+    Signature and webhook cryptography are covered by their dedicated suites.
+    """
+    with factory() as session:
+        user = session.scalar(select(User).where(User.email == email))
+        assert user is not None
+        if contracts:
+            rows = session.scalars(select(CompanyContract).where(
+                CompanyContract.company_id == user.company_id,
+                CompanyContract.contract_type.in_(REQUIRED_SAAS_CONTRACTS),
+            )).all()
+            assert len(rows) == len(REQUIRED_SAAS_CONTRACTS)
+            for row in rows:
+                row.status = "CUSTOMER_SIGNED"
+        if payment:
+            account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == user.company_id))
+            assert account is not None
+            account.status = "active"
+            account.stripe_subscription_id = "sub_synthetic_onboarding_test"
+        session.commit()
 
 
 def test_multistep_onboarding_lifecycle(multistep_env):
@@ -136,7 +165,10 @@ def test_multistep_onboarding_lifecycle(multistep_env):
         },
     )
     assert step5_res.status_code == 200
-    assert "contracts" in step5_res.json()["completed_steps"]
+    assert "contracts" not in step5_res.json()["completed_steps"]
+    assert client.post("/api/v1/onboarding/finalize", headers=headers).status_code == 400
+    _record_server_commercial_state(multistep_env[2], "owner@entreprise-alpha.ca", contracts=True, payment=True)
+    assert "contracts" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
 
     # 6. Mettre à jour l'étape 6 : Abonnement
     step6_res = client.put(
@@ -307,7 +339,9 @@ def test_full_8_step_transactional_journey(multistep_env):
             "marketing_consent": False,
         },
     ).json()
-    assert "contracts" in s5["completed_steps"]
+    assert "contracts" not in s5["completed_steps"]
+    _record_server_commercial_state(multistep_env[2], "directeur@innovations-quebec.ca", contracts=True)
+    assert "contracts" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
 
     # Étape 6 : Abonnement Base / Professional (/step/subscription)
     s6 = client.put(
@@ -331,7 +365,10 @@ def test_full_8_step_transactional_journey(multistep_env):
             "currency": "CAD",
         },
     ).json()
-    assert "checkout" in s7["completed_steps"]
+    assert "checkout" not in s7["completed_steps"]
+    assert client.post("/api/v1/onboarding/finalize", headers=headers).status_code == 400
+    _record_server_commercial_state(multistep_env[2], "directeur@innovations-quebec.ca", payment=True)
+    assert "checkout" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
 
     # Étape 8 : Finalisation et activation de l'espace (/finalize)
     fin_res = client.post("/api/v1/onboarding/finalize", headers=headers)

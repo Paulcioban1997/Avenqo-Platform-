@@ -33,6 +33,7 @@ from backend.app.services.tax_intelligence_engine import (
     _mask_dict_recursive,
 )
 from backend.app.services.tax_packs import get_international_form_meta
+from backend.app.services.tax_document_presentation import presentation_rows
 from backend.app.services.tax_rules_canada import FEDERAL_FORMS_META, QUEBEC_FORMS_META
 from shared.ai_engine.contracts import TenantContext
 
@@ -153,7 +154,7 @@ class TaxExportService:
             return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f"{base_name}.xlsx"
 
         if norm_fmt in {"docx", "txt", "html"}:
-            data = self._build_docx(detail) if norm_fmt == "docx" else self._build_word_preview(detail) if norm_fmt == "html" else self._build_txt(detail)
+            data = self._build_docx(detail, locale=locale) if norm_fmt == "docx" else self._build_word_preview(detail, locale=locale) if norm_fmt == "html" else self._build_txt(detail, locale=locale)
             self._log_export(tenant.company_id, actor_user, norm_fmt, preparation=prep)
             media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if norm_fmt == "docx" else "text/html; charset=utf-8" if norm_fmt == "html" else "text/plain; charset=utf-8"
             return data, media, f"{base_name}.{norm_fmt}"
@@ -279,7 +280,7 @@ class TaxExportService:
             Spacer(1, 6),
         ]
 
-        rows = _flatten_rows(detail)
+        rows = presentation_rows(detail, locale)
         if compact:
             rows = [r for r in rows if "[" not in r[0]][:20]
         table_data = [["Champ / Case / Box" if not is_en else "Field / Box", "Valeur / Value"]] + [
@@ -314,7 +315,7 @@ class TaxExportService:
 
         if not compact:
             for section in ("reconciliation", "justifications"):
-                for key, value in _flatten_rows({"summary": {section: detail.get(section) or []}}):
+                for key, value in presentation_rows({"summary": {section: detail.get(section) or []}}, locale):
                     story.append(Paragraph(escape(f"{key}: {value}"), sub_style))
         def footer(canvas: Any, document: Any) -> None:
             canvas.saveState()
@@ -324,19 +325,19 @@ class TaxExportService:
         doc.build(story, onFirstPage=footer, onLaterPages=footer)
         return buf.getvalue()
 
-    def _document_rows(self, detail: dict[str, Any]) -> list[tuple[str, str]]:
-        rows = _flatten_rows(detail)
+    def _document_rows(self, detail: dict[str, Any], locale: str = "fr") -> list[tuple[str, str]]:
+        rows = presentation_rows(detail, locale)
         for section in ("missing_fields", "anomalies", "reconciliation", "justifications"):
-            rows.extend(_flatten_rows({"summary": {section: detail.get(section) or []}}))
+            rows.extend(presentation_rows({"summary": {section: detail.get(section) or []}}, locale))
         return rows
 
-    def _build_txt(self, detail: dict[str, Any]) -> bytes:
+    def _build_txt(self, detail: dict[str, Any], *, locale: str = "fr") -> bytes:
         lines = [str(detail["preparatory_banner"]), str(detail["title"]),
                  f"{detail['fiscal_year']} | {detail['currency_code']} | v{detail['version']} | {detail['rule_version']}"]
-        lines.extend(f"{key}: {value}" for key, value in self._document_rows(detail))
+        lines.extend(f"{key}: {value}" for key, value in self._document_rows(detail, locale))
         return "\n".join(lines).encode("utf-8")
 
-    def _build_docx(self, detail: dict[str, Any]) -> bytes:
+    def _build_docx(self, detail: dict[str, Any], *, locale: str = "fr") -> bytes:
         from docx import Document
         document = Document()
         document.add_paragraph(str(detail["preparatory_banner"]), style="Subtitle")
@@ -346,7 +347,7 @@ class TaxExportService:
         table.style = "Light Shading Accent 1"
         table.rows[0].cells[0].text = "Champ / Field"
         table.rows[0].cells[1].text = "Valeur / Value"
-        for key, value in self._document_rows(detail):
+        for key, value in self._document_rows(detail, locale):
             cells = table.add_row().cells
             cells[0].text, cells[1].text = key, value
         document.sections[0].footer.paragraphs[0].text = f"AVENQO — {detail['form_code']} — v{detail['version']}"
@@ -354,12 +355,12 @@ class TaxExportService:
         document.save(output)
         return output.getvalue()
 
-    def _build_word_preview(self, detail: dict[str, Any]) -> bytes:
+    def _build_word_preview(self, detail: dict[str, Any], *, locale: str = "fr") -> bytes:
         # An escaped, script-free preview of the same complete content as DOCX.
         # Word pagination depends on the reader's fonts and printer settings.
-        rows = "".join(f"<tr><th>{escape(key)}</th><td>{escape(value)}</td></tr>" for key, value in self._document_rows(detail))
+        rows = "".join(f"<tr><th>{escape(key)}</th><td>{escape(value)}</td></tr>" for key, value in self._document_rows(detail, locale))
         html = ("<!doctype html><html><head><meta charset='utf-8'><style>"
-                "body{font:14px Arial;color:#172033;margin:2em}table{border-collapse:collapse;width:100%}"
+                "body{font:14px Arial;color:#172033;background:white;margin:2em}table{border-collapse:collapse;width:100%}"
                 "th,td{border:1px solid #ccd3df;text-align:left;padding:8px;overflow-wrap:anywhere}"
                 "thead{display:table-header-group}tr{break-inside:avoid}header{background:#fff1ca;padding:12px}"
                 "@page{size:letter;margin:15mm}</style></head><body>"

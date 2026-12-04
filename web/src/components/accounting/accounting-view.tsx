@@ -569,14 +569,22 @@ export function AccountingView() {
 
   // 4 Simple Tabs + Sub-views
   const [mainTab, setMainTab] = useState<MainTab>("overview");
+  const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">("accountant");
+  useEffect(() => {
+    if (["ledger", "audit", "tax"].includes(mainTab)) setAccountingExperience("accountant");
+  }, [mainTab]);
   const [recordsView, setRecordsView] = useState<RecordsSubView>("transactions");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
   const [ledgerScope, setLedgerScope] = useState<"selected" | "company">("selected");
+  const ledgerSourceKey = useRef(sourceKey);
 
   useEffect(() => {
-    setLedgerScope("selected");
+    if (ledgerSourceKey.current !== sourceKey) {
+      ledgerSourceKey.current = sourceKey;
+      setLedgerScope("selected");
+    }
   }, [sourceKey]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
@@ -1383,7 +1391,9 @@ export function AccountingView() {
     );
   }
 
-  if (loading || loadedSourceKey !== sourceKey || loadError) {
+  // A same-source refresh must not unmount the tax workspace and its filters.
+  // Source changes and failures still hide stale or unauthorized data.
+  if (loadedSourceKey !== sourceKey || loadError) {
     return (
       <div className="p-6 space-y-3" role={loadError && !loading ? "alert" : "status"}>
         <p>
@@ -2073,7 +2083,8 @@ export function AccountingView() {
       (chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null));
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-12">
+    <div className="space-y-5 w-full pb-12" aria-busy={loading}>
+      {loading && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{isFr ? "Actualisation des données comptables…" : "Refreshing accounting data…"}</p>}
       {/* 1. Ultra-Clean Executive Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
         <div className="flex items-start sm:items-center gap-3">
@@ -2271,6 +2282,16 @@ export function AccountingView() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 print:hidden" role="group" aria-label={isFr ? "Présentation comptable" : "Accounting presentation"}>
+        {(["entrepreneur", "accountant"] as const).map(experience => <button key={experience} type="button" aria-pressed={accountingExperience === experience} onClick={() => {
+          setAccountingExperience(experience);
+          if (experience === "entrepreneur") setMainTab("overview");
+        }} className={`rounded-xl border px-4 py-2 text-sm font-semibold ${accountingExperience === experience ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 dark:border-white/20"}`}>
+          {experience === "entrepreneur" ? (isFr ? "Mode Entrepreneur" : "Entrepreneur mode") : (isFr ? "Mode Comptable" : "Accountant mode")}
+        </button>)}
+        <span className="text-xs text-slate-500">{isFr ? "Un seul Grand Livre. Vos permissions restent applicables." : "One General Ledger. Your permissions still apply."}</span>
+      </div>
+
       {/* 2. Exact 4-Tab Bar + Right-Aligned "Personnaliser KPI" */}
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <HorizontalScroller>
@@ -2307,7 +2328,7 @@ export function AccountingView() {
                 badge?: number;
                 badgeTone?: "amber";
               }>
-            ).map((tab) => {
+            ).filter(tab => accountingExperience === "accountant" || ["overview", "records"].includes(tab.id)).map((tab) => {
               const active = mainTab === tab.id;
               return (
                 <button

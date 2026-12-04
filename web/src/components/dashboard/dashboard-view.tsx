@@ -26,6 +26,7 @@ import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useSession } from "@/lib/session-context";
+import { useWorkspacePreference, isPreferenceString } from "@/lib/use-workspace-preference";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
@@ -40,6 +41,7 @@ import {
 import { getAuthHeaders } from "@/lib/api-headers";
 
 export interface DashboardViewProps {
+  historicalOnly?: boolean;
   tenantName?: string;
   userName?: string;
 }
@@ -93,6 +95,7 @@ interface DashboardConversion {
 }
 
 type DateRangeMode = "all" | "7d" | "30d" | "quarter" | "dataset_30d" | "custom";
+const isHistoricalPeriod = (value: unknown): value is DateRangeMode => typeof value === "string" && ["all", "7d", "30d", "quarter", "dataset_30d", "custom"].includes(value);
 
 function resolveIntlLocale(locale: string): string {
   if (!locale) return "fr-CA";
@@ -131,8 +134,11 @@ function iconForKpi(key: string): React.ReactNode {
 export function DashboardView({
   tenantName = "",
   userName = "",
+  historicalOnly = false,
 }: DashboardViewProps) {
   const { locale } = useLocale();
+  const session = useSession();
+  const preferenceKey = (filter: string) => session.identity ? `avenqo:history:${session.identity.company.id}:${session.identity.user.id}:${filter}` : null;
   const isFr = locale.toLowerCase().startsWith("fr");
   const intlLocale = resolveIntlLocale(locale);
   const t = getAppTranslations(locale);
@@ -142,12 +148,12 @@ export function DashboardView({
   const dashboardHome = application.dashboardHome;
   const [greeting, setGreeting] = useState(t.dashboard.greetingMorning);
 
-  // Section 7 P0 Rule: Default period is ALWAYS "all" ("Toute la période") on mount and navigation entry!
+  // First visit covers all data; later visits restore this tenant/user history preference.
   const [viewMode, setViewMode] = useState<"classic" | "live">("classic");
   const liveCopy = getLiveBiCopy(locale);
-  const [dateRange, setDateRange] = useState<DateRangeMode>("all");
-  const [customFrom, setCustomFrom] = useState<string>("");
-  const [customTo, setCustomTo] = useState<string>("");
+  const [dateRange, setDateRange] = useWorkspacePreference(preferenceKey("period"), "all", isHistoricalPeriod);
+  const [customFrom, setCustomFrom] = useWorkspacePreference(preferenceKey("from"), "", isPreferenceString);
+  const [customTo, setCustomTo] = useWorkspacePreference(preferenceKey("to"), "", isPreferenceString);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<ApiRequestError | null>(null);
@@ -168,7 +174,6 @@ export function DashboardView({
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number | null>(null);
   const [calendarReconnectNeeded, setCalendarReconnectNeeded] = useState(false);
 
-  const session = useSession();
   const loadRevision = useRef(0);
   const userFirstName = session.identity?.user.first_name ?? userName;
   const currentTenant = session.identity?.company.name ?? tenantName;
@@ -383,7 +388,7 @@ export function DashboardView({
   if (error) return <RequestFailure error={error} retry={() => { void fetchDashboardData(); }} />;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
+    <div className="space-y-6 w-full animate-in fade-in duration-200">
       {/* Dynamic Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
         <div className="min-w-0">
@@ -409,7 +414,7 @@ export function DashboardView({
 
         {/* Date Range Picker, Classic/Live Mode Toggle & KPI Customization Controls */}
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <div className="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
+          {!historicalOnly && <div className="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
             <button
               type="button"
               onClick={() => setViewMode("classic")}
@@ -433,7 +438,7 @@ export function DashboardView({
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>{liveCopy.liveModeBtn}</span>
             </button>
-          </div>
+          </div>}
           <div className="min-w-0 max-w-full flex-1 sm:flex-initial">
             <HorizontalScroller>
               <div className="inline-flex w-max rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">

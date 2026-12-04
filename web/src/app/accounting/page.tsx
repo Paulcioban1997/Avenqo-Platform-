@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { AppShell } from "@/components/shell/app-shell";
-import { AccountingView } from "@/components/accounting/accounting-view";
+import { IntelligenceWorkspace } from "@/components/dashboard/intelligence-workspace";
 
 export const metadata: Metadata = {
   title: "Comptabilité & Finance IA | AVENQO",
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function AccountingPage() {
   return (
     <AppShell>
-      <AccountingView />
+      <IntelligenceWorkspace accounting />
     </AppShell>
   );
 }
