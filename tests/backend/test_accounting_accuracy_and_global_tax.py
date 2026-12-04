@@ -464,6 +464,8 @@ def test_tax_10_scenarios_7_formats_encryption_amendment_and_rbac(env):
     r_on = client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=CA&subdivision_code=CA-ON", headers={"X-Test-User-Id": str(s_on["owner"].id)}).json()
     on_codes = {f["form_code"]: f for f in r_on["all_forms"]}
     assert on_codes["T4"]["applicable"] is True
+    assert on_codes["T4"]["official_source"]["pdf_fr"].endswith("/t4-26b.pdf")
+    assert on_codes["T4"]["official_source"]["automatic_population_supported"] is False
     assert "RL-1" not in on_codes  # Ontario must NOT fabricate Revenu Québec slips
 
     # Cross-tenant isolation: Ontario owner cannot export Quebec owner's T4
@@ -496,6 +498,7 @@ def test_tax_10_scenarios_7_formats_encryption_amendment_and_rbac(env):
     r_fr = client.get("/api/v1/tax/overview?fiscal_year=2026&country_code=FR&subdivision_code=FR-IDF", headers={"X-Test-User-Id": str(owner_qc.id)}).json()
     assert r_fr["jurisdiction"]["coverage_status"] == "full_rules_validated"
     assert r_fr["jurisdiction"]["tax_authority"] == "DGFiP"
+    assert all(form["official_source"] is None for form in r_fr["all_forms"])
     fr_forms = {f["form_code"]: f for f in r_fr["all_forms"]}
     assert "CA3-TVA" in fr_forms
     assert fr_forms["2065-SD-IS"]["applicable"] is True
