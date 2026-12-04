@@ -67,6 +67,8 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
             "crm_appointments",
             "crm_notes",
             "audit_log_entries",
+            "accounting_invoices",
+            "accounting_transactions",
         ):
             protected = connection.execute(text("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname=:table"), {"table": table}).scalar_one()
             assert protected
@@ -87,6 +89,7 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
             "SELECT * FROM users", "SELECT * FROM datasets",
             "SELECT * FROM ai_messages", "SELECT * FROM voice_calls",
             "SELECT * FROM company_legal_profiles", "SELECT * FROM accounting_invoices",
+            "SELECT * FROM accounting_transactions",
             "SELECT stripe_invoice_id FROM billing_invoices",
         ):
             # Verify the table exists so an undefined-table error cannot pass the test.
@@ -107,7 +110,7 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
     # Exercise the real PostgreSQL policies as a non-superuser, not just SQLite filters.
     from datetime import datetime, timezone
     from sqlalchemy.orm import Session
-    from backend.app.models import Company, User
+    from backend.app.models import Company, User, AccountingInvoice, AccountingTransaction
     from backend.app.models.voice_provisioning import VoiceProvisioningOrder, VoiceProvisioningClaim
     with Session(engine) as db:
         tenants=[]
@@ -121,6 +124,12 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
             order=VoiceProvisioningOrder(company_id=company.id,actor_id=user.id,phone_number="fixture-"+suffix,snapshot={},expires_at=at,available_at=at,stripe_customer_id="fixture",stripe_subscription_id="fixture")
             db.add(order);db.flush()
             db.add(VoiceProvisioningClaim(phone_number=order.phone_number,order_id=order.id,company_id=company.id))
+            invoice=AccountingInvoice(company_id=company.id, invoice_number="SYNTHETIC-"+suffix,
+                invoice_type="payable", party_name="Fixture "+suffix, issue_date=at, due_date=at, total_amount=12.50)
+            db.add(invoice);db.flush()
+            db.add(AccountingTransaction(company_id=company.id, transaction_date=at,
+                transaction_type="expense", category="other", description="Fixture "+suffix,
+                amount=12.50, invoice_id=invoice.id))
             tenants.append(company.id)
         db.commit()
     from backend.app.services.postgres_app_role import APP_ROLE, role_is_constrained
@@ -132,13 +141,19 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
         with engine.begin() as connection:
             connection.execute(text('SET LOCAL ROLE "'+role+'"'))
             connection.execute(text("SELECT set_config('app.bypass_rls','off',true),set_config('app.current_company_id',:tenant,true)"),{"tenant":str(tenant)})
-            for table in ("voice_provisioning_orders", "voice_provisioning_claims"):
+            for table in ("voice_provisioning_orders", "voice_provisioning_claims", "accounting_invoices", "accounting_transactions"):
                 assert connection.execute(text('SELECT company_id FROM '+table)).scalars().all()==[tenant]
             assert connection.execute(text("UPDATE voice_provisioning_orders SET status='FOREIGN' WHERE company_id=:other"),{"other":str(next(x for x in tenants if x!=tenant))}).rowcount==0
+            for table, amount in (("accounting_invoices", "total_amount"), ("accounting_transactions", "amount")):
+                assert connection.execute(text(f"UPDATE {table} SET {amount}=999 WHERE company_id=:other"), {"other":str(next(x for x in tenants if x!=tenant))}).rowcount==0
+            connection.execute(text("SELECT set_config('app.platform_operator','on',true)"))
+            for table in ("accounting_invoices", "accounting_transactions"):
+                assert connection.execute(text("SELECT count(*) FROM "+table)).scalar_one()==0
     with engine.begin() as connection:
         connection.execute(text('SET LOCAL ROLE "'+role+'"'))
         connection.execute(text("SELECT set_config('app.bypass_rls','off',true),set_config('app.current_company_id','',true)"))
-        assert connection.execute(text("SELECT count(*) FROM voice_provisioning_orders")).scalar_one()==0
+        for table in ("voice_provisioning_orders", "accounting_invoices", "accounting_transactions"):
+            assert connection.execute(text("SELECT count(*) FROM "+table)).scalar_one()==0
     # Concurrent admissions use the actual PostgreSQL transaction lock, not a mocked lock.
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier

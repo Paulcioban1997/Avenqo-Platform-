@@ -7,7 +7,7 @@
   "ci_run": 47249066006,
   "security_run": 47249066061,
   "checks": {
-    "backend_fastapi_ai_pyright_release_migrations": "in_progress_unconfirmed",
+    "backend_fastapi_ai_pyright_release_migrations": "failed_legacy_admin_expectations_and_missing_accounting_tables",
     "nextjs": "success",
     "flutter": "success",
     "secret_guard_gitleaks": "success",
@@ -59,7 +59,7 @@
   "all_green_notification_sent": false,
   "last_known_deployed_sha": "a527feeadb58fcf78a167736a3f7c618f1fd8bfd",
   "pending": [
-    "Backend completion and migration 0094 rehearsal evidence",
+    "New HEAD Backend completion and migration 0095/platform-role rehearsal evidence",
     "PR privacy review and exact-head merge gate",
     "Documents successor CI",
     "Post-merge CI and exact-SHA Sandbox deployments",
@@ -67,5 +67,15 @@
     "Real authenticated PMC and Documents browser acceptance/screenshots",
     "Voice/NIP and external provider acceptance without paid calls",
     "Remaining Global V2 catalog/onboarding/tax/management batches"
-  ]
+  ],
+  "repair": {
+    "privacy_head": "ac752f6f95c23ad2603a175ab5d766b3120b4fa8",
+    "local_commit": "4dd0631d",
+    "migration": "0095_accounting_base_tables",
+    "billing_admin_tests_passed": 14,
+    "migration_schema_preservation_test_passed": 1,
+    "postgresql_rehearsal": "pending_new_ci",
+    "protections_weakened": false
+  },
+  "documents_pr": 168
 }

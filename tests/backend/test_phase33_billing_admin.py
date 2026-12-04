@@ -1,14 +1,8 @@
-"""Phase 33 — Billing lifecycle, Enterprise overrides & Avenqo Admin Command Center.
+"""Billing domain invariants and zero-access platform administration.
 
-Couvre : accès `platform_admin` (jamais accordé automatiquement à un
-`tenant_admin`), tableau de bord et répertoire d'entreprises cross-tenant,
-dérogations Enterprise (quotas/capacités), journal d'audit, intégration des
-dérogations dans `AIUsageService`/`resolve_tenant_capabilities`, et réponses
-du Support AI aux questions de facturation (lecture seule, jamais de secrets).
-
-Ne duplique pas les tests déjà couverts par `test_billing.py` (checkout,
-webhook, idempotence, isolation des factures) : Phase 33 réutilise cette
-architecture Stripe telle quelle.
+Legacy cross-tenant admin routes must now refuse platform operators, including
+operators with tenant memberships. Only the allowlisted SaaS overview is readable.
+Pricing immutability, cost review and tenant billing behavior remain covered.
 """
 
 from __future__ import annotations
@@ -246,20 +240,32 @@ def _access_token(db_session, user: User) -> str:
 
 
 def test_credit_catalog_versions_are_immutable_and_activation_requires_cost_review(db_session, admin_client):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from backend.app.models import AICreditPackOffer
+    from backend.app.routers.admin import (CreditOfferCreate, CreditOfferActivation,
+        create_credit_offer, activate_credit_offer, admin_credit_packs)
     company = _company(db_session, slug="pack-admin")
     admin = _user(db_session, company, platform_admin=True)
-    token = _access_token(db_session, admin)
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"Authorization": f"Bearer {_access_token(db_session, admin)}"}
     offer = {"code": "starter_1000_v1", "name": "Starter", "credits": 1000, "price_cents": 1000}
-    assert admin_client.post("/api/v1/admin/credit-packs", json=offer, headers=headers).status_code == 201
-    assert admin_client.post("/api/v1/admin/credit-packs", json={**offer, "price_cents": 2000}, headers=headers).status_code == 409
-    offers = admin_client.get("/api/v1/admin/credit-packs", headers=headers).json()
+    # The retired HTTP surface cannot acquire write privileges through platform identity.
+    assert admin_client.post("/api/v1/admin/credit-packs", json=offer, headers=headers).status_code == 403
+    assert db_session.get(AICreditPackOffer, offer["code"]) is None
+    # Preserve the underlying pricing/activation invariants as service-level coverage.
+    identity = SimpleNamespace(user=admin)
+    create_credit_offer(CreditOfferCreate(**offer), db_session, identity)
+    with pytest.raises(HTTPException) as duplicate:
+        create_credit_offer(CreditOfferCreate(**{**offer, "price_cents": 2000}), db_session, identity)
+    assert duplicate.value.status_code == 409
+    offers = admin_credit_packs(db_session, get_settings())
     assert offers[0]["price_cents"] == 1000 and offers[0]["enabled"] is False
     assert offers[0]["profitability"]["status"] == "pending"
-    response = admin_client.patch("/api/v1/admin/credit-packs/starter_1000_v1", headers=headers,
-        json={"enabled": True, "reconciliation_reference": "sample-review"})
-    assert response.status_code == 409
-    assert admin_client.get("/api/v1/admin/credit-packs", headers=headers).json()[0]["enabled"] is False
+    with pytest.raises(HTTPException) as unreviewed:
+        activate_credit_offer(offer["code"], CreditOfferActivation(enabled=True,
+            reconciliation_reference="sample-review"), db_session, get_settings(), identity)
+    assert unreviewed.value.status_code == 409
+    assert db_session.get(AICreditPackOffer, offer["code"]).enabled is False
 
 
 class _TenantEchoSalesService:
@@ -312,109 +318,54 @@ def test_tenant_owner_is_denied_admin_access(db_session, admin_client: TestClien
     assert response.status_code in (401, 403)
 
 
-def test_voice_health_admin_endpoint_is_platform_admin_only(db_session, admin_client: TestClient) -> None:
-    tenant = _company(db_session, slug="voice-health-admin-target")
-    owner = _user(db_session, tenant, platform_admin=False, role=UserRole.OWNER)
-    platform = _user(db_session, _company(db_session, slug="voice-health-platform-admin"), platform_admin=True)
-    db_session.commit()
-    owner_headers = {"Authorization": f"Bearer {_access_token(db_session, owner)}"}
-    platform_headers = {"Authorization": f"Bearer {_access_token(db_session, platform)}"}
-
-    denied = admin_client.get("/api/v1/admin/voice/health", headers=owner_headers)
-    allowed = admin_client.get("/api/v1/admin/voice/health", headers=platform_headers)
-
-    assert denied.status_code == 403
-    assert allowed.status_code == 200
-    assert allowed.json()["provider_configuration"]["health_probe"] == "NOT_CHECKED"
-    assert allowed.json()["tenants"] == []
+def test_legacy_voice_health_cannot_expose_tenant_diagnostics(db_session, admin_client):
+    tenant = _company(db_session, slug="voice-health-target")
+    owner = _user(db_session, tenant)
+    platform = _user(db_session, _company(db_session, slug="voice-platform"), platform_admin=True)
+    for user in (owner, platform):
+        response = admin_client.get("/api/v1/admin/voice/health",
+            headers={"Authorization": f"Bearer {_access_token(db_session, user)}"})
+        assert response.status_code == 403
+        assert "tenants" not in response.json()
+    overview = admin_client.get("/api/v1/platform/overview",
+        headers={"Authorization": f"Bearer {_access_token(db_session, platform)}"})
+    assert overview.status_code == 200
+    assert overview.json()["infrastructure"]["voice"] == "not_measured"
 
 
-def test_admin_retail_context_requires_platform_admin_and_existing_company(
-    db_session,
-    admin_client: TestClient,
-) -> None:
+def test_platform_cannot_enter_retail_context_even_with_membership(db_session, admin_client):
     tenant = _company(db_session, slug="retail-context-target")
     owner = _user(db_session, tenant)
-    admin_company = _company(db_session, slug="retail-context-admin")
-    admin = _user(db_session, admin_company, platform_admin=True)
+    admin = _user(db_session, _company(db_session, slug="retail-context-admin"), platform_admin=True)
+    db_session.add(CompanyMembership(user_id=admin.id, company_id=tenant.id, role=UserRole.OWNER))
     db_session.commit()
-
-    owner_headers = {"Authorization": f"Bearer {_access_token(db_session, owner)}"}
-    denied = admin_client.post(
-        f"/api/v1/admin/companies/{tenant.id}/retail/context",
-        headers=owner_headers,
-    )
-    assert denied.status_code == 403
-    denied_data = admin_client.get(
-        f"/api/v1/admin/companies/{tenant.id}/retail/sales/summary",
-        headers=owner_headers,
-    )
-    assert denied_data.status_code == 403
-
-    admin_headers = {"Authorization": f"Bearer {_access_token(db_session, admin)}"}
-    missing = admin_client.post(
-        f"/api/v1/admin/companies/{uuid4()}/retail/context",
-        headers=admin_headers,
-    )
-    assert missing.status_code == 404
-
-    db_session.add(CompanyMembership(user_id=admin.id, company_id=tenant.id, role=UserRole.VIEWER))
-    db_session.commit()
-    selected = admin_client.post(
-        f"/api/v1/admin/companies/{tenant.id}/retail/context",
-        headers=admin_headers,
-    )
-    assert selected.status_code == 200
-    assert selected.json() == {"company_id": str(tenant.id), "company_name": tenant.name}
-    entered = AuditLogService(db_session).recent(limit=1)[0]
-    assert entered.action == "admin_retail_context_entered"
-    assert entered.actor_user_id == admin.id
-    assert entered.company_id == tenant.id
-
-    exited = admin_client.post(
-        f"/api/v1/admin/companies/{tenant.id}/retail/context/exit",
-        headers=admin_headers,
-    )
-    assert exited.status_code == 204
-    assert AuditLogService(db_session).recent(limit=1)[0].action == "admin_retail_context_exited"
-
-    mutation = admin_client.post(
-        f"/api/v1/admin/companies/{tenant.id}/retail/sales/summary",
-        headers=admin_headers,
-    )
-    assert mutation.status_code == 405
+    for user in (owner, admin):
+        headers = {"Authorization": f"Bearer {_access_token(db_session, user)}"}
+        for target in (tenant.id, uuid4()):
+            response = admin_client.post(f"/api/v1/admin/companies/{target}/retail/context", headers=headers)
+            assert response.status_code == 403
+            assert str(tenant.id) not in response.text
+        assert admin_client.post(f"/api/v1/admin/companies/{tenant.id}/retail/context/exit", headers=headers).status_code == 403
+    assert not any(entry.action == "admin_retail_context_entered" for entry in AuditLogService(db_session).recent())
 
 
-def test_admin_retail_data_is_explicit_and_switching_never_leaks_previous_tenant(
-    db_session,
-    admin_client: TestClient,
-) -> None:
+def test_platform_cannot_read_either_tenant_retail_data(db_session, admin_client):
     tenant_a = _company(db_session, slug="retail-admin-a")
     tenant_b = _company(db_session, slug="retail-admin-b")
-    admin_company = _company(db_session, slug="retail-admin-platform")
-    admin = _user(db_session, admin_company, platform_admin=True)
-    db_session.add_all([CompanyMembership(user_id=admin.id, company_id=tenant_a.id, role=UserRole.VIEWER),
-                        CompanyMembership(user_id=admin.id, company_id=tenant_b.id, role=UserRole.VIEWER)])
+    admin = _user(db_session, _company(db_session, slug="retail-admin-platform"), platform_admin=True)
+    db_session.add_all([CompanyMembership(user_id=admin.id, company_id=t.id, role=UserRole.OWNER)
+                        for t in (tenant_a, tenant_b)])
     db_session.commit()
-    admin_client.app.dependency_overrides[get_tenant_sales_service] = lambda: _TenantEchoSalesService(
-        {tenant_a.id: 101.0, tenant_b.id: 202.0}
-    )
+    class NeverReadSales:
+        def build(self, *args, **kwargs):
+            pytest.fail("Platform request reached tenant sales service")
+    admin_client.app.dependency_overrides[get_tenant_sales_service] = NeverReadSales
     headers = {"Authorization": f"Bearer {_access_token(db_session, admin)}"}
-
-    no_context = admin_client.get("/api/v1/admin/retail/sales/summary", headers=headers)
-    assert no_context.status_code == 404
-
-    response_a = admin_client.get(
-        f"/api/v1/admin/companies/{tenant_a.id}/retail/sales/summary",
-        headers=headers,
-    )
-    response_b = admin_client.get(
-        f"/api/v1/admin/companies/{tenant_b.id}/retail/sales/summary",
-        headers=headers,
-    )
-    assert response_a.status_code == response_b.status_code == 200
-    assert response_a.json()["summary"]["revenue"] == 101.0
-    assert response_b.json()["summary"]["revenue"] == 202.0
+    for target in (tenant_a.id, tenant_b.id):
+        response = admin_client.get(f"/api/v1/admin/companies/{target}/retail/sales/summary", headers=headers)
+        assert response.status_code == 403
+        assert "revenue" not in response.text
+    assert admin_client.get("/api/v1/sales/summary", headers=headers).status_code == 403
 
 
 def test_normal_sales_route_still_uses_authenticated_client_tenant(
@@ -435,116 +386,54 @@ def test_normal_sales_route_still_uses_authenticated_client_tenant(
     assert response.json()["summary"]["revenue"] == 303.0
 
 
-def test_platform_admin_can_view_dashboard_and_company_directory(db_session, admin_client: TestClient) -> None:
+def test_platform_console_replaces_legacy_directory_with_safe_metadata(db_session, admin_client):
     company = _company(db_session, slug="admin-view-co", plan="professional")
-    current_period = AIUsageService(
-        db_session,
-        AIQuotaPolicy(Settings(AUTH_JWT_SECRET="a" * 32)),
-    ).current_billing_period()
+    period = AIUsageService(db_session, AIQuotaPolicy(Settings(AUTH_JWT_SECRET="a" * 32))).current_billing_period()
     db_session.add(BillingAccount(company_id=company.id, plan_code="professional", status="active"))
-    db_session.add(TenantAICreditBalance(
-        company_id=company.id,
-        monthly_period=current_period,
-        monthly_used=250,
-        purchased_balance=500,
-    ))
-    db_session.commit()
-    admin_company = _company(db_session, slug="avenqo-hq")
-    admin_user = _user(db_session, admin_company, platform_admin=True)
-    db_session.commit()
-
-    token = _access_token(db_session, admin_user)
-    headers = {"Authorization": f"Bearer {token}"}
-
-    dashboard = admin_client.get("/api/v1/admin/dashboard", headers=headers)
-    assert dashboard.status_code == 200
-    assert dashboard.json()["total_companies"] >= 2
-
-    directory = admin_client.get("/api/v1/admin/companies", headers=headers)
-    assert directory.status_code == 200
-    names = {entry["name"] for entry in directory.json()}
-    assert "Acme" in names
-    company_entry = next(entry for entry in directory.json() if entry["id"] == str(company.id))
-    assert company_entry["monthly_credits"] == 1000
-    assert company_entry["monthly_credits_remaining"] == 750
-    assert company_entry["purchased_credits_remaining"] == 500
-    assert company_entry["total_credits_remaining"] == 1250
+    db_session.add(TenantAICreditBalance(company_id=company.id, monthly_period=period,
+        monthly_used=250, purchased_balance=500))
+    admin = _user(db_session, _company(db_session, slug="avenqo-hq"), platform_admin=True)
+    headers = {"Authorization": f"Bearer {_access_token(db_session, admin)}"}
+    for path in ("/api/v1/admin/dashboard", "/api/v1/admin/companies"):
+        assert admin_client.get(path, headers=headers).status_code == 403
+    response = admin_client.get("/api/v1/platform/overview", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["companies_count"] == 2 and body["ai_credits_used"] == 250
+    assert body["business_access"] is False and body["impersonation"] is False
+    entry = next(row for row in body["companies"] if row["id"] == str(company.id))
+    assert set(entry) == {"id", "name", "country", "sector", "plan"}
+    assert company.email not in response.text
 
 
-def test_platform_admin_can_view_company_invoices_but_tenant_owner_cannot(
-    db_session,
-    admin_client: TestClient,
-) -> None:
+def test_platform_sees_saas_revenue_aggregate_without_invoice_links(db_session, admin_client):
     tenant = _company(db_session, slug="invoice-tenant")
     owner = _user(db_session, tenant)
-    admin_company = _company(db_session, slug="invoice-admin")
-    admin = _user(db_session, admin_company, platform_admin=True)
-    db_session.add(BillingInvoice(
-        company_id=tenant.id,
-        stripe_invoice_id="in_admin_visible",
-        number="AVQ-1001",
-        plan_code="professional",
-        status="paid",
-        currency="cad",
-        amount_due=6700,
-        amount_paid=6700,
-        hosted_invoice_url="https://invoice.stripe.test/in_admin_visible",
-        invoice_pdf="https://invoice.stripe.test/in_admin_visible.pdf",
-        period_start=datetime(2026, 8, 1, tzinfo=timezone.utc),
-        period_end=datetime(2026, 9, 1, tzinfo=timezone.utc),
-        issued_at=datetime.now(timezone.utc),
-    ))
+    admin = _user(db_session, _company(db_session, slug="invoice-admin"), platform_admin=True)
+    db_session.add(BillingInvoice(company_id=tenant.id, stripe_invoice_id="in_private",
+        number="AVQ-1001", plan_code="professional", status="paid", currency="cad",
+        amount_due=6700, amount_paid=6700,
+        hosted_invoice_url="https://invoice.stripe.test/private", invoice_pdf="https://invoice.stripe.test/private.pdf",
+        issued_at=datetime.now(timezone.utc)))
     db_session.commit()
-    path = f"/api/v1/admin/companies/{tenant.id}/billing/invoices"
-
-    denied = admin_client.get(
-        path,
-        headers={"Authorization": f"Bearer {_access_token(db_session, owner)}"},
-    )
-    allowed = admin_client.get(
-        path,
-        headers={"Authorization": f"Bearer {_access_token(db_session, admin)}"},
-    )
-
-    assert denied.status_code == 403
-    assert allowed.status_code == 200
-    assert [invoice["number"] for invoice in allowed.json()] == ["AVQ-1001"]
-
-    summary_path = f"/api/v1/admin/companies/{tenant.id}/billing/summary/2026"
-    denied_summary = admin_client.get(
-        summary_path,
-        headers={"Authorization": f"Bearer {_access_token(db_session, owner)}"},
-    )
-    allowed_summary = admin_client.get(
-        summary_path,
-        headers={"Authorization": f"Bearer {_access_token(db_session, admin)}"},
-    )
-    assert denied_summary.status_code == 403
-    assert allowed_summary.status_code == 200
-    assert allowed_summary.json()["company_id"] == str(tenant.id)
-    assert allowed_summary.json()["invoice_count"] == 1
-    assert allowed_summary.json()["latest_invoice"]["status"] == "paid"
-    assert allowed_summary.json()["latest_invoice"]["currency"] == "CAD"
-
-
-def test_platform_admin_can_set_enterprise_override_and_it_is_audited(db_session, admin_client: TestClient) -> None:
-    company = _company(db_session, slug="enterprise-co", plan="enterprise")
-    admin_company = _company(db_session, slug="avenqo-hq-2")
-    admin_user = _user(db_session, admin_company, platform_admin=True)
-    db_session.commit()
-
-    token = _access_token(db_session, admin_user)
-    headers = {"Authorization": f"Bearer {token}"}
-
-    response = admin_client.put(
-        f"/api/v1/admin/companies/{company.id}/enterprise-override",
-        headers=headers,
-        json={"quota_overrides": {"monthly_ai_requests": 9999}, "capability_overrides": {"segmentation": True}, "notes": "Contrat spécial"},
-    )
+    for user in (owner, admin):
+        headers = {"Authorization": f"Bearer {_access_token(db_session, user)}"}
+        for suffix in ("invoices", "summary/2026"):
+            assert admin_client.get(f"/api/v1/admin/companies/{tenant.id}/billing/{suffix}", headers=headers).status_code == 403
+    response = admin_client.get("/api/v1/platform/overview",
+        headers={"Authorization": f"Bearer {_access_token(db_session, admin)}"})
     assert response.status_code == 200
-    assert response.json()["enterprise_override"]["quota_overrides"]["monthly_ai_requests"] == 9999
+    assert response.json()["avenqo_collected_revenue"] == [{"currency": "cad", "amount_minor": 6700}]
+    assert "in_private" not in response.text and "invoice.stripe.test" not in response.text
 
-    audit = admin_client.get("/api/v1/admin/audit-log", headers=headers)
-    assert audit.status_code == 200
-    actions = [entry["action"] for entry in audit.json()]
-    assert "enterprise_override.set" in actions
+
+def test_platform_legacy_override_cannot_mutate_tenant_or_expose_audit_log(db_session, admin_client):
+    company = _company(db_session, slug="enterprise-co")
+    admin = _user(db_session, _company(db_session, slug="avenqo-hq-2"), platform_admin=True)
+    headers = {"Authorization": f"Bearer {_access_token(db_session, admin)}"}
+    response = admin_client.put(f"/api/v1/admin/companies/{company.id}/enterprise-override", headers=headers,
+        json={"quota_overrides": {"monthly_ai_requests": 9999}, "capability_overrides": {"segmentation": True}, "notes": "private"})
+    assert response.status_code == 403
+    assert db_session.query(EnterpriseOverride).count() == 0
+    assert admin_client.get("/api/v1/admin/audit-log", headers=headers).status_code == 403
+    assert not any(entry.action == "enterprise_override.set" for entry in AuditLogService(db_session).recent())

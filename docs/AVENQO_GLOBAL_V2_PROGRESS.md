@@ -7,6 +7,14 @@ PR #166 merged into `integration/avenqo-sandbox-latest-20261113` at
 Historical/Live separation, per-mode preferences, accounting views, legal
 profile fields and approved-document preservation are the starting point.
 
+## Current checkpoint
+
+PR #167 current repair HEAD: `ac752f6f95c23ad2603a175ab5d766b3120b4fa8`
+(local `4dd0631d`). The earlier fc048950 Backend run FAILED; see the repair
+section below. Do not reuse its other successful checks as proof for this new HEAD.
+PR #168 contains the Documents viewer and incorporates the same repair by merge,
+without rewriting history. Both remain draft until their own required checks pass.
+
 ## Active batch: platform zero-access
 
 Branch: `fix/sandbox-platform-zero-access-20261204`.
@@ -43,7 +51,7 @@ and 3 security-center Web tests passed. Suites overlap; counts are not additive.
 - Security: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/47249066061
 - Secret Guard / Gitleaks / credential-transition job 144759904526: **71 passed,
   zero skipped**, including all seven formerly skipped PostgreSQL checks.
-  The adversarial test now creates a fresh guarded `rotation_test_*` database,
+  The adversarial test creates a fresh guarded `rotation_test_*` database,
   migrates to head, uses synthetic tenants and proves forged bypass variables,
   cross-tenant updates, transaction restoration and pooled-context isolation.
 - Next.js, Flutter, GitGuardian, CycloneDX, Python/Node audits, Bandit and
@@ -128,3 +136,44 @@ Both PRs target Sandbox integration; do not merge this follow-up before #167.
 
 Production, main and FISQORA are outside scope. No purchases, DNS, secret changes
 or deletion of existing business data are authorized by this batch.
+
+## CI failure repair checkpoint - 2026-12-03 America/Toronto
+
+PR #167 HEAD fc048950 failed Backend run 47249066006. Seven legacy billing/admin
+HTTP tests expected now-forbidden platform access (including customer revenue).
+They now verify 403, no business service execution, no mutation, and the safe SaaS
+overview. Pricing immutability and activation cost review remain independently
+covered. Targeted billing/admin suite: **14 passed**.
+
+The separate PostgreSQL rehearsal caught a real fresh-install schema gap:
+`accounting_invoices` did not exist because 0089 only extended pre-existing tables.
+Revision **0095_accounting_base_tables** creates missing invoice/transaction
+tables with frozen schema, indexes and constraints, leaves existing rows intact,
+and applies FORCE RLS, tenant policies, platform restrictive denial and narrow
+app DML grants. It grants no platform data access. The PostgreSQL test retains
+its table-existence and permission-error assertions and adds two-tenant invoice/
+ledger checks, foreign-update refusal, unbound refusal and platform-GUC refusal.
+A new local migration regression proves schema/index parity, reapplication and
+financial-row preservation; it is also included in CI's fast regression gate.
+
+Do not merge until the new HEAD's complete CI and PostgreSQL rehearsal succeed.
+Documents original-preview work is separately published in **PR #168**, initial
+HEAD 167531149561d2752f894fde157e4fe8c831cee1 (local bba47e13); preserve it and
+incorporate this repair without rewriting either branch. Previous failed results
+must not be presented as all-green. No new deployment or PMC account assignment
+has happened. Railway SUCCESS / Render live still serve a527feeadb58fcf78a167736a3f7c618f1fd8bfd.
+
+## Concurrent migration reconciliation - 2026-12-03 America/Toronto
+
+PR #169 was merged into the Documents branch while this work was in progress,
+moving PR #168 to e3ba37834bb26c46b869ba53cec806003ab1a45a. Its only added file,
+0095_accounting_core_tables_fresh_db.py, is preserved. Both independent 0095
+repairs descend from 0094; additive merge revision 0096_merge_accounting_repairs
+joins them without data operations or rewriting published revision IDs.
+Local regression runs both repair orders with an existing synthetic invoice:
+**2 passed**, and `alembic heads` reports exactly **0096_merge_accounting_repairs**.
+Full PostgreSQL validation of this combined branch remains a CI gate.
+
+PR #167 repair ac752f6f95c23ad2603a175ab5d766b3120b4fa8 has CI 47262628843
+and security 47262629019. Latest bounded check: Next.js, Flutter and Secret Guard
+succeeded; Backend was still running. Do not infer its final result from these.
