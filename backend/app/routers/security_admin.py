@@ -13,10 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from backend.app.config.settings import Settings, get_settings
-from backend.app.core.permissions import permissions_for
 from backend.app.core.rate_limit import rate_limit
-from backend.app.core.request_context import request_id_var
-from backend.app.core.tenant_execution import TenantExecutionContext, bind_tenant_execution
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity
 from backend.app.security.crowdstrike_siem import (
@@ -26,8 +23,6 @@ from backend.app.security.crowdstrike_siem import (
 )
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.security_posture_service import SecurityPostureService
-from backend.app.services.tenant_rls import apply_tenant_rls
-from shared.ai_engine.contracts import TenantContext
 
 _ALLOWED_EXPLICIT_PLATFORM_ROLES = frozenset({
     "PLATFORM_SUPER_ADMIN",
@@ -84,18 +79,6 @@ def require_security_platform_admin(
             detail="Privilège plateforme insuffisant pour le module Sécurité",
         )
 
-    apply_tenant_rls(db, identity.company_id, bypass=True)
-    bind_tenant_execution(
-        TenantExecutionContext(
-            tenant=TenantContext(company_id=identity.company_id, user_id=identity.user_id),
-            user_id=identity.user_id,
-            permissions=frozenset(permissions_for(identity.user.role)),
-            request_id=request_id_var.get() or "",
-            rls_bound=True,
-            rls_bypass=True,
-            source="platform_admin_security",
-        )
-    )
     return identity
 
 

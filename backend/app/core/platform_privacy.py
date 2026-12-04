@@ -16,6 +16,9 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("GET", "/api/v1/auth/me"),
     ("POST", "/api/v1/auth/logout"),
     ("GET", "/api/v1/platform/overview"),
+    ("GET", "/api/v1/admin/security/posture"),
+    ("GET", "/api/v1/admin/security/events"),
+    ("POST", "/api/v1/admin/security/crowdstrike/test-connection"),
 })
 
 
