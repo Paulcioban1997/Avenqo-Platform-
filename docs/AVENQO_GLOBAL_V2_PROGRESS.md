@@ -9,11 +9,14 @@ profile fields and approved-document preservation are the starting point.
 
 ## Current checkpoint
 
-PR #167 current repair HEAD: `ac752f6f95c23ad2603a175ab5d766b3120b4fa8`
-(local `4dd0631d`). The earlier fc048950 Backend run FAILED; see the repair
-section below. Do not reuse its other successful checks as proof for this new HEAD.
-PR #168 contains the Documents viewer and incorporates the same repair by merge,
-without rewriting history. Both remain draft until their own required checks pass.
+PR #167 current repair HEAD: `433407cfc040dac0c050bf9a34dcca23d139a1e9`
+(local `af0d18ea`). CI 47332623743; security 47332623760. The preceding ac752f6f
+passed the complete PostgreSQL rehearsal but one legacy security HTTP test failed;
+the targeted correction now passes all 10 tests. Full new-HEAD CI remains required.
+PR #168 Documents HEAD: `e2ff6d7aa8cd306f890f12077a2b47e6b1939116`
+(local `508ba4b7`), incorporating that repair and preserving PR #169/0096.
+Both remain draft until their own required checks pass. Current continuation is
+`feat/sandbox-official-tax-sources-20261204`, based on the Documents branch.
 
 ## Active batch: platform zero-access
 
@@ -207,3 +210,32 @@ No PR merged or new deployment claimed at this checkpoint.
 The last diagnostic-test correction was incorporated into the Documents branch;
 its full exact-HEAD CI remains required. Privacy repair remote HEAD is
 433407cfc040dac0c050bf9a34dcca23d139a1e9 (local af0d18ea).
+
+## Official tax originals - 2026-12-04 America/Toronto
+
+Added a server-side, exact country/form/year registry for five government blank
+originals: T2 (2026-10), T4 (2026), T5018 (2026), CO-17 (2026-12), RL-1 (2026-10).
+The authority pages and PDF URLs were opened and verified on 2026-12-04:
+- https://www.canada.ca/en/revenue-agency/services/forms-publications/forms/t2.html
+- https://www.canada.ca/en/revenue-agency/services/forms-publications/forms/t4.html
+- https://www.canada.ca/en/revenue-agency/services/forms-publications/forms/t5018.html
+- https://www.revenuquebec.ca/fr/services-en-ligne/formulaires-et-publications/details-courant/co-17/
+- https://www.revenuquebec.ca/fr/services-en-ligne/formulaires-et-publications/details-courant/rl-1/
+
+Accounting shows the original separately from the preparatory AVENQO export,
+with edition, verification date, authority instructions and FR/EN explanations.
+No external viewer receives company data: these are direct public links, with
+no query payload, no referrer and no embedded remote content. Unknown countries,
+forms or years do not fabricate an official edition. The catalog's 49 countries
+and 44 locales remain unchanged. This first registry does NOT establish verified
+international tax calculations, automatic PDF population, filing certification,
+government submission or a screenshot/real browser acceptance test.
+
+Follow-up required: versioned template storage/checksums, reviewed field mappings,
+source-backed value lineage, per-field missing-information workflow, and official
+form completion/printing validation before enabling automated PDF population.
+
+Validation for this batch: 10 backend tests passed (registry + Accounting/tax
+integration), 5 frontend tests passed (official links + existing tax panel),
+TypeScript passed, targeted Pyright returned 0 errors/0 warnings. CI now includes
+the registry regression. No browser or filing certification is implied.

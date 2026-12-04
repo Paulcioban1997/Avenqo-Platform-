@@ -22,6 +22,7 @@ import { useOptionalSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { getTaxIntelligenceCopy } from "@/lib/i18n/tax-intelligence-copy";
 import type { LocaleCode } from "@/lib/i18n/types";
+import { OfficialTaxSourceLinks, type OfficialTaxSource } from "@/components/accounting/official-tax-source";
 
 interface SubdivisionOption {
   code: string;
@@ -50,6 +51,7 @@ interface CountryJurisdiction {
 }
 
 interface TaxFormItem {
+  official_source?: OfficialTaxSource | null;
   id: string | null;
   form_code: string;
   authority: string;
@@ -586,6 +588,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
         </div>
       </div>
 
+      <OfficialTaxSourceLinks source={f.official_source} isFr={isFr} />
       {(f.missing_fields.length > 0 || f.anomalies.length > 0) && (
         <div className="flex flex-wrap gap-2 text-[11px]">
           {f.missing_fields.length > 0 && (

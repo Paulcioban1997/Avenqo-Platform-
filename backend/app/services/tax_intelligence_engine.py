@@ -48,6 +48,7 @@ from backend.app.services.dynamic_kpi_engine import (
     quantize_money,
 )
 from backend.app.services.financial_integration_service import can_access_hr_payroll_summary
+from backend.app.services.official_tax_sources import official_tax_source
 from backend.app.services.tax_jurisdiction_catalog import (
     COUNTRY_TAX_REGISTRY,
     normalize_country_code,
@@ -1378,6 +1379,10 @@ class TaxIntelligenceEngine:
         else:
             signals = {"inspected_sources": [], "hr_authorized": False}
 
+        for form in forms_output:
+            form["official_source"] = official_tax_source(
+                jurisdiction["country_code"], form["form_code"], fiscal_year,
+            )
         applicable_forms = [f for f in forms_output if f["applicable"]]
         prepared_count = sum(1 for f in applicable_forms if f["status"] in {"draft_generated", "ready_for_cpa", "approved", "submitted"})
         to_validate_count = sum(1 for f in applicable_forms if f["status"] in {"draft_generated", "ready_for_cpa"})
