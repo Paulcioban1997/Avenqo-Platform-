@@ -98,6 +98,7 @@ jobs:
           tests/backend/test_commerce_router.py
           tests/backend/test_data_source_isolation.py
           tests/backend/test_ocr_accounting_document_scope.py
+          tests/backend/test_accounting_base_migration.py
           tests/backend/test_voice_source_refresh.py
           tests/backend/test_voice_selected_source_intelligence.py
           tests/backend/test_accounting_active_source.py

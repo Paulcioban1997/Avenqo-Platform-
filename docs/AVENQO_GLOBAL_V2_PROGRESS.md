@@ -59,3 +59,29 @@ available in this session; no real browser screenshot has been captured.
 
 Production, main and FISQORA are outside scope. No purchases, DNS, secret changes
 or deletion of existing business data are authorized by this batch.
+
+## CI failure repair checkpoint - 2026-12-03 America/Toronto
+
+PR #167 HEAD fc048950 failed Backend run 47249066006. Seven legacy billing/admin
+HTTP tests expected now-forbidden platform access (including customer revenue).
+They now verify 403, no business service execution, no mutation, and the safe SaaS
+overview. Pricing immutability and activation cost review remain independently
+covered. Targeted billing/admin suite: **14 passed**.
+
+The separate PostgreSQL rehearsal caught a real fresh-install schema gap:
+`accounting_invoices` did not exist because 0089 only extended pre-existing tables.
+Revision **0095_accounting_base_tables** creates missing invoice/transaction
+tables with frozen schema, indexes and constraints, leaves existing rows intact,
+and applies FORCE RLS, tenant policies, platform restrictive denial and narrow
+app DML grants. It grants no platform data access. The PostgreSQL test retains
+its table-existence and permission-error assertions and adds two-tenant invoice/
+ledger checks, foreign-update refusal, unbound refusal and platform-GUC refusal.
+A new local migration regression proves schema/index parity, reapplication and
+financial-row preservation; it is also included in CI's fast regression gate.
+
+Do not merge until the new HEAD's complete CI and PostgreSQL rehearsal succeed.
+Documents original-preview work is separately published in **PR #168**, initial
+HEAD 167531149561d2752f894fde157e4fe8c831cee1 (local bba47e13); preserve it and
+incorporate this repair without rewriting either branch. Previous failed results
+must not be presented as all-green. No new deployment or PMC account assignment
+has happened. Railway SUCCESS / Render live still serve a527feeadb58fcf78a167736a3f7c618f1fd8bfd.
