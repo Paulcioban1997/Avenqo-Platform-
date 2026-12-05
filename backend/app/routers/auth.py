@@ -42,6 +42,7 @@ from backend.app.services.auth_service import (
     ConflictError,
     InvalidModuleSelection,
 )
+from backend.app.services.city_geocoding_service import CityGeocodingError
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -161,6 +162,8 @@ def register(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except InvalidModuleSelection as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except CityGeocodingError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
     message_key = "registerSuccess" if verification_email_sent else "emailDeliveryUnavailable"
     fallback_message = (

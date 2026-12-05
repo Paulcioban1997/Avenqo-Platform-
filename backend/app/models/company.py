@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import Enum as SAEnum, JSON, String
+from sqlalchemy import Boolean, CheckConstraint, Enum as SAEnum, Float, JSON, String, text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +29,16 @@ class Company(TimestampMixin, Base):
     """Représente l'entreprise locataire propriétaire de ses ressources."""
 
     __tablename__ = "companies"
+    __table_args__ = (
+        CheckConstraint(
+            "latitude IS NULL OR latitude BETWEEN -90 AND 90",
+            name="ck_company_latitude",
+        ),
+        CheckConstraint(
+            "longitude IS NULL OR longitude BETWEEN -180 AND 180",
+            name="ck_company_longitude",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
@@ -41,10 +51,23 @@ class Company(TimestampMixin, Base):
     billing_email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     country: Mapped[str] = mapped_column(String(100), nullable=False)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    geocoding_source: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    location_precision: Mapped[str | None] = mapped_column(String(40), nullable=True)
     timezone: Mapped[str] = mapped_column(String(100), nullable=False)
     business_hours: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     industry: Mapped[str] = mapped_column(String(120), nullable=False)
     website: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    public_description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    platform_globe_visible: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
     region: Mapped[str] = mapped_column(String(100), nullable=False, default="North America")
     company_size: Mapped[str] = mapped_column(String(50), nullable=False, default="1-10")
     preferred_language: Mapped[str] = mapped_column(String(10), nullable=False, default="fr")

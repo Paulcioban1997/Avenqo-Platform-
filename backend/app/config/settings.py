@@ -105,6 +105,20 @@ class Settings(BaseSettings):
         default="",
         alias="COMMERCE_RECONCILIATION_SCHEDULER_URL",
     )
+    platform_reconciliation_enabled: bool = Field(
+        default=False,
+        alias="PLATFORM_RECONCILIATION_ENABLED",
+    )
+    platform_reconciliation_interval_seconds: int = Field(
+        default=3600,
+        ge=60,
+        alias="PLATFORM_RECONCILIATION_INTERVAL_SECONDS",
+    )
+    platform_reconciliation_initial_delay_seconds: float = Field(
+        default=30.0,
+        ge=0,
+        alias="PLATFORM_RECONCILIATION_INITIAL_DELAY_SECONDS",
+    )
     llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
     llm_model: str = Field(default="gpt-6.2-sol", alias="LLM_MODEL")
     # Chaque fournisseur IA a son propre espace de noms de modèles (les modèles
@@ -138,6 +152,21 @@ class Settings(BaseSettings):
     auth_jwt_audience: str = Field(default="avenqo-clients", alias="AUTH_JWT_AUDIENCE")
     auth_cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
     frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
+    city_geocoding_enabled: bool = Field(default=False, alias="CITY_GEOCODING_ENABLED")
+    city_geocoding_url: str = Field(
+        default="https://nominatim.openstreetmap.org/search",
+        alias="CITY_GEOCODING_URL",
+    )
+    city_geocoding_user_agent: str = Field(
+        default="Avenqo-Sandbox/1.0 (support@avenqo.ca)",
+        alias="CITY_GEOCODING_USER_AGENT",
+    )
+    city_geocoding_timeout_seconds: float = Field(
+        default=8.0,
+        ge=1.0,
+        le=20.0,
+        alias="CITY_GEOCODING_TIMEOUT_SECONDS",
+    )
 
     def public_api_origin(self) -> str:
         """Canonical public API origin for this environment. Never logs secrets."""
@@ -351,7 +380,8 @@ class Settings(BaseSettings):
     ai_max_tools_per_request: int = Field(default=8, ge=1, le=50, alias="AI_MAX_TOOLS_PER_REQUEST")
     ai_max_tool_result_chars: int = Field(default=8000, ge=500, alias="AI_MAX_TOOL_RESULT_CHARS")
     # Dérogations de quotas IA configurables par plan Avenqo (demo/professional/
-    # enterprise/custom_enterprise). L'allocation de crédits mensuelle vient du
+    # enterprise/custom_enterprise) et pour les essais via la clé "trial".
+    # L'allocation de crédits mensuelle vient du
     # catalogue commercial; ces valeurs permettent de la remplacer, ainsi que
     # les limites techniques des autres métriques.
     ai_quota_limits: dict[str, dict[str, int]] = Field(default_factory=dict, alias="AI_QUOTA_LIMITS")
@@ -921,4 +951,3 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
-

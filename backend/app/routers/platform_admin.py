@@ -1,45 +1,373 @@
 """Allowlisted SaaS metadata. No tenant content models or arbitrary diagnostics."""
-from collections import Counter
-from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Response
-from sqlalchemy import func, select
+from collections import Counter, defaultdict
+from datetime import datetime, time, timedelta, timezone
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
-from backend.app.dependencies.auth import CurrentIdentity, require_platform_admin
-from backend.app.models import Company, BillingAccount, BillingInvoice, TenantAICreditBalance
+from backend.app.dependencies.auth import (
+    CurrentIdentity,
+    require_platform_admin,
+    require_platform_role,
+)
+from backend.app.models import (
+    AICreditPurchase,
+    AuditLogEntry,
+    BillingAccount,
+    BillingInvoice,
+    Company,
+    PlatformCompanyClassification,
+    PlatformCompanyClassificationEvent,
+    PlatformNotification,
+    TenantAICreditBalance,
+)
 
 router = APIRouter(prefix="/platform", tags=["platform-administration"])
 
+CompanyClass = Literal["commercial", "test", "demo", "to_verify"]
+_CLASSIFICATIONS = ("commercial", "test", "demo", "to_verify")
+_PAID_CREDIT_STATUSES = ("paid", "partially_refunded", "refunded")
 
-@router.get("/overview")
-def overview(response: Response, identity: CurrentIdentity = Depends(require_platform_admin),
-             db: Session = Depends(get_db)) -> dict:
+
+class CompanyClassificationUpdate(BaseModel):
+    classification: CompanyClass
+
+
+@router.get("/notifications")
+def notifications(
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    # No ORM entity loads: this projection is also enforced by SQL column grants.
-    rows = db.execute(select(Company.id, Company.name, Company.country,
-        Company.industry, Company.subscription_plan, Company.created_at)).all()
-    statuses = dict(db.execute(select(BillingAccount.status, func.count())
-                              .group_by(BillingAccount.status)).all())
-    revenue = db.execute(select(BillingInvoice.currency, func.sum(BillingInvoice.amount_paid))
-                         .where(BillingInvoice.status == "paid")
-                         .group_by(BillingInvoice.currency)).all()
-    period = datetime.now(timezone.utc).strftime("%Y-%m")
-    used = db.scalar(select(func.sum(TenantAICreditBalance.monthly_used))
-                     .where(TenantAICreditBalance.monthly_period == period)) or 0
-    # No inferred infrastructure uptime or AI success: absent telemetry stays unknown.
+    rows = db.execute(
+        select(
+            PlatformNotification.id,
+            PlatformNotification.event_type,
+            PlatformNotification.safe_metadata,
+            PlatformNotification.created_at,
+            Company.id.label("company_id"),
+            Company.name.label("company_name"),
+            Company.city,
+            Company.country,
+        )
+        .join(Company, Company.id == PlatformNotification.company_id)
+        .order_by(PlatformNotification.created_at.desc(), PlatformNotification.id.desc())
+        .limit(50)
+    ).all()
     return {
         "scope": "platform_metadata_only",
+        "notifications": [
+            {
+                "id": str(row.id),
+                "event_type": row.event_type,
+                "company_id": str(row.company_id),
+                "company_name": row.company_name,
+                "city": row.city,
+                "country": row.country,
+                "status": row.safe_metadata.get("status"),
+                "plan": row.safe_metadata.get("plan"),
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ],
+    }
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def _period_starts(now: datetime) -> dict[str, datetime]:
+    today = datetime.combine(now.date(), time.min, tzinfo=timezone.utc)
+    month = today.replace(day=1)
+    quarter = today.replace(month=((today.month - 1) // 3) * 3 + 1, day=1)
+    year = today.replace(month=1, day=1)
+    return {
+        "today": today,
+        "week": today - timedelta(days=today.weekday()),
+        "month": month,
+        "quarter": quarter,
+        "year": year,
+    }
+
+
+def _currency_totals(values: dict[str, int]) -> list[dict[str, int | str]]:
+    return [
+        {"currency": currency, "amount_minor": amount}
+        for currency, amount in sorted(values.items())
+    ]
+
+
+@router.get("/overview")
+def overview(
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    now = datetime.now(timezone.utc)
+    last_reconciliation_at = db.scalar(
+        select(AuditLogEntry.created_at)
+        .where(AuditLogEntry.action == "platform_hourly_reconciliation")
+        .order_by(AuditLogEntry.created_at.desc())
+        .limit(1)
+    )
+    period = now.strftime("%Y-%m")
+    classification = func.coalesce(PlatformCompanyClassification.classification, "to_verify")
+
+    # Select only the metadata explicitly granted to the platform SQL role.
+    rows = db.execute(
+        select(
+            Company.id,
+            Company.name,
+            Company.country,
+            Company.city,
+            Company.latitude,
+            Company.longitude,
+            Company.timezone,
+            Company.industry,
+            Company.website,
+            Company.public_description,
+            Company.logo_url,
+            Company.platform_globe_visible,
+            Company.subscription_plan,
+            Company.created_at,
+            classification.label("classification"),
+            BillingAccount.status.label("billing_status"),
+            BillingAccount.current_period_end,
+            BillingAccount.trial_started_at,
+            BillingAccount.cancel_at_period_end,
+            TenantAICreditBalance.monthly_used.label("ai_credits_used"),
+        )
+        .outerjoin(
+            PlatformCompanyClassification,
+            PlatformCompanyClassification.company_id == Company.id,
+        )
+        .outerjoin(BillingAccount, BillingAccount.company_id == Company.id)
+        .outerjoin(
+            TenantAICreditBalance,
+            and_(
+                TenantAICreditBalance.company_id == Company.id,
+                TenantAICreditBalance.monthly_period == period,
+            ),
+        )
+        .order_by(Company.created_at.desc(), Company.id)
+    ).all()
+
+    classification_counts = Counter({value: 0 for value in _CLASSIFICATIONS})
+    statuses_by_classification = {
+        value: Counter() for value in _CLASSIFICATIONS
+    }
+    commercial_plans: Counter[str] = Counter()
+    commercial_countries: Counter[str] = Counter()
+    commercial_sectors: Counter[str] = Counter()
+    commercial_ai_credits_used = 0
+    companies = []
+    for row in rows:
+        company_class = row.classification if row.classification in _CLASSIFICATIONS else "to_verify"
+        classification_counts[company_class] += 1
+        billing_status = row.billing_status or "none"
+        statuses_by_classification[company_class][billing_status] += 1
+        if company_class == "commercial":
+            commercial_plans[row.subscription_plan] += 1
+            commercial_countries[row.country] += 1
+            commercial_sectors[row.industry] += 1
+            commercial_ai_credits_used += int(row.ai_credits_used or 0)
+        companies.append(
+            {
+                "id": str(row.id),
+                "name": row.name,
+                "country": row.country,
+                "city": row.city,
+                "latitude": row.latitude,
+                "longitude": row.longitude,
+                "timezone": row.timezone,
+                "sector": row.industry,
+                "website": row.website,
+                "public_description": row.public_description,
+                "logo_url": row.logo_url,
+                "globe_visible": row.platform_globe_visible,
+                "plan": row.subscription_plan,
+                "classification": company_class,
+                "billing_status": billing_status,
+                "current_period_end": row.current_period_end,
+                "trial_started_at": row.trial_started_at,
+                "cancel_at_period_end": bool(row.cancel_at_period_end),
+                "created_at": row.created_at,
+                "ai_credits_used": int(row.ai_credits_used or 0),
+            }
+        )
+
+    starts = _period_starts(now)
+    invoice_rows = db.execute(
+        select(
+            BillingInvoice.currency,
+            BillingInvoice.amount_paid,
+            BillingInvoice.paid_at,
+        )
+        .join(Company, Company.id == BillingInvoice.company_id)
+        .outerjoin(
+            PlatformCompanyClassification,
+            PlatformCompanyClassification.company_id == Company.id,
+        )
+        .where(
+            BillingInvoice.status == "paid",
+            BillingInvoice.stripe_livemode.is_(True),
+            classification == "commercial",
+            BillingInvoice.amount_paid > 0,
+        )
+    ).all()
+    credit_rows = db.execute(
+        select(
+            AICreditPurchase.currency,
+            AICreditPurchase.amount_paid,
+            AICreditPurchase.refunded_amount,
+            AICreditPurchase.paid_at,
+        )
+        .join(Company, Company.id == AICreditPurchase.company_id)
+        .outerjoin(
+            PlatformCompanyClassification,
+            PlatformCompanyClassification.company_id == Company.id,
+        )
+        .where(
+            AICreditPurchase.status.in_(_PAID_CREDIT_STATUSES),
+            AICreditPurchase.stripe_livemode.is_(True),
+            classification == "commercial",
+            AICreditPurchase.amount_paid.is_not(None),
+            AICreditPurchase.amount_paid > 0,
+        )
+    ).all()
+
+    subscriptions: dict[str, int] = defaultdict(int)
+    credit_sales: dict[str, int] = defaultdict(int)
+    credit_refunds: dict[str, int] = defaultdict(int)
+    collected: dict[str, int] = defaultdict(int)
+    periods: dict[str, dict[str, int]] = {
+        key: defaultdict(int) for key in starts
+    }
+    trend: dict[tuple[str, str], int] = defaultdict(int)
+    first_trend_day = now.date() - timedelta(days=29)
+
+    def add_collection(currency: str | None, amount: int, paid_at: datetime | None) -> None:
+        if not currency:
+            return
+        code = currency.upper()
+        collected[code] += amount
+        paid_at_utc = _utc(paid_at)
+        if paid_at_utc is None:
+            return
+        for name, start in starts.items():
+            if paid_at_utc >= start:
+                periods[name][code] += amount
+        if first_trend_day <= paid_at_utc.date() <= now.date():
+            trend[(paid_at_utc.date().isoformat(), code)] += amount
+
+    for row in invoice_rows:
+        amount = int(row.amount_paid)
+        currency = str(row.currency or "").upper()
+        subscriptions[currency] += amount
+        add_collection(currency, amount, row.paid_at)
+
+    for row in credit_rows:
+        amount = int(row.amount_paid or 0)
+        refunded = min(max(int(row.refunded_amount or 0), 0), amount)
+        currency = str(row.currency or "").upper()
+        credit_sales[currency] += amount
+        credit_refunds[currency] += refunded
+        add_collection(currency, amount, row.paid_at)
+
+    active = statuses_by_classification["commercial"]
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    return {
+        "scope": "platform_metadata_only",
+        "generated_at": now,
+        "last_reconciliation_at": last_reconciliation_at,
         "companies_count": len(rows),
-        "active_subscriptions": sum(statuses.get(status, 0) for status in ("active", "trialing")),
-        "plans": dict(Counter(row.subscription_plan for row in rows)),
-        "countries": dict(Counter(row.country for row in rows)),
-        "sectors": dict(Counter(row.industry for row in rows)),
-        "ai_credits_period": period, "ai_credits_used": int(used),
-        "avenqo_collected_revenue": [{"currency": currency, "amount_minor": int(amount)} for currency, amount in revenue],
-        "companies": [{"id": str(row.id), "name": row.name, "country": row.country,
-                       "sector": row.industry, "plan": row.subscription_plan} for row in rows],
-        "infrastructure": {"database": "reachable", "ai_providers": "not_measured", "voice": "not_measured"},
-        "business_access": False, "impersonation": False,
+        "company_classifications": dict(classification_counts),
+        "active_subscriptions": active.get("active", 0),
+        "active_trials": active.get("trialing", 0),
+        "subscription_statuses": {
+            company_class: dict(statuses)
+            for company_class, statuses in statuses_by_classification.items()
+        },
+        "commercial_plans": dict(commercial_plans),
+        "commercial_countries": dict(commercial_countries),
+        "commercial_sectors": dict(commercial_sectors),
+        "ai_credits_period": period,
+        "ai_credits_used": commercial_ai_credits_used,
+        "subscription_collections": _currency_totals(subscriptions),
+        "credit_pack_sales": _currency_totals(credit_sales),
+        "credit_pack_refunds": _currency_totals(credit_refunds),
+        "avenqo_collected_revenue": _currency_totals(collected),
+        "collected_by_period": {
+            key: _currency_totals(values) for key, values in periods.items()
+        },
+        "revenue_trend": [
+            {"date": day, "currency": currency, "amount_minor": amount}
+            for (day, currency), amount in sorted(trend.items())
+        ],
+        "commercial_data_status": "connected" if collected else "not_connected",
+        "financial_data_limits": {
+            "mrr_arr": "not_connected",
+            "infrastructure_costs": "not_connected",
+            "ai_model_costs": "not_connected",
+            "subscription_refunds": "not_reconciled",
+            "currency_conversion": "not_performed",
+        },
+        "companies": companies,
+        "infrastructure": {
+            "database": "reachable",
+            "ai_providers": "not_measured",
+            "voice": "not_measured",
+        },
+        "business_access": False,
+        "impersonation": False,
+    }
+
+
+@router.patch("/companies/{company_id}/classification")
+def update_company_classification(
+    company_id: UUID,
+    request: CompanyClassificationUpdate,
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_FINANCE")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    company_exists = db.scalar(select(Company.id).where(Company.id == company_id))
+    if company_exists is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entreprise introuvable")
+
+    record = db.get(PlatformCompanyClassification, company_id)
+    previous = record.classification if record else "to_verify"
+    if record is None:
+        record = PlatformCompanyClassification(
+            company_id=company_id,
+            classification=request.classification,
+        )
+        db.add(record)
+    elif previous != request.classification:
+        record.classification = request.classification
+
+    if previous != request.classification:
+        db.add(
+            PlatformCompanyClassificationEvent(
+                id=uuid4(),
+                company_id=company_id,
+                actor_user_id=identity.user.id,
+                previous_classification=previous,
+                classification=request.classification,
+            )
+        )
+    db.commit()
+    return {
+        "company_id": str(company_id),
+        "classification": request.classification,
     }

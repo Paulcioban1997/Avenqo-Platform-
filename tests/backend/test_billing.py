@@ -23,6 +23,7 @@ from backend.app.models import (
     AICreditPurchase,
     Base,
     BillingAccount,
+    BillingInvoice,
     Company,
     TenantAICreditBalance,
     TenantAICreditLedgerEntry,
@@ -119,6 +120,7 @@ class FakeStripeProvider:
         cancel_url: str,
         *,
         idempotency_key: str | None = None,
+        trial_days: int | None = 7,
     ) -> str:
         return f"https://checkout.stripe.test/{price_id}"
 
@@ -262,6 +264,27 @@ def test_modern_stripe_tax_webhook_preserves_breakdown_and_actual_payment(billin
     persisted=client.get('/api/v1/billing/invoices',headers=auth_headers(owner)).json()[0]
     assert persisted['tax_total']==449 and persisted['amount_paid']==3448
     assert [tax['name'] for tax in persisted['billing_details']['tax_breakdown']]==['TPS','TVQ']
+
+
+def test_invoice_mode_uses_authenticated_webhook_provenance(billing_environment, tmp_path):
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="stripe-mode@acme.ca")
+    event = invoice_event(owner["company"]["id"], event_id="evt_mode", invoice_id="in_mode")
+    event["livemode"] = False
+    event["data"]["object"]["livemode"] = True
+    provider.events.append(event)
+
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=b"{}",
+        headers={"Stripe-Signature": "valid_signature"},
+    )
+
+    assert response.status_code == 200
+    with Session(create_engine(f"sqlite:///{tmp_path / 'billing.db'}")) as db:
+        invoice = db.scalar(select(BillingInvoice).where(BillingInvoice.stripe_invoice_id == "in_mode"))
+        assert invoice is not None
+        assert invoice.stripe_livemode is False
 
 
 def test_archived_test_pdf_is_tenant_scoped_and_excluded_from_financial_totals(billing_environment, tmp_path):

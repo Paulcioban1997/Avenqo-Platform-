@@ -160,6 +160,21 @@ def test_sandbox_schema_created_from_models_upgrades_idempotently(temp_db_url: s
         current = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
     assert current == ScriptDirectory.from_config(config).get_current_head()
 
+    inspector = inspect(engine)
+    for table, expected in {
+        "billing_invoices": {"stripe_livemode"},
+        "ai_credit_purchases": {"stripe_livemode", "paid_at"},
+        "billing_accounts": {"trial_started_at"},
+        "companies": {"city", "latitude", "longitude", "platform_globe_visible"},
+        "crm_addresses": {"latitude", "longitude"},
+        "platform_company_classifications": {"company_id", "classification", "updated_at"},
+        "platform_company_classification_events": {"company_id", "actor_user_id", "classification"},
+    }.items():
+        assert expected.issubset({column["name"] for column in inspector.get_columns(table)})
+    assert "ix_platform_company_classification_events_company_id" in {
+        index["name"] for index in inspector.get_indexes("platform_company_classification_events")
+    }
+
 
 def test_fresh_database_has_audit_log_indexes_after_upgrade(temp_db_url: str) -> None:
     config = _alembic_config(temp_db_url)

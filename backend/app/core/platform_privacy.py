@@ -5,6 +5,8 @@ they can be used by a platform identity, regardless of tenant memberships.
 """
 from __future__ import annotations
 
+import re
+
 from fastapi import HTTPException
 
 
@@ -15,8 +17,13 @@ PLATFORM_ROLES = frozenset({
 PLATFORM_HTTP_ROUTES = frozenset({
     ("GET", "/api/v1/auth/me"),
     ("POST", "/api/v1/auth/logout"),
+    ("GET", "/api/v1/platform/notifications"),
     ("GET", "/api/v1/platform/overview"),
 })
+
+_PLATFORM_CLASSIFICATION_ROUTE = re.compile(
+    r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/classification"
+)
 
 
 def is_platform_operator(user: object) -> bool:
@@ -29,5 +36,11 @@ def require_business_identity(user: object) -> None:
 
 
 def enforce_platform_route(user: object, method: str, path: str) -> None:
-    if is_platform_operator(user) and (method.upper(), path.rstrip("/")) not in PLATFORM_HTTP_ROUTES:
-        raise HTTPException(403, "platform_business_access_forbidden")
+    normalized_path = path.rstrip("/")
+    if not is_platform_operator(user):
+        return
+    if (method.upper(), normalized_path) in PLATFORM_HTTP_ROUTES:
+        return
+    if method.upper() == "PATCH" and _PLATFORM_CLASSIFICATION_ROUTE.fullmatch(normalized_path):
+        return
+    raise HTTPException(403, "platform_business_access_forbidden")

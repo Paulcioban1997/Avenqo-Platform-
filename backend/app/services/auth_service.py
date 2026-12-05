@@ -34,6 +34,7 @@ from backend.app.models import (
 )
 from backend.app.schemas.auth import RegisterRequest
 from backend.app.services.account_notifications import AccountNotifier
+from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 from backend.app.services.onboarding_service import OnboardingService
 from payments.plans import get_plan
 from shared.ai_engine.contracts import TenantContext
@@ -85,15 +86,30 @@ class AuthService:
 
         from backend.app.core.locale_catalog import currency_for_country
 
+        settings = get_settings()
+        coordinates = None
+        if settings.city_geocoding_enabled:
+            coordinates = CityGeocodingService(settings).geocode(
+                request.city or "",
+                request.country,
+            )
+
         company = Company(
             name=request.company_name.strip(),
             slug=self._unique_slug(request.company_name),
             email=company_email,
             billing_email=str(request.billing_email or request.company_email).strip().lower(),
             country=request.country.strip(),
+            city=request.city.strip() if request.city else None,
+            latitude=coordinates.latitude if coordinates else None,
+            longitude=coordinates.longitude if coordinates else None,
+            geocoding_source=coordinates.source if coordinates else None,
+            location_precision=coordinates.precision if coordinates else None,
             timezone=request.timezone.strip(),
             industry=request.industry.strip(),
             website=request.website.strip() if request.website else None,
+            public_description=request.public_description.strip() if request.public_description else None,
+            platform_globe_visible=coordinates is not None,
             region=request.region.strip(),
             company_size=request.company_size.strip(),
             preferred_language=request.preferred_language.strip(),
