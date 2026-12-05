@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Expand, Minus, Pause, Play, Plus } from "lucide-react";
 import * as THREE from "three";
+import { solarDirectionEarthFixed } from "./solar-context";
 
 export interface EarthMarker {
   id: string;
@@ -19,6 +20,8 @@ interface EarthGlobeProps {
   fallbackMessage?: string;
   onSelect?: (marker: EarthMarker) => void;
   className?: string;
+  focusLatitude?: number | null;
+  focusLongitude?: number | null;
 }
 
 function globePosition(latitude: number, longitude: number, radius: number) {
@@ -31,19 +34,9 @@ function globePosition(latitude: number, longitude: number, radius: number) {
   );
 }
 
-function currentSunDirection(now: Date) {
-  const yearStart = Date.UTC(now.getUTCFullYear(), 0, 0);
-  const day = Math.floor((now.getTime() - yearStart) / 86_400_000);
-  const declination = THREE.MathUtils.degToRad(
-    23.44 * Math.sin(THREE.MathUtils.degToRad((360 / 365) * (day - 81))),
-  );
-  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60;
-  const longitude = THREE.MathUtils.degToRad((12 - utcHours) * 15);
-  return new THREE.Vector3(
-    Math.cos(declination) * Math.cos(longitude),
-    Math.sin(declination),
-    Math.cos(declination) * Math.sin(longitude),
-  ).normalize();
+function sunVector(now: Date) {
+  const direction = solarDirectionEarthFixed(now);
+  return new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
 }
 
 export function EarthGlobe({
@@ -53,6 +46,8 @@ export function EarthGlobe({
   fallbackMessage = "3D rendering is unavailable on this device.",
   onSelect,
   className = "",
+  focusLatitude,
+  focusLongitude,
 }: EarthGlobeProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const fallbackRef = useRef<HTMLDivElement>(null);
@@ -106,7 +101,21 @@ export function EarthGlobe({
     host.appendChild(renderer.domElement);
 
     const globe = new THREE.Group();
-    globe.rotation.x = THREE.MathUtils.degToRad(-8);
+    if (
+      focusLatitude !== null
+      && focusLatitude !== undefined
+      && focusLongitude !== null
+      && focusLongitude !== undefined
+      && Number.isFinite(focusLatitude)
+      && Number.isFinite(focusLongitude)
+    ) {
+      globe.quaternion.setFromUnitVectors(
+        globePosition(focusLatitude, focusLongitude, 1).normalize(),
+        new THREE.Vector3(0, 0, 1),
+      );
+    } else {
+      globe.rotation.x = THREE.MathUtils.degToRad(-8);
+    }
     scene.add(globe);
 
     const loader = new THREE.TextureLoader();
@@ -121,14 +130,14 @@ export function EarthGlobe({
       uniforms: {
         dayTexture: { value: dayTexture },
         nightTexture: { value: nightTexture },
-        sunDirection: { value: currentSunDirection(new Date()) },
+        sunDirection: { value: sunVector(new Date()) },
       },
       vertexShader: `
         varying vec2 vUv;
-        varying vec3 vWorldNormal;
+        varying vec3 vEarthFixedNormal;
         void main() {
           vUv = uv;
-          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vEarthFixedNormal = normalize(normal);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -137,12 +146,12 @@ export function EarthGlobe({
         uniform sampler2D nightTexture;
         uniform vec3 sunDirection;
         varying vec2 vUv;
-        varying vec3 vWorldNormal;
+        varying vec3 vEarthFixedNormal;
         void main() {
-          float sunlight = dot(normalize(vWorldNormal), normalize(sunDirection));
+          float sunlight = dot(normalize(vEarthFixedNormal), normalize(sunDirection));
           float dayMix = smoothstep(-0.18, 0.22, sunlight);
-          vec3 day = texture2D(dayTexture, vUv).rgb * (0.32 + max(sunlight, 0.0) * 0.86);
-          vec3 night = texture2D(nightTexture, vUv).rgb * 1.25;
+          vec3 day = texture2D(dayTexture, vUv).rgb * (0.5 + max(sunlight, 0.0) * 0.8);
+          vec3 night = texture2D(nightTexture, vUv).rgb * 1.15;
           vec3 color = mix(night, day, dayMix);
           gl_FragColor = vec4(color, 1.0);
         }
@@ -282,7 +291,7 @@ export function EarthGlobe({
     const render = (time: number) => {
       if (rotatingRef.current && !dragging) globe.rotation.y += 0.0007;
       if (time - lastSunUpdate > 60_000) {
-        earthMaterial.uniforms.sunDirection.value.copy(currentSunDirection(new Date()));
+        earthMaterial.uniforms.sunDirection.value.copy(sunVector(new Date()));
         lastSunUpdate = time;
       }
       renderer.render(scene, camera);
@@ -309,7 +318,7 @@ export function EarthGlobe({
       host.removeChild(renderer.domElement);
       cameraRef.current = null;
     };
-  }, [markers]);
+  }, [focusLatitude, focusLongitude, markers]);
 
   const zoom = (delta: number) => {
     const camera = cameraRef.current;

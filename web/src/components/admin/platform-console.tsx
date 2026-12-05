@@ -27,6 +27,11 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
+import {
+  localTemporalContext,
+  SEASON_COPY,
+  SOLAR_PHASE_COPY,
+} from "@/components/global-intelligence/solar-context";
 
 type Classification = "commercial" | "test" | "demo" | "to_verify";
 type Period = "today" | "week" | "month" | "quarter" | "year";
@@ -528,6 +533,11 @@ function Dashboard({
   t: (french: string, english: string) => string;
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const commercialCount = data.company_classifications.commercial ?? 0;
   const selectedRevenue = data.collected_by_period[selectedPeriod] ?? [];
   const verifiedRevenue = data.commercial_data_status === "connected";
@@ -552,28 +562,31 @@ function Dashboard({
     (groups[point.currency] ??= []).push(point);
     return groups;
   }, {});
-  const globeCompanies = data.companies.filter(
+  const globeCompanies = useMemo(() => data.companies.filter(
     (company) => company.globe_visible && Number.isFinite(company.latitude) && Number.isFinite(company.longitude),
-  );
-  const globeMarkers: EarthMarker[] = globeCompanies.map((company) => ({
+  ), [data.companies]);
+  const globeMarkers: EarthMarker[] = useMemo(() => globeCompanies.map((company) => ({
     id: company.id,
     name: company.name,
     latitude: company.latitude as number,
     longitude: company.longitude as number,
     color: company.billing_status === "active" ? "#22d3ee" : company.billing_status === "trialing" ? "#a78bfa" : "#f59e0b",
-  }));
-  const localTime = selectedCompany ? (() => {
+  })), [globeCompanies]);
+  const localContext = selectedCompany ? (() => {
     try {
-      return new Intl.DateTimeFormat(locale, {
+      return localTemporalContext({
+        now: clock,
         timeZone: selectedCompany.timezone,
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date());
+        latitude: selectedCompany.latitude,
+        longitude: selectedCompany.longitude,
+        locale,
+      });
     } catch (error) {
-      if (error instanceof RangeError) return t("Fuseau horaire invalide", "Invalid timezone");
+      if (error instanceof RangeError) return null;
       throw error;
     }
-  })() : "";
+  })() : null;
+  const focusCompany = selectedCompany ?? globeCompanies[0] ?? null;
 
   return (
     <>
@@ -615,6 +628,8 @@ function Dashboard({
               "3D Earth rendering is unavailable on this device.",
             )}
             onSelect={(marker) => setSelectedCompany(data.companies.find((company) => company.id === marker.id) ?? null)}
+            focusLatitude={focusCompany?.latitude}
+            focusLongitude={focusCompany?.longitude}
           />
         </div>
         <aside className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-cyan-400/15 dark:bg-[#08172c]">
@@ -630,7 +645,9 @@ function Dashboard({
               {selectedCompany.public_description && <p className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-white/[0.04]">{selectedCompany.public_description}</p>}
               <CompanyFact label={t("Secteur", "Industry")} value={selectedCompany.sector} />
               <CompanyFact label={t("Fuseau horaire", "Timezone")} value={selectedCompany.timezone} />
-              <CompanyFact label={t("Heure locale", "Local time")} value={localTime} />
+              <CompanyFact label={t("Heure locale", "Local time")} value={localContext?.localDateTime ?? t("Fuseau horaire invalide", "Invalid timezone")} />
+              <CompanyFact label={t("Saison locale", "Local season")} value={localContext ? t(...SEASON_COPY[localContext.season]) : t("Non disponible", "Unavailable")} />
+              <CompanyFact label={t("Éclairage local", "Local illumination")} value={localContext?.solarPhase ? t(...SOLAR_PHASE_COPY[localContext.solarPhase]) : t("Non disponible", "Unavailable")} />
               <CompanyFact label={t("Forfait", "Plan")} value={selectedCompany.plan} />
               <CompanyFact label={t("Abonnement", "Subscription")} value={statusLabels[selectedCompany.billing_status] ?? selectedCompany.billing_status} />
               <CompanyFact label={t("Inscription", "Registered")} value={new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(selectedCompany.created_at))} />

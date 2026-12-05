@@ -7,6 +7,37 @@ PR #166 merged into `integration/avenqo-sandbox-latest-20261113` at
 Historical/Live separation, per-mode preferences, accounting views, legal
 profile fields and approved-document preservation are the starting point.
 
+## Global V3.1 solar and unified intelligence checkpoint - 2026-12-05
+
+Active local branch: `feat/sandbox-v31-solar-context-20261205`, based on the
+deployed Sandbox merge `6d8d4477b426fcb9edebdaf23dfd2e54ae180779`.
+This batch is local and is not yet a deployed or merged Sandbox result.
+
+- The client opens on the complete KPI/chart/AI dashboard again. Business
+  Global Intelligence and Live Intelligence remain available as specialized
+  views; the globe no longer replaces the main dashboard.
+- The NASA globe now computes the Sun direction with a deterministic NOAA
+  calculation in the Earth-fixed coordinate system. Day/night illumination no
+  longer moves when the user rotates the camera.
+- IANA time zones, local date/time, hemisphere-aware seasons and explicit
+  day/civil-twilight/astronomical-night states are shown in both authenticated
+  spaces. Locations within 10 degrees of the equator are labelled `tropical`
+  rather than being assigned an invented temperate season.
+- Live business events now accept optional origin and destination locations.
+  Latitude and longitude must be supplied together. A verified location also
+  requires explicit provenance and precision.
+- Events without coordinates continue to update Live Intelligence and are not
+  discarded. Only verified event locations can become Global Intelligence
+  markers; unverified, foreign-tenant and synthetic data remain excluded.
+- The event contract keeps its existing tenant, source, sector, amount,
+  currency, status, idempotency, provenance and immutable revision guarantees.
+  Geographic metadata is stored with the event and exposed separately from its
+  business payload.
+- Local validation currently passes: 306 Web tests, 5 targeted backend
+  isolation/Live tests, the production Next.js build, targeted ESLint, IDE
+  diagnostics, the backend Pyright gate with zero errors and
+  `git diff --check`.
+
 ## Global V3 subscriber globe checkpoint - 2026-12-05
 
 The local V3 work remains uncommitted and undeployed. Railway CLI is linked only

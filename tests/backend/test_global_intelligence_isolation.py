@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import create_engine
@@ -5,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.app.models import Base, Company
 from backend.app.models.crm import CRMAddress, CRMClient
+from backend.app.models.live_intelligence import LiveBusinessEvent
 from backend.app.routers.crm import list_global_intelligence_markers
 from shared.ai_engine.contracts import TenantContext
 
@@ -21,6 +23,9 @@ def test_business_global_markers_are_tenant_scoped_real_and_geocoded_only(tmp_pa
             email="tenant-a@example.test",
             billing_email="tenant-a@example.test",
             country="CA",
+            city="Montreal",
+            latitude=45.5019,
+            longitude=-73.5674,
             timezone="America/Toronto",
             industry="Retail",
             subscription_plan="base",
@@ -93,6 +98,67 @@ def test_business_global_markers_are_tenant_scoped_real_and_geocoded_only(tmp_pa
                 longitude=2.3522,
             ),
         ])
+        db.add_all([
+            LiveBusinessEvent(
+                seq_id=1,
+                company_id=company_a.id,
+                event_type="DeliveryCompleted",
+                sector_code="transport_logistics",
+                source_mode="direct_entry",
+                idempotency_key="tenant-a-verified",
+                occurred_at=datetime.now(timezone.utc),
+                product_or_service="Livraison Montréal",
+                provenance="authenticated_direct_entry",
+                payload_json={
+                    "_avenqo_geo": {
+                        "origin": {
+                            "city": "Montreal",
+                            "country": "Canada",
+                            "latitude": 45.5019,
+                            "longitude": -73.5674,
+                            "verified": True,
+                            "provenance": "customer_entry",
+                            "precision": "city",
+                        },
+                        "destination": None,
+                    },
+                },
+            ),
+            LiveBusinessEvent(
+                seq_id=2,
+                company_id=company_a.id,
+                event_type="SaleCreated",
+                sector_code="retail",
+                source_mode="direct_entry",
+                idempotency_key="tenant-a-no-geo",
+                occurred_at=datetime.now(timezone.utc),
+                product_or_service="Vente sans coordonnées",
+                provenance="authenticated_direct_entry",
+            ),
+            LiveBusinessEvent(
+                seq_id=1,
+                company_id=company_b.id,
+                event_type="DeliveryCompleted",
+                sector_code="transport_logistics",
+                source_mode="direct_entry",
+                idempotency_key="tenant-b-verified",
+                occurred_at=datetime.now(timezone.utc),
+                provenance="authenticated_direct_entry",
+                payload_json={
+                    "_avenqo_geo": {
+                        "origin": {
+                            "city": "Paris",
+                            "country": "France",
+                            "latitude": 48.8566,
+                            "longitude": 2.3522,
+                            "verified": True,
+                            "provenance": "customer_entry",
+                            "precision": "city",
+                        },
+                    },
+                },
+            ),
+        ])
         db.commit()
 
         result = list_global_intelligence_markers(
@@ -100,10 +166,23 @@ def test_business_global_markers_are_tenant_scoped_real_and_geocoded_only(tmp_pa
             db=db,
         )
 
-    assert result["scope"] == "tenant_crm_only"
-    assert result["workspace"] == {"industry": company_a.industry}
-    assert len(result["markers"]) == 1
-    assert result["markers"][0]["client_id"] == str(visible.id)
-    assert result["markers"][0]["city"] == "Toronto"
-    assert "email" not in result["markers"][0]
-    assert "phone" not in result["markers"][0]
+    assert result["scope"] == "tenant_business_only"
+    assert result["workspace"] == {
+        "industry": company_a.industry,
+        "timezone": company_a.timezone,
+        "city": company_a.city,
+        "country": company_a.country,
+        "latitude": company_a.latitude,
+        "longitude": company_a.longitude,
+    }
+    assert len(result["markers"]) == 2
+    crm_marker = next(marker for marker in result["markers"] if marker["kind"] == "crm_client")
+    event_marker = next(marker for marker in result["markers"] if marker["kind"] == "live_event")
+    assert crm_marker["client_id"] == str(visible.id)
+    assert crm_marker["city"] == "Toronto"
+    assert event_marker["name"] == "Livraison Montréal"
+    assert event_marker["city"] == "Montreal"
+    assert event_marker["provenance"] == "customer_entry"
+    assert event_marker["precision"] == "city"
+    assert "email" not in crm_marker
+    assert "phone" not in crm_marker

@@ -49,6 +49,7 @@ from backend.app.services.calendar.outlook_provider import OutlookCalendarProvid
 from backend.app.services.connector_secret_cipher import ConnectorSecretCipher
 from backend.app.services.crm_availability_service import AvailabilityUnavailable, CRMAvailabilityService
 from backend.app.models.company import Company
+from backend.app.models.live_intelligence import LiveBusinessEvent
 from backend.app.services.crm_intelligence_service import CRMIntelligenceService
 from backend.app.services.crm_search_service import CRMSearchService
 from backend.app.services.crm_service import CRMService
@@ -613,9 +614,11 @@ def list_global_intelligence_markers(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    company_industry = db.scalar(
-        select(Company.industry).where(Company.id == tenant.company_id)
+    company = db.scalar(
+        select(Company).where(Company.id == tenant.company_id)
     )
+    if company is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="company_not_found")
     rows = db.execute(
         select(CRMAddress, CRMClient)
         .join(
@@ -632,25 +635,77 @@ def list_global_intelligence_markers(
         )
         .order_by(CRMClient.created_at.desc(), CRMAddress.id)
     ).all()
+    event_rows = db.scalars(
+        select(LiveBusinessEvent)
+        .where(
+            LiveBusinessEvent.company_id == tenant.company_id,
+            LiveBusinessEvent.status.in_(("validated", "reconciled")),
+            LiveBusinessEvent.event_type.not_like("Event%"),
+        )
+        .order_by(LiveBusinessEvent.occurred_at.desc())
+        .limit(500)
+    ).all()
+    markers = [
+        {
+            "id": str(address.id),
+            "kind": "crm_client",
+            "client_id": str(client.id),
+            "name": client.full_name,
+            "company_name": client.company_name,
+            "status": client.status,
+            "city": address.city,
+            "country": address.country,
+            "latitude": address.latitude,
+            "longitude": address.longitude,
+            "total_revenue": client.total_revenue,
+        }
+        for address, client in rows
+    ]
+    for event in event_rows:
+        geo = (event.payload_json or {}).get("_avenqo_geo")
+        if not isinstance(geo, dict):
+            continue
+        for role in ("origin", "destination"):
+            location = geo.get(role)
+            if (
+                not isinstance(location, dict)
+                or location.get("verified") is not True
+                or location.get("latitude") is None
+                or location.get("longitude") is None
+            ):
+                continue
+            markers.append({
+                "id": f"live:{event.id}:{role}",
+                "kind": "live_event",
+                "client_id": None,
+                "name": event.product_or_service or event.event_type,
+                "company_name": None,
+                "status": event.status,
+                "city": location.get("city") or "",
+                "country": location.get("country") or "",
+                "latitude": location["latitude"],
+                "longitude": location["longitude"],
+                "total_revenue": 0.0,
+                "event_type": event.event_type,
+                "occurred_at": event.occurred_at,
+                "location_role": role,
+                "amount": event.amount,
+                "currency": event.currency,
+                "provenance": location.get("provenance"),
+                "precision": location.get("precision"),
+            })
     return {
-        "scope": "tenant_crm_only",
+        "scope": "tenant_business_only",
         "generated_at": datetime.now(timezone.utc),
-        "workspace": {"industry": company_industry},
-        "markers": [
-            {
-                "id": str(address.id),
-                "client_id": str(client.id),
-                "name": client.full_name,
-                "company_name": client.company_name,
-                "status": client.status,
-                "city": address.city,
-                "country": address.country,
-                "latitude": address.latitude,
-                "longitude": address.longitude,
-                "total_revenue": client.total_revenue,
-            }
-            for address, client in rows
-        ],
+        "workspace": {
+            "industry": company.industry,
+            "timezone": company.timezone,
+            "city": company.city,
+            "country": company.country,
+            "latitude": company.latitude,
+            "longitude": company.longitude,
+        },
+        "markers": markers,
     }
 
 
