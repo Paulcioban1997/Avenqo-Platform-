@@ -87,7 +87,6 @@ describe("Avenqo canonical localization", () => {
       "dashboardHome",
       "assistant",
       "admin",
-      "globalV3",
     ];
     const requiredLeaves = stringLeaves(
       Object.fromEntries(requiredSections.map((section) => [section, english[section]])),
@@ -121,17 +120,16 @@ describe("Avenqo canonical localization", () => {
   });
 
   it("does not present English fallback copy as translated Global V3 coverage", () => {
-    const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
-    const english = JSON.parse(readFileSync(resolve(catalogRoot, "en.json"), "utf8"));
-    const englishGlobalV3 = english.globalV3 as Record<string, string>;
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    const englishGlobalV3 = globalV3Catalogs.en;
     const total = Object.keys(englishGlobalV3).length;
 
     for (const locale of LOCALES.filter(
       (item) => !item.code.startsWith("en") && !item.code.startsWith("fr"),
     )) {
-      const localized = JSON.parse(
-        readFileSync(resolve(catalogRoot, `${locale.code}.json`), "utf8"),
-      ).globalV3 as Record<string, string>;
+      const localized = globalV3Catalogs[locale.code];
       const translated = Object.entries(englishGlobalV3)
         .filter(([key, value]) => localized[key] !== value)
         .length;
@@ -141,6 +139,9 @@ describe("Avenqo canonical localization", () => {
 
   it("keeps generated Web application catalogs synchronized with all canonical JSON sources", () => {
     const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
     const generatedSections = [
       "auth",
       "company",
@@ -154,9 +155,10 @@ describe("Avenqo canonical localization", () => {
     expect(Object.keys(APPLICATION_CATALOGS)).toHaveLength(44);
     for (const locale of LOCALES) {
       const source = JSON.parse(readFileSync(resolve(catalogRoot, `${locale.code}.json`), "utf8"));
-      const expected = Object.fromEntries(
+      const expected: Record<string, unknown> = Object.fromEntries(
         generatedSections.map((section) => [section, source[section]]),
       );
+      expected.globalV3 = globalV3Catalogs[locale.code];
       expect(APPLICATION_CATALOGS[locale.code], locale.code).toEqual(expected);
     }
   });
