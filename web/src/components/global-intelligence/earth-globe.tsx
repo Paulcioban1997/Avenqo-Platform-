@@ -1,0 +1,337 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Expand, Minus, Pause, Play, Plus } from "lucide-react";
+import * as THREE from "three";
+
+export interface EarthMarker {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  color?: string;
+}
+
+interface EarthGlobeProps {
+  markers: EarthMarker[];
+  ariaLabel: string;
+  emptyMessage: string;
+  fallbackMessage?: string;
+  onSelect?: (marker: EarthMarker) => void;
+  className?: string;
+}
+
+function globePosition(latitude: number, longitude: number, radius: number) {
+  const phi = THREE.MathUtils.degToRad(90 - latitude);
+  const theta = THREE.MathUtils.degToRad(longitude + 180);
+  return new THREE.Vector3(
+    -radius * Math.sin(phi) * Math.cos(theta),
+    radius * Math.cos(phi),
+    radius * Math.sin(phi) * Math.sin(theta),
+  );
+}
+
+function currentSunDirection(now: Date) {
+  const yearStart = Date.UTC(now.getUTCFullYear(), 0, 0);
+  const day = Math.floor((now.getTime() - yearStart) / 86_400_000);
+  const declination = THREE.MathUtils.degToRad(
+    23.44 * Math.sin(THREE.MathUtils.degToRad((360 / 365) * (day - 81))),
+  );
+  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60;
+  const longitude = THREE.MathUtils.degToRad((12 - utcHours) * 15);
+  return new THREE.Vector3(
+    Math.cos(declination) * Math.cos(longitude),
+    Math.sin(declination),
+    Math.cos(declination) * Math.sin(longitude),
+  ).normalize();
+}
+
+export function EarthGlobe({
+  markers,
+  ariaLabel,
+  emptyMessage,
+  fallbackMessage = "3D rendering is unavailable on this device.",
+  onSelect,
+  className = "",
+}: EarthGlobeProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const fallbackRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const rotatingRef = useRef(true);
+  const onSelectRef = useRef(onSelect);
+  const [rotating, setRotating] = useState(true);
+  const [clock, setClock] = useState(() => new Date());
+
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const showFallback = () => {
+      fallbackRef.current?.removeAttribute("hidden");
+      cameraRef.current = null;
+    };
+    if (!("WebGLRenderingContext" in window)) {
+      showFallback();
+      return;
+    }
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+    camera.position.set(0, 0, 3.25);
+    cameraRef.current = camera;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      showFallback();
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    host.appendChild(renderer.domElement);
+
+    const globe = new THREE.Group();
+    globe.rotation.x = THREE.MathUtils.degToRad(-8);
+    scene.add(globe);
+
+    const loader = new THREE.TextureLoader();
+    const dayTexture = loader.load("/earth/nasa-blue-marble.png");
+    const nightTexture = loader.load("/earth/nasa-black-marble.jpg");
+    dayTexture.colorSpace = THREE.SRGBColorSpace;
+    nightTexture.colorSpace = THREE.SRGBColorSpace;
+    dayTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    nightTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    const earthMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        dayTexture: { value: dayTexture },
+        nightTexture: { value: nightTexture },
+        sunDirection: { value: currentSunDirection(new Date()) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        void main() {
+          vUv = uv;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D dayTexture;
+        uniform sampler2D nightTexture;
+        uniform vec3 sunDirection;
+        varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        void main() {
+          float sunlight = dot(normalize(vWorldNormal), normalize(sunDirection));
+          float dayMix = smoothstep(-0.18, 0.22, sunlight);
+          vec3 day = texture2D(dayTexture, vUv).rgb * (0.32 + max(sunlight, 0.0) * 0.86);
+          vec3 night = texture2D(nightTexture, vUv).rgb * 1.25;
+          vec3 color = mix(night, day, dayMix);
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `,
+    });
+    const earth = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 96, 64),
+      earthMaterial,
+    );
+    globe.add(earth);
+
+    const atmosphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1.035, 96, 64),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          varying vec3 vNormal;
+          void main() {
+            vNormal = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vNormal;
+          void main() {
+            float intensity = pow(0.7 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.2);
+            gl_FragColor = vec4(0.05, 0.62, 1.0, intensity * 0.7);
+          }
+        `,
+      }),
+    );
+    globe.add(atmosphere);
+
+    const markerMeshes: THREE.Mesh[] = [];
+    for (const marker of markers) {
+      const markerMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.018, 16, 16),
+        new THREE.MeshBasicMaterial({ color: marker.color ?? "#22d3ee" }),
+      );
+      markerMesh.position.copy(globePosition(marker.latitude, marker.longitude, 1.025));
+      markerMesh.userData.marker = marker;
+      globe.add(markerMesh);
+      markerMeshes.push(markerMesh);
+
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.025, 0.04, 24),
+        new THREE.MeshBasicMaterial({
+          color: marker.color ?? "#22d3ee",
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+        }),
+      );
+      halo.position.copy(markerMesh.position);
+      halo.lookAt(new THREE.Vector3(0, 0, 0));
+      halo.userData.marker = marker;
+      globe.add(halo);
+      markerMeshes.push(halo);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let dragging = false;
+    let moved = false;
+    let previousX = 0;
+    let previousY = 0;
+
+    const pointerDown = (event: PointerEvent) => {
+      dragging = true;
+      moved = false;
+      previousX = event.clientX;
+      previousY = event.clientY;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    };
+    const pointerMove = (event: PointerEvent) => {
+      if (!dragging) return;
+      const dx = event.clientX - previousX;
+      const dy = event.clientY - previousY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      globe.rotation.y += dx * 0.006;
+      globe.rotation.x = THREE.MathUtils.clamp(
+        globe.rotation.x + dy * 0.004,
+        -1.15,
+        1.15,
+      );
+      previousX = event.clientX;
+      previousY = event.clientY;
+    };
+    const pointerUp = (event: PointerEvent) => {
+      dragging = false;
+      renderer.domElement.releasePointerCapture(event.pointerId);
+      if (moved || !onSelectRef.current) return;
+      const bounds = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+      pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(markerMeshes, false)[0];
+      const marker = hit?.object.userData.marker as EarthMarker | undefined;
+      if (marker) onSelectRef.current(marker);
+    };
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      camera.position.z = THREE.MathUtils.clamp(
+        camera.position.z + event.deltaY * 0.0025,
+        1.65,
+        5.2,
+      );
+    };
+
+    renderer.domElement.addEventListener("pointerdown", pointerDown);
+    renderer.domElement.addEventListener("pointermove", pointerMove);
+    renderer.domElement.addEventListener("pointerup", pointerUp);
+    renderer.domElement.addEventListener("wheel", wheel, { passive: false });
+
+    const resize = () => {
+      const width = Math.max(host.clientWidth, 1);
+      const height = Math.max(host.clientHeight, 1);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    resize();
+
+    let frame = 0;
+    let lastSunUpdate = 0;
+    const render = (time: number) => {
+      if (rotatingRef.current && !dragging) globe.rotation.y += 0.0007;
+      if (time - lastSunUpdate > 60_000) {
+        earthMaterial.uniforms.sunDirection.value.copy(currentSunDirection(new Date()));
+        lastSunUpdate = time;
+      }
+      renderer.render(scene, camera);
+      frame = window.requestAnimationFrame(render);
+    };
+    frame = window.requestAnimationFrame(render);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", pointerDown);
+      renderer.domElement.removeEventListener("pointermove", pointerMove);
+      renderer.domElement.removeEventListener("pointerup", pointerUp);
+      renderer.domElement.removeEventListener("wheel", wheel);
+      renderer.dispose();
+      earth.geometry.dispose();
+      earthMaterial.dispose();
+      dayTexture.dispose();
+      nightTexture.dispose();
+      for (const mesh of markerMeshes) {
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      }
+      host.removeChild(renderer.domElement);
+      cameraRef.current = null;
+    };
+  }, [markers]);
+
+  const zoom = (delta: number) => {
+    const camera = cameraRef.current;
+    if (camera) camera.position.z = THREE.MathUtils.clamp(camera.position.z + delta, 1.65, 5.2);
+  };
+
+  return (
+    <div
+      className={`relative min-h-[420px] overflow-hidden rounded-3xl border border-cyan-400/20 bg-[radial-gradient(circle_at_50%_45%,#102b57_0%,#061329_45%,#020611_100%)] ${className}`}
+      aria-label={ariaLabel}
+    >
+      <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
+      <div ref={fallbackRef} hidden className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-cyan-100">
+        {fallbackMessage}
+      </div>
+      <div className="absolute left-4 top-4 rounded-full border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-cyan-100 backdrop-blur">
+        UTC {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(clock)}
+      </div>
+      <div className="absolute right-4 top-4 flex gap-2">
+        <button type="button" onClick={() => zoom(-0.35)} aria-label="Zoom in" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
+        <button type="button" onClick={() => zoom(0.35)} aria-label="Zoom out" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
+        <button type="button" onClick={() => setRotating((value) => {
+          rotatingRef.current = !value;
+          return !value;
+        })} aria-label={rotating ? "Pause rotation" : "Resume rotation"} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600">{rotating ? <Pause size={16} /> : <Play size={16} />}</button>
+        <button type="button" onClick={() => void hostRef.current?.parentElement?.requestFullscreen()} aria-label="Fullscreen globe" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Expand size={16} /></button>
+      </div>
+      {markers.length === 0 && (
+        <div className="pointer-events-none absolute inset-x-6 bottom-6 rounded-2xl border border-amber-300/20 bg-slate-950/80 p-4 text-center text-sm text-amber-100 backdrop-blur">
+          {emptyMessage}
+        </div>
+      )}
+      <p className="absolute bottom-3 left-4 text-[10px] text-slate-400">
+        NASA Blue Marble / Black Marble 2016
+      </p>
+    </div>
+  );
+}

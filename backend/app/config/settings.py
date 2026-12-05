@@ -138,6 +138,21 @@ class Settings(BaseSettings):
     auth_jwt_audience: str = Field(default="avenqo-clients", alias="AUTH_JWT_AUDIENCE")
     auth_cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
     frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
+    city_geocoding_enabled: bool = Field(default=False, alias="CITY_GEOCODING_ENABLED")
+    city_geocoding_url: str = Field(
+        default="https://nominatim.openstreetmap.org/search",
+        alias="CITY_GEOCODING_URL",
+    )
+    city_geocoding_user_agent: str = Field(
+        default="Avenqo-Sandbox/1.0 (support@avenqo.ca)",
+        alias="CITY_GEOCODING_USER_AGENT",
+    )
+    city_geocoding_timeout_seconds: float = Field(
+        default=8.0,
+        ge=1.0,
+        le=20.0,
+        alias="CITY_GEOCODING_TIMEOUT_SECONDS",
+    )
 
     def public_api_origin(self) -> str:
         """Canonical public API origin for this environment. Never logs secrets."""
@@ -921,4 +936,3 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
-

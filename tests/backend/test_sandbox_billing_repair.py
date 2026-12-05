@@ -310,12 +310,13 @@ def test_sandbox_checkout_uses_the_existing_price_after_pilot_saas_acceptance(db
         def create_customer(self, email: str, name: str, company_id: str) -> str:
             return "cus_checkout_test"
 
-        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None):
+        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None, trial_days=7):
             assert customer_id == "cus_checkout_test"
             assert price_id == "price_professional_existing"
             assert "checkout=success" in success_url
             assert "checkout=cancelled" in cancel_url
             assert idempotency_key
+            assert trial_days == 7
             return "https://checkout.stripe.com/c/pay/cs_test_session"
 
         def create_portal(self, customer_id: str, return_url: str) -> str:
@@ -357,6 +358,45 @@ def test_sandbox_portal_opens_when_real_test_subscription_exists(db_session):
     assert payload.stripe_subscription_linked is True
     assert payload.status == "active"
     assert payload.stripe_payment_status == "active"
+
+
+def test_sandbox_trial_is_offered_only_once_per_company(db_session):
+    eligible_company = _company(db_session)
+    used_company = _company(db_session)
+    db_session.add(BillingAccount(
+        company_id=used_company.id,
+        plan_code="professional",
+        status="canceled",
+        trial_started_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    ))
+    db_session.commit()
+
+    class Provider:
+        trial_days: list[int | None] = []
+
+        def find_customer_by_company(self, company_id: str):
+            return None
+
+        def get_active_subscription(self, customer_id: str):
+            return None
+
+        def create_customer(self, email: str, name: str, company_id: str) -> str:
+            return f"cus_{company_id}"
+
+        def create_checkout(
+            self, customer_id, price_id, company_id, success_url, cancel_url,
+            *, idempotency_key=None, trial_days=7,
+        ):
+            self.trial_days.append(trial_days)
+            return "https://checkout.stripe.test/session"
+
+    provider = Provider()
+    service = BillingService(db_session, provider, _Settings(), None, None)
+
+    service.create_checkout(eligible_company, "professional")
+    service.create_checkout(used_company, "professional")
+
+    assert provider.trial_days == [7, None]
 
 
 def test_refresh_overwrites_stale_period_end_from_subscription_items(db_session):

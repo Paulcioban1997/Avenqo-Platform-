@@ -33,6 +33,7 @@ import { creditBalanceViewModel } from "@/lib/credit-balance";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
+import { formatTrialCountdown } from "@/lib/billing/trial-countdown";
 
 interface ModuleEntitlementItem {
   key: string;
@@ -141,6 +142,7 @@ export function BillingView() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -292,6 +294,21 @@ export function BillingView() {
     });
     return () => { requestVersion.current++; };
   }, [loadData, identity?.company.id]);
+
+  useEffect(() => {
+    if (
+      !subscription.stripe_subscription_linked
+      || subscription.stripe_payment_status !== "trialing"
+      || !subscription.current_period_end
+    ) return;
+
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    subscription.current_period_end,
+    subscription.stripe_payment_status,
+    subscription.stripe_subscription_linked,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -557,6 +574,9 @@ export function BillingView() {
 
   const stripeLinked = Boolean(subscription.stripe_subscription_linked);
   const paymentStatus = subscription.stripe_payment_status || (stripeLinked ? subscription.status : "unlinked");
+  const trialCountdown = paymentStatus === "trialing"
+    ? formatTrialCountdown(subscription.current_period_end, now, locale)
+    : null;
   const formatStripeDate = (value?: string | null) => {
     if (!value) return null;
     const parsed = new Date(value);
@@ -574,7 +594,7 @@ export function BillingView() {
     : paymentStatus === "active"
       ? (locale.startsWith("fr") ? "Actif (Stripe)" : "Active (Stripe)")
       : paymentStatus === "trialing"
-      ? "Essai"
+      ? invoiceTranslations.statusTrialing
       : paymentStatus === "past_due"
       ? "Paiement en retard"
       : paymentStatus === "canceled"
@@ -697,6 +717,18 @@ export function BillingView() {
             <div className="text-[11px] text-slate-400 mt-1">
               {billingTranslations.billingPeriod}: {credits.billing_period || "—"}
             </div>
+            {trialCountdown !== null && subscription.current_period_end && (
+              <div className="mt-1 text-[11px] font-semibold text-blue-600 dark:text-[#00D4FF]">
+                <span>{invoiceTranslations.statusTrialing}: </span>
+                <time
+                  dateTime={subscription.current_period_end}
+                  aria-label={`${invoiceTranslations.statusTrialing}: ${formatStripeDate(subscription.current_period_end)}`}
+                  role="timer"
+                >
+                  {trialCountdown}
+                </time>
+              </div>
+            )}
           </div>
 
           <div>

@@ -134,6 +134,17 @@ class BillingService:
                 return int(item_end)
         return None
 
+    @staticmethod
+    def _record_trial_start(account: BillingAccount, subscription: dict[str, Any]) -> None:
+        if subscription.get("status") != "trialing" or account.trial_started_at is not None:
+            return
+        trial_start = subscription.get("trial_start")
+        account.trial_started_at = (
+            datetime.fromtimestamp(int(trial_start), timezone.utc)
+            if trial_start
+            else datetime.now(timezone.utc)
+        )
+
     def _apply_remote_subscription(self, account: BillingAccount, remote: Any) -> bool:
         remote_dict = self._resource_dict(remote)
         sub_id = remote_dict.get("id")
@@ -148,6 +159,7 @@ class BillingService:
         if period_end:
             # Always overwrite stale local period ends with Stripe's confirmed value.
             account.current_period_end = datetime.fromtimestamp(period_end, timezone.utc)
+        self._record_trial_start(account, remote_dict)
         return True
 
     def _heal_paid_subscription_credits(self, company_id: UUID, customer_id: str) -> None:
@@ -282,6 +294,7 @@ class BillingService:
                 f"{self._settings.frontend_url.rstrip('/')}/billing?checkout=success",
                 f"{self._settings.frontend_url.rstrip('/')}/pricing?checkout=cancelled",
                 idempotency_key=idempotency_key,
+                trial_days=7 if account.trial_started_at is None else None,
             )
 
         # 1. Vérification locale immédiate : abonnement déjà lié et actif
@@ -326,6 +339,7 @@ class BillingService:
             f"{self._settings.frontend_url.rstrip('/')}/billing?checkout=success",
             f"{self._settings.frontend_url.rstrip('/')}/pricing?checkout=cancelled",
             idempotency_key=idempotency_key,
+            trial_days=7 if self._sandbox_test_stripe() and account.trial_started_at is None else None,
         )
 
     def change_plan(self, company_id: UUID, plan_code: str) -> BillingAccount:
@@ -560,6 +574,14 @@ class BillingService:
             data = data.to_dict_recursive()
         elif hasattr(data, "to_dict"):
             data = data.to_dict()
+        if isinstance(data, dict) and isinstance(event.get("livemode"), bool):
+            data["livemode"] = event["livemode"]
+        if (
+            event_type in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}
+            and isinstance(data, dict)
+            and isinstance(event.get("created"), (int, float))
+        ):
+            data.setdefault("_avenqo_event_created", event["created"])
         if event_type.startswith("customer.subscription."):
             self._sync_subscription(data, event_type=event_type)
         elif event_type.startswith("invoice."):
@@ -604,7 +626,13 @@ class BillingService:
         if not payment_confirmed and checkout.get("payment_status") != "paid":
             if purchase.status in {"creating", "pending"}:
                 purchase.status = "pending_payment"
+            if isinstance(checkout.get("livemode"), bool):
+                purchase.stripe_livemode = checkout["livemode"]
             return
+        if isinstance(checkout.get("livemode"), bool):
+            purchase.stripe_livemode = checkout["livemode"]
+        if purchase.paid_at is None:
+            purchase.paid_at = self._stripe_datetime(checkout.get("_avenqo_event_created"))
         if purchase.credits_granted > 0 or purchase.status == "refunded":
             return
         credits_to_grant = max(pack.credits - purchase.credits_reversed, 0)
@@ -890,6 +918,7 @@ class BillingService:
         account.stripe_subscription_id = sub_id
         account.plan_code = plan_code
         account.status = str(subscription["status"])
+        self._record_trial_start(account, subscription)
         account.cancel_at_period_end = bool(subscription.get("cancel_at_period_end", False))
         period_end = self._subscription_period_end_ts(subscription)
         if period_end is None:
@@ -938,6 +967,7 @@ class BillingService:
             "company_id": company_id,
             "stripe_subscription_id": str(subscription_id) if subscription_id else None,
             "stripe_customer_id": str(invoice.get("customer") or "") or None,
+            "stripe_livemode": invoice.get("livemode") if isinstance(invoice.get("livemode"), bool) else None,
             "number": invoice.get("number"),
             "plan_code": plan_code,
             "status": str(invoice.get("status") or "unknown"),

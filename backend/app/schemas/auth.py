@@ -18,9 +18,11 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
     country: str = Field(min_length=2, max_length=100)
+    city: str | None = Field(default=None, max_length=120)
     timezone: str = Field(default="America/Toronto", min_length=3, max_length=100)
     industry: str = Field(min_length=2, max_length=120)
     website: str | None = Field(default=None, max_length=255)
+    public_description: str | None = Field(default=None, max_length=500)
     region: str = Field(default="North America", min_length=2, max_length=100)
     company_size: str = Field(default="1-10", min_length=1, max_length=50)
     preferred_language: str = Field(default="fr", min_length=2, max_length=10)

@@ -33,7 +33,9 @@ from backend.app.dependencies.commerce import get_connector_secret_cipher
 from backend.app.models.crm import (
     CRMActivity,
     CRMAppointment,
+    CRMAddress,
     CRMCalendarConnection,
+    CRMClient,
     CRMCustomFieldDefinition,
     CRMContact,
     CRMLead,
@@ -66,7 +68,7 @@ def guard_crm_access(
     path = request.url.path
     writing = request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
     perms = set(effective_permissions(identity.user))
-    if any(bit in path for bit in ("/clients", "/search", "/kpis", "/summary", "/notes", "/pipelines", "/opportunities")):
+    if any(bit in path for bit in ("/clients", "/global-intelligence", "/search", "/kpis", "/summary", "/notes", "/pipelines", "/opportunities")):
         needed = "crm:clients:write" if writing else "crm:clients:read"
     elif "/custom-fields" in path or "/automations" in path or "/calendar" in path:
         needed = "modules:manage"
@@ -604,6 +606,48 @@ def list_clients(
         }
         for c in clients
     ]
+
+
+@router.get("/global-intelligence/markers")
+def list_global_intelligence_markers(
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    rows = db.execute(
+        select(CRMAddress, CRMClient)
+        .join(
+            CRMClient,
+            CRMClient.id == CRMAddress.client_id,
+        )
+        .where(
+            CRMAddress.company_id == tenant.company_id,
+            CRMClient.company_id == tenant.company_id,
+            CRMClient.is_deleted.is_(False),
+            CRMClient.is_synthetic.is_(False),
+            CRMAddress.latitude.is_not(None),
+            CRMAddress.longitude.is_not(None),
+        )
+        .order_by(CRMClient.created_at.desc(), CRMAddress.id)
+    ).all()
+    return {
+        "scope": "tenant_crm_only",
+        "generated_at": datetime.now(timezone.utc),
+        "markers": [
+            {
+                "id": str(address.id),
+                "client_id": str(client.id),
+                "name": client.full_name,
+                "company_name": client.company_name,
+                "status": client.status,
+                "city": address.city,
+                "country": address.country,
+                "latitude": address.latitude,
+                "longitude": address.longitude,
+                "total_revenue": client.total_revenue,
+            }
+            for address, client in rows
+        ],
+    }
 
 
 @router.post("/clients", status_code=status.HTTP_201_CREATED)
@@ -1992,4 +2036,3 @@ async def crm_copilot_chat(
         "reply": msg_reply,
         "status": "success",
     }
-

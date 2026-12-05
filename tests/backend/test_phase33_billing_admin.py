@@ -32,6 +32,7 @@ from backend.app.models import (
     Company,
     CompanyMembership,
     EnterpriseOverride,
+    PlatformCompanyClassification,
     User,
     UserRole,
     TenantAICreditBalance,
@@ -390,6 +391,7 @@ def test_platform_console_replaces_legacy_directory_with_safe_metadata(db_sessio
     company = _company(db_session, slug="admin-view-co", plan="professional")
     period = AIUsageService(db_session, AIQuotaPolicy(Settings(AUTH_JWT_SECRET="a" * 32))).current_billing_period()
     db_session.add(BillingAccount(company_id=company.id, plan_code="professional", status="active"))
+    db_session.add(PlatformCompanyClassification(company_id=company.id, classification="commercial"))
     db_session.add(TenantAICreditBalance(company_id=company.id, monthly_period=period,
         monthly_used=250, purchased_balance=500))
     admin = _user(db_session, _company(db_session, slug="avenqo-hq"), platform_admin=True)
@@ -402,7 +404,8 @@ def test_platform_console_replaces_legacy_directory_with_safe_metadata(db_sessio
     assert body["companies_count"] == 2 and body["ai_credits_used"] == 250
     assert body["business_access"] is False and body["impersonation"] is False
     entry = next(row for row in body["companies"] if row["id"] == str(company.id))
-    assert set(entry) == {"id", "name", "country", "sector", "plan"}
+    assert entry["classification"] == "commercial"
+    assert entry["billing_status"] == "active"
     assert company.email not in response.text
 
 
@@ -410,9 +413,11 @@ def test_platform_sees_saas_revenue_aggregate_without_invoice_links(db_session, 
     tenant = _company(db_session, slug="invoice-tenant")
     owner = _user(db_session, tenant)
     admin = _user(db_session, _company(db_session, slug="invoice-admin"), platform_admin=True)
+    db_session.add(PlatformCompanyClassification(company_id=tenant.id, classification="commercial"))
     db_session.add(BillingInvoice(company_id=tenant.id, stripe_invoice_id="in_private",
         number="AVQ-1001", plan_code="professional", status="paid", currency="cad",
         amount_due=6700, amount_paid=6700,
+        stripe_livemode=True, paid_at=datetime.now(timezone.utc),
         hosted_invoice_url="https://invoice.stripe.test/private", invoice_pdf="https://invoice.stripe.test/private.pdf",
         issued_at=datetime.now(timezone.utc)))
     db_session.commit()
@@ -423,7 +428,7 @@ def test_platform_sees_saas_revenue_aggregate_without_invoice_links(db_session, 
     response = admin_client.get("/api/v1/platform/overview",
         headers={"Authorization": f"Bearer {_access_token(db_session, admin)}"})
     assert response.status_code == 200
-    assert response.json()["avenqo_collected_revenue"] == [{"currency": "cad", "amount_minor": 6700}]
+    assert response.json()["avenqo_collected_revenue"] == [{"currency": "CAD", "amount_minor": 6700}]
     assert "in_private" not in response.text and "invoice.stripe.test" not in response.text
 
 

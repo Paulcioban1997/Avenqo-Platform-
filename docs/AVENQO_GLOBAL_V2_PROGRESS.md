@@ -7,6 +7,38 @@ PR #166 merged into `integration/avenqo-sandbox-latest-20261113` at
 Historical/Live separation, per-mode preferences, accounting views, legal
 profile fields and approved-document preservation are the starting point.
 
+## Global V3 subscriber globe checkpoint - 2026-12-05
+
+The local V3 work remains uncommitted and undeployed. Railway CLI is linked only
+to project `alert-tenderness`, environment `sandbox`; no Production or FISQORA
+operation was performed.
+
+- The Super Admin globe now uses a persistent `platform_globe_visible` company
+  attribute instead of an environment UUID allowlist. Existing companies default
+  to hidden.
+- Migration 0099 enables only the verified Sandbox companies Produits Ero
+  (`9c97cb94-e9f9-46fb-afd4-8a1d21019cff`) and Arcocim
+  (`c25f1f6d-16ad-4aa2-91cd-101b42c8addc`). All other existing companies remain
+  hidden.
+- Their public city-center markers use OpenStreetMap Nominatim results:
+  Montréal `45.5031824, -73.5698065` and Brossard
+  `45.4554579, -73.4678695`. No street address or precise GPS data is stored.
+- New Sandbox registrations can geocode the required official city and country
+  when `CITY_GEOCODING_ENABLED=true`. Successful city-center resolution records
+  the provider and precision and enables the company marker. Provider failure is
+  explicit and does not create fictitious coordinates.
+- The registration UI now requires the official city.
+- Sandbox database remains on migration `0096_merge_accounting_repairs`.
+  Migrations 0097-0099 must not be applied until PR review and required CI pass.
+- Local validation for this batch: 31 targeted backend/security tests, the
+  preserved billing/security selection now at 95 tests, 4 targeted Super Admin
+  Web tests, all 297 Web tests, TypeScript, targeted ESLint,
+  `alembic heads`, IDE diagnostics and `git diff --check` passed.
+- The full backend directory was sampled through 9% and showed the same five
+  early failures already recorded for the pre-existing global matrix; it was
+  stopped before the known slow auto-retraining section. This batch is not
+  claimed as a full-backend green result.
+
 ## Current checkpoint
 
 PR #167 current repair HEAD: `433407cfc040dac0c050bf9a34dcca23d139a1e9`
@@ -239,3 +271,121 @@ Validation for this batch: 10 backend tests passed (registry + Accounting/tax
 integration), 5 frontend tests passed (official links + existing tax panel),
 TypeScript passed, targeted Pyright returned 0 errors/0 warnings. CI now includes
 the registry regression. No browser or filing certification is implied.
+
+## V3 billing lifecycle and test interpreter checkpoint - 2026-12-04
+
+Branch `feat/sandbox-pmc-admin-premium-20261204`, based on Sandbox integration
+`07a88c4546f037d3ee75b908ebf786025e18e621`. Changes remain local and uncommitted.
+
+- Sandbox Stripe Checkout now offers exactly seven trial days without requiring
+  a payment method. At trial end Stripe cancels a trial without a payment method;
+  starting a paid Checkout afterward collects payment normally. Live Stripe
+  configuration does not receive this Sandbox trial.
+- The PMC finance/companies views retain the zero-business-data boundary:
+  companies are unclassified until explicitly reviewed, subscription revenue is
+  separated from credit-pack sales/refunds, and collections require confirmed
+  Stripe Live provenance. Unconnected MRR/ARR, costs and margin remain marked
+  unavailable instead of being estimated.
+- `billing_accounts.trial_started_at` records the first Stripe-confirmed trial
+  per company. Later Checkout sessions do not grant another trial. Revision
+  `0098_company_trial_eligibility` follows `0097_platform_financial_provenance`.
+- The tenant billing page displays a second-by-second countdown from the end date
+  of a linked Stripe subscription, using the existing localized trial-status
+  catalog for the platform's 44 canonical locales. A redirect alone still does
+  not activate an entitlement.
+- `audioop` was removed from Python 3.13+. The backend requirements now include
+  conditional `audioop-lts` for Python >=3.13; the configured Python 3.14 venv
+  passes `pip check`.
+- Backend targeted validation: **94 passed** across platform zero-access,
+  billing admin, billing, Sandbox Stripe repair and trial Checkout tests.
+  Web validation: **14 passed** across countdown, platform console and locale
+  coverage tests; TypeScript passed. Targeted ESLint had zero errors and four
+  warnings in `billing-view.tsx`.
+- Environment limitation: the backend manifest pins `tensorflow==2.21.0`, but
+  the package index available to this Python 3.14 interpreter has no matching
+  distribution (it offered 2.22.0). TensorFlow was not silently upgraded or
+  removed from the manifest. The test venv installed the other declared
+  requirements and the new `audioop-lts` compatibility package. Full backend
+  suite/TensorFlow-dependent tests remain unverified.
+- `alembic heads` confirms one head at `0098_company_trial_eligibility`.
+  PostgreSQL execution/RLS validation for revisions 0097-0098 remains pending.
+  No Sandbox deployment, PR, merge, CI run or deployed SHA verification occurred.
+
+This checkpoint is one billing/security slice, not completion of Global V3.
+Still outstanding: the 3 complete product interfaces and all their functional
+routes, real-time source ingestion/reconciliation and notifications, persistent
+dashboard preferences, configurable trial quotas, full subscription metrics
+and costs, CRM/retail Business Global Intelligence, the separate administrative
+company globe, a licensed no-cost Earth texture/source decision, geographic
+metadata collection, event history, broader multi-tenant/cache/export/AI
+isolation evidence, translation of new surfaces across all 44 locales, Flutter
+and Playwright acceptance, full CI, Sandbox deployment checks and real interface
+captures. No data, payment, paid service or production/FISQORA environment was
+used or changed.
+
+## V3 Python 3.11 and geographic intelligence checkpoint - 2026-12-04
+
+The local branch and Sandbox base are unchanged. The tracked diff and untracked
+files were backed up outside the worktree before this batch. GitHub Sandbox still
+points to `07a88c4546f037d3ee75b908ebf786025e18e621`.
+
+- Railway's backend image and GitHub Actions both use Python 3.11. A project
+  `.venv311` was created with Python 3.11.9 and the complete backend manifest.
+  `tensorflow==2.21.0` imports successfully and `pip check` reports no broken
+  dependencies. No TensorFlow version was changed or removed.
+- PR #170 remains open and was not merged. It targets an older intermediate
+  branch, has only Copilot/GitGuardian checks, lacks the required backend and
+  Next.js CI, and widens platform identities into tenant security routes in
+  conflict with the current zero-business-access boundary.
+- Revision `0099_global_intelligence_geography` adds explicit optional
+  latitude/longitude fields to tenant CRM addresses and public company
+  coordinates/description metadata. PostgreSQL check constraints enforce valid
+  coordinate ranges. Platform grants cover only the public/administrative
+  company fields; they do not grant platform access to CRM addresses.
+- `/api/v1/crm/global-intelligence/markers` returns only non-deleted,
+  non-synthetic clients belonging to the authenticated tenant and only when an
+  address has explicit coordinates. It does not expose email or phone data and
+  never substitutes geocoded or fictional locations.
+- A shared Three.js Earth renderer now uses local official NASA Blue Marble and
+  Black Marble textures, astronomical day/night blending, atmosphere, rotation,
+  drag, zoom, full screen and interactive markers. It has a clear no-WebGL
+  fallback. The obsolete low-resolution texture was removed.
+- Business Global Intelligence opens by default outside Accounting and consumes
+  only the tenant CRM marker endpoint. Global Mission Control uses only AVENQO
+  company public/administrative metadata, subscription status and timezone; it
+  does not expose client business content.
+- Validation completed for this geographic slice: TypeScript passed; targeted
+  ESLint passed; all **296 Web tests** passed; the new tenant isolation test and
+  platform security tests passed (**29 tests**); and `alembic heads` reports the
+  single expected head `0099_global_intelligence_geography`. The previously
+  established billing/security selection was recollected exactly and all
+  **94 tests passed** under Python 3.11 without changing its scope.
+
+This is not a Global V3 completion claim. PostgreSQL execution of revision 0099,
+44-locale catalog integration for the new copy, browser screenshots against the
+official mockups, full backend matrices (including the slow auto-retraining
+case), real-time notifications/reconciliation, configurable trial AI quotas,
+Flutter CI, Sandbox deployment and deployed SHA verification remain outstanding.
+
+## Authenticated-space architecture correction - 2026-12-04
+
+AVENQO Global V3 has exactly two authenticated application spaces:
+
+1. **Business Workspace**, isolated per subscribed company. Business Global
+   Intelligence and its customer globe are part of this existing tenant shell.
+2. **Super Admin — PMC Solutions AI Inc.**, one private platform shell and one
+   platform identity boundary. **Global Mission Control** and **Platform
+   Management** are two views in its shared sidebar, header, authentication and
+   design system.
+
+No third portal, shell, identity type or authentication flow was introduced.
+The platform boundary continues to prevent Super Admin identities from mounting
+tenant business pages, and the public landing page remains unchanged.
+
+The shared Super Admin sidebar now exposes exactly the two administrative views
+named by the official architecture: `Global Mission Control` and `Platform
+Management`. The client shell is explicitly identified as `Business Workspace`.
+Targeted architecture tests pass (**9 tests**) and the complete Web suite passes
+with **297 tests** after this correction. Browser captures were produced for the
+Business Workspace and Super Admin Global Mission Control using honest empty
+states: no subscriber or CRM marker was invented for visual demonstration.
