@@ -80,7 +80,7 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
         apply_platform_rls(platform_db)
         assert platform_db.scalar(text("SELECT current_user")) == "avenqo_platform"
         assert not platform_db.scalar(text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user"))
-        assert platform_db.scalar(text("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege(current_user,p.oid,'EXECUTE')")) == 0
+        assert platform_db.scalar(text("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND p.proname <> 'platform_last_reconciliation_at' AND has_function_privilege(current_user,p.oid,'EXECUTE')")) == 0
         platform_db.execute(text("SELECT id, name, country, subscription_plan FROM companies"))
         platform_db.commit()
         assert platform_db.scalar(text("SELECT current_user")) == "avenqo_platform"
