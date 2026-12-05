@@ -19,7 +19,19 @@ interface TenantMarker extends EarthMarker {
 interface MarkerResponse {
   scope: "tenant_crm_only";
   generated_at: string;
+  workspace: { industry: string | null };
   markers: TenantMarker[];
+}
+
+function sectorMarkerColor(industry: string | null | undefined): string {
+  const normalized = (industry ?? "").toLocaleLowerCase();
+  if (/(health|santé|medical|pharma)/.test(normalized)) return "#34d399";
+  if (/(construction|manufactur|industrial|engineering)/.test(normalized)) return "#f59e0b";
+  if (/(finance|account|insurance|bank)/.test(normalized)) return "#a78bfa";
+  if (/(retail|commerce|product|produit)/.test(normalized)) return "#fb7185";
+  if (/(transport|logistic|automotive|travel)/.test(normalized)) return "#38bdf8";
+  if (/(technology|software|digital|ai|intelligence)/.test(normalized)) return "#22d3ee";
+  return "#60a5fa";
 }
 
 export function BusinessGlobalIntelligence() {
@@ -68,6 +80,11 @@ export function BusinessGlobalIntelligence() {
     () => new Set(data?.markers.map((marker) => marker.client_id) ?? []).size,
     [data],
   );
+  const sectorColor = sectorMarkerColor(data?.workspace.industry);
+  const sectorMarkers = useMemo(
+    () => (data?.markers ?? []).map((marker) => ({ ...marker, color: sectorColor })),
+    [data?.markers, sectorColor],
+  );
   const generatedAt = data?.generated_at
     ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generated_at))
     : "—";
@@ -84,6 +101,9 @@ export function BusinessGlobalIntelligence() {
             {fr
               ? "Clients CRM réels avec coordonnées commerciales explicitement enregistrées dans votre environnement."
               : "Real CRM clients with explicitly recorded business coordinates in your environment."}
+          </p>
+          <p className="mt-3 inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-3 py-1 text-xs font-semibold text-cyan-100">
+            {fr ? "Secteur" : "Industry"}: {data?.workspace.industry || (fr ? "non renseigné" : "not provided")}
           </p>
         </div>
         <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-50">
@@ -102,7 +122,7 @@ export function BusinessGlobalIntelligence() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.7fr)]">
         <EarthGlobe
-          markers={data?.markers ?? []}
+          markers={sectorMarkers}
           ariaLabel={fr ? "Globe interactif des clients CRM autorisés" : "Interactive globe of authorized CRM clients"}
           emptyMessage={fr
             ? "Aucun client CRM réel ne possède encore de coordonnées commerciales. Aucun marqueur fictif n’est affiché."

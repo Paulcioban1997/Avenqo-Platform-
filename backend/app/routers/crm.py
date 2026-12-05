@@ -613,6 +613,9 @@ def list_global_intelligence_markers(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    company_industry = db.scalar(
+        select(Company.industry).where(Company.id == tenant.company_id)
+    )
     rows = db.execute(
         select(CRMAddress, CRMClient)
         .join(
@@ -632,6 +635,7 @@ def list_global_intelligence_markers(
     return {
         "scope": "tenant_crm_only",
         "generated_at": datetime.now(timezone.utc),
+        "workspace": {"industry": company_industry},
         "markers": [
             {
                 "id": str(address.id),

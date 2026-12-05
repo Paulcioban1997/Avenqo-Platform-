@@ -101,6 +101,7 @@ def test_business_global_markers_are_tenant_scoped_real_and_geocoded_only(tmp_pa
         )
 
     assert result["scope"] == "tenant_crm_only"
+    assert result["workspace"] == {"industry": company_a.industry}
     assert len(result["markers"]) == 1
     assert result["markers"][0]["client_id"] == str(visible.id)
     assert result["markers"][0]["city"] == "Toronto"

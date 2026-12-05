@@ -430,6 +430,10 @@ states: no subscriber or CRM marker was invented for visual demonstration.
   in `trialing` state uses that policy when present and otherwise retains its
   normal plan policy. Existing explicit Enterprise tenant overrides keep their
   established priority.
+- Business Global Intelligence now receives the authenticated company's real
+  industry as tenant-scoped workspace context and applies a sector palette to
+  its CRM markers. Missing or unknown industries use a neutral visual palette;
+  no sector, marker or coordinate is inferred or fabricated.
 - The additive migration chain was rebased onto successor `570a0453`; Alembic
   reports the single head `0100_platform_notifications`, and all 9 migration
   compatibility tests pass for both a fresh migration and a schema created from
