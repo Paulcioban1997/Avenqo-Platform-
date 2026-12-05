@@ -9,10 +9,12 @@ branch_labels = depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "billing_accounts",
-        sa.Column("trial_started_at", sa.DateTime(timezone=True), nullable=True),
-    )
+    columns = {item["name"] for item in sa.inspect(op.get_bind()).get_columns("billing_accounts")}
+    if "trial_started_at" not in columns:
+        op.add_column(
+            "billing_accounts",
+            sa.Column("trial_started_at", sa.DateTime(timezone=True), nullable=True),
+        )
 
 
 def downgrade() -> None:

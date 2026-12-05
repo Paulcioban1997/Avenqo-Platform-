@@ -7,73 +7,84 @@ revision = "0097_platform_financial_provenance"
 down_revision = "0096_merge_accounting_repairs"
 branch_labels = depends_on = None
 
+def _add_column_if_missing(table: str, column: sa.Column) -> None:
+    if column.name not in {item["name"] for item in sa.inspect(op.get_bind()).get_columns(table)}:
+        op.add_column(table, column)
+
+
 def upgrade() -> None:
-    op.add_column(
+    # Older Sandbox databases can already contain ORM-created tables/columns.
+    bind = op.get_bind()
+    _add_column_if_missing(
         "billing_invoices",
         sa.Column("stripe_livemode", sa.Boolean(), nullable=True),
     )
-    op.add_column(
+    _add_column_if_missing(
         "ai_credit_purchases",
         sa.Column("stripe_livemode", sa.Boolean(), nullable=True),
     )
-    op.add_column(
+    _add_column_if_missing(
         "ai_credit_purchases",
         sa.Column("paid_at", sa.DateTime(timezone=True), nullable=True),
     )
-    op.create_table(
-        "platform_company_classifications",
-        sa.Column(
-            "company_id",
-            sa.UUID(),
-            sa.ForeignKey("companies.id", ondelete="CASCADE"),
-            primary_key=True,
-        ),
-        sa.Column("classification", sa.String(length=20), nullable=False),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.CheckConstraint(
-            "classification IN ('commercial', 'test', 'demo', 'to_verify')",
-            name="ck_platform_company_classification",
-        ),
-    )
-    op.create_table(
-        "platform_company_classification_events",
-        sa.Column("id", sa.UUID(), primary_key=True),
-        sa.Column(
-            "company_id",
-            sa.UUID(),
-            sa.ForeignKey("companies.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column("actor_user_id", sa.UUID(), nullable=False),
-        sa.Column("previous_classification", sa.String(length=20), nullable=False),
-        sa.Column("classification", sa.String(length=20), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.CheckConstraint(
-            "previous_classification IN ('commercial', 'test', 'demo', 'to_verify')",
-            name="ck_platform_classification_event_previous",
-        ),
-        sa.CheckConstraint(
-            "classification IN ('commercial', 'test', 'demo', 'to_verify')",
-            name="ck_platform_classification_event_current",
-        ),
-    )
-    op.create_index(
-        "ix_platform_company_classification_events_company_id",
-        "platform_company_classification_events",
-        ["company_id"],
-    )
+    if not sa.inspect(bind).has_table("platform_company_classifications"):
+        op.create_table(
+            "platform_company_classifications",
+            sa.Column(
+                "company_id",
+                sa.UUID(),
+                sa.ForeignKey("companies.id", ondelete="CASCADE"),
+                primary_key=True,
+            ),
+            sa.Column("classification", sa.String(length=20), nullable=False),
+            sa.Column(
+                "updated_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
+            sa.CheckConstraint(
+                "classification IN ('commercial', 'test', 'demo', 'to_verify')",
+                name="ck_platform_company_classification",
+            ),
+        )
+    if not sa.inspect(bind).has_table("platform_company_classification_events"):
+        op.create_table(
+            "platform_company_classification_events",
+            sa.Column("id", sa.UUID(), primary_key=True),
+            sa.Column(
+                "company_id",
+                sa.UUID(),
+                sa.ForeignKey("companies.id", ondelete="CASCADE"),
+                nullable=False,
+            ),
+            sa.Column("actor_user_id", sa.UUID(), nullable=False),
+            sa.Column("previous_classification", sa.String(length=20), nullable=False),
+            sa.Column("classification", sa.String(length=20), nullable=False),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
+            sa.CheckConstraint(
+                "previous_classification IN ('commercial', 'test', 'demo', 'to_verify')",
+                name="ck_platform_classification_event_previous",
+            ),
+            sa.CheckConstraint(
+                "classification IN ('commercial', 'test', 'demo', 'to_verify')",
+                name="ck_platform_classification_event_current",
+            ),
+        )
+    if "ix_platform_company_classification_events_company_id" not in {
+        item["name"] for item in sa.inspect(bind).get_indexes("platform_company_classification_events")
+    }:
+        op.create_index(
+            "ix_platform_company_classification_events_company_id",
+            "platform_company_classification_events",
+            ["company_id"],
+        )
 
-    bind = op.get_bind()
     if bind.dialect.name != "postgresql":
         return
 
@@ -92,6 +103,7 @@ def upgrade() -> None:
     bind.execute(sa.text("DROP POLICY IF EXISTS platform_business_deny ON ai_credit_purchases"))
     bind.execute(sa.text("ALTER TABLE ai_credit_purchases ENABLE ROW LEVEL SECURITY"))
     bind.execute(sa.text("ALTER TABLE ai_credit_purchases FORCE ROW LEVEL SECURITY"))
+    bind.execute(sa.text("DROP POLICY IF EXISTS platform_financial_metadata_read ON ai_credit_purchases"))
     bind.execute(
         sa.text(
             "CREATE POLICY platform_financial_metadata_read ON ai_credit_purchases "
@@ -107,6 +119,7 @@ def upgrade() -> None:
         bind.execute(sa.text(f"REVOKE ALL ON TABLE {table} FROM PUBLIC, avenqo_app"))
         bind.execute(sa.text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
         bind.execute(sa.text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
+        bind.execute(sa.text(f"DROP POLICY IF EXISTS platform_operator_only ON {table}"))
         bind.execute(
             sa.text(
                 f"CREATE POLICY platform_operator_only ON {table} "
