@@ -37,6 +37,7 @@ class BillingAccount(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(64), nullable=False, default="inactive")
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_at_period_end: Mapped[bool] = mapped_column(nullable=False, default=False)
+    trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     company: Mapped["Company"] = relationship()
 
@@ -56,6 +57,7 @@ class BillingInvoice(Base):
     stripe_invoice_id: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
+    stripe_livemode: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     plan_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -128,6 +130,7 @@ class AICreditPurchase(TimestampMixin, Base):
         String(255), unique=True, index=True, nullable=True
     )
     stripe_customer_id: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    stripe_livemode: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     pack_code: Mapped[str] = mapped_column(String(64), nullable=False)
     offer_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     plan_code: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -139,6 +142,7 @@ class AICreditPurchase(TimestampMixin, Base):
     currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="creating")
     refunded_amount: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     credits_reversed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     refund_shortfall_credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     review_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -200,4 +204,3 @@ class EnterpriseQuote(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(64), nullable=False, default="received")
 
     company: Mapped["Company"] = relationship()
-

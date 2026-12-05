@@ -522,7 +522,7 @@ function AppShellContent({ children }: AppShellProps) {
                   {showSidebarLogo ? activeTenant : t.brand.name}
                 </div>
                 <div className="text-[9px] font-bold text-slate-400 dark:text-[#94A3B8] tracking-widest uppercase mt-1">
-                  {showSidebarLogo ? chrome.whiteLabel : t.brand.tagline}
+                  {showSidebarLogo ? `${chrome.whiteLabel} · Business Workspace` : "Business Workspace"}
                 </div>
               </div>
             </Link>

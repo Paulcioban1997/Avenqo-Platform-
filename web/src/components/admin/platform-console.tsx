@@ -1,62 +1,1065 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, Building2, CreditCard, Globe, Sparkles, LockKeyhole, RefreshCw } from "lucide-react";
-import { apiFetch } from "@/lib/api-request";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Activity,
+  AlertCircle,
+  Bell,
+  Building2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  CreditCard,
+  Database,
+  Globe2,
+  LayoutDashboard,
+  LockKeyhole,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
+import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
+
+type Classification = "commercial" | "test" | "demo" | "to_verify";
+type Period = "today" | "week" | "month" | "quarter" | "year";
+type CurrencyAmount = { currency: string; amount_minor: number };
+type TrendPoint = { date: string; currency: string; amount_minor: number };
+
+interface Company {
+  id: string;
+  name: string;
+  country: string;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  timezone: string;
+  sector: string;
+  website: string | null;
+  public_description: string | null;
+  logo_url: string | null;
+  globe_visible: boolean;
+  plan: string;
+  classification: Classification;
+  billing_status: string;
+  current_period_end: string | null;
+  trial_started_at: string | null;
+  cancel_at_period_end: boolean;
+  created_at: string;
+  ai_credits_used: number;
+}
 
 interface Overview {
-  companies_count: number; active_subscriptions: number; ai_credits_used: number; ai_credits_period: string;
-  countries: Record<string, number>; sectors: Record<string, number>;
-  avenqo_collected_revenue: { currency: string; amount_minor: number }[];
-  companies: { id: string; name: string; country: string; sector: string; plan: string }[];
+  scope: "platform_metadata_only";
+  generated_at: string;
+  last_reconciliation_at: string | null;
+  companies_count: number;
+  company_classifications: Record<Classification, number>;
+  active_subscriptions: number;
+  active_trials: number;
+  subscription_statuses: Record<Classification, Record<string, number>>;
+  commercial_plans: Record<string, number>;
+  commercial_countries: Record<string, number>;
+  commercial_sectors: Record<string, number>;
+  ai_credits_period: string;
+  ai_credits_used: number;
+  subscription_collections: CurrencyAmount[];
+  credit_pack_sales: CurrencyAmount[];
+  credit_pack_refunds: CurrencyAmount[];
+  avenqo_collected_revenue: CurrencyAmount[];
+  collected_by_period: Record<Period, CurrencyAmount[]>;
+  revenue_trend: TrendPoint[];
+  commercial_data_status: "connected" | "not_connected";
+  financial_data_limits: {
+    mrr_arr: string;
+    infrastructure_costs: string;
+    ai_model_costs: string;
+    subscription_refunds: string;
+    currency_conversion: string;
+  };
+  companies: Company[];
+  infrastructure: {
+    database: string;
+    ai_providers: string;
+    voice: string;
+  };
+  business_access: false;
+  impersonation: false;
+}
+
+interface PlatformNotification {
+  id: string;
+  event_type: "subscription_created";
+  company_id: string;
+  company_name: string;
+  city: string | null;
+  country: string;
+  status: string | null;
+  plan: string | null;
+  created_at: string;
+}
+
+const PAGE_SIZE = 10;
+
+const classificationLabels: Record<Classification, string> = {
+  commercial: "Commercial",
+  test: "Test",
+  demo: "Démonstration",
+  to_verify: "À vérifier",
+};
+
+const statusLabels: Record<string, string> = {
+  active: "Actif",
+  trialing: "Essai",
+  past_due: "En retard",
+  unpaid: "Impayé",
+  canceled: "Annulé",
+  suspended: "Suspendu",
+  inactive: "Inactif",
+  none: "Sans abonnement",
+};
+
+function amountLabel(amount: CurrencyAmount, locale: string) {
+  try {
+    const number = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: amount.currency,
+    });
+    const decimals = number.resolvedOptions().maximumFractionDigits ?? 2;
+    return number.format(amount.amount_minor / 10 ** decimals);
+  } catch (error) {
+    if (error instanceof RangeError) return `Devise invalide (${amount.currency})`;
+    throw error;
+  }
+}
+
+function compactNumber(value: number, locale: string) {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiRequestError && error.publicMessage) return error.publicMessage;
+  if (error instanceof ApiRequestError && error.category === "timeout") return "La requête a expiré. Réessayez.";
+  return fallback;
 }
 
 export function PlatformConsole() {
+  const router = useRouter();
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
-  const t = (a: string, b: string) => fr ? a : b;
+  const language = locale;
   const [data, setData] = useState<Overview | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"mission" | "management">("mission");
+  const [period, setPeriod] = useState<Period>("month");
+  const [search, setSearch] = useState("");
+  const [classificationFilter, setClassificationFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [countryFilter, setCountryFilter] = useState("all");
+  const [planFilter, setPlanFilter] = useState("all");
+  const [sortAscending, setSortAscending] = useState(true);
+  const [page, setPage] = useState(1);
+  const [updatingCompany, setUpdatingCompany] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [notifications, setNotifications] = useState<PlatformNotification[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationToast, setNotificationToast] = useState<PlatformNotification | null>(null);
+  const [notificationError, setNotificationError] = useState("");
+  const lastNotificationRef = useRef<string | null>(null);
+  const notificationsInitializedRef = useRef(false);
+
   const reload = useCallback(async () => {
-    setLoading(true); setError(false);
+    setLoading(true);
+    setError("");
     try {
       const response = await apiFetch("/api/v1/platform/overview", { cache: "no-store" });
-      setData(await response.json());
-    } catch { setData(null); setError(true); }
-    finally { setLoading(false); }
+      const payload = await response.json() as Overview;
+      if (payload.scope !== "platform_metadata_only" || payload.business_access || payload.impersonation) {
+        throw new Error("Réponse de périmètre plateforme invalide.");
+      }
+      setData(payload);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, "Les données sont indisponibles. Réessayez."));
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  useEffect(() => { void reload(); }, [reload]);
-  const number = (value: number) => new Intl.NumberFormat(fr ? "fr-CA" : "en-CA").format(value);
-  const money = (currency: string, minor: number) => {
-    const format = new Intl.NumberFormat(fr ? "fr-CA" : "en-CA", { style: "currency", currency });
-    return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
+
+  useEffect(() => {
+    const initialLoad = window.setTimeout(() => void reload(), 0);
+    const timer = window.setInterval(() => void reload(), 60 * 60 * 1000);
+    return () => {
+      window.clearTimeout(initialLoad);
+      window.clearInterval(timer);
+    };
+  }, [reload]);
+
+  const loadNotifications = useCallback(async () => {
+    const response = await apiFetch("/api/v1/platform/notifications", { cache: "no-store" });
+    const payload = await response.json() as {
+      scope: "platform_metadata_only";
+      notifications: PlatformNotification[];
+    };
+    if (payload.scope !== "platform_metadata_only" || !Array.isArray(payload.notifications)) {
+      throw new Error("Réponse de notifications plateforme invalide.");
+    }
+    const latest = payload.notifications[0] ?? null;
+    if (
+      latest
+      && notificationsInitializedRef.current
+      && latest.id !== lastNotificationRef.current
+    ) {
+      setNotificationToast(latest);
+    }
+    lastNotificationRef.current = latest?.id ?? null;
+    notificationsInitializedRef.current = true;
+    setNotifications(payload.notifications);
+    setNotificationError("");
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => {
+      void loadNotifications().catch((requestError) => {
+        setNotificationError(getErrorMessage(
+          requestError,
+          globalV3Text(
+            locale,
+            "L’historique des notifications est indisponible.",
+            "Notification history is unavailable.",
+          ),
+        ));
+      });
+    };
+    const initialLoad = window.setTimeout(refresh, 0);
+    const timer = window.setInterval(refresh, 15_000);
+    return () => {
+      window.clearTimeout(initialLoad);
+      window.clearInterval(timer);
+    };
+  }, [locale, loadNotifications]);
+
+  const filteredCompanies = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase(language);
+    return (data?.companies ?? [])
+      .filter((company) => !query || [
+        company.name,
+        company.country,
+        company.sector,
+        company.plan,
+      ].some((value) => value.toLocaleLowerCase(language).includes(query)))
+      .filter((company) => classificationFilter === "all" || company.classification === classificationFilter)
+      .filter((company) => statusFilter === "all" || company.billing_status === statusFilter)
+      .filter((company) => countryFilter === "all" || company.country === countryFilter)
+      .filter((company) => planFilter === "all" || company.plan === planFilter)
+      .sort((a, b) => a.name.localeCompare(b.name, language) * (sortAscending ? 1 : -1));
+  }, [countryFilter, classificationFilter, data, language, planFilter, search, sortAscending, statusFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredCompanies.length / PAGE_SIZE));
+  const pageCompanies = filteredCompanies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const countries = [...new Set(data?.companies.map((company) => company.country) ?? [])].sort();
+  const plans = [...new Set(data?.companies.map((company) => company.plan) ?? [])].sort();
+  const updatedAt = data?.last_reconciliation_at
+    ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.last_reconciliation_at))
+    : "—";
+
+  const resetFilters = () => {
+    setSearch("");
+    setClassificationFilter("all");
+    setStatusFilter("all");
+    setCountryFilter("all");
+    setPlanFilter("all");
+    setPage(1);
   };
-  const cards = data ? [
-    { label: t("Entreprises abonnées", "Subscriber companies"), value: data.companies_count, Icon: Building2 },
-    { label: t("Abonnements actifs et essais", "Active subscriptions and trials"), value: data.active_subscriptions, Icon: CreditCard },
-    { label: t("Pays représentés", "Countries represented"), value: Object.keys(data.countries).length, Icon: Globe },
-    { label: t("Crédits IA consommés", "AI credits consumed"), value: data.ai_credits_used, Icon: Sparkles },
-  ] : [];
-  return <main className="min-h-screen bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-100">
-    <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-6 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
-      <div className="flex items-center gap-3"><ShieldCheck className="text-blue-500" size={32}/><div><p className="text-xl font-bold">AVENQO · Platform Admin</p><p className="text-sm text-slate-500">PMC Solutions AI Inc.</p></div></div>
-      <div className="flex items-center gap-4"><ThemeToggle/><button disabled={loading} onClick={() => void reload()} className="rounded-xl border border-slate-300 p-3 dark:border-slate-700" aria-label={t("Actualiser", "Refresh")}><RefreshCw size={18}/></button><button className="text-sm underline" onClick={async () => { try { await apiFetch("/api/v1/auth/logout", { method: "POST" }); window.location.assign("/login"); } catch { setError(true); } }}>{t("Déconnexion", "Sign out")}</button></div>
-    </header>
-    <div className="mx-auto max-w-7xl space-y-8 px-5 py-10 sm:px-8">
-      <div><p className="mb-2 text-sm font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">{t("Administration SaaS", "SaaS administration")}</p><h1 className="text-3xl font-bold sm:text-4xl">{t("Votre plateforme, en toute confidentialité", "Your platform, with tenant privacy")}</h1><p className="mt-3 text-slate-600 dark:text-slate-400">{t("Abonnements AVENQO et métadonnées administratives des entreprises.", "AVENQO subscriptions and administrative company metadata.")}</p></div>
-      <section className="flex gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/30"><LockKeyhole className="shrink-0 text-emerald-600"/><p>{t("Les données métier des clients sont privées. Cet espace ne permet ni de les consulter ni de prendre leur identité.", "Customer business data is private. This space cannot access it or impersonate a customer.")}</p></section>
-      {loading && <p role="status">{t("Chargement des données administratives…", "Loading administrative data…")}</p>}
-      {error && <p role="alert" className="rounded-xl border border-red-300 p-4">{t("Les données sont indisponibles. Réessayez avec Actualiser.", "Data is unavailable. Please try Refresh.")}</p>}
-      {data && <>
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{cards.map(({ label, value, Icon }) => <article key={label} className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"><Icon className="mb-5 text-blue-500"/><p className="text-sm text-slate-500 dark:text-slate-400">{label}</p><p className="mt-2 text-3xl font-bold">{number(value)}</p></article>)}</section>
-        <p className="text-sm text-slate-500">{t("Période des crédits IA", "AI credit period")} : {data.ai_credits_period}</p>
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"><h2 className="text-xl font-semibold">{t("Revenus encaissés par AVENQO", "Revenue collected by AVENQO")}</h2>{data.avenqo_collected_revenue.length ? data.avenqo_collected_revenue.map(row => <p className="mt-3 text-2xl" key={row.currency}>{money(row.currency, row.amount_minor)}</p>) : <p className="mt-3 text-slate-500">{t("Aucun paiement d’abonnement enregistré.", "No subscription payments recorded.")}</p>}</section>
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"><h2 className="p-6 text-xl font-semibold">{t("Comptes entreprises", "Company accounts")}</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100 dark:bg-slate-800"><tr>{[t("Entreprise", "Company"), t("Pays", "Country"), t("Secteur", "Sector"), t("Plan", "Plan")].map(label => <th key={label} className="px-6 py-3">{label}</th>)}</tr></thead><tbody>{data.companies.map(company => <tr key={company.id} className="border-t border-slate-200 dark:border-slate-800"><td className="px-6 py-4 font-medium">{company.name}</td><td className="px-6 py-4">{company.country}</td><td className="px-6 py-4">{company.sector}</td><td className="px-6 py-4">{company.plan}</td></tr>)}</tbody></table></div></section>
-        <section className="rounded-2xl border border-slate-200 p-6 dark:border-slate-800"><h2 className="text-xl font-semibold">{t("Disponibilité technique", "Technical availability")}</h2><p className="mt-3">{t("Base de données : réponse reçue pour cette requête.", "Database: response received for this request.")}</p><p className="mt-2 text-slate-500">{t("Fournisseurs IA et Voice : non mesurés par cet écran.", "AI and Voice providers: not measured by this screen.")}</p></section>
-      </>}
-    </div>
-  </main>;
+
+  async function updateClassification(company: Company, classification: Classification) {
+    setUpdatingCompany(company.id);
+    setActionError("");
+    try {
+      await apiFetch(`/api/v1/platform/companies/${company.id}/classification`, {
+        method: "PATCH",
+        body: JSON.stringify({ classification }),
+      });
+      await reload();
+    } catch (requestError) {
+      setActionError(getErrorMessage(requestError, "La classification n’a pas pu être enregistrée."));
+    } finally {
+      setUpdatingCompany("");
+    }
+  }
+
+  async function logout() {
+    setError("");
+    try {
+      await apiFetch("/api/v1/auth/logout", { method: "POST" });
+      router.push("/login");
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, "La déconnexion a échoué. Réessayez."));
+    }
+  }
+
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
+
+  return (
+    <main className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#07111f] dark:text-slate-100">
+      <div className="flex min-h-screen">
+        <aside className="hidden w-[260px] shrink-0 border-r border-slate-200 bg-white px-4 py-6 dark:border-white/[0.07] dark:bg-[#091525] lg:flex lg:flex-col">
+          <div className="mb-9 flex items-center gap-3 px-2">
+            <div className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-lg shadow-blue-950/30">
+              <ShieldCheck size={23} />
+            </div>
+            <div>
+              <p className="text-sm font-bold tracking-tight">AVENQO</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Super Admin</p>
+            </div>
+          </div>
+          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+            {t("Plateforme", "Platform")}
+          </p>
+          <nav aria-label={t("Navigation plateforme", "Platform navigation")} className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setView("mission")}
+              aria-current={view === "mission" ? "page" : undefined}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
+                view === "mission"
+                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
+                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
+              }`}
+            >
+              <Globe2 size={18} />
+              Global Mission Control
+            </button>
+            <button
+              type="button"
+              onClick={() => { setView("management"); setPage(1); }}
+              aria-current={view === "management" ? "page" : undefined}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
+                view === "management"
+                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
+                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
+              }`}
+            >
+              <LayoutDashboard size={18} />
+              Platform Management
+            </button>
+          </nav>
+          <div className="mt-auto rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-400/15 dark:bg-emerald-400/[0.06]">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <LockKeyhole size={15} />
+              {t("Périmètre sécurisé", "Protected scope")}
+            </div>
+            <p className="text-xs leading-5 text-emerald-900/70 dark:text-slate-400">
+              {t("Métadonnées SaaS uniquement. Aucun accès aux données métier des clients.", "SaaS metadata only. No access to customer business data.")}
+            </p>
+          </div>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#07111f]/90">
+            <div className="flex min-h-[76px] items-center justify-between gap-4 px-4 sm:px-7">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white lg:hidden">
+                  <ShieldCheck size={21} />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold tracking-tight sm:text-base">AVENQO · Super Admin</p>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">PMC Solutions AI Inc.</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+                <div className="hidden items-center gap-2 rounded-full border border-emerald-300/70 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07] dark:text-emerald-300 md:flex">
+                  <span className="size-2 rounded-full bg-emerald-500" />
+                  {t("Synchronisé", "Synced")}
+                </div>
+                <span className="hidden text-xs text-slate-500 xl:block">{updatedAt}</span>
+                <ThemeToggle />
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsOpen((current) => !current)}
+                    aria-label={t("Historique des notifications", "Notification history")}
+                    className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:text-slate-300"
+                  >
+                    <Bell size={16} />
+                    {notifications.length > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-cyan-400" />}
+                  </button>
+                  {notificationsOpen && (
+                    <div className="absolute right-0 top-11 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-white/10 dark:bg-[#0b192a]">
+                      <p className="px-2 pb-2 text-sm font-bold">{t("Abonnements récents", "Recent subscriptions")}</p>
+                      {notificationError && <p role="alert" className="px-2 pb-2 text-xs text-rose-500">{notificationError}</p>}
+                      <div className="max-h-80 space-y-2 overflow-y-auto">
+                        {notifications.length === 0 ? (
+                          <p className="p-3 text-xs text-slate-500">{t("Aucune notification persistée.", "No persisted notification.")}</p>
+                        ) : notifications.map((notification) => (
+                          <button
+                            key={notification.id}
+                            type="button"
+                            onClick={() => {
+                              setView("management");
+                              setSearch(notification.company_name);
+                              setPage(1);
+                              setNotificationsOpen(false);
+                            }}
+                            className="w-full rounded-xl bg-slate-50 p-3 text-left hover:bg-blue-50 dark:bg-white/[0.04] dark:hover:bg-blue-500/10"
+                          >
+                            <span className="block text-sm font-semibold">{notification.company_name}</span>
+                            <span className="mt-1 block text-xs text-slate-500">{notification.plan ?? "—"} · {notification.status ?? "—"} · {new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" }).format(new Date(notification.created_at))}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void reload()}
+                  aria-label={t("Actualiser les données", "Refresh data")}
+                  className="flex size-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:border-cyan-400/40 dark:hover:text-cyan-200"
+                >
+                  <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+                </button>
+                <button type="button" onClick={() => void logout()} className="hidden text-sm font-medium text-slate-500 hover:text-red-500 sm:block">
+                  {t("Déconnexion", "Sign out")}
+                </button>
+              </div>
+            </div>
+            <nav aria-label={t("Navigation mobile", "Mobile navigation")} className="flex gap-2 overflow-x-auto px-4 pb-3 lg:hidden">
+              <button type="button" onClick={() => setView("mission")} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "mission" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
+                Global Mission Control
+              </button>
+              <button type="button" onClick={() => { setView("management"); setPage(1); }} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "management" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
+                Platform Management
+              </button>
+            </nav>
+          </header>
+
+          <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
+            {notificationToast && (
+              <div role="status" className="fixed right-4 top-24 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-cyan-300/30 bg-[#0b192a] p-4 text-white shadow-2xl">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">{t("Nouvel abonnement", "New subscription")}</p>
+                    <p className="mt-1 font-bold">{notificationToast.company_name}</p>
+                    <p className="mt-1 text-xs text-slate-300">{notificationToast.plan ?? "—"} · {notificationToast.status ?? "—"}</p>
+                  </div>
+                  <button type="button" onClick={() => setNotificationToast(null)} aria-label={t("Fermer", "Close")} className="text-slate-400 hover:text-white">×</button>
+                </div>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200">
+                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+            {actionError && (
+              <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200">
+                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                <span>{actionError}</span>
+              </div>
+            )}
+            {loading && !data && <p role="status" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 dark:border-white/10 dark:bg-[#0b192a]">{t("Chargement des données administratives vérifiées…", "Loading verified administrative data…")}</p>}
+
+            {data && view === "mission" && (
+              <Dashboard
+                data={data}
+                selectedPeriod={period}
+                onPeriodChange={setPeriod}
+                locale={language}
+                t={t}
+              />
+            )}
+
+            {data && view === "management" && (
+              <CompanyDirectory
+                companies={pageCompanies}
+                total={filteredCompanies.length}
+                page={page}
+                pageCount={pageCount}
+                pageSize={PAGE_SIZE}
+                search={search}
+                classificationFilter={classificationFilter}
+                statusFilter={statusFilter}
+                countryFilter={countryFilter}
+                planFilter={planFilter}
+                countries={countries}
+                plans={plans}
+                sortAscending={sortAscending}
+                updatingCompany={updatingCompany}
+                locale={language}
+                onSearch={(value) => { setSearch(value); setPage(1); }}
+                onClassificationFilter={(value) => { setClassificationFilter(value); setPage(1); }}
+                onStatusFilter={(value) => { setStatusFilter(value); setPage(1); }}
+                onCountryFilter={(value) => { setCountryFilter(value); setPage(1); }}
+                onPlanFilter={(value) => { setPlanFilter(value); setPage(1); }}
+                onSort={() => setSortAscending((current) => !current)}
+                onReset={resetFilters}
+                onPageChange={setPage}
+                onClassificationChange={updateClassification}
+                t={t}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Dashboard({
+  data,
+  selectedPeriod,
+  onPeriodChange,
+  locale,
+  t,
+}: {
+  data: Overview;
+  selectedPeriod: Period;
+  onPeriodChange: (value: Period) => void;
+  locale: string;
+  t: (french: string, english: string) => string;
+}) {
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const commercialCount = data.company_classifications.commercial ?? 0;
+  const selectedRevenue = data.collected_by_period[selectedPeriod] ?? [];
+  const verifiedRevenue = data.commercial_data_status === "connected";
+  const periodLabels: Record<Period, string> = {
+    today: t("Aujourd’hui", "Today"),
+    week: t("Cette semaine", "This week"),
+    month: t("Ce mois", "This month"),
+    quarter: t("Ce trimestre", "This quarter"),
+    year: t("Cette année", "This year"),
+  };
+  const planItems = Object.entries(data.commercial_plans).sort((a, b) => b[1] - a[1]);
+  const planTotal = planItems.reduce((sum, [, count]) => sum + count, 0);
+  const planGradient = planItems.reduce((state, [, count], index) => {
+    const start = state.offset;
+    const end = start + (planTotal ? count / planTotal * 100 : 0);
+    const colors = ["#38bdf8", "#6366f1", "#a78bfa", "#34d399", "#f59e0b"];
+    state.stops.push(`${colors[index % colors.length]} ${start}% ${end}%`);
+    state.offset = end;
+    return state;
+  }, { offset: 0, stops: [] as string[] });
+  const trendByCurrency = data.revenue_trend.reduce<Record<string, TrendPoint[]>>((groups, point) => {
+    (groups[point.currency] ??= []).push(point);
+    return groups;
+  }, {});
+  const globeCompanies = data.companies.filter(
+    (company) => company.globe_visible && Number.isFinite(company.latitude) && Number.isFinite(company.longitude),
+  );
+  const globeMarkers: EarthMarker[] = globeCompanies.map((company) => ({
+    id: company.id,
+    name: company.name,
+    latitude: company.latitude as number,
+    longitude: company.longitude as number,
+    color: company.billing_status === "active" ? "#22d3ee" : company.billing_status === "trialing" ? "#a78bfa" : "#f59e0b",
+  }));
+  const localTime = selectedCompany ? (() => {
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        timeZone: selectedCompany.timezone,
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date());
+    } catch (error) {
+      if (error instanceof RangeError) return t("Fuseau horaire invalide", "Invalid timezone");
+      throw error;
+    }
+  })() : "";
+
+  return (
+    <>
+      <section className="flex flex-col justify-between gap-5 rounded-3xl border border-blue-900/10 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900 to-[#0b1c34] px-6 py-7 text-white shadow-xl shadow-blue-950/10 dark:border-white/[0.06] sm:flex-row sm:items-end sm:px-8">
+        <div>
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-200/[0.08] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] text-cyan-200">
+            <Activity size={13} />
+            {t("Centre de commandement", "Command center")}
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Global Mission Control</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-blue-100/70">
+            {t("Performance SaaS, abonnements, usage IA et santé de la plateforme. Les montants ne sont affichés que si leur provenance commerciale est vérifiée.", "SaaS performance, subscriptions, AI usage and platform health. Amounts appear only when their commercial provenance is verified.")}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 text-xs text-blue-100/70">
+          <Database size={15} />
+          {t("Actualisation horaire", "Hourly refresh")}
+        </div>
+      </section>
+
+      <section className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(300px,0.72fr)]">
+        <div>
+          <div className="mb-3 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-600 dark:text-cyan-300">AVENQO · PMC Solutions AI Inc.</p>
+              <h2 className="mt-1 text-xl font-bold">{t("Réseau mondial des abonnés", "Global subscriber network")}</h2>
+            </div>
+            <span className="text-xs text-slate-500">{compactNumber(globeCompanies.length, locale)} {t("coordonnées vérifiées", "verified coordinates")}</span>
+          </div>
+          <EarthGlobe
+            markers={globeMarkers}
+            ariaLabel={t("Globe interactif des entreprises AVENQO", "Interactive globe of AVENQO companies")}
+            emptyMessage={t(
+              "Aucune entreprise ne possède encore de coordonnées commerciales explicites. Aucun marqueur fictif n’est affiché.",
+              "No company has explicit business coordinates yet. No fictional marker is displayed.",
+            )}
+            fallbackMessage={t(
+              "Le rendu terrestre 3D n’est pas disponible sur cet appareil.",
+              "3D Earth rendering is unavailable on this device.",
+            )}
+            onSelect={(marker) => setSelectedCompany(data.companies.find((company) => company.id === marker.id) ?? null)}
+          />
+        </div>
+        <aside className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-cyan-400/15 dark:bg-[#08172c]">
+          {selectedCompany ? (
+            <div className="space-y-3">
+              <div className="flex items-start gap-3 border-b border-slate-200 pb-4 dark:border-white/10">
+                <div className="flex size-11 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-500"><Building2 size={22} /></div>
+                <div>
+                  <h3 className="font-bold">{selectedCompany.name}</h3>
+                  <p className="text-sm text-slate-500">{[selectedCompany.city, selectedCompany.country].filter(Boolean).join(", ")}</p>
+                </div>
+              </div>
+              {selectedCompany.public_description && <p className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-white/[0.04]">{selectedCompany.public_description}</p>}
+              <CompanyFact label={t("Secteur", "Industry")} value={selectedCompany.sector} />
+              <CompanyFact label={t("Fuseau horaire", "Timezone")} value={selectedCompany.timezone} />
+              <CompanyFact label={t("Heure locale", "Local time")} value={localTime} />
+              <CompanyFact label={t("Forfait", "Plan")} value={selectedCompany.plan} />
+              <CompanyFact label={t("Abonnement", "Subscription")} value={statusLabels[selectedCompany.billing_status] ?? selectedCompany.billing_status} />
+              <CompanyFact label={t("Inscription", "Registered")} value={new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(selectedCompany.created_at))} />
+              <CompanyFact label={t("Prochain renouvellement", "Next renewal")} value={selectedCompany.current_period_end ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(selectedCompany.current_period_end)) : t("Non disponible", "Unavailable")} />
+              {selectedCompany.website && <a href={selectedCompany.website} target="_blank" rel="noreferrer" className="block rounded-xl bg-blue-600 px-4 py-3 text-center text-sm font-bold text-white hover:bg-blue-500">{t("Site public", "Public website")}</a>}
+              <p className="text-xs text-emerald-600 dark:text-emerald-300">{t("Données administratives et publiques uniquement.", "Administrative and public data only.")}</p>
+            </div>
+          ) : (
+            <div className="flex min-h-[420px] flex-col items-center justify-center text-center">
+              <Globe2 size={36} className="text-cyan-500" />
+              <h3 className="mt-4 font-bold">{t("Sélectionnez une entreprise", "Select a company")}</h3>
+              <p className="mt-2 text-sm text-slate-500">{t("Aucune donnée métier privée n’est accessible depuis cette vue.", "No private business data is accessible from this view.")}</p>
+            </div>
+          )}
+        </aside>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard title={t("Entreprises commerciales", "Commercial companies")} value={compactNumber(commercialCount, locale)} sub={`${compactNumber(data.company_classifications.to_verify ?? 0, locale)} ${t("à vérifier", "to verify")}`} icon={<Building2 size={18} />} tone="cyan" />
+        <MetricCard title={t("Abonnements payants actifs", "Active paid subscriptions")} value={compactNumber(data.active_subscriptions, locale)} sub={`${compactNumber(data.active_trials, locale)} ${t("essais actifs séparés", "active trials, separate")}`} icon={<CreditCard size={18} />} tone="violet" />
+        <MetricCard title={t("Encaissements confirmés", "Confirmed collections")} value={!verifiedRevenue ? t("Données non connectées", "Data not connected") : selectedRevenue.length ? selectedRevenue.map((amount) => amountLabel(amount, locale)).join(" · ") : t("Aucun", "None")} sub={periodLabels[selectedPeriod]} icon={<CircleDollarSign size={18} />} tone="green" />
+        <MetricCard title={t("Crédits IA utilisés", "AI credits used")} value={compactNumber(data.ai_credits_used, locale)} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} icon={<Sparkles size={18} />} tone="blue" />
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="font-semibold">{t("Encaissements vérifiés par période", "Verified collections by period")}</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("Stripe Live uniquement · classés commerciaux · devises non converties", "Stripe Live only · classified commercial · currencies not converted")}</p>
+            </div>
+            <label className="relative">
+              <span className="sr-only">{t("Période des encaissements", "Collections period")}</span>
+              <select value={selectedPeriod} onChange={(event) => onPeriodChange(event.target.value as Period)} className="appearance-none rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-9 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.04]">
+                {(Object.keys(periodLabels) as Period[]).map((key) => <option key={key} value={key}>{periodLabels[key]}</option>)}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
+            </label>
+          </div>
+          {!verifiedRevenue ? (
+            <EmptyState icon={<CircleDollarSign size={23} />} title={t("Données commerciales non connectées", "Commercial data not connected")} body={t("Aucun encaissement Live rattaché à une entreprise classée commerciale n’est disponible. Aucun montant de Stripe Test Mode n’est présenté comme un revenu.", "No Live collection linked to a company classified as commercial is available. Stripe Test Mode payments are not presented as revenue.")} />
+          ) : selectedRevenue.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {selectedRevenue.map((amount) => (
+                <div key={amount.currency} className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.05]">
+                  <p className="text-xs font-medium text-emerald-800/70 dark:text-emerald-200/70">{amount.currency} · {periodLabels[selectedPeriod]}</p>
+                  <p className="mt-2 text-3xl font-bold tracking-tight text-emerald-950 dark:text-emerald-100">{amountLabel(amount, locale)}</p>
+                  <p className="mt-2 text-xs text-emerald-800/70 dark:text-emerald-200/60">{t("Montant par devise; aucune conversion appliquée", "Per-currency total; no conversion applied")}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon={<CircleDollarSign size={23} />} title={t("Aucun encaissement vérifié pour cette période", "No verified collections for this period")} body={t("Les paiements sans mode Stripe confirmé ou sans classification commerciale sont exclus.", "Payments without confirmed Stripe mode or commercial classification are excluded.")} />
+          )}
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <SmallMetric label={t("MRR / ARR", "MRR / ARR")} value={t("Non connecté", "Not connected")} />
+            <SmallMetric label={t("Coûts d’infrastructure", "Infrastructure costs")} value={t("Non connectés", "Not connected")} />
+            <SmallMetric label={t("Coûts des modèles IA", "AI model costs")} value={t("Non connectés", "Not connected")} />
+          </div>
+        </article>
+
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="font-semibold">{t("Répartition des plans commerciaux", "Commercial plan mix")}</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("Comptes explicitement classés", "Explicitly classified accounts")}</p>
+            </div>
+            <Users size={18} className="text-cyan-500" />
+          </div>
+          {planTotal ? (
+            <div className="flex items-center gap-5">
+              <div className="relative size-32 shrink-0 rounded-full" style={{ background: `conic-gradient(${planGradient.stops.join(", ")})` }}>
+                <div className="absolute inset-[13px] flex flex-col items-center justify-center rounded-full bg-white dark:bg-[#0b192a]">
+                  <span className="text-2xl font-bold">{compactNumber(planTotal, locale)}</span>
+                  <span className="text-[10px] text-slate-500">{t("commerciaux", "commercial")}</span>
+                </div>
+              </div>
+              <div className="min-w-0 flex-1 space-y-3">
+                {planItems.map(([plan, count], index) => (
+                  <div key={plan} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="flex min-w-0 items-center gap-2 truncate text-slate-600 dark:text-slate-300">
+                      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: ["#38bdf8", "#6366f1", "#a78bfa", "#34d399", "#f59e0b"][index % 5] }} />
+                      {plan}
+                    </span>
+                    <span className="font-semibold tabular-nums">{count}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <EmptyState icon={<CreditCard size={22} />} title={t("Aucune entreprise commerciale classée", "No classified commercial companies")} body={t("Les comptes restent « À vérifier » tant qu’un administrateur autorisé n’a pas confirmé leur catégorie.", "Accounts remain “To verify” until an authorized administrator confirms their category.")} />
+          )}
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <SmallMetric label={t("Essais actifs", "Active trials")} value={compactNumber(data.active_trials, locale)} />
+            <SmallMetric label={t("Comptes suspendus", "Suspended accounts")} value={compactNumber(data.subscription_statuses.commercial.suspended ?? 0, locale)} />
+          </div>
+        </article>
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,0.8fr)]">
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <h2 className="font-semibold">{t("Tendance des encaissements — 30 jours", "Collection trend — 30 days")}</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("Séries séparées par devise, sans agrégation multidevise", "Separate series by currency, no mixed-currency totals")}</p>
+            </div>
+            <Activity size={18} className="text-blue-500" />
+          </div>
+          {Object.keys(trendByCurrency).length ? (
+            <div className="space-y-5">
+              {Object.entries(trendByCurrency).map(([currency, points]) => {
+                const byDay = new Map(points.map((point) => [point.date, point.amount_minor]));
+                const max = Math.max(1, ...byDay.values());
+                return (
+                  <div key={currency}>
+                    <div className="mb-2 flex justify-between text-xs"><span className="font-semibold">{currency}</span><span className="text-slate-500">{t("échelle propre à la devise", "currency-specific scale")}</span></div>
+                    <div className="flex h-24 items-end gap-1 rounded-xl bg-slate-50 px-2 pt-2 dark:bg-white/[0.025]" role="img" aria-label={`${t("Tendance des encaissements", "Collection trend")} ${currency}`}>
+                      {Array.from({ length: 30 }, (_, index) => {
+                        const day = new Date();
+                        day.setUTCDate(day.getUTCDate() - (29 - index));
+                        const key = day.toISOString().slice(0, 10);
+                        const amount = byDay.get(key) ?? 0;
+                        const height = amount ? Math.max(5, amount / max * 100) : 2;
+                        return <span key={key} title={`${key}: ${amountLabel({ currency, amount_minor: amount }, locale)}`} className={`min-w-0 flex-1 rounded-t-sm ${amount ? "bg-gradient-to-t from-blue-700 to-cyan-400" : "bg-slate-200 dark:bg-white/10"}`} style={{ height: `${height}%` }} />;
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState icon={<Activity size={22} />} title={t("Aucune série vérifiée disponible", "No verified series available")} body={t("Les paiements de test, historiques non documentés et comptes non classés ne sont pas inclus.", "Test payments, undocumented historical records and unclassified accounts are excluded.")} />
+          )}
+        </article>
+
+        <div className="grid gap-4">
+          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a]">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-400/10 dark:text-cyan-300"><Globe2 size={19} /></div>
+              <div><h2 className="font-semibold">{t("Santé de la plateforme", "Platform health")}</h2><p className="text-xs text-slate-500">{t("Mesures réellement disponibles", "Actually available measurements")}</p></div>
+            </div>
+            <HealthRow label={t("Base de données", "Database")} value={data.infrastructure.database === "reachable" ? t("Accessible", "Reachable") : t("Indisponible", "Unavailable")} positive={data.infrastructure.database === "reachable"} />
+            <HealthRow label={t("Fournisseurs IA", "AI providers")} value={t("Non mesurés", "Not measured")} />
+            <HealthRow label="Voice" value={t("Non mesuré", "Not measured")} />
+          </article>
+          <article className="rounded-2xl border border-amber-300/70 bg-amber-50 p-5 dark:border-amber-300/10 dark:bg-amber-300/[0.04]">
+            <div className="flex items-start gap-3">
+              <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
+              <div>
+                <h2 className="text-sm font-semibold text-amber-950 dark:text-amber-100">{t("Flux d’événements", "Event stream")}</h2>
+                <p className="mt-1 text-xs leading-5 text-amber-900/70 dark:text-amber-100/60">{t("Les notifications instantanées ne sont pas connectées. Aucun événement récent n’est simulé.", "Instant notifications are not connected. No recent events are simulated.")}</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-semibold">{t("Indicateurs de provenance", "Data provenance")}</h2><p className="mt-1 text-xs text-slate-500">{t("Sommes monétaires exactes conservées par devise", "Exact monetary amounts retained by currency")}</p></div>
+          <div className={`rounded-full px-3 py-1 text-xs font-semibold ${verifiedRevenue ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-300/10 dark:text-emerald-200" : "bg-amber-100 text-amber-800 dark:bg-amber-300/10 dark:text-amber-200"}`}>
+            {verifiedRevenue ? t("Source commerciale vérifiée", "Commercial source verified") : t("Données commerciales non connectées", "Commercial data not connected")}
+          </div>
+        </div>
+        <p className="mb-4 text-xs text-slate-500">{t("Encaissements bruts confirmés; remboursements de packs présentés séparément. Les remboursements d’abonnements ne sont pas rapprochés.", "Gross confirmed collections; pack refunds shown separately. Subscription refunds are not reconciled.")}</p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <SourceCard label={t("Abonnements", "Subscriptions")} values={data.subscription_collections} locale={locale} />
+          <SourceCard label={t("Packs de crédits IA", "AI credit packs")} values={data.credit_pack_sales} locale={locale} />
+          <SourceCard label={t("Remboursements des packs", "Credit pack refunds")} values={data.credit_pack_refunds} locale={locale} negative />
+          <SourceCard label={t("Conversions de devises", "Currency conversion")} values={[]} emptyLabel={t("Aucune conversion appliquée", "No conversion applied")} locale={locale} />
+        </div>
+      </section>
+    </>
+  );
+}
+
+function CompanyDirectory({
+  companies,
+  total,
+  page,
+  pageCount,
+  pageSize,
+  search,
+  classificationFilter,
+  statusFilter,
+  countryFilter,
+  planFilter,
+  countries,
+  plans,
+  sortAscending,
+  updatingCompany,
+  locale,
+  onSearch,
+  onClassificationFilter,
+  onStatusFilter,
+  onCountryFilter,
+  onPlanFilter,
+  onSort,
+  onReset,
+  onPageChange,
+  onClassificationChange,
+  t,
+}: {
+  companies: Company[];
+  total: number;
+  page: number;
+  pageCount: number;
+  pageSize: number;
+  search: string;
+  classificationFilter: string;
+  statusFilter: string;
+  countryFilter: string;
+  planFilter: string;
+  countries: string[];
+  plans: string[];
+  sortAscending: boolean;
+  updatingCompany: string;
+  locale: string;
+  onSearch: (value: string) => void;
+  onClassificationFilter: (value: string) => void;
+  onStatusFilter: (value: string) => void;
+  onCountryFilter: (value: string) => void;
+  onPlanFilter: (value: string) => void;
+  onSort: () => void;
+  onReset: () => void;
+  onPageChange: (value: number) => void;
+  onClassificationChange: (company: Company, value: Classification) => void;
+  t: (french: string, english: string) => string;
+}) {
+  const number = (value: number) => compactNumber(value, locale);
+  const date = (value: string) => value
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value))
+    : "—";
+  const filters = [
+    { label: t("Classification", "Classification"), value: classificationFilter, change: onClassificationFilter, options: [["all", t("Toutes", "All")], ["commercial", "Commercial"], ["test", "Test"], ["demo", "Démonstration"], ["to_verify", "À vérifier"]] },
+    { label: t("Pays", "Country"), value: countryFilter, change: onCountryFilter, options: [["all", t("Tous les pays", "All countries")], ...countries.map((country) => [country, country])] },
+    { label: t("Plan", "Plan"), value: planFilter, change: onPlanFilter, options: [["all", t("Tous les plans", "All plans")], ...plans.map((plan) => [plan, plan])] },
+    { label: t("Statut", "Status"), value: statusFilter, change: onStatusFilter, options: [["all", t("Tous les statuts", "All statuses")], ...Object.entries(statusLabels).map(([key, label]) => [key, label])] },
+  ];
+
+  return (
+    <>
+      <section className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:flex-row sm:items-end sm:p-8">
+        <div>
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-cyan-300"><Building2 size={14} />{t("Administration SaaS", "SaaS administration")}</div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Platform Management</h1>
+          <h2 className="mt-2 text-base font-semibold">{t("Gestion des entreprises clientes", "Client company management")}</h2>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t("Métadonnées de compte, abonnement et usage SaaS uniquement. Aucun contenu métier privé.", "Account, subscription and SaaS usage metadata only. No private business content.")}</p>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-300/10 dark:bg-emerald-300/[0.05] dark:text-emerald-200"><LockKeyhole size={14} />{t("Accès métier interdit", "Business access denied")}</div>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard title={t("Total des entreprises", "Total companies")} value={number(total)} sub={t("Résultats selon les filtres", "Results matching filters")} icon={<Building2 size={18} />} tone="blue" />
+        <MetricCard title={t("Commerciales", "Commercial")} value={number(companies.filter((company) => company.classification === "commercial").length)} sub={t("Dans cette page", "On this page")} icon={<Users size={18} />} tone="green" />
+        <MetricCard title={t("À vérifier", "To verify")} value={number(companies.filter((company) => company.classification === "to_verify").length)} sub={t("Aucune classification par nom", "Never inferred from name")} icon={<AlertCircle size={18} />} tone="amber" />
+        <MetricCard title={t("Crédits IA — période", "AI credits — period")} value={number(companies.reduce((sum, company) => sum + company.ai_credits_used, 0))} sub={t("Comptes affichés; séparation commerciale au dashboard", "Visible rows; commercial-only on dashboard")} icon={<Sparkles size={18} />} tone="violet" />
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-semibold">{t("Filtres", "Filters")}</h2><p className="mt-1 text-xs text-slate-500">{t("Recherche et filtres appliqués localement aux métadonnées chargées.", "Search and filters applied locally to loaded metadata.")}</p></div>
+          <button type="button" onClick={onReset} className="text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-300">{t("Réinitialiser les filtres", "Reset filters")}</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(130px,1fr))]">
+          <label className="relative">
+            <span className="sr-only">{t("Rechercher une entreprise", "Search company")}</span>
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={search} onChange={(event) => onSearch(event.target.value)} placeholder={t("Rechercher une entreprise…", "Search companies…")} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/[0.03] dark:focus:border-cyan-400/50" />
+          </label>
+          {filters.map((filter) => (
+            <label key={filter.label} className="relative">
+              <span className="sr-only">{filter.label}</span>
+              <select value={filter.value} onChange={(event) => filter.change(event.target.value)} className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 pr-9 text-sm outline-none focus:border-blue-400 dark:border-white/10 dark:bg-[#0b192a] dark:focus:border-cyan-400/50">
+                {filter.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-white/[0.07] sm:px-6">
+          <div>
+            <h2 className="font-semibold">{number(total)} {t("entreprises clientes", "client companies")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{t("Une catégorie « À vérifier » est attribuée par défaut jusqu’à validation explicite.", "“To verify” is the default until explicit review.")}</p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-white/[0.05] dark:text-slate-300">{t("Page", "Page")} {page} / {pageCount}</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1050px] text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-white/[0.025] dark:text-slate-400">
+              <tr>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={onSort} className="flex items-center gap-1 font-bold">{t("Entreprise", "Company")}<span aria-label={sortAscending ? "A à Z" : "Z à A"}>{sortAscending ? "↑" : "↓"}</span></button></th>
+                <th scope="col" className="px-4 py-3">{t("Pays", "Country")}</th>
+                <th scope="col" className="px-4 py-3">{t("Secteur", "Sector")}</th>
+                <th scope="col" className="px-4 py-3">{t("Plan", "Plan")}</th>
+                <th scope="col" className="px-4 py-3">{t("Abonnement", "Subscription")}</th>
+                <th scope="col" className="px-4 py-3">{t("Inscription", "Registered")}</th>
+                <th scope="col" className="px-4 py-3">{t("Crédits IA", "AI credits")}</th>
+                <th scope="col" className="px-4 py-3">{t("Classification", "Classification")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+              {companies.map((company) => (
+                <tr key={company.id} className="transition hover:bg-blue-50/40 dark:hover:bg-white/[0.02]">
+                  <td className="px-4 py-4"><div className="font-semibold">{company.name}</div><div className="mt-1 font-mono text-[10px] text-slate-400">{company.id.slice(0, 8)}</div></td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.country || "—"}</td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.sector || "—"}</td>
+                  <td className="px-4 py-4"><span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-200">{company.plan}</span></td>
+                  <td className="px-4 py-4"><StatusBadge status={company.billing_status} /></td>
+                  <td className="px-4 py-4 text-xs text-slate-500">{date(company.created_at)}</td>
+                  <td className="px-4 py-4 tabular-nums">{number(company.ai_credits_used)}</td>
+                  <td className="px-4 py-4">
+                    <label>
+                      <span className="sr-only">{t("Classification de", "Classification for")} {company.name}</span>
+                      <select
+                        disabled={updatingCompany === company.id}
+                        value={company.classification}
+                        onChange={(event) => void onClassificationChange(company, event.target.value as Classification)}
+                        className="max-w-[150px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold disabled:opacity-50 dark:border-white/10 dark:bg-[#0b192a]"
+                      >
+                        {(Object.keys(classificationLabels) as Classification[]).map((key) => <option key={key} value={key}>{classificationLabels[key]}</option>)}
+                      </select>
+                    </label>
+                  </td>
+                </tr>
+              ))}
+              {!companies.length && <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-500">{t("Aucune entreprise ne correspond à ces filtres.", "No companies match these filters.")}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-4 dark:border-white/[0.07] sm:px-6">
+          <p className="text-xs text-slate-500">{total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} ${t("sur", "of")} ${total}` : t("Aucun résultat", "No results")}</p>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)} aria-label={t("Page précédente", "Previous page")} className="flex size-9 items-center justify-center rounded-lg border border-slate-200 disabled:opacity-40 dark:border-white/10"><ChevronLeft size={16} /></button>
+            <span className="min-w-16 text-center text-xs tabular-nums">{page} / {pageCount}</span>
+            <button type="button" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} aria-label={t("Page suivante", "Next page")} className="flex size-9 items-center justify-center rounded-lg border border-slate-200 disabled:opacity-40 dark:border-white/10"><ChevronRight size={16} /></button>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+          <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-400/10 dark:text-red-300"><AlertCircle size={18} /></div><div><h2 className="font-semibold">{t("Actions destructives", "Destructive actions")}</h2><p className="text-xs text-slate-500">{t("Aucune suppression n’est disponible dans cette interface.", "No deletion action is available in this interface.")}</p></div></div>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{t("Aucun compte ne sera supprimé, archivé ou nettoyé sans contrôles serveur, aperçu, réauthentification, MFA et autorisation explicite.", "No account will be deleted, archived or cleaned without server checks, preview, reauthentication, MFA and explicit authorization.")}</p>
+        </article>
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+          <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-200"><Database size={18} /></div><div><h2 className="font-semibold">{t("Portée des données", "Data scope")}</h2><p className="text-xs text-slate-500">{t("Inventaire administratif SaaS", "SaaS administrative inventory")}</p></div></div>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{t("Les courriels, documents, données comptables, journaux opérationnels métier et contenus IA des entreprises ne sont ni chargés ni exportés.", "Company emails, documents, accounting data, business-operation logs and AI content are neither loaded nor exported.")}</p>
+        </article>
+      </section>
+    </>
+  );
+}
+
+function MetricCard({
+  title,
+  value,
+  sub,
+  icon,
+  tone,
+}: {
+  title: string;
+  value: string;
+  sub: string;
+  icon: React.ReactNode;
+  tone: "blue" | "cyan" | "green" | "violet" | "amber";
+}) {
+  const colors = {
+    blue: "bg-blue-50 text-blue-600 dark:bg-blue-400/10 dark:text-blue-300",
+    cyan: "bg-cyan-50 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-200",
+    green: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300",
+    violet: "bg-violet-50 text-violet-700 dark:bg-violet-400/10 dark:text-violet-300",
+    amber: "bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300",
+  };
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a]">
+      <div className="mb-4 flex items-center justify-between">
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{title}</span>
+        <span className={`flex size-9 items-center justify-center rounded-xl ${colors[tone]}`}>{icon}</span>
+      </div>
+      <p className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{value}</p>
+      <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400"><span className="size-1.5 rounded-full bg-slate-400" />{sub}</p>
+    </article>
+  );
+}
+
+function SmallMetric({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/[0.06] dark:bg-white/[0.025]"><p className="text-[11px] text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>;
+}
+
+function EmptyState({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
+  return <div className="flex min-h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-5 py-7 text-center dark:border-white/10 dark:bg-white/[0.015]"><div className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-white/[0.05] dark:text-slate-400">{icon}</div><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 max-w-lg text-xs leading-5 text-slate-500 dark:text-slate-400">{body}</p></div>;
+}
+
+function CompanyFact({ label, value }: { label: string; value: string }) {
+  return <div className="flex items-start justify-between gap-4 border-b border-slate-200 py-2 text-sm last:border-0 dark:border-white/10"><span className="text-slate-500">{label}</span><span className="text-right font-semibold">{value || "—"}</span></div>;
+}
+
+function HealthRow({ label, value, positive = false }: { label: string; value: string; positive?: boolean }) {
+  return <div className="flex items-center justify-between border-t border-slate-100 py-3 text-xs dark:border-white/[0.05]"><span className="text-slate-500 dark:text-slate-400">{label}</span><span className={`font-semibold ${positive ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500 dark:text-slate-400"}`}>{value}</span></div>;
+}
+
+function SourceCard({
+  label,
+  values,
+  locale,
+  negative = false,
+  emptyLabel,
+}: {
+  label: string;
+  values: CurrencyAmount[];
+  locale: string;
+  negative?: boolean;
+  emptyLabel?: string;
+}) {
+  return <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/[0.06] dark:bg-white/[0.025]"><p className="text-[11px] text-slate-500">{label}</p>{values.length ? values.map((value) => <p key={value.currency} className={`mt-2 text-sm font-semibold tabular-nums ${negative ? "text-red-600 dark:text-red-300" : ""}`}>{negative ? "−" : ""}{amountLabel(value, locale)}</p>) : <p className="mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">{emptyLabel ?? "—"}</p>}</div>;
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const positive = ["active", "trialing"].includes(status);
+  const warning = ["past_due", "unpaid"].includes(status);
+  const label = statusLabels[status] ?? status;
+  const style = positive
+    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+    : warning
+      ? "bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300"
+      : "bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300";
+  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${style}`}>{label}</span>;
 }

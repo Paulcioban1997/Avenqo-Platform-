@@ -54,6 +54,7 @@ class BillingProvider(Protocol):
         cancel_url: str,
         *,
         idempotency_key: str | None = None,
+        trial_days: int | None = 7,
     ) -> str: ...
     def create_credit_checkout(
         self,
@@ -168,20 +169,35 @@ class StripeGateway:
         cancel_url: str,
         *,
         idempotency_key: str | None = None,
+        trial_days: int | None = 7,
     ) -> str:
         self._require_monthly_price(price_id)
         tax_options = self._tax_options()
+        subscription_data: dict[str, Any] = {
+            "metadata": {"avenqo_company_id": company_id},
+        }
+        if self._api_key.startswith("sk_test_") and trial_days is not None:
+            subscription_data.update(
+                {
+                    "trial_period_days": trial_days,
+                    "trial_settings": {
+                        "end_behavior": {"missing_payment_method": "cancel"},
+                    },
+                }
+            )
         params = dict(
             mode="subscription",
             customer=customer_id,
             line_items=[{"price": price_id, "quantity": 1}],
             client_reference_id=company_id,
-            subscription_data={"metadata": {"avenqo_company_id": company_id}},
+            subscription_data=subscription_data,
             adaptive_pricing={"enabled": False},
             success_url=success_url,
             cancel_url=cancel_url,
             **tax_options,
         )
+        if self._api_key.startswith("sk_test_") and trial_days is not None:
+            params["payment_method_collection"] = "if_required"
         extra_kwargs = {"idempotency_key": idempotency_key} if idempotency_key else {}
         try:
             checkout = (

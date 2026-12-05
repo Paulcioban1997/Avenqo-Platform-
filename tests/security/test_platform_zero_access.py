@@ -13,7 +13,15 @@ from backend.app.core.permission_grants import effective_permissions
 from backend.app.core.platform_privacy import PLATFORM_ROLES
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_auth_service
-from backend.app.models import Base, Company, User, UserRole, BillingInvoice
+from backend.app.models import (
+    Base,
+    Company,
+    PlatformCompanyClassification,
+    PlatformCompanyClassificationEvent,
+    User,
+    UserRole,
+    BillingInvoice,
+)
 from backend.app.routers import auth, accounting, datasets, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads, documents
 from backend.app.services.tenant_rls import apply_platform_rls, apply_tenant_rls, set_rls_bypass
 
@@ -28,7 +36,7 @@ def platform_client(tmp_path):
         for name in ("Alpha", "Beta"):
             company = Company(name=name, slug=name.lower(), email=f"private-{name}@example.test", country="CA", industry="Transport", timezone="America/Toronto", subscription_plan="pro")
             db.add(company); db.flush(); companies.append(company)
-        user = User(company_id=companies[0].id, first_name="Platform", last_name="Operator", email="operator@example.com", password_hash="test-only", role=UserRole.OWNER, is_active=True, is_platform_admin=True)
+        user = User(company_id=companies[0].id, first_name="Platform", last_name="Operator", email="operator@example.com", password_hash="test-only", role=UserRole.OWNER, is_active=True, is_platform_admin=True, platform_role="PLATFORM_FINANCE")
         db.add(user); db.commit()
         app = FastAPI()
         for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router, documents.ocr_router):
@@ -61,7 +69,12 @@ def test_operator_cannot_read_business_routes_even_with_company_id(platform_clie
 
 def test_platform_identity_and_overview_never_serialize_private_company_fields(platform_client):
     client, db, user, companies = platform_client
-    db.add(BillingInvoice(company_id=companies[1].id, stripe_invoice_id="private-provider-id", status="paid", currency="cad", subtotal=500, total=500, amount_due=0, amount_paid=500, issued_at=datetime.now(timezone.utc)))
+    now = datetime.now(timezone.utc)
+    db.add(PlatformCompanyClassification(company_id=companies[1].id, classification="commercial"))
+    db.add(BillingInvoice(company_id=companies[1].id, stripe_invoice_id="private-provider-id", status="paid", currency="cad", subtotal=500, total=500, amount_due=0, amount_paid=500, paid_at=now, stripe_livemode=True, issued_at=now))
+    db.add(BillingInvoice(company_id=companies[1].id, stripe_invoice_id="test-mode-invoice", status="paid", currency="cad", subtotal=900, total=900, amount_due=0, amount_paid=900, paid_at=now, stripe_livemode=False, issued_at=now))
+    db.add(BillingInvoice(company_id=companies[1].id, stripe_invoice_id="live-usd-invoice", status="paid", currency="usd", subtotal=1200, total=1200, amount_due=0, amount_paid=1200, paid_at=now, stripe_livemode=True, issued_at=now))
+    db.add(BillingInvoice(company_id=companies[0].id, stripe_invoice_id="unclassified-live-invoice", status="paid", currency="cad", subtotal=4000, total=4000, amount_due=0, amount_paid=4000, paid_at=now, stripe_livemode=True, issued_at=now))
     db.commit()
     identity = client.get("/api/v1/auth/me")
     assert identity.status_code == 200
@@ -73,15 +86,82 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     assert body["companies_count"] == 2
-    assert body["avenqo_collected_revenue"] == [{"currency": "cad", "amount_minor": 500}]
+    assert body["company_classifications"] == {"commercial": 1, "test": 0, "demo": 0, "to_verify": 1}
+    assert body["avenqo_collected_revenue"] == [
+        {"currency": "CAD", "amount_minor": 500},
+        {"currency": "USD", "amount_minor": 1200},
+    ]
+    assert body["commercial_data_status"] == "connected"
+    assert body["financial_data_limits"]["mrr_arr"] == "not_connected"
     assert body["business_access"] is False and body["impersonation"] is False
     assert "private-" not in response.text
-    assert all(set(row) == {"id", "name", "country", "sector", "plan"} for row in body["companies"])
+    assert "test-mode-invoice" not in response.text and "unclassified-live-invoice" not in response.text
+    assert all(set(row) == {
+        "id", "name", "country", "city", "latitude", "longitude", "timezone",
+        "sector", "website", "public_description", "logo_url", "plan",
+        "globe_visible", "classification", "billing_status", "current_period_end",
+        "trial_started_at", "cancel_at_period_end", "created_at", "ai_credits_used",
+    } for row in body["companies"])
+
+
+def test_platform_globe_uses_explicit_company_visibility(platform_client):
+    client, db, _, companies = platform_client
+    companies[1].platform_globe_visible = True
+    db.commit()
+    response = client.get("/api/v1/platform/overview")
+
+    assert response.status_code == 200
+    visibility = {row["id"]: row["globe_visible"] for row in response.json()["companies"]}
+    assert visibility == {
+        str(companies[0].id): False,
+        str(companies[1].id): True,
+    }
+
+
+def test_platform_classification_is_explicit_persistent_and_audited(platform_client):
+    client, db, user, companies = platform_client
+    headers = {"Authorization": "Bearer test"}
+
+    response = client.patch(
+        f"/api/v1/platform/companies/{companies[1].id}/classification",
+        headers=headers,
+        json={"classification": "test"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["classification"] == "test"
+    record = db.get(PlatformCompanyClassification, companies[1].id)
+    assert record.classification == "test"
+    events = db.query(PlatformCompanyClassificationEvent).all()
+    assert len(events) == 1
+    assert events[0].previous_classification == "to_verify"
+    assert events[0].classification == "test"
+    assert events[0].actor_user_id == user.id
+
+    response = client.patch(
+        f"/api/v1/platform/companies/{companies[1].id}/classification",
+        headers=headers,
+        json={"classification": "commercial"},
+    )
+    assert response.status_code == 200
+    assert db.get(PlatformCompanyClassification, companies[1].id).classification == "commercial"
+    assert db.query(PlatformCompanyClassificationEvent).count() == 2
+
+
+def test_platform_classification_rejects_unknown_values_and_unsupported_methods(platform_client):
+    client, db, _, companies = platform_client
+    headers = {"Authorization": "Bearer test"}
+    path = f"/api/v1/platform/companies/{companies[1].id}/classification"
+
+    assert client.patch(path, headers=headers, json={"classification": "guessed-from-name"}).status_code == 422
+    assert client.delete(path, headers=headers).status_code == 405
+    assert db.get(PlatformCompanyClassification, companies[1].id) is None
 
 
 def test_tenant_owner_cannot_access_platform_metadata(platform_client):
     client, db, user, companies = platform_client
     user.is_platform_admin = False
+    user.platform_role = None
     assert client.get("/api/v1/platform/overview").status_code == 403
 
 

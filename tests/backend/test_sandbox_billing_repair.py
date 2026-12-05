@@ -12,6 +12,7 @@ from backend.app.models.base import Base, CompanyStatus, UserRole
 from backend.app.models.billing import BillingAccount, BillingInvoice
 from backend.app.models.company import Company
 from backend.app.models.company_contract import CompanyContract
+from backend.app.models.platform_notification import PlatformNotification
 from backend.app.models.user import User
 from backend.app.routers.billing import _stripe_paid_invoice_ids
 from backend.app.services.billing_service import BillingOperationError, BillingService
@@ -310,12 +311,13 @@ def test_sandbox_checkout_uses_the_existing_price_after_pilot_saas_acceptance(db
         def create_customer(self, email: str, name: str, company_id: str) -> str:
             return "cus_checkout_test"
 
-        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None):
+        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None, trial_days=7):
             assert customer_id == "cus_checkout_test"
             assert price_id == "price_professional_existing"
             assert "checkout=success" in success_url
             assert "checkout=cancelled" in cancel_url
             assert idempotency_key
+            assert trial_days == 7
             return "https://checkout.stripe.com/c/pay/cs_test_session"
 
         def create_portal(self, customer_id: str, return_url: str) -> str:
@@ -357,6 +359,45 @@ def test_sandbox_portal_opens_when_real_test_subscription_exists(db_session):
     assert payload.stripe_subscription_linked is True
     assert payload.status == "active"
     assert payload.stripe_payment_status == "active"
+
+
+def test_sandbox_trial_is_offered_only_once_per_company(db_session):
+    eligible_company = _company(db_session)
+    used_company = _company(db_session)
+    db_session.add(BillingAccount(
+        company_id=used_company.id,
+        plan_code="professional",
+        status="canceled",
+        trial_started_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    ))
+    db_session.commit()
+
+    class Provider:
+        trial_days: list[int | None] = []
+
+        def find_customer_by_company(self, company_id: str):
+            return None
+
+        def get_active_subscription(self, customer_id: str):
+            return None
+
+        def create_customer(self, email: str, name: str, company_id: str) -> str:
+            return f"cus_{company_id}"
+
+        def create_checkout(
+            self, customer_id, price_id, company_id, success_url, cancel_url,
+            *, idempotency_key=None, trial_days=7,
+        ):
+            self.trial_days.append(trial_days)
+            return "https://checkout.stripe.test/session"
+
+    provider = Provider()
+    service = BillingService(db_session, provider, _Settings(), None, None)
+
+    service.create_checkout(eligible_company, "professional")
+    service.create_checkout(used_company, "professional")
+
+    assert provider.trial_days == [7, None]
 
 
 def test_refresh_overwrites_stale_period_end_from_subscription_items(db_session):
@@ -741,6 +782,10 @@ def test_webhook_out_of_order_invoice_and_subscription_checkout_and_stale_delete
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
     assert reloaded.current_period_end == datetime.fromtimestamp(1_892_600_000, timezone.utc)
+    notifications = db_session.scalars(select(PlatformNotification)).all()
+    assert len(notifications) == 1
+    assert notifications[0].event_key == "stripe_subscription:sub_new_pro"
+    assert notifications[0].safe_metadata == {"status": "active", "plan": "professional"}
 
 
 def test_webhook_router_distinguishes_signature_config_and_internal_errors():

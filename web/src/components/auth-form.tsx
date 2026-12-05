@@ -152,6 +152,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         email: email,
         password: password,
         country: form.get("country") || localeDefaults?.bcp47.split('-').at(-1),
+        city: form.get("city"),
         timezone: timezone,
         industry: form.get("industry") || "Commerce",
         currency_code: form.get("currency_code") || localeDefaults?.currency,
@@ -366,6 +367,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     placeholder={s.organization}
                   />
                   <div className="auth-field-row">
+                    <AuthField
+                      name="city"
+                      label={locale === "en" ? "Official city" : "Ville officielle"}
+                      autoComplete="address-level2"
+                      placeholder={locale === "en" ? "City" : "Ville"}
+                    />
                     <label className="auth-field">
                       <span>{s.industry}</span>
                       <select name="industry" defaultValue="Commerce" required>

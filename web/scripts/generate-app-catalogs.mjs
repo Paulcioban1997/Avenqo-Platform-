@@ -5,8 +5,19 @@ const root = resolve(import.meta.dirname, "..");
 const locales = JSON.parse(
   readFileSync(resolve(root, "../shared/locales/canonical_locales.json"), "utf8"),
 ).map((locale) => locale.code);
-const sections = ["auth", "company", "dashboardHome", "assistant", "admin", "phase4d", "phase4e"];
+const sections = [
+  "auth",
+  "company",
+  "dashboardHome",
+  "assistant",
+  "admin",
+  "phase4d",
+  "phase4e",
+];
 const catalogs = {};
+const globalV3Catalogs = JSON.parse(
+  readFileSync(resolve(root, "../shared/locales/global_v3.json"), "utf8"),
+);
 const voiceAuthMessages = JSON.parse(
   readFileSync(resolve(root, "../shared/locales/voice_auth_messages.json"), "utf8"),
 );
@@ -15,7 +26,10 @@ for (const locale of locales) {
   const source = JSON.parse(
     readFileSync(resolve(root, `../frontend/assets/i18n/${locale}.json`), "utf8"),
   );
-  catalogs[locale] = Object.fromEntries(sections.map((section) => [section, source[section]]));
+  catalogs[locale] = {
+    ...Object.fromEntries(sections.map((section) => [section, source[section]])),
+    globalV3: globalV3Catalogs[locale],
+  };
 }
 
 writeFileSync(

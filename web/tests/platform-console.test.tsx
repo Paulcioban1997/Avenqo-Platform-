@@ -1,25 +1,167 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <button>Thème</button> }));
-afterEach(() => { vi.unstubAllGlobals(); });
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
-it("loads only allowlisted SaaS metadata without customer navigation or fake KPIs", async () => {
-  const fetch = vi.fn(async () => Response.json({ companies_count: 2, active_subscriptions: 1, ai_credits_used: 12, ai_credits_period: "2026-12", countries: { CA: 2 }, sectors: {}, avenqo_collected_revenue: [{ currency: "CAD", amount_minor: 2999 }], companies: [{ id: "a", name: "Synthetic Alpha", country: "CA", sector: "Transport", plan: "base" }] }));
+const overview = {
+  scope: "platform_metadata_only",
+  generated_at: "2026-12-04T17:00:00Z",
+  companies_count: 2,
+  company_classifications: { commercial: 1, test: 0, demo: 0, to_verify: 1 },
+  active_subscriptions: 1,
+  active_trials: 0,
+  subscription_statuses: {
+    commercial: { active: 1 },
+    test: {},
+    demo: {},
+    to_verify: { none: 1 },
+  },
+  commercial_plans: { professional: 1 },
+  commercial_countries: { CA: 1 },
+  commercial_sectors: { Transport: 1 },
+  ai_credits_period: "2026-12",
+  ai_credits_used: 12,
+  subscription_collections: [],
+  credit_pack_sales: [],
+  credit_pack_refunds: [],
+  avenqo_collected_revenue: [],
+  collected_by_period: { today: [], week: [], month: [], quarter: [], year: [] },
+  revenue_trend: [],
+  commercial_data_status: "not_connected",
+  financial_data_limits: {
+    mrr_arr: "not_connected",
+    infrastructure_costs: "not_connected",
+    ai_model_costs: "not_connected",
+    subscription_refunds: "not_reconciled",
+    currency_conversion: "not_performed",
+  },
+  companies: [
+    { id: "company-a", name: "Synthetic Alpha", country: "CA", globe_visible: false, sector: "Transport", plan: "professional", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", ai_credits_used: 12 },
+    { id: "company-b", name: "Orion Santé", country: "CA", globe_visible: false, sector: "Health", plan: "demo", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", ai_credits_used: 0 },
+  ],
+  infrastructure: { database: "reachable", ai_providers: "not_measured", voice: "not_measured" },
+  business_access: false,
+  impersonation: false,
+};
+const notificationHistory = { scope: "platform_metadata_only", notifications: [] };
+const platformFetch = async (input: string) => Response.json(
+  input.includes("/platform/notifications") ? notificationHistory : overview,
+);
+
+it("shows only verified financial data and keeps client business content private", async () => {
+  const fetch = vi.fn(platformFetch);
   vi.stubGlobal("fetch", fetch);
-  render(<PlatformConsole/>);
-  expect(await screen.findByText("Synthetic Alpha")).toBeInTheDocument();
-  expect(screen.getByText(/Les données métier des clients sont privées/)).toBeInTheDocument();
-  expect(screen.queryByRole("link")).not.toBeInTheDocument();
-  expect(fetch).toHaveBeenCalledTimes(1);
+  render(<PlatformConsole />);
+
+  expect(await screen.findByRole("heading", { name: "Données commerciales non connectées" })).toBeInTheDocument();
+  expect(screen.getByText("12")).toBeInTheDocument();
+  expect(screen.getByText(/Les montants ne sont affichés que si leur provenance commerciale est vérifiée/)).toBeInTheDocument();
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/platform/overview"), expect.anything());
+
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  expect(await screen.findByText("Synthetic Alpha")).toBeInTheDocument();
+  expect(screen.getByText("Orion Santé")).toBeInTheDocument();
+  expect(screen.queryByText("owner@example.com")).not.toBeInTheDocument();
 });
 
-it("shows an error instead of fabricated platform metrics", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
-  render(<PlatformConsole/>);
-  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("indisponibles"));
-  expect(screen.queryByText("Entreprises abonnées")).not.toBeInTheDocument();
+it("keeps Mission Control and Platform Management in one Super Admin space", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+  const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
+  expect(within(navigation).getAllByRole("button")).toHaveLength(2);
+  expect(within(navigation).getByRole("button", { name: "Global Mission Control" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
+
+  fireEvent.click(within(navigation).getByRole("button", { name: "Platform Management" }));
+
+  expect(await screen.findByRole("heading", { name: "Platform Management" })).toBeInTheDocument();
+  expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
+  expect(within(navigation).getByRole("button", { name: "Platform Management" })).toHaveAttribute("aria-current", "page");
 });
+
+it("persists an explicit account classification through the platform endpoint", async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") return Response.json({ company_id: "company-b", classification: "test" });
+    return platformFetch(input);
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<PlatformConsole />);
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  const selector = await screen.findByRole("combobox", { name: "Classification de Orion Santé" });
+
+  fireEvent.change(selector, { target: { value: "test" } });
+
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/platform/companies/company-b/classification",
+    expect.objectContaining({ method: "PATCH", body: JSON.stringify({ classification: "test" }) }),
+  ));
+});
+
+it("surfaces API failures instead of substituting dashboard metrics", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
+  render(<PlatformConsole />);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("indisponibles"));
+  expect(screen.queryByText("Entreprises commerciales")).not.toBeInTheDocument();
+});
+
+it("shows a popup for a newly persisted subscription and keeps its history", async () => {
+  vi.useFakeTimers();
+  let notifications: PlatformNotificationFixture[] = [];
+  const fetch = vi.fn(async (input: string) => Response.json(
+    input.includes("/platform/notifications")
+      ? { scope: "platform_metadata_only", notifications }
+      : overview,
+  ));
+  vi.stubGlobal("fetch", fetch);
+  render(<PlatformConsole />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+  });
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/platform/notifications",
+    expect.objectContaining({ cache: "no-store" }),
+  );
+
+  notifications = [{
+    id: "notification-1",
+    event_type: "subscription_created",
+    company_id: "company-a",
+    company_name: "Synthetic Alpha",
+    city: "Montréal",
+    country: "CA",
+    status: "trialing",
+    plan: "professional",
+    created_at: "2026-12-04T17:05:00Z",
+  }];
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000);
+    await Promise.resolve();
+  });
+
+  expect(screen.getByRole("status")).toHaveTextContent("Nouvel abonnement");
+  expect(screen.getByRole("status")).toHaveTextContent("Synthetic Alpha");
+  fireEvent.click(screen.getByRole("button", { name: "Historique des notifications" }));
+  expect(screen.getByText("Abonnements récents")).toBeInTheDocument();
+});
+
+interface PlatformNotificationFixture {
+  id: string;
+  event_type: "subscription_created";
+  company_id: string;
+  company_name: string;
+  city: string | null;
+  country: string;
+  status: string | null;
+  plan: string | null;
+  created_at: string;
+}

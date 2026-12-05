@@ -29,9 +29,6 @@ function LegalProfileEditor({ onSaved }: Props) {
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setLoaded(false);
-    setError(null);
     void (async () => {
       try {
         const response = await apiFetch("/api/v1/contracts/legal-profile", { headers: getAuthHeaders(), signal: controller.signal });
@@ -44,6 +41,12 @@ function LegalProfileEditor({ onSaved }: Props) {
     })();
     return () => controller.abort();
   }, [copy.validationError, loadAttempt]);
+  const retryLoad = () => {
+    setLoading(true);
+    setLoaded(false);
+    setError(null);
+    setLoadAttempt(attempt => attempt + 1);
+  };
 
   const fields: Array<[string, string, boolean, string?]> = [
     ["legal_name", copy.legalName, true], ["trade_name", copy.tradeName, false],
@@ -78,7 +81,13 @@ function LegalProfileEditor({ onSaved }: Props) {
         const data = await response.json().catch(() => ({}));
         throw new Error(Array.isArray(data.detail) ? data.detail.map((item: { message?: string; msg?: string }) => item.message || item.msg).join(" ") : typeof data.detail === "string" ? data.detail : copy.validationError);
       }
+      const result = await response.json();
       setSaved(true);
+      if (result.location_status === "unresolved") {
+        setError(fr
+          ? "Le profil est enregistré, mais le centre-ville n’a pas encore pu être vérifié. Aucun marqueur n’a été créé."
+          : "The profile was saved, but the city center could not yet be verified. No marker was created.");
+      }
       onSaved?.(profile);
     } catch (err) { setError(err instanceof Error ? err.message : copy.validationError); }
     finally { setSaving(false); }
@@ -86,7 +95,7 @@ function LegalProfileEditor({ onSaved }: Props) {
   if (loading) return <p role="status">{copy.pdfLoading}</p>;
   if (!loaded) return <div className="space-y-3" role="alert">
     <p>{error || copy.validationError}</p>
-    <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white">{fr ? "Réessayer" : "Retry"}</button>
+    <button type="button" onClick={retryLoad} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white">{fr ? "Réessayer" : "Retry"}</button>
   </div>;
   return <form onSubmit={save} className="space-y-5 rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 dark:border-white/15 dark:bg-[#0B132B] dark:text-white">
     <h2 className="text-lg font-bold">{fr ? "Identité légale et fiscale" : "Legal and tax identity"}</h2>

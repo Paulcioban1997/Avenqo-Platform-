@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.company import Company
 from backend.app.models.company_legal_profile import CompanyLegalProfile
+from backend.app.services.city_geocoding_service import CityCoordinates
 
 
 class LegalProfileValidationError(ValueError):
@@ -146,7 +147,13 @@ class CompanyLegalProfileService:
 
         return errors
 
-    def upsert_profile(self, company_id: UUID, data: dict[str, Any]) -> CompanyLegalProfile:
+    def upsert_profile(
+        self,
+        company_id: UUID,
+        data: dict[str, Any],
+        *,
+        city_coordinates: CityCoordinates | None = None,
+    ) -> CompanyLegalProfile:
         errors = self.validate_profile_payload(data)
         if errors:
             raise LegalProfileValidationError("Données du profil juridique invalides", errors=errors)
@@ -205,13 +212,30 @@ class CompanyLegalProfileService:
         # Synchronisation avec le modèle Company
         company = self.db.get(Company, company_id)
         if company:
+            location_changed = (
+                (company.city or "").strip().casefold()
+                != profile.registered_address_city.strip().casefold()
+            )
             company.billing_email = profile.billing_email
             company.phone = profile.phone
+            company.city = profile.registered_address_city
             if profile.website:
                 company.website = profile.website
             if profile.industry:
                 company.industry = profile.industry
             company.preferred_language = profile.preferred_language
+            if city_coordinates:
+                company.latitude = city_coordinates.latitude
+                company.longitude = city_coordinates.longitude
+                company.geocoding_source = city_coordinates.source
+                company.location_precision = city_coordinates.precision
+                company.platform_globe_visible = True
+            elif location_changed:
+                company.latitude = None
+                company.longitude = None
+                company.geocoding_source = None
+                company.location_precision = None
+                company.platform_globe_visible = False
 
         self.db.commit()
         self.db.refresh(profile)

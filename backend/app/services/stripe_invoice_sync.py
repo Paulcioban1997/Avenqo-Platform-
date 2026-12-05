@@ -105,6 +105,7 @@ def sync_customer_invoices(
             "company_id": company_id,
             "stripe_subscription_id": str(subscription_id) if subscription_id else None,
             "stripe_customer_id": account.stripe_customer_id,
+            "stripe_livemode": invoice.get("livemode") if isinstance(invoice.get("livemode"), bool) else None,
             "number": invoice.get("number"),
             "plan_code": plan_code,
             "status": str(invoice.get("status") or "unknown"),

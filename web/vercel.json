@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_REF\" in promotion/sandbox|integration/avenqo-sandbox-*|feat/sandbox-*|fix/sandbox-*) exit 0;; *) exit 1;; esac",
   "git": {
     "deploymentEnabled": {
       "main": false,
@@ -18,6 +19,8 @@
       "codex/voice-64-65-candidate-20261022": false,
       "codex/voice-multi-tenant-44locales-employee-20261023": false,
       "promotion/sandbox": false,
+      "integration/avenqo-sandbox-latest-20261113": false,
+      "feat/sandbox-pmc-admin-premium-20261204": false,
       "codex/fix-sandbox-owner-login-20261027": false,
       "codex/fix-calendar-oauth-relay-20261027": false
     }
