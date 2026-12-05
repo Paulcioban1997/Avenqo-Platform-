@@ -107,6 +107,17 @@ def _currency_totals(values: dict[str, int]) -> list[dict[str, int | str]]:
     ]
 
 
+def _last_reconciliation_at(db: Session) -> datetime | None:
+    if db.get_bind().dialect.name == "postgresql":
+        return db.scalar(select(func.platform_last_reconciliation_at()))
+    return db.scalar(
+        select(AuditLogEntry.created_at)
+        .where(AuditLogEntry.action == "platform_hourly_reconciliation")
+        .order_by(AuditLogEntry.created_at.desc())
+        .limit(1)
+    )
+
+
 @router.get("/overview")
 def overview(
     response: Response,
@@ -115,12 +126,7 @@ def overview(
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     now = datetime.now(timezone.utc)
-    last_reconciliation_at = db.scalar(
-        select(AuditLogEntry.created_at)
-        .where(AuditLogEntry.action == "platform_hourly_reconciliation")
-        .order_by(AuditLogEntry.created_at.desc())
-        .limit(1)
-    )
+    last_reconciliation_at = _last_reconciliation_at(db)
     period = now.strftime("%Y-%m")
     classification = func.coalesce(PlatformCompanyClassification.classification, "to_verify")
 
