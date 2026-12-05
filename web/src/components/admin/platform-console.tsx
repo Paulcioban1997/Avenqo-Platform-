@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 
@@ -58,6 +59,7 @@ interface Company {
 interface Overview {
   scope: "platform_metadata_only";
   generated_at: string;
+  last_reconciliation_at: string | null;
   companies_count: number;
   company_classifications: Record<Classification, number>;
   active_subscriptions: number;
@@ -151,8 +153,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 export function PlatformConsole() {
   const router = useRouter();
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
-  const language = fr ? "fr-CA" : "en-CA";
+  const language = locale;
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -228,9 +229,11 @@ export function PlatformConsole() {
       void loadNotifications().catch((requestError) => {
         setNotificationError(getErrorMessage(
           requestError,
-          fr
-            ? "L’historique des notifications est indisponible."
-            : "Notification history is unavailable.",
+          globalV3Text(
+            locale,
+            "L’historique des notifications est indisponible.",
+            "Notification history is unavailable.",
+          ),
         ));
       });
     };
@@ -240,7 +243,7 @@ export function PlatformConsole() {
       window.clearTimeout(initialLoad);
       window.clearInterval(timer);
     };
-  }, [fr, loadNotifications]);
+  }, [locale, loadNotifications]);
 
   const filteredCompanies = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(language);
@@ -262,8 +265,8 @@ export function PlatformConsole() {
   const pageCompanies = filteredCompanies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const countries = [...new Set(data?.companies.map((company) => company.country) ?? [])].sort();
   const plans = [...new Set(data?.companies.map((company) => company.plan) ?? [])].sort();
-  const updatedAt = data?.generated_at
-    ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generated_at))
+  const updatedAt = data?.last_reconciliation_at
+    ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.last_reconciliation_at))
     : "—";
 
   const resetFilters = () => {
@@ -301,7 +304,7 @@ export function PlatformConsole() {
     }
   }
 
-  const t = (french: string, english: string) => fr ? french : english;
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#07111f] dark:text-slate-100">

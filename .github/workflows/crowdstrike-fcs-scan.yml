@@ -1,7 +1,7 @@
 name: CrowdStrike Falcon Cloud Security & SBOM
 
-# Architecture Managed PaaS (Railway / Vercel) :
-# Avenqo est déployé sur Railway (conteneurs managés) et Vercel (serverless/edge).
+# Architecture Sandbox Managed PaaS (Railway / Render) :
+# Avenqo Sandbox est déployé sur Railway (backend) et Render (frontend).
 # Aucun agent noyau (`falcon-sensor` / module eBPF kernel) n'est supposé ni installé sur l'hôte.
 # La couverture sécurité CI/CD repose sur :
 #  1. Génération systématique d'inventaires SBOM CycloneDX 1.5 (Python + Node.js), sans licence requise.

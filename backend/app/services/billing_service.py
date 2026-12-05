@@ -251,6 +251,12 @@ class BillingService:
                         if remote:
                             account.stripe_customer_id = alternate
         if remote and self._apply_remote_subscription(account, remote):
+            self._record_subscription_notification(
+                company_id=company.id,
+                subscription_id=account.stripe_subscription_id or "",
+                status=account.status,
+                plan_code=account.plan_code,
+            )
             if account.stripe_customer_id:
                 self._heal_paid_subscription_credits(company.id, account.stripe_customer_id)
             self._session.commit()

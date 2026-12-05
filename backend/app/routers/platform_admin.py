@@ -18,6 +18,7 @@ from backend.app.dependencies.auth import (
 )
 from backend.app.models import (
     AICreditPurchase,
+    AuditLogEntry,
     BillingAccount,
     BillingInvoice,
     Company,
@@ -114,6 +115,12 @@ def overview(
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     now = datetime.now(timezone.utc)
+    last_reconciliation_at = db.scalar(
+        select(AuditLogEntry.created_at)
+        .where(AuditLogEntry.action == "platform_hourly_reconciliation")
+        .order_by(AuditLogEntry.created_at.desc())
+        .limit(1)
+    )
     period = now.strftime("%Y-%m")
     classification = func.coalesce(PlatformCompanyClassification.classification, "to_verify")
 
@@ -283,6 +290,7 @@ def overview(
     return {
         "scope": "platform_metadata_only",
         "generated_at": now,
+        "last_reconciliation_at": last_reconciliation_at,
         "companies_count": len(rows),
         "company_classifications": dict(classification_counts),
         "active_subscriptions": active.get("active", 0),

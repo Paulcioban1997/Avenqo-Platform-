@@ -17,6 +17,7 @@ import {
 import { MODULE_PREVIEW_COPY } from "../src/lib/i18n/module-preview-copy";
 import { COPILOT_CHIPS_COPY } from "../src/lib/i18n/copilot-chips-copy";
 import { reconcileLoginLocale } from "../src/lib/i18n/locale-persistence";
+import { globalV3Text } from "../src/lib/i18n/global-v3-copy";
 
 const requiredAppPaths = [
   "navigation.dashboard",
@@ -79,7 +80,15 @@ describe("Avenqo canonical localization", () => {
   it("reports 44/44 complete application catalogs with valid placeholders", () => {
     const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
     const english = JSON.parse(readFileSync(resolve(catalogRoot, "en.json"), "utf8"));
-    const requiredSections = ["common", "auth", "company", "dashboardHome", "assistant", "admin"];
+    const requiredSections = [
+      "common",
+      "auth",
+      "company",
+      "dashboardHome",
+      "assistant",
+      "admin",
+      "globalV3",
+    ];
     const requiredLeaves = stringLeaves(
       Object.fromEntries(requiredSections.map((section) => [section, english[section]])),
     );
@@ -111,9 +120,37 @@ describe("Avenqo canonical localization", () => {
     console.log("44/44 PASS");
   });
 
+  it("does not present English fallback copy as translated Global V3 coverage", () => {
+    const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
+    const english = JSON.parse(readFileSync(resolve(catalogRoot, "en.json"), "utf8"));
+    const englishGlobalV3 = english.globalV3 as Record<string, string>;
+    const total = Object.keys(englishGlobalV3).length;
+
+    for (const locale of LOCALES.filter(
+      (item) => !item.code.startsWith("en") && !item.code.startsWith("fr"),
+    )) {
+      const localized = JSON.parse(
+        readFileSync(resolve(catalogRoot, `${locale.code}.json`), "utf8"),
+      ).globalV3 as Record<string, string>;
+      const translated = Object.entries(englishGlobalV3)
+        .filter(([key, value]) => localized[key] !== value)
+        .length;
+      expect(translated / total, `${locale.code}:${translated}/${total}`).toBeGreaterThanOrEqual(0.85);
+    }
+  });
+
   it("keeps generated Web application catalogs synchronized with all canonical JSON sources", () => {
     const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
-    const generatedSections = ["auth", "company", "dashboardHome", "assistant", "admin", "phase4d", "phase4e"];
+    const generatedSections = [
+      "auth",
+      "company",
+      "dashboardHome",
+      "assistant",
+      "admin",
+      "phase4d",
+      "phase4e",
+      "globalV3",
+    ];
     expect(Object.keys(APPLICATION_CATALOGS)).toHaveLength(44);
     for (const locale of LOCALES) {
       const source = JSON.parse(readFileSync(resolve(catalogRoot, `${locale.code}.json`), "utf8"));
@@ -133,6 +170,22 @@ describe("Avenqo canonical localization", () => {
         expect(String(value).trim(), `${locale.code}:${path}`).not.toBe("");
       }
     }
+  });
+
+  it("uses canonical translations in Global V3 surfaces for all 44 locales", () => {
+    for (const locale of LOCALES) {
+      expect(
+        globalV3Text(locale.code, "Entreprises", "Companies").trim(),
+        locale.code,
+      ).not.toBe("");
+      expect(
+        globalV3Text(locale.code, "Mission globale", "Global Mission Control").trim(),
+        locale.code,
+      ).not.toBe("");
+    }
+    expect(globalV3Text("ro", "Entreprises", "Companies")).toBe("Companii");
+    expect(globalV3Text("fr-FR", "Entreprises", "Companies")).toBe("Entreprises");
+    expect(globalV3Text("en-GB", "Entreprises", "Companies")).toBe("Companies");
   });
 
   it("keeps the Romanian CRM calendar surface fully localized", () => {

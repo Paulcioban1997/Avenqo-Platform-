@@ -446,3 +446,33 @@ executed on Sandbox PostgreSQL, the hourly server reconciliation and complete
 44-locale coverage still require proof, authenticated screenshots still require
 the user's interactive login, and merge/deployment SHA verification remains
 blocked until the updated PR checks finish successfully.
+
+## Official Sandbox infrastructure and hourly reconciliation - 2026-12-05
+
+- The official Sandbox deployment path is Render for the Next.js frontend,
+  Railway for FastAPI/PostgreSQL, and `https://sandbox.avenqo.ca` as the public
+  domain. Vercel is not a Sandbox deployment dependency.
+- GitHub inspection confirmed that
+  `integration/avenqo-sandbox-latest-20261113` has no branch protection or
+  repository ruleset requiring a Vercel status, and the repository has no
+  deployment webhook. The obsolete Vercel project configuration now ignores
+  `promotion/sandbox`, `integration/avenqo-sandbox-*`, `feat/sandbox-*` and
+  `fix/sandbox-*` branches. Production branches and Vercel projects are not
+  deleted or modified.
+- A Sandbox-only FastAPI worker now reconciles Stripe subscription state every
+  3,600 seconds when `PLATFORM_RECONCILIATION_ENABLED=true`. It is fail-closed
+  outside Sandbox, records each run in the immutable audit log, updates stale
+  subscription state and creates a deduplicated subscription notification when
+  a webhook was missed.
+- Global Mission Control displays the timestamp of the last persisted server
+  reconciliation rather than presenting the page-fetch time as synchronization
+  proof.
+- The Global V3 surfaces now use a dedicated canonical catalog containing 151
+  phrases in each of the 44 supported locales. The completeness test rejects
+  non-English/non-French catalogs when more than 15 percent of the V3 values
+  remain identical to English, so an English fallback cannot be reported as
+  translated coverage. Placeholder integrity and generated Web catalog
+  synchronization remain mandatory.
+- Render now exposes `/api/health` with the runtime `RENDER_GIT_COMMIT` value and
+  `Cache-Control: no-store`, providing a direct SHA proof for the deployed
+  frontend without exposing configuration secrets.

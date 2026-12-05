@@ -333,6 +333,7 @@ def test_legacy_voice_health_cannot_expose_tenant_diagnostics(db_session, admin_
         headers={"Authorization": f"Bearer {_access_token(db_session, platform)}"})
     assert overview.status_code == 200
     assert overview.json()["infrastructure"]["voice"] == "not_measured"
+    assert overview.json()["last_reconciliation_at"] is None
 
 
 def test_platform_cannot_enter_retail_context_even_with_membership(db_session, admin_client):

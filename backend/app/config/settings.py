@@ -105,6 +105,20 @@ class Settings(BaseSettings):
         default="",
         alias="COMMERCE_RECONCILIATION_SCHEDULER_URL",
     )
+    platform_reconciliation_enabled: bool = Field(
+        default=False,
+        alias="PLATFORM_RECONCILIATION_ENABLED",
+    )
+    platform_reconciliation_interval_seconds: int = Field(
+        default=3600,
+        ge=60,
+        alias="PLATFORM_RECONCILIATION_INTERVAL_SECONDS",
+    )
+    platform_reconciliation_initial_delay_seconds: float = Field(
+        default=30.0,
+        ge=0,
+        alias="PLATFORM_RECONCILIATION_INITIAL_DELAY_SECONDS",
+    )
     llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
     llm_model: str = Field(default="gpt-6.2-sol", alias="LLM_MODEL")
     # Chaque fournisseur IA a son propre espace de noms de modèles (les modèles
