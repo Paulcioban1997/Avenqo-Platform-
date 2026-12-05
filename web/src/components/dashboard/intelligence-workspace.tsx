@@ -21,8 +21,8 @@ export function IntelligenceWorkspace({ accounting = false }: { accounting?: boo
 function Workspace({ accounting }: { accounting: boolean }) {
   const { locale } = useLocale();
   const fr = locale.startsWith("fr");
-  const [mode, setMode] = useState<Mode | null>(accounting ? null : "global");
-  const [visited, setVisited] = useState<Mode[]>(accounting ? [] : ["global"]);
+  const [mode, setMode] = useState<Mode | null>(accounting ? null : "history");
+  const [visited, setVisited] = useState<Mode[]>(accounting ? [] : ["history"]);
   const shell = useIntelligenceMode();
   const setShellMode = shell?.setMode;
   useEffect(() => {
@@ -35,7 +35,7 @@ function Workspace({ accounting }: { accounting: boolean }) {
   };
   return <section className="w-full min-w-0 space-y-6 text-slate-900 dark:text-slate-100">
     {mode && <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 backdrop-blur dark:border-white/10 dark:bg-[#0B132B]/95">
-      <span className="font-semibold">{mode === "global" ? "Business Global Intelligence" : mode === "history" ? (fr ? "Intelligence historique" : "Historical intelligence") : "Live Intelligence"}</span>
+      <span className="font-semibold">{mode === "global" ? "Business Global Intelligence" : mode === "history" ? (accounting ? (fr ? "Intelligence historique" : "Historical intelligence") : (fr ? "Tableau de bord intelligent" : "Intelligent dashboard")) : "Live Intelligence"}</span>
       <button type="button" onClick={() => setMode(null)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold focus-visible:outline-2 dark:border-white/20">
         <ArrowLeftRight size={16} />{fr ? "Changer de mode" : "Change mode"}
       </button>
@@ -47,8 +47,8 @@ function Workspace({ accounting }: { accounting: boolean }) {
       <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         {((accounting ? ["history", "live"] : ["global", "history", "live"]) as Mode[]).map((choice) => <button key={choice} type="button" onClick={() => select(choice)} className="group flex flex-col items-start rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/10 dark:bg-[#111D3D] sm:p-10">
           {choice === "global" ? <Globe2 className="mb-8 h-14 w-14 text-cyan-500" /> : choice === "history" ? <ChartNoAxesCombined className="mb-8 h-14 w-14 text-blue-500" /> : <Radio className="mb-8 h-14 w-14 text-emerald-500" />}
-          <h2 className="text-2xl font-bold">{choice === "global" ? "Business Global Intelligence" : choice === "history" ? (fr ? "Intelligence historique" : "Historical intelligence") : "Live Intelligence"}</h2>
-          <p className="mb-8 mt-3 flex-1 text-slate-600 dark:text-slate-300">{choice === "global" ? (fr ? "Globe de vos clients CRM disposant de coordonnées commerciales autorisées." : "Globe of your CRM clients with authorized business coordinates.") : choice === "history" ? (fr ? "Documents importés, périodes, rapports et sources sélectionnées." : "Imported documents, periods, reports and selected sources.") : (fr ? "Événements autorisés, activité sectorielle et état des synchronisations." : "Authorized events, sector activity and synchronization status.")}</p>
+          <h2 className="text-2xl font-bold">{choice === "global" ? "Business Global Intelligence" : choice === "history" ? (accounting ? (fr ? "Intelligence historique" : "Historical intelligence") : (fr ? "Tableau de bord intelligent" : "Intelligent dashboard")) : "Live Intelligence"}</h2>
+          <p className="mb-8 mt-3 flex-1 text-slate-600 dark:text-slate-300">{choice === "global" ? (fr ? "Globe de vos clients CRM disposant de coordonnées commerciales autorisées." : "Globe of your CRM clients with authorized business coordinates.") : choice === "history" ? (accounting ? (fr ? "Documents importés, périodes, rapports et sources sélectionnées." : "Imported documents, periods, reports and selected sources.") : (fr ? "KPI, graphiques, activité récente, analyses IA et sources sélectionnées." : "KPIs, charts, recent activity, AI insights and selected sources.")) : (fr ? "Événements autorisés, activité sectorielle et état des synchronisations." : "Authorized events, sector activity and synchronization status.")}</p>
           <span className={`flex w-full items-center justify-between rounded-xl px-5 py-3 font-bold text-white ${choice === "history" ? "bg-blue-600" : "bg-emerald-700"}`}>{fr ? "Accéder" : "Open"}<ArrowRight size={18} /></span>
         </button>)}
       </div>

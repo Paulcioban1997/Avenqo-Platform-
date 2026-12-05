@@ -112,6 +112,52 @@ def _utc(dt: datetime | None) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
+def _normalize_event_location(location: dict[str, Any] | None) -> dict[str, Any]:
+    if location is None:
+        return {}
+    if not isinstance(location, dict):
+        raise ValueError("Event location must be an object")
+    normalized = {
+        key: location.get(key)
+        for key in ("label", "city", "region", "country", "latitude", "longitude", "provenance", "precision")
+        if location.get(key) is not None
+    }
+    latitude = normalized.get("latitude")
+    longitude = normalized.get("longitude")
+    if (latitude is None) != (longitude is None):
+        raise ValueError("Event location latitude and longitude must be provided together")
+    has_coordinates = latitude is not None and longitude is not None
+    if has_coordinates:
+        assert latitude is not None and longitude is not None
+        if isinstance(latitude, bool) or isinstance(longitude, bool):
+            raise ValueError("Event location coordinates are invalid")
+        try:
+            latitude_value = float(latitude)
+            longitude_value = float(longitude)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Event location coordinates are invalid") from exc
+        if (
+            not math.isfinite(latitude_value)
+            or not math.isfinite(longitude_value)
+            or not -90 <= latitude_value <= 90
+            or not -180 <= longitude_value <= 180
+        ):
+            raise ValueError("Event location coordinates are invalid")
+        normalized["latitude"] = latitude_value
+        normalized["longitude"] = longitude_value
+    normalized["verified"] = bool(location.get("verified", False))
+    if normalized["verified"] and (
+        not has_coordinates
+        or not str(normalized.get("provenance") or "").strip()
+        or not str(normalized.get("precision") or "").strip()
+    ):
+        raise ValueError("Verified event locations require coordinates, provenance and precision")
+    for key in ("label", "city", "region", "country", "provenance", "precision"):
+        if key in normalized:
+            normalized[key] = str(normalized[key]).strip()
+    return normalized
+
+
 def _freshness_state(last_event_at: datetime | None, last_sync_at: datetime | None, *, mode: str) -> dict[str, Any]:
     """Never label an idle source without recent real events as Live."""
     now = datetime.now(timezone.utc)
@@ -446,6 +492,8 @@ class LiveIntelligenceEngine:
         return int(cur_max or 0) + 1
 
     def _serialize_event(self, ev: LiveBusinessEvent) -> dict[str, Any]:
+        stored_payload = dict(ev.payload_json or {})
+        geo = stored_payload.pop("_avenqo_geo", {})
         return {
             "id": str(ev.id),
             "seq_id": ev.seq_id,
@@ -469,7 +517,9 @@ class LiveIntelligenceEngine:
             "out_of_order": ev.out_of_order,
             "provenance": ev.provenance,
             "validation_info": ev.validation_info_json,
-            "payload": ev.payload_json,
+            "origin_location": geo.get("origin") or None,
+            "destination_location": geo.get("destination") or None,
+            "payload": stored_payload,
             "accounting_transaction_id": str(ev.accounting_transaction_id) if ev.accounting_transaction_id else None,
         }
 
@@ -572,6 +622,8 @@ class LiveIntelligenceEngine:
         amount: float | None = None,
         currency: str | None = None,
         provenance: str = "direct_entry",
+        origin_location: dict[str, Any] | None = None,
+        destination_location: dict[str, Any] | None = None,
         validation_info: dict[str, Any] | None = None,
         payload: dict[str, Any] | None = None,
         parent_event_id: UUID | None = None,
@@ -647,6 +699,14 @@ class LiveIntelligenceEngine:
         val_info = dict(validation_info or {})
         val_info.setdefault("validated_at", datetime.now(timezone.utc).isoformat())
         val_info["financial_effect"] = "staged_proposal_or_operational"
+        origin = _normalize_event_location(origin_location)
+        destination = _normalize_event_location(destination_location)
+        stored_payload = dict(payload or {})
+        if origin or destination:
+            stored_payload["_avenqo_geo"] = {
+                "origin": origin or None,
+                "destination": destination or None,
+            }
 
         ev = LiveBusinessEvent(
             seq_id=self._next_seq_id(tenant.company_id),
@@ -669,7 +729,7 @@ class LiveIntelligenceEngine:
             out_of_order=is_ooo,
             provenance=provenance[:120],
             validation_info_json=val_info,
-            payload_json=dict(payload or {}),
+            payload_json=stored_payload,
         )
         self._db.add(ev)
         try:
@@ -923,6 +983,8 @@ class LiveIntelligenceEngine:
             amount=float(body["amount"]) if body.get("amount") is not None else None,
             currency=body.get("currency"),
             provenance=f"webhook:{src.provider}",
+            origin_location=body.get("origin_location"),
+            destination_location=body.get("destination_location"),
             validation_info={"hmac_verified": True, "timestamp": req_ts},
             payload=body.get("payload") if isinstance(body.get("payload"), dict) else body,
         )
