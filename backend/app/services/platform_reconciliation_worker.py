@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import logging
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import sessionmaker
 
 from backend.app.ai.usage.policy import AIQuotaPolicy
@@ -116,6 +116,25 @@ def reconcile_platform_subscriptions(
             company_id=None,
             safe_metadata=result,
         ))
+        if audit_db.get_bind().dialect.name == "postgresql":
+            audit_db.execute(
+                text("""
+                    INSERT INTO platform_reconciliation_status
+                        (id, last_reconciliation_at, checked, updated, failed)
+                    VALUES (1, :completed_at, :checked, :updated, :failed)
+                    ON CONFLICT (id) DO UPDATE SET
+                        last_reconciliation_at = EXCLUDED.last_reconciliation_at,
+                        checked = EXCLUDED.checked,
+                        updated = EXCLUDED.updated,
+                        failed = EXCLUDED.failed
+                """),
+                {
+                    "completed_at": completed_at,
+                    "checked": checked,
+                    "updated": updated,
+                    "failed": failed,
+                },
+            )
         audit_db.commit()
     return result
 

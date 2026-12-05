@@ -476,8 +476,8 @@ blocked until the updated PR checks finish successfully.
 - Render now exposes `/api/health` with the runtime `RENDER_GIT_COMMIT` value and
   `Cache-Control: no-store`, providing a direct SHA proof for the deployed
   frontend without exposing configuration secrets.
-- Migration `0101_platform_reconciliation_proof` adds a parameterless,
-  `SECURITY DEFINER` PostgreSQL function that returns only the latest hourly
-  reconciliation timestamp. Execute is restricted to `avenqo_platform`; the
-  Super Admin does not receive row access to tenant audit records or their
-  metadata.
+- Migration `0101_platform_reconciliation_proof` adds a singleton status table
+  containing only the last hourly reconciliation timestamp and aggregate
+  counts. `avenqo_platform` receives column-limited read access; the Super Admin
+  does not receive row access to tenant audit records or their metadata, and no
+  new `SECURITY DEFINER` function is introduced.
