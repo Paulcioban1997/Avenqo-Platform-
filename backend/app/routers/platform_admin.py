@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
@@ -107,6 +107,20 @@ def _currency_totals(values: dict[str, int]) -> list[dict[str, int | str]]:
     ]
 
 
+def _last_reconciliation_at(db: Session) -> datetime | None:
+    if db.get_bind().dialect.name == "postgresql":
+        return db.scalar(text(
+            "SELECT last_reconciliation_at "
+            "FROM platform_reconciliation_status WHERE id = 1"
+        ))
+    return db.scalar(
+        select(AuditLogEntry.created_at)
+        .where(AuditLogEntry.action == "platform_hourly_reconciliation")
+        .order_by(AuditLogEntry.created_at.desc())
+        .limit(1)
+    )
+
+
 @router.get("/overview")
 def overview(
     response: Response,
@@ -115,12 +129,7 @@ def overview(
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
     now = datetime.now(timezone.utc)
-    last_reconciliation_at = db.scalar(
-        select(AuditLogEntry.created_at)
-        .where(AuditLogEntry.action == "platform_hourly_reconciliation")
-        .order_by(AuditLogEntry.created_at.desc())
-        .limit(1)
-    )
+    last_reconciliation_at = _last_reconciliation_at(db)
     period = now.strftime("%Y-%m")
     classification = func.coalesce(PlatformCompanyClassification.classification, "to_verify")
 
