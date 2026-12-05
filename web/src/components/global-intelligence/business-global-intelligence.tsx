@@ -135,6 +135,11 @@ export function BusinessGlobalIntelligence() {
               <Globe2 size={34} className="text-cyan-500" />
               <h2 className="mt-4 font-bold">{fr ? "Sélectionnez un marqueur" : "Select a marker"}</h2>
               <p className="mt-2 text-sm text-slate-500">{fr ? "Seules les données CRM de votre entreprise peuvent apparaître ici." : "Only your company’s CRM data can appear here."}</p>
+              {(data?.markers.length ?? 0) === 0 && (
+                <Link href="/settings/legal-profile" className="mt-5 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-500">
+                  {fr ? "Renseigner la ville officielle" : "Enter the official city"}
+                </Link>
+              )}
             </div>
           )}
         </aside>

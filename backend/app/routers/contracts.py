@@ -38,6 +38,7 @@ from backend.app.services.company_legal_profile_service import (
     CompanyLegalProfileService,
     LegalProfileValidationError,
 )
+from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 from backend.app.services.signing_challenge_service import SigningChallengeService
 from backend.app.services.tenant_rls import apply_tenant_rls
 from ..services.contract_signature_service import (
@@ -294,12 +295,33 @@ def save_company_legal_profile(
         )
 
     legal_svc = CompanyLegalProfileService(db)
+    coordinates = None
+    location_error = None
+    settings = get_settings()
+    if settings.city_geocoding_enabled:
+        try:
+            coordinates = CityGeocodingService(settings).geocode(
+                payload.registered_address_city,
+                payload.registered_address_country,
+            )
+        except CityGeocodingError as exc:
+            location_error = str(exc)
+            logger.warning(
+                "Company city-center geocoding failed",
+                extra={"company_id": str(tenant.company_id), "reason": location_error},
+            )
     try:
-        profile = legal_svc.upsert_profile(tenant.company_id, payload.model_dump())
+        profile = legal_svc.upsert_profile(
+            tenant.company_id,
+            payload.model_dump(),
+            city_coordinates=coordinates,
+        )
         return {
             "success": True,
             "message": "Profil juridique corporatif validé et enregistré avec succès.",
             "profile_id": str(profile.id),
+            "location_status": "resolved" if coordinates else "unresolved",
+            "location_error": location_error,
         }
     except LegalProfileValidationError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.errors)

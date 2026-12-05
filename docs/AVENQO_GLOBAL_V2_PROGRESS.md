@@ -39,6 +39,28 @@ operation was performed.
   stopped before the known slow auto-retraining section. This batch is not
   claimed as a full-backend green result.
 
+### PR #172 visual correction follow-up
+
+- The Three.js camera now derives its distance from the limiting horizontal or
+  vertical field of view on every `ResizeObserver` update. The globe remains
+  centered and fully framed at 1920x1080, 1440x900, 1280x800 and 390x844 while
+  preserving user zoom, NASA textures and astronomical day/night lighting.
+- Verified markers have keyboard-accessible selector chips. Selecting Produits_Ero
+  or Arcocim opens the corresponding public/administrative company card.
+- The legal-profile editor is now the tenant self-service path for a missing
+  official city. A verified city-center result updates the company marker; a
+  changed unresolved city clears stale coordinates and hides the marker.
+- Gitleaks failure on PR #172 was an exact false positive caused by the literal
+  fake Stripe test value `sk_live_configured`. The test now constructs the fake
+  value at runtime; a clean committed-tree Gitleaks scan reports no leaks. No
+  rule or required check was weakened.
+- Follow-up validation: 47 targeted backend tests and all 297 Web tests passed;
+  TypeScript, targeted ESLint, IDE diagnostics and `git diff --check` passed.
+  Playwright rendered both authenticated shells at all four required viewport
+  sizes using contract fixtures. These previews are not evidence of a real
+  Sandbox login; authenticated Produits_Ero and Arcocim captures remain pending
+  user-entered credentials after Sandbox deployment.
+
 ## Current checkpoint
 
 PR #167 current repair HEAD: `433407cfc040dac0c050bf9a34dcca23d139a1e9`

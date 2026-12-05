@@ -53,6 +53,7 @@ from backend.app.services.company_legal_profile_service import (
     CompanyLegalProfileService,
     LegalProfileValidationError,
 )
+from backend.app.services.city_geocoding_service import CityCoordinates
 from backend.app.services.contract_signature_service import (
     CommercialConfigMismatchError,
     ContractAuthorityError,
@@ -186,6 +187,42 @@ def test_legal_profile_validation_outside_quebec_never_imposes_neq(db_session: S
     assert profile.id is not None
     assert profile.country == "France"
     assert profile.registration_number == "RCS PARIS B 512 890 123"
+
+
+def test_legal_profile_city_center_updates_company_globe_location(db_session: Session):
+    company = _create_company(db_session, country="Canada")
+    data = {
+        "legal_name": "Arcocim",
+        "country": "Canada",
+        "province_state": "Québec",
+        "registered_address_street": "Adresse privée",
+        "registered_address_city": "Brossard",
+        "registered_address_state_province": "Québec",
+        "registered_address_postal_code": "J4W 1A1",
+        "registered_address_country": "Canada",
+        "phone": "+1-450-555-0100",
+        "general_email": "contact@example.com",
+        "billing_email": "billing@example.com",
+        "authorized_representative_first_name": "Test",
+        "authorized_representative_last_name": "Owner",
+        "authorized_representative_email": "owner@example.com",
+        "authorized_representative_title": "Président",
+        "authorized_representative_capacity": "President",
+        "authorized_representative_authority_confirmed": True,
+    }
+
+    CompanyLegalProfileService(db_session).upsert_profile(
+        company.id,
+        data,
+        city_coordinates=CityCoordinates(45.4554579, -73.4678695),
+    )
+    db_session.refresh(company)
+
+    assert company.city == "Brossard"
+    assert company.latitude == 45.4554579
+    assert company.longitude == -73.4678695
+    assert company.location_precision == "city_center"
+    assert company.platform_globe_visible is True
 
 
 def test_legal_profile_authority_declaration_required(db_session: Session):

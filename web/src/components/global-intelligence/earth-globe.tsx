@@ -57,6 +57,8 @@ export function EarthGlobe({
   const hostRef = useRef<HTMLDivElement>(null);
   const fallbackRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const fittedDistanceRef = useRef(3.25);
+  const zoomFactorRef = useRef(1);
   const rotatingRef = useRef(true);
   const onSelectRef = useRef(onSelect);
   const [rotating, setRotating] = useState(true);
@@ -85,7 +87,8 @@ export function EarthGlobe({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    camera.position.set(0, 0, 3.25);
+    camera.position.set(0, 0, fittedDistanceRef.current);
+    camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -97,6 +100,9 @@ export function EarthGlobe({
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
     host.appendChild(renderer.domElement);
 
     const globe = new THREE.Group();
@@ -241,11 +247,12 @@ export function EarthGlobe({
     };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
-      camera.position.z = THREE.MathUtils.clamp(
-        camera.position.z + event.deltaY * 0.0025,
+      zoomFactorRef.current = THREE.MathUtils.clamp(
+        zoomFactorRef.current + event.deltaY * 0.0008,
+        0.72,
         1.65,
-        5.2,
       );
+      camera.position.z = fittedDistanceRef.current * zoomFactorRef.current;
     };
 
     renderer.domElement.addEventListener("pointerdown", pointerDown);
@@ -257,6 +264,12 @@ export function EarthGlobe({
       const width = Math.max(host.clientWidth, 1);
       const height = Math.max(host.clientHeight, 1);
       camera.aspect = width / height;
+      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
+      const limitingFov = Math.min(verticalFov, horizontalFov);
+      fittedDistanceRef.current = 1.14 / Math.sin(limitingFov / 2);
+      camera.position.set(0, 0, fittedDistanceRef.current * zoomFactorRef.current);
+      camera.lookAt(0, 0, 0);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
     };
@@ -300,12 +313,18 @@ export function EarthGlobe({
 
   const zoom = (delta: number) => {
     const camera = cameraRef.current;
-    if (camera) camera.position.z = THREE.MathUtils.clamp(camera.position.z + delta, 1.65, 5.2);
+    if (!camera) return;
+    zoomFactorRef.current = THREE.MathUtils.clamp(
+      zoomFactorRef.current + delta,
+      0.72,
+      1.65,
+    );
+    camera.position.z = fittedDistanceRef.current * zoomFactorRef.current;
   };
 
   return (
     <div
-      className={`relative min-h-[420px] overflow-hidden rounded-3xl border border-cyan-400/20 bg-[radial-gradient(circle_at_50%_45%,#102b57_0%,#061329_45%,#020611_100%)] ${className}`}
+      className={`relative h-[clamp(390px,52vw,620px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/20 bg-[radial-gradient(circle_at_50%_50%,#102b57_0%,#061329_45%,#020611_100%)] ${className}`}
       aria-label={ariaLabel}
     >
       <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
@@ -316,8 +335,8 @@ export function EarthGlobe({
         UTC {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(clock)}
       </div>
       <div className="absolute right-4 top-4 flex gap-2">
-        <button type="button" onClick={() => zoom(-0.35)} aria-label="Zoom in" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
-        <button type="button" onClick={() => zoom(0.35)} aria-label="Zoom out" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
+        <button type="button" onClick={() => zoom(-0.12)} aria-label="Zoom in" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
+        <button type="button" onClick={() => zoom(0.12)} aria-label="Zoom out" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
         <button type="button" onClick={() => setRotating((value) => {
           rotatingRef.current = !value;
           return !value;
@@ -327,6 +346,21 @@ export function EarthGlobe({
       {markers.length === 0 && (
         <div className="pointer-events-none absolute inset-x-6 bottom-6 rounded-2xl border border-amber-300/20 bg-slate-950/80 p-4 text-center text-sm text-amber-100 backdrop-blur">
           {emptyMessage}
+        </div>
+      )}
+      {markers.length > 0 && onSelect && (
+        <div className="absolute inset-x-12 bottom-7 flex gap-2 overflow-x-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {markers.map((marker) => (
+            <button
+              key={marker.id}
+              type="button"
+              onClick={() => onSelectRef.current?.(marker)}
+              className="shrink-0 rounded-full border border-cyan-300/20 bg-slate-950/75 px-3 py-1.5 text-xs font-semibold text-cyan-50 backdrop-blur transition hover:border-cyan-300/60 hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+            >
+              <span className="mr-1.5 inline-block size-2 rounded-full" style={{ backgroundColor: marker.color ?? "#22d3ee" }} />
+              {marker.name}
+            </button>
+          ))}
         </div>
       )}
       <p className="absolute bottom-3 left-4 text-[10px] text-slate-400">

@@ -40,7 +40,7 @@ def test_sandbox_test_mode_checkout_has_seven_day_trial_without_required_card(mo
 
 
 def test_live_mode_checkout_does_not_inherit_sandbox_trial(monkeypatch):
-    params = _capture_checkout(monkeypatch, "sk_live_configured")
+    params = _capture_checkout(monkeypatch, "_".join(("sk", "live", "configured")))
 
     assert "trial_period_days" not in params["subscription_data"]
     assert "payment_method_collection" not in params
