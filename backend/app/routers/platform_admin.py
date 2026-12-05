@@ -23,6 +23,7 @@ from backend.app.models import (
     Company,
     PlatformCompanyClassification,
     PlatformCompanyClassificationEvent,
+    PlatformNotification,
     TenantAICreditBalance,
 )
 
@@ -35,6 +36,47 @@ _PAID_CREDIT_STATUSES = ("paid", "partially_refunded", "refunded")
 
 class CompanyClassificationUpdate(BaseModel):
     classification: CompanyClass
+
+
+@router.get("/notifications")
+def notifications(
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    rows = db.execute(
+        select(
+            PlatformNotification.id,
+            PlatformNotification.event_type,
+            PlatformNotification.safe_metadata,
+            PlatformNotification.created_at,
+            Company.id.label("company_id"),
+            Company.name.label("company_name"),
+            Company.city,
+            Company.country,
+        )
+        .join(Company, Company.id == PlatformNotification.company_id)
+        .order_by(PlatformNotification.created_at.desc(), PlatformNotification.id.desc())
+        .limit(50)
+    ).all()
+    return {
+        "scope": "platform_metadata_only",
+        "notifications": [
+            {
+                "id": str(row.id),
+                "event_type": row.event_type,
+                "company_id": str(row.company_id),
+                "company_name": row.company_name,
+                "city": row.city,
+                "country": row.country,
+                "status": row.safe_metadata.get("status"),
+                "plan": row.safe_metadata.get("plan"),
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ],
+    }
 
 
 def _utc(value: datetime | None) -> datetime | None:

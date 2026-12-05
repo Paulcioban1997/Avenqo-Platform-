@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertCircle,
+  Bell,
   Building2,
   ChevronDown,
   ChevronLeft,
@@ -91,6 +92,18 @@ interface Overview {
   impersonation: false;
 }
 
+interface PlatformNotification {
+  id: string;
+  event_type: "subscription_created";
+  company_id: string;
+  company_name: string;
+  city: string | null;
+  country: string;
+  status: string | null;
+  plan: string | null;
+  created_at: string;
+}
+
 const PAGE_SIZE = 10;
 
 const classificationLabels: Record<Classification, string> = {
@@ -154,6 +167,12 @@ export function PlatformConsole() {
   const [page, setPage] = useState(1);
   const [updatingCompany, setUpdatingCompany] = useState("");
   const [actionError, setActionError] = useState("");
+  const [notifications, setNotifications] = useState<PlatformNotification[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationToast, setNotificationToast] = useState<PlatformNotification | null>(null);
+  const [notificationError, setNotificationError] = useState("");
+  const lastNotificationRef = useRef<string | null>(null);
+  const notificationsInitializedRef = useRef(false);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -180,6 +199,48 @@ export function PlatformConsole() {
       window.clearInterval(timer);
     };
   }, [reload]);
+
+  const loadNotifications = useCallback(async () => {
+    const response = await apiFetch("/api/v1/platform/notifications", { cache: "no-store" });
+    const payload = await response.json() as {
+      scope: "platform_metadata_only";
+      notifications: PlatformNotification[];
+    };
+    if (payload.scope !== "platform_metadata_only" || !Array.isArray(payload.notifications)) {
+      throw new Error("Réponse de notifications plateforme invalide.");
+    }
+    const latest = payload.notifications[0] ?? null;
+    if (
+      latest
+      && notificationsInitializedRef.current
+      && latest.id !== lastNotificationRef.current
+    ) {
+      setNotificationToast(latest);
+    }
+    lastNotificationRef.current = latest?.id ?? null;
+    notificationsInitializedRef.current = true;
+    setNotifications(payload.notifications);
+    setNotificationError("");
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => {
+      void loadNotifications().catch((requestError) => {
+        setNotificationError(getErrorMessage(
+          requestError,
+          fr
+            ? "L’historique des notifications est indisponible."
+            : "Notification history is unavailable.",
+        ));
+      });
+    };
+    const initialLoad = window.setTimeout(refresh, 0);
+    const timer = window.setInterval(refresh, 15_000);
+    return () => {
+      window.clearTimeout(initialLoad);
+      window.clearInterval(timer);
+    };
+  }, [fr, loadNotifications]);
 
   const filteredCompanies = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(language);
@@ -316,6 +377,43 @@ export function PlatformConsole() {
                 </div>
                 <span className="hidden text-xs text-slate-500 xl:block">{updatedAt}</span>
                 <ThemeToggle />
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsOpen((current) => !current)}
+                    aria-label={t("Historique des notifications", "Notification history")}
+                    className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:text-slate-300"
+                  >
+                    <Bell size={16} />
+                    {notifications.length > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-cyan-400" />}
+                  </button>
+                  {notificationsOpen && (
+                    <div className="absolute right-0 top-11 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-white/10 dark:bg-[#0b192a]">
+                      <p className="px-2 pb-2 text-sm font-bold">{t("Abonnements récents", "Recent subscriptions")}</p>
+                      {notificationError && <p role="alert" className="px-2 pb-2 text-xs text-rose-500">{notificationError}</p>}
+                      <div className="max-h-80 space-y-2 overflow-y-auto">
+                        {notifications.length === 0 ? (
+                          <p className="p-3 text-xs text-slate-500">{t("Aucune notification persistée.", "No persisted notification.")}</p>
+                        ) : notifications.map((notification) => (
+                          <button
+                            key={notification.id}
+                            type="button"
+                            onClick={() => {
+                              setView("management");
+                              setSearch(notification.company_name);
+                              setPage(1);
+                              setNotificationsOpen(false);
+                            }}
+                            className="w-full rounded-xl bg-slate-50 p-3 text-left hover:bg-blue-50 dark:bg-white/[0.04] dark:hover:bg-blue-500/10"
+                          >
+                            <span className="block text-sm font-semibold">{notification.company_name}</span>
+                            <span className="mt-1 block text-xs text-slate-500">{notification.plan ?? "—"} · {notification.status ?? "—"} · {new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" }).format(new Date(notification.created_at))}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   disabled={loading}
@@ -341,6 +439,18 @@ export function PlatformConsole() {
           </header>
 
           <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
+            {notificationToast && (
+              <div role="status" className="fixed right-4 top-24 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-cyan-300/30 bg-[#0b192a] p-4 text-white shadow-2xl">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">{t("Nouvel abonnement", "New subscription")}</p>
+                    <p className="mt-1 font-bold">{notificationToast.company_name}</p>
+                    <p className="mt-1 text-xs text-slate-300">{notificationToast.plan ?? "—"} · {notificationToast.status ?? "—"}</p>
+                  </div>
+                  <button type="button" onClick={() => setNotificationToast(null)} aria-label={t("Fermer", "Close")} className="text-slate-400 hover:text-white">×</button>
+                </div>
+              </div>
+            )}
             {error && (
               <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200">
                 <AlertCircle size={18} className="mt-0.5 shrink-0" />

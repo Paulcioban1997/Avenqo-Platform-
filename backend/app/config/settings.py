@@ -366,7 +366,8 @@ class Settings(BaseSettings):
     ai_max_tools_per_request: int = Field(default=8, ge=1, le=50, alias="AI_MAX_TOOLS_PER_REQUEST")
     ai_max_tool_result_chars: int = Field(default=8000, ge=500, alias="AI_MAX_TOOL_RESULT_CHARS")
     # Dérogations de quotas IA configurables par plan Avenqo (demo/professional/
-    # enterprise/custom_enterprise). L'allocation de crédits mensuelle vient du
+    # enterprise/custom_enterprise) et pour les essais via la clé "trial".
+    # L'allocation de crédits mensuelle vient du
     # catalogue commercial; ces valeurs permettent de la remplacer, ainsi que
     # les limites techniques des autres métriques.
     ai_quota_limits: dict[str, dict[str, int]] = Field(default_factory=dict, alias="AI_QUOTA_LIMITS")

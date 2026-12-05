@@ -42,7 +42,7 @@ from backend.app.models.ai_usage import (
     TenantAIProviderAttempt,
     TenantAIUsage,
 )
-from backend.app.models.billing import AICreditPurchase
+from backend.app.models.billing import AICreditPurchase, BillingAccount
 from backend.app.models.enterprise_override import EnterpriseOverride
 from payments.plans import get_plan
 
@@ -1004,7 +1004,7 @@ class AIUsageService:
 
     def limit_for(self, company_id: UUID, plan_code: str | None, metric: str) -> int | None:
         """Résout la limite effective : dérogation Enterprise (Phase 33) en priorité,
-        sinon la configuration, puis l'allocation du catalogue de plans."""
+        puis quota d'essai, configuration du plan et allocation du catalogue."""
 
         override = self._db.scalar(
             select(EnterpriseOverride).where(EnterpriseOverride.company_id == company_id)
@@ -1012,6 +1012,13 @@ class AIUsageService:
         if override is not None and metric in (override.quota_overrides or {}):
             value = override.quota_overrides[metric]
             return None if value is None else int(value)
+        billing_status = self._db.scalar(
+            select(BillingAccount.status).where(BillingAccount.company_id == company_id)
+        )
+        if billing_status == "trialing":
+            trial_limit = self._policy.limit_for("trial", metric)
+            if trial_limit is not None:
+                return trial_limit
         configured = self._policy.limit_for(plan_code, metric)
         if configured is not None or metric != MONTHLY_AI_REQUESTS or plan_code is None:
             return configured

@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <button>Thème</button> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const overview = {
   scope: "platform_metadata_only",
@@ -47,9 +50,13 @@ const overview = {
   business_access: false,
   impersonation: false,
 };
+const notificationHistory = { scope: "platform_metadata_only", notifications: [] };
+const platformFetch = async (input: string) => Response.json(
+  input.includes("/platform/notifications") ? notificationHistory : overview,
+);
 
 it("shows only verified financial data and keeps client business content private", async () => {
-  const fetch = vi.fn(async () => Response.json(overview));
+  const fetch = vi.fn(platformFetch);
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
 
@@ -65,7 +72,7 @@ it("shows only verified financial data and keeps client business content private
 });
 
 it("keeps Mission Control and Platform Management in one Super Admin space", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json(overview)));
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
 
   await screen.findByRole("heading", { name: "Global Mission Control" });
@@ -84,7 +91,7 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
 it("persists an explicit account classification through the platform endpoint", async () => {
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     if (init?.method === "PATCH") return Response.json({ company_id: "company-b", classification: "test" });
-    return Response.json(overview);
+    return platformFetch(input);
   });
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
@@ -105,3 +112,56 @@ it("surfaces API failures instead of substituting dashboard metrics", async () =
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("indisponibles"));
   expect(screen.queryByText("Entreprises commerciales")).not.toBeInTheDocument();
 });
+
+it("shows a popup for a newly persisted subscription and keeps its history", async () => {
+  vi.useFakeTimers();
+  let notifications: PlatformNotificationFixture[] = [];
+  const fetch = vi.fn(async (input: string) => Response.json(
+    input.includes("/platform/notifications")
+      ? { scope: "platform_metadata_only", notifications }
+      : overview,
+  ));
+  vi.stubGlobal("fetch", fetch);
+  render(<PlatformConsole />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+  });
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/platform/notifications",
+    expect.objectContaining({ cache: "no-store" }),
+  );
+
+  notifications = [{
+    id: "notification-1",
+    event_type: "subscription_created",
+    company_id: "company-a",
+    company_name: "Synthetic Alpha",
+    city: "Montréal",
+    country: "CA",
+    status: "trialing",
+    plan: "professional",
+    created_at: "2026-12-04T17:05:00Z",
+  }];
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000);
+    await Promise.resolve();
+  });
+
+  expect(screen.getByRole("status")).toHaveTextContent("Nouvel abonnement");
+  expect(screen.getByRole("status")).toHaveTextContent("Synthetic Alpha");
+  fireEvent.click(screen.getByRole("button", { name: "Historique des notifications" }));
+  expect(screen.getByText("Abonnements récents")).toBeInTheDocument();
+});
+
+interface PlatformNotificationFixture {
+  id: string;
+  event_type: "subscription_created";
+  company_id: string;
+  company_name: string;
+  city: string | null;
+  country: string;
+  status: string | null;
+  plan: string | null;
+  created_at: string;
+}

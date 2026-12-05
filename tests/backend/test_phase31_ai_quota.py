@@ -40,7 +40,7 @@ from backend.app.ai.usage.policy import (
 )
 from backend.app.ai.usage.service import AIUsageService, credits_from_provider_cost, tokens_from_usage
 from backend.app.config.settings import Settings
-from backend.app.models import Base, Company, User, UserRole
+from backend.app.models import Base, BillingAccount, Company, User, UserRole
 from backend.app.models.ai_usage import TenantAICreditBalance, TenantAIProviderAttempt, TenantAIUsage
 from backend.app.ai.llm.schemas import LLMProviderAttempt, LLMUsage
 
@@ -175,6 +175,37 @@ def test_usage_service_tracks_usage_below_catalog_allowance_without_override(db_
     assert usage.ai_requests_count == 50
     assert usage.llm_tokens_count == 5000
     assert usage.tool_calls_count == 100
+
+
+def test_usage_service_applies_configured_trial_quota_before_plan_limit(db_session) -> None:
+    company = _company(db_session)
+    db_session.add(BillingAccount(
+        company_id=company.id,
+        plan_code="professional",
+        status="trialing",
+    ))
+    db_session.commit()
+    service = AIUsageService(db_session, AIQuotaPolicy(_settings({
+        "trial": {MONTHLY_AI_REQUESTS: 25},
+        "professional": {MONTHLY_AI_REQUESTS: 1_000},
+    })))
+
+    assert service.limit_for(company.id, "professional", MONTHLY_AI_REQUESTS) == 25
+
+
+def test_usage_service_uses_plan_quota_when_trial_quota_is_not_configured(db_session) -> None:
+    company = _company(db_session)
+    db_session.add(BillingAccount(
+        company_id=company.id,
+        plan_code="professional",
+        status="trialing",
+    ))
+    db_session.commit()
+    service = AIUsageService(db_session, AIQuotaPolicy(_settings({
+        "professional": {MONTHLY_AI_REQUESTS: 1_000},
+    })))
+
+    assert service.limit_for(company.id, "professional", MONTHLY_AI_REQUESTS) == 1_000
 
 
 def test_usage_service_raises_quota_exceeded_error_when_limit_reached(db_session) -> None:

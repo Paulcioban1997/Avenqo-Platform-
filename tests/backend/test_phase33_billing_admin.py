@@ -33,6 +33,7 @@ from backend.app.models import (
     CompanyMembership,
     EnterpriseOverride,
     PlatformCompanyClassification,
+    PlatformNotification,
     User,
     UserRole,
     TenantAICreditBalance,
@@ -406,6 +407,42 @@ def test_platform_console_replaces_legacy_directory_with_safe_metadata(db_sessio
     entry = next(row for row in body["companies"] if row["id"] == str(company.id))
     assert entry["classification"] == "commercial"
     assert entry["billing_status"] == "active"
+    assert company.email not in response.text
+
+
+def test_platform_subscription_notifications_expose_only_allowlisted_metadata(db_session, admin_client):
+    company = _company(db_session, slug="notified-company", plan="professional")
+    company.city = "Montréal"
+    admin = _user(db_session, _company(db_session, slug="notifications-admin"), platform_admin=True)
+    db_session.add(PlatformNotification(
+        event_key="stripe_subscription:sub_safe",
+        event_type="subscription_created",
+        company_id=company.id,
+        safe_metadata={"status": "trialing", "plan": "professional"},
+    ))
+    db_session.commit()
+
+    response = admin_client.get(
+        "/api/v1/platform/notifications",
+        headers={"Authorization": f"Bearer {_access_token(db_session, admin)}"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "scope": "platform_metadata_only",
+        "notifications": [{
+            "id": response.json()["notifications"][0]["id"],
+            "event_type": "subscription_created",
+            "company_id": str(company.id),
+            "company_name": company.name,
+            "city": "Montréal",
+            "country": company.country,
+            "status": "trialing",
+            "plan": "professional",
+            "created_at": response.json()["notifications"][0]["created_at"],
+        }],
+    }
     assert company.email not in response.text
 
 

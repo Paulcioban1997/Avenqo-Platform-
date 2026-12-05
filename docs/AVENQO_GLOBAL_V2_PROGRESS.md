@@ -411,3 +411,34 @@ Targeted architecture tests pass (**9 tests**) and the complete Web suite passes
 with **297 tests** after this correction. Browser captures were produced for the
 Business Workspace and Super Admin Global Mission Control using honest empty
 states: no subscriber or CRM marker was invented for visual demonstration.
+
+## Persistent subscription notifications and trial AI quotas - 2026-12-05
+
+- Revision `0100_platform_notifications` adds a platform-only notification
+  history for verified Stripe subscription creation events. Event keys are
+  unique per Stripe subscription, so delayed Checkout and subscription
+  webhooks cannot create duplicate history entries.
+- Stored and returned notification data is deliberately limited to subscription
+  status, plan and allowlisted public company metadata. The platform route is
+  explicitly admitted by the zero-business-access allowlist and never reads
+  tenant CRM or operational content.
+- Super Admin polls the persistent history every 15 seconds, displays a popup
+  only for a notification arriving after the initial load, and exposes the 50
+  most recent entries from the shared administrative header. This is a
+  near-real-time polling mechanism, not a WebSocket claim.
+- `AI_QUOTA_LIMITS` now accepts a configurable `trial` policy. A Stripe account
+  in `trialing` state uses that policy when present and otherwise retains its
+  normal plan policy. Existing explicit Enterprise tenant overrides keep their
+  established priority.
+- The additive migration chain was rebased onto successor `570a0453`; Alembic
+  reports the single head `0100_platform_notifications`, and all 9 migration
+  compatibility tests pass for both a fresh migration and a schema created from
+  the SQLAlchemy models.
+- Validation for this slice: **60 backend quota/billing/platform tests**, **9
+  migration tests**, **298 Web tests**, TypeScript and targeted ESLint all pass.
+
+This is not a Global V3 completion claim. The new migrations have not yet been
+executed on Sandbox PostgreSQL, the hourly server reconciliation and complete
+44-locale coverage still require proof, authenticated screenshots still require
+the user's interactive login, and merge/deployment SHA verification remains
+blocked until the updated PR checks finish successfully.

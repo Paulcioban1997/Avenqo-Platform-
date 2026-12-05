@@ -20,6 +20,7 @@ from backend.app.models import (
     BillingAccount,
     BillingInvoice,
     Company,
+    PlatformNotification,
     StripeWebhookEvent,
     User,
     UserRole,
@@ -70,6 +71,29 @@ class BillingService:
         environment = str(getattr(self._settings, "environment", "") or "").lower()
         key = str(getattr(self._settings, "stripe_secret_key", "") or "")
         return environment == "sandbox" and key.startswith("sk_test_")
+
+    def _record_subscription_notification(
+        self,
+        *,
+        company_id: UUID,
+        subscription_id: str,
+        status: str,
+        plan_code: str,
+    ) -> None:
+        if not subscription_id:
+            return
+        event_key = f"stripe_subscription:{subscription_id}"
+        existing = self._session.scalar(
+            select(PlatformNotification.id).where(PlatformNotification.event_key == event_key)
+        )
+        if existing is not None:
+            return
+        self._session.add(PlatformNotification(
+            event_key=event_key,
+            event_type="subscription_created",
+            company_id=company_id,
+            safe_metadata={"status": status, "plan": plan_code},
+        ))
 
     def _customer_is_visible(self, customer_id: str) -> bool:
         try:
@@ -887,6 +911,12 @@ class BillingService:
                         break
         if customer_id:
             self._heal_paid_subscription_credits(company_id, customer_id)
+        self._record_subscription_notification(
+            company_id=company_id,
+            subscription_id=account.stripe_subscription_id or sub_id,
+            status=account.status,
+            plan_code=account.plan_code,
+        )
 
     def _sync_subscription(self, subscription: dict[str, Any], *, event_type: str = "") -> None:
         company_id = self._company_id(subscription)
@@ -931,6 +961,13 @@ class BillingService:
         customer_id = account.stripe_customer_id
         if account.status in {"active", "trialing"} and customer_id:
             self._heal_paid_subscription_credits(company_id, customer_id)
+        if event_type == "customer.subscription.created":
+            self._record_subscription_notification(
+                company_id=company_id,
+                subscription_id=sub_id,
+                status=account.status,
+                plan_code=account.plan_code,
+            )
 
     def _sync_invoice(self, invoice: dict[str, Any]) -> None:
         company_id = self._invoice_company_id(invoice)

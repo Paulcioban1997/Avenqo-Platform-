@@ -12,6 +12,7 @@ from backend.app.models.base import Base, CompanyStatus, UserRole
 from backend.app.models.billing import BillingAccount, BillingInvoice
 from backend.app.models.company import Company
 from backend.app.models.company_contract import CompanyContract
+from backend.app.models.platform_notification import PlatformNotification
 from backend.app.models.user import User
 from backend.app.routers.billing import _stripe_paid_invoice_ids
 from backend.app.services.billing_service import BillingOperationError, BillingService
@@ -781,6 +782,10 @@ def test_webhook_out_of_order_invoice_and_subscription_checkout_and_stale_delete
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
     assert reloaded.current_period_end == datetime.fromtimestamp(1_892_600_000, timezone.utc)
+    notifications = db_session.scalars(select(PlatformNotification)).all()
+    assert len(notifications) == 1
+    assert notifications[0].event_key == "stripe_subscription:sub_new_pro"
+    assert notifications[0].safe_metadata == {"status": "active", "plan": "professional"}
 
 
 def test_webhook_router_distinguishes_signature_config_and_internal_errors():
