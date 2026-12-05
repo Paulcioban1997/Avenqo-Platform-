@@ -316,6 +316,14 @@ async def test_inbound_telnyx_french_realtime_books_crm_appointment_then_hangup(
             socket.send_json(_pcmu_frame("stream-inbound-e2e", index))
             response = socket.receive_json()
             assert response.get("event") in {"media", "clear"}
+
+        async def wait_for_all_turns() -> None:
+            # Turn processing is asynchronous; slow runners must not race the stop.
+            with anyio.fail_after(30):
+                while len(captured_turns) < len(FRENCH_BOOKING_TURNS) or not booking_results:
+                    await anyio.sleep(0.05)
+
+        socket.portal.call(wait_for_all_turns)
         socket.send_json(_pcmu_frame("stream-inbound-e2e", 6))
         try:
             socket.receive_json()
