@@ -50,10 +50,10 @@ operation was performed.
 - The legal-profile editor is now the tenant self-service path for a missing
   official city. A verified city-center result updates the company marker; a
   changed unresolved city clears stale coordinates and hides the marker.
-- Gitleaks failure on PR #172 was an exact false positive caused by the literal
-  fake Stripe test value `sk_live_configured`. The test now constructs the fake
-  value at runtime; a clean committed-tree Gitleaks scan reports no leaks. No
-  rule or required check was weakened.
+- Gitleaks failure on PR #172 was an exact false positive caused by a fake
+  Live-style Stripe key literal. The test now constructs the fake value at
+  runtime; a clean committed-tree Gitleaks scan reports no leaks. No rule or
+  required check was weakened.
 - Follow-up validation: 47 targeted backend tests and all 297 Web tests passed;
   TypeScript, targeted ESLint, IDE diagnostics and `git diff --check` passed.
   Playwright rendered both authenticated shells at all four required viewport
