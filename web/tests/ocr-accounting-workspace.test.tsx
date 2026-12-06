@@ -35,15 +35,30 @@ it("shows original PDF bytes beside readable extraction and preserves accounting
   expect(dialog).toHaveTextContent(row.extracted_text);
   const reader = within(dialog);
   await reader.findByRole("link", { name: "Ouvrir / Imprimer le PDF" });
+  const parsedDocuments = mocks.getDocument.mock.calls.length;
   await waitFor(() => expect(reader.getByRole("button", { name: "Page suivante" })).toBeEnabled());
   fireEvent.click(reader.getByRole("button", { name: "Page suivante" }));
   expect(await reader.findByRole("img", { name: "invoice.pdf — page 2" })).toBeInTheDocument();
   fireEvent.click(reader.getByRole("button", { name: "Agrandir le zoom" }));
   expect(reader.getByLabelText("Zoom")).toHaveTextContent("125%");
+  expect(mocks.getDocument).toHaveBeenCalledTimes(parsedDocuments);
   expect(new TextDecoder().decode(mocks.getDocument.mock.calls[0][0].data)).toBe("%PDF-1.4 ORIGINAL LAYOUT");
   fireEvent.click(reader.getByRole("button", { name: "Fermer" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(mocks.destroy).toHaveBeenCalled();
+});
+
+it("does not offer or request a nonexistent Legal original download", async () => {
+  const request = vi.fn(async (path: RequestInfo | URL) => {
+    void path;
+    return Response.json([{ ...row, filename: "contract.docx" }]);
+  });
+  vi.stubGlobal("fetch", request);
+  render(<DocumentWorkspace kind="legal" titleFr="Juridique" titleEn="Legal" />);
+  fireEvent.click(await screen.findByRole("button", { name: "contract.docx" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).queryByRole("button", { name: "Télécharger l’original" })).not.toBeInTheDocument();
+  expect(request.mock.calls.every(([url]) => !String(url).endsWith("/original"))).toBe(true);
 });
 
 it("closes previews and clears prior tenant documents on company change", async () => {

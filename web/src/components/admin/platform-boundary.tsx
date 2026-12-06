@@ -11,7 +11,7 @@ export function PlatformBoundary({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const session = useSession();
   if (publicPaths.has(pathname) || pathname.startsWith("/modules/") || pathname.startsWith("/docs/")) return children;
-  if (session.loading) return <p role="status" className="p-6">Chargement… / Loading…</p>;
+  if (session.loading && !session.identity) return <p role="status" className="p-6">Chargement… / Loading…</p>;
   if (session.identity?.user.is_platform_admin) return <PlatformConsole/>;
   return children;
 }

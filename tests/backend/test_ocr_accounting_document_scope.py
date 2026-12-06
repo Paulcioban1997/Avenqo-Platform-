@@ -234,6 +234,24 @@ def test_word_preview_preserves_paragraphs_tables_and_escapes_active_markup(tmp_
     assert "<table>" in html and "&lt;iframe" in html
     assert "<iframe" not in html
 
+
+def test_word_preview_rejects_repeated_image_reference_amplification(tmp_path):
+    from docx import Document
+    from docx.shared import Inches
+    from PIL import Image
+    from backend.app.services.document_original_preview import render_office_original
+
+    image_path = tmp_path / "pixel.png"
+    Image.new("RGB", (1, 1), "white").save(image_path)
+    source = Document()
+    paragraph = source.add_paragraph()
+    for _ in range(201):
+        paragraph.add_run().add_picture(str(image_path), width=Inches(0.01))
+    path = tmp_path / "amplified.docx"
+    source.save(path)
+    with pytest.raises(ValueError, match="preview_too_large"):
+        render_office_original(path)
+
 def test_voice_refresh_observes_browser_selection_from_another_database_session(db_session):
     from backend.app.models import UserSourceSelection
     from backend.app.voice.service import resolve_voice_source_context

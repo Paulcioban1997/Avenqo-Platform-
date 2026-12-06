@@ -58,7 +58,7 @@ export interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const session = useSession();
-  if (session.loading) return null;
+  if (session.loading && !session.identity) return null;
   if (session.identity?.user.is_platform_admin) return <PlatformConsole />;
   return <IntelligenceModeProvider><AppShellContent>{children}</AppShellContent></IntelligenceModeProvider>;
 }

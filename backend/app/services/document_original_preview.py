@@ -13,6 +13,9 @@ from zipfile import ZipFile
 
 MAX_SOURCE = 25 * 1024 * 1024
 MAX_EXPANDED = 100 * 1024 * 1024
+MAX_WORD_DRAWINGS = 200
+MAX_WORD_IMAGE_PIXELS = 48_000_000
+MAX_WORD_IMAGE_OUTPUT = 12 * 1024 * 1024
 
 
 def _color(value: object) -> str:
@@ -20,15 +23,18 @@ def _color(value: object) -> str:
     return "#" + raw if re.fullmatch(r"[0-9a-fA-F]{6}", raw) else "inherit"
 
 
-def _image(raw: bytes) -> str:
+def _image(raw: bytes) -> tuple[str, int, int]:
     from PIL import Image
     # Decode and re-encode only raster content. Never embed SVG/HTML from a file.
     with Image.open(BytesIO(raw)) as image:
         if image.width * image.height > 12_000_000:
-            return ""
+            return "", 0, 0
+        pixels = image.width * image.height
         output = BytesIO()
         image.convert("RGB").save(output, format="PNG")
-    return '<img alt="" src="data:image/png;base64,' + b64encode(output.getvalue()).decode("ascii") + '">'
+    encoded = b64encode(output.getvalue()).decode("ascii")
+    markup = '<img alt="" src="data:image/png;base64,' + encoded + '">'
+    return markup, pixels, len(markup.encode("utf-8"))
 
 
 def render_office_original(path: Path) -> str:
@@ -63,9 +69,11 @@ def _word(path: Path) -> str:
     from docx.text.paragraph import Paragraph
     doc = Document(str(path))
     remaining = 20_000
+    image_cache: dict[str, tuple[str, int, int]] = {}
+    drawing_count = image_pixels = image_output = 0
 
     def paragraph(item) -> str:
-        nonlocal remaining
+        nonlocal remaining, drawing_count, image_pixels, image_output
         pieces = []
         for run in item.runs:
             remaining -= 1
@@ -79,10 +87,21 @@ def _word(path: Path) -> str:
             if run.font.color.rgb: styles.append("color:" + _color(run.font.color.rgb))
             pieces.append('<span style="' + ";".join(styles) + '">' + escape(run.text) + '</span>')
             for node in run._element.iter(qn("a:blip")):
+                drawing_count += 1
+                if drawing_count > MAX_WORD_DRAWINGS:
+                    raise ValueError("preview_too_large")
                 identifier = node.get(qn("r:embed"))
                 part = item.part.related_parts.get(identifier)
                 if part and part.content_type in {"image/png", "image/jpeg"}:
-                    pieces.append(_image(part.blob))
+                    cached = image_cache.get(identifier)
+                    if cached is None:
+                        cached = _image(part.blob)
+                        image_cache[identifier] = cached
+                        image_pixels += cached[1]
+                    image_output += cached[2]
+                    if image_pixels > MAX_WORD_IMAGE_PIXELS or image_output > MAX_WORD_IMAGE_OUTPUT:
+                        raise ValueError("preview_too_large")
+                    pieces.append(cached[0])
         alignment = {0: "left", 1: "center", 2: "right", 3: "justify"}.get(item.alignment, "left")
         return f'<p style="text-align:{alignment}">' + "".join(pieces) + '</p>'
 

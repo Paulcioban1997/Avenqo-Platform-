@@ -63,6 +63,31 @@ operation was performed.
 
 ## Current checkpoint
 
+### Post-merge review hardening - 2026-12-06
+
+Branch `fix/sandbox-v2-postmerge-review-hardening-20261206` starts from the
+current Sandbox integration SHA `6d8d4477b426fcb9edebdaf23dfd2e54ae180779`.
+It does not rewrite the published 0095/0096 migration graph and does not touch
+Production, main or FISQORA.
+
+- Preserve authenticated page/dialog/filter state during ordinary session
+  reloads while retaining the platform/business boundary.
+- Abort original downloads when the tenant workspace unmounts; Legal no longer
+  offers a download route that does not exist.
+- Retain one parsed PDF document across page/zoom rendering and destroy it when
+  the original changes.
+- Bound DOCX drawings, decoded pixels and generated inline-image output, while
+  caching sanitized image conversions.
+- Label `monthly_used` honestly as included-allocation usage in both clients;
+  purchased-pack consumption is not presented as part of that value.
+- Targeted validation: Backend document scope 8 passed; Web platform/document
+  suites 8 passed; TypeScript passed; `git diff --check` passed. Local Pyright
+  and Flutter executables were unavailable, so CI remains required.
+
+The restricted-migrator preparation for revision 0094 and a PostgreSQL-safe
+platform self-MFA path remain unresolved and must not be represented as fixed.
+No owner provisioning or deployed acceptance test was performed.
+
 PR #167 current repair HEAD: `433407cfc040dac0c050bf9a34dcca23d139a1e9`
 (local `af0d18ea`). CI 47332623743; security 47332623760. The preceding ac752f6f
 passed the complete PostgreSQL rehearsal but one legacy security HTTP test failed;
