@@ -9,6 +9,7 @@ APP_ROLE = "avenqo_app"
 MIGRATE_ROLE = "avenqo_migrate"
 OWNER_ROLE = "avenqo_owner"
 PLATFORM_ROLE = "avenqo_platform"
+VOICE_RESOLVER_ROLE = "avenqo_voice_resolver"
 
 _CREATE_ROLES_SQL = """
 DO $$
@@ -29,6 +30,10 @@ BEGIN
     CREATE ROLE avenqo_platform NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
   END IF;
   ALTER ROLE avenqo_platform WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avenqo_voice_resolver') THEN
+    CREATE ROLE avenqo_voice_resolver NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS;
+  END IF;
+  ALTER ROLE avenqo_voice_resolver WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS;
 END
 $$;
 """
@@ -69,6 +74,17 @@ def ensure_application_roles(connection: Connection) -> None:
             and connection.execute(text(
                 "SELECT pg_has_role('avenqo_migrate', 'avenqo_platform', 'MEMBER')"
             )).scalar_one()
+            and connection.execute(text("""
+                SELECT EXISTS (
+                  SELECT 1 FROM pg_roles
+                  WHERE rolname = 'avenqo_voice_resolver'
+                    AND NOT rolsuper AND rolbypassrls AND NOT rolcreaterole
+                    AND NOT rolcreatedb AND NOT rolcanlogin
+                )
+            """)).scalar_one()
+            and connection.execute(text(
+                "SELECT pg_has_role('avenqo_migrate', 'avenqo_voice_resolver', 'MEMBER')"
+            )).scalar_one()
         )
         if not checks:
             raise RuntimeError("Restricted migration roles were not prepared by an administrator")
@@ -78,6 +94,9 @@ def ensure_application_roles(connection: Connection) -> None:
     # Membership permits explicit SET ROLE only. avenqo_app/avenqo_migrate are
     # NOINHERIT, so platform metadata grants never bleed into normal sessions.
     connection.execute(text("GRANT avenqo_platform TO avenqo_app, avenqo_migrate"))
+    # The migrator may transfer SECURITY DEFINER resolver ownership only after
+    # administrator preparation. The runtime role never receives membership.
+    connection.execute(text("GRANT avenqo_voice_resolver TO avenqo_migrate"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_owner"))
     connection.execute(text("GRANT USAGE ON SCHEMA public TO avenqo_app"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_migrate"))

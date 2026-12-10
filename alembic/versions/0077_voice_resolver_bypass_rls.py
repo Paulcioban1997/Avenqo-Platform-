@@ -82,21 +82,19 @@ def upgrade() -> None:
     bind = op.get_bind()
     if not _postgres(bind):
         return
-    bind.execute(sa.text(
-        """
-        DO $$
-        BEGIN
-          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avenqo_voice_resolver') THEN
-            CREATE ROLE avenqo_voice_resolver
-              NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS;
-          END IF;
-        END $$;
-        """
-    ))
-    bind.execute(sa.text(
-        "ALTER ROLE avenqo_voice_resolver WITH NOLOGIN NOSUPERUSER NOCREATEDB "
-        "NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS"
-    ))
+    # BYPASSRLS is a cluster-role attribute and requires an administrator.
+    # Alembic runs as the deliberately NOCREATEROLE avenqo_migrate identity.
+    prepared = bind.execute(sa.text("""
+        SELECT EXISTS (
+          SELECT 1 FROM pg_roles
+          WHERE rolname = 'avenqo_voice_resolver'
+            AND NOT rolsuper AND rolbypassrls AND NOT rolcreaterole
+            AND NOT rolcreatedb AND NOT rolcanlogin
+            AND pg_has_role('avenqo_migrate', oid, 'MEMBER')
+        )
+    """)).scalar_one()
+    if not prepared:
+        raise RuntimeError("Voice resolver role prerequisites were not prepared by an administrator")
     bind.execute(sa.text("GRANT USAGE ON SCHEMA public TO avenqo_voice_resolver"))
     bind.execute(sa.text("GRANT SELECT ON TABLE public.voice_phone_numbers TO avenqo_voice_resolver"))
     bind.execute(sa.text("GRANT SELECT ON TABLE public.voice_calls TO avenqo_voice_resolver"))
