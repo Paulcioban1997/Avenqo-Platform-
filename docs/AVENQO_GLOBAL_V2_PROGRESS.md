@@ -514,3 +514,37 @@ blocked until the updated PR checks finish successfully.
   counts. `avenqo_platform` receives column-limited read access; the Super Admin
   does not receive row access to tenant audit records or their metadata, and no
   new `SECURITY DEFINER` function is introduced.
+
+## Restricted migrator and platform self-MFA hardening - 2026-12-10
+
+PR #178 remains a Sandbox-only draft based on remote head
+`24ea04c0569184abe7fffd1270a828b88d5b0668` while this review correction is
+validated. No merge, deployment or platform-user provisioning is implied.
+
+- Revision `0094_platform_zero_access` no longer attempts privileged
+  `CREATE ROLE`, `ALTER ROLE` or role-membership `GRANT` statements while
+  Alembic runs as the restricted `avenqo_migrate` role. The administrator-only
+  role preparation creates and constrains `avenqo_platform`, then grants it to
+  the application and migration login roles. Revision 0094 fails closed if
+  those prerequisites are absent.
+- The PostgreSQL CI rehearsal now executes both the full migration test and the
+  restricted production-ownership rehearsal, so a successful job must prove
+  that the migration chain runs without cluster-role privileges.
+- Additive revision `0102_platform_self_mfa` grants the platform role only the
+  user columns required for its own MFA material and only the allowlisted MFA
+  audit columns. RLS binds both reads and writes to the authenticated platform
+  user ID. Only the exact enroll, confirm and disable routes are admitted; the
+  broader tenant security overview and all tenant business routes remain
+  denied. Enrollment/confirmation use the already authenticated identity and
+  do not widen platform visibility to other users.
+- Local validation currently reports **51 passed and 4 skipped** across the
+  platform boundary, MFA, RLS context/pool restoration, role preparation and
+  migration tests. The four skipped tests require a live local PostgreSQL
+  service; their real execution, including the restricted ownership rehearsal,
+  remains unconfirmed until the new exact-HEAD CI completes. Alembic reports
+  the single head `0102_platform_self_mfa`; Python compilation, workflow YAML
+  parsing and `git diff --check` are also required before publication.
+
+This closes two review findings only. It does not claim a PMC account was
+provisioned, MFA was exercised in a browser, PostgreSQL Sandbox was migrated,
+or AVENQO Global V2/V3 was completed.

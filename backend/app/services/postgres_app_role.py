@@ -8,6 +8,7 @@ from sqlalchemy.engine import Connection
 APP_ROLE = "avenqo_app"
 MIGRATE_ROLE = "avenqo_migrate"
 OWNER_ROLE = "avenqo_owner"
+PLATFORM_ROLE = "avenqo_platform"
 
 _CREATE_ROLES_SQL = """
 DO $$
@@ -24,6 +25,10 @@ BEGIN
     CREATE ROLE avenqo_migrate NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
   END IF;
   ALTER ROLE avenqo_migrate WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avenqo_platform') THEN
+    CREATE ROLE avenqo_platform NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  END IF;
+  ALTER ROLE avenqo_platform WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 END
 $$;
 """
@@ -42,6 +47,7 @@ def ensure_application_roles(connection: Connection) -> None:
         checks = (
             role_is_constrained(connection, MIGRATE_ROLE)
             and role_is_constrained(connection, APP_ROLE)
+            and role_is_constrained(connection, PLATFORM_ROLE)
             and connection.execute(text(
                 "SELECT pg_has_role('avenqo_migrate', 'avenqo_owner', 'USAGE')"
             )).scalar_one()
@@ -57,12 +63,21 @@ def ensure_application_roles(connection: Connection) -> None:
             and not connection.execute(text(
                 "SELECT has_schema_privilege('avenqo_app', 'public', 'CREATE')"
             )).scalar_one()
+            and connection.execute(text(
+                "SELECT pg_has_role('avenqo_app', 'avenqo_platform', 'MEMBER')"
+            )).scalar_one()
+            and connection.execute(text(
+                "SELECT pg_has_role('avenqo_migrate', 'avenqo_platform', 'MEMBER')"
+            )).scalar_one()
         )
         if not checks:
             raise RuntimeError("Restricted migration roles were not prepared by an administrator")
         return
     connection.execute(text(_CREATE_ROLES_SQL))
     connection.execute(text("GRANT avenqo_owner TO avenqo_migrate WITH INHERIT TRUE"))
+    # Membership permits explicit SET ROLE only. avenqo_app/avenqo_migrate are
+    # NOINHERIT, so platform metadata grants never bleed into normal sessions.
+    connection.execute(text("GRANT avenqo_platform TO avenqo_app, avenqo_migrate"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_owner"))
     connection.execute(text("GRANT USAGE ON SCHEMA public TO avenqo_app"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_migrate"))

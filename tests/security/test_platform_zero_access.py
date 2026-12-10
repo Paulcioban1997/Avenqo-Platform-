@@ -21,8 +21,9 @@ from backend.app.models import (
     User,
     UserRole,
     BillingInvoice,
+    AuditLogEntry,
 )
-from backend.app.routers import auth, accounting, datasets, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads, documents
+from backend.app.routers import auth, accounting, datasets, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads, documents, security
 from backend.app.services.tenant_rls import apply_platform_rls, apply_tenant_rls, set_rls_bypass
 
 
@@ -39,7 +40,7 @@ def platform_client(tmp_path):
         user = User(company_id=companies[0].id, first_name="Platform", last_name="Operator", email="operator@example.com", password_hash="test-only", role=UserRole.OWNER, is_active=True, is_platform_admin=True, platform_role="PLATFORM_FINANCE")
         db.add(user); db.commit()
         app = FastAPI()
-        for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router, documents.ocr_router):
+        for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router, documents.ocr_router, security.router):
             app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[get_db] = lambda: db
         app.dependency_overrides[get_auth_service] = lambda: SimpleNamespace(authenticate=lambda token: (SimpleNamespace(), user))
@@ -102,6 +103,44 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
         "globe_visible", "classification", "billing_status", "current_period_end",
         "trial_started_at", "cancel_at_period_end", "created_at", "ai_credits_used",
     } for row in body["companies"])
+
+
+def test_platform_operator_can_enroll_only_its_own_mfa(platform_client):
+    from backend.app.services.totp import totp_code
+
+    client, db, user, companies = platform_client
+    other = User(
+        company_id=companies[1].id,
+        first_name="Other",
+        last_name="Platform",
+        email="other-platform@example.test",
+        password_hash="test-only",
+        role=UserRole.OWNER,
+        is_active=True,
+        is_platform_admin=True,
+        platform_role="PLATFORM_SUPER_ADMIN",
+    )
+    db.add(other)
+    db.commit()
+
+    enrolled = client.post("/api/v1/security/mfa/enroll")
+    assert enrolled.status_code == 200, enrolled.text
+    secret = enrolled.json()["secret"]
+    confirmed = client.post(
+        "/api/v1/security/mfa/confirm",
+        json={"code": totp_code(secret)},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["mfa_enabled"] is True
+    db.refresh(user)
+    db.refresh(other)
+    assert user.mfa_enabled is True
+    assert other.mfa_enabled is False and other.mfa_secret_encrypted is None
+    audit = db.query(AuditLogEntry).filter_by(actor_user_id=user.id, action="mfa_enabled").one()
+    assert audit.target_id == str(user.id)
+
+    # The narrow self-security exception must not open adjacent diagnostics.
+    assert client.get("/api/v1/security/overview").status_code == 403
 
 
 def test_platform_globe_uses_explicit_company_visibility(platform_client):

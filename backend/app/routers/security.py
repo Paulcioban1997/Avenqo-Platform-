@@ -157,9 +157,9 @@ class MfaConfirm(BaseModel):
 
 @router.post("/mfa/enroll")
 def enroll_mfa(identity: CurrentIdentity = Depends(get_current_identity), db: Session = Depends(get_db)) -> dict:
-    user = db.get(User, identity.user.id)
-    if user is None:
-        raise HTTPException(404, "Compte introuvable")
+    # Authentication loaded this exact account before the platform SQL role was
+    # selected. Never issue a broad users-table read from the self-MFA route.
+    user = identity.user
     if user.mfa_enabled:
         raise HTTPException(409, "Désactivez la MFA avec votre code actuel avant une nouvelle configuration")
     secret = generate_totp_secret()
@@ -171,8 +171,8 @@ def enroll_mfa(identity: CurrentIdentity = Depends(get_current_identity), db: Se
 
 @router.post("/mfa/confirm")
 def confirm_mfa(payload: MfaConfirm, identity: CurrentIdentity = Depends(get_current_identity), db: Session = Depends(get_db)) -> dict:
-    user = db.get(User, identity.user.id)
-    if user is None or not user.mfa_secret_encrypted:
+    user = identity.user
+    if not user.mfa_secret_encrypted:
         raise HTTPException(400, "Enrollment MFA requis")
     if not verify_totp(decrypt_mfa_secret(user.mfa_secret_encrypted), payload.code):
         raise HTTPException(400, "Code d'authentification invalide")
@@ -188,8 +188,8 @@ def confirm_mfa(payload: MfaConfirm, identity: CurrentIdentity = Depends(get_cur
 
 @router.delete("/mfa")
 def disable_mfa(payload: MfaConfirm, identity: CurrentIdentity = Depends(get_current_identity), db: Session = Depends(get_db)) -> dict:
-    user = db.get(User, identity.user.id)
-    if user is None or not user.mfa_enabled or not user.mfa_secret_encrypted:
+    user = identity.user
+    if not user.mfa_enabled or not user.mfa_secret_encrypted:
         return {"mfa_enabled": False}
     if not verify_totp(decrypt_mfa_secret(user.mfa_secret_encrypted), payload.code):
         raise HTTPException(400, "Code d'authentification invalide")
