@@ -63,6 +63,39 @@ operation was performed.
 
 ## Current checkpoint
 
+### Post-merge review hardening - 2026-12-06
+
+Branch `fix/sandbox-v2-postmerge-review-hardening-20261206` starts from the
+current Sandbox integration SHA `6d8d4477b426fcb9edebdaf23dfd2e54ae180779`.
+It does not rewrite the published 0095/0096 migration graph and does not touch
+Production, main or FISQORA.
+
+- Preserve authenticated page/dialog/filter state during ordinary session
+  reloads while retaining the platform/business boundary.
+- Abort original downloads when the tenant workspace unmounts; Legal no longer
+  offers a download route that does not exist.
+- Retain one parsed PDF document across page/zoom rendering and destroy it when
+  the original changes.
+- Bound DOCX drawings, decoded pixels and generated inline-image output, while
+  caching sanitized image conversions.
+- Label `monthly_used` honestly as included-allocation usage in both clients;
+  purchased-pack consumption is not presented as part of that value.
+- Targeted validation: Backend document scope 8 passed; Web platform/document
+  suites 8 passed; TypeScript passed; `git diff --check` passed. Local Pyright
+  and Flutter executables were unavailable, so CI remains required.
+- PR #178 CI on `ef46f04225912a25551a03bc2847e8fd9129fb59` passed
+  Pyright, fast/backend/security regressions, PostgreSQL migration rehearsal,
+  Next.js, Flutter, Secret Guard, GitGuardian, CycloneDX and native security.
+  Voice Master exposed one real test synchronization race: the E2E test consumed
+  one outbound `clear`/`media` event without proving the input turn had reached
+  Central AI. The follow-up now waits, with the existing bounded `eventually`
+  helper, for each observed transcript before sending the next frame. No Voice
+  runtime path, permission, assertion or protection is weakened.
+
+The restricted-migrator preparation for revision 0094 and a PostgreSQL-safe
+platform self-MFA path remain unresolved and must not be represented as fixed.
+No owner provisioning or deployed acceptance test was performed.
+
 PR #167 current repair HEAD: `433407cfc040dac0c050bf9a34dcca23d139a1e9`
 (local `af0d18ea`). CI 47332623743; security 47332623760. The preceding ac752f6f
 passed the complete PostgreSQL rehearsal but one legacy security HTTP test failed;
@@ -481,3 +514,61 @@ blocked until the updated PR checks finish successfully.
   counts. `avenqo_platform` receives column-limited read access; the Super Admin
   does not receive row access to tenant audit records or their metadata, and no
   new `SECURITY DEFINER` function is introduced.
+
+## Restricted migrator and platform self-MFA hardening - 2026-12-10
+
+PR #178 remains a Sandbox-only draft. Remote head
+`c323743d04846db69266925aaa3189f8729bd80b` passed every CI job except the
+newly enabled restricted PostgreSQL ownership rehearsal. No merge, deployment
+or platform-user provisioning is implied.
+
+- Revision `0094_platform_zero_access` no longer attempts privileged
+  `CREATE ROLE`, `ALTER ROLE` or role-membership `GRANT` statements while
+  Alembic runs as the restricted `avenqo_migrate` role. The administrator-only
+  role preparation creates and constrains `avenqo_platform`, then grants it to
+  the application and migration login roles. Revision 0094 fails closed if
+  those prerequisites are absent.
+- The PostgreSQL CI rehearsal now executes both the full migration test and the
+  restricted production-ownership rehearsal, so a successful job must prove
+  that the migration chain runs without cluster-role privileges.
+- That rehearsal exposed a second pre-existing cluster-role mutation in
+  revision `0077_voice_resolver_bypass_rls`: the restricted migrator cannot
+  create or alter the BYPASSRLS resolver role. The administrator-only role
+  preparation now creates and constrains that role and grants only the migrator
+  membership needed to transfer the two SECURITY DEFINER functions. Revision
+  0077 validates those prerequisites and contains no `CREATE ROLE` or
+  `ALTER ROLE`. `avenqo_app` receives no resolver-role membership.
+- Additive revision `0102_platform_self_mfa` grants the platform role only the
+  user columns required for its own MFA material and only the allowlisted MFA
+  audit columns. RLS binds both reads and writes to the authenticated platform
+  user ID. Only the exact enroll, confirm and disable routes are admitted; the
+  broader tenant security overview and all tenant business routes remain
+  denied. Enrollment/confirmation use the already authenticated identity and
+  do not widen platform visibility to other users.
+- Local validation currently reports **51 passed and 4 skipped** across the
+  platform boundary, MFA, RLS context/pool restoration, role preparation and
+  migration tests. The four skipped tests require a live local PostgreSQL
+  service; their real execution, including the restricted ownership rehearsal,
+  remains unconfirmed until the new exact-HEAD CI completes. Alembic reports
+  the single head `0102_platform_self_mfa`; Python compilation, workflow YAML
+  parsing and `git diff --check` are also required before publication.
+- On exact head `c323743d04846db69266925aaa3189f8729bd80b`, Pyright, all
+  non-migration backend suites, Next.js, Flutter, Secret Guard, GitGuardian,
+  CycloneDX, Python/Node CVE audits, Bandit, Trivy IaC and container scanning
+  passed. The proprietary CrowdStrike steps 5-10 were **skipped**, not passed;
+  the native fallback jobs passed. The sole failure was the restricted
+  migration at revision 0077, now corrected locally and awaiting a new exact
+  head. Vercel billing failures remain an authorized non-blocking exception and
+  no payment was made.
+- Exact head `58054c2778bde612c64045638d1b076f90debb9a` proved that the
+  resolver role itself also needs `CREATE` on `public` before PostgreSQL permits
+  function ownership transfer. The same administrator preparation now grants
+  that no-login role schema `USAGE`/`CREATE` and `SELECT` on only
+  `voice_phone_numbers` and `voice_calls`; the restricted migration validates
+  those prerequisites and performs no privilege grants. This does not expand
+  `avenqo_app`: only the already schema-creating migrator is a member. All
+  non-migration jobs remained green; the corrected exact head is pending CI.
+
+This closes two review findings only. It does not claim a PMC account was
+provisioned, MFA was exercised in a browser, PostgreSQL Sandbox was migrated,
+or AVENQO Global V2/V3 was completed.

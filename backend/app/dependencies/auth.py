@@ -160,7 +160,7 @@ def get_current_identity(
         logger.info("auth_identity_resolved request_id=%s user_id=%s tenant_id=%s", request_id_var.get(), user.id, user.company_id)
     enforce_platform_route(user, request.method, request.url.path)
     if is_platform_operator(user) and request.url.path.rstrip("/") != "/api/v1/auth/logout":
-        apply_platform_rls(db)
+        apply_platform_rls(db, user.id)
     elif not is_platform_operator(user):
         apply_tenant_rls(db, user.company_id, bypass=False)
     bind_tenant_execution(

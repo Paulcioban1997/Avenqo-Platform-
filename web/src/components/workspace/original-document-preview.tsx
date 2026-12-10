@@ -26,6 +26,7 @@ export function OriginalDocumentPreview({ endpoint, filename, fr, compact = fals
   const [error, setError] = useState(false);
   const [page, setPage] = useState(1);
   const [count, setCount] = useState(0);
+  const [pdf, setPdf] = useState<import("pdfjs-dist").PDFDocumentProxy | null>(null);
   const [zoom, setZoom] = useState(100);
   const [rendering, setRendering] = useState(true);
   const type = originalType(filename);
@@ -43,7 +44,10 @@ export function OriginalDocumentPreview({ endpoint, filename, fr, compact = fals
     if (!visible || !type) return;
     const controller = new AbortController();
     let url: string | undefined;
-    setOriginal(null); setError(false); setPage(1); setCount(0);
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      setOriginal(null); setError(false); setPage(1); setCount(0);
+    });
     void (async () => {
       try {
         const response = await apiFetch(type === "office" ? endpoint.replace(/\/original$/, "/preview") : endpoint, { signal: controller.signal });
@@ -63,17 +67,29 @@ export function OriginalDocumentPreview({ endpoint, filename, fr, compact = fals
     if (!original || original.type !== "pdf") return;
     let cancelled = false;
     let task: import("pdfjs-dist").PDFDocumentLoadingTask | undefined;
-    let render: import("pdfjs-dist").RenderTask | undefined;
-    setRendering(true);
+    queueMicrotask(() => { if (!cancelled) setPdf(null); });
     void (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
         if (cancelled) return;
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
         task = pdfjs.getDocument({ data: original.bytes.slice(0), isEvalSupported: false });
-        const pdf = await task.promise;
+        const loaded = await task.promise;
         if (cancelled) return;
-        setCount(pdf.numPages);
+        setCount(loaded.numPages);
+        setPdf(loaded);
+      } catch { if (!cancelled) { setError(true); setRendering(false); } }
+    })();
+    return () => { cancelled = true; void task?.destroy(); };
+  }, [original]);
+
+  useEffect(() => {
+    if (!pdf) return;
+    let cancelled = false;
+    let render: import("pdfjs-dist").RenderTask | undefined;
+    queueMicrotask(() => { if (!cancelled) setRendering(true); });
+    void (async () => {
+      try {
         const documentPage = await pdf.getPage(Math.min(page, pdf.numPages));
         if (cancelled || !canvas.current) return;
         const natural = documentPage.getViewport({ scale: 1 });
@@ -92,8 +108,8 @@ export function OriginalDocumentPreview({ endpoint, filename, fr, compact = fals
         if (!cancelled) setRendering(false);
       } catch { if (!cancelled) { setError(true); setRendering(false); } }
     })();
-    return () => { cancelled = true; render?.cancel(); void task?.destroy(); };
-  }, [original, page, zoom, compact]);
+    return () => { cancelled = true; render?.cancel(); };
+  }, [pdf, page, zoom, compact]);
 
   const unavailable = !type || error;
   return <div ref={host} className={compact ? "h-44 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800" : "min-w-0 space-y-3"}>

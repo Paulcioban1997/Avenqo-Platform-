@@ -19,6 +19,9 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("POST", "/api/v1/auth/logout"),
     ("GET", "/api/v1/platform/notifications"),
     ("GET", "/api/v1/platform/overview"),
+    ("POST", "/api/v1/security/mfa/enroll"),
+    ("POST", "/api/v1/security/mfa/confirm"),
+    ("DELETE", "/api/v1/security/mfa"),
 })
 
 _PLATFORM_CLASSIFICATION_ROUTE = re.compile(

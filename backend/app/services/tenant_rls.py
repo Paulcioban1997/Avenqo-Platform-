@@ -1,7 +1,8 @@
 """PostgreSQL Row-Level Security session helpers.
 
 SQLite tests are a no-op. On PostgreSQL these functions bind
-``app.current_company_id`` and ``app.bypass_rls`` for the current transaction.
+``app.current_company_id``, ``app.current_user_id`` and ``app.bypass_rls`` for
+the current transaction.
 
 ``get_db`` does not enable bypass. Authenticated tenant routes must call
 ``apply_tenant_rls`` after the identity is known. Unauthenticated webhooks may
@@ -49,13 +50,13 @@ def apply_tenant_rls(session: Session, company_id: UUID, *, bypass: bool = False
     _set_context(session, str(company_id), bypass)
 
 
-def apply_platform_rls(session: Session) -> None:
+def apply_platform_rls(session: Session, user_id: UUID | None = None) -> None:
     """Bind a transaction-local zero-tenant context, restored across commits."""
     info = getattr(session, "info", None)
     if isinstance(info, dict):
         info["avenqo_platform_operator"] = True
     if supports_rls(session):
-        _set_context(session, "", False)
+        _set_context(session, "", False, user_id=str(user_id or ""))
 
 
 def bind_webhook_tenant(session: Session, company_id: UUID) -> None:
@@ -98,7 +99,8 @@ _CONTEXT_SQL = text(
     "SELECT set_config('app.current_company_id', :cid, true), "
     "set_config('app.current_tenant_id', :cid, true), "
     "set_config('app.bypass_rls', :flag, true), "
-    "set_config('app.platform_operator', :platform, true)"
+    "set_config('app.platform_operator', :platform, true), "
+    "set_config('app.current_user_id', :uid, true)"
 )
 
 
@@ -106,16 +108,21 @@ _CONTEXT_SQL = text(
 def _restore_transaction_context(session: Session, transaction, connection) -> None:
     # SET LOCAL expires at commit/rollback. Reapply the authenticated context
     # on each transaction without leaving tenant state on a pooled connection.
-    context = session.info.get("avenqo_rls")
-    if context is not None and connection.dialect.name == "postgresql":
-        if context.get("platform") == "on":
+    saved_context = session.info.get("avenqo_rls")
+    if saved_context is not None and connection.dialect.name == "postgresql":
+        # Older sessions/tests may carry the pre-platform context shape. Keep
+        # restoration fail-closed while supplying empty values for newer GUCs.
+        context = {"cid": "", "flag": "off", "platform": "off", "uid": ""}
+        context.update(saved_context)
+        if context["platform"] == "on":
             connection.execute(text("SET LOCAL ROLE avenqo_platform"))
         connection.execute(_CONTEXT_SQL, context)
 
 
-def _set_context(session: Session, company_id: str, bypass: bool = False) -> None:
+def _set_context(session: Session, company_id: str, bypass: bool = False, *, user_id: str = "") -> None:
     context = {"cid": company_id, "flag": "on" if bypass else "off",
-               "platform": "on" if getattr(session, "info", {}).get("avenqo_platform_operator") else "off"}
+               "platform": "on" if getattr(session, "info", {}).get("avenqo_platform_operator") else "off",
+               "uid": user_id}
     info = getattr(session, "info", None)
     if isinstance(info, dict):
         info["avenqo_rls"] = context

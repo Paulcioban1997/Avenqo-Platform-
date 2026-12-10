@@ -58,6 +58,7 @@ function TenantDocumentWorkspace({
   const [isInactive, setIsInactive] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const downloadControllers = useRef(new Set<AbortController>());
 
   const endpoint = kind === "ocr" ? "/api/v1/ocr/documents" : "/api/v1/legal/documents";
 
@@ -87,6 +88,14 @@ function TenantDocumentWorkspace({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const controllers = downloadControllers.current;
+    return () => {
+      for (const controller of controllers) controller.abort();
+      controllers.clear();
+    };
+  }, [endpoint]);
 
   const activateModule = async () => {
     setActivating(true);
@@ -155,16 +164,26 @@ function TenantDocumentWorkspace({
   };
 
   const downloadOriginal = async (row: DocumentRow) => {
+    if (kind !== "ocr") return;
+    const controller = new AbortController();
+    downloadControllers.current.add(controller);
     try {
-      const response = await apiFetch(`${endpoint}/${row.id}/original`);
-      const url = URL.createObjectURL(await response.blob());
+      const response = await apiFetch(`${endpoint}/${row.id}/original`, { signal: controller.signal });
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = row.filename;
+      if (controller.signal.aborted) { URL.revokeObjectURL(url); return; }
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setError(err instanceof ApiRequestError && err.publicMessage ? err.publicMessage : (fr ? "Original indisponible." : "Original unavailable."));
+      if (!controller.signal.aborted) {
+        setError(err instanceof ApiRequestError && err.publicMessage ? err.publicMessage : (fr ? "Original indisponible." : "Original unavailable."));
+      }
+    } finally {
+      downloadControllers.current.delete(controller);
     }
   };
 
@@ -313,7 +332,7 @@ function TenantDocumentWorkspace({
       </div>
 
       {preview && <DocumentInspection key={preview.id} row={preview} endpoint={endpoint} fr={fr}
-        onClose={() => setPreview(null)} onDownload={() => void downloadOriginal(preview)} />}
+        onClose={() => setPreview(null)} onDownload={kind === "ocr" ? () => void downloadOriginal(preview) : undefined} />}
 
       {/* DOCUMENT LIST */}
       <div className="space-y-4">
@@ -415,7 +434,7 @@ function TenantDocumentWorkspace({
 }
 
 function DocumentInspection({ row, endpoint, fr, onClose, onDownload }: {
-  row: DocumentRow; endpoint: string; fr: boolean; onClose: () => void; onDownload: () => void;
+  row: DocumentRow; endpoint: string; fr: boolean; onClose: () => void; onDownload?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -428,7 +447,7 @@ function DocumentInspection({ row, endpoint, fr, onClose, onDownload }: {
     <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-700">
       <h2 className="min-w-0 break-all text-lg font-bold">{row.filename}</h2>
       <div className="flex flex-wrap gap-4 text-sm">
-        <button type="button" onClick={onDownload}>{fr ? "Télécharger l’original" : "Download original"}</button>
+        {onDownload && <button type="button" onClick={onDownload}>{fr ? "Télécharger l’original" : "Download original"}</button>}
         <button type="button" autoFocus onClick={onClose} className="rounded-lg border px-3 py-2">{fr ? "Fermer" : "Close"}</button>
       </div>
     </header>

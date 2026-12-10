@@ -39,7 +39,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             for (final metric in <String, String>{
               'companies_count': t('Entreprises abonnées', 'Subscriber companies'),
               'active_subscriptions': t('Abonnements actifs et essais', 'Active subscriptions and trials'),
-              'ai_credits_used': t('Crédits IA consommés ce mois', 'AI credits consumed this month'),
+              'ai_credits_used': t('Allocation IA incluse utilisée ce mois', 'Included AI allocation used this month'),
             }.entries)
               Card(child: ListTile(title: Text(metric.value), trailing: Text('${snapshot.data[metric.key]}'))),
             const SizedBox(height: 20),

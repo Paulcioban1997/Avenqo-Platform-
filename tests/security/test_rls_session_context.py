@@ -169,7 +169,12 @@ def test_get_tenant_context_applies_tenant_rls_on_auth_path() -> None:
 
     assert tenant == TenantContext(company_id=company_id, user_id=user_id)
     assert observed == [(db, company_id, False)]
-    assert db.statements[-1][1] == {"flag": "off", "cid": str(company_id), "platform": "off"}
+    assert db.statements[-1][1] == {
+        "flag": "off",
+        "cid": str(company_id),
+        "platform": "off",
+        "uid": "",
+    }
 
 
 def test_retell_webhook_binds_tenant_after_company_id(monkeypatch) -> None:

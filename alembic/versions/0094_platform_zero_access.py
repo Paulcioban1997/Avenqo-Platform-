@@ -22,15 +22,23 @@ def upgrade():
     bind = op.get_bind()
     if bind.dialect.name != "postgresql":
         return
-    bind.execute(text("""DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='avenqo_platform') THEN
-        CREATE ROLE avenqo_platform NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
-      END IF;
-    END $$"""))
-    bind.execute(text("ALTER ROLE avenqo_platform NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOLOGIN"))
+    # Cluster roles and memberships are administrator preparation, never an
+    # Alembic side effect. The supported avenqo_migrate identity is deliberately
+    # NOCREATEROLE and must fail closed when preparation was skipped.
+    prepared = bind.execute(text("""
+        SELECT
+          EXISTS (
+            SELECT 1 FROM pg_roles
+            WHERE rolname = 'avenqo_platform'
+              AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole
+              AND NOT rolcreatedb AND NOT rolcanlogin
+          )
+          AND pg_has_role('avenqo_app', 'avenqo_platform', 'MEMBER')
+          AND pg_has_role('avenqo_migrate', 'avenqo_platform', 'MEMBER')
+    """)).scalar_one()
+    if not prepared:
+        raise RuntimeError("Platform role prerequisites were not prepared by an administrator")
     bind.execute(text("GRANT USAGE ON SCHEMA public TO avenqo_platform"))
-    bind.execute(text("GRANT avenqo_platform TO avenqo_app, avenqo_migrate"))
-    bind.execute(text("DO $$ BEGIN EXECUTE format('GRANT avenqo_platform TO %I', session_user); END $$"))
     inspector = inspect(bind)
     # SECURITY DEFINER resolvers must not become a side door to private rows.
     # Application and migration services retain their explicit grants.

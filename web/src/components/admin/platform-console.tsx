@@ -652,7 +652,7 @@ function Dashboard({
         <MetricCard title={t("Entreprises commerciales", "Commercial companies")} value={compactNumber(commercialCount, locale)} sub={`${compactNumber(data.company_classifications.to_verify ?? 0, locale)} ${t("à vérifier", "to verify")}`} icon={<Building2 size={18} />} tone="cyan" />
         <MetricCard title={t("Abonnements payants actifs", "Active paid subscriptions")} value={compactNumber(data.active_subscriptions, locale)} sub={`${compactNumber(data.active_trials, locale)} ${t("essais actifs séparés", "active trials, separate")}`} icon={<CreditCard size={18} />} tone="violet" />
         <MetricCard title={t("Encaissements confirmés", "Confirmed collections")} value={!verifiedRevenue ? t("Données non connectées", "Data not connected") : selectedRevenue.length ? selectedRevenue.map((amount) => amountLabel(amount, locale)).join(" · ") : t("Aucun", "None")} sub={periodLabels[selectedPeriod]} icon={<CircleDollarSign size={18} />} tone="green" />
-        <MetricCard title={t("Crédits IA utilisés", "AI credits used")} value={compactNumber(data.ai_credits_used, locale)} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} icon={<Sparkles size={18} />} tone="blue" />
+        <MetricCard title={t("Allocation IA incluse utilisée", "Included AI allocation used")} value={compactNumber(data.ai_credits_used, locale)} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} icon={<Sparkles size={18} />} tone="blue" />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
@@ -887,7 +887,7 @@ function CompanyDirectory({
         <MetricCard title={t("Total des entreprises", "Total companies")} value={number(total)} sub={t("Résultats selon les filtres", "Results matching filters")} icon={<Building2 size={18} />} tone="blue" />
         <MetricCard title={t("Commerciales", "Commercial")} value={number(companies.filter((company) => company.classification === "commercial").length)} sub={t("Dans cette page", "On this page")} icon={<Users size={18} />} tone="green" />
         <MetricCard title={t("À vérifier", "To verify")} value={number(companies.filter((company) => company.classification === "to_verify").length)} sub={t("Aucune classification par nom", "Never inferred from name")} icon={<AlertCircle size={18} />} tone="amber" />
-        <MetricCard title={t("Crédits IA — période", "AI credits — period")} value={number(companies.reduce((sum, company) => sum + company.ai_credits_used, 0))} sub={t("Comptes affichés; séparation commerciale au dashboard", "Visible rows; commercial-only on dashboard")} icon={<Sparkles size={18} />} tone="violet" />
+        <MetricCard title={t("Allocation IA incluse — période", "Included AI allocation — period")} value={number(companies.reduce((sum, company) => sum + company.ai_credits_used, 0))} sub={t("Exclut la consommation financée par les packs", "Excludes usage funded by credit packs")} icon={<Sparkles size={18} />} tone="violet" />
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
@@ -931,7 +931,7 @@ function CompanyDirectory({
                 <th scope="col" className="px-4 py-3">{t("Plan", "Plan")}</th>
                 <th scope="col" className="px-4 py-3">{t("Abonnement", "Subscription")}</th>
                 <th scope="col" className="px-4 py-3">{t("Inscription", "Registered")}</th>
-                <th scope="col" className="px-4 py-3">{t("Crédits IA", "AI credits")}</th>
+                <th scope="col" className="px-4 py-3">{t("Allocation incluse utilisée", "Included allocation used")}</th>
                 <th scope="col" className="px-4 py-3">{t("Classification", "Classification")}</th>
               </tr>
             </thead>
