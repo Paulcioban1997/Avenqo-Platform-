@@ -27,6 +27,7 @@ from backend.app.models import (
     PlatformNotification,
     TenantAICreditBalance,
 )
+from backend.app.services.platform_command_view import project_platform_command
 from payments.plans import platform_catalog_view
 
 router = APIRouter(prefix="/platform", tags=["platform-administration"])
@@ -393,3 +394,17 @@ def commercial_catalog(
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
     return platform_catalog_view()
+
+
+@router.get("/command")
+def platform_command(
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Read-only PMC figures already present on the platform overview."""
+
+    overview_payload = overview(response, identity, db)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    return project_platform_command(overview_payload)

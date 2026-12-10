@@ -184,6 +184,93 @@ function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
   return catalog.credit_add_on_aliases.every((item) => item.kind === "add_on" && item.included_in_monthly_plan === false);
 }
 
+interface MoneyAmount {
+  currency: string;
+  amount_minor: number;
+}
+
+interface CommandSlot {
+  status: string;
+  amounts: MoneyAmount[];
+}
+
+interface PlatformCommand {
+  scope: "platform_metadata_only";
+  read_only: true;
+  business_access: false;
+  impersonation: false;
+  companies_count: number;
+  company_classifications: Record<"commercial" | "demo" | "test" | "to_verify", number>;
+  active_subscriptions: number;
+  active_trials: number;
+  revenue: CommandSlot & {
+    subscriptions: MoneyAmount[];
+    credit_packs: MoneyAmount[];
+    credit_pack_refunds: MoneyAmount[];
+  };
+  cash: CommandSlot;
+  mrr: CommandSlot;
+  arr: CommandSlot;
+  infrastructure_costs: CommandSlot;
+  ai_model_costs: CommandSlot;
+  subscription_refunds: CommandSlot;
+  currency_conversion: CommandSlot;
+}
+
+function isMoneyList(values: unknown, allowEmpty: boolean): values is MoneyAmount[] {
+  if (!Array.isArray(values)) return false;
+  if (!allowEmpty && values.length === 0) return false;
+  const seen = new Set<string>();
+  return values.every((item) => {
+    if (!item || typeof item !== "object") return false;
+    const amount = item as Partial<MoneyAmount>;
+    if (typeof amount.currency !== "string" || !amount.currency.trim()) return false;
+    if (typeof amount.amount_minor !== "number" || !Number.isInteger(amount.amount_minor) || amount.amount_minor === 0) return false;
+    if (seen.has(amount.currency)) return false;
+    seen.add(amount.currency);
+    return true;
+  });
+}
+
+function isClosedSlot(slot: unknown, status: string): slot is CommandSlot {
+  if (!slot || typeof slot !== "object") return false;
+  const value = slot as Partial<CommandSlot>;
+  return value.status === status && Array.isArray(value.amounts) && value.amounts.length === 0;
+}
+
+function isCommandSlot(slot: unknown): slot is CommandSlot {
+  if (!slot || typeof slot !== "object") return false;
+  const value = slot as Partial<CommandSlot>;
+  if (value.status === "stored") return isMoneyList(value.amounts, false);
+  return value.status === "not_connected" || value.status === "not_stored" || value.status === "not_reconciled" || value.status === "not_performed"
+    ? isClosedSlot(slot, value.status)
+    : false;
+}
+
+function isPlatformCommand(payload: unknown): payload is PlatformCommand {
+  if (!payload || typeof payload !== "object") return false;
+  const command = payload as Partial<PlatformCommand>;
+  if (command.scope !== "platform_metadata_only" || command.read_only !== true) return false;
+  if (command.business_access !== false || command.impersonation !== false) return false;
+  if ("total" in command || "converted_total" in command) return false;
+  if (typeof command.companies_count !== "number" || !Number.isInteger(command.companies_count) || command.companies_count < 0) return false;
+  const counts = command.company_classifications;
+  if (!counts) return false;
+  for (const key of ["commercial", "demo", "test", "to_verify"] as const) {
+    const value = counts[key];
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return false;
+  }
+  if (typeof command.active_subscriptions !== "number" || typeof command.active_trials !== "number") return false;
+  if (!isCommandSlot(command.revenue) || !isCommandSlot(command.cash) || !isCommandSlot(command.mrr) || !isCommandSlot(command.arr)) return false;
+  if (!isCommandSlot(command.infrastructure_costs) || !isCommandSlot(command.ai_model_costs)) return false;
+  if (!isCommandSlot(command.subscription_refunds) || !isCommandSlot(command.currency_conversion)) return false;
+  const revenue = command.revenue;
+  if (!revenue || !isMoneyList(revenue.subscriptions, true) || !isMoneyList(revenue.credit_packs, true) || !isMoneyList(revenue.credit_pack_refunds, true)) return false;
+  if (command.mrr.status !== "stored" && command.mrr.amounts.length > 0) return false;
+  if (command.cash.status !== "stored" && command.cash.amounts.length > 0) return false;
+  return true;
+}
+
 const PAGE_SIZE = 10;
 
 const classificationLabels: Record<Classification, string> = {
@@ -235,7 +322,7 @@ export function PlatformConsole() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"mission" | "management">("mission");
+  const [view, setView] = useState<"mission" | "management" | "command">("mission");
   const [period, setPeriod] = useState<Period>("month");
   const [search, setSearch] = useState("");
   const [classificationFilter, setClassificationFilter] = useState("all");
@@ -246,6 +333,9 @@ export function PlatformConsole() {
   const [page, setPage] = useState(1);
   const [updatingCompany, setUpdatingCompany] = useState("");
   const [actionError, setActionError] = useState("");
+  const [command, setCommand] = useState<PlatformCommand | null>(null);
+  const [commandLoading, setCommandLoading] = useState(false);
+  const [commandError, setCommandError] = useState("");
   const [catalog, setCatalog] = useState<CommercialCatalog | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -364,6 +454,44 @@ export function PlatformConsole() {
     };
   }, [locale, view]);
 
+  useEffect(() => {
+    if (view !== "command") return;
+    let cancelled = false;
+    setCommandLoading(true);
+    setCommandError("");
+    void (async () => {
+      try {
+        const response = await apiFetch("/api/v1/platform/command", { cache: "no-store" });
+        const payload: unknown = await response.json();
+        if (!isPlatformCommand(payload)) {
+          if (!cancelled) {
+            setCommand(null);
+            setCommandError(globalV3Text(
+              locale,
+              "La vue PMC reçue ne correspond pas aux métadonnées enregistrées.",
+              "The received PMC view does not match stored metadata.",
+            ));
+          }
+          return;
+        }
+        if (!cancelled) setCommand(payload);
+      } catch (requestError) {
+        if (!cancelled) {
+          setCommand(null);
+          setCommandError(getErrorMessage(
+            requestError,
+            globalV3Text(locale, "La vue PMC est indisponible.", "The PMC view is unavailable."),
+          ));
+        }
+      } finally {
+        if (!cancelled) setCommandLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, view]);
+
   const filteredCompanies = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(language);
     return (data?.companies ?? [])
@@ -468,6 +596,19 @@ export function PlatformConsole() {
               <LayoutDashboard size={18} />
               Platform Management
             </button>
+            <button
+              type="button"
+              onClick={() => setView("command")}
+              aria-current={view === "command" ? "page" : undefined}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
+                view === "command"
+                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
+                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
+              }`}
+            >
+              <CircleDollarSign size={18} />
+              PMC Command
+            </button>
           </nav>
           <div className="mt-auto rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-400/15 dark:bg-emerald-400/[0.06]">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -557,6 +698,9 @@ export function PlatformConsole() {
               <button type="button" onClick={() => { setView("management"); setPage(1); }} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "management" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
                 Platform Management
               </button>
+              <button type="button" onClick={() => setView("command")} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "command" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
+                PMC Command
+              </button>
             </nav>
           </header>
 
@@ -628,6 +772,10 @@ export function PlatformConsole() {
                 catalogError={catalogError}
                 t={t}
               />
+            )}
+
+            {view === "command" && (
+              <PlatformCommandPanel command={command} loading={commandLoading} error={commandError} locale={language} t={t} />
             )}
           </div>
         </div>
@@ -926,6 +1074,136 @@ function Dashboard({
         </div>
       </section>
     </>
+  );
+}
+
+function CommandMoney({ amounts, locale }: { amounts: MoneyAmount[]; locale: string }) {
+  return (
+    <div className="mt-3 space-y-2">
+      {amounts.map((amount) => (
+        <p key={amount.currency} className="text-2xl font-bold tabular-nums tracking-tight">
+          <span className="mr-2 text-xs font-semibold text-slate-500">{amount.currency}</span>
+          {amountLabel(amount, locale)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function CommandEmpty({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/[0.02]">
+      <p className="text-sm font-semibold">{title}</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">{body}</p>
+    </div>
+  );
+}
+
+function PlatformCommandPanel({
+  command,
+  loading,
+  error,
+  locale,
+  t,
+}: {
+  command: PlatformCommand | null;
+  loading: boolean;
+  error: string;
+  locale: string;
+  t: (french: string, english: string) => string;
+}) {
+  const count = (value: number) => compactNumber(value, locale);
+  const closed = (status: string) => {
+    if (status === "not_reconciled") return t("Non rapproché", "Not reconciled");
+    if (status === "not_performed") return t("Non effectuée", "Not performed");
+    if (status === "not_stored") return t("Non enregistré", "Not stored");
+    return t("Non connecté", "Not connected");
+  };
+  return (
+    <section aria-label={t("Commandement PMC", "PMC command")} className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:flex-row sm:items-end sm:p-8">
+        <div>
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-cyan-300">
+            <CircleDollarSign size={14} />
+            {t("Pilotage PMC", "PMC oversight")}
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">PMC Command</h1>
+          <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
+            {t(
+              "Métadonnées SaaS déjà enregistrées. Cette vue ne modifie ni les forfaits, ni les entreprises, ni les crédits.",
+              "SaaS metadata that is already stored. This view does not change plans, companies, or credits.",
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+          <LockKeyhole size={14} />
+          {t("Lecture seule", "Read only")}
+        </div>
+      </div>
+      {loading && <p role="status" className="text-sm text-slate-500">{t("Chargement des métadonnées PMC…", "Loading PMC metadata…")}</p>}
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {command && (
+        <>
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard title={t("Commercial", "Commercial")} value={count(command.company_classifications.commercial)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="cyan" />
+            <MetricCard title={t("Démonstration", "Demo")} value={count(command.company_classifications.demo)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="blue" />
+            <MetricCard title={t("Test", "Test")} value={count(command.company_classifications.test)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="amber" />
+            <MetricCard title={t("À vérifier", "To verify")} value={count(command.company_classifications.to_verify)} sub={`${count(command.companies_count)} ${t("entreprises au total", "companies in total")}`} icon={<AlertCircle size={18} />} tone="violet" />
+          </section>
+          <section className="grid gap-4 lg:grid-cols-2">
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+              <h2 className="font-semibold">{t("Encaissements enregistrés", "Stored collections")}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t("Stripe Live, entreprises commerciales, une ligne par devise. Aucune conversion.", "Stripe Live, commercial companies, one line per currency. No conversion.")}</p>
+              {command.revenue.status === "stored" ? (
+                <>
+                  <CommandMoney amounts={command.revenue.amounts} locale={locale} />
+                  {command.revenue.subscriptions.length > 0 && <p className="mt-3 text-xs text-slate-500">{t("Abonnements", "Subscriptions")}</p>}
+                  {command.revenue.subscriptions.length > 0 && <CommandMoney amounts={command.revenue.subscriptions} locale={locale} />}
+                  {command.revenue.credit_packs.length > 0 && <p className="mt-3 text-xs text-slate-500">{t("Packs de crédits", "Credit packs")}</p>}
+                  {command.revenue.credit_packs.length > 0 && <CommandMoney amounts={command.revenue.credit_packs} locale={locale} />}
+                  {command.revenue.credit_pack_refunds.length > 0 && <p className="mt-3 text-xs text-slate-500">{t("Remboursements de packs", "Credit-pack refunds")}</p>}
+                  {command.revenue.credit_pack_refunds.length > 0 && <CommandMoney amounts={command.revenue.credit_pack_refunds} locale={locale} />}
+                </>
+              ) : (
+                <CommandEmpty title={t("Aucun encaissement enregistré", "No stored collections")} body={t("Aucun paiement Live rattaché à une entreprise commerciale n’est enregistré.", "No Live payment linked to a commercial company is stored.")} />
+              )}
+            </article>
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+              <h2 className="font-semibold">{t("Trésorerie", "Cash")}</h2>
+              {command.cash.status === "stored" ? <CommandMoney amounts={command.cash.amounts} locale={locale} /> : <CommandEmpty title={closed(command.cash.status)} body={t("Aucune trésorerie enregistrée. Les encaissements ne sont pas présentés comme un solde de caisse.", "No cash balance is stored. Collections are not presented as a cash balance.")} />}
+              <h2 className="mt-5 font-semibold">{t("MRR", "MRR")}</h2>
+              {command.mrr.status === "stored" ? <CommandMoney amounts={command.mrr.amounts} locale={locale} /> : <CommandEmpty title={closed(command.mrr.status)} body={t("MRR non calculé. Les prix du catalogue ne sont pas transformés en revenu récurrent.", "MRR is not computed. Catalog prices are not turned into recurring revenue.")} />}
+              <h2 className="mt-5 font-semibold">{t("ARR", "ARR")}</h2>
+              {command.arr.status === "stored" ? <CommandMoney amounts={command.arr.amounts} locale={locale} /> : <CommandEmpty title={closed(command.arr.status)} body={t("ARR non calculé.", "ARR is not computed.")} />}
+            </article>
+          </section>
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+              <h2 className="text-sm font-semibold">{t("Coûts d’infrastructure", "Infrastructure costs")}</h2>
+              {command.infrastructure_costs.status === "stored" ? <CommandMoney amounts={command.infrastructure_costs.amounts} locale={locale} /> : <CommandEmpty title={closed(command.infrastructure_costs.status)} body={t("Aucun coût d’infrastructure enregistré.", "No infrastructure cost is stored.")} />}
+            </article>
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+              <h2 className="text-sm font-semibold">{t("Coûts des modèles IA", "AI model costs")}</h2>
+              {command.ai_model_costs.status === "stored" ? <CommandMoney amounts={command.ai_model_costs.amounts} locale={locale} /> : <CommandEmpty title={closed(command.ai_model_costs.status)} body={t("Aucun coût de modèle enregistré.", "No model cost is stored.")} />}
+            </article>
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+              <h2 className="text-sm font-semibold">{t("Remboursements d’abonnements", "Subscription refunds")}</h2>
+              {command.subscription_refunds.status === "stored" ? <CommandMoney amounts={command.subscription_refunds.amounts} locale={locale} /> : <CommandEmpty title={closed(command.subscription_refunds.status)} body={t("Les remboursements d’abonnements ne sont pas rapprochés.", "Subscription refunds are not reconciled.")} />}
+            </article>
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+              <h2 className="text-sm font-semibold">{t("Conversion de devises", "Currency conversion")}</h2>
+              {command.currency_conversion.status === "stored" ? <CommandMoney amounts={command.currency_conversion.amounts} locale={locale} /> : <CommandEmpty title={closed(command.currency_conversion.status)} body={t("Aucune conversion enregistrée. Les devises restent séparées.", "No conversion is stored. Currencies stay separate.")} />}
+            </article>
+          </section>
+          <p className="text-xs text-slate-500">
+            {t(
+              `${count(command.active_subscriptions)} abonnements actifs commerciaux et ${count(command.active_trials)} essais actifs. Ce décompte n’est pas un MRR.`,
+              `${count(command.active_subscriptions)} active commercial subscriptions and ${count(command.active_trials)} active trials. This count is not MRR.`,
+            )}
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
