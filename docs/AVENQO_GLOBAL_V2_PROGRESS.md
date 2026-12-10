@@ -83,6 +83,14 @@ Production, main or FISQORA.
 - Targeted validation: Backend document scope 8 passed; Web platform/document
   suites 8 passed; TypeScript passed; `git diff --check` passed. Local Pyright
   and Flutter executables were unavailable, so CI remains required.
+- PR #178 CI on `ef46f04225912a25551a03bc2847e8fd9129fb59` passed
+  Pyright, fast/backend/security regressions, PostgreSQL migration rehearsal,
+  Next.js, Flutter, Secret Guard, GitGuardian, CycloneDX and native security.
+  Voice Master exposed one real test synchronization race: the E2E test consumed
+  one outbound `clear`/`media` event without proving the input turn had reached
+  Central AI. The follow-up now waits, with the existing bounded `eventually`
+  helper, for each observed transcript before sending the next frame. No Voice
+  runtime path, permission, assertion or protection is weakened.
 
 The restricted-migrator preparation for revision 0094 and a PostgreSQL-safe
 platform self-MFA path remain unresolved and must not be represented as fixed.

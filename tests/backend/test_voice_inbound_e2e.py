@@ -314,6 +314,11 @@ async def test_inbound_telnyx_french_realtime_books_crm_appointment_then_hangup(
         socket.send_json(event)
         for index in range(1, len(FRENCH_BOOKING_TURNS) + 1):
             socket.send_json(_pcmu_frame("stream-inbound-e2e", index))
+            # A turn can emit both `clear` and `media`. Consuming one outbound
+            # event is not proof that the corresponding transcript has reached
+            # Central AI, especially on a loaded CI runner. Bound each input to
+            # its observed turn before sending the next one.
+            env.client.portal.call(eventually, lambda: len(captured_turns) >= index)
             response = socket.receive_json()
             assert response.get("event") in {"media", "clear"}
         socket.send_json(_pcmu_frame("stream-inbound-e2e", 6))
