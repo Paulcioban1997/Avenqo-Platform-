@@ -91,13 +91,14 @@ def upgrade() -> None:
             AND NOT rolsuper AND rolbypassrls AND NOT rolcreaterole
             AND NOT rolcreatedb AND NOT rolcanlogin
             AND pg_has_role('avenqo_migrate', oid, 'MEMBER')
+            AND has_schema_privilege(oid, 'public', 'USAGE')
+            AND has_schema_privilege(oid, 'public', 'CREATE')
+            AND has_table_privilege(oid, 'public.voice_phone_numbers', 'SELECT')
+            AND has_table_privilege(oid, 'public.voice_calls', 'SELECT')
         )
     """)).scalar_one()
     if not prepared:
         raise RuntimeError("Voice resolver role prerequisites were not prepared by an administrator")
-    bind.execute(sa.text("GRANT USAGE ON SCHEMA public TO avenqo_voice_resolver"))
-    bind.execute(sa.text("GRANT SELECT ON TABLE public.voice_phone_numbers TO avenqo_voice_resolver"))
-    bind.execute(sa.text("GRANT SELECT ON TABLE public.voice_calls TO avenqo_voice_resolver"))
     bind.execute(sa.text(PHONE_RESOLVER_SQL))
     bind.execute(sa.text(
         "ALTER FUNCTION public.resolve_voice_phone_number_tenant(text) OWNER TO avenqo_voice_resolver"

@@ -18,6 +18,10 @@ def test_0077_has_no_cluster_role_mutation_for_restricted_migrator():
     source = (ROOT / "alembic/versions/0077_voice_resolver_bypass_rls.py").read_text()
     assert "CREATE ROLE avenqo_voice_resolver" not in source
     assert "ALTER ROLE avenqo_voice_resolver" not in source
+    assert "GRANT USAGE ON SCHEMA" not in source
+    assert "GRANT SELECT ON TABLE" not in source
+    assert "has_schema_privilege(oid, 'public', 'CREATE')" in source
+    assert "has_table_privilege(oid, 'public.voice_phone_numbers', 'SELECT')" in source
     assert "Voice resolver role prerequisites were not prepared" in source
 
 

@@ -85,6 +85,14 @@ def ensure_application_roles(connection: Connection) -> None:
             and connection.execute(text(
                 "SELECT pg_has_role('avenqo_migrate', 'avenqo_voice_resolver', 'MEMBER')"
             )).scalar_one()
+            and connection.execute(text(
+                "SELECT has_schema_privilege('avenqo_voice_resolver', 'public', 'USAGE') "
+                "AND has_schema_privilege('avenqo_voice_resolver', 'public', 'CREATE')"
+            )).scalar_one()
+            and connection.execute(text(
+                "SELECT has_table_privilege('avenqo_voice_resolver', 'public.voice_phone_numbers', 'SELECT') "
+                "AND has_table_privilege('avenqo_voice_resolver', 'public.voice_calls', 'SELECT')"
+            )).scalar_one()
         )
         if not checks:
             raise RuntimeError("Restricted migration roles were not prepared by an administrator")
@@ -97,6 +105,10 @@ def ensure_application_roles(connection: Connection) -> None:
     # The migrator may transfer SECURITY DEFINER resolver ownership only after
     # administrator preparation. The runtime role never receives membership.
     connection.execute(text("GRANT avenqo_voice_resolver TO avenqo_migrate"))
+    # PostgreSQL requires the new function owner to have CREATE on its schema.
+    # This no-login role is reachable only by the migrator, which already has
+    # schema CREATE; the runtime application role receives no membership.
+    connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_voice_resolver"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_owner"))
     connection.execute(text("GRANT USAGE ON SCHEMA public TO avenqo_app"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_migrate"))
@@ -104,6 +116,12 @@ def ensure_application_roles(connection: Connection) -> None:
     connection.execute(text(f'GRANT CONNECT ON DATABASE "{database}" TO avenqo_app, avenqo_migrate'))
     inspector = inspect(connection)
     tables = inspector.get_table_names(schema="public")
+    resolver_tables = [name for name in ("voice_phone_numbers", "voice_calls") if name in tables]
+    if resolver_tables:
+        quoted_resolver = ", ".join(f'"{name}"' for name in resolver_tables)
+        connection.execute(text(
+            f"GRANT SELECT ON {quoted_resolver} TO avenqo_voice_resolver"
+        ))
     dml_tables = [name for name in tables if name != "alembic_version"]
     if dml_tables:
         quoted = ", ".join(f'"{name}"' for name in dml_tables)

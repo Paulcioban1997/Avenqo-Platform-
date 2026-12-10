@@ -560,6 +560,14 @@ or platform-user provisioning is implied.
   migration at revision 0077, now corrected locally and awaiting a new exact
   head. Vercel billing failures remain an authorized non-blocking exception and
   no payment was made.
+- Exact head `58054c2778bde612c64045638d1b076f90debb9a` proved that the
+  resolver role itself also needs `CREATE` on `public` before PostgreSQL permits
+  function ownership transfer. The same administrator preparation now grants
+  that no-login role schema `USAGE`/`CREATE` and `SELECT` on only
+  `voice_phone_numbers` and `voice_calls`; the restricted migration validates
+  those prerequisites and performs no privilege grants. This does not expand
+  `avenqo_app`: only the already schema-creating migrator is a member. All
+  non-migration jobs remained green; the corrected exact head is pending CI.
 
 This closes two review findings only. It does not claim a PMC account was
 provisioned, MFA was exercised in a browser, PostgreSQL Sandbox was migrated,
