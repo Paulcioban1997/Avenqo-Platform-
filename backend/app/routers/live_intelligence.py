@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from backend.app.core.permission_grants import effective_permissions
@@ -65,6 +65,30 @@ class CreateLiveSourceRequest(BaseModel):
     refresh_frequency_sec: int = Field(0, ge=0, le=86400)
 
 
+class EventLocationPayload(BaseModel):
+    label: str | None = Field(None, max_length=180)
+    city: str | None = Field(None, max_length=120)
+    region: str | None = Field(None, max_length=120)
+    country: str | None = Field(None, max_length=120)
+    latitude: float | None = Field(None, ge=-90, le=90)
+    longitude: float | None = Field(None, ge=-180, le=180)
+    provenance: str | None = Field(None, max_length=120)
+    precision: str | None = Field(None, max_length=40)
+    verified: bool = False
+
+    @model_validator(mode="after")
+    def validate_coordinate_evidence(self) -> "EventLocationPayload":
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be provided together")
+        if self.verified and (
+            self.latitude is None
+            or not (self.provenance or "").strip()
+            or not (self.precision or "").strip()
+        ):
+            raise ValueError("verified locations require coordinates, provenance and precision")
+        return self
+
+
 class IngestLiveEventRequest(BaseModel):
     event_type: str = Field(..., min_length=3, max_length=64)
     sector_code: str | None = Field(None, max_length=64)
@@ -78,6 +102,8 @@ class IngestLiveEventRequest(BaseModel):
     amount: float | None = Field(None, ge=0)
     currency: str | None = Field(None, max_length=8)
     provenance: str = Field("direct_entry", max_length=120)
+    origin_location: EventLocationPayload | None = None
+    destination_location: EventLocationPayload | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     expected_company_id: UUID | None = None
     expected_user_id: UUID | None = None
@@ -198,6 +224,8 @@ def ingest_live_event(
             amount=payload.amount,
             currency=payload.currency,
             provenance="authenticated_direct_entry",
+            origin_location=payload.origin_location.model_dump() if payload.origin_location else None,
+            destination_location=payload.destination_location.model_dump() if payload.destination_location else None,
             payload=payload.payload,
         )
     except PermissionError as exc:

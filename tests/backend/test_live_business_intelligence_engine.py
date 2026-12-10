@@ -247,11 +247,29 @@ def test_live_sale_delivery_settlement_refund_accounting_and_tax_coherence(live_
             "idempotency_key": "deliv-101",
             "product_or_service": "Route MTL-QC #42",
             "amount": 650.0,
+            "origin_location": {
+                "city": "Montreal",
+                "country": "Canada",
+                "latitude": 45.5019,
+                "longitude": -73.5674,
+                "verified": True,
+                "provenance": "customer_entry",
+                "precision": "city",
+            },
+            "destination_location": {
+                "city": "Quebec",
+                "country": "Canada",
+                "verified": False,
+            },
         },
         headers={"X-Test-User-Id": str(worker.id)},
     )
     assert r_deliv.status_code == 201
     assert r_deliv.json()["latency_ms"] < 2000.0
+    assert r_deliv.json()["event"]["origin_location"]["verified"] is True
+    assert r_deliv.json()["event"]["origin_location"]["precision"] == "city"
+    assert r_deliv.json()["event"]["destination_location"]["verified"] is False
+    assert "_avenqo_geo" not in r_deliv.json()["event"]["payload"]
 
     r_sale = client.post(
         "/api/v1/live/events",
