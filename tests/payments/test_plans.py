@@ -1,6 +1,14 @@
 import pytest
 
-from payments.plans import PLANS, PlanCode, SubscriptionPlan, get_plan
+from payments.plans import (
+    AI_CREDIT_PACKS,
+    PLANS,
+    PUBLIC_PLANS,
+    PlanCode,
+    SubscriptionPlan,
+    get_plan,
+    platform_catalog_view,
+)
 
 
 def test_catalogue_contient_les_trois_offres_publiques_avenqo() -> None:
@@ -60,4 +68,65 @@ def test_tarification_canonique_cad_et_usd_est_definie() -> None:
 def test_offre_inconnue_est_refusee() -> None:
     with pytest.raises(ValueError, match="Offre Avenqo inconnue"):
         get_plan("inconnue")
+
+
+def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
+    before = [
+        (plan.code, plan.monthly_price_cad, plan.monthly_ai_credits)
+        for plan in PUBLIC_PLANS
+    ]
+    catalog = platform_catalog_view()
+    assert [
+        (plan.code, plan.monthly_price_cad, plan.monthly_ai_credits)
+        for plan in PUBLIC_PLANS
+    ] == before
+    assert catalog["scope"] == "platform_metadata_only"
+    assert catalog["currency"] == "CAD"
+    assert catalog["read_only"] is True
+    assert catalog["business_access"] is False
+    assert [plan["code"] for plan in catalog["plans"]] == ["base", "professional", "enterprise"]
+
+    plans = {plan["code"]: plan for plan in catalog["plans"]}
+    assert plans["base"]["monthly_price_cad"] == 29.99
+    assert plans["base"]["included_monthly_credits"] == 6_500
+    assert plans["base"]["max_selectable_modules"] == 2
+    assert plans["base"]["max_users"] == 3
+    assert plans["base"]["max_sites"] == 1
+    assert plans["base"]["max_voice_agents"] == 1
+    assert plans["base"]["max_concurrent_calls"] == 1
+    assert plans["professional"]["monthly_price_cad"] == 49.99
+    assert plans["professional"]["included_monthly_credits"] == 20_000
+    assert plans["professional"]["max_selectable_modules"] == 5
+    assert plans["professional"]["max_users"] == 10
+    assert plans["professional"]["max_sites"] == 3
+    assert plans["professional"]["max_voice_agents"] == 3
+    assert plans["professional"]["max_concurrent_calls"] == 2
+    assert plans["enterprise"]["monthly_price_cad"] is None
+    assert plans["enterprise"]["included_monthly_credits"] is None
+    assert plans["enterprise"]["requires_sales_contact"] is True
+    assert all(plan["included_monthly_credits"] != 25_000 for plan in catalog["plans"])
+
+    assert {
+        (pack["code"], pack["credits"], pack["price_cad"], pack["kind"], pack["included_in_monthly_plan"])
+        for pack in catalog["credit_add_ons"]
+    } == {
+        (pack.code, pack.credits, pack.price_cad, "add_on", False)
+        for pack in AI_CREDIT_PACKS
+    }
+    add_ons = {pack["code"]: pack for pack in catalog["credit_add_ons"]}
+    assert add_ons["credits_25000"]["credits"] == 25_000
+    assert add_ons["credits_25000"]["price_cad"] == 35
+    assert add_ons["credits_25000"]["kind"] == "add_on"
+    assert add_ons["credits_25000"]["included_in_monthly_plan"] is False
+    assert add_ons["professional_25000"]["credits"] == 25_000
+    assert add_ons["professional_25000"]["price_cad"] == 25
+    assert add_ons["professional_25000"]["kind"] == "add_on"
+    assert add_ons["professional_25000"]["included_in_monthly_plan"] is False
+    assert catalog["credit_add_on_aliases"] == [{
+        "code": "professional_extra",
+        "canonical_code": "credits_25000",
+        "kind": "add_on",
+        "included_in_monthly_plan": False,
+    }]
+    assert "usd" not in str(catalog).lower()
 

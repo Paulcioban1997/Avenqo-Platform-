@@ -5,12 +5,13 @@ from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI, HTTPException
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from backend.app.core.permission_grants import effective_permissions
-from backend.app.core.platform_privacy import PLATFORM_ROLES
+from backend.app.core.platform_privacy import PLATFORM_ROLES, enforce_platform_route
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_auth_service
 from backend.app.models import (
@@ -23,7 +24,7 @@ from backend.app.models import (
     BillingInvoice,
     AuditLogEntry,
 )
-from backend.app.routers import auth, accounting, datasets, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads, documents, security
+from backend.app.routers import auth, accounting, crm, datasets, documents, employees, hr, live_intelligence, ai_chat, tax, platform_admin, secure_downloads, security, voice
 from backend.app.services.tenant_rls import apply_platform_rls, apply_tenant_rls, set_rls_bypass
 
 
@@ -40,7 +41,7 @@ def platform_client(tmp_path):
         user = User(company_id=companies[0].id, first_name="Platform", last_name="Operator", email="operator@example.com", password_hash="test-only", role=UserRole.OWNER, is_active=True, is_platform_admin=True, platform_role="PLATFORM_FINANCE")
         db.add(user); db.commit()
         app = FastAPI()
-        for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router, documents.ocr_router, security.router):
+        for router in (auth.router, accounting.router, datasets.router, hr.router, live_intelligence.router, ai_chat.router, tax.router, platform_admin.router, secure_downloads.router, documents.ocr_router, documents.legal_router, employees.router, crm.router, voice.router, security.router):
             app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[get_db] = lambda: db
         app.dependency_overrides[get_auth_service] = lambda: SimpleNamespace(authenticate=lambda token: (SimpleNamespace(), user))
@@ -59,6 +60,13 @@ def platform_client(tmp_path):
     ("GET", "/secure-downloads/previously-issued-token"),
     ("GET", "/ocr/documents/00000000-0000-0000-0000-000000000001/original"),
     ("GET", "/ocr/documents/00000000-0000-0000-0000-000000000001/preview"),
+    ("GET", "/ocr/documents"),
+    ("GET", "/legal/documents"),
+    ("GET", "/crm/clients"),
+    ("GET", "/employees"),
+    ("GET", "/tax/establishments"),
+    ("GET", "/voice/business-profile"),
+    ("GET", "/voice/auth/audit"),
 ])
 def test_operator_cannot_read_business_routes_even_with_company_id(platform_client, method, path):
     client, db, user, companies = platform_client
@@ -202,6 +210,80 @@ def test_tenant_owner_cannot_access_platform_metadata(platform_client):
     user.is_platform_admin = False
     user.platform_role = None
     assert client.get("/api/v1/platform/overview").status_code == 403
+    assert client.get("/api/v1/platform/catalog").status_code == 403
+
+
+def test_platform_catalog_is_read_only_and_locks_canonical_figures(platform_client):
+    client, _, _, _ = platform_client
+    response = client.get("/api/v1/platform/catalog")
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    plans = {plan["code"]: plan for plan in body["plans"]}
+    assert plans["base"] == {
+        **plans["base"],
+        "monthly_price_cad": 29.99,
+        "included_monthly_credits": 6500,
+    }
+    assert plans["professional"]["monthly_price_cad"] == 49.99
+    assert plans["professional"]["included_monthly_credits"] == 20000
+    assert plans["enterprise"]["monthly_price_cad"] is None
+    assert plans["enterprise"]["included_monthly_credits"] is None
+    add_ons = {pack["code"]: pack for pack in body["credit_add_ons"]}
+    assert add_ons["credits_25000"]["kind"] == "add_on"
+    assert add_ons["credits_25000"]["credits"] == 25000
+    assert add_ons["credits_25000"]["price_cad"] == 35
+    assert add_ons["credits_25000"]["included_in_monthly_plan"] is False
+    assert add_ons["professional_25000"]["kind"] == "add_on"
+    assert add_ons["professional_25000"]["credits"] == 25000
+    assert add_ons["professional_25000"]["price_cad"] == 25
+    assert add_ons["professional_25000"]["included_in_monthly_plan"] is False
+    assert all(plan["included_monthly_credits"] != 25000 for plan in body["plans"])
+    assert body["read_only"] is True and body["business_access"] is False
+    catalog_routes = [
+        route for route in platform_admin.router.routes
+        if isinstance(route, APIRoute) and route.path == "/platform/catalog"
+    ]
+    assert len(catalog_routes) == 1
+    assert catalog_routes[0].methods is not None
+    assert "GET" in catalog_routes[0].methods
+    assert {"POST", "PUT", "PATCH", "DELETE"}.isdisjoint(catalog_routes[0].methods)
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        denied = client.request(method, "/api/v1/platform/catalog")
+        assert denied.status_code in {403, 405}
+        assert denied.status_code != 200
+
+
+@pytest.mark.parametrize("path", [
+    "/api/v1/ocr/documents",
+    "/api/v1/legal/documents",
+    "/api/v1/accounting/overview",
+    "/api/v1/accounting/invoices",
+    "/api/v1/crm/clients",
+    "/api/v1/employees",
+    "/api/v1/hr/employees",
+    "/api/v1/tax/overview",
+    "/api/v1/tax/export/pack",
+    "/api/v1/tax/establishments",
+    "/api/v1/voice/business-profile",
+    "/api/v1/voice/auth/audit",
+])
+def test_platform_allowlist_denies_tenant_business_routes(path):
+    user = SimpleNamespace(is_platform_admin=True, platform_role="PLATFORM_SUPER_ADMIN")
+    with pytest.raises(HTTPException) as exc:
+        enforce_platform_route(user, "GET", path)
+    assert exc.value.status_code == 403
+    assert exc.value.detail == "platform_business_access_forbidden"
+
+
+def test_platform_catalog_writes_stay_off_the_allowlist():
+    user = SimpleNamespace(is_platform_admin=True, platform_role="PLATFORM_FINANCE")
+    enforce_platform_route(user, "GET", "/api/v1/platform/catalog")
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        with pytest.raises(HTTPException) as exc:
+            enforce_platform_route(user, method, "/api/v1/platform/catalog")
+        assert exc.value.status_code == 403
+        assert exc.value.detail == "platform_business_access_forbidden"
 
 
 @pytest.mark.parametrize("role", sorted(PLATFORM_ROLES))
