@@ -56,6 +56,7 @@ class SecureThemePreferenceStore implements ThemePreferenceStore {
 
   @override
   Future<void> writePremium(String payload) => _storage.write(key: _premiumKey, value: payload);
+}
 
 class SecureTokenStore implements TokenStore {
   const SecureTokenStore();

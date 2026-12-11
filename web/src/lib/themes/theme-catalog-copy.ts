@@ -94,10 +94,13 @@ const FALLBACK_FR: ThemeCatalogCopy = {
 };
 
 export function getThemeCatalogCopy(locale: string): ThemeCatalogCopy {
-  const catalog = getApplicationCatalog(locale)?.company as Record<string, string> | undefined;
+  const company = getApplicationCatalog(locale)?.company as Record<string, unknown> | undefined;
   const base = locale.toLowerCase().startsWith("fr") ? FALLBACK_FR : FALLBACK_EN;
-  if (!catalog) return base;
-  const pick = (key: string, fallback: string) => catalog[`themeCatalog${key}`] || fallback;
+  if (!company) return base;
+  const pick = (key: string, fallback: string) => {
+    const value = company[`themeCatalog${key}`];
+    return typeof value === "string" && value.length > 0 ? value : fallback;
+  };
   return {
     title: pick("Title", base.title),
     subtitle: pick("Subtitle", base.subtitle),
