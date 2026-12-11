@@ -537,3 +537,57 @@ def test_historical_row_is_not_labeled_live(live_env):
     other_dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(other["owner"].id)}).json()
     assert all(src["name"] != "Grand livre 2019" for src in other_dash["sources"])
     assert all(item.get("product_or_service") != "Livraison du jour" for item in other_dash["recent_events"])
+
+
+def test_demo_ops_isolated_from_kpis_and_accounting_and_sector_profile_exposed(live_env):
+    session, client = live_env
+    company = _seed_sector_company(session, "demoiso", industry="Transport et logistique")
+    engine = LiveIntelligenceEngine(session)
+
+    real = engine.ingest_event(
+        company["tenant"],
+        event_type="DeliveryCompleted",
+        sector_code="transport_logistics",
+        source_mode="direct_entry",
+        idempotency_key="real-ops-1",
+        product_or_service="Course réelle",
+        amount=100.0,
+        provenance="authenticated_direct_entry",
+    )
+    demo = engine.ingest_event(
+        company["tenant"],
+        event_type="DeliveryCompleted",
+        sector_code="transport_logistics",
+        source_mode="direct_entry",
+        idempotency_key="demo-ops-1",
+        product_or_service="Course démo",
+        amount=999.0,
+        provenance="authenticated_direct_entry|live_demo",
+        payload={"is_demo": True},
+        create_accounting_proposal=False,
+    )
+    session.commit()
+
+    assert demo["event"].get("accounting_transaction_id") in (None, "")
+    assert "live_demo" in str(demo["event"].get("provenance") or "").lower()
+
+    dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(company["owner"].id)}).json()
+    assert "company_sector_profile" in dash
+    assert dash["company_sector_profile"]["primary"]["code"]
+    assert "comparisons" in dash and "hour" in dash["comparisons"]
+    assert "distributions" in dash
+    assert "recommendations" in dash
+    assert "setup_assistant" in dash
+    assert dash["demo_mode"]["affects_kpis"] is False
+    assert dash["demo_mode"]["accounting_writes"] is False
+
+    products = [item.get("product_or_service") for item in dash["recent_events"]]
+    assert "Course réelle" in products
+    assert "Course démo" not in products
+    demo_products = [item.get("product_or_service") for item in dash.get("demo_events") or []]
+    assert "Course démo" in demo_products
+
+    # Demo amount must not inflate real revenue / delivery KPIs.
+    for kpi in dash["kpis"]:
+        if kpi["key"] in {"live_revenue", "deliveries_completed"}:
+            assert kpi["value"] < 999
