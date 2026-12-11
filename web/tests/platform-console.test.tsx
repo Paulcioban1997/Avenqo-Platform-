@@ -73,9 +73,35 @@ const catalogFixture = {
     { code: "professional_extra", canonical_code: "credits_25000", kind: "add_on" as const, included_in_monthly_plan: false as const },
   ],
 };
+const closedSlot = (status: string) => ({ status, amounts: [] as { currency: string; amount_minor: number }[] });
+const commandFixture = {
+  scope: "platform_metadata_only" as const,
+  read_only: true as const,
+  business_access: false as const,
+  impersonation: false as const,
+  companies_count: 2,
+  company_classifications: { commercial: 1, demo: 0, test: 0, to_verify: 1 },
+  active_subscriptions: 1,
+  active_trials: 0,
+  revenue: {
+    status: "not_stored" as const,
+    amounts: [] as { currency: string; amount_minor: number }[],
+    subscriptions: [] as { currency: string; amount_minor: number }[],
+    credit_packs: [] as { currency: string; amount_minor: number }[],
+    credit_pack_refunds: [] as { currency: string; amount_minor: number }[],
+  },
+  cash: closedSlot("not_stored"),
+  mrr: closedSlot("not_connected"),
+  arr: closedSlot("not_connected"),
+  infrastructure_costs: closedSlot("not_connected"),
+  ai_model_costs: closedSlot("not_connected"),
+  subscription_refunds: closedSlot("not_reconciled"),
+  currency_conversion: closedSlot("not_performed"),
+};
 const platformFetch = async (input: string) => Response.json(
   input.includes("/platform/notifications") ? notificationHistory
     : input.includes("/platform/catalog") ? catalogFixture
+    : input.includes("/platform/command") ? commandFixture
     : overview,
 );
 
@@ -105,7 +131,7 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
 
   await screen.findByRole("heading", { name: "Global Mission Control" });
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
-  expect(within(navigation).getAllByRole("button")).toHaveLength(2);
+  expect(within(navigation).getAllByRole("button")).toHaveLength(3);
   expect(within(navigation).getByRole("button", { name: "Global Mission Control" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
 
@@ -114,6 +140,11 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
   expect(await screen.findByRole("heading", { name: "Platform Management" })).toBeInTheDocument();
   expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
   expect(within(navigation).getByRole("button", { name: "Platform Management" })).toHaveAttribute("aria-current", "page");
+
+  fireEvent.click(within(navigation).getByRole("button", { name: "PMC Command" }));
+  expect(await screen.findByRole("heading", { name: "PMC Command" })).toBeInTheDocument();
+  expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Owner Console" })).not.toBeInTheDocument();
 });
 
 it("shows the canonical catalog as read-only and labels the 25000 pack as an add-on", async () => {
@@ -166,6 +197,73 @@ it("refuses a catalog that presents 25000 as the Professional monthly inclusion"
   expect(within(catalog).queryByRole("table")).not.toBeInTheDocument();
   expect(catalog.textContent).not.toMatch(/25[\s\u00a0\u202f]?000/);
   expect(catalog.textContent).not.toContain("29,99");
+});
+
+it("shows stored company splits and leaves missing PMC money empty", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "PMC Command" }));
+
+  const command = await screen.findByRole("region", { name: "Commandement PMC" });
+  expect(await within(command).findByText("Aucun encaissement enregistré")).toBeInTheDocument();
+  expect(within(command).getByText("Aucune trésorerie enregistrée. Les encaissements ne sont pas présentés comme un solde de caisse.")).toBeInTheDocument();
+  expect(within(command).getByText("MRR non calculé. Les prix du catalogue ne sont pas transformés en revenu récurrent.")).toBeInTheDocument();
+  expect(within(command).getByText("ARR non calculé.")).toBeInTheDocument();
+  expect(within(command).getByText("Aucune conversion enregistrée. Les devises restent séparées.")).toBeInTheDocument();
+  expect(command.textContent).toContain("1");
+  expect(command.textContent).not.toContain("245320");
+  expect(command.textContent).not.toContain("7960");
+  expect(command.textContent).not.toContain("245 320");
+  expect(within(command).queryByRole("button")).not.toBeInTheDocument();
+  expect(within(command).queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Owner Console" })).not.toBeInTheDocument();
+});
+
+it("keeps stored currencies separate and does not invent a converted total", async () => {
+  const stored = {
+    ...commandFixture,
+    revenue: {
+      status: "stored" as const,
+      amounts: [
+        { currency: "CAD", amount_minor: 500 },
+        { currency: "USD", amount_minor: 1200 },
+      ],
+      subscriptions: [{ currency: "CAD", amount_minor: 500 }],
+      credit_packs: [{ currency: "USD", amount_minor: 1200 }],
+      credit_pack_refunds: [],
+    },
+  };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(
+    input.includes("/platform/notifications") ? notificationHistory
+      : input.includes("/platform/command") ? stored
+      : overview,
+  )));
+  render(<PlatformConsole />);
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "PMC Command" }));
+  const command = await screen.findByRole("region", { name: "Commandement PMC" });
+  expect((await within(command).findAllByText("CAD")).length).toBeGreaterThan(0);
+  expect(within(command).getAllByText("USD").length).toBeGreaterThan(0);
+  expect(command.textContent).not.toContain("17,00");
+  expect(command.textContent).not.toContain("245320");
+  expect(command.textContent).not.toContain("7960");
+});
+
+it("drops an MRR figure that is not a stored computation", async () => {
+  const tampered = {
+    ...commandFixture,
+    mrr: { status: "not_connected", amounts: [{ currency: "CAD", amount_minor: 245320 }] },
+  };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(
+    input.includes("/platform/notifications") ? notificationHistory
+      : input.includes("/platform/command") ? tampered
+      : overview,
+  )));
+  render(<PlatformConsole />);
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "PMC Command" }));
+  const command = await screen.findByRole("region", { name: "Commandement PMC" });
+  expect(await within(command).findByRole("alert")).toHaveTextContent("ne correspond pas");
+  expect(command.textContent).not.toContain("245320");
+  expect(command.textContent).not.toContain("7960");
 });
 
 it("persists an explicit account classification through the platform endpoint", async () => {
