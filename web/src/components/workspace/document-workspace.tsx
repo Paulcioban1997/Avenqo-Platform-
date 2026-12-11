@@ -415,7 +415,7 @@ function TenantDocumentWorkspace({
               {kind === "ocr" && <button type="button" onClick={() => setPreview(row)}
                 aria-label={`${fr ? "Ouvrir l’original" : "Open original"} : ${row.filename}`}
                 className="block w-full max-w-sm text-left focus-visible:outline-2 focus-visible:outline-blue-500">
-                <OriginalDocumentPreview endpoint={`${endpoint}/${row.id}/original`} filename={row.filename} fr={fr} compact />
+                <OriginalDocumentPreview endpoint={`${endpoint}/${row.id}/original`} filename={row.filename} fr={fr} compact suspended={preview?.id === row.id} />
                 <span className="mt-2 block text-xs text-blue-600 dark:text-blue-300">{fr ? "Cliquer pour agrandir et voir l’extraction" : "Click to enlarge and view extraction"}</span>
               </button>}
               {kind === "legal" && <DocumentExtractionDetails analysis={row.analysis} text={row.extracted_text} fr={fr} />}
