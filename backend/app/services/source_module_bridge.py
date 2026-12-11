@@ -377,7 +377,10 @@ class SourceModuleBridgeService:
 
     def accounting_scope_guard(self, tenant: TenantContext) -> dict[str, Any]:
         """Preserve Accounting rules: same dataset filter, plus explicit scope label."""
-        from backend.app.services.accounting_source_scope import resolve_accounting_dataset_scope
+        from backend.app.services.accounting_source_scope import (
+            AccountingConnectorScope,
+            resolve_accounting_dataset_scope,
+        )
 
         scope, context = resolve_accounting_dataset_scope(self._session, tenant)
         selection = str(context.get("selection") or "")
@@ -388,9 +391,10 @@ class SourceModuleBridgeService:
         dataset_ids: list[str]
         if scope is None:
             dataset_ids = []
-        elif hasattr(scope, "dataset_ids"):
+        elif isinstance(scope, AccountingConnectorScope):
             dataset_ids = sorted(str(item) for item in scope.dataset_ids)
         else:
+            # frozenset[UUID] — never treat AccountingConnectorScope as iterable.
             dataset_ids = sorted(str(item) for item in scope)
         return {
             "scope_code": scope_code,
