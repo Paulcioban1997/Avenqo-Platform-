@@ -135,3 +135,29 @@ describe("workspace navigation", () => {
     expect(screen.getByTestId("app-sidebar").className).toContain("top-[var(--app-header-h,0px)]");
   });
 });
+
+describe("company-space copy has no English fallback", () => {
+  const visible = {
+    dashboard: ["greetingMorning", "greetingAfternoon", "greetingEvening", "dateRange7d", "dateRange30d", "dateRangeCustom", "trendTitle", "trendSubtitle", "aiInsightNoPriority"],
+    shell: ["searchPlaceholder", "aiCredits", "upgradePlan", "mainOperations", "artificialIntelligence", "platformData", "workspace", "quickSearch", "notifications"],
+    navigation: ["dataHub"],
+  } as const;
+
+  it("localizes the shell and dashboard strings in every non-English locale", () => {
+    const english = getAppTranslations("en") as unknown as Record<string, Record<string, string>>;
+    const untranslated: string[] = [];
+    for (const locale of LOCALES) {
+      const code = typeof locale === "string" ? locale : (locale as { code: string }).code;
+      if (code.startsWith("en")) continue;
+      const t = getAppTranslations(code) as unknown as Record<string, Record<string, string>>;
+      for (const [section, keys] of Object.entries(visible)) {
+        for (const key of keys) {
+          if (t[section][key] === english[section][key] && !(code.startsWith("fr") && key === "notifications")) untranslated.push(`${code}:${section}.${key}`);
+        }
+      }
+    }
+    expect(untranslated).toEqual([]);
+    expect(getAppTranslations("ar").shell.workspace).toBe("مساحتي");
+    expect(getAppTranslations("de").dashboard.dateRange7d).toBe("Letzte 7 Tage");
+  });
+});

@@ -98,7 +98,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 
   return (
     <section className="space-y-5">
-      <header className="flex flex-col gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-4 text-white sm:p-6 shadow-2xl shadow-blue-950/30 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-4 text-white sm:p-6 shadow-2xl shadow-blue-950/30 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">
             AVENQO · {t("Espace client", "Client workspace")}
@@ -118,7 +118,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           {t("Actualiser", "Refresh")}
         </button>
-      </header>
+      </div>
 
       {error && <p role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
 
