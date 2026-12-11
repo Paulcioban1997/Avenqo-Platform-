@@ -17,7 +17,7 @@ import {
 import { MODULE_PREVIEW_COPY } from "../src/lib/i18n/module-preview-copy";
 import { COPILOT_CHIPS_COPY } from "../src/lib/i18n/copilot-chips-copy";
 import { reconcileLoginLocale } from "../src/lib/i18n/locale-persistence";
-import { globalV3Text } from "../src/lib/i18n/global-v3-copy";
+import { dataModeLabel, globalV3Text } from "../src/lib/i18n/global-v3-copy";
 
 const requiredAppPaths = [
   "navigation.dashboard",
@@ -188,6 +188,37 @@ describe("Avenqo canonical localization", () => {
     expect(globalV3Text("ro", "Entreprises", "Companies")).toBe("Companii");
     expect(globalV3Text("fr-FR", "Entreprises", "Companies")).toBe("Entreprises");
     expect(globalV3Text("en-GB", "Entreprises", "Companies")).toBe("Companies");
+  });
+
+  it("resolves the three data-mode labels in French, English, and Arabic", () => {
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    const keys = ["Global Data", "Real-Time Data", "Historical Data"] as const;
+    expect(Object.keys(globalV3Catalogs)).toHaveLength(44);
+    expect(LOCALES.find((locale) => locale.code === "ar")?.direction).toBe("rtl");
+    expect(dataModeLabel("fr", "global")).toBe("Données globales");
+    expect(dataModeLabel("fr-FR", "live")).toBe("Données en temps réel");
+    expect(dataModeLabel("fr", "history")).toBe("Données historiques");
+    expect(dataModeLabel("en", "global")).toBe("Global Data");
+    expect(dataModeLabel("en", "live")).toBe("Real-Time Data");
+    expect(dataModeLabel("en-GB", "history")).toBe("Historical Data");
+    expect(dataModeLabel("ar", "global")).toBe("البيانات العالمية");
+    expect(dataModeLabel("ar", "live")).toBe("البيانات في الوقت الفعلي");
+    expect(dataModeLabel("ar", "history")).toBe("البيانات التاريخية");
+    expect(dataModeLabel("ar-EG", "global")).toBe(globalV3Catalogs["ar-EG"]["Global Data"]);
+    for (const locale of LOCALES) {
+      const catalog = globalV3Catalogs[locale.code];
+      for (const key of keys) {
+        expect(catalog[key]?.trim(), `${locale.code}:${key}`).toBeTruthy();
+        if (!locale.code.startsWith("en")) {
+          expect(catalog[key], `${locale.code}:${key}`).not.toBe(key);
+        }
+      }
+      expect(dataModeLabel(locale.code, "global").trim(), locale.code).not.toBe("");
+      expect(dataModeLabel(locale.code, "live").trim(), locale.code).not.toBe("");
+      expect(dataModeLabel(locale.code, "history").trim(), locale.code).not.toBe("");
+    }
   });
 
   it("keeps the Romanian CRM calendar surface fully localized", () => {
