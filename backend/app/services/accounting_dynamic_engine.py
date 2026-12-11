@@ -49,6 +49,222 @@ CASH_SOURCE_MODULES: frozenset[str] = frozenset({
 CASH_ENTRY_KINDS: frozenset[str] = frozenset({
     "payment", "settlement", "bank_transfer", "cash_receipt", "cash_disbursement",
 })
+_IMPORTED_PROFIT_SOURCES: frozenset[str] = frozenset({
+    "dataset_import", "ocr", "retail", "commerce", "connector", "shopify", "woocommerce", "csv", "excel",
+})
+_PROFIT_CATEGORIES: frozenset[str] = frozenset({"profit", "imported_profit", "commercial_profit"})
+_COGS_CATEGORIES: frozenset[str] = frozenset({
+    "cogs", "cost_of_goods_sold", "achats", "inventory_cost", "marchandises",
+})
+HEADLINE_KPI_KEYS: tuple[str, ...] = (
+    "posted_revenue",
+    "imported_profit",
+    "net_profit",
+    "cash_balance",
+)
+
+
+def _row_extra(row: Any) -> dict[str, Any]:
+    extra = getattr(row, "extra_data", None)
+    return extra if isinstance(extra, dict) else {}
+
+
+def _tx_net_amount(tx: AccountingTransaction) -> Decimal:
+    amt = abs(_dec(tx.amount))
+    tax = max(Decimal("0"), _dec(tx.tax_amount))
+    return max(Decimal("0"), amt - tax) if (tax > Decimal("0") and amt >= tax) else amt
+
+
+def _amount_in_kpi_currency(
+    amount: Decimal,
+    row_currency: str | None,
+    target_currency: str,
+    extra: Mapping[str, Any],
+) -> Decimal | None:
+    """Keep a ledger amount only in the KPI currency, or via a conversion stored on the row."""
+    target = (target_currency or "").strip().upper()
+    source = (row_currency or "").strip().upper()
+    if not target:
+        return None
+    if not source or source == target:
+        return amount
+    converted_currency = str(extra.get("converted_currency") or extra.get("reporting_currency") or "").strip().upper()
+    if extra.get("converted_amount") is not None and converted_currency == target:
+        return _dec(extra.get("converted_amount"))
+    rate_currency = str(extra.get("exchange_rate_currency") or extra.get("target_currency") or "").strip().upper()
+    if extra.get("exchange_rate") is not None and rate_currency == target:
+        return (_dec(amount) * _dec(extra.get("exchange_rate"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return None
+
+
+def _is_imported_ledger_row(tx: AccountingTransaction) -> bool:
+    source = (tx.source_module or "").strip().lower()
+    extra = _row_extra(tx)
+    return source in _IMPORTED_PROFIT_SOURCES or extra.get("origin") == "selected_dataset_proposal"
+
+
+def ledger_headline_kpis(
+    *,
+    confirmed_txs: list[AccountingTransaction],
+    confirmed_invs: list[AccountingInvoice],
+    currency: str,
+    ledger_totals: Mapping[str, Any],
+    has_cash_evidence: bool,
+) -> dict[str, float | None]:
+    """Revenue, imported profit, net accounting profit, and cash from ledger rows only.
+
+    A metric with no qualifying rows is None. Amounts in another currency are included
+    only when that row stores a conversion into the KPI currency.
+    """
+
+    def take(amount: Decimal, row: Any) -> Decimal | None:
+        return _amount_in_kpi_currency(amount, getattr(row, "currency", None), currency, _row_extra(row))
+
+    revenue_parts: list[Decimal] = []
+    revenue_excluded = False
+    expense_parts: list[Decimal] = []
+    expense_excluded = False
+    import_revenue: list[Decimal] = []
+    import_cogs: list[Decimal] = []
+    explicit_profit: list[Decimal] = []
+    explicit_profit_seen = False
+    cash_in: list[Decimal] = []
+    cash_out: list[Decimal] = []
+    cash_excluded = False
+
+    for tx in confirmed_txs:
+        net = _tx_net_amount(tx)
+        included = take(net, tx)
+        imported = _is_imported_ledger_row(tx)
+        extra = _row_extra(tx)
+        category = (tx.category or "").strip().lower()
+        explicit = (
+            imported
+            and (
+                category in _PROFIT_CATEGORIES
+                or extra.get("stream") == "profit"
+                or extra.get("imported_profit") is not None
+                or extra.get("profit") is not None
+            )
+        )
+        if explicit:
+            explicit_profit_seen = True
+            raw = extra.get("imported_profit", extra.get("profit"))
+            profit_amount = _dec(raw) if raw is not None else net
+            converted = take(profit_amount, tx)
+            if converted is None:
+                continue
+            explicit_profit.append(converted)
+        if tx.transaction_type in REVENUE_POSTING_TYPES or _is_revenue_reversal(tx):
+            if included is None:
+                revenue_excluded = True
+            else:
+                signed = -included if _is_revenue_reversal(tx) else included
+                revenue_parts.append(signed)
+                if imported and tx.transaction_type in REVENUE_POSTING_TYPES and not _is_revenue_reversal(tx):
+                    import_revenue.append(included)
+                elif imported and _is_revenue_reversal(tx):
+                    import_revenue.append(-included)
+        elif tx.transaction_type in EXPENSE_POSTING_TYPES or _is_expense_reversal(tx):
+            if included is None:
+                expense_excluded = True
+            else:
+                signed = -included if _is_expense_reversal(tx) else included
+                expense_parts.append(signed)
+                if imported and category in _COGS_CATEGORIES and tx.transaction_type in EXPENSE_POSTING_TYPES:
+                    import_cogs.append(included)
+        if _is_cash_settlement_tx(tx):
+            cash_amount = take(abs(_dec(tx.amount)), tx)
+            if cash_amount is None:
+                cash_excluded = True
+            elif tx.transaction_type in REVENUE_POSTING_TYPES or _is_revenue_reversal(tx):
+                cash_in.append(-cash_amount if _is_revenue_reversal(tx) else cash_amount)
+            elif tx.transaction_type in EXPENSE_POSTING_TYPES or _is_expense_reversal(tx):
+                cash_out.append(-cash_amount if _is_expense_reversal(tx) else cash_amount)
+
+    ar_parts: list[Decimal] = []
+    ar_excluded = False
+    ap_parts: list[Decimal] = []
+    ap_excluded = False
+    for inv in confirmed_invs:
+        remaining = take(_dec(inv.remaining_amount), inv)
+        if inv.invoice_type == "receivable":
+            if remaining is None:
+                ar_excluded = True
+            else:
+                ar_parts.append(remaining)
+        elif inv.invoice_type == "payable":
+            if remaining is None:
+                ap_excluded = True
+            else:
+                ap_parts.append(remaining)
+
+    has_revenue_rows = bool(revenue_parts or ar_parts)
+    if not has_revenue_rows:
+        revenue: float | None = None
+    elif not revenue_excluded and not ar_excluded and ledger_totals.get("posted_revenue") is not None:
+        revenue = float(ledger_totals["posted_revenue"])
+    else:
+        revenue = quantize_money(sum(revenue_parts, Decimal("0")) + sum(ar_parts, Decimal("0")))
+
+    has_pnl_rows = has_revenue_rows or bool(expense_parts or ap_parts)
+    if not has_pnl_rows:
+        net_profit: float | None = None
+    elif (
+        not revenue_excluded
+        and not expense_excluded
+        and not ar_excluded
+        and not ap_excluded
+        and ledger_totals.get("net_profit") is not None
+    ):
+        net_profit = float(ledger_totals["net_profit"])
+    else:
+        net_profit = quantize_money(
+            sum(revenue_parts, Decimal("0"))
+            + sum(ar_parts, Decimal("0"))
+            - sum(expense_parts, Decimal("0"))
+            - sum(ap_parts, Decimal("0"))
+        )
+
+    if explicit_profit_seen and explicit_profit:
+        imported_profit: float | None = quantize_money(sum(explicit_profit, Decimal("0")))
+    elif explicit_profit_seen:
+        imported_profit = None
+    elif import_revenue and import_cogs:
+        imported_profit = quantize_money(sum(import_revenue, Decimal("0")) - sum(import_cogs, Decimal("0")))
+    else:
+        imported_profit = None
+
+    has_cash_rows = bool(cash_in or cash_out)
+    if not has_cash_rows:
+        cash: float | None = None
+    elif not cash_excluded and has_cash_evidence and ledger_totals.get("net_cash_flow") is not None:
+        cash = float(ledger_totals["net_cash_flow"])
+    else:
+        cash = quantize_money(sum(cash_in, Decimal("0")) - sum(cash_out, Decimal("0")))
+
+    return {
+        "revenue": revenue,
+        "imported_profit": imported_profit,
+        "net_profit": net_profit,
+        "cash": cash,
+    }
+
+
+def _headline_kpi_payload(library_cards: list[Any]) -> list[dict[str, Any]]:
+    """The four main Accounting KPIs, including an empty card when the ledger has no rows."""
+    by_key = {card.key: card for card in library_cards}
+    payload: list[dict[str, Any]] = []
+    for key in HEADLINE_KPI_KEYS:
+        card = by_key.get(key)
+        if card is None:
+            continue
+        item = card.to_dict()
+        if card.calculable and card.value is not None:
+            item["visible"] = True
+        item["empty"] = card.value is None
+        payload.append(item)
+    return payload
 
 
 def is_payment_verified(t: AccountingTransaction) -> bool:
@@ -430,6 +646,13 @@ class AccountingDynamicEngine:
         if chart_series and period in {"all", "year", "quarter"}:
             chart_series = self._pad_monthly_series_to_present(chart_series, now)
 
+        headline = ledger_headline_kpis(
+            confirmed_txs=confirmed_txs,
+            confirmed_invs=confirmed_invs,
+            currency=currency,
+            ledger_totals=ledger_summary["totals"],
+            has_cash_evidence=bool(ledger_summary.get("has_cash_evidence")),
+        )
         # Build the full Dynamic KPI cards list and apply visibility rules
         raw_cards = self._build_kpi_cards(
             scope_empty=scope_empty,
@@ -441,6 +664,7 @@ class AccountingDynamicEngine:
             currency_confirmed=currency_confirmed,
             currency_prov=currency_prov,
             context_profile=context_profile,
+            headline=headline,
         )
         visible_cards, library_cards = apply_kpi_preferences(
             raw_cards,
@@ -619,6 +843,7 @@ class AccountingDynamicEngine:
             },
             "visible_kpis": [c.to_dict() for c in visible_cards],
             "kpi_library": [c.to_dict() for c in library_cards],
+            "headline_kpis": _headline_kpi_payload(library_cards),
             "ar_aging": ledger_summary["ar_aging"],
             "ap_aging": ledger_summary["ap_aging"],
             "payment_maturities": ledger_summary["payment_maturities"],
@@ -1598,9 +1823,11 @@ class AccountingDynamicEngine:
         currency_confirmed: bool,
         currency_prov: str,
         context_profile: Mapping[str, Any] | None = None,
+        headline: Mapping[str, Any] | None = None,
     ) -> list[DynamicKPICard]:
         imp = imported["totals"]
         led = ledger["totals"]
+        headline_values = headline or {}
         src_name = source_context.get("name") or (analyses[0].dataset_name if analyses else "Source active")
         curr_note_fr = (
             f"Devise confirmée ({currency})"
@@ -1794,7 +2021,9 @@ class AccountingDynamicEngine:
         imp_taxes = imp.get("imported_taxes")
 
         has_cash_evidence = bool(ledger.get("has_cash_evidence"))
-        cash_bal_val = led.get("net_cash_flow") if has_cash_evidence else imp_bank_bal
+        cash_bal_val = headline_values.get("cash") if "cash" in headline_values else (
+            led.get("net_cash_flow") if has_cash_evidence else None
+        )
         cash_in_val = led.get("cash_inflows") if has_cash_evidence else imp_bank_in
         cash_out_val = led.get("cash_outflows") if has_cash_evidence else imp_bank_out
         net_cf_val = (
@@ -1887,20 +2116,20 @@ class AccountingDynamicEngine:
             card(
                 "imported_profit",
                 "financial_performance",
-                "imported_financials",
+                "confirmed_accounting",
                 "Profit commercial importé",
                 "Imported Commercial Profit",
                 "currency",
-                imp_profit,
-                formula_fr="Somme exacte de la colonne Profit détectée dans la source commerciale sélectionnée.",
-                formula_en="Exact sum of the Profit column detected in the selected commercial source.",
-                prov_fr=f"Source importée « {src_name} »",
-                prov_en=f"Imported source '{src_name}'",
-                unavail_fr="Aucune colonne de profit explicite dans la source sélectionnée.",
-                unavail_en="No explicit profit column in the selected source.",
+                headline_values.get("imported_profit") if "imported_profit" in headline_values else None,
+                formula_fr="Profit des écritures d'import confirmées au grand livre (colonne Profit postée, ou revenus d'import − CMV d'import) pour la période sélectionnée.",
+                formula_en="Profit of confirmed import ledger entries (posted Profit amount, or imported revenue − imported COGS) for the selected period.",
+                prov_fr=f"Grand livre confirmé ({ledger['confirmed_tx_count']} écritures)",
+                prov_en=f"Confirmed general ledger ({ledger['confirmed_tx_count']} entries)",
+                unavail_fr="Aucune écriture de profit importé confirmée au grand livre pour cette entreprise, cette source et cette période.",
+                unavail_en="No confirmed imported-profit ledger entry for this company, source, and period.",
                 tiers=["small", "medium", "large"],
-                badge_fr="Analysé · Source",
-                badge_en="Analyzed · Source",
+                badge_fr="Comptabilisé",
+                badge_en="Posted",
             ),
             card(
                 "imported_margin_pct",
@@ -1928,7 +2157,7 @@ class AccountingDynamicEngine:
                 "Revenus comptabilisés",
                 "Posted Accounting Revenue",
                 "currency",
-                led.get("posted_revenue"),
+                headline_values.get("revenue") if "revenue" in headline_values else led.get("posted_revenue"),
                 formula_fr="Somme des écritures de produits approuvées et postées au grand livre − avoirs/remboursements.",
                 formula_en="Sum of approved revenue entries posted to the general ledger − credit notes/refunds.",
                 prov_fr=f"Grand livre confirmé ({ledger['confirmed_tx_count']} écritures)",
@@ -2018,7 +2247,7 @@ class AccountingDynamicEngine:
                 "Bénéfice net comptable",
                 "Confirmed Net Profit",
                 "currency",
-                led.get("net_profit"),
+                headline_values.get("net_profit") if "net_profit" in headline_values else led.get("net_profit"),
                 formula_fr="Revenus comptabilisés − (CMV + Dépenses opérationnelles)",
                 formula_en="Posted Revenue − (COGS + Operating Expenses)",
                 prov_fr="Grand livre confirmé",
@@ -2099,17 +2328,17 @@ class AccountingDynamicEngine:
             card(
                 "cash_balance",
                 "cash_flow",
-                "confirmed_accounting" if has_cash_evidence else "imported_financials",
+                "confirmed_accounting",
                 "Solde de trésorerie",
                 "Available Cash Balance",
                 "currency",
                 cash_bal_val,
-                formula_fr="Solde bancaire issu du relevé importé ou flux net des encaissements/décaissements rapprochés.",
-                formula_en="Bank balance from imported statement or net reconciled cash receipts/disbursements.",
-                prov_fr="Trésorerie rapprochée" if has_cash_evidence else f"Relevé « {src_name} »",
-                prov_en="Reconciled cash" if has_cash_evidence else f"Statement '{src_name}'",
-                unavail_fr="Aucun relevé bancaire (colonne Solde) ni encaissement/paiement bancaire rapproché disponible.",
-                unavail_en="No bank statement (Balance column) or reconciled bank/payment entry available.",
+                formula_fr="Encaissements confirmés au grand livre − décaissements confirmés au grand livre, pour la période sélectionnée.",
+                formula_en="Confirmed ledger cash receipts − confirmed ledger cash disbursements for the selected period.",
+                prov_fr="Trésorerie du grand livre",
+                prov_en="General ledger cash",
+                unavail_fr="Aucune écriture de trésorerie confirmée au grand livre pour cette entreprise, cette source et cette période.",
+                unavail_en="No confirmed cash ledger entry for this company, source, and period.",
                 tiers=["small", "medium", "large"],
             ),
             card(
