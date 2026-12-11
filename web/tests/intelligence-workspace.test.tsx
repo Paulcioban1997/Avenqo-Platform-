@@ -75,6 +75,7 @@ describe("exclusive intelligence modes", () => {
     expect(screen.queryByRole("tab", { name: "Données globales" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Données historiques" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Données en temps réel" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Données globales" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Données historiques" }));
     expect(screen.getByRole("heading", { name: "Accounting history" })).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "Données en temps réel" }));

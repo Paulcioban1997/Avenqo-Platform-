@@ -39,7 +39,7 @@ function Workspace({ accounting, companyId }: { accounting: boolean; companyId: 
   const modesLabel = globalV3Text(locale, "Modes de données", "Data modes");
   return <section aria-label={modesLabel} data-company-id={companyId} className="w-full min-w-0 space-y-6 text-slate-900 dark:text-slate-100">
     <div className="sticky top-0 z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 backdrop-blur dark:border-white/10 dark:bg-[#0B132B]/95">
-      <div role="tablist" aria-label={modesLabel} className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={modesLabel} title={modesLabel} className="flex flex-wrap gap-2">
         {choices.map((choice) => {
           const selected = mode === choice;
           const tone = choice === "history" ? "bg-blue-600 text-white" : choice === "live" ? "bg-emerald-700 text-white" : "bg-cyan-700 text-white";
@@ -50,6 +50,7 @@ function Workspace({ accounting, companyId }: { accounting: boolean; companyId: 
             role="tab"
             aria-selected={selected}
             aria-controls={`data-mode-panel-${choice}`}
+            title={labelFor(choice)}
             onClick={() => select(choice)}
             className={`rounded-xl px-4 py-2 text-sm font-semibold focus-visible:outline-2 ${selected ? tone : "border border-slate-300 text-slate-800 dark:border-white/20 dark:text-slate-100"}`}
           >
@@ -63,10 +64,10 @@ function Workspace({ accounting, companyId }: { accounting: boolean; companyId: 
       <h1 className="mt-4 text-center text-3xl font-extrabold sm:text-4xl">{fr ? "Choisissez votre mode de données" : "Choose your data mode"}</h1>
       <p className="mx-auto mt-3 max-w-2xl text-center text-slate-600 dark:text-slate-400">{fr ? "Analysez votre historique ou suivez les opérations de votre entreprise." : "Explore your history or follow your business operations."}</p>
       <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {choices.map((choice) => <button key={choice} type="button" onClick={() => select(choice)} className="group flex flex-col items-start rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/10 dark:bg-[#111D3D] sm:p-10">
+        {choices.map((choice) => <button key={choice} type="button" title={labelFor(choice)} onClick={() => select(choice)} className="group flex flex-col items-start rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/10 dark:bg-[#111D3D] sm:p-10">
           {choice === "global" ? <Globe2 className="mb-8 h-14 w-14 text-cyan-500" /> : choice === "history" ? <ChartNoAxesCombined className="mb-8 h-14 w-14 text-blue-500" /> : <Radio className="mb-8 h-14 w-14 text-emerald-500" />}
           <h2 className="text-2xl font-bold">{labelFor(choice)}</h2>
-          <p className="mb-8 mt-3 flex-1 text-slate-600 dark:text-slate-300">{choice === "global" ? (fr ? "Globe de vos clients CRM disposant de coordonnées commerciales autorisées." : "Globe of your CRM clients with authorized business coordinates.") : choice === "history" ? (fr ? "Documents importés, périodes, rapports et sources sélectionnées." : "Imported documents, periods, reports and selected sources.") : (fr ? "Événements autorisés, activité sectorielle et état des synchronisations." : "Authorized events, sector activity and synchronization status.")}</p>
+          <p className="mb-8 mt-3 flex-1 text-slate-600 dark:text-slate-300">{choice === "global" ? globalV3Text(locale, "Sites de votre entreprise dont l’emplacement est déjà enregistré.", "Your company’s sites whose location is already stored.") : choice === "history" ? (fr ? "Documents importés, périodes, rapports et sources sélectionnées." : "Imported documents, periods, reports and selected sources.") : (fr ? "Événements autorisés, activité sectorielle et état des synchronisations." : "Authorized events, sector activity and synchronization status.")}</p>
           <span className={`flex w-full items-center justify-between rounded-xl px-5 py-3 font-bold text-white ${choice === "history" ? "bg-blue-600" : "bg-emerald-700"}`}>{fr ? "Accéder" : "Open"}<ArrowRight size={18} /></span>
         </button>)}
       </div>

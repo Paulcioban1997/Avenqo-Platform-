@@ -608,49 +608,44 @@ def list_clients(
     ]
 
 
+def stored_company_site_marker(company: Company) -> dict[str, Any] | None:
+    """One marker for this company's stored site. Missing coordinates produce none."""
+    latitude = company.latitude
+    longitude = company.longitude
+    if latitude is None or longitude is None:
+        return None
+    if not (-90 <= float(latitude) <= 90 and -180 <= float(longitude) <= 180):
+        return None
+    return {
+        "id": str(company.id),
+        "name": company.name,
+        "city": company.city,
+        "country": company.country,
+        "timezone": company.timezone,
+        "latitude": float(latitude),
+        "longitude": float(longitude),
+    }
+
+
 @router.get("/global-intelligence/markers")
 def list_global_intelligence_markers(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    company_industry = db.scalar(
-        select(Company.industry).where(Company.id == tenant.company_id)
-    )
-    rows = db.execute(
-        select(CRMAddress, CRMClient)
-        .join(
-            CRMClient,
-            CRMClient.id == CRMAddress.client_id,
-        )
-        .where(
-            CRMAddress.company_id == tenant.company_id,
-            CRMClient.company_id == tenant.company_id,
-            CRMClient.is_deleted.is_(False),
-            CRMClient.is_synthetic.is_(False),
-            CRMAddress.latitude.is_not(None),
-            CRMAddress.longitude.is_not(None),
-        )
-        .order_by(CRMClient.created_at.desc(), CRMAddress.id)
-    ).all()
+    company = db.scalar(select(Company).where(Company.id == tenant.company_id))
+    if company is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="company_not_found")
+    marker = stored_company_site_marker(company)
     return {
-        "scope": "tenant_crm_only",
+        "scope": "tenant_company_sites",
         "generated_at": datetime.now(timezone.utc),
-        "workspace": {"industry": company_industry},
-        "markers": [
-            {
-                "id": str(address.id),
-                "client_id": str(client.id),
-                "name": client.full_name,
-                "company_name": client.company_name,
-                "status": client.status,
-                "city": address.city,
-                "country": address.country,
-                "latitude": address.latitude,
-                "longitude": address.longitude,
-                "total_revenue": client.total_revenue,
-            }
-            for address, client in rows
-        ],
+        "workspace": {
+            "industry": company.industry,
+            "timezone": company.timezone,
+            "city": company.city,
+            "country": company.country,
+        },
+        "markers": [marker] if marker else [],
     }
 
 
