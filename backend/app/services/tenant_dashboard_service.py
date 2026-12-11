@@ -152,7 +152,7 @@ class TenantDashboardService:
             period_bounds=period,
             period_key=period_key,
         )
-        return {
+        payload = {
             "status": snapshot.status,
             "generated_at": datetime.now(timezone.utc),
             "company": {
@@ -206,6 +206,12 @@ class TenantDashboardService:
                 for model in snapshot.active_models[:5]
             ],
         }
+        session = getattr(self._analytics, "_session", None)
+        if session is not None:
+            from backend.app.services.company_sector_dashboard import apply_company_sector_dashboard
+
+            payload = apply_company_sector_dashboard(payload, session, tenant)
+        return payload
 
     @staticmethod
     def _empty_split(reason: str = "missing_dimension") -> dict[str, object]:
