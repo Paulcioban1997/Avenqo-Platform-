@@ -186,6 +186,8 @@ def test_overview_reports_unsourced_company_fields_as_unavailable(platform_clien
     body = client.get("/api/v1/platform/overview").json()
     assert body["financial_data_limits"]["last_activity"] == "not_connected"
     assert body["financial_data_limits"]["account_status"] == "connected"
+    assert body["financial_data_limits"]["sector_code"] == "connected"
+    assert all("sector_code" in row for row in body["companies"])
     assert all(row["last_activity_at"] is None for row in body["companies"])
 
 
@@ -203,6 +205,22 @@ def test_overview_still_loads_before_account_status_grant_is_applied(platform_pg
     finally:
         with engine.begin() as connection:
             connection.execute(text("GRANT SELECT (status) ON companies TO avenqo_platform"))
+
+
+def test_overview_still_loads_before_sector_code_grant_is_applied(platform_pg, platform_client):
+    engine, _, _ = platform_pg
+    client, _ = platform_client
+    with engine.begin() as connection:
+        connection.execute(text("REVOKE SELECT (sector_code) ON companies FROM avenqo_platform"))
+    try:
+        response = client.get("/api/v1/platform/overview")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["financial_data_limits"]["sector_code"] == "not_granted"
+        assert all(row["sector_code"] is None for row in body["companies"])
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("GRANT SELECT (sector_code) ON companies TO avenqo_platform"))
 
 
 def test_command_projects_overview_and_keeps_unsourced_metrics_closed(platform_client):
