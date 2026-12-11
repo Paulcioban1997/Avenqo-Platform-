@@ -1,0 +1,18 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "backend/Dockerfile.commerce-cron",
+    "watchPatterns": [
+      "backend/Dockerfile.commerce-cron",
+      "backend/railway.commerce-cron.json",
+      "backend/app/services/commerce_reconciliation_cron_trigger.py",
+      "backend/app/services/scheduler_http.py"
+    ]
+  },
+  "deploy": {
+    "startCommand": "python -m backend.app.services.commerce_reconciliation_cron_trigger",
+    "cronSchedule": "*/15 * * * *",
+    "restartPolicyType": "NEVER"
+  }
+}

@@ -1,22 +1,16 @@
 # syntax=docker/dockerfile:1
-FROM python:3.11-slim AS base
+# HTTP trigger only: no API requirements, database client, ML packages, migrations or volume.
+FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PYTHONPATH=/srv
 
 WORKDIR /srv
 
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/app/services/scheduler_http.py backend/app/services/scheduler_http.py
+COPY backend/app/services/connector_ai_cron_trigger.py backend/app/services/connector_ai_cron_trigger.py
 
-COPY backend backend
-COPY alembic.ini alembic.ini
-COPY alembic alembic
-COPY shared shared
-
-ENV PYTHONPATH=/srv
-RUN useradd --create-home --shell /usr/sbin/nologin avenqo && chown -R avenqo:avenqo /srv
-USER avenqo
-HEALTHCHECK --interval=60s --timeout=5s --retries=3 CMD python -c "import sys; sys.exit(0)"
+USER 65532:65532
+HEALTHCHECK NONE
 CMD ["python", "-m", "backend.app.services.connector_ai_cron_trigger"]

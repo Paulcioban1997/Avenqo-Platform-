@@ -266,6 +266,24 @@ jobs:
           DATABASE_URL: "sqlite:///:memory:"
           AVENQO_TEST_POSTGRES_URL: "postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test"
 
+  railway-cron-images:
+    name: Railway cron images (Commerce reconciliation & Connector AI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build and smoke-run each cron image without network
+        run: |
+          set -euo pipefail
+          for cron in commerce connector-ai; do
+            docker build -f "backend/Dockerfile.${cron}-cron" -t "avenqo-${cron}-cron:ci" .
+            test "$(docker run --rm "avenqo-${cron}-cron:ci" id -u)" != "0"
+            docker run --rm --network none -e ENVIRONMENT=sandbox "avenqo-${cron}-cron:ci" | tee "/tmp/${cron}.log"
+            grep -Eq "disabled|not configured" "/tmp/${cron}.log"
+          done
+
   frontend-flutter:
     name: Frontend App (Flutter)
     runs-on: ubuntu-latest

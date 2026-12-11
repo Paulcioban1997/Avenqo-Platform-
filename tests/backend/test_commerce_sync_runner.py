@@ -212,3 +212,95 @@ async def test_reconciliation_claims_active_connections_and_skips_reauthorizatio
     assert claimed == 1
     assert service.reserved == [(company.id, ready.id)]
     assert service.synchronized == [(company.id, ready.id)]
+
+@pytest.mark.asyncio
+async def test_reconciliation_retries_transient_failures_but_not_authorization_or_invalid_data(
+    tmp_path,
+) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'commerce-failed-retry.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        company = Company(
+            name="Retry",
+            slug="retry",
+            email="retry@example.com",
+            country="Canada",
+            timezone="America/Toronto",
+            industry="Retail",
+            subscription_plan="professional",
+        )
+        session.add(company)
+        session.flush()
+
+        def failed(name: str, category: str | None, *, credentials: str | None = "encrypted"):
+            return CommerceConnection(
+                company_id=company.id,
+                provider="woocommerce",
+                external_account_id=f"https://{name}.example.com",
+                encrypted_credentials=credentials,
+                status=CommerceConnectionStatus.FAILED.value,
+                error_category=category,
+            )
+
+        retried = [
+            failed("outage", "provider_temporarily_unavailable"),
+            failed("throttled", "rate_limited"),
+            failed("provider", "provider_error"),
+            failed("generic", "sync_failed"),
+            failed("zombie", None),
+        ]
+        skipped = [
+            failed("auth", "reauthorization_required"),
+            failed("perms", "insufficient_permissions"),
+            failed("invalid", "provider_data_invalid"),
+            failed("revoked", "provider_temporarily_unavailable", credentials=None),
+        ]
+        session.add_all(retried + skipped)
+        session.commit()
+
+    service = _ReconciliationService()
+    runner = CommerceSyncRunner(factory, lambda _: service)
+
+    claimed = await runner.reconcile_active()
+
+    assert claimed == len(retried)
+    assert sorted(cid for _, cid in service.synchronized) == sorted(c.id for c in retried)
+    assert all(company_id == company.id for company_id, _ in service.reserved)
+
+
+def test_failed_connection_can_be_reserved_again(tmp_path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'commerce-failed-reserve.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        company = Company(
+            name="Reserve",
+            slug="reserve",
+            email="reserve@example.com",
+            country="Canada",
+            timezone="America/Toronto",
+            industry="Retail",
+            subscription_plan="professional",
+        )
+        session.add(company)
+        session.flush()
+        connection = CommerceConnection(
+            company_id=company.id,
+            provider="woocommerce",
+            external_account_id="https://reserve.example.com",
+            encrypted_credentials="encrypted",
+            status=CommerceConnectionStatus.FAILED.value,
+            error_category="provider_temporarily_unavailable",
+        )
+        session.add(connection)
+        session.commit()
+
+        service = CommerceSyncService(session, None, None, None)
+        service.reserve(TenantContext(company_id=company.id), connection.id)
+        session.commit()
+        session.refresh(connection)
+
+        assert connection.status == CommerceConnectionStatus.SYNCING.value
+        with pytest.raises(Exception, match="already running"):
+            service.reserve(TenantContext(company_id=company.id), connection.id)
