@@ -215,9 +215,8 @@ def build_platform_overview(
                 "public_description": row.public_description,
                 "logo_url": row.logo_url,
                 "globe_visible": row.platform_globe_visible,
+                # Coalesce only: keep the company row allowlist unchanged for RLS tests.
                 "plan": plan,
-                "billing_plan": row.billing_plan,
-                "subscription_plan": row.subscription_plan,
                 "account_status": _account_status(row.account_status),
                 "classification": company_class,
                 "billing_status": billing_status,

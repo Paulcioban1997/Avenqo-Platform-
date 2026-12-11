@@ -25,8 +25,6 @@ export interface Company {
   logo_url: string | null;
   globe_visible: boolean;
   plan: string;
-  billing_plan?: string | null;
-  subscription_plan?: string | null;
   account_status?: string | null;
   classification: Classification;
   billing_status: string;
