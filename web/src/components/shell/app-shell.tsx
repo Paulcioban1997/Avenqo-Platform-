@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -37,7 +37,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
+import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -50,7 +50,7 @@ import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
-import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
+import { IntelligenceModeProvider, dataModeHref, useIntelligenceMode, type DataMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";
 
 export interface AppShellProps {
@@ -73,14 +73,21 @@ function AppShellContent({ children }: AppShellProps) {
   const t = getAppTranslations(locale);
   const activeModeLabel = activeMode ? dataModeLabel(locale, activeMode) : null;
   const headerModeLabel = activeMode === "live" || activeMode === "global" ? activeModeLabel : null;
-  const modeLabelForNav = (href: string) => {
-    if (!activeMode || !activeModeLabel) return null;
-    const onDashboard = href === "/dashboard" && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
-    const onAccounting = href === "/accounting" && (pathname === "/accounting" || pathname.startsWith("/accounting/"));
-    if (onDashboard) return activeModeLabel;
-    if (onAccounting && activeMode !== "global") return activeModeLabel;
-    return null;
+  const dataModeLinks = (href: string): { mode: DataMode; href: string; label: string; current: boolean }[] => {
+    const onRoute = pathname === href || pathname.startsWith(`${href}/`);
+    const modes: DataMode[] | null = href === "/dashboard" ? ["global", "live", "history"]
+      : href === "/accounting" && onRoute ? ["live", "history"]
+        : null;
+    if (!modes) return [];
+    const base = href as "/dashboard" | "/accounting";
+    return modes.map((mode) => ({
+      mode,
+      href: dataModeHref(base, mode),
+      label: dataModeLabel(locale, mode),
+      current: onRoute && activeMode === mode,
+    }));
   };
+  const hrLabel = globalV3Text(locale, "Ressources humaines", "Human Resources");
   const modeBadge = (label: string) => (
     <span title={label} className="block truncate text-sm font-semibold text-emerald-600 dark:text-emerald-400">{label}</span>
   );
@@ -98,6 +105,29 @@ function AppShellContent({ children }: AppShellProps) {
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
   const [isNotifMenuOpen, setIsNotifMenuOpen] = useState(false);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
+
+  const headerRef = useRef<HTMLElement>(null);
+  const bottomNavRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty("--app-header-h", `${headerRef.current?.offsetHeight ?? 0}px`);
+      const nav = bottomNavRef.current;
+      const navVisible = Boolean(nav) && window.getComputedStyle(nav as HTMLElement).display !== "none";
+      root.style.setProperty("--app-bottom-nav-h", `${navVisible ? nav?.offsetHeight ?? 0 : 0}px`);
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    if (headerRef.current) observer?.observe(headerRef.current);
+    if (bottomNavRef.current) observer?.observe(bottomNavRef.current);
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+      root.style.removeProperty("--app-header-h");
+      root.style.removeProperty("--app-bottom-nav-h");
+    };
+  }, []);
 
   const aiCreditsRemaining = session.credits.remaining;
   const aiCreditsLimit = session.credits.limit;
@@ -259,7 +289,7 @@ function AppShellContent({ children }: AppShellProps) {
   const allAiModules: NavItem[] = [
     { href: "/marketing", label: t.navigation.marketingAi, icon: Megaphone, moduleKey: "marketing", permissions: ["marketing:read"] },
     { href: "/voice", label: t.navigation.voiceAi, icon: Mic2, moduleKey: "voice", permissions: ["modules:manage"] },
-    { href: "/hr", label: "Ressources Humaines (HR AI)", icon: Users, moduleKey: "hr", permissions: ["data:read"] },
+    { href: "/hr", label: hrLabel, icon: Users, moduleKey: "hr", permissions: ["data:read"] },
     { href: "/ocr", label: t.navigation.ocrAi, icon: FileScan, moduleKey: "ocr", permissions: ["ai:use"] },
     { href: "/legal", label: chrome.legal, icon: FileScan, moduleKey: "legal", permissions: ["ai:use"] },
     { href: "/chatbots", label: t.navigation.chatbotsAi, icon: MessagesSquare, moduleKey: "chatbots", permissions: ["ai:use"] },
@@ -273,7 +303,6 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/workspace/modules", label: chrome.modules, icon: Sparkles, permissions: ["modules:manage"] },
     { href: "/connections", label: t.navigation.connections, icon: Plug, permissions: ["data:manage"] },
     { href: "/data", label: t.navigation.dataHub, icon: Database, permissions: ["data:read"] },
-    { href: "/hr", label: "Ressources Humaines (HR)", icon: Users, permissions: ["data:read"] },
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },
     { href: "/settings/contracts", label: chrome.contracts, icon: FileScan, permissions: ["billing:manage"] },
@@ -318,13 +347,15 @@ function AppShellContent({ children }: AppShellProps) {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#060B13] text-slate-900 dark:text-[#F4F7FB] flex flex-col font-sans transition-colors duration-200">
       {/* Universal Topbar */}
-      <header data-testid="app-header" className="sticky top-0 z-40 w-full min-w-0 border-b border-slate-200/80 bg-white/90 shadow-xs backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B132B]/90">
+      <header ref={headerRef} data-testid="app-header" className="sticky top-0 z-40 w-full min-w-0 border-b border-slate-200/80 bg-white/90 shadow-xs backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B132B]/90">
         <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 py-2 sm:px-4 lg:grid-cols-[minmax(0,auto)_minmax(8rem,1fr)_auto] lg:px-6">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           {/* Mobile menu toggle */}
           <button
             onClick={() => setIsSidebarOpen((prev) => !prev)}
             aria-label={isSidebarOpen ? t.shell.collapseSidebar : t.shell.expandSidebar}
+            aria-expanded={isSidebarOpen}
+            aria-controls="app-sidebar"
             className="lg:hidden shrink-0 p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-[#94A3B8] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
           >
             {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
@@ -500,10 +531,12 @@ function AppShellContent({ children }: AppShellProps) {
       </header>
 
       {/* Main Container */}
-      <div className="flex-1 flex overflow-hidden">
+      <div data-testid="app-body" className="flex min-w-0 flex-1 overflow-x-clip">
         {/* Left Sidebar */}
         <aside
-          className={`fixed inset-y-0 start-0 z-30 flex w-[min(100vw,18rem)] flex-col justify-between border-e border-slate-200/80 bg-white transition-transform duration-200 dark:border-white/[0.08] dark:bg-[#0B132B] lg:sticky lg:top-16 lg:z-20 lg:h-[calc(100vh-4rem)] lg:translate-x-0 ${
+          id="app-sidebar"
+          data-testid="app-sidebar"
+          className={`fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,18rem)] flex-col justify-between border-e border-slate-200/80 bg-white transition-transform duration-200 dark:border-white/[0.08] dark:bg-[#0B132B] lg:sticky lg:bottom-auto lg:top-[var(--app-header-h,0px)] lg:z-20 lg:h-[calc(100dvh-var(--app-header-h,0px))] lg:shrink-0 lg:self-start lg:translate-x-0 ${
             isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
           }`}
         >
@@ -565,12 +598,12 @@ function AppShellContent({ children }: AppShellProps) {
                 {mainModules.map((item) => {
                   const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
                   const Icon = item.icon;
-                  const navModeLabel = modeLabelForNav(item.href);
+                  const modeLinks = dataModeLinks(item.href);
                   return (
+                    <React.Fragment key={item.href}>
                     <Link
-                      key={item.href}
                       href={item.href}
-                      title={navModeLabel ?? undefined}
+                      aria-current={isActive && !modeLinks.some((link) => link.current) ? "page" : undefined}
                       onClick={() => {
                         setIsSidebarOpen(false);
                         if (item.href === "/voice") setIsCopilotOpen(false);
@@ -586,12 +619,32 @@ function AppShellContent({ children }: AppShellProps) {
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-blue-600 dark:text-white" : "text-slate-400 dark:text-slate-500"}`} />
-                        <span className="min-w-0">
-                          <span className="block truncate">{item.label}</span>
-                          {navModeLabel && <span className="block truncate text-[10px] font-medium opacity-80">{navModeLabel}</span>}
-                        </span>
+                        <span className="block min-w-0 truncate">{item.label}</span>
                       </div>
                     </Link>
+                    {modeLinks.length > 0 && (
+                      <ul data-testid={`data-mode-links-${item.href.slice(1)}`} aria-label={`${item.label} · ${globalV3Text(locale, "Modes de données", "Data modes")}`} className="ms-5 mt-0.5 space-y-0.5 border-s border-slate-200 ps-2 dark:border-white/10">
+                        {modeLinks.map((link) => (
+                          <li key={link.mode}>
+                            <Link
+                              href={link.href}
+                              data-mode={link.mode}
+                              aria-current={link.current ? "page" : undefined}
+                              onClick={() => setIsSidebarOpen(false)}
+                              className={`flex min-h-8 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-colors ${
+                                link.current
+                                  ? "bg-blue-50 text-blue-700 dark:bg-[#172652] dark:text-[#00D4FF]"
+                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#111D3D] dark:hover:text-[#F4F7FB]"
+                              }`}
+                            >
+                              <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${link.mode === "live" ? "bg-emerald-500" : link.mode === "history" ? "bg-blue-500" : "bg-cyan-500"}`} />
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </nav>
@@ -610,6 +663,7 @@ function AppShellContent({ children }: AppShellProps) {
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-current={isActive ? "page" : undefined}
                       onClick={() => setIsSidebarOpen(false)}
                       className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                         isActive
@@ -646,6 +700,7 @@ function AppShellContent({ children }: AppShellProps) {
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-current={isActive ? "page" : undefined}
                       onClick={() => setIsSidebarOpen(false)}
                       className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                         isActive
@@ -723,7 +778,7 @@ function AppShellContent({ children }: AppShellProps) {
         )}
 
         {/* Page Main Content Area */}
-        <main className="min-w-0 flex-1 overflow-y-auto focus:outline-none p-4 pb-20 sm:p-6 sm:pb-20 md:pb-6 lg:p-8">
+        <main data-testid="app-main" className="min-w-0 flex-1 p-3 pb-[calc(var(--app-bottom-nav-h,0px)+1.5rem)] focus:outline-none sm:p-6 sm:pb-[calc(var(--app-bottom-nav-h,0px)+1.5rem)] lg:p-8">
           {session.error ? <RequestFailure error={session.error} retry={() => { void session.reload(); }} />
             : session.identity ? <>
               {session.sourceError && <RequestFailure error={session.sourceError} retry={() => { void session.reload(); }} />}
@@ -733,68 +788,51 @@ function AppShellContent({ children }: AppShellProps) {
       </div>
 
       {/* Mobile Bottom Navigation Bar (< 768px) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-white/95 dark:bg-[#0B132B]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-around px-2">
+      <nav
+        ref={bottomNavRef}
+        data-testid="mobile-bottom-nav"
+        aria-label={globalV3Text(locale, "Navigation mobile", "Mobile navigation")}
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid auto-cols-fr grid-flow-col items-stretch gap-0.5 border-t border-slate-200 bg-white/95 px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B132B]/95"
+      >
         {allows(["data:read"]) && (
-        <Link
-          href="/dashboard"
-          onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))}
-          className={`flex min-w-0 flex-col items-center gap-0.5 text-[10px] font-semibold ${
-            pathname === "/dashboard" ? "text-[#0076FF] dark:text-[#00D4FF]" : "text-slate-500 dark:text-[#94A3B8]"
-          }`}
-        >
-          <LayoutDashboard size={18} />
-          <span className="max-w-16 truncate">{t.navigation.dashboard}</span>
-        </Link>
+          <BottomNavLink
+            href="/dashboard"
+            active={pathname === "/dashboard"}
+            icon={<LayoutDashboard size={18} />}
+            label={t.navigation.dashboard}
+            onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))}
+          />
         )}
         {allows(["retail:read"]) && entitlementsStatus === "success" && activeModuleKeys?.includes("retail") ? (
-        <Link
-          href="/retail"
-          className={`flex min-w-0 flex-col items-center gap-0.5 text-[10px] font-semibold ${
-            pathname.startsWith("/retail") ? "text-[#0076FF] dark:text-[#00D4FF]" : "text-slate-500 dark:text-[#94A3B8]"
-          }`}
-        >
-          <ShoppingBag size={18} />
-          <span className="max-w-16 truncate">{t.navigation.retailAi}</span>
-        </Link>
+          <BottomNavLink href="/retail" active={pathname.startsWith("/retail")} icon={<ShoppingBag size={18} />} label={t.navigation.retailAi} />
         ) : allows(["data:read"]) ? (
-        <Link
-          href="/data"
-          className={`flex min-w-0 flex-col items-center gap-0.5 text-[10px] font-semibold ${
-            pathname.startsWith("/data") ? "text-[#0076FF] dark:text-[#00D4FF]" : "text-slate-500 dark:text-[#94A3B8]"
-          }`}
-        >
-          <Database size={18} />
-          <span className="max-w-16 truncate">{t.navigation.dataHub}</span>
-        </Link>
+          <BottomNavLink href="/data" active={pathname.startsWith("/data")} icon={<Database size={18} />} label={t.navigation.dataHub} />
         ) : null}
         {showCopilot && (
-        <button
-          onClick={() => setIsCopilotOpen(true)}
-          className="flex min-w-0 flex-col items-center gap-0.5 text-[10px] font-semibold text-[#0076FF] dark:text-[#00D4FF]"
-        >
-          <div className="p-1.5 rounded-full bg-blue-50 dark:bg-[#172652] shadow-2xs">
-            <Sparkles size={16} />
-          </div>
-          <span className="max-w-16 truncate">{t.shell.copilotButton}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setIsCopilotOpen(true)}
+            aria-haspopup="dialog"
+            className={`${BOTTOM_NAV_ITEM} text-[#0076FF] dark:text-[#00D4FF]`}
+          >
+            <span aria-hidden className="rounded-full bg-blue-50 p-1 shadow-2xs dark:bg-[#172652]">
+              <Sparkles size={16} />
+            </span>
+            <span className={BOTTOM_NAV_LABEL}>{t.shell.copilotButton}</span>
+          </button>
         )}
         {allows(["data:manage"]) && (
-        <Link
-          href="/connections"
-          className={`flex min-w-0 flex-col items-center gap-0.5 text-[10px] font-semibold ${
-            pathname.startsWith("/connections") ? "text-[#0076FF] dark:text-[#00D4FF]" : "text-slate-500 dark:text-[#94A3B8]"
-          }`}
-        >
-          <Plug size={18} />
-          <span className="max-w-16 truncate">{t.navigation.connections}</span>
-        </Link>
+          <BottomNavLink href="/connections" active={pathname.startsWith("/connections")} icon={<Plug size={18} />} label={t.navigation.connections} />
         )}
         <button
+          type="button"
           onClick={() => setIsSidebarOpen(true)}
-          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-slate-500 dark:text-[#94A3B8]"
+          aria-expanded={isSidebarOpen}
+          aria-controls="app-sidebar"
+          className={`${BOTTOM_NAV_ITEM} text-slate-500 dark:text-[#94A3B8]`}
         >
-          <Menu size={18} />
-          <span>{t.shell.workspace}</span>
+          <Menu aria-hidden size={18} />
+          <span className={BOTTOM_NAV_LABEL}>{t.shell.workspace}</span>
         </button>
       </nav>
 
@@ -819,5 +857,28 @@ function AppShellContent({ children }: AppShellProps) {
         t={t}
       />
     </div>
+  );
+}
+
+const BOTTOM_NAV_ITEM = "flex min-h-12 min-w-0 flex-col items-center justify-start gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0076FF]";
+const BOTTOM_NAV_LABEL = "line-clamp-2 w-full text-center [overflow-wrap:anywhere] hyphens-auto";
+
+function BottomNavLink({ href, active, icon, label, onClick }: {
+  href: string;
+  active: boolean;
+  icon: React.ReactNode;
+  label: string;
+  onClick?: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`${BOTTOM_NAV_ITEM} ${active ? "text-[#0076FF] dark:text-[#00D4FF]" : "text-slate-500 dark:text-[#94A3B8]"}`}
+    >
+      <span aria-hidden className="p-1">{icon}</span>
+      <span className={BOTTOM_NAV_LABEL}>{label}</span>
+    </Link>
   );
 }

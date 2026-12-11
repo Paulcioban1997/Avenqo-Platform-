@@ -26,12 +26,14 @@ import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useSession } from "@/lib/session-context";
+import { dashboardMatchesSelection } from "@/lib/dashboard-source-scope";
 import { useWorkspacePreference, isPreferenceString } from "@/lib/use-workspace-preference";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
 import { LiveDashboardPanel } from "@/components/dashboard/live-dashboard-panel";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import {
   DynamicKpiTile,
   KpiLibraryDrawer,
@@ -208,8 +210,13 @@ export function DashboardView({
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number | null>(null);
   const [calendarReconnectNeeded, setCalendarReconnectNeeded] = useState(false);
   const [retailMetrics, setRetailMetrics] = useState<boolean | null>(null);
+  const [sourceScopeMode, setSourceScopeMode] = useState<string | null>(null);
 
   const loadRevision = useRef(0);
+  const selectedSource = useRef(session.sourceContext);
+  useEffect(() => {
+    selectedSource.current = session.sourceContext;
+  }, [session.sourceContext]);
   const userFirstName = session.identity?.user.first_name ?? userName;
   const currentTenant = session.identity?.company.name ?? tenantName;
   const canSaveOrgKpis = Boolean(
@@ -255,6 +262,7 @@ export function DashboardView({
     setRegionalSplit({ available: false, items: [] });
     setConversion({ available: false, value: null });
     setRetailMetrics(null);
+    setSourceScopeMode(null);
     try {
       const headers = getAuthHeaders();
       void apiFetch("/api/v1/crm/calendar/connection", { headers })
@@ -286,11 +294,17 @@ export function DashboardView({
           ? `/api/v1/dashboard?period=custom&date_from=${encodeURIComponent(customFrom)}&date_to=${encodeURIComponent(customTo)}`
           : `/api/v1/dashboard?period=${periodKey}`;
 
-      const res = await apiFetch(query, { headers });
-
-      if (res.ok) {
-        const data = await res.json();
+      let res = await apiFetch(query, { headers });
+      let data = res.ok ? await res.json() : null;
+      if (revision !== loadRevision.current) return;
+      if (data && !dashboardMatchesSelection(data.source_scope, selectedSource.current)) {
+        res = await apiFetch(query, { headers });
+        data = res.ok ? await res.json() : null;
         if (revision !== loadRevision.current) return;
+      }
+
+      if (res.ok && data) {
+        setSourceScopeMode(typeof data.source_scope?.mode === "string" ? data.source_scope.mode : null);
         setCurrency(data.company?.currency || "CAD");
         setRetailMetrics(data.sector?.retail_metrics !== false);
         if (Array.isArray(data.kpis)) {
@@ -335,10 +349,26 @@ export function DashboardView({
     }
   }, [dateRange, customFrom, customTo]);
 
+  const awaitSourceConfirmation = useCallback(() => {
+    loadRevision.current++;
+    setIsLoading(true);
+    setKpis({});
+    setVisibleDynamicKpis(null);
+    setPriorities([]);
+    setTrendPoints([]);
+  }, []);
+
   useEffect(() => {
+    // The previous source's figures must not stay on screen while a new selection is being saved.
+    if (session.sourceSelectionState === "pending") {
+      awaitSourceConfirmation();
+      return;
+    }
     void fetchDashboardData();
     return () => { loadRevision.current++; };
-  }, [fetchDashboardData, session.sourceRevision, session.identity?.company.id]);
+  }, [fetchDashboardData, awaitSourceConfirmation, session.sourceRevision, session.sourceSelectionState, session.identity?.company.id]);
+
+  const trendSubtitle = sourceScopeMode === "single" ? t.dashboard.trendSubtitleSingle : t.dashboard.trendSubtitle;
 
   const periodLabel = {
     all: t.dashboard.dateRangeAll,
@@ -442,7 +472,7 @@ export function DashboardView({
             )}
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
-            {t.dashboard.trendSubtitle}
+            {trendSubtitle}
             {dataDateSpan?.min_date && dataDateSpan?.max_date && (
               <span className="ml-2 font-medium text-slate-600 dark:text-slate-300">
                 · {isFr ? "Couverture source :" : "Source span:"} {dataDateSpan.min_date} → {dataDateSpan.max_date}
@@ -478,13 +508,13 @@ export function DashboardView({
               <span>{liveCopy.liveModeBtn}</span>
             </button>
           </div>}
-          <div className="min-w-0 max-w-full flex-1 sm:flex-initial">
-            <HorizontalScroller>
-              <div className="inline-flex w-max rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
+          <div className="order-first w-full min-w-0 sm:order-none sm:w-auto">
+              <div role="group" aria-label={globalV3Text(locale, "Période", "Period")} data-testid="dashboard-period-selector" className="flex w-full flex-wrap gap-1 rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs sm:inline-flex sm:w-auto">
                 <button
                   type="button"
+                  aria-pressed={dateRange === "all"}
                   onClick={() => setDateRange("all")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "all"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -494,8 +524,9 @@ export function DashboardView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={dateRange === "7d"}
                   onClick={() => setDateRange("7d")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "7d"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -505,8 +536,9 @@ export function DashboardView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={dateRange === "30d"}
                   onClick={() => setDateRange("30d")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "30d"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -516,8 +548,9 @@ export function DashboardView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={dateRange === "quarter"}
                   onClick={() => setDateRange("quarter")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "quarter"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -528,13 +561,14 @@ export function DashboardView({
                 {dataDateSpan?.max_date && (
                   <button
                     type="button"
-                    onClick={() => setDateRange("dataset_30d")}
+                    aria-pressed={dateRange === "dataset_30d"}
+                  onClick={() => setDateRange("dataset_30d")}
                     title={
                       isFr
                         ? `30 derniers jours relatifs à la dernière date du fichier (${dataDateSpan.max_date}), distinct des jours calendaires actuels.`
                         : `Last 30 days relative to the dataset's final date (${dataDateSpan.max_date}), distinct from current calendar days.`
                     }
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                       dateRange === "dataset_30d"
                         ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                         : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -545,22 +579,22 @@ export function DashboardView({
                 )}
                 <button
                   type="button"
+                  aria-pressed={dateRange === "custom"}
                   onClick={() => {
                     if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
                     if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
                     setDateRange("custom");
                   }}
-                  className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none inline-flex items-center gap-1 transition-colors cursor-pointer ${
                     dateRange === "custom"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>{isFr ? "Personnalisé" : "Custom"}</span>
+                  <span>{isFr ? "Personnalisé" : t.dashboard.dateRangeCustom}</span>
                 </button>
               </div>
-            </HorizontalScroller>
           </div>
 
           {kpiLibrary.length > 0 && (
@@ -653,14 +687,14 @@ export function DashboardView({
 
       {/* Uniform-Height Dynamic KPI Grid — Auto-reflows with zero empty slots & zero N/A cards */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+        <div data-testid="dashboard-kpi-grid" className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
           <KPISkeleton />
           <KPISkeleton />
           <KPISkeleton />
           <KPISkeleton />
         </div>
       ) : effectiveTiles.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+        <div data-testid="dashboard-kpi-grid" className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
           {effectiveTiles.map((tile) => (
             <DynamicKpiTile
               key={tile.key}
@@ -704,7 +738,7 @@ export function DashboardView({
                   {t.dashboard.trendTitle}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {t.dashboard.trendSubtitle}
+                  {trendSubtitle}
                 </p>
               </div>
               <div className="flex items-center gap-4 text-xs shrink-0">

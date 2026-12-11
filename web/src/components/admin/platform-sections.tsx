@@ -1,0 +1,359 @@
+"use client";
+
+import type { ReactNode } from "react";
+import {
+  AlertTriangle,
+  BarChart3,
+  CircleDollarSign,
+  CreditCard,
+  Database,
+  LifeBuoy,
+  LockKeyhole,
+  Server,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
+import { amountLabel, compactNumber, type CurrencyAmount, type Overview, type Period } from "./platform-types";
+
+type Translate = (french: string, english: string) => string;
+
+const surface = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6";
+
+function SectionHeader({ icon, kicker, title, body, badge }: { icon: ReactNode; kicker: string; title: string; body: string; badge?: ReactNode }) {
+  return (
+    <section className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:flex-row sm:items-end sm:p-8">
+      <div className="min-w-0">
+        <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-cyan-300">{icon}{kicker}</div>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+        <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">{body}</p>
+      </div>
+      {badge}
+    </section>
+  );
+}
+
+function ReadOnlyBadge({ t }: { t: Translate }) {
+  return (
+    <div className="flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+      <LockKeyhole size={14} />
+      {t("Lecture seule", "Read only")}
+    </div>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <article className={surface}>
+      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="mt-3 break-words text-2xl font-bold tracking-tight sm:text-3xl">{value}</p>
+      {sub && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{sub}</p>}
+    </article>
+  );
+}
+
+function Row({ label, value, tone = "neutral" }: { label: string; value: string; tone?: "neutral" | "positive" | "muted" }) {
+  const color = tone === "positive" ? "text-emerald-700 dark:text-emerald-300" : tone === "muted" ? "text-slate-500 dark:text-slate-400" : "";
+  return (
+    <div className="flex items-start justify-between gap-4 border-t border-slate-100 py-3 text-sm first:border-0 dark:border-white/[0.05]">
+      <span className="text-slate-500 dark:text-slate-400">{label}</span>
+      <span className={`text-right font-semibold ${color}`}>{value}</span>
+    </div>
+  );
+}
+
+function Unavailable({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 dark:border-white/10 dark:bg-white/[0.02]">
+      <p className="text-sm font-semibold">{title}</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{body}</p>
+    </div>
+  );
+}
+
+function Amounts({ values, locale, empty }: { values: CurrencyAmount[]; locale: string; empty: string }) {
+  if (!values.length) return <p className="text-sm text-slate-500 dark:text-slate-400">{empty}</p>;
+  return (
+    <div className="space-y-1">
+      {values.map((value) => <p key={value.currency} className="text-lg font-bold tabular-nums">{amountLabel(value, locale)}</p>)}
+    </div>
+  );
+}
+
+function CountList({ entries, empty, locale }: { entries: [string, number][]; empty: string; locale: string }) {
+  if (!entries.length) return <p className="text-sm text-slate-500 dark:text-slate-400">{empty}</p>;
+  const max = Math.max(...entries.map(([, count]) => count), 1);
+  return (
+    <ul className="space-y-3">
+      {entries.map(([label, count]) => (
+        <li key={label} className="text-sm">
+          <div className="flex justify-between gap-3"><span className="truncate">{label || "—"}</span><span className="font-semibold tabular-nums">{compactNumber(count, locale)}</span></div>
+          <div className="mt-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.06]"><div className="h-1.5 rounded-full bg-gradient-to-r from-blue-600 to-cyan-400" style={{ width: `${(count / max) * 100}%` }} /></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function sortedEntries(record: Record<string, number>): [string, number][] {
+  return Object.entries(record).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+function formatDate(value: string | null | undefined, locale: string) {
+  return value ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value)) : "—";
+}
+
+export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale: string; t: Translate }) {
+  const commercial = data.subscription_statuses.commercial ?? {};
+  const atRisk = (commercial.past_due ?? 0) + (commercial.unpaid ?? 0);
+  const cancelling = data.companies.filter((company) => company.classification === "commercial" && company.cancel_at_period_end).length;
+  const rows = [...data.companies].sort((a, b) => a.name.localeCompare(b.name, locale));
+  const statusKeys = [...new Set(Object.values(data.subscription_statuses).flatMap((statuses) => Object.keys(statuses)))].sort();
+  const classes = ["commercial", "test", "demo", "to_verify"] as const;
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<CreditCard size={14} />} kicker="Platform Admin" title={t("Abonnements", "Subscriptions")} body={t("États Stripe enregistrés par entreprise. Les essais sont séparés des abonnements payants; aucun MRR n’est déduit du catalogue.", "Stored Stripe states per company. Trials stay separate from paid subscriptions; no MRR is derived from the catalog.")} badge={<ReadOnlyBadge t={t} />} />
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label={t("Abonnements payants actifs", "Active paid subscriptions")} value={compactNumber(data.active_subscriptions, locale)} sub={t("Entreprises classées commerciales", "Companies classified commercial")} />
+        <Stat label={t("Essais actifs", "Active trials")} value={compactNumber(data.active_trials, locale)} sub={t("Comptés séparément", "Counted separately")} />
+        <Stat label={t("Paiements en retard", "Past due or unpaid")} value={compactNumber(atRisk, locale)} sub={t("Commerciaux", "Commercial")} />
+        <Stat label={t("Résiliation programmée", "Scheduled cancellation")} value={compactNumber(cancelling, locale)} sub={t("Fin de période", "At period end")} />
+      </section>
+      <section className={surface}>
+        <h2 className="font-semibold">{t("États par classification", "States by classification")}</h2>
+        <div className="relative mt-4 overflow-x-auto">
+          <table aria-label={t("États d’abonnement par classification", "Subscription states by classification")} className="w-full min-w-[520px] text-left text-sm">
+            <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <tr><th scope="col" className="px-3 py-2">{t("État", "State")}</th>{classes.map((key) => <th key={key} scope="col" className="px-3 py-2">{key}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+              {statusKeys.map((status) => (
+                <tr key={status}><th scope="row" className="px-3 py-2 font-semibold">{status}</th>{classes.map((key) => <td key={key} className="px-3 py-2 tabular-nums">{compactNumber(data.subscription_statuses[key]?.[status] ?? 0, locale)}</td>)}</tr>
+              ))}
+              {!statusKeys.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">{t("Aucun état enregistré.", "No stored state.")}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className={surface}>
+        <h2 className="font-semibold">{t("Abonnements par entreprise", "Subscriptions by company")}</h2>
+        <div className="relative mt-4 overflow-x-auto">
+          <table aria-label={t("Abonnements par entreprise", "Subscriptions by company")} className="w-full min-w-[760px] text-left text-sm">
+            <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <tr>
+                <th scope="col" className="px-3 py-2">{t("Entreprise", "Company")}</th>
+                <th scope="col" className="px-3 py-2">{t("Plan", "Plan")}</th>
+                <th scope="col" className="px-3 py-2">{t("Classification", "Classification")}</th>
+                <th scope="col" className="px-3 py-2">{t("Facturation", "Billing")}</th>
+                <th scope="col" className="px-3 py-2">{t("Début d’essai", "Trial start")}</th>
+                <th scope="col" className="px-3 py-2">{t("Fin de période", "Period end")}</th>
+                <th scope="col" className="px-3 py-2">{t("Résiliation", "Cancellation")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+              {rows.map((company) => (
+                <tr key={company.id}>
+                  <th scope="row" className="px-3 py-3 font-semibold">{company.name}</th>
+                  <td className="px-3 py-3">{company.plan}</td>
+                  <td className="px-3 py-3">{company.classification}</td>
+                  <td className="px-3 py-3">{company.billing_status}</td>
+                  <td className="px-3 py-3 text-xs text-slate-500">{formatDate(company.trial_started_at, locale)}</td>
+                  <td className="px-3 py-3 text-xs text-slate-500">{formatDate(company.current_period_end, locale)}</td>
+                  <td className="px-3 py-3 text-xs">{company.cancel_at_period_end ? t("Programmée", "Scheduled") : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; locale: string; t: Translate; catalog: ReactNode }) {
+  const usage = [...data.companies].filter((company) => company.ai_credits_used > 0).sort((a, b) => b.ai_credits_used - a.ai_credits_used);
+  const allUsage = data.companies.reduce((sum, company) => sum + company.ai_credits_used, 0);
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<Sparkles size={14} />} kicker="Platform Admin" title={t("Crédits IA", "AI credits")} body={t("Allocation mensuelle incluse consommée et ventes de packs. Les prompts et contenus IA des clients ne sont jamais chargés.", "Included monthly allocation used and credit-pack sales. Customer prompts and AI content are never loaded.")} badge={<ReadOnlyBadge t={t} />} />
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label={t("Allocation incluse utilisée — commerciaux", "Included allocation used — commercial")} value={compactNumber(data.ai_credits_used, locale)} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} />
+        <Stat label={t("Allocation incluse utilisée — toutes", "Included allocation used — all")} value={compactNumber(allUsage, locale)} sub={t("Test, démo et à vérifier inclus", "Includes test, demo and to verify")} />
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Ventes de packs (Stripe Live)", "Pack sales (Stripe Live)")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={t("Aucune vente enregistrée", "No stored sale")} /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements de packs", "Pack refunds")}</p><div className="mt-3"><Amounts values={data.credit_pack_refunds} locale={locale} empty={t("Aucun remboursement", "No refund")} /></div></article>
+      </section>
+      <section className={surface}>
+        <h2 className="font-semibold">{t("Consommation par entreprise", "Usage by company")}</h2>
+        <p className="mt-1 text-xs text-slate-500">{t("Compteur mensuel uniquement. Exclut la consommation financée par les packs.", "Monthly counter only. Excludes usage funded by packs.")}</p>
+        <div className="mt-4">
+          <CountList entries={usage.map((company) => [`${company.name} · ${company.plan}`, company.ai_credits_used])} empty={t("Aucune consommation enregistrée sur la période.", "No usage recorded for the period.")} locale={locale} />
+        </div>
+      </section>
+      <section className={surface}>
+        <h2 className="font-semibold">{t("Coût des modèles IA", "AI model cost")}</h2>
+        <div className="mt-3"><Unavailable title={t("Non connecté", "Not connected")} body={t("Aucun coût fournisseur n’est enregistré. La marge IA n’est pas calculée.", "No provider cost is stored. AI margin is not computed.")} /></div>
+      </section>
+      {catalog}
+    </div>
+  );
+}
+
+const PERIODS: Period[] = ["today", "week", "month", "quarter", "year"];
+
+export function BillingPanel({ data, locale, t, catalog }: { data: Overview; locale: string; t: Translate; catalog: ReactNode }) {
+  const labels: Record<Period, string> = {
+    today: t("Aujourd’hui", "Today"),
+    week: t("Cette semaine", "This week"),
+    month: t("Ce mois", "This month"),
+    quarter: t("Ce trimestre", "This quarter"),
+    year: t("Cette année", "This year"),
+  };
+  const connected = data.commercial_data_status === "connected";
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion, aucun montant de test.", "Stripe Live collections from companies classified commercial, per currency. No conversion, no test-mode amount.")} badge={<ReadOnlyBadge t={t} />} />
+      {!connected && <Unavailable title={t("Données commerciales non connectées", "Commercial data not connected")} body={t("Aucun encaissement Live rattaché à une entreprise commerciale n’est disponible.", "No Live collection linked to a commercial company is available.")} />}
+      <section className={surface}>
+        <h2 className="font-semibold">{t("Encaissements par période", "Collections by period")}</h2>
+        <div className="relative mt-4 overflow-x-auto">
+          <table aria-label={t("Encaissements par période", "Collections by period")} className="w-full text-left text-sm">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+              {PERIODS.map((period) => (
+                <tr key={period}>
+                  <th scope="row" className="px-3 py-3 font-medium text-slate-600 dark:text-slate-300">{labels[period]}</th>
+                  <td className="px-3 py-3 text-right font-semibold tabular-nums">{(data.collected_by_period[period] ?? []).length ? data.collected_by_period[period].map((amount) => amountLabel(amount, locale)).join(" · ") : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Abonnements encaissés", "Subscription collections")}</p><div className="mt-3"><Amounts values={data.subscription_collections} locale={locale} empty="—" /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Packs de crédits", "Credit packs")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty="—" /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements d’abonnements", "Subscription refunds")}</p><div className="mt-3"><Unavailable title={t("Non rapprochés", "Not reconciled")} body={t("Présentés séparément une fois rapprochés.", "Shown separately once reconciled.")} /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Conversion de devises", "Currency conversion")}</p><div className="mt-3"><Unavailable title={t("Non effectuée", "Not performed")} body={t("Les devises restent séparées.", "Currencies stay separate.")} /></div></article>
+      </section>
+      {catalog}
+    </div>
+  );
+}
+
+export function UnavailableSection({ view, t }: { view: "support" | "incidents"; t: Translate }) {
+  const config = view === "support"
+    ? {
+        icon: <LifeBuoy size={14} />,
+        title: t("Support", "Support"),
+        body: t("Demandes de support des entreprises clientes.", "Support requests from client companies."),
+        reason: t("Aucune source de tickets n’a encore passé la revue de confidentialité plateforme. Les conversations clients ne sont pas lues depuis cet espace.", "No ticket source has passed the platform privacy review yet. Customer conversations are not read from this space."),
+      }
+    : {
+        icon: <AlertTriangle size={14} />,
+        title: t("Incidents", "Incidents"),
+        body: t("Incidents de disponibilité et de sécurité de la plateforme.", "Platform availability and security incidents."),
+        reason: t("Aucun registre d’incidents n’est connecté. Aucun incident n’est simulé.", "No incident register is connected. No incident is simulated."),
+      };
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={config.icon} kicker={t("Opérations", "Operations")} title={config.title} body={config.body} />
+      <section className={surface}>
+        <Unavailable title={t("Source non connectée", "Source not connected")} body={config.reason} />
+      </section>
+    </div>
+  );
+}
+
+export function InfrastructurePanel({ data, locale, t }: { data: Overview; locale: string; t: Translate }) {
+  const dateTime = (value: string | null) => value ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : t("Non enregistrée", "Not recorded");
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<Server size={14} />} kicker={t("Opérations", "Operations")} title={t("Infrastructure", "Infrastructure")} body={t("Mesures réellement disponibles côté plateforme. Les mesures absentes restent marquées comme non mesurées.", "Measurements actually available to the platform. Missing measurements stay marked as not measured.")} />
+      <section className="grid gap-4 lg:grid-cols-2">
+        <article className={surface}>
+          <div className="mb-2 flex items-center gap-2 font-semibold"><Database size={16} />{t("Santé", "Health")}</div>
+          <Row label={t("Base de données", "Database")} value={data.infrastructure.database === "reachable" ? t("Accessible", "Reachable") : t("Indisponible", "Unavailable")} tone={data.infrastructure.database === "reachable" ? "positive" : "muted"} />
+          <Row label={t("Fournisseurs IA", "AI providers")} value={t("Non mesurés", "Not measured")} tone="muted" />
+          <Row label="Voice" value={t("Non mesuré", "Not measured")} tone="muted" />
+        </article>
+        <article className={surface}>
+          <div className="mb-2 flex items-center gap-2 font-semibold"><Settings size={16} />{t("Synchronisation", "Synchronization")}</div>
+          <Row label={t("Données générées", "Data generated")} value={dateTime(data.generated_at)} />
+          <Row label={t("Dernière réconciliation horaire", "Last hourly reconciliation")} value={dateTime(data.last_reconciliation_at)} />
+          <Row label={t("Entreprises inventoriées", "Companies inventoried")} value={compactNumber(data.companies_count, locale)} />
+        </article>
+      </section>
+      <section className={surface}>
+        <h2 className="font-semibold">{t("Coûts d’infrastructure", "Infrastructure costs")}</h2>
+        <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucune facture d’hébergement n’est enregistrée. La marge n’est pas calculée.", "No hosting invoice is stored. Margin is not computed.")} /></div>
+      </section>
+    </div>
+  );
+}
+
+export function SecurityPanel({ data, t }: { data: Overview; t: Translate }) {
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<ShieldCheck size={14} />} kicker={t("Opérations", "Operations")} title={t("Sécurité", "Security")} body={t("Garanties appliquées par le serveur à cet espace Super Admin.", "Guarantees the server enforces for this Super Admin space.")} />
+      <section className="grid gap-4 lg:grid-cols-2">
+        <article className={surface}>
+          <h2 className="mb-2 font-semibold">{t("Périmètre des données", "Data scope")}</h2>
+          <Row label={t("Portée de la réponse", "Response scope")} value={data.scope === "platform_metadata_only" ? t("Métadonnées SaaS uniquement", "SaaS metadata only") : "—"} tone="positive" />
+          <Row label={t("Accès aux données métier", "Business data access")} value={data.business_access ? t("Ouvert", "Open") : t("Refusé", "Denied")} tone="positive" />
+          <Row label={t("Usurpation d’identité client", "Customer impersonation")} value={data.impersonation ? t("Possible", "Possible") : t("Impossible", "Impossible")} tone="positive" />
+          <Row label={t("Suppression d’entreprise", "Company deletion")} value={t("Refusée par le serveur", "Refused by the server")} tone="positive" />
+        </article>
+        <article className={surface}>
+          <h2 className="mb-2 font-semibold">{t("Contrôles", "Controls")}</h2>
+          <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">{t("Rôle PostgreSQL dédié sans contournement RLS, liste fermée de routes plateforme, aucun accès aux courriels, documents, comptabilité, CRM ou contenus IA des clients.", "Dedicated PostgreSQL role without RLS bypass, closed list of platform routes, no access to customer emails, documents, accounting, CRM or AI content.")}</p>
+          <div className="mt-4"><Unavailable title={t("Journal d’audit plateforme", "Platform audit log")} body={t("Non connecté à cet espace.", "Not connected to this space.")} /></div>
+        </article>
+      </section>
+    </div>
+  );
+}
+
+export function ReportsPanel({ data, locale, t }: { data: Overview; locale: string; t: Translate }) {
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<BarChart3 size={14} />} kicker={t("Opérations", "Operations")} title={t("Rapports", "Reports")} body={t("Agrégats SaaS calculés sur les entreprises classées commerciales.", "SaaS aggregates computed over companies classified commercial.")} badge={<ReadOnlyBadge t={t} />} />
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {(["commercial", "test", "demo", "to_verify"] as const).map((key) => (
+          <Stat key={key} label={key} value={compactNumber(data.company_classifications[key] ?? 0, locale)} sub={t("Entreprises", "Companies")} />
+        ))}
+      </section>
+      <section className="grid gap-4 lg:grid-cols-3">
+        <article className={surface}><h2 className="mb-4 font-semibold">{t("Plans", "Plans")}</h2><CountList entries={sortedEntries(data.commercial_plans)} empty={t("Aucune entreprise commerciale", "No commercial company")} locale={locale} /></article>
+        <article className={surface}><h2 className="mb-4 font-semibold">{t("Pays", "Countries")}</h2><CountList entries={sortedEntries(data.commercial_countries)} empty={t("Aucune entreprise commerciale", "No commercial company")} locale={locale} /></article>
+        <article className={surface}><h2 className="mb-4 font-semibold">{t("Secteurs", "Sectors")}</h2><CountList entries={sortedEntries(data.commercial_sectors)} empty={t("Aucune entreprise commerciale", "No commercial company")} locale={locale} /></article>
+      </section>
+      <section className={surface}>
+        <h2 className="font-semibold">{t("Rapports exportables", "Exportable reports")}</h2>
+        <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucun export plateforme n’a passé la revue de confidentialité.", "No platform export has passed the privacy review.")} /></div>
+      </section>
+    </div>
+  );
+}
+
+export function SettingsPanel({ locale, t, themeControl }: { locale: string; t: Translate; themeControl: ReactNode }) {
+  return (
+    <div className="space-y-6">
+      <SectionHeader icon={<Settings size={14} />} kicker={t("Opérations", "Operations")} title={t("Paramètres admin", "Admin settings")} body={t("Réglages de cet espace. Les forfaits, prix et crédits ne sont pas modifiables ici.", "Settings for this space. Plans, prices and credits cannot be changed here.")} />
+      <section className="grid gap-4 lg:grid-cols-2">
+        <article className={surface}>
+          <h2 className="mb-2 font-semibold">{t("Affichage", "Display")}</h2>
+          <Row label={t("Langue", "Language")} value={locale} />
+          <div className="flex items-center justify-between gap-4 border-t border-slate-100 py-3 text-sm dark:border-white/[0.05]"><span className="text-slate-500 dark:text-slate-400">{t("Thème", "Theme")}</span>{themeControl}</div>
+        </article>
+        <article className={surface}>
+          <h2 className="mb-2 font-semibold">{t("Règles plateforme", "Platform rules")}</h2>
+          <Row label={t("Catalogue commercial", "Commercial catalog")} value={t("Verrouillé (payments/plans.py)", "Locked (payments/plans.py)")} />
+          <Row label={t("Actualisation des métriques", "Metrics refresh")} value={t("Horaire", "Hourly")} />
+          <Row label={t("Notifications d’abonnement", "Subscription notifications")} value={t("Toutes les 15 s", "Every 15 s")} />
+          <Row label={t("Classification des entreprises", "Company classification")} value={t("Explicite, auditée", "Explicit, audited")} />
+        </article>
+      </section>
+      <p className="flex items-center gap-2 text-xs text-slate-500"><CircleDollarSign size={14} />{t("Aucun prix n’est modifié depuis cet espace.", "No price is changed from this space.")}</p>
+    </div>
+  );
+}

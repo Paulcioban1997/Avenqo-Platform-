@@ -113,6 +113,12 @@ export function formatDynamicKpiScalar(
     }).format(num);
     return `${formatted}×`;
   }
+  if (item.unit === "km") {
+    const formatted = new Intl.NumberFormat(intlLoc, {
+      maximumFractionDigits: 1,
+    }).format(num);
+    return `${formatted} km`;
+  }
   if (item.unit === "score") {
     const formatted = new Intl.NumberFormat(intlLoc, {
       maximumFractionDigits: 1,
@@ -187,7 +193,7 @@ export function DynamicKpiTile({
           }
           : undefined
       }
-      className={`relative h-full min-h-[138px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between gap-2.5 transition-all group ${onClick
+      className={`relative h-full min-w-0 min-h-[112px] sm:min-h-[138px] p-3 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between gap-2.5 transition-all group ${onClick
         ? "cursor-pointer hover:border-[#0076FF]/60 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
         : "hover:border-[#0076FF]/40"
         }`}
@@ -228,19 +234,19 @@ export function DynamicKpiTile({
           )}
         </div>
 
-        <div className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-[#CBD5E1] leading-snug">
+        <div className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-[#CBD5E1] leading-snug [overflow-wrap:anywhere] hyphens-auto">
           {label}
         </div>
       </div>
 
       {/* Middle Row: Crisp Value */}
-      <div className="text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-[#F4F7FB] break-words">
+      <div className="text-lg sm:text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-[#F4F7FB] [overflow-wrap:anywhere]">
         {formatDynamicKpiScalar(item, locale, isFr)}
       </div>
 
       {/* Bottom Row: Delta + Sub-caption / Action Cue */}
-      <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-        <span className="truncate">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1 text-[11px] text-slate-500 dark:text-[#94A3B8]">
+        <span className="min-w-0 truncate">
           {subValue || periodLabel || (isFr ? item.provenance_fr : item.provenance_en) || ""}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -270,7 +276,7 @@ export function DynamicKpiTile({
       {tooltipOpen && (formula || provenance) && (
         <div
           role="tooltip"
-          className="absolute right-3 top-11 z-30 w-72 max-w-[calc(100vw-2rem)] p-3 rounded-xl bg-slate-900 dark:bg-[#111D3D] text-white border border-white/10 shadow-xl text-[11px] space-y-1.5 pointer-events-none"
+          className="absolute inset-x-2 top-11 z-30 p-3 sm:inset-x-auto sm:end-3 sm:w-72 sm:max-w-[calc(100vw-2rem)] rounded-xl bg-slate-900 dark:bg-[#111D3D] text-white border border-white/10 shadow-xl text-[11px] space-y-1.5 pointer-events-none"
         >
           <div className="font-bold text-[#00D4FF]">{label}</div>
           {formula && (
