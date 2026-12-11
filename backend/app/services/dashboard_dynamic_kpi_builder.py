@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.accounting import AccountingTenantPolicy
 from backend.app.models.crm import CRMLead
+from backend.app.services.company_sector_dashboard import company_wide_kpis_allowed
 from backend.app.services.dynamic_kpi_engine import (
     DetectedFinancialDatasetAnalysis,
     DynamicKPICard,
@@ -139,7 +140,12 @@ def build_dashboard_dynamic_kpis(
         ecom_conv_val = quantize_pct((Decimal(conv_num) / Decimal(primary.sessions_total)) * Decimal("100"))
 
     lead_conv_val: float | None = None
-    if session is not None and snapshot.company is not None and snapshot.status != "no_data":
+    if (
+        session is not None
+        and snapshot.company is not None
+        and snapshot.status != "no_data"
+        and company_wide_kpis_allowed(snapshot)
+    ):
         try:
             lead_stmt = select(CRMLead).where(CRMLead.company_id == snapshot.company.id)
             leads = list(session.scalars(lead_stmt).all())
@@ -235,12 +241,15 @@ def build_dashboard_dynamic_kpis(
     # Data quality score (0..100)
     quality_val: float | None = None
     if snapshot.datasets and snapshot.status not in {"no_data", "source_unavailable"}:
-        ds0 = snapshot.datasets[0]
-        qr = getattr(ds0, "quality_report", None)
-        q_score = getattr(qr, "quality_score", None) if qr is not None else None
-        if q_score is not None:
-            raw_q = float(q_score)
-            quality_val = round(raw_q * 100, 1) if raw_q <= 1.0 else round(raw_q, 1)
+        scores = []
+        for ds in snapshot.datasets:
+            qr = getattr(ds, "quality_report", None)
+            q_score = getattr(qr, "quality_score", None) if qr is not None else None
+            if q_score is not None:
+                raw_q = float(q_score)
+                scores.append(raw_q * 100 if raw_q <= 1.0 else raw_q)
+        if scores:
+            quality_val = round(sum(scores) / len(scores), 1)
         elif primary is not None and primary.row_count > 0:
             dup_ratio = primary.duplicate_rows_count / max(primary.row_count, 1)
             quality_val = round(max(0.0, (1.0 - primary.missing_cells_ratio - dup_ratio)) * 100, 1)
@@ -637,6 +646,21 @@ def build_dashboard_dynamic_kpis(
             tiers=["essential", "growth", "enterprise"],
         ),
     ]
+    for card in cards:
+        if card.key == "lead_conversion_rate":
+            card.provenance_fr = "Module CRM · toutes les sources actives"
+            card.provenance_en = "CRM module · all active sources"
+            card.provenance_details = {"adapter": "crm_leads", "scope": "all"}
+            card.unavailable_reason_fr = (
+                card.unavailable_reason_fr
+                if company_wide_kpis_allowed(snapshot)
+                else "Indicateur CRM de l'entreprise : disponible en mode « Toutes les sources actives », pas sur un fichier seul."
+            )
+            card.unavailable_reason_en = (
+                card.unavailable_reason_en
+                if company_wide_kpis_allowed(snapshot)
+                else "Company CRM indicator: available in the \"All active sources\" mode, not on a single file."
+            )
 
     visible_cards, library_cards = apply_kpi_preferences(cards, prefs)
     return {
