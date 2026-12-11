@@ -209,6 +209,7 @@ class TenantDashboardService:
         session = getattr(self._analytics, "_session", None)
         if session is not None:
             from backend.app.services.company_sector_dashboard import apply_company_sector_dashboard
+            from backend.app.services.source_module_bridge import attach_bridge_to_dashboard
 
             payload = apply_company_sector_dashboard(
                 payload,
@@ -218,12 +219,21 @@ class TenantDashboardService:
                 period_bounds=period,
                 period_key=period_key,
             )
+            payload["source_scope"] = self._source_scope(snapshot)
+            payload = attach_bridge_to_dashboard(
+                payload,
+                session,
+                tenant,
+                snapshot=snapshot,
+            )
+            return payload
         payload["source_scope"] = self._source_scope(snapshot)
         return payload
 
     @staticmethod
     def _source_scope(snapshot: TenantAnalyticsSnapshot) -> dict[str, Any]:
         from backend.app.services.company_sector_dashboard import dashboard_source_scope
+        from backend.app.services.source_module_bridge import scope_indication
 
         source_type = snapshot.active_source_type
         if source_type == "connector":
@@ -232,8 +242,17 @@ class TenantDashboardService:
             source_id = snapshot.active_source_dataset_id
         else:
             source_id = None
+        from backend.app.services.source_module_bridge import scope_labels
+
+        mode = dashboard_source_scope(snapshot)
+        code, consolidated = scope_indication(mode)
+        label_fr, label_en = scope_labels(code)
         return {
-            "mode": dashboard_source_scope(snapshot),
+            "mode": mode,
+            "code": code,
+            "is_consolidated": consolidated,
+            "label_fr": label_fr,
+            "label_en": label_en,
             "source_type": source_type,
             "source_id": str(source_id) if source_id is not None else None,
             "source_name": snapshot.active_source_name,

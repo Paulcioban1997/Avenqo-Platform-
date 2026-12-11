@@ -117,6 +117,17 @@ def resolve_voice_source_context(db: Session, tenant: TenantContext) -> dict[str
         "business_profile": business_info,
         "resolved_at": datetime.now(timezone.utc).isoformat(),
     }
+    # IA Central / Voice: attach explicit selected vs consolidated bridge without widening scope.
+    try:
+        from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+        bridge = SourceModuleBridgeService(db).resolve(tenant, for_voice=True)
+        payload["source_module_bridge"] = bridge.ia_central_payload()
+        payload["scope_code"] = bridge.scope_code
+        payload["is_consolidated"] = bridge.is_consolidated
+    except Exception:
+        payload.setdefault("scope_code", "selected_source" if resolution.selected_source_ids else "no_selection")
+        payload.setdefault("is_consolidated", False)
     log_voice_source_access(
         company_id=tenant.company_id,
         user_id=tenant.user_id,
