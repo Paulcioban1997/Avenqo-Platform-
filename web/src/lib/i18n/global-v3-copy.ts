@@ -60,15 +60,15 @@ export function globalV3Text(locale: string, french: string, english: string) {
 }
 
 /** Visible names for the three data modes. Technical ids stay global, live, and history. */
-export type DataModeId = "global" | "live" | "history";
+export type DataModeName = "global" | "live" | "history";
 
-const DATA_MODE_COPY: Record<DataModeId, readonly [string, string]> = {
+const DATA_MODE_COPY: Record<DataModeName, readonly [string, string]> = {
   global: ["Données globales", "Global Data"],
   live: ["Données en temps réel", "Real-Time Data"],
   history: ["Données historiques", "Historical Data"],
 };
 
-export function dataModeLabel(locale: string, mode: DataModeId): string {
+export function dataModeLabel(locale: string, mode: DataModeName): string {
   const [french, english] = DATA_MODE_COPY[mode];
   return globalV3Text(locale, french, english);
 }

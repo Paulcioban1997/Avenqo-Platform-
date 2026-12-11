@@ -20,10 +20,10 @@ describe("exclusive intelligence modes", () => {
   it("informs the shell which source controls belong to the visible mode", () => {
     function SourceHeader() {
       const mode = useIntelligenceMode()?.mode;
-      return <p role="status">{mode === "history" ? "Historical source selector" : mode === "live" ? "Live source status" : "Choose a mode"}</p>;
+      return <p role="status">{mode === "history" ? "Historical source selector" : mode === "live" ? "Live source status" : mode === "global" ? "Global data label" : "Choose a mode"}</p>;
     }
     render(<IntelligenceModeProvider><SourceHeader /><IntelligenceWorkspace /></IntelligenceModeProvider>);
-    expect(screen.getByRole("status")).toHaveTextContent("Choose a mode");
+    expect(screen.getByRole("status")).toHaveTextContent("Global data label");
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
     fireEvent.click(screen.getByRole("button", { name: /Données historiques/ }));
     expect(screen.getByRole("status")).toHaveTextContent("Historical source selector");
@@ -63,6 +63,9 @@ describe("exclusive intelligence modes", () => {
   });
   it("separates accounting history from operational live data", () => {
     render(<IntelligenceWorkspace accounting />);
+    expect(screen.queryByRole("heading", { name: "Données globales" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Données historiques" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Données en temps réel" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Données historiques/ }));
     expect(screen.getByRole("heading", { name: "Accounting history" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));

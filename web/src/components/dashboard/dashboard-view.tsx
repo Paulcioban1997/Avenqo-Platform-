@@ -97,6 +97,40 @@ interface DashboardConversion {
 type DateRangeMode = "all" | "7d" | "30d" | "quarter" | "dataset_30d" | "custom";
 const isHistoricalPeriod = (value: unknown): value is DateRangeMode => typeof value === "string" && ["all", "7d", "30d", "quarter", "dataset_30d", "custom"].includes(value);
 
+const RETAIL_KPI_KEYS = new Set([
+  "revenue",
+  "orders",
+  "customers",
+  "average_order_value",
+  "aov",
+  "revenue_growth",
+  "active_customers",
+  "profit_total",
+  "profit_margin",
+  "repeat_purchase_rate",
+  "ecommerce_conversion_rate",
+  "new_customers",
+  "returning_customers",
+  "clv_historical",
+  "top_profitable_products",
+  "loss_making_products",
+  "revenue_concentration",
+  "return_rate",
+  "inventory_turnover",
+  "goals_vs_actuals",
+  "sales_forecast",
+  "ai_opportunities",
+  "sales_count",
+  "products",
+]);
+
+const RETAIL_LABEL = /\b(sales?|orders?|products?|ventes?|commandes?|produits?|panier)\b/i;
+
+function isRetailKpi(item: { key: string; label_fr?: string; label_en?: string }): boolean {
+  if (RETAIL_KPI_KEYS.has(item.key)) return true;
+  return RETAIL_LABEL.test(`${item.label_fr || ""} ${item.label_en || ""}`);
+}
+
 function resolveIntlLocale(locale: string): string {
   if (!locale) return "fr-CA";
   if (locale === "fr") return "fr-CA";
@@ -173,6 +207,7 @@ export function DashboardView({
   const [currency, setCurrency] = useState("CAD");
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number | null>(null);
   const [calendarReconnectNeeded, setCalendarReconnectNeeded] = useState(false);
+  const [retailMetrics, setRetailMetrics] = useState<boolean | null>(null);
 
   const loadRevision = useRef(0);
   const userFirstName = session.identity?.user.first_name ?? userName;
@@ -219,6 +254,7 @@ export function DashboardView({
     setCategorySplit({ available: false, items: [] });
     setRegionalSplit({ available: false, items: [] });
     setConversion({ available: false, value: null });
+    setRetailMetrics(null);
     try {
       const headers = getAuthHeaders();
       void apiFetch("/api/v1/crm/calendar/connection", { headers })
@@ -256,6 +292,7 @@ export function DashboardView({
         const data = await res.json();
         if (revision !== loadRevision.current) return;
         setCurrency(data.company?.currency || "CAD");
+        setRetailMetrics(data.sector?.retail_metrics !== false);
         if (Array.isArray(data.kpis)) {
           const mapped: Record<string, DashboardKPI> = {};
           data.kpis.forEach((k: DashboardKPI) => {
@@ -317,8 +354,10 @@ export function DashboardView({
     if (visibleDynamicKpis !== null) {
       return visibleDynamicKpis.filter(
         (item) => item.calculable && item.visible && item.value !== null && item.value !== undefined
+          && (retailMetrics !== false || !isRetailKpi(item))
       );
     }
+    if (retailMetrics === false) return [];
     // Backwards-compatible fallback when unit-test mocks supply legacy `kpis` only
     const fallback: DynamicKpiItem[] = [];
     const legacyDefs: Array<{
@@ -371,7 +410,7 @@ export function DashboardView({
       });
     }
     return fallback;
-  }, [visibleDynamicKpis, kpis, conversion, currency, t.dashboard]);
+  }, [visibleDynamicKpis, kpis, conversion, currency, t.dashboard, retailMetrics]);
 
   const hasData = effectiveTiles.length > 0 || trendPoints.length > 0;
 
@@ -634,7 +673,14 @@ export function DashboardView({
         </div>
       ) : null}
 
-      {!isLoading && dateRange !== "all" && (kpis.orders?.value ?? 0) === 0 && effectiveTiles.every((item) => item.key !== "orders" || item.value === 0) && (
+      {retailMetrics === false && !isLoading && effectiveTiles.length === 0 && (
+        <EmptyState
+          title={t.dashboard.aiInsightEmpty}
+          description={t.dashboard.aiInsightInsufficient}
+        />
+      )}
+
+      {retailMetrics === true && !isLoading && dateRange !== "all" && (kpis.orders?.value ?? 0) === 0 && effectiveTiles.every((item) => item.key !== "orders" || item.value === 0) && (
         <div role="status" className="rounded-xl border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span>{t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}</span>
           <button
@@ -649,8 +695,8 @@ export function DashboardView({
 
       {/* Main Charts & Avenqo AI Insight Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Combined Trend Chart + Dynamic Splits */}
-        <div className="lg:col-span-2 space-y-6 min-w-0">
+        {/* Sales and order charts stay on commerce sectors that already have this dashboard. */}
+        {retailMetrics === true && <div className="lg:col-span-2 space-y-6 min-w-0">
           <AvenqoCard variant="default" className="p-5 sm:p-6 overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-100 dark:border-white/[0.06]">
               <div>
@@ -831,7 +877,7 @@ export function DashboardView({
               )}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Right Col: Synchronized Period-Aware "Avenqo AI Insight" */}
         <div className="space-y-6 min-w-0">

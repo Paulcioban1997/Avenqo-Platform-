@@ -97,7 +97,7 @@ export function BusinessGlobalIntelligence() {
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">
             AVENQO · {t("Espace client", "Client workspace")}
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">{dataModeLabel(locale, "global")}</h1>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
           <p className="mt-2 max-w-3xl text-sm text-blue-100/70">
             {t(
               "Sites de votre entreprise dont l’emplacement est déjà enregistré. Aucune coordonnée n’est inventée.",
