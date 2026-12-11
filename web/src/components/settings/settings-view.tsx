@@ -31,6 +31,7 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { VOICE_HEALTH_COPY } from "@/lib/i18n/voice-health-copy";
 import { VOICE_NUMBER_COPY } from "@/lib/i18n/voice-number-copy";
 import { BrandingSettingsView } from "@/components/settings/branding-settings-view";
+import { CompanySectorSettings } from "@/components/settings/company-sector-settings";
 
 interface VoicePinStatusData {
   has_pin: boolean;
@@ -515,6 +516,8 @@ export function SettingsView() {
           </div>
         </div>
       </div>
+
+      <CompanySectorSettings />
 
       {/* Contracts & Legal Section Quick Access */}
       <div className="bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/80 dark:from-[#0B132B] dark:via-[#111D3D]/50 dark:to-[#0B132B] rounded-2xl p-6 border border-blue-200/60 dark:border-blue-900/40 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

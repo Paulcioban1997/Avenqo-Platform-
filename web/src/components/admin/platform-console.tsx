@@ -25,6 +25,7 @@ import {
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { companySectorLabel, isCompanySectorCode } from "@/lib/sectors/company-sectors";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 
@@ -42,6 +43,7 @@ interface Company {
   longitude: number | null;
   timezone: string;
   sector: string;
+  sector_code?: string | null;
   website: string | null;
   public_description: string | null;
   logo_url: string | null;
@@ -507,6 +509,7 @@ export function PlatformConsole() {
         company.country,
         company.city ?? "",
         company.sector,
+        isCompanySectorCode(company.sector_code) ? companySectorLabel(company.sector_code, locale) : "",
         company.plan,
         company.account_status ?? "",
         ...(company.enabled_modules ?? []),
@@ -524,7 +527,7 @@ export function PlatformConsole() {
           : String(left).localeCompare(String(right), language);
         return compared * (sortAscending ? 1 : -1);
       });
-  }, [accountStatusFilter, countryFilter, classificationFilter, data, language, planFilter, search, sortAscending, sortKey, statusFilter]);
+  }, [accountStatusFilter, countryFilter, classificationFilter, data, language, locale, planFilter, search, sortAscending, sortKey, statusFilter]);
 
   const pageCount = Math.max(1, Math.ceil(filteredCompanies.length / PAGE_SIZE));
   const pageCompanies = filteredCompanies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -1596,7 +1599,7 @@ function CompanyDirectory({
                   <td className="px-4 py-4"><div className="font-semibold">{company.name}</div><div className="mt-1 font-mono text-[10px] text-slate-400">{company.id.slice(0, 8)}</div></td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.country || "—"}</td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.city || "—"}</td>
-                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.sector || "—"}</td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{isCompanySectorCode(company.sector_code) ? companySectorLabel(company.sector_code, locale) : company.sector || "—"}</td>
                   <td className="px-4 py-4"><span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-200">{company.plan}</span></td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{accountLabel(company.account_status)}</td>
                   <td className="px-4 py-4"><StatusBadge status={company.billing_status} /></td>
