@@ -91,6 +91,14 @@ class DashboardConversionResponse(BaseModel):
     label: str | None = None
 
 
+class DashboardSectorResponse(BaseModel):
+    sector_code: str
+    name_fr: str
+    name_en: str
+    retail_metrics: bool = True
+    enabled_modules: list[str] = Field(default_factory=list)
+
+
 class TenantDashboardResponse(BaseModel):
     status: str
     generated_at: datetime
@@ -112,3 +120,4 @@ class TenantDashboardResponse(BaseModel):
     conversion: DashboardConversionResponse = Field(default_factory=DashboardConversionResponse)
     connections: DashboardConnectionsResponse
     recent_activity: list[DashboardActivityResponse]
+    sector: DashboardSectorResponse | None = None
