@@ -5,13 +5,17 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.core.permission_grants import effective_permissions
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
+from backend.app.services.fiscal_document_access import (
+    list_company_fiscal_documents,
+    refuse_voice_fiscal_documents,
+)
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.services.tax_export_service import TaxExportService
 from backend.app.services.tax_intelligence_engine import TaxIntelligenceEngine
@@ -21,9 +25,11 @@ from shared.ai_engine.contracts import TenantContext
 
 def _require_tax_perm(perm: str):
     def _dep(
+        request: Request,
         identity: CurrentIdentity = Depends(get_current_identity),
         db: Session = Depends(get_db),
     ) -> CurrentIdentity:
+        refuse_voice_fiscal_documents(request)
         held = set(effective_permissions(identity.user))
         if perm not in held:
             raise HTTPException(
@@ -70,6 +76,19 @@ class GeneratePreparationsRequest(BaseModel):
 class ReviewPreparationRequest(BaseModel):
     action: Literal["approve", "amend", "cancel"]
     reason: str | None = Field(None, max_length=500)
+
+
+@router.get("/documents")
+def list_fiscal_documents(
+    _identity: CurrentIdentity = Depends(_require_tax_perm("tax:read")),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Company fiscal filings only. Voice is refused in `_require_tax_perm`."""
+    return {
+        "documents": list_company_fiscal_documents(db, tenant.company_id),
+        "human_validation_required": True,
+    }
 
 
 @router.get("/jurisdictions")

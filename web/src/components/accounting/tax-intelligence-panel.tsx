@@ -164,6 +164,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   const isFr = (locale || "fr").toLowerCase().startsWith("fr");
   const copy = getTaxIntelligenceCopy(locale);
   const session = useOptionalSession();
+  const isPlatformAdmin = Boolean(session?.identity?.user?.is_platform_admin);
   const canPrepare = session?.identity?.user.permissions?.includes("tax:prepare") ?? false;
   const numberLocale = String(locale || "fr").toLowerCase().startsWith("fr") ? "fr-CA" : String(locale || "en");
 
@@ -312,10 +313,17 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
   }, []);
 
   useEffect(() => {
+    if (isPlatformAdmin) {
+      setLoading(false);
+      setOverview(null);
+      setJurisdictions([]);
+      setAuditEvents([]);
+      return;
+    }
     void fetchJurisdictions();
     void fetchOverview();
     void fetchAudit();
-  }, [fetchJurisdictions, fetchOverview, fetchAudit]);
+  }, [fetchJurisdictions, fetchOverview, fetchAudit, isPlatformAdmin]);
 
   const filteredCountries = useMemo(() => {
     const q = countrySearch.trim().toLowerCase();
@@ -607,6 +615,16 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
       )}
     </div>
   );
+
+  if (isPlatformAdmin) {
+    return (
+      <p role="status" className="rounded-2xl border border-slate-200 p-5 text-sm text-slate-700 dark:border-white/10 dark:text-slate-200">
+        {isFr
+          ? "Les documents fiscaux sont refusés à l’administration PMC."
+          : "Fiscal documents are refused to PMC administration."}
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-5">
