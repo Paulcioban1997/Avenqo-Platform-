@@ -277,6 +277,44 @@ def classify_voice_data_intent(transcript: str, *, has_selected_dataset: bool, p
     )
 
 
+def selection_blocks_private_tools(resolution: SelectedSourceResolution) -> bool:
+    """Connected data with no current selection, or an unauthorized selection, cannot be answered."""
+    if resolution.state in {"UNAUTHORIZED", "SOURCE_UNAVAILABLE"}:
+        return True
+    return resolution.state == "NO_SELECTION" and bool(resolution.excluded_source_ids)
+
+
+def voice_tool_requires_selected_source(tool_name: str) -> bool:
+    """Private module tools answer only from the company's selected sources."""
+    if tool_name in PRIVATE_DATA_TOOLS or tool_name in VOICE_RETAIL_NATIVE_TOOLS:
+        return True
+    mapping = action_for_tool(tool_name)
+    return mapping is not None and mapping[0] in {"retail", "accounting", "marketing", "cross_agent"}
+
+
+def voice_master_answer_scope(
+    db: Session,
+    tenant: TenantContext,
+    *,
+    locale: str = "fr-CA",
+) -> dict[str, Any]:
+    """What Voice may say for this server-side tenant. Empty selection is a refusal."""
+    resolution = resolve_authorized_selected_sources(db, tenant, require_data_read=True)
+    allowed = (
+        resolution.state == "READY"
+        and bool(resolution.selected_source_ids)
+        and not selection_blocks_private_tools(resolution)
+    )
+    return {
+        "allowed": allowed,
+        "state": resolution.state,
+        "source_ids": list(resolution.selected_source_ids),
+        "dataset_ids": sorted(str(item) for item in resolution.dataset_ids),
+        "names": [item.get("name") for item in resolution.sources if item.get("name")],
+        "answer": describe_selected_dataset_grounding(db, tenant, locale=locale) or "",
+    }
+
+
 def assert_tool_allowed_for_selected_sources(
     *,
     tool_name: str,

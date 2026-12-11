@@ -231,6 +231,23 @@ class VoiceToolRegistryService:
             if not action_enabled:
                 names.discard(native_name)
                 owners.pop(native_name, None)
+        from backend.app.services.fiscal_document_access import is_fiscal_document_tool
+        from backend.app.voice.selected_source_intelligence import (
+            resolve_authorized_selected_sources,
+            selection_blocks_private_tools,
+            voice_tool_requires_selected_source,
+        )
+
+        resolution = resolve_authorized_selected_sources(
+            self._session,
+            tenant,
+            require_data_read=not public_caller and tenant.user_id is not None,
+        )
+        block_private = selection_blocks_private_tools(resolution)
+        for name in list(names):
+            if is_fiscal_document_tool(name) or (block_private and voice_tool_requires_selected_source(name)):
+                names.discard(name)
+                owners.pop(name, None)
         return frozenset(names), owners
 
 
