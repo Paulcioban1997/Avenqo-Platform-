@@ -104,7 +104,9 @@ class DatasetImportService:
         validation = DatasetManagementService.validate_rows(normalized)
         missing_values = sum(field.missing_count for field in report.fields)
         total_cells = max(report.row_count * len(report.fields), 1)
-        error_cells = missing_values + report.duplicate_count * len(report.fields)
+        # Exact duplicate rows count once each — do not multiply by column count
+        # (that previously crushed line-item datasets such as Superstore).
+        error_cells = missing_values + report.duplicate_count
         quality_score = max(0.0, round(1 - error_cells / total_cells, 4))
         dataset_id = uuid4()
         artifact_path: Path | None = None

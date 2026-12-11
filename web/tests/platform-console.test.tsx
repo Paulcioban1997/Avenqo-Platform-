@@ -13,8 +13,10 @@ afterEach(() => {
 
 const overview = {
   scope: "platform_metadata_only",
+  company_scope: "all",
   generated_at: "2026-12-04T17:00:00Z",
   companies_count: 2,
+  scoped_companies_count: 2,
   company_classifications: { commercial: 1, test: 0, demo: 0, to_verify: 1 },
   active_subscriptions: 1,
   active_trials: 0,
@@ -24,18 +26,74 @@ const overview = {
     demo: {},
     to_verify: { none: 1 },
   },
+  plans: { professional: 1, demo: 1 },
   commercial_plans: { professional: 1 },
   commercial_countries: { CA: 1 },
   commercial_sectors: { Transport: 1 },
   ai_credits_period: "2026-12",
   ai_credits_used: 12,
+  ai_credits_status: "stored",
+  ai_credits_companies_with_balance: 1,
   subscription_collections: [],
   credit_pack_sales: [],
   credit_pack_refunds: [],
   avenqo_collected_revenue: [],
   collected_by_period: { today: [], week: [], month: [], quarter: [], year: [] },
   revenue_trend: [],
-  commercial_data_status: "not_connected",
+  scoped_collections: {
+    status: "zero",
+    subscription_collections: [],
+    credit_pack_sales: [],
+    credit_pack_refunds: [],
+    collected: [],
+    collected_by_period: { today: [], week: [], month: [], quarter: [], year: [] },
+    revenue_trend: [],
+  },
+  collections_by_classification: {
+    commercial: {
+      status: "zero",
+      subscription_collections: [],
+      credit_pack_sales: [],
+      credit_pack_refunds: [],
+      collected: [],
+      collected_by_period: { today: [], week: [], month: [], quarter: [], year: [] },
+      revenue_trend: [],
+    },
+    test: {
+      status: "unavailable",
+      subscription_collections: [],
+      credit_pack_sales: [],
+      credit_pack_refunds: [],
+      collected: [],
+      collected_by_period: { today: [], week: [], month: [], quarter: [], year: [] },
+      revenue_trend: [],
+      live_collections: [],
+      test_mode_collections: [],
+    },
+    demo: {
+      status: "unavailable",
+      subscription_collections: [],
+      credit_pack_sales: [],
+      credit_pack_refunds: [],
+      collected: [],
+      collected_by_period: { today: [], week: [], month: [], quarter: [], year: [] },
+      revenue_trend: [],
+      live_collections: [],
+      test_mode_collections: [],
+    },
+  },
+  commercial_data_status: "connected",
+  metric_availability: {
+    registered_companies: "stored",
+    active_subscriptions: "stored",
+    active_trials: "stored",
+    commercial_collections: "zero",
+    scoped_collections: "zero",
+    ai_credits: "stored",
+    plans: "stored",
+    mrr: "unavailable",
+    arr: "unavailable",
+  },
   financial_data_limits: {
     mrr_arr: "not_connected",
     infrastructure_costs: "not_connected",
@@ -45,7 +103,7 @@ const overview = {
   },
   companies: [
     { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", sector_code: "delivery_courier", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
-    { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: 0, enabled_modules: [] },
+    { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: null, enabled_modules: [] },
   ],
   infrastructure: { database: "reachable", ai_providers: "not_measured", voice: "not_measured" },
   business_access: false,
@@ -85,7 +143,7 @@ const commandFixture = {
   active_subscriptions: 1,
   active_trials: 0,
   revenue: {
-    status: "not_stored" as const,
+    status: "zero" as const,
     amounts: [] as { currency: string; amount_minor: number }[],
     subscriptions: [] as { currency: string; amount_minor: number }[],
     credit_packs: [] as { currency: string; amount_minor: number }[],
@@ -115,15 +173,36 @@ it("shows only verified financial data and keeps client business content private
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
 
-  expect(await screen.findByRole("heading", { name: "Données commerciales non connectées" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Zéro vérifié pour cette période" })).toBeInTheDocument();
   expect(screen.getByText("12")).toBeInTheDocument();
   expect(screen.getByText(/Les montants ne sont affichés que si leur provenance commerciale est vérifiée/)).toBeInTheDocument();
-  expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/platform/overview"), expect.anything());
+  expect(screen.getByRole("button", { name: "Toutes les entreprises" })).toHaveAttribute("aria-pressed", "true");
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/platform/overview?company_scope=all"), expect.anything());
 
   fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
   expect(await screen.findByText("Synthetic Alpha")).toBeInTheDocument();
   expect(screen.getByText("Orion Santé")).toBeInTheDocument();
+  expect(screen.getByText("Indisponible")).toBeInTheDocument();
   expect(screen.queryByText("owner@example.com")).not.toBeInTheDocument();
+});
+
+it("reloads overview when switching commercial and test cohort filters", async () => {
+  const fetch = vi.fn(platformFetch);
+  vi.stubGlobal("fetch", fetch);
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Clients commerciaux" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/api/v1/platform/overview?company_scope=commercial"),
+    expect.anything(),
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "Entreprises de test" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/api/v1/platform/overview?company_scope=test"),
+    expect.anything(),
+  ));
+  expect(screen.getByText(/Les encaissements commerciaux Live restent séparés/)).toBeInTheDocument();
 });
 
 it("keeps Mission Control and Platform Management in one Super Admin space", async () => {
@@ -206,7 +285,7 @@ it("shows stored company splits and leaves missing PMC money empty", async () =>
   fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "PMC Command" }));
 
   const command = await screen.findByRole("region", { name: "Commandement PMC" });
-  expect(await within(command).findByText("Aucun encaissement enregistré")).toBeInTheDocument();
+  expect((await within(command).findAllByText("Zéro vérifié")).length).toBeGreaterThan(0);
   expect(within(command).getByText("Aucune trésorerie enregistrée. Les encaissements ne sont pas présentés comme un solde de caisse.")).toBeInTheDocument();
   expect(within(command).getByText("MRR non calculé. Les prix du catalogue ne sont pas transformés en revenu récurrent.")).toBeInTheDocument();
   expect(within(command).getByText("ARR non calculé.")).toBeInTheDocument();
@@ -490,7 +569,7 @@ it("retries a failed load and recovers the real data", async () => {
 it.each([
   ["Abonnements", "Abonnements par entreprise"],
   ["Crédits IA", "Consommation par entreprise"],
-  ["Facturation et paiements", "Encaissements par période"],
+  ["Facturation et paiements", "Encaissements commerciaux par période"],
   ["Infrastructure", "Coûts d’infrastructure"],
   ["Sécurité", "Périmètre des données"],
   ["Rapports", "Rapports exportables"],

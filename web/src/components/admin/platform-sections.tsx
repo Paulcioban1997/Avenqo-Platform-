@@ -173,22 +173,28 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
 }
 
 export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; locale: string; t: Translate; catalog: ReactNode }) {
-  const usage = [...data.companies].filter((company) => company.ai_credits_used > 0).sort((a, b) => b.ai_credits_used - a.ai_credits_used);
-  const allUsage = data.companies.reduce((sum, company) => sum + company.ai_credits_used, 0);
+  const usage = [...data.companies]
+    .filter((company) => (company.ai_credits_used ?? 0) > 0)
+    .sort((a, b) => (b.ai_credits_used ?? 0) - (a.ai_credits_used ?? 0));
+  const observed = data.companies.filter((company) => company.ai_credits_used != null);
+  const allUsage = observed.reduce((sum, company) => sum + (company.ai_credits_used ?? 0), 0);
+  const scopedLabel = data.ai_credits_used == null
+    ? t("Indisponible", "Unavailable")
+    : compactNumber(data.ai_credits_used, locale);
   return (
     <div className="space-y-6">
       <SectionHeader icon={<Sparkles size={14} />} kicker="Platform Admin" title={t("Crédits IA", "AI credits")} body={t("Allocation mensuelle incluse consommée et ventes de packs. Les prompts et contenus IA des clients ne sont jamais chargés.", "Included monthly allocation used and credit-pack sales. Customer prompts and AI content are never loaded.")} badge={<ReadOnlyBadge t={t} />} />
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("Allocation incluse utilisée — commerciaux", "Included allocation used — commercial")} value={compactNumber(data.ai_credits_used, locale)} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} />
-        <Stat label={t("Allocation incluse utilisée — toutes", "Included allocation used — all")} value={compactNumber(allUsage, locale)} sub={t("Test, démo et à vérifier inclus", "Includes test, demo and to verify")} />
-        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Ventes de packs (Stripe Live)", "Pack sales (Stripe Live)")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={t("Aucune vente enregistrée", "No stored sale")} /></div></article>
+        <Stat label={t("Allocation incluse — filtre", "Included allocation — filter")} value={scopedLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period} · ${data.ai_credits_status ?? "stored"}`} />
+        <Stat label={t("Allocation observée — toutes", "Observed allocation — all")} value={compactNumber(allUsage, locale)} sub={`${compactNumber(observed.length, locale)} ${t("soldes présents", "balances present")}`} />
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Ventes de packs (Stripe Live commercial)", "Pack sales (commercial Stripe Live)")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={t("Zéro vérifié / aucune vente", "Verified zero / no sale")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements de packs", "Pack refunds")}</p><div className="mt-3"><Amounts values={data.credit_pack_refunds} locale={locale} empty={t("Aucun remboursement", "No refund")} /></div></article>
       </section>
       <section className={surface}>
         <h2 className="font-semibold">{t("Consommation par entreprise", "Usage by company")}</h2>
-        <p className="mt-1 text-xs text-slate-500">{t("Compteur mensuel uniquement. Exclut la consommation financée par les packs.", "Monthly counter only. Excludes usage funded by packs.")}</p>
+        <p className="mt-1 text-xs text-slate-500">{t("Compteur mensuel uniquement. Null = aucun solde pour la période, pas un zéro inventé.", "Monthly counter only. Null = no balance for the period, not an invented zero.")}</p>
         <div className="mt-4">
-          <CountList entries={usage.map((company) => [`${company.name} · ${company.plan}`, company.ai_credits_used])} empty={t("Aucune consommation enregistrée sur la période.", "No usage recorded for the period.")} locale={locale} />
+          <CountList entries={usage.map((company) => [`${company.name} · ${company.plan}`, company.ai_credits_used ?? 0])} empty={t("Aucune consommation enregistrée sur la période.", "No usage recorded for the period.")} locale={locale} />
         </div>
       </section>
       <section className={surface}>
@@ -211,19 +217,21 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
     year: t("Cette année", "This year"),
   };
   const connected = data.commercial_data_status === "connected";
+  const testCollected = data.collections_by_classification?.test?.collected ?? [];
+  const demoCollected = data.collections_by_classification?.demo?.collected ?? [];
   return (
     <div className="space-y-6">
-      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion, aucun montant de test.", "Stripe Live collections from companies classified commercial, per currency. No conversion, no test-mode amount.")} badge={<ReadOnlyBadge t={t} />} />
-      {!connected && <Unavailable title={t("Données commerciales non connectées", "Commercial data not connected")} body={t("Aucun encaissement Live rattaché à une entreprise commerciale n’est disponible.", "No Live collection linked to a commercial company is available.")} />}
+      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion. Les paiements test/démo sont listés à part.", "Stripe Live collections from companies classified commercial, per currency. No conversion. Test/demo payments are listed separately.")} badge={<ReadOnlyBadge t={t} />} />
+      {!connected && <Unavailable title={t("Aucune entreprise commerciale classée", "No classified commercial company")} body={t("Sans cohorte commerciale, le revenu reste indisponible (pas un zéro inventé).", "Without a commercial cohort, revenue stays unavailable (not an invented zero).")} />}
       <section className={surface}>
-        <h2 className="font-semibold">{t("Encaissements par période", "Collections by period")}</h2>
+        <h2 className="font-semibold">{t("Encaissements commerciaux par période", "Commercial collections by period")}</h2>
         <div className="relative mt-4 overflow-x-auto">
           <table aria-label={t("Encaissements par période", "Collections by period")} className="w-full text-left text-sm">
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
               {PERIODS.map((period) => (
                 <tr key={period}>
                   <th scope="row" className="px-3 py-3 font-medium text-slate-600 dark:text-slate-300">{labels[period]}</th>
-                  <td className="px-3 py-3 text-right font-semibold tabular-nums">{(data.collected_by_period[period] ?? []).length ? data.collected_by_period[period].map((amount) => amountLabel(amount, locale)).join(" · ") : "—"}</td>
+                  <td className="px-3 py-3 text-right font-semibold tabular-nums">{(data.collected_by_period[period] ?? []).length ? data.collected_by_period[period].map((amount) => amountLabel(amount, locale)).join(" · ") : (connected ? t("Zéro vérifié", "Verified zero") : t("Indisponible", "Unavailable"))}</td>
                 </tr>
               ))}
             </tbody>
@@ -231,8 +239,12 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
         </div>
       </section>
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Abonnements encaissés", "Subscription collections")}</p><div className="mt-3"><Amounts values={data.subscription_collections} locale={locale} empty="—" /></div></article>
-        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Packs de crédits", "Credit packs")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty="—" /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Abonnements encaissés", "Subscription collections")}</p><div className="mt-3"><Amounts values={data.subscription_collections} locale={locale} empty={connected ? t("Zéro vérifié", "Verified zero") : "—"} /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Packs de crédits", "Credit packs")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={connected ? t("Zéro vérifié", "Verified zero") : "—"} /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements test (hors revenu)", "Test payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={testCollected} locale={locale} empty={t("Aucun / indisponible", "None / unavailable")} /></div></article>
+        <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements démo (hors revenu)", "Demo payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={demoCollected} locale={locale} empty={t("Aucun / indisponible", "None / unavailable")} /></div></article>
+      </section>
+      <section className="grid gap-4 sm:grid-cols-2">
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements d’abonnements", "Subscription refunds")}</p><div className="mt-3"><Unavailable title={t("Non rapprochés", "Not reconciled")} body={t("Présentés séparément une fois rapprochés.", "Shown separately once reconciled.")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Conversion de devises", "Currency conversion")}</p><div className="mt-3"><Unavailable title={t("Non effectuée", "Not performed")} body={t("Les devises restent séparées.", "Currencies stay separate.")} /></div></article>
       </section>

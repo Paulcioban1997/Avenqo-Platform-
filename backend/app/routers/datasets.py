@@ -113,16 +113,38 @@ def company_data_source_context(
     identity: CurrentIdentity = Depends(require_dataset_read),
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
+    data_mode: str | None = Query(default=None, pattern="^(global|live|history)$"),
 ) -> dict:
     del identity
     context = RetailSourceService(db).context(tenant)
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    bridge = SourceModuleBridgeService(db).resolve(tenant, data_mode=data_mode)
     return {
         **context,
         "sources": [
             RetailSourceResponse.model_validate(source, from_attributes=True).model_dump(mode="json")
             for source in context["sources"]
         ],
+        "source_module_bridge": bridge.as_dict(),
     }
+
+
+@router.get("/sources/module-links")
+def company_source_module_links(
+    identity: CurrentIdentity = Depends(require_dataset_read),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    data_mode: str | None = Query(default=None, pattern="^(global|live|history)$"),
+    module: str | None = Query(default=None, min_length=1, max_length=64),
+) -> dict:
+    """Automatic map: imported sources ↔ data modes ↔ authorized modules ↔ IA Central."""
+    del identity
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    return SourceModuleBridgeService(db).resolve(
+        tenant, data_mode=data_mode, module_key=module
+    ).as_dict()
 
 
 @router.put("/sources/active", response_model=RetailSourceResponse)
