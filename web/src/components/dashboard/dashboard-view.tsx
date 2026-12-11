@@ -213,6 +213,7 @@ export function DashboardView({
   const [retailMetrics, setRetailMetrics] = useState<boolean | null>(null);
   const [sectorGuidance, setSectorGuidance] = useState<SectorGuidance | null>(null);
   const [sourceScopeMode, setSourceScopeMode] = useState<string | null>(null);
+  const [sourceScopeLabel, setSourceScopeLabel] = useState<string | null>(null);
 
   const loadRevision = useRef(0);
   const selectedSource = useRef(session.sourceContext);
@@ -307,6 +308,11 @@ export function DashboardView({
 
       if (res.ok && data) {
         setSourceScopeMode(typeof data.source_scope?.mode === "string" ? data.source_scope.mode : null);
+        {
+          const scope = data.source_scope;
+          const label = isFr ? scope?.label_fr : scope?.label_en;
+          setSourceScopeLabel(typeof label === "string" && label.trim() ? label : null);
+        }
         setCurrency(data.company?.currency || "CAD");
         setRetailMetrics(data.sector?.retail_metrics !== false);
         setSectorGuidance(data.company_sector_profile && typeof data.company_sector_profile === "object" ? data.company_sector_profile : null);
@@ -350,7 +356,7 @@ export function DashboardView({
     } finally {
       if (revision === loadRevision.current) setIsLoading(false);
     }
-  }, [dateRange, customFrom, customTo]);
+  }, [dateRange, customFrom, customTo, isFr]);
 
   const awaitSourceConfirmation = useCallback(() => {
     loadRevision.current++;
@@ -371,7 +377,8 @@ export function DashboardView({
     return () => { loadRevision.current++; };
   }, [fetchDashboardData, awaitSourceConfirmation, session.sourceRevision, session.sourceSelectionState, session.identity?.company.id]);
 
-  const trendSubtitle = sourceScopeMode === "single" ? t.dashboard.trendSubtitleSingle : t.dashboard.trendSubtitle;
+  const trendSubtitle = sourceScopeLabel
+    ?? (sourceScopeMode === "single" ? t.dashboard.trendSubtitleSingle : t.dashboard.trendSubtitle);
 
   const periodLabel = {
     all: t.dashboard.dateRangeAll,
