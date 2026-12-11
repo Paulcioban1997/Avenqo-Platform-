@@ -5,7 +5,7 @@ import { Expand, Minus, Moon, Pause, Play, Plus, Sun } from "lucide-react";
 import * as THREE from "three";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { formatZonedDateTime, isDaylightAt, solarDirectionFromUtc } from "./solar-position";
+import { earthFixedDirection, formatZonedDateTime, isDaylightAt, solarDirectionFromUtc } from "./solar-position";
 
 export interface EarthMarker {
   id: string;
@@ -28,13 +28,8 @@ interface EarthGlobeProps {
 }
 
 function globePosition(latitude: number, longitude: number, radius: number) {
-  const phi = THREE.MathUtils.degToRad(90 - latitude);
-  const theta = THREE.MathUtils.degToRad(longitude + 180);
-  return new THREE.Vector3(
-    -radius * Math.sin(phi) * Math.cos(theta),
-    radius * Math.cos(phi),
-    radius * Math.sin(phi) * Math.sin(theta),
-  );
+  const direction = earthFixedDirection(latitude, longitude);
+  return new THREE.Vector3(direction.x, direction.y, direction.z).multiplyScalar(radius);
 }
 
 function currentSunDirection(now: Date) {

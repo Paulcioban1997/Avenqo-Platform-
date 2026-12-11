@@ -563,7 +563,7 @@ export function DashboardView({
                   }`}
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>{isFr ? "Personnalisé" : "Custom"}</span>
+                  <span>{isFr ? "Personnalisé" : t.dashboard.dateRangeCustom}</span>
                 </button>
               </div>
           </div>

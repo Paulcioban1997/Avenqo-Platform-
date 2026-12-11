@@ -1,4 +1,4 @@
-/** Earth-fixed solar direction from UTC. The formula already used by the globe is unchanged. */
+/** Earth-fixed solar direction from UTC, in the same frame as the globe markers. */
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -8,6 +8,13 @@ export interface SolarDirection {
   z: number;
 }
 
+/** Earth-fixed unit vector for a latitude/longitude, matching three.js SphereGeometry UVs on an equirectangular map. */
+export function earthFixedDirection(latitude: number, longitude: number): SolarDirection {
+  const lat = latitude * DEG_TO_RAD;
+  const lon = longitude * DEG_TO_RAD;
+  return { x: Math.cos(lat) * Math.cos(lon), y: Math.sin(lat), z: -Math.cos(lat) * Math.sin(lon) };
+}
+
 export function solarDirectionFromUtc(now: Date): SolarDirection {
   const yearStart = Date.UTC(now.getUTCFullYear(), 0, 0);
   const day = Math.floor((now.getTime() - yearStart) / 86_400_000);
@@ -15,19 +22,14 @@ export function solarDirectionFromUtc(now: Date): SolarDirection {
     23.44 * Math.sin(DEG_TO_RAD * ((360 / 365) * (day - 81)))
   );
   const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60;
-  const longitude = DEG_TO_RAD * ((12 - utcHours) * 15);
-  const x = Math.cos(declination) * Math.cos(longitude);
-  const y = Math.sin(declination);
-  const z = Math.cos(declination) * Math.sin(longitude);
-  const length = Math.hypot(x, y, z) || 1;
-  return { x: x / length, y: y / length, z: z / length };
+  return earthFixedDirection(declination / DEG_TO_RAD, (12 - utcHours) * 15);
 }
 
 /** Same subsolar point as the globe shader: daylight when the sun is above the site's horizon. */
 export function isDaylightAt(now: Date, latitude: number, longitude: number): boolean {
   const sun = solarDirectionFromUtc(now);
   const declination = Math.asin(sun.y);
-  const subsolarLongitude = Math.atan2(sun.z, sun.x);
+  const subsolarLongitude = Math.atan2(-sun.z, sun.x);
   const lat = latitude * DEG_TO_RAD;
   const hourAngle = longitude * DEG_TO_RAD - subsolarLongitude;
   const elevation = Math.sin(lat) * Math.sin(declination)

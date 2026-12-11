@@ -181,3 +181,25 @@ describe("new company-space copy", () => {
     }
   });
 });
+
+describe("company-space translations are not corrupted", () => {
+  it("has no replacement question marks in strings used by the company space", () => {
+    const catalog = JSON.parse(readFileSync(resolve(__dirname, "../../shared/locales/global_v3.json"), "utf8")) as Record<string, Record<string, string>>;
+    const sources = [
+      "src/components/dashboard/intelligence-workspace.tsx",
+      "src/components/global-intelligence/business-global-intelligence.tsx",
+      "src/components/global-intelligence/earth-globe.tsx",
+      "src/components/shell/app-shell.tsx",
+    ].map((file) => readFileSync(resolve(__dirname, "..", file), "utf8")).join("\n");
+    const used = Object.keys(catalog.en).filter((key) => !key.includes("?") && sources.includes(`"${key}"`));
+    expect(used.length).toBeGreaterThan(20);
+    const corrupted: string[] = [];
+    for (const [locale, entries] of Object.entries(catalog)) {
+      for (const key of used) {
+        const value = entries[key];
+        if (value && /\p{L}\?\p{L}|(^|\s)\?\p{L}|\p{L}\?($|[\s,.])/u.test(value)) corrupted.push(`${locale}: ${key} -> ${value}`);
+      }
+    }
+    expect(corrupted).toEqual([]);
+  });
+});
