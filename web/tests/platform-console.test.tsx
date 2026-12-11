@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
+import { companySectorLabel } from "@/lib/sectors/company-sectors";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <button>Thème</button> }));
@@ -43,7 +44,7 @@ const overview = {
     currency_conversion: "not_performed",
   },
   companies: [
-    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
+    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", sector_code: "delivery_courier", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
     { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: 0, enabled_modules: [] },
   ],
   infrastructure: { database: "reachable", ai_providers: "not_measured", voice: "not_measured" },
@@ -282,6 +283,8 @@ it("filters the company table and refuses confirmed single and group deletion", 
   const table = await screen.findByRole("table", { name: "Entreprises clientes" });
   expect(within(table).getByRole("button", { name: "Ville" })).toBeInTheDocument();
   expect(within(table).getByText("Montréal")).toBeInTheDocument();
+  expect(within(table).getByText(companySectorLabel("delivery_courier", "fr"))).toBeInTheDocument();
+  expect(within(table).getByText("Health")).toBeInTheDocument();
   expect(within(table).getByText("insights")).toBeInTheDocument();
   expect(within(table).getByText("Non enregistrée")).toBeInTheDocument();
   expect(within(table).getByText("Aucun module enregistré")).toBeInTheDocument();

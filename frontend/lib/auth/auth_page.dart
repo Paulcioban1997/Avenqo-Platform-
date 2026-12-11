@@ -7,6 +7,7 @@ import 'package:avenqo/core/api_client.dart';
 import 'package:avenqo/core/country_catalog.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
+import 'package:avenqo/sectors/company_sectors.dart';
 import 'package:avenqo/widgets/language_selector.dart';
 import 'package:avenqo/widgets/theme_toggle_button.dart';
 
@@ -57,7 +58,8 @@ class _AuthPageState extends State<AuthPage> {
   final _phone = TextEditingController();
   final _passwordConfirmation = TextEditingController();
   int _signupStep = 0;
-  String _signupIndustry = 'Retail';
+  String _signupSectorCode = defaultCompanySectorCode;
+  String get _localeCode => AvenqoLocaleScope.of(context).code;
   String _signupPlan = 'demo';
   String _billingCurrency = 'CAD';
   final _signupModules = <String>{};
@@ -173,7 +175,8 @@ class _AuthPageState extends State<AuthPage> {
         'company_size': _companySize.text,
         'preferred_language': Localizations.localeOf(context).languageCode,
         'timezone': 'America/Toronto',
-        'industry': _signupIndustry,
+        'sector_code': _signupSectorCode,
+        'industry': companySectorLabel(_signupSectorCode, _localeCode),
         'plan_code': _signupPlan,
         'selected_modules': _signupModules.toList(),
       };
@@ -452,21 +455,21 @@ class _AuthPageState extends State<AuthPage> {
           _field(_company, t.organisation, t: t),
           _field(_website, 'Website (optional)', t: t, optional: true),
           DropdownButtonFormField<String>(
-            initialValue: _signupIndustry,
+            key: const ValueKey('signup-sector'),
+            initialValue: _signupSectorCode,
+            isExpanded: true,
             decoration: InputDecoration(
-              labelText: onboarding.refineIndustryLabel,
+              labelText: companySectorCopy(_localeCode, 'primary'),
             ),
-            items: const [
-              'Retail',
-              'E-commerce',
-              'Professional Services',
-              'Technology',
-              'Manufacturing',
-              'Healthcare',
-              'Other',
-            ].map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-            onChanged: (value) =>
-                setState(() => _signupIndustry = value ?? _signupIndustry),
+            items: companySectorsFor(_localeCode)
+                .map((sector) => DropdownMenuItem(
+                      value: sector.code,
+                      child: Text('${sector.icon} ${sector.label(_localeCode)}', overflow: TextOverflow.ellipsis),
+                    ))
+                .toList(),
+            onChanged: (value) => setState(
+              () => _signupSectorCode = isCompanySectorCode(value) ? value! : _signupSectorCode,
+            ),
           ),
           const SizedBox(height: 14),
           _field(_companySize, onboarding.teamSizeLabel, t: t),
@@ -653,7 +656,7 @@ class _AuthPageState extends State<AuthPage> {
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Text('${_company.text} · $_signupIndustry · ${_signupPlan.toUpperCase()}'),
+          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${_signupPlan.toUpperCase()}'),
           Text('${_firstName.text} ${_lastName.text} · ${_email.text}'),
           const SizedBox(height: 4),
           Text(

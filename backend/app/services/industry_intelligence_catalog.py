@@ -325,27 +325,26 @@ def serialize_sector(sector: IndustrySectorDef) -> dict[str, Any]:
     }
 
 
+_ENGINE_ALIASES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("coiff", "barber", "hair", "salon$"), "hair_barbershop"),
+    (("ecommerce", "e commerce", "shopify", "woocommerce", "online$"), "ecommerce"),
+)
+
+
 def resolve_sector_from_text(label: str | None) -> IndustrySectorDef:
+    """Map any stored sector value to an engine sector on word boundaries.
+
+    Matching goes through the canonical company taxonomy, so short tokens such
+    as "it" never match inside words like "fitness" or "hospitality".
+    """
+    from shared.company_sectors import alias_matches, company_sector, normalize_sector_text, resolve_company_sector_code
+
     raw = (label or "").strip().lower()
     if raw in INDUSTRY_SECTOR_MAP:
         return INDUSTRY_SECTOR_MAP[raw]
-    aliases: list[tuple[tuple[str, ...], str]] = [
-        (("transport", "logist", "fleet", "camion", "livrais"), "transport_logistics"),
-        (("coiff", "barber", "hair", "salon"), "hair_barbershop"),
-        (("bien-être", "esthet", "esthét", "spa", "wellness", "beauty"), "wellness_beauty"),
-        (("e-comm", "shopify", "woo", "online"), "ecommerce"),
-        (("retail", "détail", "detail", "boutique", "commerce", "magasin"), "retail"),
-        (("restaur", "hotel", "hôtel", "café", "food"), "restaurant_hospitality"),
-        (("construct", "bâtiment", "batiment", "chantier"), "construction"),
-        (("industr", "manufact", "usine", "product"), "manufacturing_industry"),
-        (("santé", "sante", "health", "clinique", "médic"), "healthcare_services"),
-        (("tech", "saas", "software", "logiciel", "it"), "tech_saas"),
-        (("profession", "cabinet", "conseil", "legal", "comptab"), "professional_services"),
-        (("immob", "real estate", "gestion locat"), "real_estate"),
-        (("agric", "ferme", "farm"), "agriculture"),
-        (("educ", "éduc", "formation", "école", "school"), "education"),
-    ]
-    for toks, code in aliases:
-        if any(t in raw for t in toks):
+    normalized = normalize_sector_text(label)
+    for aliases, code in _ENGINE_ALIASES:
+        if any(alias_matches(alias, normalized) for alias in aliases):
             return INDUSTRY_SECTOR_MAP[code]
-    return INDUSTRY_SECTOR_MAP["custom"]
+    code, _method = resolve_company_sector_code(label)
+    return INDUSTRY_SECTOR_MAP[company_sector(code).engine_sector]

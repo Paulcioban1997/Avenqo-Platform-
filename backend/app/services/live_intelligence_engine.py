@@ -182,8 +182,10 @@ class LiveIntelligenceEngine:
             ).all()
         )
         if not rows:
+            from backend.app.services.company_sector_profile import primary_engine_sector
+
             company = self._db.get(Company, company_id)
-            inferred = resolve_sector_from_text(getattr(company, "industry", None) if company else None)
+            inferred = INDUSTRY_SECTOR_MAP[primary_engine_sector(self._db, company)]
             base = serialize_sector(inferred)
             base["is_primary"] = True
             base["custom_name"] = getattr(company, "industry", None) if inferred.sector_code == "custom" else None
@@ -196,6 +198,7 @@ class LiveIntelligenceEngine:
             item["id"] = str(row.id)
             item["sector_code"] = row.sector_code
             item["custom_name"] = row.custom_name
+            item["industry_code"] = row.industry_code
             item["is_primary"] = row.is_primary
             if row.kpi_config_json:
                 item["kpi_definitions"] = row.kpi_config_json
@@ -257,6 +260,10 @@ class LiveIntelligenceEngine:
                 safe_metadata={"sector_count": len(sectors)},
             )
         )
+        self._db.flush()
+        from backend.app.services.company_sector_profile import sync_from_engine_rows
+
+        sync_from_engine_rows(self._db, tenant.company_id, source="live_settings")
         self._db.commit()
         return self.get_company_sectors(tenant.company_id)
 

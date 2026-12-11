@@ -42,6 +42,7 @@ from backend.app.routers.retail import router as retail_router
 from backend.app.routers.sectors import router as sectors_router
 from backend.app.routers.security import router as security_router
 from backend.app.routers.tenant_locale import router as tenant_locale_router
+from backend.app.routers.company_sector import router as company_sector_router
 from backend.app.routers.trading import router as trading_router
 from backend.app.routers.training import router as training_router
 from backend.app.routers.voice import router as voice_router
@@ -96,6 +97,7 @@ api_router.include_router(
 api_router.include_router(auth_router, prefix="/api/v1")
 api_router.include_router(fx_display_router, prefix="/api/v1", dependencies=[Depends(require_active_subscription)])
 api_router.include_router(tenant_locale_router, prefix="/api/v1")
+api_router.include_router(company_sector_router, prefix="/api/v1")
 api_router.include_router(billing_router, prefix="/api/v1")
 api_router.include_router(commerce_router, prefix="/api/v1")
 api_router.include_router(

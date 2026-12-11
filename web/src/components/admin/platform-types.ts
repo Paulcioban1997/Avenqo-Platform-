@@ -12,6 +12,7 @@ export interface Company {
   longitude: number | null;
   timezone: string;
   sector: string;
+  sector_code?: string | null;
   website: string | null;
   public_description: string | null;
   logo_url: string | null;

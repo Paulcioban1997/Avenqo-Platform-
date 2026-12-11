@@ -12,6 +12,7 @@ import { hasExplicitLocaleThisSession, reconcileLoginLocale } from "@/lib/i18n/l
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
+import { DEFAULT_COMPANY_SECTOR, companySectorLabel, companySectorOptions, isCompanySectorCode } from "@/lib/sectors/company-sectors";
 
 interface RegistrationPlan {
   code: string;
@@ -46,6 +47,11 @@ function isPasswordStrong(pw: string): boolean {
   const hasDigit = /[0-9]/.test(pw);
   const hasSymbol = /[^A-Za-z0-9]/.test(pw);
   return hasUpper && hasLower && hasDigit && hasSymbol;
+}
+
+export function registrationSector(value: FormDataEntryValue | null, locale: string): { sector_code: string; industry: string } {
+  const sectorCode = isCompanySectorCode(value) ? value : DEFAULT_COMPANY_SECTOR;
+  return { sector_code: sectorCode, industry: companySectorLabel(sectorCode, locale) };
 }
 
 export function AuthForm({ mode }: { mode: AuthMode }) {
@@ -154,7 +160,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         country: form.get("country") || localeDefaults?.bcp47.split('-').at(-1),
         city: form.get("city"),
         timezone: timezone,
-        industry: form.get("industry") || "Commerce",
+        ...registrationSector(form.get("sector_code"), locale),
         currency_code: form.get("currency_code") || localeDefaults?.currency,
         preferred_language: locale,
         company_size: form.get("company_size") || "1-10",
@@ -375,15 +381,10 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     />
                     <label className="auth-field">
                       <span>{s.industry}</span>
-                      <select name="industry" defaultValue="Commerce" required>
-                        <option value="Commerce">{locale === "en" ? "Commerce / Retail" : "Commerce / Détail"}</option>
-                        <option value="Services professionnels">{locale === "en" ? "Professional Services" : "Services professionnels"}</option>
-                        <option value="Technologie">{locale === "en" ? "Technology / SaaS" : "Technologie / SaaS"}</option>
-                        <option value="Automobile">{locale === "en" ? "Automotive / Garage" : "Automobile / Garage"}</option>
-                        <option value="Santé">{locale === "en" ? "Healthcare / Clinic" : "Santé / Clinique"}</option>
-                        <option value="Finance">{locale === "en" ? "Finance / Accounting" : "Finance / Comptabilité"}</option>
-                        <option value="Immobilier">{locale === "en" ? "Real Estate" : "Immobilier"}</option>
-                        <option value="Autre">{locale === "en" ? "Other" : "Autre"}</option>
+                      <select name="sector_code" defaultValue={DEFAULT_COMPANY_SECTOR} required>
+                        {companySectorOptions(locale).map((option) => (
+                          <option key={option.code} value={option.code}>{option.label}</option>
+                        ))}
                       </select>
                     </label>
                     <label className="auth-field">

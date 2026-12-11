@@ -468,3 +468,36 @@ def test_company_live_driver_count_is_distinct_across_event_types(env) -> None:
     cards = _cards(payload)
     assert cards["active_drivers"]["value"] == 2
     assert cards["deliveries_completed"]["value"] == 1
+
+
+def test_declared_company_sector_never_overrides_the_selected_source(env) -> None:
+    from backend.app.models import CompanySectorEvidence
+    from backend.app.services.company_sector_profile import declare_company_sectors
+
+    declare_company_sectors(env.session, env.ero.id, primary_code="retail", source="settings")
+    env.session.commit()
+    tenant = _tenant(env.ero, env.francis)
+
+    _select(env, tenant, "dataset", env.delivery.id)
+    delivery = _dashboard(env, tenant)
+    delivery_cards = _cards(delivery)
+    assert delivery["sector"]["company_sector_code"] == "retail"
+    assert delivery["sector"]["sector_code"] == "transport_logistics"
+    assert delivery["sector"]["retail_metrics"] is False
+    assert set(delivery_cards).isdisjoint(RETAIL_DASHBOARD_KEYS)
+    assert delivery_cards["deliveries_total"]["value"] == 4
+    assert delivery_cards["active_drivers"]["value"] == 2
+    profile = delivery["company_sector_profile"]
+    assert profile["primary"] == "retail"
+    assert profile["pending_suggestions"] == 1
+    evidence = env.session.query(CompanySectorEvidence).filter_by(company_id=env.ero.id).one()
+    assert (evidence.sector_code, evidence.status) == ("transport_logistics", "suggested")
+    assert evidence.source_key == str(env.delivery.id)
+
+    _select(env, tenant, "dataset", env.superstore.id)
+    retail = _dashboard(env, tenant)
+    assert retail["sector"]["sector_code"] == "retail"
+    assert set(_cards(retail)).isdisjoint(DELIVERY_KEYS)
+    assert retail["company_sector_profile"]["primary"] == "retail"
+    other = env.session.query(CompanySectorEvidence).filter_by(company_id=env.other.id).count()
+    assert other == 0

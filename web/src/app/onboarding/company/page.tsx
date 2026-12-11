@@ -26,12 +26,22 @@ import {
   INDUSTRY_CATEGORIES,
   IndustryItem,
 } from "@/components/voice/voice-industry-catalog";
+import { isCompanySectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
+
+const MODULE_BADGES: Record<string, string> = {
+  retail: "Retail IA",
+  crm: "CRM IA",
+  voice: "Voice IA",
+  accounting: "Comptabilité IA",
+  marketing: "Marketing IA",
+  ocr: "OCR IA",
+  hr: "HR AI",
+};
 
 function getSectorRecommendations(sectorName: string) {
   const s = sectorName.toLowerCase();
   if (s.includes("auto") || s.includes("mécani") || s.includes("garage")) {
     return {
-      modules: ["Voice IA", "CRM IA", "OCR IA", "Comptabilité IA", "HR AI"],
       benefits: [
         "Réception d'appels 24/7 et qualification de pannes pendant que les mécaniciens sont sous les ponts",
         "Vérification instantanée de compatibilité des pièces par numéro VIN ou modèle",
@@ -42,7 +52,6 @@ function getSectorRecommendations(sectorName: string) {
   }
   if (s.includes("construct") || s.includes("bâtiment") || s.includes("rénov")) {
     return {
-      modules: ["Voice IA", "CRM IA", "OCR IA", "Comptabilité IA", "HR AI"],
       benefits: [
         "Ne manquez aucun appel client pendant que vous êtes sur un chantier avec du bruit",
         "Qualification des demandes de devis et planification des visites d'estimation",
@@ -53,7 +62,6 @@ function getSectorRecommendations(sectorName: string) {
   }
   if (s.includes("beaut") || s.includes("coiff") || s.includes("esthét") || s.includes("spa")) {
     return {
-      modules: ["Voice IA", "CRM IA", "Marketing IA", "HR AI"],
       benefits: [
         "Réception d'appels et réservation de soins pendant que les coiffeurs sont occupés",
         "Fiches clientes détaillées avec historique des prestations et formules de coloration",
@@ -64,7 +72,6 @@ function getSectorRecommendations(sectorName: string) {
   }
   if (s.includes("santé") || s.includes("médic") || s.includes("clinique")) {
     return {
-      modules: ["Voice IA", "CRM IA", "OCR IA", "HR AI"],
       benefits: [
         "Prise et modification de rendez-vous médicaux sans saturer le standard",
         "Rappels automatiques de rendez-vous pour réduire le taux d'absentéisme",
@@ -75,7 +82,6 @@ function getSectorRecommendations(sectorName: string) {
   }
   if (s.includes("restau") || s.includes("traiteur") || s.includes("hôtel")) {
     return {
-      modules: ["Voice IA", "CRM IA", "Marketing IA", "HR AI"],
       benefits: [
         "Prise de réservations de tables et gestion des arrivées en plein coup de feu",
         "Gestion automatique des allergies alimentaires et régimes spécifiques",
@@ -86,7 +92,6 @@ function getSectorRecommendations(sectorName: string) {
   }
   if (s.includes("transport") || s.includes("logist")) {
     return {
-      modules: ["Voice IA", "CRM IA", "OCR IA", "Comptabilité IA", "HR AI"],
       benefits: [
         "Suivi des livraisons et statut des expéditions communiqué par téléphone aux clients",
         "Extraction OCR automatique des bordereaux de transport (CMR, connaissements)",
@@ -96,7 +101,6 @@ function getSectorRecommendations(sectorName: string) {
     };
   }
   return {
-    modules: ["Retail IA", "CRM IA", "Voice IA", "Comptabilité IA", "Marketing IA", "HR AI"],
     benefits: [
       "Disponibilité des articles en boutique, suivi de commande et prise de messages",
       "Analyse prédictive des ventes et anticipation des ruptures de stock",
@@ -125,6 +129,7 @@ export default function OnboardingCompanyPage() {
     region: "Québec",
     timezone: "America/Montreal",
     industry: "Commerce & Détail",
+    sector_code: "",
     team_size: "1-10",
     website: "",
     description: "",
@@ -149,6 +154,7 @@ export default function OnboardingCompanyPage() {
               region: data.company_info.region || prev.region,
               timezone: data.company_info.timezone || prev.timezone,
               industry: data.company_info.industry || prev.industry,
+              sector_code: isCompanySectorCode(data.company_info.sector_code) ? data.company_info.sector_code : prev.sector_code,
               team_size: data.company_info.team_size || prev.team_size,
               website: data.company_info.website || prev.website,
               description: data.company_info.description || prev.description,
@@ -176,6 +182,7 @@ export default function OnboardingCompanyPage() {
     setFormData((prev) => ({
       ...prev,
       industry: isFr ? item.nameFr : item.nameEn,
+      sector_code: isCompanySectorCode(item.id) ? item.id : "",
     }));
   };
 
@@ -214,6 +221,7 @@ export default function OnboardingCompanyPage() {
   });
 
   const activeSector =
+    INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ||
     INDUSTRY_CATALOG.find(
       (item) =>
         item.nameFr.toLowerCase() === formData.industry.toLowerCase() ||
@@ -222,6 +230,8 @@ export default function OnboardingCompanyPage() {
     ) || INDUSTRY_CATALOG[3]; // default to Retail
 
   const recommendations = getSectorRecommendations(formData.industry);
+  const recommendedModules = recommendedModulesForSectors([formData.sector_code || activeSector.id])
+    .map((key) => MODULE_BADGES[key] ?? key);
 
   const isFormValid =
     formData.commercial_name.trim().length >= 2 &&
@@ -410,9 +420,10 @@ export default function OnboardingCompanyPage() {
             {filteredIndustries.map((ind) => {
               const title = isFr ? ind.nameFr : ind.nameEn;
               const desc = isFr ? ind.descFr : ind.descEn;
-              const isSelected =
-                formData.industry.toLowerCase() === title.toLowerCase() ||
-                formData.industry.toLowerCase().includes(ind.id.toLowerCase());
+              const isSelected = formData.sector_code
+                ? ind.id === formData.sector_code
+                : formData.industry.toLowerCase() === title.toLowerCase() ||
+                  formData.industry.toLowerCase().includes(ind.id.toLowerCase());
               const isImgFailed = failedImages[ind.id] || false;
 
               return (
@@ -488,7 +499,7 @@ export default function OnboardingCompanyPage() {
                   Modules Recommandés pour votre secteur
                 </span>
                 <div className="flex flex-wrap sm:justify-end gap-1.5">
-                  {recommendations.modules.map((m) => (
+                  {recommendedModules.map((m) => (
                     <span
                       key={m}
                       className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#0076FF]/20 text-blue-300 border border-[#0076FF]/40"

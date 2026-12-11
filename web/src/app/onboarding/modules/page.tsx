@@ -26,6 +26,7 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { preselectRecommendedModules, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
 
 interface BusinessModuleItem {
   key: string;
@@ -151,27 +152,6 @@ const AVAILABLE_MODULES: BusinessModuleItem[] = [
   },
 ];
 
-function getSectorRecommendedModuleKeys(industry: string): string[] {
-  const s = (industry || "").toLowerCase();
-  if (s.includes("auto") || s.includes("mécani") || s.includes("garage")) {
-    return ["voice", "crm", "hr", "ocr", "accounting"];
-  }
-  if (s.includes("construct") || s.includes("bâtiment") || s.includes("rénov")) {
-    return ["voice", "crm", "hr", "ocr", "accounting"];
-  }
-  if (s.includes("beaut") || s.includes("coiff") || s.includes("esthét") || s.includes("spa")) {
-    return ["voice", "crm", "hr", "marketing"];
-  }
-  if (s.includes("santé") || s.includes("médic") || s.includes("clinique")) {
-    return ["voice", "crm", "hr", "ocr"];
-  }
-  if (s.includes("transport") || s.includes("logist")) {
-    return ["voice", "crm", "hr", "ocr", "accounting"];
-  }
-  // Default Commerce / Retail
-  return ["retail", "crm", "voice", "accounting", "marketing", "hr"];
-}
-
 export default function OnboardingModulesPage() {
   const router = useRouter();
   const { locale } = useLocale();
@@ -180,6 +160,7 @@ export default function OnboardingModulesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
   const [industryName, setIndustryName] = useState<string>("Commerce & Détail");
+  const [recommendedKeys, setRecommendedKeys] = useState<string[]>([]);
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm", "voice", "hr"]);
 
   useEffect(() => {
@@ -192,12 +173,16 @@ export default function OnboardingModulesPage() {
           const ind = data.company_info?.industry || "Commerce & Détail";
           setIndustryName(ind);
 
-          const recommended = getSectorRecommendedModuleKeys(ind);
+          const selectable = AVAILABLE_MODULES.filter((m) => m.isAvailable).map((m) => m.key);
+          const recommended = recommendedModulesForSectors([data.company_info?.sector_code], selectable);
+          setRecommendedKeys(recommended);
+          const plans: Array<{ code: string; max_selectable_modules: number | null }> = data.subscription?.plans ?? [];
+          const plan = plans.find((p) => p.code === data.subscription?.selected_plan);
           if (data.modules?.selected_modules && Array.isArray(data.modules.selected_modules) && data.modules.selected_modules.length > 0) {
             setSelectedModules(data.modules.selected_modules);
           } else {
             // Pre-select sector recommended modules
-            setSelectedModules(recommended);
+            setSelectedModules(preselectRecommendedModules(recommended, plan?.max_selectable_modules));
           }
         }
       } catch (err) {
@@ -208,8 +193,6 @@ export default function OnboardingModulesPage() {
     }
     void fetchState();
   }, []);
-
-  const recommendedKeys = getSectorRecommendedModuleKeys(industryName);
 
   const toggleModule = (key: string, isAvailable: boolean) => {
     if (!isAvailable) return;

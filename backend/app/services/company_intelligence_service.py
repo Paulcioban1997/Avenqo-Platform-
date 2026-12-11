@@ -1,7 +1,7 @@
 """Live company grounding. No defaults that invent offerings or elevate callers."""
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -161,6 +161,7 @@ class CompanyIntelligenceProfile:
     online_store_name: str | None = None
     online_ordering_available: bool = False
     phone_ordering_policy: str | None = None
+    sector_profile: dict = field(default_factory=dict)
 
     def as_context(self, *, public: bool = False) -> dict:
         data = asdict(self)
@@ -182,6 +183,24 @@ class CompanyIntelligenceProfile:
                     for p in data["public_products"]
                 )
         return data
+
+def _sector_context(session: Session, company_id: UUID) -> dict:
+    """Declared sectors only; detected evidence stays out of the model prompt."""
+    from backend.app.services.company_sector_profile import company_sector_profile
+
+    profile = company_sector_profile(session, company_id)
+
+    def entry(item: dict) -> dict:
+        return {"code": item["code"], "engine_sector": item["engine_sector"], "label": item["label"], "label_en": item["label_en"]}
+
+    return {
+        "primary": entry(profile["primary"]),
+        "secondary": [entry(item) for item in profile["secondary"]],
+        "recommended_modules": profile["recommended_modules"],
+        "sector_kpis": [item["key"] for item in profile["suggested_kpis"]],
+        "declared_by_company": not profile["needs_confirmation"],
+    }
+
 
 class CompanyIntelligenceService:
     def __init__(self, session: Session) -> None:
@@ -466,13 +485,15 @@ class CompanyIntelligenceService:
         if public_docs:
             source_caps.append("documents.search")
 
+        sector_profile = _sector_context(self._session, company_id)
         signature = {"business": business, "services": offerings, "modules": active,
                      "name": company.name, "industry": company.industry, "timezone": company.timezone,
                      "hours": company.business_hours, "voice_services": config.services if config else [],
                      "datasets": [(str(d.id), str(d.status)) for d in datasets], "calendar": connected_calendar,
                      "products": products_list, "phone": company.phone, "website": company.website,
                      "voice_display_name": voice_spoken_name, "voice_pronunciation": voice_pronun,
-                     "online_store_url": store_url, "documents": [d["id"] for d in public_docs]}
+                     "online_store_url": store_url, "documents": [d["id"] for d in public_docs],
+                     "sector_profile": sector_profile}
         signature["resources"] = [(str(r.id), r.name, r.working_hours) for r in resources]
         version = hashlib.sha256(json.dumps(signature, sort_keys=True, default=str).encode()).hexdigest()[:24]
         biz_policy = (config.call_policy if config and isinstance(config.call_policy, dict) else {}) or {}
@@ -485,6 +506,7 @@ class CompanyIntelligenceService:
             company_id=company_id, company_name=company.name,
             business_name=(config.business_name if config else None) or company.name,
             industry=company.industry or "unspecified", timezone=company.timezone,
+            sector_profile=sector_profile,
             currency_code=company.currency_code, preferred_language=(config.preferred_language if config else None) or company.preferred_language,
             opening_hours=company.business_hours or (config.opening_hours if config else None) or {}, active_modules=active,
             configured_crm_services=offerings, has_crm_booking=bool("crm" in active and offerings),

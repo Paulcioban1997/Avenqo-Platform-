@@ -17,6 +17,7 @@ import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/pages/dashboard_page.dart';
 import 'package:avenqo/pages/home_page.dart';
 import 'package:avenqo/pages/pricing_page.dart';
+import 'package:avenqo/sectors/company_sectors.dart';
 import 'package:avenqo/widgets/admin_shell.dart';
 import 'package:avenqo/widgets/app_shell.dart';
 import 'package:avenqo/widgets/language_selector.dart';
@@ -400,6 +401,26 @@ void main() {
         ).initialValue,
         'EUR',
       );
+    });
+
+    testWidgets('registration declares a canonical company sector', (
+      WidgetTester tester,
+    ) async {
+      await _pumpApp(
+        tester,
+        initialRoute: '/register',
+        auth: unauthenticatedAuth,
+      );
+
+      final selector = find.byKey(const ValueKey('signup-sector'));
+      expect(selector, findsOneWidget);
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(selector).initialValue,
+        defaultCompanySectorCode,
+      );
+      final locale = AvenqoLocaleScope.of(tester.element(find.byType(AuthPage))).code;
+      expect(find.textContaining(companySectorLabel('retail', locale)), findsWidgets);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('registration shows all modules and caps Demo at two', (

@@ -187,6 +187,8 @@ def overview(
     classification = func.coalesce(PlatformCompanyClassification.classification, "to_verify")
     account_status_granted = _platform_can_read_column(db, "companies", "status")
     account_status = Company.status if account_status_granted else literal(None)
+    sector_code_granted = _platform_can_read_column(db, "companies", "sector_code")
+    sector_code = Company.sector_code if sector_code_granted else literal(None)
 
     # Select only the metadata explicitly granted to the platform SQL role.
     rows = db.execute(
@@ -199,6 +201,7 @@ def overview(
             Company.longitude,
             Company.timezone,
             Company.industry,
+            sector_code.label("sector_code"),
             Company.website,
             Company.public_description,
             Company.logo_url,
@@ -248,6 +251,7 @@ def overview(
     commercial_plans: Counter[str] = Counter()
     commercial_countries: Counter[str] = Counter()
     commercial_sectors: Counter[str] = Counter()
+    commercial_sector_codes: Counter[str] = Counter()
     commercial_ai_credits_used = 0
     companies = []
     for row in rows:
@@ -259,6 +263,8 @@ def overview(
             commercial_plans[row.subscription_plan] += 1
             commercial_countries[row.country] += 1
             commercial_sectors[row.industry] += 1
+            if row.sector_code:
+                commercial_sector_codes[row.sector_code] += 1
             commercial_ai_credits_used += int(row.ai_credits_used or 0)
         companies.append(
             {
@@ -270,6 +276,7 @@ def overview(
                 "longitude": row.longitude,
                 "timezone": row.timezone,
                 "sector": row.industry,
+                "sector_code": row.sector_code,
                 "website": row.website,
                 "public_description": row.public_description,
                 "logo_url": row.logo_url,
@@ -383,6 +390,7 @@ def overview(
         "commercial_plans": dict(commercial_plans),
         "commercial_countries": dict(commercial_countries),
         "commercial_sectors": dict(commercial_sectors),
+        "commercial_sector_codes": dict(commercial_sector_codes),
         "ai_credits_period": period,
         "ai_credits_used": commercial_ai_credits_used,
         "subscription_collections": _currency_totals(subscriptions),
@@ -405,6 +413,7 @@ def overview(
             "currency_conversion": "not_performed",
             "last_activity": "not_connected",
             "account_status": "connected" if account_status_granted else "not_granted",
+            "sector_code": "connected" if sector_code_granted else "not_granted",
         },
         "companies": companies,
         "infrastructure": {

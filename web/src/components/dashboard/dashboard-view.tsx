@@ -19,6 +19,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { AvenqoCard, StatusBadge } from "@/components/ui/avenqo-card";
+import { SectorEmptyGuidance, type SectorGuidance } from "@/components/dashboard/sector-empty-guidance";
 import { KPISkeleton, ChartSkeleton, AIInsightSkeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/status-states";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -210,6 +211,7 @@ export function DashboardView({
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number | null>(null);
   const [calendarReconnectNeeded, setCalendarReconnectNeeded] = useState(false);
   const [retailMetrics, setRetailMetrics] = useState<boolean | null>(null);
+  const [sectorGuidance, setSectorGuidance] = useState<SectorGuidance | null>(null);
   const [sourceScopeMode, setSourceScopeMode] = useState<string | null>(null);
 
   const loadRevision = useRef(0);
@@ -307,6 +309,7 @@ export function DashboardView({
         setSourceScopeMode(typeof data.source_scope?.mode === "string" ? data.source_scope.mode : null);
         setCurrency(data.company?.currency || "CAD");
         setRetailMetrics(data.sector?.retail_metrics !== false);
+        setSectorGuidance(data.company_sector_profile && typeof data.company_sector_profile === "object" ? data.company_sector_profile : null);
         if (Array.isArray(data.kpis)) {
           const mapped: Record<string, DashboardKPI> = {};
           data.kpis.forEach((k: DashboardKPI) => {
@@ -707,7 +710,9 @@ export function DashboardView({
         </div>
       ) : null}
 
-      {retailMetrics === false && !isLoading && effectiveTiles.length === 0 && (
+      {!isLoading && effectiveTiles.length === 0 && <SectorEmptyGuidance profile={sectorGuidance} locale={locale} />}
+
+      {retailMetrics === false && !isLoading && effectiveTiles.length === 0 && !sectorGuidance?.guidance && (
         <EmptyState
           title={t.dashboard.aiInsightEmpty}
           description={t.dashboard.aiInsightInsufficient}

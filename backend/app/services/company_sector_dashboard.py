@@ -685,6 +685,8 @@ def apply_company_sector_dashboard(
         "source_detected": source_detected,
     }
     payload["source_profiles"] = [profile.as_dict() for profile in profiles]
+    _record_evidence(session, company_id, profiles)
+    payload["company_sector_profile"] = _company_profile_summary(session, company_id, source_detected)
 
     if scope not in {SOURCE_SCOPE_ALL, SOURCE_SCOPE_COMPANY}:
         payload["visible_kpis"] = [
@@ -716,6 +718,42 @@ def apply_company_sector_dashboard(
     return payload
 
 
+def _record_evidence(session: Session, company_id: Any, profiles: list[SourceBusinessProfile]) -> None:
+    """Keep detected source sectors as evidence; the dashboard never fails because of it."""
+    if not profiles:
+        return
+    from backend.app.services.company_sector_profile import record_source_evidence
+
+    try:
+        if record_source_evidence(session, company_id, profiles):
+            session.commit()
+    except Exception:
+        session.rollback()
+        _log.exception("Sector evidence recording failed for company %s", company_id)
+
+
+def _company_profile_summary(session: Session, company_id: Any, source_detected: bool) -> dict[str, Any]:
+    """Declared sectors, pending suggestions and, without sources, the sector's starter guidance."""
+    from backend.app.services.company_sector_profile import company_sector_profile
+
+    profile = company_sector_profile(session, company_id)
+    summary: dict[str, Any] = {
+        "primary": profile["primary"]["code"],
+        "secondary": [item["code"] for item in profile["secondary"]],
+        "pending_suggestions": len(profile["suggestions"]),
+        "needs_confirmation": profile["needs_confirmation"],
+    }
+    if not source_detected:
+        summary["guidance"] = {
+            "recommended_modules": profile["recommended_modules"],
+            "suggested_kpis": [
+                {"key": item["key"], "label_fr": item["label_fr"], "label_en": item["label_en"], "unit": item["unit"]}
+                for item in profile["suggested_kpis"]
+            ],
+        }
+    return summary
+
+
 def _load_context(session: Session, company_id: Any) -> dict[str, Any]:
     company = session.get(Company, company_id)
     profiles = list(
@@ -732,7 +770,9 @@ def _load_context(session: Session, company_id: Any) -> dict[str, Any]:
         primary = next((row for row in profiles if row.is_primary), profiles[0])
         sector = INDUSTRY_SECTOR_MAP.get(primary.sector_code) or resolve_sector_from_text(primary.sector_code)
     else:
-        sector = resolve_sector_from_text(getattr(company, "industry", None) if company else None)
+        from backend.app.services.company_sector_profile import primary_engine_sector
+
+        sector = INDUSTRY_SECTOR_MAP[primary_engine_sector(session, company)] if company else resolve_sector_from_text(None)
 
     module_rows = list(
         session.execute(
