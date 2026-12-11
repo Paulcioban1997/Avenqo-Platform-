@@ -303,9 +303,26 @@ def select_retail_source(
 
 
 @router.get("/sources/context")
-def data_source_context(tenant: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+def data_source_context(
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    data_mode: str | None = None,
+):
     context = RetailSourceService(db).context(tenant)
-    return {**context, "sources": [RetailSourceResponse.model_validate(source, from_attributes=True).model_dump(mode="json") for source in context["sources"]]}
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    bridge = SourceModuleBridgeService(db).resolve(
+        tenant,
+        data_mode=data_mode if data_mode in {"global", "live", "history"} else None,
+    )
+    return {
+        **context,
+        "sources": [
+            RetailSourceResponse.model_validate(source, from_attributes=True).model_dump(mode="json")
+            for source in context["sources"]
+        ],
+        "source_module_bridge": bridge.as_dict(),
+    }
 
 
 @router.put("/sources/enabled", response_model=RetailSourceResponse)
