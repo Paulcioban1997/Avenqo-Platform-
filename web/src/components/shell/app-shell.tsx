@@ -48,6 +48,7 @@ import { accessibleSurface, readableText } from "@/lib/themes/theme-contrast";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
+import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
 import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";
@@ -396,7 +397,7 @@ function AppShellContent({ children }: AppShellProps) {
           )}
 
           <div data-testid="header-dataset-desktop" className="hidden min-w-0 md:block md:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[16rem]">
-            {showHistoricalSource ? <GlobalSourceSelector /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Live Intelligence</span> : null}
+            {showHistoricalSource ? <GlobalSourceSelector /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">{dataModeLabel(locale, "live")}</span> : null}
           </div>
         </div>
 
@@ -476,7 +477,7 @@ function AppShellContent({ children }: AppShellProps) {
         </div>
         {allows(["data:read", "data:manage", "retail:read"]) && (
           <div data-testid="header-dataset-mobile" className="min-w-0 px-2 pb-2 md:hidden sm:px-4">
-            {showHistoricalSource ? <GlobalSourceSelector wide /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Live Intelligence</span> : null}
+            {showHistoricalSource ? <GlobalSourceSelector wide /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">{dataModeLabel(locale, "live")}</span> : null}
           </div>
         )}
         <div data-testid="header-search-tablet" className="hidden min-w-0 px-2 pb-2 md:block lg:hidden sm:px-4">

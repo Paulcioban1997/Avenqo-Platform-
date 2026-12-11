@@ -58,3 +58,17 @@ export function globalV3Text(locale: string, french: string, english: string) {
   const explicit = catalog?.globalV3 as Record<string, string> | undefined;
   return explicit?.[english] ?? getTranslationMap(locale).get(english) ?? english;
 }
+
+/** Visible names for the three data modes. Technical ids stay global, live, and history. */
+export type DataModeId = "global" | "live" | "history";
+
+const DATA_MODE_COPY: Record<DataModeId, readonly [string, string]> = {
+  global: ["Données globales", "Global Data"],
+  live: ["Données en temps réel", "Real-Time Data"],
+  history: ["Données historiques", "Historical Data"],
+};
+
+export function dataModeLabel(locale: string, mode: DataModeId): string {
+  const [french, english] = DATA_MODE_COPY[mode];
+  return globalV3Text(locale, french, english);
+}
