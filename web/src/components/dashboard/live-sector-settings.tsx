@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { getAuthHeaders } from "@/lib/api-headers";
-import { useSession } from "@/lib/session-context";
-import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { useSession } from "@/lib/session-context";
 
 export function LiveDataModeLink({ placement }: { placement: "settings" | "connections" }) {
   const { locale } = useLocale();

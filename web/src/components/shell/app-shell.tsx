@@ -37,6 +37,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -48,7 +49,6 @@ import { accessibleSurface, readableText } from "@/lib/themes/theme-contrast";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
-import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
 import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";

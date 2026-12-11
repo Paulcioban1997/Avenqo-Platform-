@@ -156,6 +156,101 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
     });
   });
 
+  it("does not label a historical row as a live event", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/live/stream")) return new Response(null, { status: 204 });
+        if (url.includes("/api/v1/live/sectors")) {
+          return Response.json({
+            catalog: [{ sector_code: "retail", name_fr: "Commerce", name_en: "Retail" }],
+            company_sectors: [],
+          });
+        }
+        if (url.includes("/api/v1/live/dashboard")) {
+          return Response.json({
+            company_id: sessionIdentity.company.id,
+            actor_user_id: sessionIdentity.user.id,
+            company_name: "Archive QC",
+            currency: "CAD",
+            window_days: 30,
+            latest_seq_id: 2,
+            live_status: "idle",
+            is_live: false,
+            freshness_label_fr: "Importation historique statique (non Live)",
+            freshness_label_en: "Static historical import (not Live)",
+            active_sectors: [{ sector_code: "retail", name_fr: "Commerce", name_en: "Retail" }],
+            primary_sector: { sector_code: "retail", name_fr: "Commerce", name_en: "Retail", default_event_types: ["SaleCreated"] },
+            kpis: [],
+            financial_lifecycle: {
+              operations_count: 0, sales_recorded: 0, invoices_issued: 0, payment_authorized: 0,
+              payment_received: 0, confirmed_bank_settlement: 0, refunds: 0, expenses: 0,
+            },
+            series: [],
+            recent_events: [
+              {
+                id: "hist-1",
+                seq_id: 1,
+                event_type: "SaleCreated",
+                sector_code: "retail",
+                source_mode: "file_import",
+                product_or_service: "Archive 2019",
+                occurred_at: "2019-06-01T12:00:00Z",
+                amount: 40,
+                currency: "CAD",
+                status: "validated",
+                out_of_order: false,
+                provenance: "historical_import",
+              },
+              {
+                id: "live-1",
+                seq_id: 2,
+                event_type: "SaleCreated",
+                sector_code: "retail",
+                source_mode: "direct_entry",
+                product_or_service: "Livraison du jour",
+                occurred_at: "2026-12-11T12:00:00Z",
+                amount: 20,
+                currency: "CAD",
+                status: "validated",
+                out_of_order: false,
+                provenance: "authenticated_direct_entry",
+              },
+            ],
+            sources: [
+              {
+                id: "dataset:1",
+                name: "Grand livre 2019",
+                mode: "file_import",
+                provider: "dataset_import",
+                connection_status: "historical_import",
+                is_live: true,
+                freshness_label_fr: "Importation historique statique (non Live)",
+                freshness_label_en: "Static historical import (not Live)",
+                refresh_frequency_sec: 0,
+                events_processed_count: 12,
+                error_count: 0,
+              },
+            ],
+            establishments: [],
+            triggered_alerts: [],
+            open_dead_letters_count: 0,
+            metrics: { avg_ingestion_latency_ms: 0, duplicates_prevented: 0, active_sse_connections: 0 },
+          });
+        }
+        return Response.json({});
+      }),
+    );
+
+    render(<LiveDashboardPanel locale="fr" />);
+    expect(await screen.findByText("Grand livre 2019")).toBeInTheDocument();
+    expect(screen.getByText("historical_import")).toBeInTheDocument();
+    expect(screen.getByText("Livraison du jour")).toBeInTheDocument();
+    expect(screen.queryByText("Archive 2019")).not.toBeInTheDocument();
+    expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+  });
+
   it("provides full 44-locale coverage for LiveBiCopy", () => {
     expect(LOCALES).toHaveLength(44);
     for (const loc of LOCALES) {
