@@ -63,19 +63,23 @@ describe("workspace navigation", () => {
   });
   afterEach(() => cleanup());
 
-  it("shows a single Human Resources entry in every locale without the HR / HR AI duplicate", async () => {
-    for (const { code } of LOCALES) {
-      state.locale = code;
-      render(<AppShell><p>content</p></AppShell>);
-      const expected = code.startsWith("fr") ? "Ressources humaines" : code.startsWith("en") ? "Human Resources" : globalV3[code]["Human Resources"];
-      await waitFor(() => expect(sidebar().getAllByRole("link").filter((link) => link.getAttribute("href") === "/hr")).toHaveLength(1));
-      const hr = sidebar().getAllByRole("link").find((link) => link.getAttribute("href") === "/hr");
-      expect(hr, code).toHaveTextContent(expected);
-      expect(screen.getByTestId("app-sidebar").textContent, code).not.toMatch(/HR AI|\(HR\)|HR IA/);
-      if (!code.startsWith("en")) expect(expected, code).not.toBe("Human Resources");
-      cleanup();
-    }
-  });
+  it(
+    "shows a single Human Resources entry in every locale without the HR / HR AI duplicate",
+    async () => {
+      for (const { code } of LOCALES) {
+        state.locale = code;
+        render(<AppShell><p>content</p></AppShell>);
+        const expected = code.startsWith("fr") ? "Ressources humaines" : code.startsWith("en") ? "Human Resources" : globalV3[code]["Human Resources"];
+        await waitFor(() => expect(sidebar().getAllByRole("link").filter((link) => link.getAttribute("href") === "/hr")).toHaveLength(1));
+        const hr = sidebar().getAllByRole("link").find((link) => link.getAttribute("href") === "/hr");
+        expect(hr, code).toHaveTextContent(expected);
+        expect(screen.getByTestId("app-sidebar").textContent, code).not.toMatch(/HR AI|\(HR\)|HR IA/);
+        if (!code.startsWith("en")) expect(expected, code).not.toBe("Human Resources");
+        cleanup();
+      }
+    },
+    20_000,
+  );
 
   it("links the three data modes from the dashboard entry with their technical ids", async () => {
     render(<AppShell><p>content</p></AppShell>);

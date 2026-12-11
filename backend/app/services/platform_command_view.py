@@ -52,6 +52,23 @@ def _optional_money(limits: dict[str, Any], flag: str, values: object, empty_sta
     return {"status": "stored", "amounts": amounts}
 
 
+def _revenue_status(overview: dict[str, Any], collected: list[dict[str, int | str]]) -> str:
+    """Commercial Live collections: stored amounts, verified zero, or unavailable cohort."""
+
+    availability = overview.get("metric_availability")
+    if isinstance(availability, dict):
+        marker = availability.get("commercial_collections")
+        if marker in {"stored", "zero", "unavailable"}:
+            if marker == "stored" and not collected:
+                return "zero"
+            return str(marker)
+    if collected:
+        return "stored"
+    if overview.get("commercial_data_status") == "connected":
+        return "zero"
+    return "not_stored"
+
+
 def project_platform_command(overview: dict[str, Any]) -> dict[str, Any]:
     """Project an existing platform overview. Does not query or price anything."""
 
@@ -72,7 +89,7 @@ def project_platform_command(overview: dict[str, Any]) -> dict[str, Any]:
         "active_subscriptions": _count(overview.get("active_subscriptions")),
         "active_trials": _count(overview.get("active_trials")),
         "revenue": {
-            "status": "stored" if collected else "not_stored",
+            "status": _revenue_status(overview, collected),
             "amounts": collected,
             "subscriptions": _money_rows(overview.get("subscription_collections")),
             "credit_packs": _money_rows(overview.get("credit_pack_sales")),

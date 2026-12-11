@@ -1,7 +1,14 @@
 export type Classification = "commercial" | "test" | "demo" | "to_verify";
+export type CompanyScope = "all" | "commercial" | "test" | "demo";
 export type Period = "today" | "week" | "month" | "quarter" | "year";
 export type CurrencyAmount = { currency: string; amount_minor: number };
 export type TrendPoint = { date: string; currency: string; amount_minor: number };
+export type MetricAvailability =
+  | "stored"
+  | "zero"
+  | "unavailable"
+  | "not_reconciled"
+  | "not_performed";
 
 export interface Company {
   id: string;
@@ -26,33 +33,59 @@ export interface Company {
   cancel_at_period_end: boolean;
   created_at: string;
   last_activity_at?: string | null;
-  ai_credits_used: number;
+  /** Null means no balance row for the period (unknown), not a verified zero. */
+  ai_credits_used: number | null;
   enabled_modules?: string[];
 }
 
 export type CompanySortKey = "name" | "country" | "city" | "created_at" | "last_activity_at" | "ai_credits_used";
 
+export interface ClassificationCollections {
+  status: MetricAvailability;
+  subscription_collections: CurrencyAmount[];
+  credit_pack_sales: CurrencyAmount[];
+  credit_pack_refunds: CurrencyAmount[];
+  collected: CurrencyAmount[];
+  collected_by_period: Record<Period, CurrencyAmount[]>;
+  revenue_trend: TrendPoint[];
+  live_collections?: CurrencyAmount[];
+  test_mode_collections?: CurrencyAmount[];
+}
+
 export interface Overview {
   scope: "platform_metadata_only";
+  company_scope?: CompanyScope;
   generated_at: string;
   last_reconciliation_at: string | null;
   companies_count: number;
+  scoped_companies_count?: number;
   company_classifications: Record<Classification, number>;
   active_subscriptions: number;
   active_trials: number;
   subscription_statuses: Record<Classification, Record<string, number>>;
+  plans?: Record<string, number>;
   commercial_plans: Record<string, number>;
   commercial_countries: Record<string, number>;
   commercial_sectors: Record<string, number>;
   ai_credits_period: string;
-  ai_credits_used: number;
+  ai_credits_used: number | null;
+  ai_credits_status?: MetricAvailability;
+  ai_credits_companies_with_balance?: number;
   subscription_collections: CurrencyAmount[];
   credit_pack_sales: CurrencyAmount[];
   credit_pack_refunds: CurrencyAmount[];
   avenqo_collected_revenue: CurrencyAmount[];
   collected_by_period: Record<Period, CurrencyAmount[]>;
   revenue_trend: TrendPoint[];
+  scoped_collections?: ClassificationCollections;
+  collections_by_classification?: {
+    commercial: ClassificationCollections;
+    test: ClassificationCollections;
+    demo: ClassificationCollections;
+  };
+  excluded_provenance?: Record<string, number>;
   commercial_data_status: "connected" | "not_connected";
+  metric_availability?: Record<string, MetricAvailability | string>;
   financial_data_limits: {
     mrr_arr: string;
     infrastructure_costs: string;
@@ -61,6 +94,7 @@ export interface Overview {
     currency_conversion: string;
     last_activity?: string;
     account_status?: string;
+    sector_code?: string;
   };
   companies: Company[];
   infrastructure: {
@@ -139,4 +173,20 @@ export function amountLabel(amount: CurrencyAmount, locale: string) {
 
 export function compactNumber(value: number, locale: string) {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
+}
+
+export function metricLabel(
+  status: string | undefined,
+  t: (french: string, english: string) => string,
+  storedLabel: string,
+) {
+  if (status === "unavailable" || status === "not_connected" || status === "not_granted") {
+    return t("Indisponible", "Unavailable");
+  }
+  if (status === "zero" || status === "not_stored") {
+    return t("Zéro vérifié", "Verified zero");
+  }
+  if (status === "not_reconciled") return t("Non rapproché", "Not reconciled");
+  if (status === "not_performed") return t("Non effectuée", "Not performed");
+  return storedLabel;
 }
