@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Expand, Minus, Pause, Play, Plus } from "lucide-react";
 import * as THREE from "three";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { formatZonedDateTime, solarDirectionFromUtc } from "./solar-position";
 
 export interface EarthMarker {
   id: string;
@@ -10,6 +13,9 @@ export interface EarthMarker {
   latitude: number;
   longitude: number;
   color?: string;
+  city?: string | null;
+  country?: string | null;
+  timezone?: string | null;
 }
 
 interface EarthGlobeProps {
@@ -32,18 +38,8 @@ function globePosition(latitude: number, longitude: number, radius: number) {
 }
 
 function currentSunDirection(now: Date) {
-  const yearStart = Date.UTC(now.getUTCFullYear(), 0, 0);
-  const day = Math.floor((now.getTime() - yearStart) / 86_400_000);
-  const declination = THREE.MathUtils.degToRad(
-    23.44 * Math.sin(THREE.MathUtils.degToRad((360 / 365) * (day - 81))),
-  );
-  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60;
-  const longitude = THREE.MathUtils.degToRad((12 - utcHours) * 15);
-  return new THREE.Vector3(
-    Math.cos(declination) * Math.cos(longitude),
-    Math.sin(declination),
-    Math.cos(declination) * Math.sin(longitude),
-  ).normalize();
+  const direction = solarDirectionFromUtc(now);
+  return new THREE.Vector3(direction.x, direction.y, direction.z);
 }
 
 export function EarthGlobe({
@@ -55,7 +51,6 @@ export function EarthGlobe({
   className = "",
 }: EarthGlobeProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const fallbackRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const fittedDistanceRef = useRef(3.25);
   const zoomFactorRef = useRef(1);
@@ -63,6 +58,9 @@ export function EarthGlobe({
   const onSelectRef = useRef(onSelect);
   const [rotating, setRotating] = useState(true);
   const [clock, setClock] = useState(() => new Date());
+  const [webglFailed, setWebglFailed] = useState(false);
+  const { locale } = useLocale();
+  const label = (french: string, english: string) => globalV3Text(locale, french, english);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -77,8 +75,8 @@ export function EarthGlobe({
     const host = hostRef.current;
     if (!host) return;
     const showFallback = () => {
-      fallbackRef.current?.removeAttribute("hidden");
       cameraRef.current = null;
+      setWebglFailed(true);
     };
     if (!("WebGLRenderingContext" in window)) {
       showFallback();
@@ -96,8 +94,10 @@ export function EarthGlobe({
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
       showFallback();
+      setWebglFailed(true);
       return;
     }
+    setWebglFailed(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.display = "block";
@@ -125,10 +125,10 @@ export function EarthGlobe({
       },
       vertexShader: `
         varying vec2 vUv;
-        varying vec3 vWorldNormal;
+        varying vec3 vEarthFixedNormal;
         void main() {
           vUv = uv;
-          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vEarthFixedNormal = normalize(normal);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -137,9 +137,9 @@ export function EarthGlobe({
         uniform sampler2D nightTexture;
         uniform vec3 sunDirection;
         varying vec2 vUv;
-        varying vec3 vWorldNormal;
+        varying vec3 vEarthFixedNormal;
         void main() {
-          float sunlight = dot(normalize(vWorldNormal), normalize(sunDirection));
+          float sunlight = dot(normalize(vEarthFixedNormal), normalize(sunDirection));
           float dayMix = smoothstep(-0.18, 0.22, sunlight);
           vec3 day = texture2D(dayTexture, vUv).rgb * (0.32 + max(sunlight, 0.0) * 0.86);
           vec3 night = texture2D(nightTexture, vUv).rgb * 1.25;
@@ -327,14 +327,57 @@ export function EarthGlobe({
       className={`relative h-[clamp(390px,52vw,620px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/20 bg-[radial-gradient(circle_at_50%_50%,#102b57_0%,#061329_45%,#020611_100%)] ${className}`}
       aria-label={ariaLabel}
     >
-      <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
-      <div ref={fallbackRef} hidden className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-cyan-100">
-        {fallbackMessage}
+      <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" hidden={webglFailed} />
+      <div
+        hidden={!webglFailed}
+        className="absolute inset-0 overflow-y-auto px-6 py-16"
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-4 text-cyan-50">
+          <p className="text-center text-sm">{fallbackMessage}</p>
+          {markers.length === 0 ? (
+            <p className="text-center text-sm text-amber-100">{emptyMessage}</p>
+          ) : (
+            <ul className="space-y-2" aria-label={ariaLabel}>
+              {markers.map((marker) => {
+                const place = [marker.city, marker.country].filter(Boolean).join(", ");
+                const localTime = marker.timezone
+                  ? formatZonedDateTime(clock, marker.timezone, locale)
+                  : null;
+                return (
+                  <li key={marker.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectRef.current?.(marker)}
+                      className="w-full rounded-2xl border border-cyan-300/30 bg-slate-950/80 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                    >
+                      <span className="block font-semibold">{marker.name}</span>
+                      {place && (
+                        <span className="mt-1 block text-xs text-cyan-100">
+                          {label("Localisation", "Location")}: {place}
+                        </span>
+                      )}
+                      {marker.timezone && (
+                        <span className="mt-1 block text-xs text-cyan-100">
+                          {label("Fuseau horaire", "Timezone")}: {marker.timezone}
+                        </span>
+                      )}
+                      {marker.timezone && (
+                        <span className="mt-1 block text-xs text-cyan-100">
+                          {label("Heure locale", "Local time")}: {localTime ?? label("Fuseau horaire invalide", "Invalid timezone")}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </div>
       <div className="absolute left-4 top-4 rounded-full border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-cyan-100 backdrop-blur">
         UTC {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(clock)}
       </div>
-      <div className="absolute right-4 top-4 flex gap-2">
+      {!webglFailed && <div className="absolute right-4 top-4 flex gap-2">
         <button type="button" onClick={() => zoom(-0.12)} aria-label="Zoom in" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
         <button type="button" onClick={() => zoom(0.12)} aria-label="Zoom out" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
         <button type="button" onClick={() => setRotating((value) => {
@@ -342,13 +385,13 @@ export function EarthGlobe({
           return !value;
         })} aria-label={rotating ? "Pause rotation" : "Resume rotation"} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600">{rotating ? <Pause size={16} /> : <Play size={16} />}</button>
         <button type="button" onClick={() => void hostRef.current?.parentElement?.requestFullscreen()} aria-label="Fullscreen globe" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Expand size={16} /></button>
-      </div>
-      {markers.length === 0 && (
+      </div>}
+      {!webglFailed && markers.length === 0 && (
         <div className="pointer-events-none absolute inset-x-6 bottom-6 rounded-2xl border border-amber-300/20 bg-slate-950/80 p-4 text-center text-sm text-amber-100 backdrop-blur">
           {emptyMessage}
         </div>
       )}
-      {markers.length > 0 && onSelect && (
+      {!webglFailed && markers.length > 0 && onSelect && (
         <div className="absolute inset-x-12 bottom-7 flex gap-2 overflow-x-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {markers.map((marker) => (
             <button

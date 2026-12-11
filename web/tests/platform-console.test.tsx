@@ -106,6 +106,44 @@ it("persists an explicit account classification through the platform endpoint", 
   ));
 });
 
+it("does not mark a company that has no stored coordinates", async () => {
+  const payload = {
+    ...overview,
+    companies: [
+      {
+        ...overview.companies[0],
+        name: "Stored Site",
+        globe_visible: true,
+        latitude: 45.5017,
+        longitude: -73.5673,
+        city: "Montréal",
+        country: "CA",
+        timezone: "America/Toronto",
+      },
+      {
+        ...overview.companies[1],
+        name: "Unstored Site",
+        globe_visible: true,
+        latitude: null,
+        longitude: null,
+        city: "Québec",
+        country: "CA",
+        timezone: "America/Toronto",
+      },
+    ],
+  };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(
+    input.includes("/platform/notifications") ? notificationHistory : payload,
+  )));
+  render(<PlatformConsole />);
+
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /Stored Site/ })).toBeInTheDocument();
+  });
+  expect(screen.queryByRole("button", { name: /Unstored Site/ })).not.toBeInTheDocument();
+  expect(screen.getByText(/coordonnées vérifiées/)).toHaveTextContent("1");
+});
+
 it("surfaces API failures instead of substituting dashboard metrics", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
   render(<PlatformConsole />);

@@ -4,7 +4,7 @@ import { Activity, useEffect, useState } from "react";
 import { useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { ArrowLeftRight, ArrowRight, ChartNoAxesCombined, Globe2, Radio } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
+import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { useSession } from "@/lib/session-context";
 import { DashboardView } from "./dashboard-view";
 import { LiveDashboardPanel } from "./live-dashboard-panel";
@@ -52,7 +52,7 @@ function Workspace({ accounting }: { accounting: boolean }) {
         {((accounting ? ["history", "live"] : ["global", "history", "live"]) as Mode[]).map((choice) => <button key={choice} type="button" title={labelFor(choice)} onClick={() => select(choice)} className="group flex flex-col items-start rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/10 dark:bg-[#111D3D] sm:p-10">
           {choice === "global" ? <Globe2 className="mb-8 h-14 w-14 text-cyan-500" /> : choice === "history" ? <ChartNoAxesCombined className="mb-8 h-14 w-14 text-blue-500" /> : <Radio className="mb-8 h-14 w-14 text-emerald-500" />}
           <h2 className="text-2xl font-bold">{labelFor(choice)}</h2>
-          <p className="mb-8 mt-3 flex-1 text-slate-600 dark:text-slate-300">{choice === "global" ? (fr ? "Globe de vos clients CRM disposant de coordonnées commerciales autorisées." : "Globe of your CRM clients with authorized business coordinates.") : choice === "history" ? (fr ? "Documents importés, périodes, rapports et sources sélectionnées." : "Imported documents, periods, reports and selected sources.") : (fr ? "Événements autorisés, activité sectorielle et état des synchronisations." : "Authorized events, sector activity and synchronization status.")}</p>
+          <p className="mb-8 mt-3 flex-1 text-slate-600 dark:text-slate-300">{choice === "global" ? globalV3Text(locale, "Sites de votre entreprise dont l’emplacement est déjà enregistré.", "Your company’s sites whose location is already stored.") : choice === "history" ? (fr ? "Documents importés, périodes, rapports et sources sélectionnées." : "Imported documents, periods, reports and selected sources.") : (fr ? "Événements autorisés, activité sectorielle et état des synchronisations." : "Authorized events, sector activity and synchronization status.")}</p>
           <span className={`flex w-full items-center justify-between rounded-xl px-5 py-3 font-bold text-white ${choice === "history" ? "bg-blue-600" : "bg-emerald-700"}`}>{fr ? "Accéder" : "Open"}<ArrowRight size={18} /></span>
         </button>)}
       </div>
