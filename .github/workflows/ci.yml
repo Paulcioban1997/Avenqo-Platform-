@@ -262,7 +262,7 @@ jobs:
 
       - name: Rehearse PostgreSQL production migration in a new isolated database
         if: ${{ !cancelled() }}
-        run: python -m pytest tests/backend/test_release_postgres_migrations.py tests/backend/test_production_ownership_rehearsal.py -q
+        run: python -m pytest tests/backend/test_release_postgres_migrations.py tests/backend/test_production_ownership_rehearsal.py tests/security/test_platform_admin_postgres.py -q
         env:
           PYTHONPATH: .
           ENVIRONMENT: test

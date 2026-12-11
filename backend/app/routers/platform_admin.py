@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, func, literal, select, text
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
@@ -28,7 +28,6 @@ from backend.app.models import (
     PlatformCompanyClassificationEvent,
     PlatformNotification,
     TenantAICreditBalance,
-    User,
 )
 from backend.app.models.company_module import company_module_is_active
 from backend.app.services.platform_command_view import project_platform_command
@@ -124,6 +123,12 @@ def _utc(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
+def _account_status(value: object) -> str | None:
+    if value is None:
+        return None
+    return str(getattr(value, "value", value))
+
+
 def _period_starts(now: datetime) -> dict[str, datetime]:
     today = datetime.combine(now.date(), time.min, tzinfo=timezone.utc)
     month = today.replace(day=1)
@@ -159,6 +164,16 @@ def _last_reconciliation_at(db: Session) -> datetime | None:
     )
 
 
+def _platform_can_read_column(db: Session, table: str, column: str) -> bool:
+    """Columns granted by a pending migration are omitted instead of failing the page."""
+    if db.get_bind().dialect.name != "postgresql":
+        return True
+    return bool(db.scalar(
+        text("SELECT has_column_privilege(current_user, :table, :column, 'SELECT')"),
+        {"table": f"public.{table}", "column": column},
+    ))
+
+
 @router.get("/overview")
 def overview(
     response: Response,
@@ -170,6 +185,8 @@ def overview(
     last_reconciliation_at = _last_reconciliation_at(db)
     period = now.strftime("%Y-%m")
     classification = func.coalesce(PlatformCompanyClassification.classification, "to_verify")
+    account_status_granted = _platform_can_read_column(db, "companies", "status")
+    account_status = Company.status if account_status_granted else literal(None)
 
     # Select only the metadata explicitly granted to the platform SQL role.
     rows = db.execute(
@@ -187,7 +204,7 @@ def overview(
             Company.logo_url,
             Company.platform_globe_visible,
             Company.subscription_plan,
-            Company.status,
+            account_status.label("account_status"),
             Company.created_at,
             classification.label("classification"),
             BillingAccount.status.label("billing_status"),
@@ -211,12 +228,8 @@ def overview(
         .order_by(Company.created_at.desc(), Company.id)
     ).all()
 
-    last_activity = {
-        company_id: moment
-        for company_id, moment in db.execute(
-            select(User.company_id, func.max(User.last_login)).group_by(User.company_id)
-        ).all()
-    }
+    # Tenant user rows stay outside the platform SQL role; last activity is
+    # reported as not connected instead of widening the users grant.
     modules_by_company: dict = defaultdict(list)
     for company_id, code in db.execute(
         select(CompanyModule.company_id, Module.code)
@@ -262,14 +275,14 @@ def overview(
                 "logo_url": row.logo_url,
                 "globe_visible": row.platform_globe_visible,
                 "plan": row.subscription_plan,
-                "account_status": row.status.value if hasattr(row.status, "value") else str(row.status),
+                "account_status": _account_status(row.account_status),
                 "classification": company_class,
                 "billing_status": billing_status,
                 "current_period_end": row.current_period_end,
                 "trial_started_at": row.trial_started_at,
                 "cancel_at_period_end": bool(row.cancel_at_period_end),
                 "created_at": row.created_at,
-                "last_activity_at": last_activity.get(row.id),
+                "last_activity_at": None,
                 "ai_credits_used": int(row.ai_credits_used or 0),
                 "enabled_modules": modules_by_company.get(row.id, []),
             }
@@ -390,6 +403,8 @@ def overview(
             "ai_model_costs": "not_connected",
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",
+            "last_activity": "not_connected",
+            "account_status": "connected" if account_status_granted else "not_granted",
         },
         "companies": companies,
         "infrastructure": {
