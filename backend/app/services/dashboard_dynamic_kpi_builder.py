@@ -238,7 +238,9 @@ def build_dashboard_dynamic_kpis(
         if len(recent_3) == 3:
             sales_fc_val = quantize_money(sum(recent_3, Decimal("0")) / Decimal("3"))
 
-    # Data quality score (0..100)
+    # Data quality score (0..100) = intrinsic quality only.
+    # Never use raw missing_cells_ratio + dup_ratio as a headline score: that path
+    # penalizes non-applicable sparse cells and can report ~20/100 on clean Superstore.
     quality_val: float | None = None
     if snapshot.datasets and snapshot.status not in {"no_data", "source_unavailable"}:
         scores = []
@@ -251,8 +253,9 @@ def build_dashboard_dynamic_kpis(
         if scores:
             quality_val = round(sum(scores) / len(scores), 1)
         elif primary is not None and primary.row_count > 0:
+            # Conservative intrinsic fallback: exact-row duplicates only, no sparse-cell penalty.
             dup_ratio = primary.duplicate_rows_count / max(primary.row_count, 1)
-            quality_val = round(max(0.0, (1.0 - primary.missing_cells_ratio - dup_ratio)) * 100, 1)
+            quality_val = round(max(0.0, (1.0 - min(dup_ratio, 1.0)) * 100), 1)
 
     # AI opportunities count (period-synchronized real priorities excluding purely informational freshness notices)
     actionable_priorities = [
@@ -626,8 +629,16 @@ def build_dashboard_dynamic_kpis(
             "Data Quality Score",
             "score",
             quality_val,
-            formula_fr="Indice de complétude (cellules renseignées) et d'absence de doublons sur 100.",
-            formula_en="Completeness and deduplication score out of 100.",
+            formula_fr=(
+                "Score intrinsèque (complétude applicable, validité, cohérence dates/montants, "
+                "unicité au grain métier, intégrité des identifiants). "
+                "Couverture analytique et fraîcheur sont séparées et n'inflatent pas ce score."
+            ),
+            formula_en=(
+                "Intrinsic score (applicable completeness, validity, date/amount coherence, "
+                "business-grain uniqueness, identifier integrity). "
+                "Analytical coverage and freshness are reported separately and do not inflate this score."
+            ),
             unavail_fr="Aucun jeu de données actif pour évaluer la qualité.",
             unavail_en="No active dataset to evaluate data quality.",
             tiers=["growth", "enterprise"],

@@ -84,12 +84,12 @@ function payloadFor(source: Source) {
     },
     kpis: [],
     visible_kpis: retail
-      ? [tile("revenue", "Chiffre d'affaires", "currency", 1988.47), tile("data_quality_score", "Qualité des données", "score", 20)]
+      ? [tile("revenue", "Chiffre d'affaires", "currency", 1988.47), tile("data_quality_score", "Qualité des données", "score", 100)]
       : [
           tile("deliveries_completed", "Livraisons complétées", "count", 2),
           tile("active_drivers", "Chauffeurs actifs", "count", 2),
           tile("distance_total_km", "Distance parcourue", "km", 72),
-          tile("data_quality_score", "Qualité des données", "score", 99.9),
+          tile("data_quality_score", "Qualité des données", "score", 100),
         ],
     kpi_library: [],
     presets_available: [],
