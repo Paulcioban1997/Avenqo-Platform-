@@ -118,6 +118,17 @@ interface OfflineQueuedOp {
 
 const OFFLINE_STORAGE_KEY = "avenqo_live_offline_queue_v1";
 
+function sourceLabeledLive(src: LiveSourceItem): boolean {
+  if (src.mode === "file_import" || src.connection_status === "historical_import") return false;
+  return src.is_live;
+}
+
+function eventIsHistorical(ev: LiveEventItem): boolean {
+  if (ev.source_mode === "file_import") return true;
+  const provenance = (ev.provenance || "").toLowerCase();
+  return provenance.includes("historical_import") || provenance.startsWith("dataset:");
+}
+
 export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = String(locale || "fr").toLowerCase().startsWith("fr");
   const copy = getLiveBiCopy(locale);
@@ -325,9 +336,9 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
 
   const handleDirectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const sec = selectedSector || data?.primary_sector?.sector_code || "retail";
+    const sec = selectedSector || data?.primary_sector?.sector_code || "";
     const parsedAmt = opAmount.trim() ? Number(opAmount) : null;
-    if (!companyId || !userId) return;
+    if (!companyId || !userId || !sec) return;
     const op: OfflineQueuedOp = {
       expected_company_id: companyId,
       expected_user_id: userId,
@@ -391,6 +402,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   };
 
   const pill = statusPill();
+  const visibleEvents = (data?.recent_events || []).filter((ev) => !eventIsHistorical(ev));
 
   return (
     <div className="space-y-5">
@@ -551,9 +563,22 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         </div>
       )}
 
-      {/* Sector Contextual KPIs */}
+      {/* Sector Contextual KPIs — only values the company query actually returned. */}
+      {(() => {
+        const sectorCode = data?.primary_sector?.sector_code || "";
+        const hideRetail = ["healthcare_services", "hair_barbershop", "wellness_beauty", "transport_logistics", "manufacturing_industry"].includes(sectorCode);
+        const supplied = (data?.kpis || []).filter((k) => {
+          if (hideRetail && (["sales_count", "revenue", "orders", "average_order_value", "products", "top_profitable_products", "loss_making_products"].includes(k.key) || /\b(sales?|orders?|products?|ventes?|commandes?|produits?)\b/i.test(`${k.label_fr} ${k.label_en}`))) {
+            return false;
+          }
+          return Number(k.value) !== 0 || Number(k.previous_value || 0) !== 0;
+        });
+        if (supplied.length === 0) {
+          return <p role="status" className="text-sm text-slate-500">{copy.noEventsYet}</p>;
+        }
+        return (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {(data?.kpis || []).map((k) => (
+        {supplied.map((k) => (
           <div key={k.key} className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08]">
             <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{isFr ? k.label_fr : k.label_en}</div>
             <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
@@ -567,6 +592,8 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           </div>
         ))}
       </div>
+        );
+      })()}
 
       {data && <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-white/10 dark:bg-[#0B132B]">
         <h3 className="font-bold">{isFr ? "Activité horaire — opérations reçues" : "Hourly activity — received operations"}</h3>
@@ -591,12 +618,16 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
             {[
               { label: isFr ? "Opérations" : "Operations", val: data.financial_lifecycle.operations_count, cur: "" },
-              { label: isFr ? "Ventes enregistrées" : "Recorded Sales", val: data.financial_lifecycle.sales_recorded, cur: data.currency },
+              { label: isFr ? "Ventes enregistrées" : "Recorded Sales", val: data.financial_lifecycle.sales_recorded, cur: data.currency, retail: true },
               { label: isFr ? "Factures émises" : "Invoices Issued", val: data.financial_lifecycle.invoices_issued, cur: data.currency },
               { label: isFr ? "Paiements autorisés" : "Authorized", val: data.financial_lifecycle.payment_authorized, cur: data.currency },
               { label: isFr ? "Encaisse confirmée" : "Confirmed Cash", val: data.financial_lifecycle.confirmed_bank_settlement, cur: data.currency, hi: true },
               { label: isFr ? "Remboursements" : "Refunds", val: data.financial_lifecycle.refunds, cur: data.currency },
-            ].map((step) => (
+            ].filter((step) => {
+              const sectorCode = data.primary_sector?.sector_code || "";
+              const hideRetail = ["healthcare_services", "hair_barbershop", "wellness_beauty", "transport_logistics", "manufacturing_industry"].includes(sectorCode);
+              return !(hideRetail && step.retail);
+            }).map((step) => (
               <div
                 key={step.label}
                 className={`p-3 rounded-xl border ${
@@ -697,10 +728,10 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      src.is_live ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300"
+                      sourceLabeledLive(src) ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    {src.is_live ? "LIVE" : src.connection_status}
+                    {sourceLabeledLive(src) ? "LIVE" : src.connection_status}
                   </span>
                 </div>
               ))}
@@ -715,11 +746,11 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           <Clock3 size={15} className="text-[#0076FF]" />
           <span>{copy.eventsStreamTitle}</span>
         </h3>
-        {(data?.recent_events || []).length === 0 ? (
+        {visibleEvents.length === 0 ? (
           <div className="text-xs text-slate-500">{copy.noEventsYet}</div>
         ) : (
           <div className="space-y-1.5 max-h-64 overflow-y-auto text-xs">
-            {(data?.recent_events || []).map((ev) => (
+            {visibleEvents.map((ev) => (
               <div key={ev.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={13} className="text-emerald-500" />

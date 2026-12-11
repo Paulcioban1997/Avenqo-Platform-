@@ -37,6 +37,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -66,9 +67,23 @@ export function AppShell({ children }: AppShellProps) {
 function AppShellContent({ children }: AppShellProps) {
   const pathname = usePathname();
   const intelligence = useIntelligenceMode();
-  const showHistoricalSource = !["/dashboard", "/accounting"].includes(pathname) || intelligence?.mode === "history";
+  const activeMode = intelligence?.mode ?? null;
+  const showHistoricalSource = !["/dashboard", "/accounting"].includes(pathname) || activeMode === "history";
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
+  const activeModeLabel = activeMode ? dataModeLabel(locale, activeMode) : null;
+  const headerModeLabel = activeMode === "live" || activeMode === "global" ? activeModeLabel : null;
+  const modeLabelForNav = (href: string) => {
+    if (!activeMode || !activeModeLabel) return null;
+    const onDashboard = href === "/dashboard" && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
+    const onAccounting = href === "/accounting" && (pathname === "/accounting" || pathname.startsWith("/accounting/"));
+    if (onDashboard) return activeModeLabel;
+    if (onAccounting && activeMode !== "global") return activeModeLabel;
+    return null;
+  };
+  const modeBadge = (label: string) => (
+    <span title={label} className="block truncate text-sm font-semibold text-emerald-600 dark:text-emerald-400">{label}</span>
+  );
   const chrome = getWorkspaceChrome(locale).copy;
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -396,7 +411,7 @@ function AppShellContent({ children }: AppShellProps) {
           )}
 
           <div data-testid="header-dataset-desktop" className="hidden min-w-0 md:block md:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[16rem]">
-            {showHistoricalSource ? <GlobalSourceSelector /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Live Intelligence</span> : null}
+            {showHistoricalSource ? <GlobalSourceSelector /> : headerModeLabel ? modeBadge(headerModeLabel) : null}
           </div>
         </div>
 
@@ -476,7 +491,7 @@ function AppShellContent({ children }: AppShellProps) {
         </div>
         {allows(["data:read", "data:manage", "retail:read"]) && (
           <div data-testid="header-dataset-mobile" className="min-w-0 px-2 pb-2 md:hidden sm:px-4">
-            {showHistoricalSource ? <GlobalSourceSelector wide /> : intelligence?.mode === "live" ? <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Live Intelligence</span> : null}
+            {showHistoricalSource ? <GlobalSourceSelector wide /> : headerModeLabel ? modeBadge(headerModeLabel) : null}
           </div>
         )}
         <div data-testid="header-search-tablet" className="hidden min-w-0 px-2 pb-2 md:block lg:hidden sm:px-4">
@@ -550,10 +565,12 @@ function AppShellContent({ children }: AppShellProps) {
                 {mainModules.map((item) => {
                   const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
                   const Icon = item.icon;
+                  const navModeLabel = modeLabelForNav(item.href);
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
+                      title={navModeLabel ?? undefined}
                       onClick={() => {
                         setIsSidebarOpen(false);
                         if (item.href === "/voice") setIsCopilotOpen(false);
@@ -567,9 +584,12 @@ function AppShellContent({ children }: AppShellProps) {
                           : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#94A3B8] dark:hover:text-[#F4F7FB] dark:hover:bg-[#111D3D]"
                       }`}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className={`w-4 h-4 ${isActive ? "text-blue-600 dark:text-white" : "text-slate-400 dark:text-slate-500"}`} />
-                        <span>{item.label}</span>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-blue-600 dark:text-white" : "text-slate-400 dark:text-slate-500"}`} />
+                        <span className="min-w-0">
+                          <span className="block truncate">{item.label}</span>
+                          {navModeLabel && <span className="block truncate text-[10px] font-medium opacity-80">{navModeLabel}</span>}
+                        </span>
                       </div>
                     </Link>
                   );

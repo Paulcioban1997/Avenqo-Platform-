@@ -242,6 +242,7 @@ def get_financial_overview(
     payload["currency_provenance"] = dynamic["currency_provenance"]
     payload["epistemological_tiers"] = dynamic["epistemological_tiers"]
     payload["visible_kpis"] = dynamic["visible_kpis"]
+    payload["headline_kpis"] = dynamic.get("headline_kpis") or []
     payload["kpi_library"] = dynamic["kpi_library"]
     payload["ar_aging"] = dynamic["ar_aging"]
     payload["ap_aging"] = dynamic["ap_aging"]

@@ -1,9 +1,87 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-request";
 
 type Original = { bytes: ArrayBuffer; type: "pdf" | "image" | "text" | "office"; url?: string };
+type PdfTask = import("pdfjs-dist").PDFDocumentLoadingTask;
+type PdfLoad = {
+  endpoint: string;
+  refs: Set<symbol>;
+  task: PdfTask | null;
+  ready: Promise<import("pdfjs-dist").PDFDocumentProxy | null>;
+};
+
+// The list thumbnail and the inspection dialog both preview one file. The first
+// caller parses it; the second reuses that pdf.js task. A full preview registers
+// as a listener before the thumbnail releases, so opening the dialog does not
+// destroy the task and parse the same bytes again.
+const pdfLoads = new Map<string, PdfLoad>();
+const pdfListeners = new Map<string, number>();
+
+function pdfCacheKey(endpoint: string, bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 48));
+  let hash = bytes.byteLength >>> 0;
+  for (let i = 0; i < view.length; i += 1) hash = Math.imul(hash, 33) + view[i];
+  return `${endpoint}:${hash >>> 0}`;
+}
+
+function releaseIdleLoads(endpoint: string) {
+  for (const [key, entry] of pdfLoads) {
+    if (entry.endpoint === endpoint && entry.refs.size === 0) {
+      pdfLoads.delete(key);
+      void entry.task?.destroy();
+    }
+  }
+}
+
+function listenForPdf(endpoint: string): () => void {
+  pdfListeners.set(endpoint, (pdfListeners.get(endpoint) ?? 0) + 1);
+  return () => {
+    const next = (pdfListeners.get(endpoint) ?? 1) - 1;
+    if (next <= 0) pdfListeners.delete(endpoint);
+    else pdfListeners.set(endpoint, next);
+    if (next <= 0) releaseIdleLoads(endpoint);
+  };
+}
+
+function releasePdf(key: string, owner: symbol) {
+  const entry = pdfLoads.get(key);
+  if (!entry?.refs.delete(owner)) return;
+  if (entry.refs.size > 0 || pdfListeners.has(entry.endpoint)) return;
+  pdfLoads.delete(key);
+  void entry.task?.destroy();
+}
+
+function sharePdf(key: string, endpoint: string, bytes: ArrayBuffer, owner: symbol): PdfLoad {
+  const existing = pdfLoads.get(key);
+  if (existing) {
+    existing.refs.add(owner);
+    return existing;
+  }
+  const entry: PdfLoad = {
+    endpoint,
+    refs: new Set([owner]),
+    task: null,
+    ready: Promise.resolve(null),
+  };
+  entry.ready = (async () => {
+    const pdfjs = await import("pdfjs-dist");
+    const stillNeeded = entry.refs.size > 0 || pdfListeners.has(endpoint);
+    if (!stillNeeded) return null;
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+    const task = pdfjs.getDocument({ data: bytes.slice(0), isEvalSupported: false });
+    entry.task = task;
+    if (entry.refs.size === 0 && !pdfListeners.has(endpoint)) {
+      pdfLoads.delete(key);
+      void task.destroy();
+      return null;
+    }
+    return task.promise;
+  })();
+  pdfLoads.set(key, entry);
+  return entry;
+}
 
 // Only passive formats are rendered. Never execute uploaded HTML/SVG/macros or
 // send private documents to a public Office/Google preview service.
@@ -16,10 +94,11 @@ export function originalType(filename: string): Original["type"] | null {
   return null;
 }
 
-export function OriginalDocumentPreview({ endpoint, filename, fr, compact = false }: {
-  endpoint: string; filename: string; fr: boolean; compact?: boolean;
+export function OriginalDocumentPreview({ endpoint, filename, fr, compact = false, suspended = false }: {
+  endpoint: string; filename: string; fr: boolean; compact?: boolean; suspended?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const pdfOwner = useRef(Symbol("pdf-preview"));
   const canvas = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(!compact);
   const [original, setOriginal] = useState<Original | null>(null);
@@ -30,6 +109,11 @@ export function OriginalDocumentPreview({ endpoint, filename, fr, compact = fals
   const [zoom, setZoom] = useState(100);
   const [rendering, setRendering] = useState(true);
   const type = originalType(filename);
+
+  useLayoutEffect(() => {
+    if (compact || suspended) return;
+    return listenForPdf(endpoint);
+  }, [compact, suspended, endpoint]);
 
   useEffect(() => {
     if (!compact || !host.current || typeof IntersectionObserver === "undefined") { setVisible(true); return; }
@@ -64,24 +148,24 @@ export function OriginalDocumentPreview({ endpoint, filename, fr, compact = fals
   }, [endpoint, filename, type, visible]);
 
   useEffect(() => {
-    if (!original || original.type !== "pdf") return;
+    if (suspended || !original || original.type !== "pdf") return;
     let cancelled = false;
-    let task: import("pdfjs-dist").PDFDocumentLoadingTask | undefined;
+    const key = pdfCacheKey(endpoint, original.bytes);
+    const entry = sharePdf(key, endpoint, original.bytes, pdfOwner.current);
     queueMicrotask(() => { if (!cancelled) setPdf(null); });
     void (async () => {
       try {
-        const pdfjs = await import("pdfjs-dist");
-        if (cancelled) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-        task = pdfjs.getDocument({ data: original.bytes.slice(0), isEvalSupported: false });
-        const loaded = await task.promise;
-        if (cancelled) return;
+        const loaded = await entry.ready;
+        if (cancelled || !loaded) return;
         setCount(loaded.numPages);
         setPdf(loaded);
       } catch { if (!cancelled) { setError(true); setRendering(false); } }
     })();
-    return () => { cancelled = true; void task?.destroy(); };
-  }, [original]);
+    return () => {
+      cancelled = true;
+      releasePdf(key, pdfOwner.current);
+    };
+  }, [original, suspended, endpoint]);
 
   useEffect(() => {
     if (!pdf) return;
