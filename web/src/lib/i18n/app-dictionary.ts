@@ -12,6 +12,7 @@ import {
 import { COPILOT_CHIPS_COPY } from "./copilot-chips-copy";
 import { getTranslations } from "./dictionary";
 import { getApplicationCatalog } from "./generated-app-catalogs";
+import { globalV3Text } from "./global-v3-copy";
 
 export type AppTranslations = {
   common: {
@@ -1127,7 +1128,31 @@ function withoutAiSuffix(value: string): string {
   return value.replace(/\s+(AI|IA|KI|ИИ|ШІ)$/u, "").replace(/^(AI|IA)\s+/u, "").trim();
 }
 
+const SHELL_SECTIONS = ["dashboard", "shell", "navigation"] as const;
+
+/** Shell and dashboard strings that would otherwise stay English in a non-English locale. */
+function withGlobalV3Fallbacks(translations: AppTranslations, locale: string): AppTranslations {
+  if (locale.startsWith("fr") || locale.startsWith("en")) return translations;
+  const localized = { ...translations };
+  for (const section of SHELL_SECTIONS) {
+    const english = enApp[section] as Record<string, unknown>;
+    const french = frApp[section] as Record<string, unknown>;
+    const current = translations[section] as Record<string, unknown>;
+    const next: Record<string, unknown> = { ...current };
+    for (const [key, value] of Object.entries(current)) {
+      if (typeof value !== "string" || value !== english[key] || typeof french[key] !== "string") continue;
+      next[key] = globalV3Text(locale, french[key] as string, value);
+    }
+    (localized as Record<string, unknown>)[section] = next;
+  }
+  return localized;
+}
+
 export function getAppTranslations(locale: LocaleCode | string): AppTranslations {
+  return withGlobalV3Fallbacks(buildAppTranslations(locale), locale);
+}
+
+function buildAppTranslations(locale: LocaleCode | string): AppTranslations {
   const base = locale === "fr" || locale === "fr-FR"
     ? frApp
     : locale === "es"

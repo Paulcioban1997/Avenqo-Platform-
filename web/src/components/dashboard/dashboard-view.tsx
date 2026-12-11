@@ -33,6 +33,7 @@ import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
 import { LiveDashboardPanel } from "@/components/dashboard/live-dashboard-panel";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import {
   DynamicKpiTile,
   KpiLibraryDrawer,
@@ -507,13 +508,13 @@ export function DashboardView({
               <span>{liveCopy.liveModeBtn}</span>
             </button>
           </div>}
-          <div className="min-w-0 max-w-full flex-1 sm:flex-initial">
-            <HorizontalScroller>
-              <div className="inline-flex w-max rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
+          <div className="order-first w-full min-w-0 sm:order-none sm:w-auto">
+              <div role="group" aria-label={globalV3Text(locale, "Période", "Period")} data-testid="dashboard-period-selector" className="flex w-full flex-wrap gap-1 rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs sm:inline-flex sm:w-auto">
                 <button
                   type="button"
+                  aria-pressed={dateRange === "all"}
                   onClick={() => setDateRange("all")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "all"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -523,8 +524,9 @@ export function DashboardView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={dateRange === "7d"}
                   onClick={() => setDateRange("7d")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "7d"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -534,8 +536,9 @@ export function DashboardView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={dateRange === "30d"}
                   onClick={() => setDateRange("30d")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "30d"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -545,8 +548,9 @@ export function DashboardView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={dateRange === "quarter"}
                   onClick={() => setDateRange("quarter")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                     dateRange === "quarter"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -557,13 +561,14 @@ export function DashboardView({
                 {dataDateSpan?.max_date && (
                   <button
                     type="button"
-                    onClick={() => setDateRange("dataset_30d")}
+                    aria-pressed={dateRange === "dataset_30d"}
+                  onClick={() => setDateRange("dataset_30d")}
                     title={
                       isFr
                         ? `30 derniers jours relatifs à la dernière date du fichier (${dataDateSpan.max_date}), distinct des jours calendaires actuels.`
                         : `Last 30 days relative to the dataset's final date (${dataDateSpan.max_date}), distinct from current calendar days.`
                     }
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
                       dateRange === "dataset_30d"
                         ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                         : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
@@ -574,22 +579,22 @@ export function DashboardView({
                 )}
                 <button
                   type="button"
+                  aria-pressed={dateRange === "custom"}
                   onClick={() => {
                     if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
                     if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
                     setDateRange("custom");
                   }}
-                  className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none inline-flex items-center gap-1 transition-colors cursor-pointer ${
                     dateRange === "custom"
                       ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
                       : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>{isFr ? "Personnalisé" : "Custom"}</span>
+                  <span>{isFr ? "Personnalisé" : t.dashboard.dateRangeCustom}</span>
                 </button>
               </div>
-            </HorizontalScroller>
           </div>
 
           {kpiLibrary.length > 0 && (
@@ -682,14 +687,14 @@ export function DashboardView({
 
       {/* Uniform-Height Dynamic KPI Grid — Auto-reflows with zero empty slots & zero N/A cards */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+        <div data-testid="dashboard-kpi-grid" className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
           <KPISkeleton />
           <KPISkeleton />
           <KPISkeleton />
           <KPISkeleton />
         </div>
       ) : effectiveTiles.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+        <div data-testid="dashboard-kpi-grid" className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
           {effectiveTiles.map((tile) => (
             <DynamicKpiTile
               key={tile.key}

@@ -24,6 +24,7 @@ class Translations {
     required this.phase4d,
     required this.phase4e,
     required this.agents,
+    this.dataModes = const DataModeStrings({}),
   });
 
   factory Translations.fromJson(Map<String, dynamic> json) {
@@ -60,6 +61,9 @@ class Translations {
         phase4d: Phase4dStrings.fromJson(json['phase4d'] as Map<String, dynamic>),
         phase4e: Phase4eStrings.fromJson(json['phase4e'] as Map<String, dynamic>),
         agents: AgentStrings.fromJson(json['agents'] as Map<String, dynamic>),
+        dataModes: json['dataModes'] is Map<String, dynamic>
+            ? DataModeStrings.fromJson(json['dataModes'] as Map<String, dynamic>)
+            : const DataModeStrings({}),
     );
   }
 
@@ -85,6 +89,55 @@ class Translations {
   final Phase4dStrings phase4d;
   final Phase4eStrings phase4e;
   final AgentStrings agents;
+  final DataModeStrings dataModes;
+}
+
+/// Company-space data modes. Generated from shared/locales/global_v3.json by
+/// scripts/sync_data_mode_strings.py; technical ids stay global, live, history.
+class DataModeStrings {
+  const DataModeStrings(this.values);
+
+  factory DataModeStrings.fromJson(Map<String, dynamic> json) =>
+      DataModeStrings(json.map((key, value) => MapEntry(key, value as String)));
+
+  static const Map<String, String> fallback = {
+    'modesLabel': 'Data modes',
+    'globalLabel': 'Global Data',
+    'liveLabel': 'Real-Time Data',
+    'historyLabel': 'Historical Data',
+    'globalDescription': 'Your company’s sites whose location is already stored.',
+    'liveDescription': 'Authorized events, sector activity and synchronization status.',
+    'historyDescription': 'Imported documents, periods, reports and selected sources.',
+    'snapshotNotice': 'An imported file is a snapshot, not a real-time feed.',
+    'noInventedCoordinates': 'No coordinates are invented.',
+    'storedSites': 'Stored sites',
+    'country': 'Country',
+    'city': 'City',
+    'timezone': 'Timezone',
+    'dayNight': 'Day / night',
+    'daytime': 'Daytime',
+    'nightTime': 'Night-time',
+    'siteData': 'Data for this site',
+    'openLive': 'Open real-time data',
+    'openHistory': 'Open historical data',
+    'noSites': 'No company has explicit business coordinates yet. No fictional marker is displayed.',
+    'enterCity': 'Enter the official city',
+    'mapUnavailable': 'The stored-site map is unavailable.',
+    'refresh': 'Refresh',
+    'industry': 'Industry',
+    'notProvided': 'not provided',
+    'humanResources': 'Human Resources',
+  };
+
+  final Map<String, String> values;
+
+  String value(String key) => values[key] ?? fallback[key] ?? key;
+
+  String label(String mode) => switch (mode) {
+        'global' => value('globalLabel'),
+        'live' => value('liveLabel'),
+        _ => value('historyLabel'),
+      };
 }
 
 class AgentStrings {
@@ -114,7 +167,7 @@ class AgentStrings {
     'crmName': 'CRM AI',
     'crmDescription':
         'Prioritize relationships, opportunities, and next best actions.',
-    'hrName': 'HR AI',
+    'hrName': 'Human Resources',
     'hrDescription':
         'Support people operations, workforce insights, and employee workflows.',
     'accountingName': 'Accounting AI',
