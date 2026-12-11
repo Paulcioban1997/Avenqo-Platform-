@@ -113,6 +113,12 @@ export function formatDynamicKpiScalar(
     }).format(num);
     return `${formatted}×`;
   }
+  if (item.unit === "km") {
+    const formatted = new Intl.NumberFormat(intlLoc, {
+      maximumFractionDigits: 1,
+    }).format(num);
+    return `${formatted} km`;
+  }
   if (item.unit === "score") {
     const formatted = new Intl.NumberFormat(intlLoc, {
       maximumFractionDigits: 1,

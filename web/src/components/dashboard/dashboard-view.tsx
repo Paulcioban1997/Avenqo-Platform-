@@ -26,6 +26,7 @@ import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useSession } from "@/lib/session-context";
+import { dashboardMatchesSelection } from "@/lib/dashboard-source-scope";
 import { useWorkspacePreference, isPreferenceString } from "@/lib/use-workspace-preference";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
@@ -209,8 +210,13 @@ export function DashboardView({
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number | null>(null);
   const [calendarReconnectNeeded, setCalendarReconnectNeeded] = useState(false);
   const [retailMetrics, setRetailMetrics] = useState<boolean | null>(null);
+  const [sourceScopeMode, setSourceScopeMode] = useState<string | null>(null);
 
   const loadRevision = useRef(0);
+  const selectedSource = useRef(session.sourceContext);
+  useEffect(() => {
+    selectedSource.current = session.sourceContext;
+  }, [session.sourceContext]);
   const userFirstName = session.identity?.user.first_name ?? userName;
   const currentTenant = session.identity?.company.name ?? tenantName;
   const canSaveOrgKpis = Boolean(
@@ -256,6 +262,7 @@ export function DashboardView({
     setRegionalSplit({ available: false, items: [] });
     setConversion({ available: false, value: null });
     setRetailMetrics(null);
+    setSourceScopeMode(null);
     try {
       const headers = getAuthHeaders();
       void apiFetch("/api/v1/crm/calendar/connection", { headers })
@@ -287,11 +294,17 @@ export function DashboardView({
           ? `/api/v1/dashboard?period=custom&date_from=${encodeURIComponent(customFrom)}&date_to=${encodeURIComponent(customTo)}`
           : `/api/v1/dashboard?period=${periodKey}`;
 
-      const res = await apiFetch(query, { headers });
-
-      if (res.ok) {
-        const data = await res.json();
+      let res = await apiFetch(query, { headers });
+      let data = res.ok ? await res.json() : null;
+      if (revision !== loadRevision.current) return;
+      if (data && !dashboardMatchesSelection(data.source_scope, selectedSource.current)) {
+        res = await apiFetch(query, { headers });
+        data = res.ok ? await res.json() : null;
         if (revision !== loadRevision.current) return;
+      }
+
+      if (res.ok && data) {
+        setSourceScopeMode(typeof data.source_scope?.mode === "string" ? data.source_scope.mode : null);
         setCurrency(data.company?.currency || "CAD");
         setRetailMetrics(data.sector?.retail_metrics !== false);
         if (Array.isArray(data.kpis)) {
@@ -336,10 +349,26 @@ export function DashboardView({
     }
   }, [dateRange, customFrom, customTo]);
 
+  const awaitSourceConfirmation = useCallback(() => {
+    loadRevision.current++;
+    setIsLoading(true);
+    setKpis({});
+    setVisibleDynamicKpis(null);
+    setPriorities([]);
+    setTrendPoints([]);
+  }, []);
+
   useEffect(() => {
+    // The previous source's figures must not stay on screen while a new selection is being saved.
+    if (session.sourceSelectionState === "pending") {
+      awaitSourceConfirmation();
+      return;
+    }
     void fetchDashboardData();
     return () => { loadRevision.current++; };
-  }, [fetchDashboardData, session.sourceRevision, session.identity?.company.id]);
+  }, [fetchDashboardData, awaitSourceConfirmation, session.sourceRevision, session.sourceSelectionState, session.identity?.company.id]);
+
+  const trendSubtitle = sourceScopeMode === "single" ? t.dashboard.trendSubtitleSingle : t.dashboard.trendSubtitle;
 
   const periodLabel = {
     all: t.dashboard.dateRangeAll,
@@ -443,7 +472,7 @@ export function DashboardView({
             )}
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
-            {t.dashboard.trendSubtitle}
+            {trendSubtitle}
             {dataDateSpan?.min_date && dataDateSpan?.max_date && (
               <span className="ml-2 font-medium text-slate-600 dark:text-slate-300">
                 · {isFr ? "Couverture source :" : "Source span:"} {dataDateSpan.min_date} → {dataDateSpan.max_date}
@@ -709,7 +738,7 @@ export function DashboardView({
                   {t.dashboard.trendTitle}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {t.dashboard.trendSubtitle}
+                  {trendSubtitle}
                 </p>
               </div>
               <div className="flex items-center gap-4 text-xs shrink-0">
