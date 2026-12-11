@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.models import (
@@ -41,6 +41,16 @@ class CommerceSyncRunner:
         "authorization_failed",
         "reauthorization_required",
         "insufficient_permissions",
+    )
+    # A transient provider outage or an interrupted (zombie) run must not leave a
+    # connection permanently stale: such FAILED connections are retried by the
+    # scheduled reconciliation. Authorization and invalid-data failures are not.
+    _TRANSIENT_FAILURES = (
+        "provider_temporarily_unavailable",
+        "rate_limited",
+        "provider_error",
+        "storage_unavailable",
+        "sync_failed",
     )
 
     def __init__(
@@ -155,11 +165,22 @@ class CommerceSyncRunner:
                     select(CommerceConnection.id, CommerceConnection.company_id).where(
                         CommerceConnection.provider.in_(("shopify", "woocommerce")),
                         CommerceConnection.encrypted_credentials.is_not(None),
-                        CommerceConnection.status.in_(self._RECONCILABLE_STATUSES),
                         or_(
-                            CommerceConnection.error_category.is_(None),
-                            CommerceConnection.error_category.notin_(
-                                self._NON_RETRYABLE_ERRORS
+                            and_(
+                                CommerceConnection.status.in_(self._RECONCILABLE_STATUSES),
+                                or_(
+                                    CommerceConnection.error_category.is_(None),
+                                    CommerceConnection.error_category.notin_(
+                                        self._NON_RETRYABLE_ERRORS
+                                    ),
+                                ),
+                            ),
+                            and_(
+                                CommerceConnection.status == CommerceConnectionStatus.FAILED.value,
+                                or_(
+                                    CommerceConnection.error_category.is_(None),
+                                    CommerceConnection.error_category.in_(self._TRANSIENT_FAILURES),
+                                ),
                             ),
                         ),
                     )

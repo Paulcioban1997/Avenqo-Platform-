@@ -1,0 +1,18 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "backend/Dockerfile.connector-ai-cron",
+    "watchPatterns": [
+      "backend/Dockerfile.connector-ai-cron",
+      "backend/railway.connector-ai-cron.json",
+      "backend/app/services/connector_ai_cron_trigger.py",
+      "backend/app/services/scheduler_http.py"
+    ]
+  },
+  "deploy": {
+    "startCommand": "python -m backend.app.services.connector_ai_cron_trigger",
+    "cronSchedule": "*/5 * * * *",
+    "restartPolicyType": "NEVER"
+  }
+}
