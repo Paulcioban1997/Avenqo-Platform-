@@ -174,18 +174,16 @@ class VoiceToolGuard:
         user_id: UUID | None,
     ) -> None:
         from backend.app.voice.selected_source_intelligence import (
-            PRIVATE_DATA_TOOLS,
             assert_tool_allowed_for_selected_sources,
             classify_voice_data_intent,
             log_voice_source_access,
             resolve_authorized_selected_sources,
             staff_role_for_log,
+            voice_tool_requires_selected_source,
         )
 
-        if tool_name not in PRIVATE_DATA_TOOLS and tool_name not in VOICE_RETAIL_NATIVE_TOOLS:
-            mapping = action_for_tool(tool_name)
-            if mapping is None or mapping[0] not in {"retail", "accounting", "marketing", "cross_agent"}:
-                return
+        if not voice_tool_requires_selected_source(tool_name):
+            return
 
         effective = TenantContext(tenant.company_id, user_id if user_id is not None else tenant.user_id)
         resolution = resolve_authorized_selected_sources(
