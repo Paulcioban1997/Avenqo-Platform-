@@ -122,8 +122,8 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
-  const plans = within(catalog).getByRole("table", { name: "Forfaits mensuels" });
-  const addons = within(catalog).getByRole("table", { name: "Compléments de crédits" });
+  const plans = await within(catalog).findByRole("table", { name: "Forfaits mensuels" });
+  const addons = await within(catalog).findByRole("table", { name: "Compléments de crédits" });
   const base = within(plans).getByRole("row", { name: /Base/ });
   const professional = within(plans).getByRole("row", { name: /Professional/ });
   const enterprise = within(plans).getByRole("row", { name: /Enterprise/ });
