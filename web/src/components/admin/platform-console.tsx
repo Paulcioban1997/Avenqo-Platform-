@@ -513,7 +513,7 @@ export function PlatformConsole() {
                 >
                   <Menu size={20} />
                 </button>
-                <div className="min-w-0">
+                <div className="hidden min-w-0 sm:block">
                   <p className="truncate text-sm font-bold tracking-tight sm:text-base">AVENQO · Super Admin</p>
                   <p className="truncate text-xs text-slate-500 dark:text-slate-400">PMC Solutions AI Inc.</p>
                 </div>
@@ -740,7 +740,7 @@ function Dashboard({
 
   return (
     <>
-      <section className="flex flex-col justify-between gap-5 rounded-3xl border border-blue-900/10 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900 to-[#0b1c34] px-6 py-7 text-white shadow-xl shadow-blue-950/10 dark:border-white/[0.06] sm:flex-row sm:items-end sm:px-8">
+      <section className="flex flex-col justify-between gap-5 rounded-3xl border border-blue-900/10 bg-[#0b1c34] bg-radial-[ellipse_at_top_right] from-blue-900 to-[#0b1c34] px-6 py-7 text-white shadow-xl shadow-blue-950/10 dark:border-white/[0.06] sm:flex-row sm:items-end sm:px-8">
         <div>
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-200/[0.08] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] text-cyan-200">
             <Activity size={13} />
@@ -1163,7 +1163,7 @@ function CommercialCatalogPanel({
       {error && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {catalog && (
         <div className="mt-5 space-y-5">
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table aria-label={t("Forfaits mensuels", "Monthly plans")} className="w-full min-w-[860px] text-left text-sm">
               <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <tr>
@@ -1193,7 +1193,7 @@ function CommercialCatalogPanel({
               </tbody>
             </table>
           </div>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table aria-label={t("Compléments de crédits", "Credit add-ons")} className="w-full min-w-[640px] text-left text-sm">
               <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <tr>
@@ -1429,7 +1429,7 @@ function CompanyDirectory({
           </div>
         </div>
         {deletionNotice && <p role="alert" className="border-b border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800 dark:border-red-300/20 dark:bg-red-400/10 dark:text-red-100">{deletionNotice}</p>}
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table aria-label={t("Entreprises clientes", "Client companies")} className="w-full min-w-[1480px] text-left text-sm">
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-white/[0.025] dark:text-slate-400">
               <tr>

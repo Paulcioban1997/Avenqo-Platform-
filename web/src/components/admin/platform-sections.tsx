@@ -122,7 +122,7 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
       </section>
       <section className={surface}>
         <h2 className="font-semibold">{t("États par classification", "States by classification")}</h2>
-        <div className="mt-4 overflow-x-auto">
+        <div className="relative mt-4 overflow-x-auto">
           <table aria-label={t("États d’abonnement par classification", "Subscription states by classification")} className="w-full min-w-[520px] text-left text-sm">
             <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <tr><th scope="col" className="px-3 py-2">{t("État", "State")}</th>{classes.map((key) => <th key={key} scope="col" className="px-3 py-2">{key}</th>)}</tr>
@@ -138,7 +138,7 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
       </section>
       <section className={surface}>
         <h2 className="font-semibold">{t("Abonnements par entreprise", "Subscriptions by company")}</h2>
-        <div className="mt-4 overflow-x-auto">
+        <div className="relative mt-4 overflow-x-auto">
           <table aria-label={t("Abonnements par entreprise", "Subscriptions by company")} className="w-full min-w-[760px] text-left text-sm">
             <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <tr>
@@ -216,8 +216,8 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
       {!connected && <Unavailable title={t("Données commerciales non connectées", "Commercial data not connected")} body={t("Aucun encaissement Live rattaché à une entreprise commerciale n’est disponible.", "No Live collection linked to a commercial company is available.")} />}
       <section className={surface}>
         <h2 className="font-semibold">{t("Encaissements par période", "Collections by period")}</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table aria-label={t("Encaissements par période", "Collections by period")} className="w-full min-w-[420px] text-left text-sm">
+        <div className="relative mt-4 overflow-x-auto">
+          <table aria-label={t("Encaissements par période", "Collections by period")} className="w-full text-left text-sm">
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
               {PERIODS.map((period) => (
                 <tr key={period}>
