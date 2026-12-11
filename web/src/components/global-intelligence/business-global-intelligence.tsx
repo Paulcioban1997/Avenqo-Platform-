@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Globe2, RefreshCw } from "lucide-react";
+import { Building2, ChartNoAxesCombined, Globe2, Moon, Radio, RefreshCw, Sun } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { EarthGlobe, type EarthMarker } from "./earth-globe";
-import { formatZonedDateTime } from "./solar-position";
+import { formatZonedDateTime, isDaylightAt } from "./solar-position";
+import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
 
 interface CompanySiteMarker extends EarthMarker {
   city: string | null;
@@ -27,7 +28,7 @@ interface MarkerResponse {
   markers: CompanySiteMarker[];
 }
 
-export function BusinessGlobalIntelligence() {
+export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode: Exclude<DataMode, "global">) => void } = {}) {
   const { locale } = useLocale();
   const t = useCallback(
     (french: string, english: string) => globalV3Text(locale, french, english),
@@ -50,7 +51,7 @@ export function BusinessGlobalIntelligence() {
       const payload = await response.json() as MarkerResponse;
       if (payload.scope !== "tenant_company_sites") throw new Error("invalid_scope");
       setData(payload);
-      setSelected((current) => payload.markers.find((item) => item.id === current?.id) ?? null);
+      setSelected((current) => payload.markers.find((item) => item.id === current?.id) ?? payload.markers[0] ?? null);
     } catch {
       setError(t(
         "La cartographie des sites enregistrés est indisponible.",
@@ -89,26 +90,31 @@ export function BusinessGlobalIntelligence() {
   const selectedPlace = selected
     ? [selected.city, selected.country].filter(Boolean).join(", ")
     : "";
+  const selectedDaylight = selected ? isDaylightAt(clock, selected.latitude, selected.longitude) : null;
+  const openMode = (mode: Exclude<DataMode, "global">) => {
+    if (onOpenMode) onOpenMode(mode);
+    else window.location.assign(dataModeHref("/dashboard", mode));
+  };
 
   return (
     <section className="space-y-5">
-      <header className="flex flex-col gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-6 text-white shadow-2xl shadow-blue-950/30 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-4 text-white sm:p-6 shadow-2xl shadow-blue-950/30 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">
             AVENQO · {t("Espace client", "Client workspace")}
           </p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
           <p className="mt-2 max-w-3xl text-sm text-blue-100/70">
             {t(
-              "Sites de votre entreprise dont l’emplacement est déjà enregistré. Aucune coordonnée n’est inventée.",
-              "Your company’s sites whose location is already stored. No coordinates are invented.",
-            )}
+              "Sites de votre entreprise dont l’emplacement est déjà enregistré.",
+              "Your company’s sites whose location is already stored.",
+            )} {t("Aucune coordonnée n’est inventée.", "No coordinates are invented.")}
           </p>
           <p className="mt-3 inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-3 py-1 text-xs font-semibold text-cyan-100">
             {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
           </p>
         </div>
-        <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-50">
+        <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl sm:self-auto border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-50">
           <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           {t("Actualiser", "Refresh")}
         </button>
@@ -116,10 +122,10 @@ export function BusinessGlobalIntelligence() {
 
       {error && <p role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <RealMetric icon={<Building2 size={18} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(markers.length) : "—"} />
         <RealMetric icon={<Globe2 size={18} />} label={t("Pays avec coordonnées", "Countries with coordinates")} value={data ? new Intl.NumberFormat(locale).format(countries) : "—"} />
-        <RealMetric icon={<RefreshCw size={18} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact />
+        <RealMetric icon={<RefreshCw size={18} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.7fr)]">
@@ -136,7 +142,7 @@ export function BusinessGlobalIntelligence() {
           )}
           onSelect={(marker) => setSelected(marker as CompanySiteMarker)}
         />
-        <aside className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-cyan-400/15 dark:bg-[#08172c]">
+        <aside aria-live="polite" className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-cyan-400/15 dark:bg-[#08172c]">
           {selected ? (
             <div className="space-y-4">
               <div className="flex items-start gap-3">
@@ -153,9 +159,29 @@ export function BusinessGlobalIntelligence() {
                 label={t("Heure locale", "Local time")}
                 value={selectedLocalTime ?? t("Fuseau horaire invalide", "Invalid timezone")}
               />
+              <div className="border-b border-slate-200 pb-3 dark:border-white/10">
+                <p className="text-xs text-slate-500">{t("Jour / nuit", "Day / night")}</p>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold">
+                  {selectedDaylight
+                    ? <Sun aria-hidden size={15} className="text-amber-500" />
+                    : <Moon aria-hidden size={15} className="text-indigo-400" />}
+                  {selectedDaylight ? t("Jour", "Daytime") : t("Nuit", "Night-time")}
+                </p>
+              </div>
+              <nav aria-label={t("Données de ce site", "Data for this site")} className="space-y-2 pt-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Données de ce site", "Data for this site")}</p>
+                <button type="button" onClick={() => openMode("live")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400">
+                  <Radio aria-hidden size={16} className="shrink-0" />
+                  <span>{t("Ouvrir les données en temps réel", "Open real-time data")}</span>
+                </button>
+                <button type="button" onClick={() => openMode("history")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
+                  <ChartNoAxesCombined aria-hidden size={16} className="shrink-0" />
+                  <span>{t("Ouvrir les données historiques", "Open historical data")}</span>
+                </button>
+              </nav>
             </div>
           ) : (
-            <div className="flex min-h-72 flex-col items-center justify-center text-center">
+            <div className="flex min-h-56 flex-col items-center justify-center text-center sm:min-h-72">
               <Globe2 size={34} className="text-cyan-500" />
               <h2 className="mt-4 font-bold">{t("Sélectionnez un marqueur", "Select a marker")}</h2>
               <p className="mt-2 text-sm text-slate-500">{t("Seuls les sites de votre entreprise dont l’emplacement est enregistré peuvent apparaître ici.", "Only your company’s sites with a stored location can appear here.")}</p>
@@ -172,10 +198,10 @@ export function BusinessGlobalIntelligence() {
   );
 }
 
-function RealMetric({ icon, label, value, compact = false }: { icon: React.ReactNode; label: string; value: string; compact?: boolean }) {
-  return <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-cyan-400/10 dark:bg-[#08172c]">
-    <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">{icon}{label}</div>
-    <p className={`mt-2 font-extrabold ${compact ? "text-sm" : "text-2xl"}`}>{value}</p>
+function RealMetric({ icon, label, value, compact = false, wide = false }: { icon: React.ReactNode; label: string; value: string; compact?: boolean; wide?: boolean }) {
+  return <div className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-cyan-400/10 dark:bg-[#08172c] ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
+    <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-500"><span className="shrink-0">{icon}</span><span className="min-w-0 [overflow-wrap:anywhere]">{label}</span></div>
+    <p className={`mt-2 font-extrabold ${compact ? "text-sm" : "text-xl sm:text-2xl"}`}>{value}</p>
   </div>;
 }
 

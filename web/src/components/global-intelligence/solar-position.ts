@@ -23,6 +23,18 @@ export function solarDirectionFromUtc(now: Date): SolarDirection {
   return { x: x / length, y: y / length, z: z / length };
 }
 
+/** Same subsolar point as the globe shader: daylight when the sun is above the site's horizon. */
+export function isDaylightAt(now: Date, latitude: number, longitude: number): boolean {
+  const sun = solarDirectionFromUtc(now);
+  const declination = Math.asin(sun.y);
+  const subsolarLongitude = Math.atan2(sun.z, sun.x);
+  const lat = latitude * DEG_TO_RAD;
+  const hourAngle = longitude * DEG_TO_RAD - subsolarLongitude;
+  const elevation = Math.sin(lat) * Math.sin(declination)
+    + Math.cos(lat) * Math.cos(declination) * Math.cos(hourAngle);
+  return elevation > 0;
+}
+
 export function formatZonedDateTime(now: Date, timeZone: string, locale: string): string | null {
   try {
     return new Intl.DateTimeFormat(locale, {

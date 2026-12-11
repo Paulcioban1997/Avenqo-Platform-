@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Expand, Minus, Pause, Play, Plus } from "lucide-react";
+import { Expand, Minus, Moon, Pause, Play, Plus, Sun } from "lucide-react";
 import * as THREE from "three";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { formatZonedDateTime, solarDirectionFromUtc } from "./solar-position";
+import { formatZonedDateTime, isDaylightAt, solarDirectionFromUtc } from "./solar-position";
 
 export interface EarthMarker {
   id: string;
@@ -324,7 +324,7 @@ export function EarthGlobe({
 
   return (
     <div
-      className={`relative h-[clamp(390px,52vw,620px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/20 bg-[radial-gradient(circle_at_50%_50%,#102b57_0%,#061329_45%,#020611_100%)] ${className}`}
+      className={`relative h-[clamp(320px,62vw,620px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/20 bg-[radial-gradient(circle_at_50%_50%,#102b57_0%,#061329_45%,#020611_100%)] ${className}`}
       aria-label={ariaLabel}
     >
       <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" hidden={webglFailed} />
@@ -348,7 +348,7 @@ export function EarthGlobe({
                     <button
                       type="button"
                       onClick={() => onSelectRef.current?.(marker)}
-                      className="w-full rounded-2xl border border-cyan-300/30 bg-slate-950/80 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                      className="w-full rounded-2xl border border-cyan-300/30 bg-slate-950/80 px-4 py-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
                     >
                       <span className="block font-semibold">{marker.name}</span>
                       {place && (
@@ -366,6 +366,9 @@ export function EarthGlobe({
                           {label("Heure locale", "Local time")}: {localTime ?? label("Fuseau horaire invalide", "Invalid timezone")}
                         </span>
                       )}
+                      <span className="mt-1 block text-xs text-cyan-100">
+                        {label("Jour / nuit", "Day / night")}: {isDaylightAt(clock, marker.latitude, marker.longitude) ? label("Jour", "Daytime") : label("Nuit", "Night-time")}
+                      </span>
                     </button>
                   </li>
                 );
@@ -374,17 +377,17 @@ export function EarthGlobe({
           )}
         </div>
       </div>
-      <div className="absolute left-4 top-4 rounded-full border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-cyan-100 backdrop-blur">
+      <div className="absolute start-4 top-4 rounded-full border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-cyan-100 backdrop-blur">
         UTC {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(clock)}
       </div>
-      {!webglFailed && <div className="absolute right-4 top-4 flex gap-2">
-        <button type="button" onClick={() => zoom(-0.12)} aria-label="Zoom in" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
-        <button type="button" onClick={() => zoom(0.12)} aria-label="Zoom out" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
+      {!webglFailed && <div className="absolute end-4 top-4 flex gap-2">
+        <button type="button" onClick={() => zoom(-0.12)} aria-label={label("Zoom avant", "Zoom in")} title={label("Zoom avant", "Zoom in")} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
+        <button type="button" onClick={() => zoom(0.12)} aria-label={label("Zoom arrière", "Zoom out")} title={label("Zoom arrière", "Zoom out")} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
         <button type="button" onClick={() => setRotating((value) => {
           rotatingRef.current = !value;
           return !value;
-        })} aria-label={rotating ? "Pause rotation" : "Resume rotation"} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600">{rotating ? <Pause size={16} /> : <Play size={16} />}</button>
-        <button type="button" onClick={() => void hostRef.current?.parentElement?.requestFullscreen()} aria-label="Fullscreen globe" className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Expand size={16} /></button>
+        })} aria-label={rotating ? label("Mettre la rotation en pause", "Pause rotation") : label("Reprendre la rotation", "Resume rotation")} aria-pressed={!rotating} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600">{rotating ? <Pause size={16} /> : <Play size={16} />}</button>
+        <button type="button" onClick={() => void hostRef.current?.parentElement?.requestFullscreen()} aria-label={label("Plein écran", "Full screen")} title={label("Plein écran", "Full screen")} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Expand size={16} /></button>
       </div>}
       {!webglFailed && markers.length === 0 && (
         <div className="pointer-events-none absolute inset-x-6 bottom-6 rounded-2xl border border-amber-300/20 bg-slate-950/80 p-4 text-center text-sm text-amber-100 backdrop-blur">
@@ -400,13 +403,16 @@ export function EarthGlobe({
               onClick={() => onSelectRef.current?.(marker)}
               className="shrink-0 rounded-full border border-cyan-300/20 bg-slate-950/75 px-3 py-1.5 text-xs font-semibold text-cyan-50 backdrop-blur transition hover:border-cyan-300/60 hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
             >
-              <span className="mr-1.5 inline-block size-2 rounded-full" style={{ backgroundColor: marker.color ?? "#22d3ee" }} />
+              <span className="me-1.5 inline-block size-2 rounded-full" style={{ backgroundColor: marker.color ?? "#22d3ee" }} />
               {marker.name}
+              {isDaylightAt(clock, marker.latitude, marker.longitude)
+                ? <><Sun aria-hidden className="ms-1.5 inline h-3 w-3 text-amber-300" /><span className="sr-only"> · {label("Jour", "Daytime")}</span></>
+                : <><Moon aria-hidden className="ms-1.5 inline h-3 w-3 text-indigo-200" /><span className="sr-only"> · {label("Nuit", "Night-time")}</span></>}
             </button>
           ))}
         </div>
       )}
-      <p className="absolute bottom-3 left-4 text-[10px] text-slate-400">
+      <p className="absolute bottom-3 start-4 text-[10px] text-slate-400">
         NASA Blue Marble / Black Marble 2016
       </p>
     </div>

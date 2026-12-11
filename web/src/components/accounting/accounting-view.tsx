@@ -2451,7 +2451,7 @@ export function AccountingView() {
         <div className="space-y-5">
           {/* 4 KPI Row Maximum (never repeated numbers, never >4 in default mode) */}
           {headlineKpis ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+            <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
               {headlineKpis.map((item) =>
                 item.calculable && item.value !== null && item.value !== undefined ? (
                   <DynamicKpiTile
@@ -2481,7 +2481,7 @@ export function AccountingView() {
             </div>
           ) : dynamicVisible !== null ? (
             dynamicVisible.length > 0 || isStrictlyUpToDate || totalPendingCount > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
                 {dynamicVisible.map((item) => (
                   <DynamicKpiTile
                     key={item.key}
@@ -2574,7 +2574,7 @@ export function AccountingView() {
               </div>
             )
           ) : hasConfirmedLedger || invoices.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+            <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
               {hasConfirmedLedger && (
                 <>
                   <button
