@@ -63,7 +63,8 @@ from shared.ai_engine.dataset_ingestion.exceptions import (
 from shared.ai_engine.dataset_ingestion.loader import CompanyDatasetLoader, LoadedDataset
 from shared.ai_engine.dataset_ingestion.prepared_dataset import PreparedCompanyDataset
 from shared.ai_engine.dataset_ingestion.profiling import CompanyDatasetProfile, DatasetProfiler
-from shared.ai_engine.dataset_ingestion.quality import DataQualityStatus, assess_quality
+from shared.ai_engine.dataset_ingestion.quality import DataQualityStatus
+from shared.ai_engine.dataset_ingestion.quality_context import build_quality_assessment
 from shared.ai_engine.dataset_ingestion.readiness import CapabilityReadiness, assess_capability_readiness
 from shared.ai_engine.dataset_ingestion.storage import DatasetStorage, LocalDatasetStorage
 from shared.ai_engine.dataset_management.service import DatasetManagementService
@@ -440,7 +441,14 @@ class CompanyDatasetIngestionService:
         rows = self._reload_current_version_rows(dataset)
         columns = tuple(dict.fromkeys(key for row in rows for key in row)) if rows else ()
         cleaned_rows, cleaning_report = self._cleaner.clean(rows, accepted_mapping)
-        quality = assess_quality(cleaning_report)
+        quality = build_quality_assessment(
+            cleaning_report,
+            accepted_mapping=accepted_mapping,
+            mapping_suggestions=dataset.mapping.mapping_json.get("suggestions") or [],
+            rows=cleaned_rows,
+            dataset_name=dataset.name,
+            columns=columns,
+        )
         profile = self._profiler.profile(cleaned_rows, columns)
         readiness = assess_capability_readiness(set(accepted_mapping.values()))
         version_number = self._current_version_number(dataset)
@@ -579,11 +587,28 @@ class CompanyDatasetIngestionService:
         version_number: int,
     ) -> None:
         cleaned_rows, cleaning_report = self._cleaner.clean(rows, accepted_mapping)
-        quality = assess_quality(cleaning_report)
+        mapping_suggestions = []
+        if dataset.mapping is not None:
+            mapping_suggestions = list(dataset.mapping.mapping_json.get("suggestions") or [])
+        quality = build_quality_assessment(
+            cleaning_report,
+            accepted_mapping=accepted_mapping,
+            mapping_suggestions=mapping_suggestions,
+            rows=cleaned_rows,
+            dataset_name=dataset.name,
+            columns=columns,
+        )
         _, post_cleaning_report = self._cleaner.clean(
             [dict(row) for row in cleaned_rows], accepted_mapping
         )
-        quality_after = assess_quality(post_cleaning_report)
+        quality_after = build_quality_assessment(
+            post_cleaning_report,
+            accepted_mapping=accepted_mapping,
+            mapping_suggestions=mapping_suggestions,
+            rows=cleaned_rows,
+            dataset_name=dataset.name,
+            columns=columns,
+        )
         null_counts = {kind.value: count for kind, count in quality.null_counts}
         relevant_missing_values = sum(
             null_counts.get(kind, 0)
@@ -651,6 +676,36 @@ class CompanyDatasetIngestionService:
                 "quality_score_before": quality.score,
                 "quality_score_after": quality_after.score,
                 "quality_reasons": list(quality.reasons),
+                "quality_formula": quality.formula,
+                "quality_source_type": quality.source_type,
+                "quality_pillars": (
+                    {
+                        "intrinsic": quality.pillars.intrinsic,
+                        "analytical_coverage": quality.pillars.analytical_coverage,
+                        "freshness": quality.pillars.freshness,
+                    }
+                    if quality.pillars is not None
+                    else {}
+                ),
+                "quality_score_detail": dict(quality.score_detail),
+                "quality_anomalies": [
+                    {
+                        "code": item.code,
+                        "severity": item.severity,
+                        "message": item.message,
+                        "field": item.field,
+                        "count": item.count,
+                    }
+                    for item in quality.anomalies
+                ],
+                "quality_recommendations": [
+                    {
+                        "code": item.code,
+                        "message": item.message,
+                        "priority": item.priority,
+                    }
+                    for item in quality.recommendations
+                ],
                 "quality_dimensions": (
                     {
                         name: getattr(quality.dimensions, name)
