@@ -42,9 +42,11 @@ import {
 import {
   amountLabel,
   compactNumber,
+  metricLabel,
   type Classification,
   type CommercialCatalog,
   type Company,
+  type CompanyScope,
   type CompanySortKey,
   type CurrencyAmount,
   type Overview,
@@ -150,7 +152,12 @@ function isCommandSlot(slot: unknown): slot is CommandSlot {
   if (!slot || typeof slot !== "object") return false;
   const value = slot as Partial<CommandSlot>;
   if (value.status === "stored") return isMoneyList(value.amounts, false);
-  return value.status === "not_connected" || value.status === "not_stored" || value.status === "not_reconciled" || value.status === "not_performed"
+  return value.status === "not_connected"
+    || value.status === "not_stored"
+    || value.status === "not_reconciled"
+    || value.status === "not_performed"
+    || value.status === "zero"
+    || value.status === "unavailable"
     ? isClosedSlot(slot, value.status)
     : false;
 }
@@ -216,6 +223,7 @@ export function PlatformConsole() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [period, setPeriod] = useState<Period>("month");
+  const [companyScope, setCompanyScope] = useState<CompanyScope>("all");
   const [search, setSearch] = useState("");
   const [classificationFilter, setClassificationFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -244,7 +252,7 @@ export function PlatformConsole() {
     setLoading(true);
     setError("");
     try {
-      const response = await apiFetch("/api/v1/platform/overview", { cache: "no-store" });
+      const response = await apiFetch(`/api/v1/platform/overview?company_scope=${companyScope}`, { cache: "no-store" });
       const payload = await response.json() as Overview;
       if (payload.scope !== "platform_metadata_only" || payload.business_access || payload.impersonation) {
         throw new Error("Réponse de périmètre plateforme invalide.");
@@ -255,7 +263,7 @@ export function PlatformConsole() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [companyScope]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void reload(), 0);
@@ -616,6 +624,8 @@ export function PlatformConsole() {
             {data && view === "mission" && (
               <Dashboard
                 data={data}
+                companyScope={companyScope}
+                onCompanyScopeChange={setCompanyScope}
                 selectedPeriod={period}
                 onPeriodChange={setPeriod}
                 locale={language}
@@ -681,12 +691,16 @@ export function PlatformConsole() {
 
 function Dashboard({
   data,
+  companyScope,
+  onCompanyScopeChange,
   selectedPeriod,
   onPeriodChange,
   locale,
   t,
 }: {
   data: Overview;
+  companyScope: CompanyScope;
+  onCompanyScopeChange: (value: CompanyScope) => void;
   selectedPeriod: Period;
   onPeriodChange: (value: Period) => void;
   locale: string;
@@ -694,8 +708,14 @@ function Dashboard({
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const commercialCount = data.company_classifications.commercial ?? 0;
-  const selectedRevenue = data.collected_by_period[selectedPeriod] ?? [];
-  const verifiedRevenue = data.commercial_data_status === "connected";
+  const scopedCollections = data.scoped_collections;
+  const selectedRevenue = (scopedCollections?.collected_by_period?.[selectedPeriod]
+    ?? data.collected_by_period[selectedPeriod]
+    ?? []);
+  const collectionsStatus = scopedCollections?.status
+    ?? data.metric_availability?.commercial_collections
+    ?? (data.commercial_data_status === "connected" ? "zero" : "unavailable");
+  const collectionsConnected = collectionsStatus === "stored" || collectionsStatus === "zero";
   const periodLabels: Record<Period, string> = {
     today: t("Aujourd’hui", "Today"),
     week: t("Cette semaine", "This week"),
@@ -703,8 +723,21 @@ function Dashboard({
     quarter: t("Ce trimestre", "This quarter"),
     year: t("Cette année", "This year"),
   };
-  const planItems = Object.entries(data.commercial_plans).sort((a, b) => b[1] - a[1]);
+  const scopeLabels: Record<CompanyScope, string> = {
+    all: t("Toutes les entreprises", "All companies"),
+    commercial: t("Clients commerciaux", "Commercial clients"),
+    test: t("Entreprises de test", "Test companies"),
+    demo: t("Comptes démo", "Demo accounts"),
+  };
+  const planSource = data.plans ?? data.commercial_plans;
+  const planItems = Object.entries(planSource).sort((a, b) => b[1] - a[1]);
   const planTotal = planItems.reduce((sum, [, count]) => sum + count, 0);
+  const testCollections = data.collections_by_classification?.test;
+  const demoCollections = data.collections_by_classification?.demo;
+  const aiCreditsLabel = data.ai_credits_used == null
+    ? metricLabel(data.ai_credits_status ?? "unavailable", t, "")
+    : compactNumber(data.ai_credits_used, locale);
+  const trendSeries = scopedCollections?.revenue_trend ?? data.revenue_trend;
   const planGradient = planItems.reduce((state, [, count], index) => {
     const start = state.offset;
     const end = start + (planTotal ? count / planTotal * 100 : 0);
@@ -713,12 +746,16 @@ function Dashboard({
     state.offset = end;
     return state;
   }, { offset: 0, stops: [] as string[] });
-  const trendByCurrency = data.revenue_trend.reduce<Record<string, TrendPoint[]>>((groups, point) => {
+  const trendByCurrency = trendSeries.reduce<Record<string, TrendPoint[]>>((groups, point) => {
     (groups[point.currency] ??= []).push(point);
     return groups;
   }, {});
   const globeCompanies = data.companies.filter(
-    (company) => company.globe_visible && Number.isFinite(company.latitude) && Number.isFinite(company.longitude),
+    (company) => {
+      if (!(company.globe_visible && Number.isFinite(company.latitude) && Number.isFinite(company.longitude))) return false;
+      if (companyScope === "all") return true;
+      return company.classification === companyScope;
+    },
   );
   const globeMarkers: EarthMarker[] = globeCompanies.map((company) => ({
     id: company.id,
@@ -813,11 +850,51 @@ function Dashboard({
         </aside>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={t("Filtre de cohorte", "Cohort filter")} className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-3 dark:border-white/[0.07] dark:bg-[#0b192a]">
+        {(Object.keys(scopeLabels) as CompanyScope[]).map((scope) => {
+          const active = companyScope === scope;
+          return (
+            <button
+              key={scope}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onCompanyScopeChange(scope)}
+              className={`min-h-11 rounded-xl px-3 text-xs font-semibold transition ${
+                active
+                  ? "bg-blue-600 text-white"
+                  : "border border-slate-200 text-slate-600 hover:border-blue-300 dark:border-white/10 dark:text-slate-300"
+              }`}
+            >
+              {scopeLabels[scope]}
+            </button>
+          );
+        })}
+        <p className="w-full px-1 pt-1 text-[11px] leading-5 text-slate-500">
+          {t(
+            "Les encaissements commerciaux Live restent séparés des paiements test/démo. Aucune transaction fictive n’est créée.",
+            "Commercial Live collections stay separate from test/demo payments. No fictional transaction is created.",
+          )}
+        </p>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <MetricCard title={t("Entreprises enregistrées", "Registered companies")} value={compactNumber(data.companies_count, locale)} sub={`${compactNumber(data.scoped_companies_count ?? data.companies_count, locale)} ${t("dans le filtre", "in filter")}`} icon={<Building2 size={18} />} tone="blue" />
         <MetricCard title={t("Entreprises commerciales", "Commercial companies")} value={compactNumber(commercialCount, locale)} sub={`${compactNumber(data.company_classifications.to_verify ?? 0, locale)} ${t("à vérifier", "to verify")}`} icon={<Building2 size={18} />} tone="cyan" />
         <MetricCard title={t("Abonnements payants actifs", "Active paid subscriptions")} value={compactNumber(data.active_subscriptions, locale)} sub={`${compactNumber(data.active_trials, locale)} ${t("essais actifs séparés", "active trials, separate")}`} icon={<CreditCard size={18} />} tone="violet" />
-        <MetricCard title={t("Encaissements confirmés", "Confirmed collections")} value={!verifiedRevenue ? t("Données non connectées", "Data not connected") : selectedRevenue.length ? selectedRevenue.map((amount) => amountLabel(amount, locale)).join(" · ") : t("Aucun", "None")} sub={periodLabels[selectedPeriod]} icon={<CircleDollarSign size={18} />} tone="green" />
-        <MetricCard title={t("Allocation IA incluse utilisée", "Included AI allocation used")} value={compactNumber(data.ai_credits_used, locale)} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} icon={<Sparkles size={18} />} tone="blue" />
+        <MetricCard
+          title={companyScope === "commercial" || companyScope === "all"
+            ? t("Encaissements commerciaux", "Commercial collections")
+            : t("Encaissements du filtre", "Filter collections")}
+          value={!collectionsConnected
+            ? t("Indisponible", "Unavailable")
+            : selectedRevenue.length
+              ? selectedRevenue.map((amount) => amountLabel(amount, locale)).join(" · ")
+              : t("Zéro vérifié", "Verified zero")}
+          sub={periodLabels[selectedPeriod]}
+          icon={<CircleDollarSign size={18} />}
+          tone="green"
+        />
+        <MetricCard title={t("Allocation IA incluse utilisée", "Included AI allocation used")} value={aiCreditsLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period}`} icon={<Sparkles size={18} />} tone="blue" />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
@@ -825,7 +902,11 @@ function Dashboard({
           <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="font-semibold">{t("Encaissements vérifiés par période", "Verified collections by period")}</h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("Stripe Live uniquement · classés commerciaux · devises non converties", "Stripe Live only · classified commercial · currencies not converted")}</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {companyScope === "test" || companyScope === "demo"
+                  ? t("Paiements des entreprises classées test/démo, séparés du revenu commercial", "Payments from companies classified test/demo, separate from commercial revenue")
+                  : t("Stripe Live uniquement · classés commerciaux · devises non converties", "Stripe Live only · classified commercial · currencies not converted")}
+              </p>
             </div>
             <label className="relative">
               <span className="sr-only">{t("Période des encaissements", "Collections period")}</span>
@@ -835,8 +916,8 @@ function Dashboard({
               <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
             </label>
           </div>
-          {!verifiedRevenue ? (
-            <EmptyState icon={<CircleDollarSign size={23} />} title={t("Données commerciales non connectées", "Commercial data not connected")} body={t("Aucun encaissement Live rattaché à une entreprise classée commerciale n’est disponible. Aucun montant de Stripe Test Mode n’est présenté comme un revenu.", "No Live collection linked to a company classified as commercial is available. Stripe Test Mode payments are not presented as revenue.")} />
+          {!collectionsConnected ? (
+            <EmptyState icon={<CircleDollarSign size={23} />} title={t("Cohorte indisponible", "Cohort unavailable")} body={t("Aucune entreprise classée dans ce filtre. Les montants restent indisponibles plutôt que zéro inventé.", "No company is classified in this filter. Amounts stay unavailable instead of an invented zero.")} />
           ) : selectedRevenue.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {selectedRevenue.map((amount) => (
@@ -848,20 +929,36 @@ function Dashboard({
               ))}
             </div>
           ) : (
-            <EmptyState icon={<CircleDollarSign size={23} />} title={t("Aucun encaissement vérifié pour cette période", "No verified collections for this period")} body={t("Les paiements sans mode Stripe confirmé ou sans classification commerciale sont exclus.", "Payments without confirmed Stripe mode or commercial classification are excluded.")} />
+            <EmptyState icon={<CircleDollarSign size={23} />} title={t("Zéro vérifié pour cette période", "Verified zero for this period")} body={t("La cohorte est connectée et aucun encaissement correspondant n’est enregistré. Les paiements test ne sont jamais mélangés au revenu commercial.", "The cohort is connected and no matching collection is stored. Test payments are never mixed into commercial revenue.")} />
           )}
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <SmallMetric label={t("MRR / ARR", "MRR / ARR")} value={t("Non connecté", "Not connected")} />
-            <SmallMetric label={t("Coûts d’infrastructure", "Infrastructure costs")} value={t("Non connectés", "Not connected")} />
-            <SmallMetric label={t("Coûts des modèles IA", "AI model costs")} value={t("Non connectés", "Not connected")} />
+            <SmallMetric label={t("MRR", "MRR")} value={t("Indisponible", "Unavailable")} />
+            <SmallMetric label={t("ARR", "ARR")} value={t("Indisponible", "Unavailable")} />
+            <SmallMetric label={t("Coûts d’infrastructure", "Infrastructure costs")} value={t("Indisponible", "Unavailable")} />
           </div>
+          {(testCollections || demoCollections) && (
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <SourceCard
+                label={t("Paiements test (hors revenu)", "Test payments (ex-revenue)")}
+                values={testCollections?.collected ?? []}
+                emptyLabel={metricLabel(testCollections?.status, t, t("Aucun", "None"))}
+                locale={locale}
+              />
+              <SourceCard
+                label={t("Paiements démo (hors revenu)", "Demo payments (ex-revenue)")}
+                values={demoCollections?.collected ?? []}
+                emptyLabel={metricLabel(demoCollections?.status, t, t("Aucun", "None"))}
+                locale={locale}
+              />
+            </div>
+          )}
         </article>
 
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="font-semibold">{t("Répartition des plans commerciaux", "Commercial plan mix")}</h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("Comptes explicitement classés", "Explicitly classified accounts")}</p>
+              <h2 className="font-semibold">{t("Répartition des plans", "Plan mix")}</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("Plan facturation prioritaire, sinon forfait entreprise", "Billing plan first, else company plan")}</p>
             </div>
             <Users size={18} className="text-cyan-500" />
           </div>
@@ -870,7 +967,7 @@ function Dashboard({
               <div className="relative size-32 shrink-0 rounded-full" style={{ background: `conic-gradient(${planGradient.stops.join(", ")})` }}>
                 <div className="absolute inset-[13px] flex flex-col items-center justify-center rounded-full bg-white dark:bg-[#0b192a]">
                   <span className="text-2xl font-bold">{compactNumber(planTotal, locale)}</span>
-                  <span className="text-[10px] text-slate-500">{t("commerciaux", "commercial")}</span>
+                  <span className="text-[10px] text-slate-500">{scopeLabels[companyScope]}</span>
                 </div>
               </div>
               <div className="min-w-0 flex-1 space-y-3">
@@ -886,11 +983,19 @@ function Dashboard({
               </div>
             </div>
           ) : (
-            <EmptyState icon={<CreditCard size={22} />} title={t("Aucune entreprise commerciale classée", "No classified commercial companies")} body={t("Les comptes restent « À vérifier » tant qu’un administrateur autorisé n’a pas confirmé leur catégorie.", "Accounts remain “To verify” until an authorized administrator confirms their category.")} />
+            <EmptyState icon={<CreditCard size={22} />} title={t("Aucune entreprise dans ce filtre", "No company in this filter")} body={t("Les comptes restent « À vérifier » tant qu’un administrateur autorisé n’a pas confirmé leur catégorie.", "Accounts remain “To verify” until an authorized administrator confirms their category.")} />
           )}
           <div className="mt-6 grid grid-cols-2 gap-3">
             <SmallMetric label={t("Essais actifs", "Active trials")} value={compactNumber(data.active_trials, locale)} />
-            <SmallMetric label={t("Comptes suspendus", "Suspended accounts")} value={compactNumber(data.subscription_statuses.commercial.suspended ?? 0, locale)} />
+            <SmallMetric
+              label={t("Comptes suspendus", "Suspended accounts")}
+              value={compactNumber(
+                companyScope === "all"
+                  ? Object.values(data.subscription_statuses).reduce((sum, statuses) => sum + (statuses.suspended ?? 0), 0)
+                  : (data.subscription_statuses[companyScope]?.suspended ?? 0),
+                locale,
+              )}
+            />
           </div>
         </article>
       </section>
@@ -956,16 +1061,18 @@ function Dashboard({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold">{t("Indicateurs de provenance", "Data provenance")}</h2><p className="mt-1 text-xs text-slate-500">{t("Sommes monétaires exactes conservées par devise", "Exact monetary amounts retained by currency")}</p></div>
-          <div className={`rounded-full px-3 py-1 text-xs font-semibold ${verifiedRevenue ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-300/10 dark:text-emerald-200" : "bg-amber-100 text-amber-800 dark:bg-amber-300/10 dark:text-amber-200"}`}>
-            {verifiedRevenue ? t("Source commerciale vérifiée", "Commercial source verified") : t("Données commerciales non connectées", "Commercial data not connected")}
+          <div className={`rounded-full px-3 py-1 text-xs font-semibold ${data.commercial_data_status === "connected" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-300/10 dark:text-emerald-200" : "bg-amber-100 text-amber-800 dark:bg-amber-300/10 dark:text-amber-200"}`}>
+            {data.commercial_data_status === "connected"
+              ? t("Cohorte commerciale connectée", "Commercial cohort connected")
+              : t("Aucune entreprise commerciale classée", "No classified commercial company")}
           </div>
         </div>
-        <p className="mb-4 text-xs text-slate-500">{t("Encaissements bruts confirmés; remboursements de packs présentés séparément. Les remboursements d’abonnements ne sont pas rapprochés.", "Gross confirmed collections; pack refunds shown separately. Subscription refunds are not reconciled.")}</p>
+        <p className="mb-4 text-xs text-slate-500">{t("Encaissements bruts confirmés; remboursements de packs présentés séparément. Les remboursements d’abonnements ne sont pas rapprochés. Les paiements test/démo restent hors revenu.", "Gross confirmed collections; pack refunds shown separately. Subscription refunds are not reconciled. Test/demo payments stay outside revenue.")}</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <SourceCard label={t("Abonnements", "Subscriptions")} values={data.subscription_collections} locale={locale} />
+          <SourceCard label={t("Abonnements commerciaux Live", "Commercial Live subscriptions")} values={data.subscription_collections} locale={locale} />
           <SourceCard label={t("Packs de crédits IA", "AI credit packs")} values={data.credit_pack_sales} locale={locale} />
           <SourceCard label={t("Remboursements des packs", "Credit pack refunds")} values={data.credit_pack_refunds} locale={locale} negative />
-          <SourceCard label={t("Conversions de devises", "Currency conversion")} values={[]} emptyLabel={t("Aucune conversion appliquée", "No conversion applied")} locale={locale} />
+          <SourceCard label={t("Conversions de devises", "Currency conversion")} values={[]} emptyLabel={t("Non effectuée", "Not performed")} locale={locale} />
         </div>
       </section>
     </>
@@ -1011,7 +1118,8 @@ function PlatformCommandPanel({
   const closed = (status: string) => {
     if (status === "not_reconciled") return t("Non rapproché", "Not reconciled");
     if (status === "not_performed") return t("Non effectuée", "Not performed");
-    if (status === "not_stored") return t("Non enregistré", "Not stored");
+    if (status === "not_stored" || status === "zero") return t("Zéro vérifié", "Verified zero");
+    if (status === "unavailable") return t("Indisponible", "Unavailable");
     return t("Non connecté", "Not connected");
   };
   return (
@@ -1060,7 +1168,12 @@ function PlatformCommandPanel({
                   {command.revenue.credit_pack_refunds.length > 0 && <CommandMoney amounts={command.revenue.credit_pack_refunds} locale={locale} />}
                 </>
               ) : (
-                <CommandEmpty title={t("Aucun encaissement enregistré", "No stored collections")} body={t("Aucun paiement Live rattaché à une entreprise commerciale n’est enregistré.", "No Live payment linked to a commercial company is stored.")} />
+                <CommandEmpty
+                  title={closed(command.revenue.status)}
+                  body={command.revenue.status === "unavailable"
+                    ? t("Aucune entreprise commerciale classée. Le revenu reste indisponible.", "No classified commercial company. Revenue stays unavailable.")
+                    : t("Aucun paiement Live rattaché à une entreprise commerciale n’est enregistré.", "No Live payment linked to a commercial company is stored.")}
+                />
               )}
             </article>
             <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
@@ -1242,7 +1355,7 @@ function sectorDisplay(company: Company, locale: string): string {
 }
 
 function companySortValue(company: Company, key: CompanySortKey): string | number {
-  if (key === "ai_credits_used") return company.ai_credits_used;
+  if (key === "ai_credits_used") return company.ai_credits_used ?? -1;
   if (key === "created_at") return company.created_at ? Date.parse(company.created_at) : 0;
   if (key === "last_activity_at") return company.last_activity_at ? Date.parse(company.last_activity_at) : 0;
   if (key === "city") return company.city ?? "";
@@ -1397,7 +1510,7 @@ function CompanyDirectory({
         <MetricCard title={t("Total des entreprises", "Total companies")} value={number(total)} sub={t("Résultats selon les filtres", "Results matching filters")} icon={<Building2 size={18} />} tone="blue" />
         <MetricCard title={t("Commerciales", "Commercial")} value={number(companies.filter((company) => company.classification === "commercial").length)} sub={t("Dans cette page", "On this page")} icon={<Users size={18} />} tone="green" />
         <MetricCard title={t("À vérifier", "To verify")} value={number(companies.filter((company) => company.classification === "to_verify").length)} sub={t("Aucune classification par nom", "Never inferred from name")} icon={<AlertCircle size={18} />} tone="amber" />
-        <MetricCard title={t("Allocation IA incluse — période", "Included AI allocation — period")} value={number(companies.reduce((sum, company) => sum + company.ai_credits_used, 0))} sub={t("Exclut la consommation financée par les packs", "Excludes usage funded by credit packs")} icon={<Sparkles size={18} />} tone="violet" />
+        <MetricCard title={t("Allocation IA incluse — période", "Included AI allocation — period")} value={number(companies.reduce((sum, company) => sum + (company.ai_credits_used ?? 0), 0))} sub={t("Somme des soldes observés uniquement; null exclus", "Sum of observed balances only; nulls excluded")} icon={<Sparkles size={18} />} tone="violet" />
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
@@ -1472,7 +1585,7 @@ function CompanyDirectory({
                   <td className="px-4 py-4"><StatusBadge status={company.billing_status} /></td>
                   <td className="px-4 py-4 text-xs text-slate-500">{date(company.created_at)}</td>
                   <td className="px-4 py-4 text-xs text-slate-500">{company.last_activity_at ? date(company.last_activity_at) : t("Non enregistrée", "Not recorded")}</td>
-                  <td className="px-4 py-4 tabular-nums">{number(company.ai_credits_used)}</td>
+                  <td className="px-4 py-4 tabular-nums">{company.ai_credits_used == null ? t("Indisponible", "Unavailable") : number(company.ai_credits_used)}</td>
                   <td className="px-4 py-4 text-xs text-slate-600 dark:text-slate-300">{modules.length ? modules.join(", ") : t("Aucun module enregistré", "No recorded module")}</td>
                   <td className="px-4 py-4">
                     <label>

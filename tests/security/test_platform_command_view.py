@@ -56,6 +56,18 @@ def test_empty_command_has_no_mock_revenue_mrr_or_cash():
         "credit_packs": [],
         "credit_pack_refunds": [],
     }
+
+
+def test_connected_commercial_cohort_with_no_payments_is_verified_zero():
+    view = project_platform_command(_overview(
+        commercial_data_status="connected",
+        metric_availability={"commercial_collections": "zero"},
+        company_classifications={"commercial": 1, "demo": 0, "test": 0, "to_verify": 0},
+        active_subscriptions=1,
+    ))
+    assert view["revenue"]["status"] == "zero"
+    assert view["revenue"]["amounts"] == []
+    assert view["mrr"]["status"] == "not_connected"
     assert view["cash"] == {"status": "not_stored", "amounts": []}
     assert view["mrr"] == {"status": "not_connected", "amounts": []}
     assert view["arr"] == {"status": "not_connected", "amounts": []}
