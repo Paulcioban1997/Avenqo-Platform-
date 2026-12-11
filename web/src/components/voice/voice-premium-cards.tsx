@@ -19,6 +19,8 @@ import {
   Power,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export interface VoicePremiumFeatureItem {
   id: number;
@@ -96,6 +98,8 @@ export function VoicePremiumCards({
   canManage: boolean;
   isFr: boolean;
 }) {
+  const { locale } = useLocale();
+  const label = (french: string, english: string) => globalV3Text(locale, french, english);
   const [features, setFeatures] = useState<VoicePremiumFeatureItem[]>([]);
   const [roi, setRoi] = useState<VoiceRoiSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -208,7 +212,7 @@ export function VoicePremiumCards({
           </div>
           <div>
             <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
-              {isFr ? "Capacités Voice Premium (10 moteurs actifs)" : "Voice Premium Capabilities (10 Active Engines)"}
+              {label("Capacités Voice Premium", "Voice Premium Capabilities")}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {isFr
@@ -227,7 +231,7 @@ export function VoicePremiumCards({
               className="px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
             >
               <Power className="w-3.5 h-3.5" />
-              <span>{isFr ? "Tout activer" : "Enable all"}</span>
+              <span>{label("Tout activer", "Enable all")}</span>
             </button>
             <button
               type="button"
@@ -235,7 +239,7 @@ export function VoicePremiumCards({
               onClick={() => void handleBulkAction("disable_all")}
               className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
             >
-              <span>{isFr ? "Tout désactiver" : "Disable all"}</span>
+              <span>{label("Tout désactiver", "Disable all")}</span>
             </button>
           </div>
         )}
@@ -289,9 +293,9 @@ export function VoicePremiumCards({
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
-                        {isFr && feat.title_fr ? `${feat.title_fr}` : feat.title}
+                        {label(feat.title_fr || feat.title, feat.title)}
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400">{feat.title}</div>
+                      <div className="text-[10px] font-mono text-slate-400">{feat.key}</div>
                     </div>
                   </div>
 
@@ -299,7 +303,7 @@ export function VoicePremiumCards({
                     type="button"
                     role="switch"
                     aria-checked={feat.is_enabled}
-                    aria-label={`${feat.title} ON/OFF`}
+                    aria-label={label(feat.title_fr || feat.title, feat.title)}
                     disabled={!canManage || feat.can_enable === false || busyKey !== null}
                     onClick={() => void handleToggleSingle(feat, !feat.is_enabled)}
                     className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -25,10 +26,13 @@ from backend.app.models import (
 from backend.app.models.base import CompanyStatus
 from backend.app.models.voice import VoiceBusinessConfig
 from backend.app.core.permissions import permissions_for
+from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.services.retail_source_service import RetailSourceService
 from backend.app.services.voice_premium_service import CANONICAL_10_VOICE_FEATURES, VoicePremiumService
 from backend.app.voice.tool_registry import VoiceToolRegistryService
+from backend.app.voice.direct_answers import resolve_direct_voice_answer
 from backend.app.voice.language_resolver import CallLanguageSession
+from backend.app.voice.realtime_provider import VoiceArchitectureMode, resolve_voice_architecture_mode
 from backend.app.voice.selected_source_intelligence import (
     assert_tool_allowed_for_selected_sources,
     classify_voice_data_intent,
@@ -285,3 +289,126 @@ def test_french_stays_french_and_premium_switches_persist(db_session: Session):
     assert saved["employee_performance_coach"]["enabled"] is False
     assert stored.preferred_language == "fr"
     assert stored.ai_coach_enabled is False
+
+
+def _voice_config(session: Session, company: Company, *, language: str) -> None:
+    session.add(VoiceBusinessConfig(
+        company_id=company.id,
+        business_name=company.name,
+        timezone_name="America/Montreal",
+        preferred_language=language,
+        greeting_message="Bonjour.",
+        voice_api_key_hash=uuid4().hex,
+        voice_api_key_last4="9f3a",
+        enabled=True,
+        call_policy={"premium_features": {}},
+    ))
+    session.commit()
+
+
+def test_all_ten_premium_switches_stay_inside_one_company(db_session: Session):
+    first = _company(db_session, "voice-premium-a")
+    second = _company(db_session, "voice-premium-b")
+    second.industry = "Clinic"
+    second.preferred_language = "en"
+    owner_a = _user(db_session, first)
+    owner_b = _user(db_session, second)
+    _voice_config(db_session, first, language="fr")
+    _voice_config(db_session, second, language="en")
+    expected = {
+        "ultra_low_latency_voice": False,
+        "adaptive_ai_router": True,
+        "company_knowledge_brain": True,
+        "revenue_growth_copilot": False,
+        "employee_performance_coach": False,
+        "omnichannel_memory": True,
+        "live_multilingual_assistant": False,
+        "smart_human_handoff": True,
+        "self_healing_voice": False,
+        "voice_roi_analytics": True,
+    }
+    assert set(expected) == {item["key"] for item in CANONICAL_10_VOICE_FEATURES}
+    service = VoicePremiumService(db_session)
+    for key, enabled in expected.items():
+        service.update_switches(first.id, owner_a.id, feature_key=key, enabled=enabled)
+    with pytest.raises(ValueError):
+        service.update_switches(first.id, owner_a.id, feature_key="switch_c", enabled=True)
+    db_session.expire_all()
+    saved_a = db_session.scalar(select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == first.id))
+    saved_b = db_session.scalar(select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == second.id))
+    stored = saved_a.call_policy["premium_features"]
+    assert {key: stored[key]["enabled"] for key in expected} == expected
+    assert saved_b.call_policy["premium_features"] == {}
+    assert saved_b.preferred_language == "en"
+    assert db_session.get(Company, second.id).industry == "Clinic"
+    assert all(service.is_switch_enabled(second.id, key) is True for key in expected)
+    assert service.is_feature_active_at_runtime(first.id, "employee_performance_coach") is False
+    assert owner_b.company_id == second.id
+
+
+def test_architecture_modes_are_only_a_b_and_hybrid():
+    assert {mode.value for mode in VoiceArchitectureMode} == {
+        "architecture_a_s2s",
+        "architecture_b_modular",
+        "hybrid_realtime_central",
+    }
+    sandbox = SimpleNamespace(voice_architecture_mode="", environment="sandbox")
+    cases = {
+        "a": VoiceArchitectureMode.ARCHITECTURE_A_S2S,
+        "architecture_b_modular": VoiceArchitectureMode.ARCHITECTURE_B_MODULAR,
+        "hybrid": VoiceArchitectureMode.HYBRID_REALTIME_CENTRAL,
+        "c": VoiceArchitectureMode.HYBRID_REALTIME_CENTRAL,
+        "d": VoiceArchitectureMode.HYBRID_REALTIME_CENTRAL,
+        "e": VoiceArchitectureMode.HYBRID_REALTIME_CENTRAL,
+    }
+    for raw, expected in cases.items():
+        config = SimpleNamespace(call_policy={"voice_architecture": raw})
+        assert resolve_voice_architecture_mode(config, sandbox) == expected
+    production = SimpleNamespace(voice_architecture_mode="", environment="production")
+    experimental = SimpleNamespace(call_policy={"voice_architecture": "architecture_a_s2s"})
+    assert resolve_voice_architecture_mode(experimental, production) == VoiceArchitectureMode.HYBRID_REALTIME_CENTRAL
+    certified = SimpleNamespace(call_policy={"voice_architecture": "architecture_a_s2s", "s2s_production_certified": True})
+    assert resolve_voice_architecture_mode(certified, production) == VoiceArchitectureMode.ARCHITECTURE_A_S2S
+
+
+def test_spoken_sections_follow_the_question(db_session: Session):
+    company = _company(db_session, "voice-spoken")
+    db_session.commit()
+    identity = resolve_direct_voice_answer(
+        db_session, company_id=company.id, transcript="Qui suis-je ?",
+        authenticated_staff=False, locale="fr-CA",
+    )
+    tasks = resolve_direct_voice_answer(
+        db_session, company_id=company.id, transcript="Quelles sont mes tâches ?",
+        authenticated_staff=False, locale="fr-CA",
+    )
+    modules = resolve_direct_voice_answer(
+        db_session, company_id=company.id, transcript="Quels modules sont actifs ?",
+        authenticated_staff=False, locale="fr-CA",
+    )
+    appointment = resolve_direct_voice_answer(
+        db_session, company_id=company.id, transcript="Je veux un rendez-vous demain à 14 heures",
+        authenticated_staff=False, locale="fr-CA",
+    )
+    assert identity and "NIP" in identity and "employés" in identity
+    assert tasks and "coaching" in tasks.casefold() and tasks != identity
+    assert modules and "modules" not in modules.casefold()
+    assert modules == identity
+    assert appointment is None
+
+
+def test_voice_denies_modules_the_company_did_not_activate(db_session: Session):
+    company = _company(db_session, "voice-modules")
+    user = _user(db_session, company)
+    db_session.commit()
+    tenant = TenantContext(company.id, user_id=user.id)
+    ModuleEntitlementService(db_session).activate_module(tenant, "voice")
+    db_session.commit()
+    guard = VoiceToolGuard(db_session)
+    perms = permissions_for(UserRole.OWNER)
+    with pytest.raises(VoiceToolDenied, match="Retail"):
+        guard.authorize(tenant, "search_products", perms, user_id=user.id)
+    with pytest.raises(VoiceToolDenied, match="not active"):
+        guard.authorize(tenant, "get_financial_overview", perms, user_id=user.id)
+    with pytest.raises(VoiceToolDenied, match="fiscal_documents_forbidden"):
+        guard.authorize(tenant, "list_fiscal_documents", perms, user_id=user.id)
