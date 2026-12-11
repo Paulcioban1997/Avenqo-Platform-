@@ -56,18 +56,23 @@ void main() {
     final api = ApiClient(tokenStore: _MemTokens(), httpClient: mock, baseUrl: 'https://sandbox.avenqo.ca/api/v1');
     await api.initialize();
 
+    // Desktop-width surface so the offline sync CTA keeps the "Sync (n)" label
+    // (narrow layouts show only the count).
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: LiveOperationsPage(api: api))));
     await tester.pumpAndSettle();
 
-    expect(find.text('AVENQO Live Operations'), findsOneWidget);
+    expect(find.text('Données en temps réel'), findsOneWidget);
     expect(find.text('Livraisons complétées'), findsOneWidget);
 
-    await tester.tap(find.text('Enregistrer opération Live'));
+    await tester.tap(find.text("Enregistrer l'opération"));
     await tester.pumpAndSettle();
     expect(recorded.length, 1);
 
     shouldFailPost = true;
-    await tester.tap(find.text('Enregistrer opération Live'));
+    await tester.tap(find.text("Enregistrer l'opération"));
     await tester.pumpAndSettle();
     expect(find.text('Sync (1)'), findsOneWidget);
 

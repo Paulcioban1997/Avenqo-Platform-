@@ -1,5 +1,9 @@
 export interface DashboardSourceScope {
   mode: string;
+  code?: string | null;
+  is_consolidated?: boolean;
+  label_fr?: string | null;
+  label_en?: string | null;
   source_type?: string | null;
   source_id?: string | null;
   source_name?: string | null;

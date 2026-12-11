@@ -81,6 +81,7 @@ class IngestLiveEventRequest(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
     expected_company_id: UUID | None = None
     expected_user_id: UUID | None = None
+    is_demo: bool = False
 
 
 class ReviseLiveEventRequest(BaseModel):
@@ -183,6 +184,9 @@ def ingest_live_event(
     if payload.event_type.startswith("Event"):
         raise HTTPException(status_code=400, detail="Use the authorized revision endpoint")
     try:
+        body = dict(payload.payload or {})
+        if payload.is_demo:
+            body["is_demo"] = True
         return LiveIntelligenceEngine(db).ingest_event(
             tenant,
             event_type=payload.event_type,
@@ -197,8 +201,9 @@ def ingest_live_event(
             occurred_at=payload.occurred_at,
             amount=payload.amount,
             currency=payload.currency,
-            provenance="authenticated_direct_entry",
-            payload=payload.payload,
+            provenance="authenticated_direct_entry|live_demo" if payload.is_demo else "authenticated_direct_entry",
+            payload=body,
+            create_accounting_proposal=not payload.is_demo,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

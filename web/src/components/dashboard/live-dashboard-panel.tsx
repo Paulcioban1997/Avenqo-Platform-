@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   Layers,
   Plus,
@@ -12,13 +14,23 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Sparkles,
   WifiOff,
 } from "lucide-react";
 import { useSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useWorkspacePreference, isPreferenceString, isLiveWindow } from "@/lib/use-workspace-preference";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
+import {
+  liveEventLabel,
+  liveModeLabel,
+  liveRecommendationLabel,
+  liveStatusLabel,
+} from "@/lib/i18n/live-labels";
+import { companySectorLabel } from "@/lib/sectors/company-sectors";
 import type { LocaleCode } from "@/lib/i18n/types";
+import { LiveSetupAssistant } from "@/components/dashboard/live-setup-assistant";
+import { LiveDistributionBars, LiveDualAxisSeries, LiveHourlyHistogram } from "@/components/dashboard/live-charts";
 
 interface LiveKpiItem {
   key: string;
@@ -71,6 +83,15 @@ interface SectorOption {
   default_event_types?: string[];
 }
 
+interface ComparisonBucket {
+  events: number;
+  previous_events: number;
+  events_delta_percent: number | null;
+  revenue: number;
+  previous_revenue: number;
+  revenue_delta_percent: number | null;
+}
+
 interface LiveDashboardData {
   company_id: string;
   actor_user_id: string;
@@ -82,8 +103,16 @@ interface LiveDashboardData {
   is_live: boolean;
   freshness_label_fr: string;
   freshness_label_en: string;
+  last_sync_at?: string | null;
+  seconds_since_last?: number | null;
   active_sectors: SectorOption[];
   primary_sector: SectorOption;
+  company_sector_profile?: {
+    primary: { code: string; label?: string; label_fr?: string; label_en?: string };
+    secondary: Array<{ code: string; label?: string; label_fr?: string; label_en?: string }>;
+    recommended_modules?: string[];
+    needs_confirmation?: boolean;
+  };
   kpis: LiveKpiItem[];
   financial_lifecycle: {
     operations_count: number;
@@ -97,12 +126,30 @@ interface LiveDashboardData {
   };
   series: Array<{ period: string; revenue: number; settled: number; events: number }>;
   hourly_activity?: Array<{ period: string; events: number }>;
+  comparisons?: {
+    hour: ComparisonBucket;
+    day: ComparisonBucket;
+    week: ComparisonBucket;
+    month: ComparisonBucket;
+  };
+  distributions?: {
+    by_product_or_service: Array<{ key: string; value: number }>;
+    by_event_type: Array<{ key: string; value: number }>;
+    by_site: Array<{ key: string; value: number }>;
+    by_category: Array<{ key: string; value: number }>;
+  };
   recent_events: LiveEventItem[];
+  demo_events?: LiveEventItem[];
   sources: LiveSourceItem[];
   establishments: Array<{ id: string; label: string; subdivision_code?: string | null }>;
   triggered_alerts: Array<{ id: string; name: string; metric_key: string; current_value: number; threshold: number; severity: string }>;
+  recommendations?: Array<{ id: string; severity: string; code: string; href?: string; observed?: Record<string, unknown> }>;
+  module_links?: Array<{ module: string; href: string }>;
+  setup_assistant?: { has_live_source?: boolean; has_real_ops?: boolean };
+  demo_mode?: { enabled: boolean; isolated: boolean; affects_kpis: boolean; accounting_writes: boolean; demo_event_count: number };
   open_dead_letters_count: number;
   metrics: { avg_ingestion_latency_ms: number; duplicates_prevented: number; active_sse_connections: number };
+  empty?: boolean;
 }
 
 interface OfflineQueuedOp {
@@ -114,9 +161,19 @@ interface OfflineQueuedOp {
   product_or_service: string;
   amount: number | null;
   occurred_at: string;
+  is_demo?: boolean;
 }
 
 const OFFLINE_STORAGE_KEY = "avenqo_live_offline_queue_v1";
+const DEMO_PREF_KEY = "demo";
+
+const RETAIL_HIDE_SECTORS = new Set([
+  "healthcare_services",
+  "hair_barbershop",
+  "wellness_beauty",
+  "transport_logistics",
+  "manufacturing_industry",
+]);
 
 function sourceLabeledLive(src: LiveSourceItem): boolean {
   if (src.mode === "file_import" || src.connection_status === "historical_import") return false;
@@ -129,6 +186,21 @@ function eventIsHistorical(ev: LiveEventItem): boolean {
   return provenance.includes("historical_import") || provenance.startsWith("dataset:");
 }
 
+function eventIsDemo(ev: LiveEventItem): boolean {
+  const provenance = (ev.provenance || "").toLowerCase();
+  return provenance.includes("live_demo") || provenance.includes("demo_simulation");
+}
+
+function sectorName(sec: SectorOption | undefined, isFr: boolean): string {
+  if (!sec) return "";
+  return isFr ? sec.name_fr : sec.name_en;
+}
+
+function deltaClass(delta: number | null | undefined): string {
+  if (delta == null) return "text-slate-500";
+  return delta >= 0 ? "text-emerald-500" : "text-rose-500";
+}
+
 export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = String(locale || "fr").toLowerCase().startsWith("fr");
   const copy = getLiveBiCopy(locale);
@@ -136,7 +208,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const companyId = identity?.company.id;
   const userId = identity?.user.id;
   const queueKey = companyId && userId ? `${OFFLINE_STORAGE_KEY}:${companyId}:${userId}` : null;
-  const preferenceKey = (filter: string) => companyId && userId ? `avenqo:live:${companyId}:${userId}:${filter}` : null;
+  const preferenceKey = (filter: string) => (companyId && userId ? `avenqo:live:${companyId}:${userId}:${filter}` : null);
 
   const [data, setData] = useState<LiveDashboardData | null>(null);
   const [catalogSectors, setCatalogSectors] = useState<SectorOption[]>([]);
@@ -147,18 +219,20 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const [refreshDurationMs, setRefreshDurationMs] = useState<number | null>(null);
   const requestIdRef = useRef(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [comparePeriod, setComparePeriod] = useState<"hour" | "day" | "week" | "month">("day");
+  const [eventTypeFilter, setEventTypeFilter] = useState("");
 
-  // Filters
   const [windowDays, setWindowDays] = useWorkspacePreference(preferenceKey("days"), 30, isLiveWindow);
   const [selectedSector, setSelectedSector] = useWorkspacePreference(preferenceKey("sector"), "", isPreferenceString);
   const [selectedEst, setSelectedEst] = useWorkspacePreference(preferenceKey("establishment"), "", isPreferenceString);
   const [productFilter, setProductFilter] = useWorkspacePreference(preferenceKey("product"), "", isPreferenceString);
+  const [demoMode, setDemoMode] = useWorkspacePreference(preferenceKey(DEMO_PREF_KEY), "0", isPreferenceString);
+  const demoEnabled = demoMode === "1";
 
-  // Multi-sector editor modal toggle
   const [showSectorsCfg, setShowSectorsCfg] = useState(false);
   const [pickedSectors, setPickedSectors] = useState<string[]>([]);
 
-  // Direct operational submission (Mode C) + offline queue
   const [opType, setOpType] = useState("SaleCreated");
   const [opItem, setOpItem] = useState("");
   const [opAmount, setOpAmount] = useState("");
@@ -177,55 +251,63 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
     setErrorMsg(null);
     try {
       const saved: OfflineQueuedOp[] = queueKey ? JSON.parse(localStorage.getItem(queueKey) || "[]") : [];
-      setOfflineQueue(saved.filter(op => op.expected_company_id === companyId && op.expected_user_id === userId));
+      setOfflineQueue(saved.filter((op) => op.expected_company_id === companyId && op.expected_user_id === userId));
     } catch {
       setOfflineQueue([]);
     }
   }, [queueKey, companyId, userId]);
 
-  const persistQueue = useCallback((next: OfflineQueuedOp[]) => {
-    if (!queueKey || activeQueueKey.current !== queueKey) return;
-    // Persist before acknowledging capture; never silently swallow quota failures.
-    window.localStorage.setItem(queueKey, JSON.stringify(next));
-    setOfflineQueue(next);
-  }, [queueKey]);
+  const persistQueue = useCallback(
+    (next: OfflineQueuedOp[]) => {
+      if (!queueKey || activeQueueKey.current !== queueKey) return;
+      window.localStorage.setItem(queueKey, JSON.stringify(next));
+      setOfflineQueue(next);
+    },
+    [queueKey],
+  );
 
-  const fetchLive = useCallback(async (manual = false) => {
-    const requestId = ++requestIdRef.current;
-    const startedAt = performance.now();
-    if (manual) setRefreshing(true);
-    try {
-      const params = new URLSearchParams({ window_days: String(windowDays) });
-      if (selectedSector) params.set("sector_code", selectedSector);
-      if (selectedEst) params.set("establishment_id", selectedEst);
-      if (productFilter.trim()) params.set("product_or_service", productFilter.trim());
-      const resp = await fetch(`/api/v1/live/dashboard?${params.toString()}`, { headers: getAuthHeaders(), cache: "no-store" });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({}));
-        throw new Error(err.detail || `HTTP ${resp.status}`);
+  const fetchLive = useCallback(
+    async (manual = false) => {
+      const requestId = ++requestIdRef.current;
+      const startedAt = performance.now();
+      if (manual) setRefreshing(true);
+      try {
+        const params = new URLSearchParams({ window_days: String(windowDays) });
+        if (selectedSector) params.set("sector_code", selectedSector);
+        if (selectedEst) params.set("establishment_id", selectedEst);
+        if (productFilter.trim()) params.set("product_or_service", productFilter.trim());
+        const resp = await fetch(`/api/v1/live/dashboard?${params.toString()}`, {
+          headers: getAuthHeaders(),
+          cache: "no-store",
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${resp.status}`);
+        }
+        const json: LiveDashboardData = await resp.json();
+        if (requestId !== requestIdRef.current || activeQueueKey.current !== queueKey) return;
+        if (json.company_id !== companyId || json.actor_user_id !== userId) throw new Error("Live session mismatch");
+        setData(json);
+        setLastUpdatedAt(new Date());
+        setRefreshDurationMs(Math.max(1, Math.round(performance.now() - startedAt)));
+        lastSeqRef.current = Math.max(lastSeqRef.current, json.latest_seq_id || 0);
+        if (pickedSectors.length === 0 && json.active_sectors?.length) {
+          setPickedSectors(json.active_sectors.map((s) => s.sector_code));
+        }
+        setErrorMsg(null);
+      } catch (err) {
+        if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
+          setErrorMsg(err instanceof Error ? err.message : "Live fetch error");
+        }
+      } finally {
+        if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
-      const json: LiveDashboardData = await resp.json();
-      if (requestId !== requestIdRef.current || activeQueueKey.current !== queueKey) return;
-      if (json.company_id !== companyId || json.actor_user_id !== userId) throw new Error("Live session mismatch");
-      setData(json);
-      setLastUpdatedAt(new Date());
-      setRefreshDurationMs(Math.max(1, Math.round(performance.now() - startedAt)));
-      lastSeqRef.current = Math.max(lastSeqRef.current, json.latest_seq_id || 0);
-      if (pickedSectors.length === 0 && json.active_sectors?.length) {
-        setPickedSectors(json.active_sectors.map((s) => s.sector_code));
-      }
-      setErrorMsg(null);
-    } catch (err) {
-      if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
-        setErrorMsg(err instanceof Error ? err.message : "Live fetch error");
-      }
-    } finally {
-      if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, [windowDays, selectedSector, selectedEst, productFilter, pickedSectors.length, queueKey, companyId, userId]);
+    },
+    [windowDays, selectedSector, selectedEst, productFilter, pickedSectors.length, queueKey, companyId, userId],
+  );
 
   useEffect(() => {
     void fetchLive();
@@ -240,7 +322,6 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       .catch(() => {});
   }, []);
 
-  // Authenticated SSE subscription via fetch stream with auto-reconnect + after_seq_id replay
   useEffect(() => {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -254,9 +335,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           headers: getAuthHeaders(),
           signal: ctrl.signal,
         });
-        if (!resp.ok || !resp.body) {
-          throw new Error("SSE stream unavailable");
-        }
+        if (!resp.ok || !resp.body) throw new Error("SSE stream unavailable");
         setSseState("connected");
         const reader = resp.body.getReader();
         const decoder = new TextDecoder();
@@ -281,9 +360,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       }
     }
 
-    if (typeof ReadableStream !== "undefined") {
-      void connectSse();
-    }
+    if (typeof ReadableStream !== "undefined") void connectSse();
     return () => {
       cancelled = true;
       ctrl.abort();
@@ -311,13 +388,13 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           product_or_service: op.product_or_service || undefined,
           amount: op.amount,
           occurred_at: op.occurred_at,
-          provenance: "web_direct_ops",
+          provenance: op.is_demo ? "web_direct_ops|live_demo" : "web_direct_ops",
+          is_demo: Boolean(op.is_demo),
+          payload: op.is_demo ? { is_demo: true } : {},
         }),
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      if (removeIdx !== undefined) {
-        persistQueue(offlineQueue.filter((_, i) => i !== removeIdx));
-      }
+      if (removeIdx !== undefined) persistQueue(offlineQueue.filter((_, i) => i !== removeIdx));
       setOpItem("");
       setOpAmount("");
       await fetchLive();
@@ -348,6 +425,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       product_or_service: opItem.trim() || opType,
       amount: parsedAmt !== null && Number.isFinite(parsedAmt) ? parsedAmt : null,
       occurred_at: new Date().toISOString(),
+      is_demo: demoEnabled,
     };
     void submitOperation(op);
   };
@@ -402,80 +480,140 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   };
 
   const pill = statusPill();
-  const visibleEvents = (data?.recent_events || []).filter((ev) => !eventIsHistorical(ev));
+  const realEvents = (data?.recent_events || []).filter((ev) => !eventIsHistorical(ev) && !eventIsDemo(ev));
+  const demoEvents = (data?.demo_events || []).filter((ev) => !eventIsHistorical(ev));
+  const visibleEvents = demoEnabled ? [...demoEvents, ...realEvents].slice(0, 40) : realEvents;
+  const filteredEvents = eventTypeFilter
+    ? visibleEvents.filter((ev) => ev.event_type === eventTypeFilter)
+    : visibleEvents;
+
+  const liveSources = (data?.sources || []).filter(
+    (src) => src.mode !== "file_import" && src.connection_status !== "historical_import",
+  );
+  const historicalSources = (data?.sources || []).filter(
+    (src) => src.mode === "file_import" || src.connection_status === "historical_import",
+  );
+
+  const sectorCode = data?.primary_sector?.sector_code || "";
+  const hideRetail = RETAIL_HIDE_SECTORS.has(sectorCode);
+  const suppliedKpis = (data?.kpis || []).filter((k) => {
+    if (
+      hideRetail &&
+      (["sales_count", "revenue", "orders", "average_order_value", "products", "top_profitable_products", "loss_making_products"].includes(k.key) ||
+        /\b(sales?|orders?|products?|ventes?|commandes?|produits?)\b/i.test(`${k.label_fr} ${k.label_en}`))
+    ) {
+      return false;
+    }
+    return Number(k.value) !== 0 || Number(k.previous_value || 0) !== 0;
+  });
+
+  const comparison = data?.comparisons?.[comparePeriod];
+  const profile = data?.company_sector_profile;
+  const isEmpty = Boolean(data?.empty) && suppliedKpis.length === 0 && realEvents.length === 0;
+
+  const localeTag = String(locale);
 
   return (
-    <div className="space-y-5">
-      {/* Live Header + Status Badge + Multi-Sector Filter Bar */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
+    <div className="space-y-4 sm:space-y-5" data-testid="live-dashboard-panel" dir="auto">
+      {/* Header */}
+      <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Radio size={17} className="text-emerald-500" />
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">{copy.liveHeaderTitle}</h2>
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${pill.cls}`}>{pill.text}</span>
-              {data && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#0076FF]/10 text-[#0076FF]">
-                  seq #{data.latest_seq_id}
+              <Radio size={17} className="shrink-0 text-emerald-500" aria-hidden />
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">{copy.liveHeaderTitle}</h2>
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.cls}`}>{pill.text}</span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">{copy.liveHeaderSubtitle}</p>
+            <p role="status" className="text-xs text-slate-500 dark:text-[#94A3B8]">
+              {refreshing
+                ? copy.refreshing
+                : lastUpdatedAt &&
+                  `${copy.refreshedAt} ${lastUpdatedAt.toLocaleTimeString(localeTag)}`}
+              {data?.last_sync_at && (
+                <span className="ms-2">
+                  · {copy.lastSync} {new Date(data.last_sync_at).toLocaleString(localeTag)}
                 </span>
               )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">{copy.liveHeaderSubtitle}</p>
-            <p role="status" className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
-              {refreshing
-                ? (isFr ? "Actualisation en cours…" : "Refreshing…")
-                : lastUpdatedAt && `${isFr ? "Données actualisées à" : "Data refreshed at"} ${lastUpdatedAt.toLocaleTimeString(locale)} · ${isFr ? "Requête" : "Request"} ${refreshDurationMs} ms`}
             </p>
-            <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
-              {isFr
-                ? "Actualiser relit les opérations enregistrées avec ces filtres. Sans nouvelle opération, les chiffres restent identiques. Un fichier importé est un instantané ; il ne crée pas un flux continu."
-                : "Refresh reloads recorded operations with these filters. Without new operations, figures stay unchanged. An imported file is a snapshot; it does not create a continuous stream."}
-            </p>
+            {profile && (
+              <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                <span className="rounded-full bg-[#0076FF]/10 px-2 py-0.5 font-semibold text-[#0076FF]">
+                  {copy.sectorPrimary}: {companySectorLabel(profile.primary.code, localeTag) || profile.primary.label || profile.primary.code}
+                </span>
+                {profile.secondary?.map((sec) => (
+                  <span key={sec.code} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                    {companySectorLabel(sec.code, localeTag) || sec.label || sec.code}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button
               type="button"
+              onClick={() => setDemoMode(demoEnabled ? "0" : "1")}
+              aria-pressed={demoEnabled}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold ${
+                demoEnabled
+                  ? "border-amber-400/50 bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                  : "border-slate-200 dark:border-white/10"
+              }`}
+            >
+              <Sparkles size={13} />
+              {demoEnabled ? copy.demoModeOn : copy.demoModeLabel}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowSectorsCfg((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-white/5"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/5"
             >
               <Layers size={13} />
-              <span>{copy.multiSectorBtn} ({data?.active_sectors?.length || 1})</span>
+              {copy.multiSectorBtn} ({data?.active_sectors?.length || 1})
             </button>
             <button
               type="button"
               onClick={() => void fetchLive(true)}
               disabled={loading || refreshing}
               aria-busy={loading || refreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] text-white font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0076FF] px-3 py-1.5 font-bold text-white"
             >
               <RefreshCw size={13} className={loading || refreshing ? "animate-spin" : ""} />
-              <span>{isFr ? "Actualiser" : "Refresh"}</span>
+              {copy.refreshBtn}
             </button>
           </div>
         </div>
 
-        {/* Filter Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+        {demoEnabled && (
+          <div
+            data-testid="live-demo-banner"
+            className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-100"
+          >
+            {copy.demoBanner}
+          </div>
+        )}
+
+        {/* Filters — stack on mobile */}
+        <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 text-xs dark:border-white/[0.06] sm:grid-cols-2 lg:grid-cols-4">
           <select
             aria-label={copy.sectorsLabel}
             value={selectedSector}
             onChange={(e) => setSelectedSector(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] font-semibold"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
           >
-            <option value="">{data?.primary_sector ? (isFr ? data.primary_sector.name_fr : data.primary_sector.name_en) : copy.sectorsLabel}</option>
+            <option value="">{data?.primary_sector ? sectorName(data.primary_sector, isFr) : copy.sectorsLabel}</option>
             {(data?.active_sectors || []).map((s) => (
               <option key={s.sector_code} value={s.sector_code}>
-                {isFr ? s.name_fr : s.name_en}
+                {sectorName(s, isFr)}
               </option>
             ))}
           </select>
-
           <select
             aria-label={copy.establishmentFilterAll}
             value={selectedEst}
             onChange={(e) => setSelectedEst(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] font-semibold"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
           >
             <option value="">{copy.establishmentFilterAll}</option>
             {(data?.establishments || []).map((est) => (
@@ -484,30 +622,28 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               </option>
             ))}
           </select>
-
           <select
             aria-label="Window"
             value={windowDays}
             onChange={(e) => setWindowDays(Number(e.target.value))}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] font-semibold"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
           >
-            <option value={1}>{isFr ? "Aujourd'hui (24 h)" : "Today (24h)"}</option>
-            <option value={7}>{isFr ? "7 derniers jours" : "Last 7 days"}</option>
-            <option value={30}>{isFr ? "30 derniers jours" : "Last 30 days"}</option>
+            <option value={1}>{copy.windowToday}</option>
+            <option value={7}>{copy.window7d}</option>
+            <option value={30}>{copy.window30d}</option>
           </select>
-
           <input
             type="search"
             value={productFilter}
             onChange={(e) => setProductFilter(e.target.value)}
             placeholder={copy.productFilterPlaceholder}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D]"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-[#111D3D]"
           />
         </div>
 
         {showSectorsCfg && catalogSectors.length > 0 && (
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#111D3D] space-y-2 text-xs">
-            <div className="font-bold">{isFr ? "Sélectionner un ou plusieurs secteurs d'activité :" : "Select one or more business sectors:"}</div>
+          <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-[#111D3D]">
+            <div className="font-bold">{copy.sectorsLabel}</div>
             <div className="flex flex-wrap gap-1.5">
               {catalogSectors.map((sec) => {
                 const checked = pickedSectors.includes(sec.sector_code);
@@ -520,102 +656,210 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                         prev.includes(sec.sector_code) ? prev.filter((x) => x !== sec.sector_code) : [...prev, sec.sector_code],
                       )
                     }
-                    className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer border ${
+                    className={`rounded-full border px-2.5 py-1 font-semibold ${
                       checked
-                        ? "bg-[#0076FF] text-white border-[#0076FF]"
-                        : "bg-white dark:bg-[#0B132B] border-slate-200 dark:border-white/10"
+                        ? "border-[#0076FF] bg-[#0076FF] text-white"
+                        : "border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B132B]"
                     }`}
                   >
-                    {isFr ? sec.name_fr : sec.name_en}
+                    {sectorName(sec, isFr)}
                   </button>
                 );
               })}
             </div>
-            <button
-              type="button"
-              onClick={() => void saveSectors()}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
-            >
-              {isFr ? "Enregistrer les secteurs" : "Save sectors"}
+            <button type="button" onClick={() => void saveSectors()} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white">
+              {isFr ? "Enregistrer" : "Save"}
             </button>
           </div>
         )}
       </div>
 
       {errorMsg && (
-        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-xs font-semibold text-rose-700 dark:text-rose-300">
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
           {errorMsg}
         </div>
       )}
 
-      {/* Alerts */}
-      {(data?.triggered_alerts || []).length > 0 && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1 text-xs">
-          <div className="font-bold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-            <AlertTriangle size={14} />
-            <span>{copy.alertsTitle}</span>
+      {isEmpty && (
+        <section
+          data-testid="live-empty-state"
+          className="space-y-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-5 dark:border-white/15 dark:bg-[#111D3D]/60"
+        >
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{copy.emptyTitle}</h3>
+          <p className="text-xs text-slate-500">{copy.emptySubtitle}</p>
+          <Link
+            href="/connections"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0076FF] px-3 py-2 text-xs font-bold text-white"
+          >
+            {copy.emptyConfigureCta}
+          </Link>
+        </section>
+      )}
+
+      <LiveSetupAssistant
+        copy={copy}
+        hasLiveSource={data?.setup_assistant?.has_live_source}
+        hasRealOps={data?.setup_assistant?.has_real_ops}
+      />
+
+      {/* Comparisons */}
+      {data?.comparisons && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Comparisons">
+            {(["hour", "day", "week", "month"] as const).map((period) => (
+              <button
+                key={period}
+                type="button"
+                role="tab"
+                aria-selected={comparePeriod === period}
+                onClick={() => setComparePeriod(period)}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                  comparePeriod === period
+                    ? "bg-[#0076FF] text-white"
+                    : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                }`}
+              >
+                {period === "hour"
+                  ? copy.compareHour
+                  : period === "day"
+                    ? copy.compareDay
+                    : period === "week"
+                      ? copy.compareWeek
+                      : copy.compareMonth}
+              </button>
+            ))}
           </div>
-          {data?.triggered_alerts.map((al) => (
+          {comparison && (
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+                <div className="text-[11px] text-slate-500">{copy.eventsCount}</div>
+                <div className="text-lg font-extrabold">{comparison.events}</div>
+                <div className={`text-[11px] font-bold ${deltaClass(comparison.events_delta_percent)}`}>
+                  {comparison.events_delta_percent != null
+                    ? `${comparison.events_delta_percent >= 0 ? "+" : ""}${comparison.events_delta_percent}% ${copy.vsPrior}`
+                    : "—"}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+                <div className="text-[11px] text-slate-500">{copy.revenueLabel}</div>
+                <div className="text-lg font-extrabold">
+                  {comparison.revenue.toLocaleString(isFr ? "fr-CA" : "en-US")} {data.currency}
+                </div>
+                <div className={`text-[11px] font-bold ${deltaClass(comparison.revenue_delta_percent)}`}>
+                  {comparison.revenue_delta_percent != null
+                    ? `${comparison.revenue_delta_percent >= 0 ? "+" : ""}${comparison.revenue_delta_percent}% ${copy.vsPrior}`
+                    : "—"}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Recommendations */}
+      {((data?.recommendations || []).length > 0 || (data?.triggered_alerts || []).length > 0) && (
+        <section className="space-y-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-200">
+            <AlertTriangle size={14} />
+            <span>{copy.recommendationsTitle}</span>
+          </div>
+          {(data?.recommendations || []).map((rec) => (
+            <div key={rec.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span>{liveRecommendationLabel(rec.code, locale)}</span>
+              {rec.href && (
+                <Link href={rec.href} className="font-bold text-[#0076FF] underline-offset-2 hover:underline">
+                  {copy.openModule}
+                </Link>
+              )}
+            </div>
+          ))}
+          {(data?.triggered_alerts || []).map((al) => (
             <div key={al.id}>
-              • {al.name}: <strong>{al.current_value}</strong> (seuil {al.threshold})
+              • {al.name}: <strong>{al.current_value}</strong> ({al.threshold})
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Sector KPIs */}
+      {suppliedKpis.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
+          {suppliedKpis.map((k) => (
+            <div key={k.key} className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#0B132B]">
+              <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{isFr ? k.label_fr : k.label_en}</div>
+              <div className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
+                {k.value.toLocaleString(isFr ? "fr-CA" : "en-US")} {k.currency ? k.currency : ""}
+              </div>
+              {k.delta_percent !== null && (
+                <div className={`mt-1 text-[11px] font-bold ${deltaClass(k.delta_percent)}`}>
+                  {k.delta_percent >= 0 ? "+" : ""}
+                  {k.delta_percent}% {copy.vsPrior}
+                </div>
+              )}
             </div>
           ))}
         </div>
+      ) : (
+        !isEmpty && <p role="status" className="text-sm text-slate-500">{copy.noEventsYet}</p>
       )}
 
-      {/* Sector Contextual KPIs — only values the company query actually returned. */}
-      {(() => {
-        const sectorCode = data?.primary_sector?.sector_code || "";
-        const hideRetail = ["healthcare_services", "hair_barbershop", "wellness_beauty", "transport_logistics", "manufacturing_industry"].includes(sectorCode);
-        const supplied = (data?.kpis || []).filter((k) => {
-          if (hideRetail && (["sales_count", "revenue", "orders", "average_order_value", "products", "top_profitable_products", "loss_making_products"].includes(k.key) || /\b(sales?|orders?|products?|ventes?|commandes?|produits?)\b/i.test(`${k.label_fr} ${k.label_en}`))) {
-            return false;
-          }
-          return Number(k.value) !== 0 || Number(k.previous_value || 0) !== 0;
-        });
-        if (supplied.length === 0) {
-          return <p role="status" className="text-sm text-slate-500">{copy.noEventsYet}</p>;
-        }
-        return (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {supplied.map((k) => (
-          <div key={k.key} className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08]">
-            <div className="text-xs text-slate-500 dark:text-[#94A3B8]">{isFr ? k.label_fr : k.label_en}</div>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-              {k.value.toLocaleString(isFr ? "fr-CA" : "en-US")} {k.currency ? k.currency : ""}
-            </div>
-            {k.delta_percent !== null && (
-              <div className={`text-[11px] font-bold mt-1 ${k.delta_percent >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                {k.delta_percent >= 0 ? "+" : ""}{k.delta_percent}% vs N-1
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-        );
-      })()}
-
-      {data && <section className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-white/10 dark:bg-[#0B132B]">
-        <h3 className="font-bold">{isFr ? "Activité horaire — opérations reçues" : "Hourly activity — received operations"}</h3>
-        <p className="mt-1 text-xs text-slate-500">{isFr ? "Période et filtres sélectionnés. Heures affichées dans le fuseau de votre appareil." : "Selected period and filters. Times displayed in your device’s time zone."}</p>
-        {(data.hourly_activity || []).length === 0 ? <p className="mt-4 text-sm text-slate-500">{copy.noEventsYet}</p> : <div className="mt-5 flex h-48 items-end gap-3 overflow-x-auto pb-9" role="list" aria-label={isFr ? "Opérations par heure" : "Operations per hour"}>
-          {(data.hourly_activity || []).map(point => <div role="listitem" key={point.period} className="relative flex h-full min-w-14 flex-1 items-end" title={`${new Date(point.period).toLocaleString(String(locale))}: ${point.events}`}>
-            <div className="w-full rounded-t-lg bg-blue-500 dark:bg-blue-400" style={{ height: `${Math.max(2, point.events / Math.max(1, ...data.hourly_activity!.map(row => row.events)) * 100)}%` }}>
-              <span className="block text-center text-xs font-bold text-white">{point.events}</span>
-            </div>
-            <time dateTime={point.period} className="absolute -bottom-8 left-0 w-full text-center text-[10px] text-slate-500">{new Date(point.period).toLocaleString(String(locale), { month: "numeric", day: "numeric", hour: "2-digit" })}</time>
-          </div>)}
-        </div>}
-      </section>}
-
-      {/* Financial Truth Pipeline */}
+      {/* Charts */}
       {data && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
-          <h3 className="text-sm font-extrabold flex items-center gap-2 text-slate-900 dark:text-white">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-[#0B132B]">
+            <h3 className="font-bold">{copy.hourlyTitle}</h3>
+            {(data.hourly_activity || []).length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">{copy.noEventsYet}</p>
+            ) : (
+              <LiveHourlyHistogram
+                points={data.hourly_activity || []}
+                locale={localeTag}
+                ariaLabel={copy.hourlyTitle}
+              />
+            )}
+          </section>
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-[#0B132B]">
+            <h3 className="font-bold">{copy.seriesTitle}</h3>
+            {(data.series || []).length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">{copy.noEventsYet}</p>
+            ) : (
+              <LiveDualAxisSeries
+                series={data.series}
+                locale={localeTag}
+                revenueLabel={copy.revenueLabel}
+                eventsLabel={copy.eventsCount}
+                hint={copy.dualAxisHint}
+              />
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Distributions */}
+      {data?.distributions && (
+        <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+          <h3 className="text-sm font-extrabold">{copy.distributionsTitle}</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <LiveDistributionBars title={copy.byProduct} items={data.distributions.by_product_or_service} />
+            <LiveDistributionBars
+              title={copy.byEventType}
+              items={data.distributions.by_event_type}
+              labelForKey={(key) => liveEventLabel(key, locale)}
+            />
+            <LiveDistributionBars title={copy.bySite} items={data.distributions.by_site} />
+            <LiveDistributionBars title={copy.byCategory} items={data.distributions.by_category} />
+          </div>
+        </section>
+      )}
+
+      {/* Financial funnel */}
+      {data && (
+        <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
             <ShieldCheck size={15} className="text-emerald-500" />
             <span>{copy.funnelTitle}</span>
           </h3>
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
+          <div className="grid grid-cols-2 gap-2.5 text-xs md:grid-cols-3 lg:grid-cols-6">
             {[
               { label: isFr ? "Opérations" : "Operations", val: data.financial_lifecycle.operations_count, cur: "" },
               { label: isFr ? "Ventes enregistrées" : "Recorded Sales", val: data.financial_lifecycle.sales_recorded, cur: data.currency, retail: true },
@@ -623,37 +867,36 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               { label: isFr ? "Paiements autorisés" : "Authorized", val: data.financial_lifecycle.payment_authorized, cur: data.currency },
               { label: isFr ? "Encaisse confirmée" : "Confirmed Cash", val: data.financial_lifecycle.confirmed_bank_settlement, cur: data.currency, hi: true },
               { label: isFr ? "Remboursements" : "Refunds", val: data.financial_lifecycle.refunds, cur: data.currency },
-            ].filter((step) => {
-              const sectorCode = data.primary_sector?.sector_code || "";
-              const hideRetail = ["healthcare_services", "hair_barbershop", "wellness_beauty", "transport_logistics", "manufacturing_industry"].includes(sectorCode);
-              return !(hideRetail && step.retail);
-            }).map((step) => (
-              <div
-                key={step.label}
-                className={`p-3 rounded-xl border ${
-                  step.hi
-                    ? "bg-emerald-500/10 border-emerald-500/30"
-                    : "bg-slate-50 dark:bg-[#111D3D] border-slate-200/60 dark:border-white/[0.06]"
-                }`}
-              >
-                <div className="text-[11px] text-slate-500">{step.label}</div>
-                <div className="text-sm font-extrabold mt-0.5">
-                  {step.val.toLocaleString(isFr ? "fr-CA" : "en-US")} {step.cur}
+            ]
+              .filter((step) => !(hideRetail && step.retail))
+              .map((step) => (
+                <div
+                  key={step.label}
+                  className={`rounded-xl border p-3 ${
+                    step.hi
+                      ? "border-emerald-500/30 bg-emerald-500/10"
+                      : "border-slate-200/60 bg-slate-50 dark:border-white/[0.06] dark:bg-[#111D3D]"
+                  }`}
+                >
+                  <div className="text-[11px] text-slate-500">{step.label}</div>
+                  <div className="mt-0.5 text-sm font-extrabold">
+                    {step.val.toLocaleString(isFr ? "fr-CA" : "en-US")} {step.cur}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
         </div>
       )}
 
-      {/* Mode C Direct Operational Entry + Offline Sync + Live Data Hub */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Manual entry + sources — stack on mobile */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <form
+          id="live-manual-entry"
           onSubmit={handleDirectSubmit}
-          className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-3"
+          className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold flex items-center gap-2 text-slate-900 dark:text-white">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
               <Plus size={15} className="text-[#0076FF]" />
               <span>{copy.quickOpTitle}</span>
             </h3>
@@ -661,24 +904,23 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               <button
                 type="button"
                 onClick={() => void submitOperation(offlineQueue[0], 0)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-700"
               >
                 <WifiOff size={11} />
-                <span>{copy.offlineQueueBadge} ({offlineQueue.length}) · {copy.syncOfflineBtn}</span>
+                {copy.offlineQueueBadge} ({offlineQueue.length}) · {copy.syncOfflineBtn}
               </button>
             )}
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
             <select
               aria-label="Event type"
               value={opType}
               onChange={(e) => setOpType(e.target.value)}
-              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] font-semibold"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
             >
               {availableOps.map((ev) => (
                 <option key={ev} value={ev}>
-                  {ev}
+                  {liveEventLabel(ev, locale)}
                 </option>
               ))}
             </select>
@@ -687,7 +929,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               value={opItem}
               onChange={(e) => setOpItem(e.target.value)}
               placeholder={isFr ? "Service / Livraison / SKU…" : "Service / Delivery / SKU…"}
-              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D]"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-[#111D3D]"
             />
             <input
               type="number"
@@ -695,87 +937,181 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               value={opAmount}
               onChange={(e) => setOpAmount(e.target.value)}
               placeholder={isFr ? "Montant (optionnel)" : "Amount (optional)"}
-              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D]"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-[#111D3D]"
             />
           </div>
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#0062D6] text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0076FF] px-4 py-2 text-xs font-bold text-white hover:bg-[#0062D6]"
           >
             <Send size={13} />
-            <span>{copy.submitOpBtn}</span>
+            {copy.submitOpBtn}
           </button>
         </form>
 
-        {/* Live Data Hub (4 Modes + Honest Freshness) */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-2.5">
-          <h3 className="text-sm font-extrabold flex items-center gap-2 text-slate-900 dark:text-white">
+        <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
             <Activity size={15} className="text-[#00D4FF]" />
             <span>{copy.dataHubTitle}</span>
           </h3>
-          {(data?.sources || []).length === 0 ? (
+          {liveSources.length === 0 ? (
             <div className="text-xs text-slate-500">{copy.statusIdle}</div>
           ) : (
-            <div className="space-y-2 max-h-48 overflow-y-auto text-xs">
-              {(data?.sources || []).map((src) => (
-                <div key={src.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-bold text-slate-900 dark:text-white">{src.name}</div>
+            <div className="max-h-48 space-y-2 overflow-y-auto text-xs">
+              {liveSources.map((src) => (
+                <div key={src.id} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 dark:bg-[#111D3D]">
+                  <div className="min-w-0">
+                    <div className="truncate font-bold text-slate-900 dark:text-white">{src.name}</div>
                     <div className="text-[11px] text-slate-500">
-                      {src.mode} · {src.events_processed_count} evt · {isFr ? src.freshness_label_fr : src.freshness_label_en}
+                      {liveModeLabel(src.mode, locale)} · {src.events_processed_count} ·{" "}
+                      {isFr ? src.freshness_label_fr : src.freshness_label_en}
                     </div>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      sourceLabeledLive(src) ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300"
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      sourceLabeledLive(src) ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300"
                     }`}
                   >
-                    {sourceLabeledLive(src) ? "LIVE" : src.connection_status}
+                    {sourceLabeledLive(src) ? liveStatusLabel("LIVE", locale) : liveStatusLabel(src.connection_status, locale)}
                   </span>
                 </div>
               ))}
             </div>
           )}
+          {historicalSources.length > 0 && (
+            <details className="text-xs">
+              <summary className="cursor-pointer font-semibold text-slate-500">{copy.showHistoricalSources}</summary>
+              <div className="mt-2 space-y-2">
+                {historicalSources.map((src) => (
+                  <div key={src.id} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 dark:bg-[#111D3D]">
+                    <div>
+                      <div className="font-bold">{src.name}</div>
+                      <div className="text-[11px] text-slate-500">{copy.neverLiveHistorical}</div>
+                    </div>
+                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                      {liveStatusLabel("historical_import", locale)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       </div>
 
-      {/* Live Events Stream */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
-        <h3 className="text-sm font-extrabold flex items-center gap-2 text-slate-900 dark:text-white">
-          <Clock3 size={15} className="text-[#0076FF]" />
-          <span>{copy.eventsStreamTitle}</span>
-        </h3>
-        {visibleEvents.length === 0 ? (
+      {/* Module deep links */}
+      {(data?.module_links || []).length > 0 && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#0B132B]">
+          <h3 className="mb-2 text-sm font-extrabold">{copy.deepLinksTitle}</h3>
+          <div className="flex flex-wrap gap-2">
+            {data!.module_links!.map((link) => (
+              <Link
+                key={link.module}
+                href={link.href}
+                className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:border-[#0076FF]/40 dark:border-white/10"
+              >
+                {link.module === "settings_live" ? copy.multiSectorBtn : link.module}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Event feed */}
+      <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+            <Clock3 size={15} className="text-[#0076FF]" />
+            <span>{copy.eventsStreamTitle}</span>
+          </h3>
+          <select
+            aria-label={copy.byEventType}
+            value={eventTypeFilter}
+            onChange={(e) => setEventTypeFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs dark:border-white/10 dark:bg-[#111D3D]"
+          >
+            <option value="">{copy.categoryFilterAll}</option>
+            {availableOps.map((ev) => (
+              <option key={ev} value={ev}>
+                {liveEventLabel(ev, locale)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {filteredEvents.length === 0 ? (
           <div className="text-xs text-slate-500">{copy.noEventsYet}</div>
         ) : (
-          <div className="space-y-1.5 max-h-64 overflow-y-auto text-xs">
-            {visibleEvents.map((ev) => (
-              <div key={ev.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 size={13} className="text-emerald-500" />
-                  <span className="font-bold text-slate-900 dark:text-white">{ev.event_type}</span>
-                  <span className="text-slate-500">{ev.product_or_service || ev.sector_code}</span>
-                  {ev.out_of_order && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 text-[10px] font-bold">
-                      out-of-order
-                    </span>
-                  )}
+          <div className="max-h-72 space-y-1.5 overflow-y-auto text-xs">
+            {filteredEvents.map((ev) => {
+              const demo = eventIsDemo(ev) || demoEnabled && demoEvents.some((d) => d.id === ev.id);
+              return (
+                <div
+                  key={ev.id}
+                  className="flex flex-col gap-1 rounded-xl bg-slate-50 p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between dark:bg-[#111D3D]"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CheckCircle2 size={13} className={demo ? "text-amber-500" : "text-emerald-500"} />
+                    <span className="font-bold text-slate-900 dark:text-white">{liveEventLabel(ev.event_type, locale)}</span>
+                    <span className="text-slate-500">{ev.product_or_service || ev.sector_code}</span>
+                    {ev.out_of_order && (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-600">
+                        {liveStatusLabel("out-of-order", locale)}
+                      </span>
+                    )}
+                    {demo && (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                        {liveStatusLabel("DEMO", locale)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 font-mono text-[11px]">
+                    {ev.amount !== null && ev.amount !== undefined && (
+                      <span className="font-bold">
+                        {ev.amount} {ev.currency}
+                      </span>
+                    )}
+                    <time dateTime={ev.occurred_at} className="text-slate-500">
+                      {new Date(ev.occurred_at).toLocaleString(localeTag)}
+                    </time>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 font-mono text-[11px]">
-                  {ev.amount !== null && ev.amount !== undefined && (
-                    <span className="font-bold">
-                      {ev.amount} {ev.currency}
-                    </span>
-                  )}
-                  <span className="text-slate-400">#{ev.seq_id}</span>
-                  <time dateTime={ev.occurred_at} className="text-slate-500">{new Date(ev.occurred_at).toLocaleString(String(locale))}</time>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
+
+      {/* Diagnostics — secondary */}
+      <details
+        className="rounded-2xl border border-slate-200/60 bg-slate-50/50 p-3 text-xs dark:border-white/10 dark:bg-[#0B132B]/50"
+        open={showDiagnostics}
+        onToggle={(e) => setShowDiagnostics((e.target as HTMLDetailsElement).open)}
+      >
+        <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold text-slate-600 dark:text-slate-300">
+          <ChevronDown size={14} className={`transition ${showDiagnostics ? "rotate-180" : ""}`} />
+          {copy.diagnosticsTitle}
+        </summary>
+        <p className="mt-2 text-slate-500">{copy.diagnosticsHint}</p>
+        <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div>
+            <dt className="text-slate-400">SSE</dt>
+            <dd className="font-mono font-semibold">{sseState}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-400">seq</dt>
+            <dd className="font-mono font-semibold">#{data?.latest_seq_id ?? 0}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-400">ms</dt>
+            <dd className="font-mono font-semibold">{refreshDurationMs ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-400">latency</dt>
+            <dd className="font-mono font-semibold">{data?.metrics?.avg_ingestion_latency_ms ?? "—"}</dd>
+          </div>
+        </dl>
+      </details>
     </div>
   );
 }

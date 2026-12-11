@@ -207,49 +207,109 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
     }
   }
 
+  static const Map<String, String> _eventLabelsFr = {
+    'SaleCreated': 'Vente enregistrée',
+    'PaymentAuthorized': 'Paiement autorisé',
+    'PaymentReceived': 'Paiement reçu',
+    'PaymentSettled': 'Encaissement confirmé',
+    'PaymentRefunded': 'Remboursement',
+    'DeliveryCompleted': 'Livraison terminée',
+    'ShipmentDispatched': 'Expédition envoyée',
+    'AppointmentBooked': 'Rendez-vous réservé',
+    'AppointmentCompleted': 'Rendez-vous terminé',
+    'InventoryUpdated': 'Inventaire mis à jour',
+    'EmployeeShiftCompleted': 'Quart terminé',
+    'InvoiceCreated': 'Facture émise',
+    'ExpenseRecorded': 'Dépense enregistrée',
+    'SubscriptionRenewed': 'Abonnement renouvelé',
+    'CustomBusinessEvent': 'Opération personnalisée',
+  };
+
+  String _labelEvent(String code) => _eventLabelsFr[code] ?? code;
+
+  bool _isHistoricalEvent(Map<String, dynamic> ev) {
+    final mode = (ev['source_mode'] ?? '').toString();
+    final provenance = (ev['provenance'] ?? '').toString().toLowerCase();
+    return mode == 'file_import' || provenance.contains('historical_import') || provenance.startsWith('dataset:');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isNarrow = width < 640;
     final kpis = (_dashboard?['kpis'] as List<dynamic>?) ?? const [];
-    final events = (_dashboard?['recent_events'] as List<dynamic>?) ?? const [];
+    final events = ((_dashboard?['recent_events'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((ev) => !_isHistoricalEvent(ev))
+        .toList();
+    final profile = _dashboard?['company_sector_profile'] as Map<String, dynamic>?;
+    final primaryCode = (profile?['primary'] as Map<String, dynamic>?)?['code']?.toString();
     final eventChoices = _sectorEvents[_sectorCode] ?? const ['CustomBusinessEvent'];
     if (!eventChoices.contains(_eventType)) {
       _eventType = eventChoices.first;
     }
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.fromLTRB(isNarrow ? 12 : 20, 16, isNarrow ? 12 : 20, 24),
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(Icons.bolt, color: Colors.green),
             const SizedBox(width: 8),
             const Expanded(
-              child: Text(
-                'AVENQO Live Operations',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Données en temps réel',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Opérations live et indicateurs sectoriels',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ],
               ),
             ),
             if (_offlineQueue.isNotEmpty)
               FilledButton.tonalIcon(
                 onPressed: _submitting ? null : _syncOfflineQueue,
                 icon: const Icon(Icons.sync),
-                label: Text('Sync (${_offlineQueue.length})'),
+                label: Text(isNarrow ? '${_offlineQueue.length}' : 'Sync (${_offlineQueue.length})'),
               ),
           ],
         ),
-        const SizedBox(height: 16),
-        Card(
+        if (primaryCode != null) ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Chip(
+              avatar: const Icon(Icons.category_outlined, size: 16),
+              label: Text('Secteur: $primaryCode'),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.4)),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(isNarrow ? 12 : 16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
                   value: _sectorCode,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Secteur d\'activité'),
                   items: [
                     for (final s in _sectorOptions)
-                      DropdownMenuItem(value: s['code'], child: Text(s['label']!)),
+                      DropdownMenuItem(value: s['code'], child: Text(s['label']!, overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -264,9 +324,11 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value: _eventType,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Opération terrain'),
                   items: [
-                    for (final e in eventChoices) DropdownMenuItem(value: e, child: Text(e)),
+                    for (final e in eventChoices)
+                      DropdownMenuItem(value: e, child: Text(_labelEvent(e), overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) {
                     if (v != null) setState(() => _eventType = v);
@@ -284,10 +346,13 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
                   decoration: const InputDecoration(labelText: 'Montant (optionnel)'),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: _submitting ? null : _submitEvent,
-                  icon: const Icon(Icons.send),
-                  label: Text(_submitting ? 'Envoi...' : 'Enregistrer opération Live'),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _submitting ? null : _submitEvent,
+                    icon: const Icon(Icons.send),
+                    label: Text(_submitting ? 'Envoi...' : 'Enregistrer l\'opération'),
+                  ),
                 ),
                 if (_statusMessage != null) ...[
                   const SizedBox(height: 10),
@@ -302,32 +367,52 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
           const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
         else ...[
           if (kpis.isNotEmpty)
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final k in kpis.whereType<Map<String, dynamic>>())
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(k['label_fr']?.toString() ?? k['key'].toString(), style: const TextStyle(fontSize: 12)),
-                          const SizedBox(height: 4),
-                          Text('${k['value'] ?? 0}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cols = constraints.maxWidth < 420 ? 1 : 2;
+                final itemWidth = (constraints.maxWidth - (cols - 1) * 12) / cols;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final k in kpis.whereType<Map<String, dynamic>>())
+                      SizedBox(
+                        width: itemWidth,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  k['label_fr']?.toString() ?? k['key'].toString(),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${k['value'] ?? 0}',
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                );
+              },
             ),
           const SizedBox(height: 16),
-          for (final ev in events.take(10).whereType<Map<String, dynamic>>())
+          for (final ev in events.take(10))
             ListTile(
+              contentPadding: EdgeInsets.symmetric(horizontal: isNarrow ? 4 : 8),
               leading: const Icon(Icons.check_circle_outline, color: Colors.green),
-              title: Text('${ev['event_type']} · ${ev['product_or_service'] ?? ev['sector_code']}'),
-              subtitle: Text('#${ev['seq_id']} · ${ev['occurred_at']}'),
+              title: Text('${_labelEvent(ev['event_type']?.toString() ?? '')} · ${ev['product_or_service'] ?? ev['sector_code']}'),
+              subtitle: Text('${ev['occurred_at']}'),
               trailing: ev['amount'] != null ? Text('${ev['amount']} ${ev['currency'] ?? ''}') : null,
             ),
         ],

@@ -120,6 +120,32 @@ def _is_historical_live_row(row: LiveBusinessEvent) -> bool:
     return "historical_import" in provenance or provenance.startswith("dataset:")
 
 
+def _is_demo_live_row(row: LiveBusinessEvent) -> bool:
+    """Synthetic demo ops never feed real KPIs or accounting."""
+    provenance = str(row.provenance or "").lower()
+    if "live_demo" in provenance or "demo_simulation" in provenance:
+        return True
+    payload = row.payload_json if isinstance(row.payload_json, dict) else {}
+    return bool(payload.get("is_demo") or payload.get("demo_mode"))
+
+
+MODULE_DEEP_LINKS: dict[str, str] = {
+    "retail": "/retail",
+    "crm": "/crm",
+    "accounting": "/accounting?mode=live",
+    "marketing": "/marketing",
+    "voice": "/voice",
+    "hr": "/hr",
+    "ocr": "/ocr",
+    "legal": "/legal",
+    "chatbots": "/chatbots",
+    "workflow": "/automations",
+    "trading": "/trading",
+    "connections": "/connections",
+    "settings_live": "/settings/live",
+}
+
+
 def _freshness_state(last_event_at: datetime | None, last_sync_at: datetime | None, *, mode: str) -> dict[str, Any]:
     """Never label an idle source without recent real events as Live."""
     now = datetime.now(timezone.utc)
@@ -702,6 +728,12 @@ class LiveIntelligenceEngine:
                 return {"duplicate": True, "event": self._serialize_event(existing_race)}
             raise
 
+        # Demo / synthetic ops never stage accounting proposals or touch the ledger.
+        is_demo_op = _is_demo_live_row(ev) or bool((payload or {}).get("is_demo"))
+        if is_demo_op:
+            create_accounting_proposal = False
+            if "live_demo" not in (ev.provenance or "").lower():
+                ev.provenance = f"{(ev.provenance or 'direct_entry')[:100]}|live_demo"
         # Stage accounting proposal / settlement (never double-counted thanks to idempotency guard above)
         acct_tx_id = self._create_accounting_proposal_for_event(ev) if create_accounting_proposal else None
         if acct_tx_id is not None:
@@ -1156,9 +1188,15 @@ class LiveIntelligenceEngine:
             stmt = stmt.where(LiveBusinessEvent.source_id == source_id)
 
         all_rows = list(self._db.scalars(stmt.order_by(desc(LiveBusinessEvent.seq_id))).all())
-        operational_rows = [r for r in all_rows if not _is_historical_live_row(r)]
+        # Historical imports are never Live; demo/synthetic ops never affect real KPIs.
+        operational_rows = [
+            r for r in all_rows
+            if not _is_historical_live_row(r) and not _is_demo_live_row(r)
+        ]
+        demo_rows = [r for r in all_rows if _is_demo_live_row(r) and not _is_historical_live_row(r)]
         cur_rows = [r for r in operational_rows if _utc(r.occurred_at) >= cur_start]
         prev_rows = [r for r in operational_rows if _utc(r.occurred_at) < cur_start]
+        demo_cur_rows = [r for r in demo_rows if _utc(r.occurred_at) >= cur_start]
 
         # Historical foreign-currency events are excluded, never relabelled as local money.
         reporting_currency = (company.currency_code or "CAD").upper()
@@ -1206,9 +1244,29 @@ class LiveIntelligenceEngine:
             })
 
         last_ev_at = _utc(operational_rows[0].received_at) if operational_rows else None
-        fresh = _freshness_state(last_ev_at, last_ev_at, mode="direct_entry")
+        sources_payload = self.list_sources(tenant.company_id)
 
-        # Alert evaluation
+        def _parse_iso(value: Any) -> datetime | None:
+            if value is None:
+                return None
+            if isinstance(value, datetime):
+                return _utc(value)
+            try:
+                return _utc(datetime.fromisoformat(str(value).replace("Z", "+00:00")))
+            except ValueError:
+                return None
+
+        last_sync_candidates = [
+            parsed
+            for src in sources_payload
+            if src.get("mode") != "file_import" and src.get("connection_status") != "historical_import"
+            for parsed in [_parse_iso(src.get("last_sync_at"))]
+            if parsed is not None
+        ]
+        last_sync_at = max(last_sync_candidates) if last_sync_candidates else last_ev_at
+        fresh = _freshness_state(last_ev_at, last_sync_at, mode="direct_entry")
+
+        # Alert evaluation (real ops metrics only)
         rules = list(
             self._db.scalars(
                 select(LiveAlertRule).where(
@@ -1234,7 +1292,19 @@ class LiveIntelligenceEngine:
                     "current_value": val,
                     "threshold": rule.threshold,
                     "severity": rule.severity,
+                    "kind": "rule",
                 })
+
+        # AI-style recommendations derived only from real operational signals (never invented KPIs).
+        recommendations = self._build_ops_recommendations(
+            company=company,
+            cur_metrics=cur_agg["metrics"],
+            prev_metrics=prev_agg["metrics"],
+            cur_rows=cur_rows,
+            sources=sources_payload,
+            triggered_alerts=triggered_alerts,
+            window_days=window_days,
+        )
 
         establishments = TaxIntelligenceEngine(self._db).list_establishments(tenant.company_id)
         dead_letters = list(
@@ -1246,7 +1316,30 @@ class LiveIntelligenceEngine:
             ).all()
         )
 
-        latest_seq = max((r.seq_id for r in all_rows), default=0)
+        from backend.app.services.company_sector_profile import company_sector_profile as build_company_sector_profile
+
+        locale = (company.preferred_language or "en")
+        sector_profile = build_company_sector_profile(self._db, tenant.company_id, locale=locale)
+        authorized_modules = list(sector_profile.get("recommended_modules") or [])
+        module_links = [
+            {"module": key, "href": MODULE_DEEP_LINKS[key]}
+            for key in authorized_modules
+            if key in MODULE_DEEP_LINKS
+        ]
+        # Always offer connections + live settings for feed setup (not invented modules).
+        for extra in ("connections", "settings_live"):
+            if not any(link["module"] == extra for link in module_links):
+                module_links.append({"module": extra, "href": MODULE_DEEP_LINKS[extra]})
+
+        comparisons = self._build_period_comparisons(
+            operational_rows=[r for r in operational_rows if r.currency == reporting_currency],
+            now=now,
+            company_tz=company.timezone or "UTC",
+        )
+        distributions = self._build_distributions(cur_rows, establishments)
+
+        latest_seq = max((r.seq_id for r in all_rows if not _is_demo_live_row(r)), default=0)
+        has_real_ops = len(cur_rows) > 0
         return {
             "company_id": str(company.id),
             "company_name": company.name,
@@ -1259,8 +1352,11 @@ class LiveIntelligenceEngine:
             "is_live": fresh["is_live"],
             "freshness_label_fr": fresh["freshness_label_fr"],
             "freshness_label_en": fresh["freshness_label_en"],
+            "last_sync_at": last_sync_at.isoformat() if last_sync_at else None,
+            "seconds_since_last": fresh.get("seconds_since_last"),
             "active_sectors": sectors,
             "primary_sector": serialize_sector(active_sector),
+            "company_sector_profile": sector_profile,
             "kpis": kpis,
             "financial_lifecycle": {
                 "operations_count": int(cur_agg["metrics"]["total_events"]),
@@ -1274,13 +1370,224 @@ class LiveIntelligenceEngine:
             },
             "series": cur_agg["series"],
             "hourly_activity": [{"period": hour, "events": hourly_counts[hour]} for hour in sorted(hourly_counts)],
+            "comparisons": comparisons,
+            "distributions": distributions,
             "recent_events": [self._serialize_event(r) for r in cur_rows[:40]],
-            "sources": self.list_sources(tenant.company_id),
+            "demo_events": [self._serialize_event(r) for r in demo_cur_rows[:20]],
+            "sources": sources_payload,
             "establishments": establishments,
             "triggered_alerts": triggered_alerts,
+            "recommendations": recommendations,
+            "module_links": module_links,
+            "setup_assistant": {
+                "steps": [
+                    {"id": "connect_software", "href": "/connections"},
+                    {"id": "payment_system", "href": "/connections"},
+                    {"id": "api_webhook", "href": "/settings/live"},
+                    {"id": "manual_operation", "href": "/dashboard?mode=live"},
+                    {"id": "compatible_connector", "href": "/connections"},
+                ],
+                "has_live_source": any(
+                    src.get("mode") in {"connector_sync", "webhook_api", "direct_entry"}
+                    and src.get("connection_status") != "historical_import"
+                    for src in sources_payload
+                ),
+                "has_real_ops": has_real_ops,
+            },
+            "demo_mode": {
+                "enabled": False,
+                "isolated": True,
+                "affects_kpis": False,
+                "accounting_writes": False,
+                "demo_event_count": len(demo_cur_rows),
+            },
             "open_dead_letters_count": len(dead_letters),
             "metrics": LIVE_EVENT_BUS.snapshot_metrics(tenant.company_id),
+            "empty": not has_real_ops,
         }
+
+    def _build_period_comparisons(
+        self,
+        *,
+        operational_rows: list[LiveBusinessEvent],
+        now: datetime,
+        company_tz: str,
+    ) -> dict[str, Any]:
+        try:
+            tz = ZoneInfo(company_tz)
+        except ZoneInfoNotFoundError:
+            tz = ZoneInfo("UTC")
+        local_now = now.astimezone(tz)
+
+        def _window(start: datetime, end: datetime) -> list[LiveBusinessEvent]:
+            return [r for r in operational_rows if start <= _utc(r.occurred_at) < end]
+
+        hour_start = local_now.replace(minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        prev_hour_start = hour_start - timedelta(hours=1)
+        day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        prev_day_start = day_start - timedelta(days=1)
+        week_start = (local_now - timedelta(days=local_now.weekday())).replace(
+            hour=0, minute=0, second=0, microsecond=0,
+        ).astimezone(timezone.utc)
+        prev_week_start = week_start - timedelta(days=7)
+        month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        prev_month_end = month_start
+        prev_month_start = (month_start.astimezone(tz) - timedelta(days=1)).replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0,
+        ).astimezone(timezone.utc)
+
+        def _pack(cur: list[LiveBusinessEvent], prev: list[LiveBusinessEvent]) -> dict[str, Any]:
+            cur_m = self._aggregate_events(cur)["metrics"]
+            prev_m = self._aggregate_events(prev)["metrics"]
+            cur_events = int(cur_m["total_events"])
+            prev_events = int(prev_m["total_events"])
+            cur_rev = float(cur_m["live_revenue"])
+            prev_rev = float(prev_m["live_revenue"])
+            return {
+                "events": cur_events,
+                "previous_events": prev_events,
+                "events_delta_percent": (
+                    round(((cur_events - prev_events) / prev_events) * 100.0, 2) if prev_events > 0 else None
+                ),
+                "revenue": round(cur_rev, 2),
+                "previous_revenue": round(prev_rev, 2),
+                "revenue_delta_percent": (
+                    round(((cur_rev - prev_rev) / prev_rev) * 100.0, 2) if prev_rev > 0 else None
+                ),
+            }
+
+        return {
+            "hour": _pack(_window(hour_start, now), _window(prev_hour_start, hour_start)),
+            "day": _pack(_window(day_start, now), _window(prev_day_start, day_start)),
+            "week": _pack(_window(week_start, now), _window(prev_week_start, week_start)),
+            "month": _pack(_window(month_start, now), _window(prev_month_start, prev_month_end)),
+        }
+
+    def _build_distributions(
+        self,
+        cur_rows: list[LiveBusinessEvent],
+        establishments: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        est_labels = {str(e.get("id")): str(e.get("label") or e.get("id")) for e in establishments}
+
+        def _top(counter: dict[str, float], *, limit: int = 8) -> list[dict[str, Any]]:
+            ranked = sorted(counter.items(), key=lambda item: (-item[1], item[0]))[:limit]
+            return [{"key": key, "value": round(val, 2)} for key, val in ranked]
+
+        by_product: dict[str, float] = defaultdict(float)
+        by_event_type: dict[str, float] = defaultdict(float)
+        by_site: dict[str, float] = defaultdict(float)
+        by_category: dict[str, float] = defaultdict(float)
+        for ev in cur_rows:
+            if ev.status == "cancelled" or ev.event_type in {"EventCancelled", "EventCorrected", "EventReconciled"}:
+                continue
+            weight = float(ev.amount) if ev.amount is not None else 1.0
+            product = (ev.product_or_service or "").strip() or "—"
+            by_product[product] += weight
+            by_event_type[ev.event_type] += 1.0
+            site_key = str(ev.establishment_id) if ev.establishment_id else "company"
+            by_site[est_labels.get(site_key, site_key)] += 1.0
+            by_category[ev.sector_code] += 1.0
+        return {
+            "by_product_or_service": _top(by_product),
+            "by_event_type": _top(by_event_type),
+            "by_site": _top(by_site),
+            "by_category": _top(by_category),
+        }
+
+    def _build_ops_recommendations(
+        self,
+        *,
+        company: Company,
+        cur_metrics: dict[str, float],
+        prev_metrics: dict[str, float],
+        cur_rows: list[LiveBusinessEvent],
+        sources: list[dict[str, Any]],
+        triggered_alerts: list[dict[str, Any]],
+        window_days: int,
+    ) -> list[dict[str, Any]]:
+        """Recommendations grounded only in observed ops — no invented KPI values."""
+        out: list[dict[str, Any]] = []
+        live_sources = [
+            s for s in sources
+            if s.get("mode") != "file_import" and s.get("connection_status") != "historical_import"
+        ]
+        if not live_sources:
+            out.append({
+                "id": "connect_source",
+                "severity": "info",
+                "code": "no_live_source",
+                "href": "/connections",
+            })
+        if not cur_rows:
+            out.append({
+                "id": "awaiting_ops",
+                "severity": "info",
+                "code": "no_real_ops",
+                "href": "/dashboard?mode=live",
+            })
+            return out
+
+        sales = float(cur_metrics.get("live_revenue") or 0.0)
+        settled = float(cur_metrics.get("confirmed_cash") or 0.0)
+        refunds = float(cur_metrics.get("refund_amount") or 0.0)
+        prev_sales = float(prev_metrics.get("live_revenue") or 0.0)
+        if sales > 0 and settled < sales * 0.5:
+            out.append({
+                "id": "settlement_gap",
+                "severity": "warning",
+                "code": "settlement_lag",
+                "observed": {"sales": round(sales, 2), "settled": round(settled, 2)},
+                "href": "/accounting?mode=live",
+            })
+        if refunds > 0 and sales > 0 and refunds / sales >= 0.15:
+            out.append({
+                "id": "refund_pressure",
+                "severity": "warning",
+                "code": "high_refund_ratio",
+                "observed": {"refunds": round(refunds, 2), "sales": round(sales, 2)},
+                "href": "/retail",
+            })
+        if prev_sales > 0 and sales < prev_sales * 0.7:
+            out.append({
+                "id": "volume_drop",
+                "severity": "warning",
+                "code": "volume_drop_vs_prior",
+                "observed": {
+                    "current": round(sales, 2),
+                    "previous": round(prev_sales, 2),
+                    "window_days": window_days,
+                },
+                "href": "/dashboard?mode=live",
+            })
+        delayed_sources = [
+            s for s in live_sources
+            if s.get("connection_status") in {"delayed", "stale", "error", "disconnected"}
+        ]
+        if delayed_sources:
+            out.append({
+                "id": "source_health",
+                "severity": "warning",
+                "code": "source_needs_attention",
+                "observed": {"count": len(delayed_sources), "names": [s.get("name") for s in delayed_sources[:3]]},
+                "href": "/connections",
+            })
+        for alert in triggered_alerts[:5]:
+            out.append({
+                "id": f"alert:{alert['id']}",
+                "severity": alert.get("severity") or "warning",
+                "code": "configured_alert",
+                "observed": {
+                    "name": alert.get("name"),
+                    "metric_key": alert.get("metric_key"),
+                    "current_value": alert.get("current_value"),
+                    "threshold": alert.get("threshold"),
+                },
+                "href": "/dashboard?mode=live",
+            })
+        currency = (company.currency_code or "CAD").upper()
+        _ = currency  # kept for future localized recommendation payloads
+        return out
 
     def create_alert_rule(
         self,

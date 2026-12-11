@@ -104,6 +104,10 @@ class DashboardSectorResponse(BaseModel):
 
 class DashboardSourceScopeResponse(BaseModel):
     mode: str
+    code: str | None = None
+    is_consolidated: bool = False
+    label_fr: str | None = None
+    label_en: str | None = None
     source_type: str | None = None
     source_id: str | None = None
     source_name: str | None = None
@@ -134,3 +138,5 @@ class TenantDashboardResponse(BaseModel):
     sector: DashboardSectorResponse | None = None
     source_scope: DashboardSourceScopeResponse | None = None
     source_profiles: list[dict[str, Any]] = Field(default_factory=list)
+    source_module_bridge: dict[str, Any] = Field(default_factory=dict)
+    company_sector_profile: dict[str, Any] | None = None
