@@ -103,6 +103,8 @@ jobs:
           tests/backend/test_voice_selected_source_intelligence.py
           tests/backend/test_accounting_active_source.py
           tests/ai_engine/test_commerce_connector_registry.py
+          tests/backend/test_cron_triggers.py
+          tests/backend/test_scheduler_http.py
           -q --timeout=120 --timeout-method=thread
         env:
           PYTHONPATH: .
