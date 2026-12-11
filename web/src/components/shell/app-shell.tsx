@@ -49,7 +49,6 @@ import { accessibleSurface, readableText } from "@/lib/themes/theme-contrast";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
-import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
 import { IntelligenceModeProvider, useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";
