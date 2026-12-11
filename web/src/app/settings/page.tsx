@@ -1,6 +1,7 @@
 import React from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { SettingsView } from "@/components/settings/settings-view";
+import { LiveDataModeLink } from "@/components/dashboard/live-sector-settings";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
   return (
     <AppShell>
-      <a className="block p-4 underline" href="/settings/live">Configurer les secteurs et indicateurs Live Intelligence</a>
+      <LiveDataModeLink placement="settings" />
       <SettingsView />
     </AppShell>
   );

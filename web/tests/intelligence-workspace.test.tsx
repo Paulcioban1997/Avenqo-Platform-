@@ -20,53 +20,56 @@ describe("exclusive intelligence modes", () => {
   it("informs the shell which source controls belong to the visible mode", () => {
     function SourceHeader() {
       const mode = useIntelligenceMode()?.mode;
-      return <p role="status">{mode === "history" ? "Historical source selector" : mode === "live" ? "Live source status" : "Choose a mode"}</p>;
+      return <p role="status">{mode === "history" ? "Historical source selector" : mode === "live" ? "Live source status" : mode === "global" ? "Global data label" : "Choose a mode"}</p>;
     }
     render(<IntelligenceModeProvider><SourceHeader /><IntelligenceWorkspace /></IntelligenceModeProvider>);
-    expect(screen.getByRole("status")).toHaveTextContent("Choose a mode");
+    expect(screen.getByRole("status")).toHaveTextContent("Global data label");
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Intelligence historique/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données historiques/ }));
     expect(screen.getByRole("status")).toHaveTextContent("Historical source selector");
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Live Intelligence/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données en temps réel/ }));
     expect(screen.getByRole("status")).toHaveTextContent("Live source status");
   });
   it("starts with global intelligence and preserves independent filters while suspending hidden live effects", async () => {
     render(<IntelligenceWorkspace />);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Business Global Intelligence" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Données globales" })).toBeInTheDocument();
     expect(state.connected).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Intelligence historique/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données historiques/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Historical period" }), { target: { value: "quarter" } });
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Live Intelligence/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données en temps réel/ }));
     expect(screen.queryByRole("textbox", { name: "Historical period" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "Live sector" }), { target: { value: "hair" } });
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
     await waitFor(() => expect(state.disconnected).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole("button", { name: /Intelligence historique/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données historiques/ }));
     expect(screen.getByRole("textbox", { name: "Historical period" })).toHaveValue("quarter");
     expect(screen.queryByRole("textbox", { name: "Live sector" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Live Intelligence/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données en temps réel/ }));
     expect(screen.getByRole("textbox", { name: "Live sector" })).toHaveValue("hair");
   });
   it("discards the previous tenant's workspace and returns to tenant-scoped global intelligence", () => {
     const { rerender } = render(<IntelligenceWorkspace />);
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Live Intelligence/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données en temps réel/ }));
     state.identity.company.id = "tenant-b";
     rerender(<IntelligenceWorkspace />);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Business Global Intelligence" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Données globales" })).toBeInTheDocument();
   });
   it("separates accounting history from operational live data", () => {
     render(<IntelligenceWorkspace accounting />);
-    fireEvent.click(screen.getByRole("button", { name: /Intelligence historique/ }));
+    expect(screen.queryByRole("heading", { name: "Données globales" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Données historiques" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Données en temps réel" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Données historiques/ }));
     expect(screen.getByRole("heading", { name: "Accounting history" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Changer de mode" }));
-    fireEvent.click(screen.getByRole("button", { name: /Live Intelligence/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Données en temps réel/ }));
     expect(screen.queryByRole("heading", { name: "Accounting history" })).not.toBeInTheDocument();
   });
 });
