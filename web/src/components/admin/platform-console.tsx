@@ -106,6 +106,84 @@ interface PlatformNotification {
   created_at: string;
 }
 
+interface CatalogPlan {
+  code: string;
+  name: string;
+  monthly_price_cad: number | null;
+  included_monthly_credits: number | null;
+  max_selectable_modules: number | null;
+  max_users: number | null;
+  max_sites: number | null;
+  max_voice_agents: number | null;
+  max_concurrent_calls: number | null;
+  requires_sales_contact: boolean;
+}
+
+interface CreditAddOn {
+  code: string;
+  kind: "add_on";
+  credits: number;
+  price_cad: number;
+  plan_code: string;
+  included_in_monthly_plan: false;
+}
+
+interface CreditAddOnAlias {
+  code: string;
+  canonical_code: string;
+  kind: "add_on";
+  included_in_monthly_plan: false;
+}
+
+interface CommercialCatalog {
+  scope: "platform_metadata_only";
+  currency: "CAD";
+  read_only: true;
+  business_access: false;
+  plans: CatalogPlan[];
+  credit_add_ons: CreditAddOn[];
+  credit_add_on_aliases: CreditAddOnAlias[];
+}
+
+const LOCKED_PLAN_FIGURES: Record<string, { price: number | null; credits: number | null }> = {
+  base: { price: 29.99, credits: 6500 },
+  professional: { price: 49.99, credits: 20000 },
+  enterprise: { price: null, credits: null },
+};
+
+function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
+  if (!payload || typeof payload !== "object") return false;
+  const catalog = payload as Partial<CommercialCatalog>;
+  if (catalog.scope !== "platform_metadata_only" || catalog.currency !== "CAD") return false;
+  if (catalog.read_only !== true || catalog.business_access !== false) return false;
+  if (!Array.isArray(catalog.plans) || !Array.isArray(catalog.credit_add_ons) || !Array.isArray(catalog.credit_add_on_aliases)) return false;
+  const seen = new Set<string>();
+  for (const plan of catalog.plans) {
+    const locked = LOCKED_PLAN_FIGURES[plan?.code];
+    if (!locked || seen.has(plan.code)) return false;
+    seen.add(plan.code);
+    if (plan.monthly_price_cad !== locked.price || plan.included_monthly_credits !== locked.credits) return false;
+  }
+  if (seen.size !== Object.keys(LOCKED_PLAN_FIGURES).length) return false;
+  const packCodes = new Set<string>();
+  for (const pack of catalog.credit_add_ons) {
+    if (!pack || pack.kind !== "add_on" || pack.included_in_monthly_plan !== false) return false;
+    if (typeof pack.code !== "string" || packCodes.has(pack.code)) return false;
+    if (typeof pack.credits !== "number" || typeof pack.price_cad !== "number") return false;
+    packCodes.add(pack.code);
+  }
+  const currentPack = catalog.credit_add_ons.find((pack) => pack.code === "credits_25000");
+  const legacyPack = catalog.credit_add_ons.find((pack) => pack.code === "professional_25000");
+  if (!currentPack || !legacyPack) return false;
+  if (currentPack.credits !== 25000 || currentPack.price_cad !== 35) return false;
+  if (legacyPack.credits !== 25000 || legacyPack.price_cad !== 25) return false;
+  if (catalog.credit_add_ons.some((pack) => pack.credits === 25000 && pack.code !== "credits_25000" && pack.code !== "professional_25000")) return false;
+  if (catalog.plans.some((plan) => plan.included_monthly_credits === 25000)) return false;
+  const alias = catalog.credit_add_on_aliases.find((item) => item.code === "professional_extra");
+  if (!alias || alias.canonical_code !== "credits_25000" || alias.kind !== "add_on" || alias.included_in_monthly_plan !== false) return false;
+  return catalog.credit_add_on_aliases.every((item) => item.kind === "add_on" && item.included_in_monthly_plan === false);
+}
+
 const PAGE_SIZE = 10;
 
 const classificationLabels: Record<Classification, string> = {
@@ -168,6 +246,9 @@ export function PlatformConsole() {
   const [page, setPage] = useState(1);
   const [updatingCompany, setUpdatingCompany] = useState("");
   const [actionError, setActionError] = useState("");
+  const [catalog, setCatalog] = useState<CommercialCatalog | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
   const [notifications, setNotifications] = useState<PlatformNotification[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationToast, setNotificationToast] = useState<PlatformNotification | null>(null);
@@ -244,6 +325,44 @@ export function PlatformConsole() {
       window.clearInterval(timer);
     };
   }, [locale, loadNotifications]);
+
+  useEffect(() => {
+    if (view !== "management") return;
+    let cancelled = false;
+    setCatalogLoading(true);
+    setCatalogError("");
+    void (async () => {
+      try {
+        const response = await apiFetch("/api/v1/platform/catalog", { cache: "no-store" });
+        const payload: unknown = await response.json();
+        if (!isCanonicalCatalog(payload)) {
+          if (!cancelled) {
+            setCatalog(null);
+            setCatalogError(globalV3Text(
+              locale,
+              "Le catalogue reçu ne correspond pas au catalogue canonique.",
+              "The received catalog does not match the canonical catalog.",
+            ));
+          }
+          return;
+        }
+        if (!cancelled) setCatalog(payload);
+      } catch (requestError) {
+        if (!cancelled) {
+          setCatalog(null);
+          setCatalogError(getErrorMessage(
+            requestError,
+            globalV3Text(locale, "Le catalogue canonique est indisponible.", "The canonical catalog is unavailable."),
+          ));
+        }
+      } finally {
+        if (!cancelled) setCatalogLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, view]);
 
   const filteredCompanies = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(language);
@@ -504,6 +623,9 @@ export function PlatformConsole() {
                 onReset={resetFilters}
                 onPageChange={setPage}
                 onClassificationChange={updateClassification}
+                catalog={catalog}
+                catalogLoading={catalogLoading}
+                catalogError={catalogError}
                 t={t}
               />
             )}
@@ -807,6 +929,134 @@ function Dashboard({
   );
 }
 
+function cadLabel(amount: number, locale: string) {
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  return `${formatted} CAD`;
+}
+
+function quotedOrNumber(
+  amount: number | null,
+  salesContact: boolean,
+  locale: string,
+  quoted: string,
+) {
+  if (typeof amount === "number") return compactNumber(amount, locale);
+  return salesContact ? quoted : "—";
+}
+
+function CommercialCatalogPanel({
+  catalog,
+  loading,
+  error,
+  locale,
+  t,
+}: {
+  catalog: CommercialCatalog | null;
+  loading: boolean;
+  error: string;
+  locale: string;
+  t: (french: string, english: string) => string;
+}) {
+  return (
+    <section aria-label={t("Catalogue commercial", "Commercial catalog")} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.07] dark:bg-[#0b192a] sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="mb-2 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-cyan-300">
+            <CreditCard size={14} />
+            {t("Catalogue canonique", "Canonical catalog")}
+          </div>
+          <h2 className="text-lg font-semibold">{t("Catalogue commercial", "Commercial catalog")}</h2>
+          <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
+            {t(
+              "Prix et crédits du catalogue en vigueur. Cette vue ne modifie ni les forfaits, ni les modules, ni les crédits.",
+              "Prices and credits from the current catalog. This view does not change plans, modules, or credits.",
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+          <LockKeyhole size={14} />
+          {t("Lecture seule", "Read only")}
+        </div>
+      </div>
+      {loading && <p role="status" className="mt-4 text-sm text-slate-500">{t("Chargement du catalogue canonique…", "Loading the canonical catalog…")}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {catalog && (
+        <div className="mt-5 space-y-5">
+          <div className="overflow-x-auto">
+            <table aria-label={t("Forfaits mensuels", "Monthly plans")} className="w-full min-w-[860px] text-left text-sm">
+              <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th scope="col" className="px-3 py-2">{t("Offre", "Offer")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Prix mensuel", "Monthly price")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Crédits inclus / mois", "Included credits / month")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Modules maximum", "Maximum modules")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Utilisateurs", "Users")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Sites", "Sites")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Agents vocaux", "Voice agents")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Appels simultanés", "Concurrent calls")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                {catalog.plans.map((plan) => (
+                  <tr key={plan.code}>
+                    <th scope="row" className="px-3 py-3 font-semibold">{plan.name}<span className="mt-1 block font-mono text-[10px] font-normal text-slate-400">{plan.code}</span></th>
+                    <td className="px-3 py-3 tabular-nums">{plan.monthly_price_cad == null ? (plan.requires_sales_contact ? t("Sur devis", "Custom quote") : "—") : cadLabel(plan.monthly_price_cad, locale)}</td>
+                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.included_monthly_credits, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_selectable_modules, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_users, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_sites, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_voice_agents, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_concurrent_calls, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="overflow-x-auto">
+            <table aria-label={t("Compléments de crédits", "Credit add-ons")} className="w-full min-w-[640px] text-left text-sm">
+              <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th scope="col" className="px-3 py-2">{t("Code", "Code")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Type", "Type")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Crédits", "Credits")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Prix", "Price")}</th>
+                  <th scope="col" className="px-3 py-2">{t("Offre associée", "Associated plan")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                {catalog.credit_add_ons.map((pack) => (
+                  <tr key={pack.code}>
+                    <th scope="row" className="px-3 py-3 font-mono text-xs font-semibold">{pack.code}</th>
+                    <td className="px-3 py-3">
+                      <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">{t("Complément", "Add-on")}</span>
+                      {pack.credits === 25000 && <span className="sr-only">{t("Ce pack n’est pas l’inclusion mensuelle Professional.", "This pack is not the Professional monthly inclusion.")}</span>}
+                    </td>
+                    <td className="px-3 py-3 tabular-nums">{compactNumber(pack.credits, locale)}</td>
+                    <td className="px-3 py-3 tabular-nums">{cadLabel(pack.price_cad, locale)}</td>
+                    <td className="px-3 py-3">{pack.plan_code}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
+            {t(
+              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les 20 000 crédits inclus chaque mois dans Professional.",
+              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the 20,000 credits included each month in Professional.",
+            )}
+          </p>
+          {catalog.credit_add_on_aliases.map((alias) => (
+            <p key={alias.code} className="text-xs text-slate-500">{alias.code} → {alias.canonical_code} · {t("Complément", "Add-on")}</p>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function CompanyDirectory({
   companies,
   total,
@@ -823,6 +1073,9 @@ function CompanyDirectory({
   sortAscending,
   updatingCompany,
   locale,
+  catalog,
+  catalogLoading,
+  catalogError,
   onSearch,
   onClassificationFilter,
   onStatusFilter,
@@ -849,6 +1102,9 @@ function CompanyDirectory({
   sortAscending: boolean;
   updatingCompany: string;
   locale: string;
+  catalog: CommercialCatalog | null;
+  catalogLoading: boolean;
+  catalogError: string;
   onSearch: (value: string) => void;
   onClassificationFilter: (value: string) => void;
   onStatusFilter: (value: string) => void;
@@ -882,6 +1138,8 @@ function CompanyDirectory({
         </div>
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-300/10 dark:bg-emerald-300/[0.05] dark:text-emerald-200"><LockKeyhole size={14} />{t("Accès métier interdit", "Business access denied")}</div>
       </section>
+
+      <CommercialCatalogPanel catalog={catalog} loading={catalogLoading} error={catalogError} locale={locale} t={t} />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard title={t("Total des entreprises", "Total companies")} value={number(total)} sub={t("Résultats selon les filtres", "Results matching filters")} icon={<Building2 size={18} />} tone="blue" />

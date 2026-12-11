@@ -27,6 +27,7 @@ from backend.app.models import (
     PlatformNotification,
     TenantAICreditBalance,
 )
+from payments.plans import platform_catalog_view
 
 router = APIRouter(prefix="/platform", tags=["platform-administration"])
 
@@ -380,3 +381,15 @@ def update_company_classification(
         "company_id": str(company_id),
         "classification": request.classification,
     }
+
+
+@router.get("/catalog")
+def commercial_catalog(
+    response: Response,
+    _identity: CurrentIdentity = Depends(require_platform_admin),
+) -> dict:
+    """Read-only canonical catalog. Does not change plans, modules, or credits."""
+
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    return platform_catalog_view()
