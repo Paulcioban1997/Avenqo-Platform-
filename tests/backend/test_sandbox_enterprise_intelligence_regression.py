@@ -7,7 +7,7 @@ Validates:
    - Genuine mathematical `0` values (`0` overdue invoices when real confirmed invoices exist) remain `visible is True`.
    - User/Organization KPI preferences & enterprise presets (`small`, `medium`, `large`) persist cleanly.
 3. Dynamic Intelligent Accounting 5-tier epistemological separation:
-   - Commercial CSV (`Superstore`-like) surfaces `imported_sales` & `imported_profit` without fabricating `posted_revenue`, fake `$0.00` cash balances, or fake invoices.
+   - Commercial CSV (`Superstore`-like) surfaces unposted `imported_sales` without fabricating `posted_revenue`, ledger `imported_profit`, fake `$0.00` cash balances, or fake invoices.
    - Idempotent monthly summarized `to_verify` journal proposals (`generate_journal_proposals_from_selected_source`).
    - Confirmed ledger postings produce balanced Trial Balance, Income Statement, and Balance Sheet.
 4. Dashboard default `period="all"`, custom date range, `dataset_last_30_days`, strict separation of
@@ -191,17 +191,30 @@ def test_dynamic_accounting_5_tier_separation_proposals_and_balanced_statements(
     visible_by_key = {k["key"]: k for k in intel["visible_kpis"]}
     lib_by_key = {k["key"]: k for k in intel["kpi_library"]}
 
-    # Imported commercial sales ($2,000.00) & profit ($400.00) & margin (20.0%) are visible!
+    # Imported commercial sales ($2,000.00) & margin (20.0%) stay visible as unposted analysis.
+    # Imported profit is a ledger KPI: the $400 file column is not a posted figure.
     assert "imported_sales" in visible_keys
-    assert "imported_profit" in visible_keys
+    assert "imported_profit" not in visible_keys
     assert "imported_margin_pct" in visible_keys
     assert visible_by_key["imported_sales"]["value"] == pytest.approx(2000.0)
-    assert visible_by_key["imported_profit"]["value"] == pytest.approx(400.0)
     assert visible_by_key["imported_margin_pct"]["value"] == pytest.approx(20.0)
+    assert intel["epistemological_tiers"]["imported_financials"]["imported_profit"] == pytest.approx(400.0)
 
     # Confirmed ledger KPIs (`posted_revenue`, `cash_balance`, `unpaid_invoices`) MUST NOT be faked or shown as $0.00!
     assert "posted_revenue" not in visible_keys
     assert "cash_balance" not in visible_keys
+    headline = {card["key"]: card for card in intel["headline_kpis"]}
+    assert [card["key"] for card in intel["headline_kpis"]] == [
+        "posted_revenue",
+        "imported_profit",
+        "net_profit",
+        "cash_balance",
+    ]
+    assert headline["posted_revenue"]["value"] is None
+    assert headline["imported_profit"]["value"] is None
+    assert headline["net_profit"]["value"] is None
+    assert headline["cash_balance"]["value"] is None
+    assert headline["cash_balance"]["calculable"] is False
     assert lib_by_key["posted_revenue"]["calculable"] is False
     assert lib_by_key["posted_revenue"]["unavailable_reason_fr"]
 

@@ -286,6 +286,7 @@ interface FinancialOverview {
     currency?: string;
   };
   visible_kpis?: DynamicKpiItem[];
+  headline_kpis?: DynamicKpiItem[];
   kpi_library?: DynamicKpiItem[];
   presets_available?: KpiPresetOption[];
   preferences?: { preset?: string };
@@ -1426,6 +1427,10 @@ export function AccountingView() {
         ? rawDynamicVisible
         : rawDynamicVisible.slice(0, 4)
       : null;
+  const headlineKpis =
+    !isCustomLayout && Array.isArray(overview?.headline_kpis) && overview.headline_kpis.length > 0
+      ? overview.headline_kpis
+      : null;
 
   const detectedSources = overview?.epistemological_tiers?.detected_analysis?.sources ?? [];
   const proposalTier = overview?.epistemological_tiers?.accounting_proposals;
@@ -2445,7 +2450,36 @@ export function AccountingView() {
       {mainTab === "overview" && (
         <div className="space-y-5">
           {/* 4 KPI Row Maximum (never repeated numbers, never >4 in default mode) */}
-          {dynamicVisible !== null ? (
+          {headlineKpis ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+              {headlineKpis.map((item) =>
+                item.calculable && item.value !== null && item.value !== undefined ? (
+                  <DynamicKpiTile
+                    key={item.key}
+                    item={{ ...item, visible: true }}
+                    locale={locale}
+                    icon={kpiIconForKey(item.key)}
+                    onClick={() => handleKpiClick(item)}
+                  />
+                ) : (
+                  <div
+                    key={item.key}
+                    className="h-full min-h-[138px] p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-dashed border-slate-200 dark:border-white/[0.08] flex flex-col justify-between gap-2"
+                  >
+                    <div className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-[#CBD5E1]">
+                      {isFr ? item.label_fr : item.label_en}
+                    </div>
+                    <div className="text-2xl font-extrabold tracking-tight text-slate-300 dark:text-slate-600">—</div>
+                    <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                      {isFr
+                        ? item.unavailable_reason_fr || "Aucune écriture au grand livre pour cette période."
+                        : item.unavailable_reason_en || "No ledger entries for this period."}
+                    </p>
+                  </div>
+                )
+              )}
+            </div>
+          ) : dynamicVisible !== null ? (
             dynamicVisible.length > 0 || isStrictlyUpToDate || totalPendingCount > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
                 {dynamicVisible.map((item) => (
