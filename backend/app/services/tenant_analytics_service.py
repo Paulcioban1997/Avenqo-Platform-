@@ -73,6 +73,7 @@ class TenantAnalyticsSnapshot:
     retail_states: tuple[str, ...] = ()
     active_source_selected: bool = False
     active_source_dataset_id: object | None = None
+    active_source_connection_id: object | None = None
     active_source_provider: str | None = None
     active_source_type: str | None = None
     active_source_name: str | None = None
@@ -630,6 +631,9 @@ class TenantAnalyticsService:
             active_source_selected=active_source is not None,
             active_source_dataset_id=(
                 active_source.dataset_id if active_source is not None else None
+            ),
+            active_source_connection_id=(
+                getattr(active_source, "connection_id", None) if active_source is not None else None
             ),
             active_source_provider=active_source_provider,
             active_source_type=active_source_type,

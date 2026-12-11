@@ -97,6 +97,17 @@ class DashboardSectorResponse(BaseModel):
     name_en: str
     retail_metrics: bool = True
     enabled_modules: list[str] = Field(default_factory=list)
+    company_sector_code: str | None = None
+    source_scope: str | None = None
+    source_detected: bool = False
+
+
+class DashboardSourceScopeResponse(BaseModel):
+    mode: str
+    source_type: str | None = None
+    source_id: str | None = None
+    source_name: str | None = None
+    dataset_ids: list[str] = Field(default_factory=list)
 
 
 class TenantDashboardResponse(BaseModel):
@@ -121,3 +132,5 @@ class TenantDashboardResponse(BaseModel):
     connections: DashboardConnectionsResponse
     recent_activity: list[DashboardActivityResponse]
     sector: DashboardSectorResponse | None = None
+    source_scope: DashboardSourceScopeResponse | None = None
+    source_profiles: list[dict[str, Any]] = Field(default_factory=list)

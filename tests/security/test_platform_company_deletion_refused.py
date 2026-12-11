@@ -126,7 +126,8 @@ def test_confirmed_single_and_group_deletion_are_refused_and_remove_no_row(direc
     assert listed[alpha_id]["city"] == "Montréal"
     assert listed[alpha_id]["account_status"] == "active"
     assert listed[alpha_id]["enabled_modules"] == ["insights"]
-    assert listed[alpha_id]["last_activity_at"]
+    assert listed[alpha_id]["last_activity_at"] is None
+    assert overview.json()["financial_data_limits"]["last_activity"] == "not_connected"
     assert listed[beta_id]["city"] == "Québec"
     assert listed[beta_id]["account_status"] == "suspended"
     assert listed[beta_id]["enabled_modules"] == []

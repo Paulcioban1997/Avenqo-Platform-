@@ -18,6 +18,7 @@ import 'package:avenqo/pages/business_page.dart';
 import 'package:avenqo/pages/connections_page.dart';
 import 'package:avenqo/pages/dashboard_page.dart';
 import 'package:avenqo/pages/command_center_page.dart';
+import 'package:avenqo/pages/data_mode_workspace.dart';
 import 'package:avenqo/pages/retail_inventory_page.dart';
 import 'package:avenqo/pages/retail_forecasts_page.dart';
 import 'package:avenqo/pages/retail_anomalies_page.dart';
@@ -76,13 +77,13 @@ class _AvenqoAppState extends State<AvenqoApp> {
       GoRoute(path: '/forgot-password', builder: (context, state) => AuthPage(auth: widget.auth, mode: AuthMode.forgot)),
       GoRoute(path: '/verify-email', builder: (context, state) => AuthPage(auth: widget.auth, mode: AuthMode.verify, initialToken: state.uri.queryParameters['token'], initialEmail: state.uri.queryParameters['email'], emailDeliveryUnavailable: state.uri.queryParameters['delivery'] == 'unavailable')),
       GoRoute(path: '/reset-password', builder: (context, state) => AuthPage(auth: widget.auth, mode: AuthMode.reset, initialToken: state.uri.queryParameters['token'], initialEmail: state.uri.queryParameters['email'])),
-      ShellRoute(builder: (context, state, child) => AppShell(auth: widget.auth, currentPath: state.uri.path, child: child), routes: [
-        GoRoute(path: '/dashboard', builder: (context, state) => CommandCenterPage(auth: widget.auth)),
+      ShellRoute(builder: (context, state, child) => AppShell(auth: widget.auth, currentPath: state.uri.path, currentMode: state.uri.path == '/live' ? 'live' : state.uri.queryParameters['mode'], child: child), routes: [
+        GoRoute(path: '/dashboard', builder: (context, state) => DataModeWorkspace(auth: widget.auth, mode: state.uri.queryParameters['mode'])),
         for (final destination in appDestinations)
           if (destination.path != '/retail' && destination.path != '/dashboard')
             GoRoute(path: destination.path, builder: (context, state) => _protectedPage(destination.path, widget.auth)),
         GoRoute(path: '/central-ai', builder: (context, state) => _protectedPage('/central-ai', widget.auth)),
-        GoRoute(path: '/live', builder: (context, state) => _protectedPage('/live', widget.auth)),
+        GoRoute(path: '/live', builder: (context, state) => DataModeWorkspace(auth: widget.auth, mode: 'live')),
         GoRoute(path: '/data', builder: (context, state) => _protectedPage('/data', widget.auth)),
         GoRoute(path: '/integrations', builder: (context, state) => _protectedPage('/integrations', widget.auth)),
         ShellRoute(builder: (context, state, child) => RetailAgentShell(api: widget.auth.api, currentPath: state.uri.path, child: child), routes: [
