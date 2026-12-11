@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BusinessGlobalIntelligence } from "@/components/global-intelligence/business-global-intelligence";
 
@@ -61,6 +61,37 @@ describe("company site globe", () => {
     expect(screen.getByText("America/Toronto")).toBeInTheDocument();
     expect(screen.getByText("Heure locale")).toBeInTheDocument();
     expect(screen.getByText("Fuseau horaire")).toBeInTheDocument();
+  });
+
+  it("selects the authorized site, shows day or night and opens its real-time or historical data", async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        scope: "tenant_company_sites",
+        generated_at: "2026-12-05T18:00:00Z",
+        workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
+        markers: [{
+          id: "company-1",
+          name: "Atelier Montréal",
+          city: "Montréal",
+          country: "Canada",
+          timezone: "America/Toronto",
+          latitude: 45.5017,
+          longitude: -73.5673,
+        }],
+      }),
+    });
+    const onOpenMode = vi.fn();
+    render(<BusinessGlobalIntelligence onOpenMode={onOpenMode} />);
+
+    expect(await screen.findByText("America/Toronto")).toBeInTheDocument();
+    expect(screen.getByText("Jour / nuit")).toBeInTheDocument();
+    expect(screen.getAllByText(/^(Jour|Nuit)$/).length).toBeGreaterThan(0);
+    const siteData = screen.getByRole("navigation", { name: "Données de ce site" });
+    fireEvent.click(within(siteData).getByRole("button", { name: "Ouvrir les données en temps réel" }));
+    expect(onOpenMode).toHaveBeenLastCalledWith("live");
+    fireEvent.click(within(siteData).getByRole("button", { name: "Ouvrir les données historiques" }));
+    expect(onOpenMode).toHaveBeenLastCalledWith("history");
   });
 
   it("shows no marker when the company has no stored site", async () => {
