@@ -2,7 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { getAuthHeaders } from "@/lib/api-headers";
+import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/lib/session-context";
+
+export function LiveDataModeLink({ placement }: { placement: "settings" | "connections" }) {
+  const { locale } = useLocale();
+  const label = dataModeLabel(locale, "live");
+  const text = placement === "settings"
+    ? `Configurer les secteurs et indicateurs — ${label}`
+    : `${label} — secteurs, indicateurs et configuration`;
+  return <a className="block p-4 underline" href="/settings/live" title={label}>{text}</a>;
+}
 
 type Kpi = { key: string; label_fr: string; label_en: string; [key: string]: unknown };
 type Sector = { sector_code: string; name_fr: string; custom_name?: string; kpi_definitions: Kpi[] };
@@ -14,6 +25,8 @@ export function LiveSectorSettings() {
 }
 
 function CompanySectorSettings() {
+  const { locale } = useLocale();
+  const liveLabel = dataModeLabel(locale, "live");
   const [catalog, setCatalog] = useState<Sector[]>([]);
   const [selected, setSelected] = useState<Record<string, Sector>>({});
   const [message, setMessage] = useState("");
@@ -41,7 +54,7 @@ function CompanySectorSettings() {
     finally { setBusy(false); }
   }
   return <section id="live-sectors" className="rounded-xl border p-5 space-y-4">
-    <h2 className="text-lg font-bold">Configuration Live Intelligence</h2>
+    <h2 className="text-lg font-bold" title={liveLabel}>Configuration — {liveLabel}</h2>
     <p>Sélectionnez vos secteurs. Les indicateurs et événements proposés suivent vos activités réelles. Vous pourrez modifier cette sélection ultérieurement.</p>
     {catalog.map(sector => <div key={sector.sector_code} className="border rounded-lg p-3">
       <label><input type="checkbox" checked={Boolean(selected[sector.sector_code])} onChange={event => setSelected(previous => {
@@ -55,6 +68,6 @@ function CompanySectorSettings() {
     </div>)}
     <button type="button" disabled={busy || !Object.keys(selected).length} onClick={() => void save()} className="rounded-lg bg-blue-600 text-white px-4 py-2">Enregistrer les secteurs</button>
     <p role="status">{message}</p>
-    <a className="underline" href="/dashboard">Ouvrir le Dashboard et sélectionner le mode Live</a>
+    <a className="underline" href="/dashboard" title={liveLabel}>Ouvrir le Dashboard et sélectionner {liveLabel}</a>
   </section>;
 }

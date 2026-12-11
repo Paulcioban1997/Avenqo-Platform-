@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from modules.registry import BUSINESS_MODULE_REGISTRY
 
@@ -221,3 +222,62 @@ def data_import_limits_for(code: PlanCode | str) -> DataImportLimits:
         return DATA_IMPORT_LIMITS_BY_PLAN.get(norm, DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE])
     except (KeyError, ValueError):
         return DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE]
+
+
+def _catalog_amount(value: int | Decimal) -> int | float:
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    return value
+
+
+def platform_catalog_view() -> dict[str, Any]:
+    """Projection en lecture seule du catalogue commercial canonique.
+
+    Les crédits mensuels restent sur l'offre. Chaque pack, y compris les
+    codes à 25 000 crédits, est un complément et ne remplace pas l'inclusion.
+    """
+
+    canonical_codes = {pack.code for pack in AI_CREDIT_PACKS}
+    canonical_by_identity = {id(pack): pack.code for pack in AI_CREDIT_PACKS}
+    return {
+        "scope": "platform_metadata_only",
+        "currency": "CAD",
+        "read_only": True,
+        "business_access": False,
+        "plans": [
+            {
+                "code": plan.code.value,
+                "name": plan.name,
+                "monthly_price_cad": plan.monthly_price_cad,
+                "included_monthly_credits": plan.monthly_ai_credits,
+                "max_selectable_modules": plan.max_selectable_modules,
+                "max_users": plan.max_users,
+                "max_sites": plan.max_sites,
+                "max_voice_agents": plan.max_voice_agents,
+                "max_concurrent_calls": plan.max_concurrent_calls,
+                "requires_sales_contact": plan.requires_sales_contact,
+            }
+            for plan in PUBLIC_PLANS
+        ],
+        "credit_add_ons": [
+            {
+                "code": pack.code,
+                "kind": "add_on",
+                "credits": pack.credits,
+                "price_cad": _catalog_amount(pack.price_cad),
+                "plan_code": pack.plan_code.value,
+                "included_in_monthly_plan": False,
+            }
+            for pack in AI_CREDIT_PACKS
+        ],
+        "credit_add_on_aliases": [
+            {
+                "code": code,
+                "canonical_code": canonical_by_identity[id(pack)],
+                "kind": "add_on",
+                "included_in_monthly_plan": False,
+            }
+            for code, pack in AI_CREDIT_PACKS_BY_CODE.items()
+            if code not in canonical_codes
+        ],
+    }

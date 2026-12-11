@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
   LayoutDashboard,
@@ -29,6 +29,9 @@ import {
   UserCheck,
 } from "lucide-react";
 import type { AppTranslations } from "@/lib/i18n/app-dictionary";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
+import { useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 
@@ -51,6 +54,20 @@ export function CommandPalette({
   grantedPermissions = null,
 }: CommandPaletteProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { locale } = useLocale();
+  const activeMode = useIntelligenceMode()?.mode ?? null;
+  const activeModeLabel = activeMode ? dataModeLabel(locale, activeMode) : null;
+  const menuModeLabel = (href: "/dashboard" | "/accounting") => {
+    if (!activeMode || !activeModeLabel) return undefined;
+    const onDashboard = href === "/dashboard" && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
+    const onAccounting = href === "/accounting" && (pathname === "/accounting" || pathname.startsWith("/accounting/"));
+    if (onDashboard) return activeModeLabel;
+    if (onAccounting && activeMode !== "global") return activeModeLabel;
+    return undefined;
+  };
+  const dashboardModeLabel = menuModeLabel("/dashboard");
+  const accountingModeLabel = menuModeLabel("/accounting");
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [crmResults, setCrmResults] = useState<any[]>([]);
@@ -205,6 +222,7 @@ export function CommandPalette({
         id: "page-dashboard",
         permissions: ["data:read"],
         title: t.navigation.dashboard,
+        hint: dashboardModeLabel,
         group: t.commandPalette.pagesGroup,
         icon: <LayoutDashboard className="w-4 h-4 text-[#0076FF]" />,
         onSelect: () => {
@@ -241,6 +259,7 @@ export function CommandPalette({
         moduleKey: "accounting",
         permissions: ["accounting:read"],
         title: t.navigation.accountingAi,
+        hint: accountingModeLabel,
         group: t.commandPalette.pagesGroup,
         icon: <ReceiptText className="w-4 h-4 text-emerald-400" />,
         onSelect: () => {
@@ -379,13 +398,12 @@ export function CommandPalette({
 
     if (!query.trim()) return all;
     const lower = query.toLowerCase();
-    const filtered = all.filter(
-      (item) =>
-        item.title.toLowerCase().includes(lower) ||
-        item.group.toLowerCase().includes(lower)
-    );
+    const filtered = all.filter((item) => {
+      const hint = "hint" in item && typeof item.hint === "string" ? item.hint : "";
+      return item.title.toLowerCase().includes(lower) || item.group.toLowerCase().includes(lower) || hint.toLowerCase().includes(lower);
+    });
     return [...crmResults, ...filtered];
-  }, [query, router, onClose, onTriggerAction, t, crmResults, authorizedModuleKeys, grantedPermissions]);
+  }, [query, router, onClose, onTriggerAction, t, crmResults, authorizedModuleKeys, grantedPermissions, dashboardModeLabel, accountingModeLabel]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -481,7 +499,10 @@ export function CommandPalette({
                       {item.icon}
                     </div>
                     <div>
-                      <div className="text-sm font-medium">{item.title}</div>
+                      <div className="text-sm font-medium" title={"hint" in item && typeof item.hint === "string" ? item.hint : undefined}>{item.title}</div>
+                      {"hint" in item && typeof item.hint === "string" && item.hint && (
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-300">{item.hint}</div>
+                      )}
                       <div className="text-[11px] text-slate-400 dark:text-slate-500">
                         {item.group}
                       </div>

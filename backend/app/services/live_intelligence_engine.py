@@ -112,6 +112,14 @@ def _utc(dt: datetime | None) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
+def _is_historical_live_row(row: LiveBusinessEvent) -> bool:
+    """Imported snapshots belong to historical mode, never to the live event feed."""
+    if (row.source_mode or "") == "file_import":
+        return True
+    provenance = str(row.provenance or "").lower()
+    return "historical_import" in provenance or provenance.startswith("dataset:")
+
+
 def _freshness_state(last_event_at: datetime | None, last_sync_at: datetime | None, *, mode: str) -> dict[str, Any]:
     """Never label an idle source without recent real events as Live."""
     now = datetime.now(timezone.utc)
@@ -1141,8 +1149,9 @@ class LiveIntelligenceEngine:
             stmt = stmt.where(LiveBusinessEvent.source_id == source_id)
 
         all_rows = list(self._db.scalars(stmt.order_by(desc(LiveBusinessEvent.seq_id))).all())
-        cur_rows = [r for r in all_rows if _utc(r.occurred_at) >= cur_start]
-        prev_rows = [r for r in all_rows if _utc(r.occurred_at) < cur_start]
+        operational_rows = [r for r in all_rows if not _is_historical_live_row(r)]
+        cur_rows = [r for r in operational_rows if _utc(r.occurred_at) >= cur_start]
+        prev_rows = [r for r in operational_rows if _utc(r.occurred_at) < cur_start]
 
         # Historical foreign-currency events are excluded, never relabelled as local money.
         reporting_currency = (company.currency_code or "CAD").upper()
@@ -1165,11 +1174,18 @@ class LiveIntelligenceEngine:
             else INDUSTRY_SECTOR_MAP.get(sectors[0]["sector_code"], INDUSTRY_SECTOR_MAP["retail"])
         )
 
+        from backend.app.services.company_sector_dashboard import kpi_allowed_for_sector
+
         kpis: list[dict[str, Any]] = []
         for kdef in active_sector.kpi_definitions:
+            if not kpi_allowed_for_sector(active_sector.sector_code, kdef):
+                continue
             key = kdef["key"]
             cur_v = cur_agg["metrics"].get(key, 0.0)
             prev_v = prev_agg["metrics"].get(key, 0.0)
+            # A zero with no prior observation is the absence of a measurement.
+            if cur_v == 0 and prev_v == 0:
+                continue
             delta_pct = round(((cur_v - prev_v) / prev_v) * 100.0, 2) if prev_v > 0 else None
             kpis.append({
                 "key": key,
@@ -1182,7 +1198,7 @@ class LiveIntelligenceEngine:
                 "currency": company.currency_code or "CAD" if kdef["unit"] == "currency" else None,
             })
 
-        last_ev_at = _utc(all_rows[0].received_at) if all_rows else None
+        last_ev_at = _utc(operational_rows[0].received_at) if operational_rows else None
         fresh = _freshness_state(last_ev_at, last_ev_at, mode="direct_entry")
 
         # Alert evaluation

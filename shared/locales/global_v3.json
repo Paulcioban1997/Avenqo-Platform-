@@ -1,5 +1,8 @@
 {
   "fr": {
+    "Global Data": "Données globales",
+    "Historical Data": "Données historiques",
+    "Real-Time Data": "Données en temps réel",
     "“To verify” is the default until explicit review.": "Une catégorie « À vérifier » est attribuée par défaut jusqu’à validation explicite.",
     "3D Earth rendering is unavailable on this device.": "Le rendu terrestre 3D n’est pas disponible sur cet appareil.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Métadonnées de compte, abonnement et usage SaaS uniquement. Aucun contenu métier privé.",
@@ -169,6 +172,9 @@
     "Hybrid realtime voice": "Voix temps réel hybride"
   },
   "en": {
+    "Global Data": "Global Data",
+    "Historical Data": "Historical Data",
+    "Real-Time Data": "Real-Time Data",
     "“To verify” is the default until explicit review.": "“To verify” is the default until explicit review.",
     "3D Earth rendering is unavailable on this device.": "3D Earth rendering is unavailable on this device.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Account, subscription and SaaS usage metadata only. No private business content.",
@@ -338,6 +344,9 @@
     "Hybrid realtime voice": "Hybrid realtime voice"
   },
   "es": {
+    "Global Data": "Datos globales",
+    "Historical Data": "Datos históricos",
+    "Real-Time Data": "Datos en tiempo real",
     "“To verify” is the default until explicit review.": "\"Para verificar\" es el valor predeterminado hasta que se realice una revisión explícita.",
     "3D Earth rendering is unavailable on this device.": "3D La representación de la Tierra no está disponible en este dispositivo.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Solo metadatos de cuenta, suscripción y uso de SaaS. Sin contenido empresarial privado.",
@@ -507,6 +516,9 @@
     "Hybrid realtime voice": "Voz híbrida en tiempo real"
   },
   "pt": {
+    "Global Data": "Dados globais",
+    "Historical Data": "Dados históricos",
+    "Real-Time Data": "Dados em tempo real",
     "“To verify” is the default until explicit review.": "\"Para verificar\" é o padrão até que haja uma revisão explícita.",
     "3D Earth rendering is unavailable on this device.": "3D A renderização do Earth não está disponível neste dispositivo.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Apenas metadados de conta, assinatura e uso do SaaS. Sem conteúdo comercial privado.",
@@ -676,6 +688,9 @@
     "Hybrid realtime voice": "Voz híbrida em tempo real"
   },
   "fr-FR": {
+    "Global Data": "Données globales",
+    "Historical Data": "Données historiques",
+    "Real-Time Data": "Données en temps réel",
     "“To verify” is the default until explicit review.": "Une catégorie « À vérifier » est attribuée par défaut jusqu’à validation explicite.",
     "3D Earth rendering is unavailable on this device.": "Le rendu terrestre 3D n’est pas disponible sur cet appareil.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Métadonnées de compte, abonnement et usage SaaS uniquement. Aucun contenu métier privé.",
@@ -845,6 +860,9 @@
     "Hybrid realtime voice": "Voix hybride en temps réel"
   },
   "en-GB": {
+    "Global Data": "Global Data",
+    "Historical Data": "Historical Data",
+    "Real-Time Data": "Real-Time Data",
     "“To verify” is the default until explicit review.": "“To verify” is the default until explicit review.",
     "3D Earth rendering is unavailable on this device.": "3D Earth rendering is unavailable on this device.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Account, subscription and SaaS usage metadata only. No private business content.",
@@ -1014,6 +1032,9 @@
     "Hybrid realtime voice": "Hybrid realtime voice"
   },
   "ro": {
+    "Global Data": "Date globale",
+    "Historical Data": "Date istorice",
+    "Real-Time Data": "Date în timp real",
     "“To verify” is the default until explicit review.": "?De verificat? este starea implicit? p?n? la o revizuire explicit?.",
     "3D Earth rendering is unavailable on this device.": "Redarea 3D a P?m?ntului nu este disponibil? pe acest dispozitiv.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Doar metadate despre cont, abonament ?i utilizarea SaaS. F?r? con?inut comercial privat.",
@@ -1183,6 +1204,9 @@
     "Hybrid realtime voice": "Voce hibridă în timp real"
   },
   "de": {
+    "Global Data": "Globale Daten",
+    "Historical Data": "Historische Daten",
+    "Real-Time Data": "Echtzeitdaten",
     "“To verify” is the default until explicit review.": "?Zu ?berpr?fen? ist die Standardeinstellung bis zur ausdr?cklichen Pr?fung.",
     "3D Earth rendering is unavailable on this device.": "Die 3D-Darstellung der Erde ist auf diesem Ger?t nicht verf?gbar.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Nur Metadaten zu Konto, Abonnement und SaaS-Nutzung. Keine privaten Gesch?ftsinhalte.",
@@ -1352,6 +1376,9 @@
     "Hybrid realtime voice": "Hybride Echtzeit-Sprache"
   },
   "it": {
+    "Global Data": "Dati globali",
+    "Historical Data": "Dati storici",
+    "Real-Time Data": "Dati in tempo reale",
     "“To verify” is the default until explicit review.": "?Da verificare? ? l?impostazione predefinita fino a una revisione esplicita.",
     "3D Earth rendering is unavailable on this device.": "Il rendering 3D della Terra non ? disponibile su questo dispositivo.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Solo metadati relativi ad account, abbonamento e utilizzo SaaS. Nessun contenuto aziendale privato.",
@@ -1521,6 +1548,9 @@
     "Hybrid realtime voice": "Voce ibrida in tempo reale"
   },
   "nl": {
+    "Global Data": "Globale gegevens",
+    "Historical Data": "Historische gegevens",
+    "Real-Time Data": "Realtimegegevens",
     "“To verify” is the default until explicit review.": "?Te verifi?ren? is de standaardstatus totdat expliciete controle plaatsvindt.",
     "3D Earth rendering is unavailable on this device.": "3D-weergave van de aarde is niet beschikbaar op dit apparaat.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Alleen metadata over accounts, abonnementen en SaaS-gebruik. Geen priv?bedrijfsinhoud.",
@@ -1690,6 +1720,9 @@
     "Hybrid realtime voice": "Hybride realtime stem"
   },
   "pl": {
+    "Global Data": "Dane globalne",
+    "Historical Data": "Dane historyczne",
+    "Real-Time Data": "Dane w czasie rzeczywistym",
     "“To verify” is the default until explicit review.": "?Do weryfikacji? jest stanem domy?lnym do czasu wyra?nego zatwierdzenia.",
     "3D Earth rendering is unavailable on this device.": "Renderowanie Ziemi w 3D jest niedost?pne na tym urz?dzeniu.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Tylko metadane konta, subskrypcji i korzystania z SaaS. Bez prywatnych tre?ci biznesowych.",
@@ -1859,6 +1892,9 @@
     "Hybrid realtime voice": "Hybrydowy głos w czasie rzeczywistym"
   },
   "ru": {
+    "Global Data": "Глобальные данные",
+    "Historical Data": "Исторические данные",
+    "Real-Time Data": "Данные в реальном времени",
     "“To verify” is the default until explicit review.": "???????? ????????? ? ?????? ?? ????????? ?? ?????? ?????????????.",
     "3D Earth rendering is unavailable on this device.": "?????????? ???????????? ????? ?????????? ?? ???? ??????????.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "?????? ?????????? ??????? ??????, ???????? ? ????????????? SaaS. ??? ???????? ??????-??????.",
@@ -2028,6 +2064,9 @@
     "Hybrid realtime voice": "Гибридный голос в реальном времени"
   },
   "uk": {
+    "Global Data": "Глобальні дані",
+    "Historical Data": "Історичні дані",
+    "Real-Time Data": "Дані в реальному часі",
     "“To verify” is the default until explicit review.": "????????? ?????????? ? ???? ?? ????????????? ?? ?????? ?????????????.",
     "3D Earth rendering is unavailable on this device.": "?????????? ???????????? ????? ?????????? ?? ????? ????????.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "???? ???????? ?????????? ??????, ???????? ?? ???????????? SaaS. ??? ?????????? ??????-??????.",
@@ -2197,6 +2236,9 @@
     "Hybrid realtime voice": "Гібридний голос у реальному часі"
   },
   "el": {
+    "Global Data": "Καθολικά δεδομένα",
+    "Historical Data": "Ιστορικά δεδομένα",
+    "Real-Time Data": "Δεδομένα σε πραγματικό χρόνο",
     "“To verify” is the default until explicit review.": "? ????????? ????? ??????????? ????? ? ?????????? ????? ?? ??????????????? ????? ???????.",
     "3D Earth rendering is unavailable on this device.": "? ???????????? ?????????? ??? ??? ??? ????? ????????? ?? ????? ?? ???????.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "???? ???????????? ???????????, ????????? ??? ?????? SaaS. ????? ???????? ?????????????? ???????????.",
@@ -2366,6 +2408,9 @@
     "Hybrid realtime voice": "Υβριδική φωνή σε πραγματικό χρόνο"
   },
   "sv": {
+    "Global Data": "Globala data",
+    "Historical Data": "Historiska data",
+    "Real-Time Data": "Realtidsdata",
     "“To verify” is the default until explicit review.": "?Att verifiera? ?r standardstatus tills en uttrycklig granskning har gjorts.",
     "3D Earth rendering is unavailable on this device.": "3D-rendering av jorden ?r inte tillg?nglig p? den h?r enheten.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Endast metadata om konto, prenumeration och SaaS-anv?ndning. Inget privat f?retagsinneh?ll.",
@@ -2535,6 +2580,9 @@
     "Hybrid realtime voice": "Hybridröst i realtid"
   },
   "tr": {
+    "Global Data": "Küresel veriler",
+    "Historical Data": "Geçmiş veriler",
+    "Real-Time Data": "Gerçek zamanlı veriler",
     "“To verify” is the default until explicit review.": "?Do?rulanacak?, a??k bir inceleme yap?lana kadar varsay?lan durumdur.",
     "3D Earth rendering is unavailable on this device.": "3B D?nya g?r?nt?leme bu cihazda kullan?lam?yor.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Yaln?zca hesap, abonelik ve SaaS kullan?m meta verileri. ?zel i? i?eri?i yoktur.",
@@ -2704,6 +2752,9 @@
     "Hybrid realtime voice": "Hibrit gerçek zamanlı ses"
   },
   "cs": {
+    "Global Data": "Globální data",
+    "Historical Data": "Historická data",
+    "Real-Time Data": "Data v reálném čase",
     "“To verify” is the default until explicit review.": "„K ověření“ je výchozí nastavení až do explicitní kontroly.",
     "3D Earth rendering is unavailable on this device.": "Vykreslování 3D Earth není na tomto zařízení k dispozici.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Pouze metadata účtu, předplatného a používání SaaS. Žádný soukromý obchodní obsah.",
@@ -2873,6 +2924,9 @@
     "Hybrid realtime voice": "Hybridní hlas v reálném čase"
   },
   "ka": {
+    "Global Data": "გლობალური მონაცემები",
+    "Historical Data": "ისტორიული მონაცემები",
+    "Real-Time Data": "რეალურ დროში მონაცემები",
     "“To verify” is the default until explicit review.": "„დამოწმება“ არის ნაგულისხმევი განხილვამდე.",
     "3D Earth rendering is unavailable on this device.": "3D Earth რენდერი მიუწვდომელია ამ მოწყობილობაზე.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "მხოლოდ ანგარიშის, გამოწერის და SaaS გამოყენების მეტამონაცემები. არ არის კერძო ბიზნესის შინაარსი.",
@@ -3042,6 +3096,9 @@
     "Hybrid realtime voice": "ჰიბრიდული რეალურ დროში ხმა"
   },
   "hy": {
+    "Global Data": "Գլոբալ տվյալներ",
+    "Historical Data": "Պատմական տվյալներ",
+    "Real-Time Data": "Իրական ժամանակի տվյալներ",
     "“To verify” is the default until explicit review.": "«Ստուգել»-ը լռելյայն է մինչև հստակ վերանայումը:",
     "3D Earth rendering is unavailable on this device.": "Երկրի 3D արտապատկերումն անհասանելի է այս սարքում:",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Միայն հաշվի, բաժանորդագրության և SaaS-ի օգտագործման մետատվյալներ: Մասնավոր բիզնես բովանդակություն չկա:",
@@ -3211,6 +3268,9 @@
     "Hybrid realtime voice": "Հիբրիդային իրական ժամանակի ձայն"
   },
   "ar": {
+    "Global Data": "البيانات العالمية",
+    "Historical Data": "البيانات التاريخية",
+    "Real-Time Data": "البيانات في الوقت الفعلي",
     "“To verify” is the default until explicit review.": "\"للتحقق\" هو ​​الإعداد الافتراضي حتى المراجعة الصريحة.",
     "3D Earth rendering is unavailable on this device.": "عرض الأرض ثلاثي الأبعاد غير متاح على هذا الجهاز.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "البيانات التعريفية للحساب والاشتراك واستخدام SaaS فقط. لا يوجد محتوى تجاري خاص.",
@@ -3380,6 +3440,9 @@
     "Hybrid realtime voice": "صوت هجين في الوقت الفعلي"
   },
   "ar-EG": {
+    "Global Data": "البيانات العالمية",
+    "Historical Data": "البيانات التاريخية",
+    "Real-Time Data": "البيانات في الوقت الفعلي",
     "“To verify” is the default until explicit review.": "\"للتحقق\" هو ​​الإعداد الافتراضي حتى المراجعة الصريحة.",
     "3D Earth rendering is unavailable on this device.": "عرض الأرض ثلاثي الأبعاد غير متاح على هذا الجهاز.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "البيانات التعريفية للحساب والاشتراك واستخدام SaaS فقط. لا يوجد محتوى تجاري خاص.",
@@ -3549,6 +3612,9 @@
     "Hybrid realtime voice": "صوت هجين في الوقت الحقيقي"
   },
   "he": {
+    "Global Data": "נתונים גלובליים",
+    "Historical Data": "נתונים היסטוריים",
+    "Real-Time Data": "נתונים בזמן אמת",
     "“To verify” is the default until explicit review.": "\"לאימות\" הוא ברירת המחדל עד לבדיקה מפורשת.",
     "3D Earth rendering is unavailable on this device.": "עיבוד 3D Earth אינו זמין במכשיר זה.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "מטא נתונים של חשבון, מנוי ושימוש ב-SaaS בלבד. אין תוכן עסקי פרטי.",
@@ -3718,6 +3784,9 @@
     "Hybrid realtime voice": "קול היברידי בזמן אמת"
   },
   "fa": {
+    "Global Data": "داده های جهانی",
+    "Historical Data": "داده های تاریخی",
+    "Real-Time Data": "داده های لحظه ای",
     "“To verify” is the default until explicit review.": "«تایید» پیش‌فرض تا بررسی صریح است.",
     "3D Earth rendering is unavailable on this device.": "ارائه 3 بعدی Earth در این دستگاه در دسترس نیست.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "فقط ابرداده استفاده از حساب، اشتراک و SaaS. بدون محتوای تجاری خصوصی",
@@ -3887,6 +3956,9 @@
     "Hybrid realtime voice": "صدای ترکیبی بلادرنگ"
   },
   "sw": {
+    "Global Data": "Data za kimataifa",
+    "Historical Data": "Data za kihistoria",
+    "Real-Time Data": "Data za wakati halisi",
     "“To verify” is the default until explicit review.": "\"Kuthibitisha\" ni chaguo-msingi hadi ukaguzi wa wazi.",
     "3D Earth rendering is unavailable on this device.": "Utoaji wa 3D Earth haupatikani kwenye kifaa hiki.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Akaunti, usajili na metadata ya matumizi ya SaaS pekee. Hakuna maudhui ya biashara ya kibinafsi.",
@@ -4056,6 +4128,9 @@
     "Hybrid realtime voice": "Sauti mseto ya wakati halisi"
   },
   "am": {
+    "Global Data": "ዓለም አቀፍ ውሂብ",
+    "Historical Data": "ታሪካዊ ውሂብ",
+    "Real-Time Data": "የቅጽበታዊ ጊዜ ውሂብ",
     "“To verify” is the default until explicit review.": "ግልጽ ግምገማ ድረስ \"ለማረጋገጥ\" ነባሪ ነው.",
     "3D Earth rendering is unavailable on this device.": "በዚህ መሳሪያ ላይ 3D Earthን መስራት የለም።",
     "Account, subscription and SaaS usage metadata only. No private business content.": "መለያ፣ የደንበኝነት ምዝገባ እና የSaaS አጠቃቀም ሜታዳታ ብቻ። ምንም የግል ንግድ ይዘት የለም።",
@@ -4225,6 +4300,9 @@
     "Hybrid realtime voice": "ድብልቅ ቅጽበታዊ ድምጽ"
   },
   "af": {
+    "Global Data": "Globale data",
+    "Historical Data": "Historiese data",
+    "Real-Time Data": "Intydse data",
     "“To verify” is the default until explicit review.": "\"Om te verifieer\" is die verstek tot eksplisiete hersiening.",
     "3D Earth rendering is unavailable on this device.": "3D Aarde-weergawe is nie op hierdie toestel beskikbaar nie.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Slegs rekening-, intekening- en SaaS-gebruikmetadata. Geen privaat besigheidsinhoud nie.",
@@ -4394,6 +4472,9 @@
     "Hybrid realtime voice": "Hibriede intydse stem"
   },
   "ha": {
+    "Global Data": "Bayanan duniya",
+    "Historical Data": "Bayanan tarihi",
+    "Real-Time Data": "Bayanan ainihin lokaci",
     "“To verify” is the default until explicit review.": "“Don tabbatarwa” shine tsoho har sai an yi duba na musamman.",
     "3D Earth rendering is unavailable on this device.": "Ba a samun nuna Duniya ta 3D a wannan na’ura.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Asusu, biyan kuɗi da bayanan amfani na SaaS kawai. Babu bayanan kasuwanci masu zaman kansu.",
@@ -4563,6 +4644,9 @@
     "Hybrid realtime voice": "Muryar haɗe ta ainihin lokaci"
   },
   "zh": {
+    "Global Data": "全球数据",
+    "Historical Data": "历史数据",
+    "Real-Time Data": "实时数据",
     "“To verify” is the default until explicit review.": "“待验证”是默认状态，直到明确审查。",
     "3D Earth rendering is unavailable on this device.": "此设备无法进行 3D 地球渲染。",
     "Account, subscription and SaaS usage metadata only. No private business content.": "仅限账户、订阅和 SaaS 使用元数据。无私人业务内容。",
@@ -4732,6 +4816,9 @@
     "Hybrid realtime voice": "混合实时语音"
   },
   "ja": {
+    "Global Data": "グローバルデータ",
+    "Historical Data": "履歴データ",
+    "Real-Time Data": "リアルタイムデータ",
     "“To verify” is the default until explicit review.": "「確認が必要」は、明示的なレビューが行われるまでのデフォルトです。",
     "3D Earth rendering is unavailable on this device.": "このデバイスでは3D地球のレンダリングは利用できません。",
     "Account, subscription and SaaS usage metadata only. No private business content.": "アカウント、サブスクリプション、およびSaaS使用のメタデータのみ。個人のビジネスコンテンツは含まれません。",
@@ -4901,6 +4988,9 @@
     "Hybrid realtime voice": "ハイブリッドリアルタイム音声"
   },
   "ko": {
+    "Global Data": "글로벌 데이터",
+    "Historical Data": "과거 데이터",
+    "Real-Time Data": "실시간 데이터",
     "“To verify” is the default until explicit review.": "“검증 필요”는 명시적인 검토 전까지 기본값입니다.",
     "3D Earth rendering is unavailable on this device.": "이 장치에서는 3D 지구 렌더링을 사용할 수 없습니다.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "계정, 구독 및 SaaS 사용 메타데이터만 해당됩니다. 개인 사업 내용은 포함되지 않습니다.",
@@ -5070,6 +5160,9 @@
     "Hybrid realtime voice": "하이브리드 실시간 음성"
   },
   "hi": {
+    "Global Data": "वैश्विक डेटा",
+    "Historical Data": "ऐतिहासिक डेटा",
+    "Real-Time Data": "रीयल-टाइम डेटा",
     "“To verify” is the default until explicit review.": "\"सत्यापित करने के लिए\" डिफ़ॉल्ट है जब तक कि स्पष्ट समीक्षा न हो।",
     "3D Earth rendering is unavailable on this device.": "इस डिवाइस पर 3D पृथ्वी रेंडरिंग उपलब्ध नहीं है।",
     "Account, subscription and SaaS usage metadata only. No private business content.": "केवल खाता, सदस्यता और SaaS उपयोग मेटाडेटा। कोई निजी व्यावसायिक सामग्री नहीं।",
@@ -5239,6 +5332,9 @@
     "Hybrid realtime voice": "हाइब्रिड रीयल-टाइम आवाज़"
   },
   "bn": {
+    "Global Data": "বৈশ্বিক ডেটা",
+    "Historical Data": "ঐতিহাসিক ডেটা",
+    "Real-Time Data": "রিয়েল-টাইম ডেটা",
     "“To verify” is the default until explicit review.": "“যাচাই করা” হলো ডिफল্ট যতক্ষণ না স্পষ্ট পর্যালোচনা করা হয়।",
     "3D Earth rendering is unavailable on this device.": "এই ডিভাইসে 3D পৃথিবী রেন্ডারিং উপলব্ধ নয়।",
     "Account, subscription and SaaS usage metadata only. No private business content.": "শুধুমাত্র অ্যাকাউন্ট, সাবস্ক্রিপশন এবং SaaS ব্যবহার মেটাডেটা। কোনো ব্যক্তিগত ব্যবসায়িক কন্টেন্ট নেই।",
@@ -5408,6 +5504,9 @@
     "Hybrid realtime voice": "হাইব্রিড রিয়েল-টাইম কণ্ঠ"
   },
   "ur": {
+    "Global Data": "عالمی ڈیٹا",
+    "Historical Data": "تاریخی ڈیٹا",
+    "Real-Time Data": "حقیقی وقت کا ڈیٹا",
     "“To verify” is the default until explicit review.": "“تصدیق کرنا” ڈیفالٹ ہے جب تک کہ واضح جائزہ نہ لیا جائے۔",
     "3D Earth rendering is unavailable on this device.": "اس ڈیوائس پر 3D زمین کی رینڈرنگ دستیاب نہیں ہے۔",
     "Account, subscription and SaaS usage metadata only. No private business content.": "صرف اکاؤنٹ، رکنیت اور SaaS استعمال کا میٹا ڈیٹا۔ کوئی نجی کاروباری مواد نہیں۔",
@@ -5577,6 +5676,9 @@
     "Hybrid realtime voice": "ہائبرڈ حقیقی وقت کی آواز"
   },
   "ta": {
+    "Global Data": "உலகளாவிய தரவு",
+    "Historical Data": "வரலாற்றுத் தரவு",
+    "Real-Time Data": "நிகழ்நேர தரவு",
     "“To verify” is the default until explicit review.": "கண்காணிப்பைச் செய்ய 'சரிபார்க்க' என்பது தெளிவான மதிப்பாய்வு வரை இயல்புநிலை ஆகும்.",
     "3D Earth rendering is unavailable on this device.": "இந்த சாதனத்தில் 3D பூமி சித்திரம் கிடைக்கவில்லை.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "கணக்கு, சந்தா மற்றும் SaaS பயன்பாட்டு மெட்டாடேட்டா மட்டுமே. எந்த தனிப்பட்ட வணிக உள்ளடக்கமும் இல்லை.",
@@ -5746,6 +5848,9 @@
     "Hybrid realtime voice": "கலப்பு நிகழ்நேர குரல்"
   },
   "pa": {
+    "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
+    "Historical Data": "ਇਤਿਹਾਸਕ ਡਾਟਾ",
+    "Real-Time Data": "ਰੀਅਲ-ਟਾਈਮ ਡਾਟਾ",
     "“To verify” is the default until explicit review.": "“ਸਮਰਥਨ ਕਰਨ ਲਈ” ਤੱਕ ਮੁੱਖ ਤੌਰ 'ਤੇ ਕਾਇਮ ਰਹਿੰਦਾ ਹੈ ਜਦ ਤੱਕ ਸਪੱਸ਼ਟ ਸਮੀਖਿਆ ਨਾ ਕੀਤੀ ਜਾਵੇ।",
     "3D Earth rendering is unavailable on this device.": "ਇਸ ਡਿਵਾਈਸ 'ਤੇ 3D ਧਰਤੀ ਰੇਂਡਰਿੰਗ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।",
     "Account, subscription and SaaS usage metadata only. No private business content.": "ਕੇਵਲ ਖਾਤਾ, ਸਬਸਕ੍ਰਿਪਸ਼ਨ ਅਤੇ SaaS ਵਰਤੋਂ ਮੈਟਾਡੇਟਾ। ਕੋਈ ਨਿੱਜੀ ਵਪਾਰ ਸਮੱਗਰੀ ਨਹੀਂ।",
@@ -5915,6 +6020,9 @@
     "Hybrid realtime voice": "ਹਾਈਬ੍ਰਿਡ ਰੀਅਲ-ਟਾਈਮ ਆਵਾਜ਼"
   },
   "ne": {
+    "Global Data": "विश्वव्यापी डेटा",
+    "Historical Data": "ऐतिहासिक डेटा",
+    "Real-Time Data": "वास्तविक-समय डेटा",
     "“To verify” is the default until explicit review.": "“सत्यापित गर्न” स्पष्ट समीक्षा नभएसम्म डिफ़ल्ट हुन्छ।",
     "3D Earth rendering is unavailable on this device.": "यो उपकरणमा 3D पृथ्वी रेंडरिङ उपलब्ध छैन।",
     "Account, subscription and SaaS usage metadata only. No private business content.": "खाता, सदस्यता र SaaS प्रयोग मेटाडाटा मात्र। कुनै निजी व्यावसायिक सामग्री छैन।",
@@ -6084,6 +6192,9 @@
     "Hybrid realtime voice": "हाइब्रिड वास्तविक-समय आवाज"
   },
   "vi": {
+    "Global Data": "Dữ liệu toàn cầu",
+    "Historical Data": "Dữ liệu lịch sử",
+    "Real-Time Data": "Dữ liệu thời gian thực",
     "“To verify” is the default until explicit review.": "“Để xác minh” là mặc định cho đến khi xem xét rõ ràng.",
     "3D Earth rendering is unavailable on this device.": "Kết xuất Earth 3D không khả dụng trên thiết bị này.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Chỉ tài khoản, đăng ký và siêu dữ liệu sử dụng SaaS. Không có nội dung kinh doanh tư nhân.",
@@ -6253,6 +6364,9 @@
     "Hybrid realtime voice": "Giọng nói lai thời gian thực"
   },
   "th": {
+    "Global Data": "ข้อมูลทั่วโลก",
+    "Historical Data": "ข้อมูลย้อนหลัง",
+    "Real-Time Data": "ข้อมูลเรียลไทม์",
     "“To verify” is the default until explicit review.": "“ในการตรวจสอบ” เป็นค่าเริ่มต้นจนกว่าจะมีการตรวจสอบอย่างชัดแจ้ง.",
     "3D Earth rendering is unavailable on this device.": "3D การเรนเดอร์ Earth ไม่พร้อมใช้งานบนอุปกรณ์นี้.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "บัญชี การสมัครสมาชิก และข้อมูลเมตาการใช้งาน SaaS เท่านั้น ไม่มีเนื้อหาทางธุรกิจส่วนตัว.",
@@ -6422,6 +6536,9 @@
     "Hybrid realtime voice": "เสียงไฮบริดแบบเรียลไทม์"
   },
   "id": {
+    "Global Data": "Data global",
+    "Historical Data": "Data historis",
+    "Real-Time Data": "Data waktu nyata",
     "“To verify” is the default until explicit review.": "“Untuk memverifikasi” adalah default hingga peninjauan eksplisit.",
     "3D Earth rendering is unavailable on this device.": "Render 3D Earth tidak tersedia di perangkat ini.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Hanya metadata akun, langganan, dan penggunaan SaaS. Tidak ada konten bisnis pribadi.",
@@ -6591,6 +6708,9 @@
     "Hybrid realtime voice": "Suara hibrida waktu nyata"
   },
   "ms": {
+    "Global Data": "Data global",
+    "Historical Data": "Data sejarah",
+    "Real-Time Data": "Data masa nyata",
     "“To verify” is the default until explicit review.": "\"Untuk mengesahkan\" ialah lalai sehingga semakan eksplisit.",
     "3D Earth rendering is unavailable on this device.": "3D Earth rendering tidak tersedia pada peranti ini.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Metadata penggunaan akaun, langganan dan SaaS sahaja. Tiada kandungan perniagaan peribadi.",
@@ -6760,6 +6880,9 @@
     "Hybrid realtime voice": "Suara hibrid masa nyata"
   },
   "tl": {
+    "Global Data": "Pandaigdigang datos",
+    "Historical Data": "Makasaysayang datos",
+    "Real-Time Data": "Datos sa aktwal na oras",
     "“To verify” is the default until explicit review.": "\"Upang i-verify\" ang default hanggang sa tahasang pagsusuri.",
     "3D Earth rendering is unavailable on this device.": "Hindi available ang 3D Earth rendering sa device na ito.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Metadata ng paggamit ng account, subscription at SaaS lang. Walang pribadong nilalaman ng negosyo.",
@@ -6929,6 +7052,9 @@
     "Hybrid realtime voice": "Hybrid na realtime na boses"
   },
   "my": {
+    "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
+    "Historical Data": "သမိုင်းဝင် ဒေတာ",
+    "Real-Time Data": "အချိန်နှင့်တပြေးညီ ဒေတာ",
     "“To verify” is the default until explicit review.": "\"အတည်ပြုရန်\" သည် ရှင်းလင်းပြတ်သားစွာ မသုံးသပ်မချင်း မူရင်းဖြစ်သည်။.",
     "3D Earth rendering is unavailable on this device.": "3D Earth rendering ကို ဤစက်ပစ္စည်းတွင် မရရှိနိုင်ပါ။.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "အကောင့်၊ စာရင်းသွင်းမှုနှင့် SaaS အသုံးပြုမှု မက်တာဒေတာသာ။ ကိုယ်ပိုင်စီးပွားရေးအကြောင်းအရာမရှိပါ။.",
@@ -7098,6 +7224,9 @@
     "Hybrid realtime voice": "ပေါင်းစပ် အချိန်နှင့်တပြေးညီ အသံ"
   },
   "km": {
+    "Global Data": "ទិន្នន័យសកល",
+    "Historical Data": "ទិន្នន័យប្រវត្តិសាស្ត្រ",
+    "Real-Time Data": "ទិន្នន័យពេលវេលាពិត",
     "“To verify” is the default until explicit review.": "\"ដើម្បីផ្ទៀងផ្ទាត់\" គឺជាលំនាំដើមរហូតដល់ការត្រួតពិនិត្យច្បាស់លាស់។.",
     "3D Earth rendering is unavailable on this device.": "3D Earth rendering គឺមិនមាននៅលើឧបករណ៍នេះទេ។.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "គណនី ការជាវ និងទិន្នន័យមេតាការប្រើប្រាស់ SaaS ប៉ុណ្ណោះ។ មិនមានខ្លឹមសារអាជីវកម្មឯកជនទេ។.",
@@ -7267,6 +7396,9 @@
     "Hybrid realtime voice": "សំឡេងកូនកាត់ពេលវេលាពិត"
   },
   "mn": {
+    "Global Data": "Глобал өгөгдөл",
+    "Historical Data": "Түүхэн өгөгдөл",
+    "Real-Time Data": "Бодит цагийн өгөгдөл",
     "“To verify” is the default until explicit review.": "\"Баталгаажуулах\" нь тодорхой хянагдах хүртэл анхдагч юм.",
     "3D Earth rendering is unavailable on this device.": "3D Дэлхий дүрслэлийг энэ төхөөрөмж дээр ашиглах боломжгүй.",
     "Account, subscription and SaaS usage metadata only. No private business content.": "Зөвхөн бүртгэл, захиалга болон SaaS ашиглалтын мета өгөгдөл. Хувийн бизнесийн агуулга байхгүй.",

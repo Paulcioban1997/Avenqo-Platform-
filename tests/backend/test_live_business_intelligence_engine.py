@@ -24,9 +24,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
 from backend.app.models.accounting import AccountingTransaction
-from backend.app.models.base import Base, CompanyStatus, UserRole
+from backend.app.models.base import Base, CompanyStatus, DatasetStatus, UserRole
 from backend.app.models.billing import BillingAccount
 from backend.app.models.company import Company
+from backend.app.models.dataset import Dataset
+from backend.app.services.live_intelligence_engine import LiveIntelligenceEngine
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.company_membership import CompanyMembership
 from backend.app.models.live_intelligence import LiveBusinessEvent, LiveEventDeadLetter, LiveEventOutbox
@@ -485,3 +487,53 @@ def test_voice_master_live_queries_stale_warning_and_100_event_load_benchmark(li
     assert auth_live is not None
     assert "100 opération(s)" in auth_live
     assert "temps réel" in auth_live
+
+
+def test_historical_row_is_not_labeled_live(live_env):
+    session, client = live_env
+    owner_company = _seed_sector_company(session, "hist", industry="Commerce de détail")
+    other = _seed_sector_company(session, "otherco", industry="Commerce de détail")
+    session.add(Dataset(
+        company_id=owner_company["company"].id,
+        name="Grand livre 2019",
+        type="sales",
+        source="upload",
+        rows_count=12,
+        columns_count=4,
+        status=DatasetStatus.READY,
+    ))
+    session.commit()
+    engine = LiveIntelligenceEngine(session)
+    engine.ingest_event(
+        owner_company["tenant"],
+        event_type="SaleCreated",
+        sector_code="retail",
+        source_mode="file_import",
+        idempotency_key="hist-row-1",
+        product_or_service="Archive 2019",
+        amount=10.0,
+        provenance="historical_import",
+    )
+    engine.ingest_event(
+        owner_company["tenant"],
+        event_type="SaleCreated",
+        sector_code="retail",
+        source_mode="direct_entry",
+        idempotency_key="live-row-1",
+        product_or_service="Livraison du jour",
+        amount=20.0,
+    )
+    session.commit()
+
+    dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(owner_company["owner"].id)}).json()
+    imported = next(src for src in dash["sources"] if src["name"] == "Grand livre 2019")
+    assert imported["is_live"] is False
+    assert imported["mode"] == "file_import"
+    assert imported["connection_status"] == "historical_import"
+    products = [item.get("product_or_service") for item in dash["recent_events"]]
+    assert "Archive 2019" not in products
+    assert "Livraison du jour" in products
+
+    other_dash = client.get("/api/v1/live/dashboard", headers={"X-Test-User-Id": str(other["owner"].id)}).json()
+    assert all(src["name"] != "Grand livre 2019" for src in other_dash["sources"])
+    assert all(item.get("product_or_service") != "Livraison du jour" for item in other_dash["recent_events"])
