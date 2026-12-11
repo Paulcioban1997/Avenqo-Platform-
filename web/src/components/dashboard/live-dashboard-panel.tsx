@@ -118,6 +118,17 @@ interface OfflineQueuedOp {
 
 const OFFLINE_STORAGE_KEY = "avenqo_live_offline_queue_v1";
 
+function sourceLabeledLive(src: LiveSourceItem): boolean {
+  if (src.mode === "file_import" || src.connection_status === "historical_import") return false;
+  return src.is_live;
+}
+
+function eventIsHistorical(ev: LiveEventItem): boolean {
+  if (ev.source_mode === "file_import") return true;
+  const provenance = (ev.provenance || "").toLowerCase();
+  return provenance.includes("historical_import") || provenance.startsWith("dataset:");
+}
+
 export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) {
   const isFr = String(locale || "fr").toLowerCase().startsWith("fr");
   const copy = getLiveBiCopy(locale);
@@ -391,6 +402,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   };
 
   const pill = statusPill();
+  const visibleEvents = (data?.recent_events || []).filter((ev) => !eventIsHistorical(ev));
 
   return (
     <div className="space-y-5">
@@ -697,10 +709,10 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      src.is_live ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300"
+                      sourceLabeledLive(src) ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    {src.is_live ? "LIVE" : src.connection_status}
+                    {sourceLabeledLive(src) ? "LIVE" : src.connection_status}
                   </span>
                 </div>
               ))}
@@ -715,11 +727,11 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           <Clock3 size={15} className="text-[#0076FF]" />
           <span>{copy.eventsStreamTitle}</span>
         </h3>
-        {(data?.recent_events || []).length === 0 ? (
+        {visibleEvents.length === 0 ? (
           <div className="text-xs text-slate-500">{copy.noEventsYet}</div>
         ) : (
           <div className="space-y-1.5 max-h-64 overflow-y-auto text-xs">
-            {(data?.recent_events || []).map((ev) => (
+            {visibleEvents.map((ev) => (
               <div key={ev.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={13} className="text-emerald-500" />
