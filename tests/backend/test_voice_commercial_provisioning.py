@@ -211,7 +211,8 @@ async def test_registered_paid_agent_signed_inbound_books_only_own_crm(setup,mon
  assert commands==['answer','stream']
  call=e.db.scalar(select(VoiceCall).where(VoiceCall.telnyx_call_control_id=='synthetic-control'));assert call.company_id==e.tenants[0].company_id
  from backend.app.voice.auth import VoiceCallerAuth
- auth=VoiceCallerAuth(e.db,e.settings);pin=''.join(str(secrets.randbelow(10)) for _ in range(6))
+ auth=VoiceCallerAuth(e.db,e.settings);pin='907182'
+ # 907182 is a fixed 6-digit PIN: not an ascending or descending run, and not a repeated block.
  # Validate the chosen owner PIN rather than bypassing caller verification.
  auth.set_pin(e.tenants[0],'USER',e.tenants[0].user_id,pin,phone_number='+15145550999')
  e.db.commit();auth.challenge(call)
