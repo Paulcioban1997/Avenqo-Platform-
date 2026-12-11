@@ -59,6 +59,9 @@ class Company(TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(String(100), nullable=False)
     business_hours: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     industry: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Canonical primary sector code (shared/company_sectors.py): SaaS metadata
+    # readable by the platform role; `industry` keeps the declared wording.
+    sector_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     website: Mapped[str | None] = mapped_column(String(255), nullable=True)
     public_description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)

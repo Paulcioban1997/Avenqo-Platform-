@@ -35,6 +35,7 @@ from backend.app.schemas.onboarding import (
     OnboardingStatusResponse,
     OnboardingSubmitRequest,
 )
+from backend.app.services.company_sector_profile import declare_company_sectors, primary_company_sector_code
 from .contract_signature_service import REQUIRED_SAAS_CONTRACTS, ContractSignatureService
 from backend.app.services.module_entitlement_service import (
     ModuleEntitlementError,
@@ -70,6 +71,22 @@ class OnboardingService:
 
     # --- Méthodes existantes préservées pour compatibilité 100% ---
 
+    def _declare_sector(self, tenant: TenantContext, sector_code: object, industry: object) -> None:
+        from shared.company_sectors import is_company_sector_code, resolve_company_sector_code
+
+        text = str(industry or "").strip()
+        code = str(sector_code or "").strip().lower()
+        if not is_company_sector_code(code):
+            code = resolve_company_sector_code(text)[0]
+        declare_company_sectors(
+            self._session,
+            tenant.company_id,
+            primary_code=code,
+            source="onboarding",
+            custom_name=text or None,
+            actor_user_id=tenant.user_id,
+        )
+
     def get_status(self, tenant: TenantContext) -> OnboardingStatusResponse:
         return self._to_response(self._get_or_create(tenant), tenant)
 
@@ -81,6 +98,8 @@ class OnboardingService:
         record.current_tools = list(request.current_tools)
         record.team_size = request.team_size
         record.refined_industry = request.refined_industry
+        if request.refined_industry and request.refined_industry.strip():
+            self._declare_sector(tenant, None, request.refined_industry)
         record.current_step = request.current_step or "complete"
         record.status = OnboardingStatus.COMPLETED
         record.completed_at = datetime.now(timezone.utc)
@@ -342,7 +361,8 @@ class OnboardingService:
             "country": stored_company_info.get("country") or (company.country if company else "Canada"),
             "region": stored_company_info.get("region") or (company.region if company else "Quebec"),
             "timezone": stored_company_info.get("timezone") or (company.timezone if company else "America/Montreal"),
-            "industry": stored_company_info.get("industry") or (company.industry if company else "Technologies"),
+            "industry": (company.industry if company else None) or stored_company_info.get("industry") or "Technologies",
+            "sector_code": primary_company_sector_code(self._session, company),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
             "description": stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
@@ -517,8 +537,8 @@ class OnboardingService:
                     company.country = str(company_info["country"]).strip()
                 if company_info.get("timezone"):
                     company.timezone = str(company_info["timezone"]).strip()
-                if company_info.get("industry"):
-                    company.industry = str(company_info["industry"]).strip()
+                if company_info.get("sector_code") or company_info.get("industry"):
+                    self._declare_sector(tenant, company_info.get("sector_code"), company_info.get("industry"))
                     record.refined_industry = company.industry
                 if company_info.get("website"):
                     company.website = str(company_info["website"]).strip()

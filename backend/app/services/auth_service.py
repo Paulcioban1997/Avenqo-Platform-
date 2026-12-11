@@ -146,6 +146,19 @@ class AuthService:
         from backend.app.services.tenant_locale_service import create_profile_for_new_company
 
         create_profile_for_new_company(self._session, company)
+        from backend.app.services.company_sector_profile import declare_company_sectors
+        from shared.company_sectors import resolve_company_sector_code
+
+        sector_code = request.sector_code or resolve_company_sector_code(request.industry)[0]
+        declare_company_sectors(
+            self._session,
+            company.id,
+            primary_code=sector_code,
+            secondary_codes=request.secondary_sector_codes,
+            source="signup",
+            custom_name=request.industry.strip(),
+            actor_user_id=user.id,
+        )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
         billing_account = BillingAccount(
             company_id=company.id,

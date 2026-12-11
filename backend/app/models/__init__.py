@@ -4,6 +4,7 @@ from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.account_token import AccountToken
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
 from backend.app.models.live_intelligence import (
+    CompanySectorEvidence,
     LiveAlertRule,
     LiveBusinessEvent,
     LiveDataSource,
@@ -118,6 +119,7 @@ __all__ = [
     "LiveEventDeadLetter",
     "LiveEventOutbox",
     "LiveIndustryProfile",
+    "CompanySectorEvidence",
     "TaxAuditEvent",
     "TaxEstablishment",
     "TaxPreparation",

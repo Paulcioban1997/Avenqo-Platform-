@@ -21,6 +21,9 @@ class RegisterRequest(BaseModel):
     city: str | None = Field(default=None, max_length=120)
     timezone: str = Field(default="America/Toronto", min_length=3, max_length=100)
     industry: str = Field(min_length=2, max_length=120)
+    # Canonical code from shared/company_sectors.py; older clients only send `industry`.
+    sector_code: str | None = Field(default=None, max_length=64)
+    secondary_sector_codes: list[str] = Field(default_factory=list, max_length=4)
     website: str | None = Field(default=None, max_length=255)
     public_description: str | None = Field(default=None, max_length=500)
     region: str = Field(default="North America", min_length=2, max_length=100)
@@ -46,6 +49,28 @@ class RegisterRequest(BaseModel):
         from pydantic import AnyHttpUrl, TypeAdapter
 
         return str(TypeAdapter(AnyHttpUrl).validate_python(candidate))
+
+    @field_validator("sector_code", mode="before")
+    @classmethod
+    def validate_sector_code(cls, value: str | None) -> str | None:
+        from shared.company_sectors import is_company_sector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_sector_code(code):
+            raise ValueError("Unknown sector code")
+        return code
+
+    @field_validator("secondary_sector_codes", mode="before")
+    @classmethod
+    def validate_secondary_sector_codes(cls, value: list[str] | None) -> list[str]:
+        from shared.company_sectors import is_company_sector_code
+
+        codes = [str(item).strip().lower() for item in (value or []) if str(item).strip()]
+        if any(not is_company_sector_code(code) for code in codes):
+            raise ValueError("Unknown sector code")
+        return codes
 
     @field_validator("password")
     @classmethod

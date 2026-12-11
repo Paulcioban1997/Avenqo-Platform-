@@ -47,12 +47,42 @@ class LiveIndustryProfile(TimestampMixin, Base):
         index=True,
     )
     sector_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    # Canonical company sector (shared/company_sectors.py); sector_code stays the engine sector.
+    industry_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # signup | onboarding | settings | live_settings | suggestion_accepted | backfill
+    declared_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     custom_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     kpi_config_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
     workflow_config_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
     operational_form_schema_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class CompanySectorEvidence(TimestampMixin, Base):
+    """Sector detected in one imported source: a suggestion, never a declaration."""
+
+    __tablename__ = "company_sector_evidence"
+    __table_args__ = (
+        UniqueConstraint("company_id", "source_key", "sector_code", name="uq_company_sector_evidence_source"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    source_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    sector_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    industry_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    provenance_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    # suggested | accepted | dismissed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="suggested")
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class LiveDataSource(TimestampMixin, Base):

@@ -186,6 +186,7 @@ def _localized_system_instruction(
         "When an authenticated `owner`, `admin`, or `manager` asks about profitability or margins, call `get_product_margins`: if `margin_data_available` is false, explain honestly that unit cost/margin data is not recorded in the synced catalog yet (and offer promotions or top-selling products instead) — NEVER give a false role refusal to an authenticated owner! "
         "If a non-executive employee asks for margins/payroll, decline politely because leadership access is required. "
         "When asked what modules are active and how to use them for the company, inspect `trusted_server_context.enabled_module_details` or call `list_enabled_modules`, list ONLY truly active modules, and give concrete, practical advice tailored to the company's industry.\n"
+        "The company's sectors are `company_profile.sector_profile` (primary and secondary, declared by the company). Use them to frame advice and examples, but never invent KPI values: sector KPI names are suggestions until a source or module provides the data.\n"
         "- NO PRODUCT RESERVATIONS OVER THE PHONE (STRICT BUSINESS RULE): "
         "Product reservations ('reserve_product') and phone orders CANNOT be processed over the telephone. "
         "Callers may inquire about product pricing, availability, descriptions, and comparisons. Answer all these questions accurately. "
