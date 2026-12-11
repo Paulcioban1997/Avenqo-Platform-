@@ -1,39 +1,26 @@
-"""Railway Cron client for the protected API-side evaluation trigger."""
+"""Railway Cron client for the protected API-side evaluation trigger.
+
+Runs in backend/Dockerfile.connector-ai-cron, which ships only this module and
+scheduler_http: import nothing from the API, its settings or the database here.
+"""
 
 from __future__ import annotations
 
-import logging
-from backend.app.config.settings import get_settings
-from backend.app.services.scheduler_http import post_scheduler_json
-
-logger = logging.getLogger(__name__)
+from backend.app.services.scheduler_http import read_scheduler_target, run_trigger
 
 
 def main() -> int:
-    settings = get_settings()
-    token = settings.connector_ai_scheduler_token or ""
-    url = settings.connector_ai_scheduler_url or ""
+    target = read_scheduler_target("CONNECTOR_AI_SCHEDULER_URL")
 
-    if (
-        token in {"DISABLED_BY_AUDIT", "disabled"}
-        or "disabled" in url.lower()
-        or (settings.environment in {"sandbox", "staging"} and not url.startswith("http"))
-    ):
+    if target.is_disabled or (target.is_isolated_environment and not target.url.startswith("http")):
         print("Connector AI evaluation trigger is disabled. Exiting cleanly (exit 0).")
         return 0
 
-    if not url or not token:
+    if not target.url or not target.token:
         print("Connector AI scheduler URL or token not configured. Exiting cleanly (exit 0).")
         return 0
 
-    payload = post_scheduler_json(
-        url,
-        token,
-        timeout=60,
-    )
-    claimed = int(payload.get("claimed", 0))
-    print(f"Connector AI evaluation trigger completed claimed={claimed}")
-    return 0
+    return run_trigger("Connector AI evaluation", target, timeout=60)
 
 
 if __name__ == "__main__":

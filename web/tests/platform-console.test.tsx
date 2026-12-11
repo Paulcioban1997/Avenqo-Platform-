@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
+import { companySectorLabel } from "@/lib/sectors/company-sectors";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <button>Thème</button> }));
@@ -43,7 +44,7 @@ const overview = {
     currency_conversion: "not_performed",
   },
   companies: [
-    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
+    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", sector_code: "delivery_courier", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
     { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: 0, enabled_modules: [] },
   ],
   infrastructure: { database: "reachable", ai_providers: "not_measured", voice: "not_measured" },
@@ -131,7 +132,7 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
 
   await screen.findByRole("heading", { name: "Global Mission Control" });
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
-  expect(within(navigation).getAllByRole("button")).toHaveLength(3);
+  expect(within(navigation).getAllByRole("button")).toHaveLength(12);
   expect(within(navigation).getByRole("button", { name: "Global Mission Control" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
 
@@ -282,6 +283,8 @@ it("filters the company table and refuses confirmed single and group deletion", 
   const table = await screen.findByRole("table", { name: "Entreprises clientes" });
   expect(within(table).getByRole("button", { name: "Ville" })).toBeInTheDocument();
   expect(within(table).getByText("Montréal")).toBeInTheDocument();
+  expect(within(table).getByText(companySectorLabel("delivery_courier", "fr"))).toBeInTheDocument();
+  expect(within(table).getByText("Health")).toBeInTheDocument();
   expect(within(table).getByText("insights")).toBeInTheDocument();
   expect(within(table).getByText("Non enregistrée")).toBeInTheDocument();
   expect(within(table).getByText("Aucun module enregistré")).toBeInTheDocument();
@@ -448,3 +451,133 @@ interface PlatformNotificationFixture {
   plan: string | null;
   created_at: string;
 }
+
+it("never reports Synchronisé when the admin data failed to load", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+  render(<PlatformConsole />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Données administratives non chargées");
+  const badge = screen.getByTestId("platform-sync-state");
+  await waitFor(() => expect(badge).toHaveAttribute("data-sync-state", "error"));
+  expect(badge).toHaveTextContent("Non synchronisé");
+  expect(screen.queryByText("Synchronisé")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+});
+
+it("reports Synchronisé only once the overview has actually loaded", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+
+  const badge = screen.getByTestId("platform-sync-state");
+  expect(badge).not.toHaveAttribute("data-sync-state", "synced");
+  await waitFor(() => expect(badge).toHaveAttribute("data-sync-state", "synced"));
+  expect(badge).toHaveTextContent("Synchronisé");
+});
+
+it("retries a failed load and recovers the real data", async () => {
+  let calls = 0;
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    if (input.includes("/platform/overview") && calls++ === 0) return new Response(null, { status: 500 });
+    return platformFetch(input);
+  }));
+  render(<PlatformConsole />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
+  await waitFor(() => expect(screen.getByTestId("platform-sync-state")).toHaveAttribute("data-sync-state", "synced"));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["Abonnements", "Abonnements par entreprise"],
+  ["Crédits IA", "Consommation par entreprise"],
+  ["Facturation et paiements", "Encaissements par période"],
+  ["Infrastructure", "Coûts d’infrastructure"],
+  ["Sécurité", "Périmètre des données"],
+  ["Rapports", "Rapports exportables"],
+  ["Paramètres admin", "Règles plateforme"],
+])("opens the %s section from the sidebar", async (label, subheading) => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
+  fireEvent.click(within(navigation).getByRole("button", { name: label }));
+  expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: subheading })).toBeInTheDocument();
+  expect(within(navigation).getByRole("button", { name: label })).toHaveAttribute("aria-current", "page");
+});
+
+it.each(["Support", "Incidents"])("shows %s as unavailable instead of simulating data", async (label) => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: label }));
+  expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+  expect(screen.getByText("Source non connectée")).toBeInTheDocument();
+});
+
+it("keeps margins unavailable on PMC Command while costs are not connected", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "PMC Command" }));
+  expect(await screen.findByRole("heading", { name: "Marges" })).toBeInTheDocument();
+  expect(screen.getByText("Non calculées")).toBeInTheDocument();
+});
+
+it("opens the phone menu, reaches every admin section and closes after navigation", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
+  const drawer = screen.getByRole("dialog", { name: "Menu Super Admin" });
+  const mobileNav = within(drawer).getByRole("navigation", { name: "Navigation mobile" });
+  expect(within(mobileNav).getAllByRole("button")).toHaveLength(12);
+  expect(within(drawer).getByRole("button", { name: "Déconnexion" })).toBeInTheDocument();
+
+  fireEvent.click(within(mobileNav).getByRole("button", { name: "Facturation et paiements" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Facturation et paiements" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "Menu Super Admin" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Menu Super Admin" })).not.toBeInTheDocument();
+});
+
+it("collapses the desktop sidebar without hiding any section", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  const toggle = screen.getByRole("button", { name: "Replier la navigation" });
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(toggle);
+  const expand = screen.getByRole("button", { name: "Déplier la navigation" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
+  expect(within(navigation).getAllByRole("button")).toHaveLength(12);
+  fireEvent.click(within(navigation).getByRole("button", { name: "Rapports" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Rapports" })).toBeInTheDocument();
+});
+
+it("never renders tenant business fields in any admin section", async () => {
+  const leaky = {
+    ...overview,
+    companies: overview.companies.map((company) => ({ ...company, owner_email: "owner@example.com", crm_clients: ["Client secret"], invoice_lines: ["Ligne privée"] })),
+  };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(
+    input.includes("/platform/overview") ? leaky : await (await platformFetch(input)).json(),
+  )));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "Global Mission Control" });
+
+  const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
+  for (const label of ["Platform Management", "Abonnements", "Crédits IA", "Facturation et paiements", "Rapports", "Sécurité"]) {
+    fireEvent.click(within(navigation).getByRole("button", { name: label }));
+    await screen.findByRole("heading", { level: 1, name: label });
+    expect(screen.queryByText(/owner@example\.com|Client secret|Ligne privée/)).not.toBeInTheDocument();
+  }
+});

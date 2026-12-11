@@ -14,11 +14,10 @@ import {
   CreditCard,
   Database,
   Globe2,
-  LayoutDashboard,
   LockKeyhole,
+  Menu,
   RefreshCw,
   Search,
-  ShieldCheck,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -28,129 +27,31 @@ import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { companySectorLabel, isCompanySectorCode } from "@/lib/sectors/company-sectors";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
+import { MobileNavDrawer, PlatformSidebar, SyncBadge, type PlatformView, type SyncState } from "./platform-navigation";
+import {
+  BillingPanel,
+  CreditsPanel,
+  InfrastructurePanel,
+  ReportsPanel,
+  SecurityPanel,
+  SettingsPanel,
+  SubscriptionsPanel,
+  UnavailableSection,
+} from "./platform-sections";
 
-type Classification = "commercial" | "test" | "demo" | "to_verify";
-type Period = "today" | "week" | "month" | "quarter" | "year";
-type CurrencyAmount = { currency: string; amount_minor: number };
-type TrendPoint = { date: string; currency: string; amount_minor: number };
-
-interface Company {
-  id: string;
-  name: string;
-  country: string;
-  city: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  timezone: string;
-  sector: string;
-  sector_code?: string | null;
-  website: string | null;
-  public_description: string | null;
-  logo_url: string | null;
-  globe_visible: boolean;
-  plan: string;
-  account_status?: string;
-  classification: Classification;
-  billing_status: string;
-  current_period_end: string | null;
-  trial_started_at: string | null;
-  cancel_at_period_end: boolean;
-  created_at: string;
-  last_activity_at?: string | null;
-  ai_credits_used: number;
-  enabled_modules?: string[];
-}
-
-type CompanySortKey = "name" | "country" | "city" | "created_at" | "last_activity_at" | "ai_credits_used";
-
-interface Overview {
-  scope: "platform_metadata_only";
-  generated_at: string;
-  last_reconciliation_at: string | null;
-  companies_count: number;
-  company_classifications: Record<Classification, number>;
-  active_subscriptions: number;
-  active_trials: number;
-  subscription_statuses: Record<Classification, Record<string, number>>;
-  commercial_plans: Record<string, number>;
-  commercial_countries: Record<string, number>;
-  commercial_sectors: Record<string, number>;
-  ai_credits_period: string;
-  ai_credits_used: number;
-  subscription_collections: CurrencyAmount[];
-  credit_pack_sales: CurrencyAmount[];
-  credit_pack_refunds: CurrencyAmount[];
-  avenqo_collected_revenue: CurrencyAmount[];
-  collected_by_period: Record<Period, CurrencyAmount[]>;
-  revenue_trend: TrendPoint[];
-  commercial_data_status: "connected" | "not_connected";
-  financial_data_limits: {
-    mrr_arr: string;
-    infrastructure_costs: string;
-    ai_model_costs: string;
-    subscription_refunds: string;
-    currency_conversion: string;
-  };
-  companies: Company[];
-  infrastructure: {
-    database: string;
-    ai_providers: string;
-    voice: string;
-  };
-  business_access: false;
-  impersonation: false;
-}
-
-interface PlatformNotification {
-  id: string;
-  event_type: "subscription_created";
-  company_id: string;
-  company_name: string;
-  city: string | null;
-  country: string;
-  status: string | null;
-  plan: string | null;
-  created_at: string;
-}
-
-interface CatalogPlan {
-  code: string;
-  name: string;
-  monthly_price_cad: number | null;
-  included_monthly_credits: number | null;
-  max_selectable_modules: number | null;
-  max_users: number | null;
-  max_sites: number | null;
-  max_voice_agents: number | null;
-  max_concurrent_calls: number | null;
-  requires_sales_contact: boolean;
-}
-
-interface CreditAddOn {
-  code: string;
-  kind: "add_on";
-  credits: number;
-  price_cad: number;
-  plan_code: string;
-  included_in_monthly_plan: false;
-}
-
-interface CreditAddOnAlias {
-  code: string;
-  canonical_code: string;
-  kind: "add_on";
-  included_in_monthly_plan: false;
-}
-
-interface CommercialCatalog {
-  scope: "platform_metadata_only";
-  currency: "CAD";
-  read_only: true;
-  business_access: false;
-  plans: CatalogPlan[];
-  credit_add_ons: CreditAddOn[];
-  credit_add_on_aliases: CreditAddOnAlias[];
-}
+import {
+  amountLabel,
+  compactNumber,
+  type Classification,
+  type CommercialCatalog,
+  type Company,
+  type CompanySortKey,
+  type CurrencyAmount,
+  type Overview,
+  type Period,
+  type PlatformNotification,
+  type TrendPoint,
+} from "./platform-types";
 
 const LOCKED_PLAN_FIGURES: Record<string, { price: number | null; credits: number | null }> = {
   base: { price: 29.99, credits: 6500 },
@@ -298,24 +199,6 @@ const statusLabels: Record<string, string> = {
   none: "Sans abonnement",
 };
 
-function amountLabel(amount: CurrencyAmount, locale: string) {
-  try {
-    const number = new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: amount.currency,
-    });
-    const decimals = number.resolvedOptions().maximumFractionDigits ?? 2;
-    return number.format(amount.amount_minor / 10 ** decimals);
-  } catch (error) {
-    if (error instanceof RangeError) return `Devise invalide (${amount.currency})`;
-    throw error;
-  }
-}
-
-function compactNumber(value: number, locale: string) {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
-}
-
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof ApiRequestError && error.publicMessage) return error.publicMessage;
   if (error instanceof ApiRequestError && error.category === "timeout") return "La requête a expiré. Réessayez.";
@@ -329,7 +212,9 @@ export function PlatformConsole() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"mission" | "management" | "command">("mission");
+  const [view, setView] = useState<PlatformView>("mission");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [period, setPeriod] = useState<Period>("month");
   const [search, setSearch] = useState("");
   const [classificationFilter, setClassificationFilter] = useState("all");
@@ -426,7 +311,7 @@ export function PlatformConsole() {
   }, [locale, loadNotifications]);
 
   useEffect(() => {
-    if (view !== "management") return;
+    if (view !== "management" && view !== "credits" && view !== "billing") return;
     let cancelled = false;
     setCatalogLoading(true);
     setCatalogError("");
@@ -509,7 +394,7 @@ export function PlatformConsole() {
         company.country,
         company.city ?? "",
         company.sector,
-        isCompanySectorCode(company.sector_code) ? companySectorLabel(company.sector_code, locale) : "",
+        sectorDisplay(company, locale),
         company.plan,
         company.account_status ?? "",
         ...(company.enabled_modules ?? []),
@@ -586,100 +471,65 @@ export function PlatformConsole() {
   }
 
   const t = (french: string, english: string) => globalV3Text(locale, french, english);
+  const selectView = (next: PlatformView) => {
+    setView(next);
+    if (next === "management") setPage(1);
+  };
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
+  const syncState: SyncState = loading ? "loading" : error || !data ? "error" : "synced";
+  const generatedAt = data?.generated_at
+    ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generated_at))
+    : "";
+  const catalogPanel = <CommercialCatalogPanel catalog={catalog} loading={catalogLoading} error={catalogError} locale={language} t={t} />;
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#07111f] dark:text-slate-100">
       <div className="flex min-h-screen">
-        <aside className="hidden w-[260px] shrink-0 border-r border-slate-200 bg-white px-4 py-6 dark:border-white/[0.07] dark:bg-[#091525] lg:flex lg:flex-col">
-          <div className="mb-9 flex items-center gap-3 px-2">
-            <div className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-lg shadow-blue-950/30">
-              <ShieldCheck size={23} />
-            </div>
-            <div>
-              <p className="text-sm font-bold tracking-tight">AVENQO</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Super Admin</p>
-            </div>
-          </div>
-          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
-            {t("Plateforme", "Platform")}
-          </p>
-          <nav aria-label={t("Navigation plateforme", "Platform navigation")} className="space-y-1">
-            <button
-              type="button"
-              onClick={() => setView("mission")}
-              aria-current={view === "mission" ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
-                view === "mission"
-                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
-              }`}
-            >
-              <Globe2 size={18} />
-              Global Mission Control
-            </button>
-            <button
-              type="button"
-              onClick={() => { setView("management"); setPage(1); }}
-              aria-current={view === "management" ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
-                view === "management"
-                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
-              }`}
-            >
-              <LayoutDashboard size={18} />
-              Platform Management
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("command")}
-              aria-current={view === "command" ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
-                view === "command"
-                  ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
-              }`}
-            >
-              <CircleDollarSign size={18} />
-              PMC Command
-            </button>
-          </nav>
-          <div className="mt-auto rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-400/15 dark:bg-emerald-400/[0.06]">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              <LockKeyhole size={15} />
-              {t("Périmètre sécurisé", "Protected scope")}
-            </div>
-            <p className="text-xs leading-5 text-emerald-900/70 dark:text-slate-400">
-              {t("Métadonnées SaaS uniquement. Aucun accès aux données métier des clients.", "SaaS metadata only. No access to customer business data.")}
-            </p>
-          </div>
-        </aside>
+        <PlatformSidebar
+          view={view}
+          collapsed={sidebarCollapsed}
+          onSelect={selectView}
+          onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
+          t={t}
+        />
+        <MobileNavDrawer
+          open={mobileNavOpen}
+          view={view}
+          onSelect={selectView}
+          onClose={closeMobileNav}
+          onLogout={() => void logout()}
+          extra={<><span>{t("Thème", "Theme")}</span><ThemeToggle /></>}
+          t={t}
+        />
 
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#07111f]/90">
             <div className="flex min-h-[76px] items-center justify-between gap-4 px-4 sm:px-7">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white lg:hidden">
-                  <ShieldCheck size={21} />
-                </div>
-                <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label={t("Ouvrir le menu", "Open menu")}
+                  aria-expanded={mobileNavOpen}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-200 md:hidden"
+                >
+                  <Menu size={20} />
+                </button>
+                <div className="hidden min-w-0 sm:block">
                   <p className="truncate text-sm font-bold tracking-tight sm:text-base">AVENQO · Super Admin</p>
                   <p className="truncate text-xs text-slate-500 dark:text-slate-400">PMC Solutions AI Inc.</p>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-                <div className="hidden items-center gap-2 rounded-full border border-emerald-300/70 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07] dark:text-emerald-300 md:flex">
-                  <span className="size-2 rounded-full bg-emerald-500" />
-                  {t("Synchronisé", "Synced")}
-                </div>
+              <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                <SyncBadge state={syncState} updatedAt={generatedAt} t={t} />
                 <span className="hidden text-xs text-slate-500 xl:block">{updatedAt}</span>
-                <ThemeToggle />
+                <span className="hidden sm:block"><ThemeToggle /></span>
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setNotificationsOpen((current) => !current)}
                     aria-label={t("Historique des notifications", "Notification history")}
-                    className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:text-slate-300"
+                    className="relative flex size-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:text-slate-300"
                   >
                     <Bell size={16} />
                     {notifications.length > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-cyan-400" />}
@@ -696,7 +546,7 @@ export function PlatformConsole() {
                             key={notification.id}
                             type="button"
                             onClick={() => {
-                              setView("management");
+                              selectView("management");
                               setSearch(notification.company_name);
                               setPage(1);
                               setNotificationsOpen(false);
@@ -716,26 +566,15 @@ export function PlatformConsole() {
                   disabled={loading}
                   onClick={() => void reload()}
                   aria-label={t("Actualiser les données", "Refresh data")}
-                  className="flex size-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:border-cyan-400/40 dark:hover:text-cyan-200"
+                  className="flex size-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:border-cyan-400/40 dark:hover:text-cyan-200"
                 >
                   <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
                 </button>
-                <button type="button" onClick={() => void logout()} className="hidden text-sm font-medium text-slate-500 hover:text-red-500 sm:block">
+                <button type="button" onClick={() => void logout()} className="hidden text-sm font-medium text-slate-500 hover:text-red-500 md:block">
                   {t("Déconnexion", "Sign out")}
                 </button>
               </div>
             </div>
-            <nav aria-label={t("Navigation mobile", "Mobile navigation")} className="flex gap-2 overflow-x-auto px-4 pb-3 scrollbar-none lg:hidden">
-              <button type="button" onClick={() => setView("mission")} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "mission" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
-                Global Mission Control
-              </button>
-              <button type="button" onClick={() => { setView("management"); setPage(1); }} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "management" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
-                Platform Management
-              </button>
-              <button type="button" onClick={() => setView("command")} className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${view === "command" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-slate-300"}`}>
-                PMC Command
-              </button>
-            </nav>
           </header>
 
           <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
@@ -752,9 +591,18 @@ export function PlatformConsole() {
               </div>
             )}
             {error && (
-              <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200">
-                <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                <span>{error}</span>
+              <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200 sm:flex-row sm:items-center sm:justify-between">
+                <span className="flex items-start gap-3">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                  <span>
+                    <span className="block font-semibold">{t("Données administratives non chargées", "Administrative data not loaded")}</span>
+                    <span className="block">{error}</span>
+                    {data && <span className="mt-1 block text-xs opacity-80">{t("Les chiffres affichés proviennent du dernier chargement réussi", "Figures shown come from the last successful load")} ({generatedAt}).</span>}
+                  </span>
+                </span>
+                <button type="button" onClick={() => void reload()} disabled={loading} className="min-h-10 shrink-0 rounded-xl border border-red-300 px-3 text-xs font-semibold hover:bg-red-100 disabled:opacity-50 dark:border-red-400/30 dark:hover:bg-red-400/10">
+                  {t("Réessayer", "Retry")}
+                </button>
               </div>
             )}
             {actionError && (
@@ -816,6 +664,14 @@ export function PlatformConsole() {
             {view === "command" && (
               <PlatformCommandPanel command={command} loading={commandLoading} error={commandError} locale={language} t={t} />
             )}
+            {data && view === "subscriptions" && <SubscriptionsPanel data={data} locale={language} t={t} />}
+            {data && view === "credits" && <CreditsPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
+            {data && view === "billing" && <BillingPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
+            {(view === "support" || view === "incidents") && <UnavailableSection view={view} t={t} />}
+            {data && view === "infrastructure" && <InfrastructurePanel data={data} locale={language} t={t} />}
+            {data && view === "security" && <SecurityPanel data={data} t={t} />}
+            {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} />}
+            {view === "settings" && <SettingsPanel locale={language} t={t} themeControl={<ThemeToggle />} />}
           </div>
         </div>
       </div>
@@ -886,7 +742,7 @@ function Dashboard({
 
   return (
     <>
-      <section className="flex flex-col justify-between gap-5 rounded-3xl border border-blue-900/10 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900 to-[#0b1c34] px-6 py-7 text-white shadow-xl shadow-blue-950/10 dark:border-white/[0.06] sm:flex-row sm:items-end sm:px-8">
+      <section className="flex flex-col justify-between gap-5 rounded-3xl border border-blue-900/10 bg-[#0b1c34] bg-radial-[ellipse_at_top_right] from-blue-900 to-[#0b1c34] px-6 py-7 text-white shadow-xl shadow-blue-950/10 dark:border-white/[0.06] sm:flex-row sm:items-end sm:px-8">
         <div>
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-200/[0.08] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] text-cyan-200">
             <Activity size={13} />
@@ -937,7 +793,7 @@ function Dashboard({
                 </div>
               </div>
               {selectedCompany.public_description && <p className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-white/[0.04]">{selectedCompany.public_description}</p>}
-              <CompanyFact label={t("Secteur", "Industry")} value={selectedCompany.sector} />
+              <CompanyFact label={t("Secteur", "Industry")} value={sectorDisplay(selectedCompany, locale)} />
               <CompanyFact label={t("Fuseau horaire", "Timezone")} value={selectedCompany.timezone} />
               <CompanyFact label={t("Heure locale", "Local time")} value={localTime} />
               <CompanyFact label={t("Forfait", "Plan")} value={selectedCompany.plan} />
@@ -1234,6 +1090,13 @@ function PlatformCommandPanel({
               {command.currency_conversion.status === "stored" ? <CommandMoney amounts={command.currency_conversion.amounts} locale={locale} /> : <CommandEmpty title={closed(command.currency_conversion.status)} body={t("Aucune conversion enregistrée. Les devises restent séparées.", "No conversion is stored. Currencies stay separate.")} />}
             </article>
           </section>
+          <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
+            <h2 className="text-sm font-semibold">{t("Marges", "Margins")}</h2>
+            <CommandEmpty
+              title={t("Non calculées", "Not computed")}
+              body={t("Une marge exige des coûts d’infrastructure et de modèles IA enregistrés. Aucune marge n’est estimée.", "A margin requires stored infrastructure and AI model costs. No margin is estimated.")}
+            />
+          </article>
           <p className="text-xs text-slate-500">
             {t(
               `${count(command.active_subscriptions)} abonnements actifs commerciaux et ${count(command.active_trials)} essais actifs. Ce décompte n’est pas un MRR.`,
@@ -1302,7 +1165,7 @@ function CommercialCatalogPanel({
       {error && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {catalog && (
         <div className="mt-5 space-y-5">
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table aria-label={t("Forfaits mensuels", "Monthly plans")} className="w-full min-w-[860px] text-left text-sm">
               <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <tr>
@@ -1332,7 +1195,7 @@ function CommercialCatalogPanel({
               </tbody>
             </table>
           </div>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table aria-label={t("Compléments de crédits", "Credit add-ons")} className="w-full min-w-[640px] text-left text-sm">
               <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <tr>
@@ -1372,6 +1235,10 @@ function CommercialCatalogPanel({
       )}
     </section>
   );
+}
+
+function sectorDisplay(company: Company, locale: string): string {
+  return isCompanySectorCode(company.sector_code) ? companySectorLabel(company.sector_code, locale) : company.sector;
 }
 
 function companySortValue(company: Company, key: CompanySortKey): string | number {
@@ -1456,7 +1323,7 @@ function CompanyDirectory({
   const date = (value: string | null | undefined) => value
     ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value))
     : "—";
-  const accountLabel = (value: string | undefined) => {
+  const accountLabel = (value: string | null | undefined) => {
     if (!value) return "—";
     const labels: Record<string, string> = {
       active: t("Actif", "Active"),
@@ -1568,7 +1435,7 @@ function CompanyDirectory({
           </div>
         </div>
         {deletionNotice && <p role="alert" className="border-b border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800 dark:border-red-300/20 dark:bg-red-400/10 dark:text-red-100">{deletionNotice}</p>}
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table aria-label={t("Entreprises clientes", "Client companies")} className="w-full min-w-[1480px] text-left text-sm">
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-white/[0.025] dark:text-slate-400">
               <tr>
@@ -1599,7 +1466,7 @@ function CompanyDirectory({
                   <td className="px-4 py-4"><div className="font-semibold">{company.name}</div><div className="mt-1 font-mono text-[10px] text-slate-400">{company.id.slice(0, 8)}</div></td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.country || "—"}</td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.city || "—"}</td>
-                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{isCompanySectorCode(company.sector_code) ? companySectorLabel(company.sector_code, locale) : company.sector || "—"}</td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{sectorDisplay(company, locale) || "—"}</td>
                   <td className="px-4 py-4"><span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-200">{company.plan}</span></td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{accountLabel(company.account_status)}</td>
                   <td className="px-4 py-4"><StatusBadge status={company.billing_status} /></td>
