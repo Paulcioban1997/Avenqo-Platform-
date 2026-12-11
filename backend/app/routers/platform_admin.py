@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select, text
 from sqlalchemy.orm import Session
 
@@ -22,11 +22,15 @@ from backend.app.models import (
     BillingAccount,
     BillingInvoice,
     Company,
+    CompanyModule,
+    Module,
     PlatformCompanyClassification,
     PlatformCompanyClassificationEvent,
     PlatformNotification,
     TenantAICreditBalance,
+    User,
 )
+from backend.app.models.company_module import company_module_is_active
 from backend.app.services.platform_command_view import project_platform_command
 from payments.plans import platform_catalog_view
 
@@ -39,6 +43,38 @@ _PAID_CREDIT_STATUSES = ("paid", "partially_refunded", "refunded")
 
 class CompanyClassificationUpdate(BaseModel):
     classification: CompanyClass
+
+
+class CompanyDeletionRequest(BaseModel):
+    company_ids: list[UUID] = Field(min_length=1, max_length=200)
+    confirm: Literal[True]
+
+
+@router.post("/companies/deletion-requests")
+def refuse_company_deletion(
+    body: CompanyDeletionRequest,
+    response: Response,
+    _identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    """Refuse the request. This handler never deletes a company row."""
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    before = {str(company_id) for company_id in db.scalars(select(Company.id)).all()}
+    after = {str(company_id) for company_id in db.scalars(select(Company.id)).all()}
+    if before != after:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="company_rows_changed",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "company_deletion_refused",
+            "requested_count": len(body.company_ids),
+            "companies_remaining": len(after),
+        },
+    )
 
 
 @router.get("/notifications")
@@ -151,6 +187,7 @@ def overview(
             Company.logo_url,
             Company.platform_globe_visible,
             Company.subscription_plan,
+            Company.status,
             Company.created_at,
             classification.label("classification"),
             BillingAccount.status.label("billing_status"),
@@ -173,6 +210,23 @@ def overview(
         )
         .order_by(Company.created_at.desc(), Company.id)
     ).all()
+
+    last_activity = {
+        company_id: moment
+        for company_id, moment in db.execute(
+            select(User.company_id, func.max(User.last_login)).group_by(User.company_id)
+        ).all()
+    }
+    modules_by_company: dict = defaultdict(list)
+    for company_id, code in db.execute(
+        select(CompanyModule.company_id, Module.code)
+        .join(Module, Module.id == CompanyModule.module_id)
+        .where(company_module_is_active())
+        .order_by(Module.code)
+    ).all():
+        codes = modules_by_company[company_id]
+        if code not in codes:
+            codes.append(code)
 
     classification_counts = Counter({value: 0 for value in _CLASSIFICATIONS})
     statuses_by_classification = {
@@ -208,13 +262,16 @@ def overview(
                 "logo_url": row.logo_url,
                 "globe_visible": row.platform_globe_visible,
                 "plan": row.subscription_plan,
+                "account_status": row.status.value if hasattr(row.status, "value") else str(row.status),
                 "classification": company_class,
                 "billing_status": billing_status,
                 "current_period_end": row.current_period_end,
                 "trial_started_at": row.trial_started_at,
                 "cancel_at_period_end": bool(row.cancel_at_period_end),
                 "created_at": row.created_at,
+                "last_activity_at": last_activity.get(row.id),
                 "ai_credits_used": int(row.ai_credits_used or 0),
+                "enabled_modules": modules_by_company.get(row.id, []),
             }
         )
 

@@ -43,8 +43,8 @@ const overview = {
     currency_conversion: "not_performed",
   },
   companies: [
-    { id: "company-a", name: "Synthetic Alpha", country: "CA", globe_visible: false, sector: "Transport", plan: "professional", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", ai_credits_used: 12 },
-    { id: "company-b", name: "Orion Santé", country: "CA", globe_visible: false, sector: "Health", plan: "demo", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", ai_credits_used: 0 },
+    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
+    { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: 0, enabled_modules: [] },
   ],
   infrastructure: { database: "reachable", ai_providers: "not_measured", voice: "not_measured" },
   business_access: false,
@@ -264,6 +264,73 @@ it("drops an MRR figure that is not a stored computation", async () => {
   expect(await within(command).findByRole("alert")).toHaveTextContent("ne correspond pas");
   expect(command.textContent).not.toContain("245320");
   expect(command.textContent).not.toContain("7960");
+});
+
+it("filters the company table and refuses confirmed single and group deletion", async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    if (String(input).includes("/platform/companies/deletion-requests")) {
+      return new Response(JSON.stringify({ detail: { code: "company_deletion_refused" } }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return platformFetch(input);
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<PlatformConsole />);
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  const table = await screen.findByRole("table", { name: "Entreprises clientes" });
+  expect(within(table).getByRole("button", { name: "Ville" })).toBeInTheDocument();
+  expect(within(table).getByText("Montréal")).toBeInTheDocument();
+  expect(within(table).getByText("insights")).toBeInTheDocument();
+  expect(within(table).getByText("Non enregistrée")).toBeInTheDocument();
+  expect(within(table).getByText("Aucun module enregistré")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Page suivante" })).toBeDisabled();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Rechercher une entreprise" }), { target: { value: "Montréal" } });
+  expect(screen.getByText("Synthetic Alpha")).toBeInTheDocument();
+  expect(screen.queryByText("Orion Santé")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+  expect(await screen.findByText("Orion Santé")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Inscription" }));
+  const ordered = within(screen.getByRole("table", { name: "Entreprises clientes" })).getAllByRole("row").slice(1).map((row) => row.textContent ?? "");
+  expect(ordered[0]).toContain("Synthetic Alpha");
+  expect(ordered[1]).toContain("Orion Santé");
+
+  const sendBlocked = screen.getByRole("button", { name: /Demander la suppression du groupe/ });
+  expect(sendBlocked).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner les entreprises filtrées" }));
+  fireEvent.click(screen.getByRole("button", { name: "Demander la suppression du groupe (2)" }));
+  const dialog = await screen.findByRole("dialog", { name: "Confirmer la demande de suppression" });
+  const send = within(dialog).getByRole("button", { name: "Envoyer la demande" });
+  expect(send).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Je confirme l'envoi de cette demande de suppression" }));
+  fireEvent.click(send);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Suppression refusée. Aucune entreprise n'a été retirée.");
+  expect(screen.getByText("Synthetic Alpha")).toBeInTheDocument();
+  expect(screen.getByText("Orion Santé")).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/platform/companies/deletion-requests",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ company_ids: ["company-a", "company-b"], confirm: true }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Demander la suppression de Orion Santé" }));
+  const single = await screen.findByRole("dialog", { name: "Confirmer la demande de suppression" });
+  fireEvent.click(within(single).getByRole("checkbox", { name: "Je confirme l'envoi de cette demande de suppression" }));
+  fireEvent.click(within(single).getByRole("button", { name: "Envoyer la demande" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/platform/companies/deletion-requests",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ company_ids: ["company-b"], confirm: true }),
+    }),
+  ));
+  expect(screen.getByText("Orion Santé")).toBeInTheDocument();
+  expect(screen.getByText("Synthetic Alpha")).toBeInTheDocument();
 });
 
 it("persists an explicit account classification through the platform endpoint", async () => {

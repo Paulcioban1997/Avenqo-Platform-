@@ -47,14 +47,19 @@ interface Company {
   logo_url: string | null;
   globe_visible: boolean;
   plan: string;
+  account_status?: string;
   classification: Classification;
   billing_status: string;
   current_period_end: string | null;
   trial_started_at: string | null;
   cancel_at_period_end: boolean;
   created_at: string;
+  last_activity_at?: string | null;
   ai_credits_used: number;
+  enabled_modules?: string[];
 }
+
+type CompanySortKey = "name" | "country" | "city" | "created_at" | "last_activity_at" | "ai_credits_used";
 
 interface Overview {
   scope: "platform_metadata_only";
@@ -329,6 +334,8 @@ export function PlatformConsole() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [countryFilter, setCountryFilter] = useState("all");
   const [planFilter, setPlanFilter] = useState("all");
+  const [accountStatusFilter, setAccountStatusFilter] = useState("all");
+  const [sortKey, setSortKey] = useState<CompanySortKey>("name");
   const [sortAscending, setSortAscending] = useState(true);
   const [page, setPage] = useState(1);
   const [updatingCompany, setUpdatingCompany] = useState("");
@@ -498,20 +505,32 @@ export function PlatformConsole() {
       .filter((company) => !query || [
         company.name,
         company.country,
+        company.city ?? "",
         company.sector,
         company.plan,
+        company.account_status ?? "",
+        ...(company.enabled_modules ?? []),
       ].some((value) => value.toLocaleLowerCase(language).includes(query)))
       .filter((company) => classificationFilter === "all" || company.classification === classificationFilter)
       .filter((company) => statusFilter === "all" || company.billing_status === statusFilter)
+      .filter((company) => accountStatusFilter === "all" || company.account_status === accountStatusFilter)
       .filter((company) => countryFilter === "all" || company.country === countryFilter)
       .filter((company) => planFilter === "all" || company.plan === planFilter)
-      .sort((a, b) => a.name.localeCompare(b.name, language) * (sortAscending ? 1 : -1));
-  }, [countryFilter, classificationFilter, data, language, planFilter, search, sortAscending, statusFilter]);
+      .sort((a, b) => {
+        const left = companySortValue(a, sortKey);
+        const right = companySortValue(b, sortKey);
+        const compared = typeof left === "number" && typeof right === "number"
+          ? left - right
+          : String(left).localeCompare(String(right), language);
+        return compared * (sortAscending ? 1 : -1);
+      });
+  }, [accountStatusFilter, countryFilter, classificationFilter, data, language, planFilter, search, sortAscending, sortKey, statusFilter]);
 
   const pageCount = Math.max(1, Math.ceil(filteredCompanies.length / PAGE_SIZE));
   const pageCompanies = filteredCompanies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const countries = [...new Set(data?.companies.map((company) => company.country) ?? [])].sort();
   const plans = [...new Set(data?.companies.map((company) => company.plan) ?? [])].sort();
+  const accountStatuses = [...new Set((data?.companies ?? []).flatMap((company) => company.account_status ? [company.account_status] : []))].sort();
   const updatedAt = data?.last_reconciliation_at
     ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.last_reconciliation_at))
     : "—";
@@ -522,7 +541,19 @@ export function PlatformConsole() {
     setStatusFilter("all");
     setCountryFilter("all");
     setPlanFilter("all");
+    setAccountStatusFilter("all");
+    setSortKey("name");
+    setSortAscending(true);
     setPage(1);
+  };
+
+  const changeSort = (key: CompanySortKey) => {
+    setPage(1);
+    if (sortKey === key) setSortAscending((current) => !current);
+    else {
+      setSortKey(key);
+      setSortAscending(true);
+    }
   };
 
   async function updateClassification(company: Company, classification: Classification) {
@@ -744,6 +775,7 @@ export function PlatformConsole() {
             {data && view === "management" && (
               <CompanyDirectory
                 companies={pageCompanies}
+                allCompanies={filteredCompanies}
                 total={filteredCompanies.length}
                 page={page}
                 pageCount={pageCount}
@@ -753,8 +785,11 @@ export function PlatformConsole() {
                 statusFilter={statusFilter}
                 countryFilter={countryFilter}
                 planFilter={planFilter}
+                accountStatusFilter={accountStatusFilter}
                 countries={countries}
                 plans={plans}
+                accountStatuses={accountStatuses}
+                sortKey={sortKey}
                 sortAscending={sortAscending}
                 updatingCompany={updatingCompany}
                 locale={language}
@@ -763,7 +798,8 @@ export function PlatformConsole() {
                 onStatusFilter={(value) => { setStatusFilter(value); setPage(1); }}
                 onCountryFilter={(value) => { setCountryFilter(value); setPage(1); }}
                 onPlanFilter={(value) => { setPlanFilter(value); setPage(1); }}
-                onSort={() => setSortAscending((current) => !current)}
+                onAccountStatusFilter={(value) => { setAccountStatusFilter(value); setPage(1); }}
+                onSort={changeSort}
                 onReset={resetFilters}
                 onPageChange={setPage}
                 onClassificationChange={updateClassification}
@@ -1335,8 +1371,18 @@ function CommercialCatalogPanel({
   );
 }
 
+function companySortValue(company: Company, key: CompanySortKey): string | number {
+  if (key === "ai_credits_used") return company.ai_credits_used;
+  if (key === "created_at") return company.created_at ? Date.parse(company.created_at) : 0;
+  if (key === "last_activity_at") return company.last_activity_at ? Date.parse(company.last_activity_at) : 0;
+  if (key === "city") return company.city ?? "";
+  if (key === "country") return company.country;
+  return company.name;
+}
+
 function CompanyDirectory({
   companies,
+  allCompanies,
   total,
   page,
   pageCount,
@@ -1346,8 +1392,11 @@ function CompanyDirectory({
   statusFilter,
   countryFilter,
   planFilter,
+  accountStatusFilter,
   countries,
   plans,
+  accountStatuses,
+  sortKey,
   sortAscending,
   updatingCompany,
   locale,
@@ -1359,6 +1408,7 @@ function CompanyDirectory({
   onStatusFilter,
   onCountryFilter,
   onPlanFilter,
+  onAccountStatusFilter,
   onSort,
   onReset,
   onPageChange,
@@ -1366,6 +1416,7 @@ function CompanyDirectory({
   t,
 }: {
   companies: Company[];
+  allCompanies: Company[];
   total: number;
   page: number;
   pageCount: number;
@@ -1375,8 +1426,11 @@ function CompanyDirectory({
   statusFilter: string;
   countryFilter: string;
   planFilter: string;
+  accountStatusFilter: string;
   countries: string[];
   plans: string[];
+  accountStatuses: string[];
+  sortKey: CompanySortKey;
   sortAscending: boolean;
   updatingCompany: string;
   locale: string;
@@ -1388,22 +1442,72 @@ function CompanyDirectory({
   onStatusFilter: (value: string) => void;
   onCountryFilter: (value: string) => void;
   onPlanFilter: (value: string) => void;
-  onSort: () => void;
+  onAccountStatusFilter: (value: string) => void;
+  onSort: (key: CompanySortKey) => void;
   onReset: () => void;
   onPageChange: (value: number) => void;
   onClassificationChange: (company: Company, value: Classification) => void;
   t: (french: string, english: string) => string;
 }) {
   const number = (value: number) => compactNumber(value, locale);
-  const date = (value: string) => value
+  const date = (value: string | null | undefined) => value
     ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value))
     : "—";
+  const accountLabel = (value: string | undefined) => {
+    if (!value) return "—";
+    const labels: Record<string, string> = {
+      active: t("Actif", "Active"),
+      inactive: t("Inactif", "Inactive"),
+      suspended: t("Suspendu", "Suspended"),
+      archived: t("Archivé", "Archived"),
+    };
+    return labels[value] ?? value;
+  };
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingIds, setPendingIds] = useState<string[] | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletionNotice, setDeletionNotice] = useState("");
+  const filteredIds = new Set(allCompanies.map((company) => company.id));
+  const selected = selectedIds.filter((id) => filteredIds.has(id));
+  const allFilteredSelected = allCompanies.length > 0 && allCompanies.every((company) => selected.includes(company.id));
+  const pendingCompanies = allCompanies.filter((company) => pendingIds?.includes(company.id));
   const filters = [
     { label: t("Classification", "Classification"), value: classificationFilter, change: onClassificationFilter, options: [["all", t("Toutes", "All")], ["commercial", "Commercial"], ["test", "Test"], ["demo", "Démonstration"], ["to_verify", "À vérifier"]] },
     { label: t("Pays", "Country"), value: countryFilter, change: onCountryFilter, options: [["all", t("Tous les pays", "All countries")], ...countries.map((country) => [country, country])] },
     { label: t("Plan", "Plan"), value: planFilter, change: onPlanFilter, options: [["all", t("Tous les plans", "All plans")], ...plans.map((plan) => [plan, plan])] },
-    { label: t("Statut", "Status"), value: statusFilter, change: onStatusFilter, options: [["all", t("Tous les statuts", "All statuses")], ...Object.entries(statusLabels).map(([key, label]) => [key, label])] },
+    { label: t("Facturation", "Billing"), value: statusFilter, change: onStatusFilter, options: [["all", t("Tous les états", "All states")], ...Object.entries(statusLabels).map(([key, label]) => [key, label])] },
+    { label: t("Statut du compte", "Account status"), value: accountStatusFilter, change: onAccountStatusFilter, options: [["all", t("Tous les statuts de compte", "All account statuses")], ...accountStatuses.map((status) => [status, accountLabel(status)])] },
   ];
+  const toggleCompany = (id: string) => {
+    setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  };
+  const toggleFiltered = () => {
+    setSelectedIds(allFilteredSelected ? [] : allCompanies.map((company) => company.id));
+  };
+  const askDeletion = (ids: string[]) => {
+    setDeletionNotice("");
+    setAcknowledged(false);
+    setPendingIds(ids);
+  };
+  const sendDeletion = async () => {
+    if (!pendingIds?.length || !acknowledged) return;
+    setSubmitting(true);
+    try {
+      const response = await apiFetch("/api/v1/platform/companies/deletion-requests", {
+        method: "POST",
+        body: JSON.stringify({ company_ids: pendingIds, confirm: true }),
+      });
+      if (!response.ok) throw new Error("company_deletion_refused");
+      setDeletionNotice(t("Réponse inattendue. Aucune entreprise n'a été retirée.", "Unexpected response. No company was removed."));
+    } catch {
+      setDeletionNotice(t("Suppression refusée. Aucune entreprise n'a été retirée.", "Deletion refused. No company was removed."));
+    } finally {
+      setSubmitting(false);
+      setPendingIds(null);
+      setAcknowledged(false);
+    }
+  };
 
   return (
     <>
@@ -1431,7 +1535,7 @@ function CompanyDirectory({
           <div><h2 className="font-semibold">{t("Filtres", "Filters")}</h2><p className="mt-1 text-xs text-slate-500">{t("Recherche et filtres appliqués localement aux métadonnées chargées.", "Search and filters applied locally to loaded metadata.")}</p></div>
           <button type="button" onClick={onReset} className="text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-300">{t("Réinitialiser les filtres", "Reset filters")}</button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(130px,1fr))]">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.4fr)_repeat(5,minmax(120px,1fr))]">
           <label className="relative">
             <span className="sr-only">{t("Rechercher une entreprise", "Search company")}</span>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1455,32 +1559,51 @@ function CompanyDirectory({
             <h2 className="font-semibold">{number(total)} {t("entreprises clientes", "client companies")}</h2>
             <p className="mt-1 text-xs text-slate-500">{t("Une catégorie « À vérifier » est attribuée par défaut jusqu’à validation explicite.", "“To verify” is the default until explicit review.")}</p>
           </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-white/[0.05] dark:text-slate-300">{t("Page", "Page")} {page} / {pageCount}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={!selected.length || submitting} onClick={() => askDeletion(selected)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-40 dark:border-red-300/20 dark:text-red-200">{t("Demander la suppression du groupe", "Request group deletion")} ({selected.length})</button>
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-white/[0.05] dark:text-slate-300">{t("Page", "Page")} {page} / {pageCount}</span>
+          </div>
         </div>
+        {deletionNotice && <p role="alert" className="border-b border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800 dark:border-red-300/20 dark:bg-red-400/10 dark:text-red-100">{deletionNotice}</p>}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left text-sm">
+          <table aria-label={t("Entreprises clientes", "Client companies")} className="w-full min-w-[1480px] text-left text-sm">
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-white/[0.025] dark:text-slate-400">
               <tr>
-                <th scope="col" className="px-4 py-3"><button type="button" onClick={onSort} className="flex items-center gap-1 font-bold">{t("Entreprise", "Company")}<span aria-label={sortAscending ? "A à Z" : "Z à A"}>{sortAscending ? "↑" : "↓"}</span></button></th>
-                <th scope="col" className="px-4 py-3">{t("Pays", "Country")}</th>
+                <th scope="col" className="px-4 py-3">
+                  <input type="checkbox" aria-label={t("Sélectionner les entreprises filtrées", "Select the filtered companies")} checked={allFilteredSelected} disabled={!allCompanies.length} onChange={toggleFiltered} />
+                </th>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("name")} className="flex items-center gap-1 font-bold">{t("Entreprise", "Company")}{sortKey === "name" && <span aria-label={sortAscending ? "A à Z" : "Z à A"}>{sortAscending ? "↑" : "↓"}</span>}</button></th>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("country")} className="font-bold">{t("Pays", "Country")}{sortKey === "country" && (sortAscending ? " ↑" : " ↓")}</button></th>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("city")} className="font-bold">{t("Ville", "City")}{sortKey === "city" && (sortAscending ? " ↑" : " ↓")}</button></th>
                 <th scope="col" className="px-4 py-3">{t("Secteur", "Sector")}</th>
                 <th scope="col" className="px-4 py-3">{t("Plan", "Plan")}</th>
-                <th scope="col" className="px-4 py-3">{t("Abonnement", "Subscription")}</th>
-                <th scope="col" className="px-4 py-3">{t("Inscription", "Registered")}</th>
-                <th scope="col" className="px-4 py-3">{t("Allocation incluse utilisée", "Included allocation used")}</th>
+                <th scope="col" className="px-4 py-3">{t("Statut", "Status")}</th>
+                <th scope="col" className="px-4 py-3">{t("Facturation", "Billing")}</th>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("created_at")} className="font-bold">{t("Inscription", "Signup")}{sortKey === "created_at" && (sortAscending ? " ↑" : " ↓")}</button></th>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("last_activity_at")} className="font-bold">{t("Dernière activité", "Last activity")}{sortKey === "last_activity_at" && (sortAscending ? " ↑" : " ↓")}</button></th>
+                <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("ai_credits_used")} className="font-bold">{t("Crédits IA", "AI credits")}{sortKey === "ai_credits_used" && (sortAscending ? " ↑" : " ↓")}</button></th>
+                <th scope="col" className="px-4 py-3">{t("Modules activés", "Enabled modules")}</th>
                 <th scope="col" className="px-4 py-3">{t("Classification", "Classification")}</th>
+                <th scope="col" className="px-4 py-3">{t("Demande", "Request")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-              {companies.map((company) => (
+              {companies.map((company) => {
+                const modules = company.enabled_modules ?? [];
+                return (
                 <tr key={company.id} className="transition hover:bg-blue-50/40 dark:hover:bg-white/[0.02]">
+                  <td className="px-4 py-4"><input type="checkbox" aria-label={`${t("Sélectionner", "Select")} ${company.name}`} checked={selected.includes(company.id)} onChange={() => toggleCompany(company.id)} /></td>
                   <td className="px-4 py-4"><div className="font-semibold">{company.name}</div><div className="mt-1 font-mono text-[10px] text-slate-400">{company.id.slice(0, 8)}</div></td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.country || "—"}</td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.city || "—"}</td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{company.sector || "—"}</td>
                   <td className="px-4 py-4"><span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-200">{company.plan}</span></td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{accountLabel(company.account_status)}</td>
                   <td className="px-4 py-4"><StatusBadge status={company.billing_status} /></td>
                   <td className="px-4 py-4 text-xs text-slate-500">{date(company.created_at)}</td>
+                  <td className="px-4 py-4 text-xs text-slate-500">{company.last_activity_at ? date(company.last_activity_at) : t("Non enregistrée", "Not recorded")}</td>
                   <td className="px-4 py-4 tabular-nums">{number(company.ai_credits_used)}</td>
+                  <td className="px-4 py-4 text-xs text-slate-600 dark:text-slate-300">{modules.length ? modules.join(", ") : t("Aucun module enregistré", "No recorded module")}</td>
                   <td className="px-4 py-4">
                     <label>
                       <span className="sr-only">{t("Classification de", "Classification for")} {company.name}</span>
@@ -1494,9 +1617,13 @@ function CompanyDirectory({
                       </select>
                     </label>
                   </td>
+                  <td className="px-4 py-4">
+                    <button type="button" onClick={() => askDeletion([company.id])} className="rounded-lg border border-red-200 px-2 py-1.5 text-xs font-semibold text-red-700 dark:border-red-300/20 dark:text-red-200">{t("Demander la suppression de", "Request deletion of")} {company.name}</button>
+                  </td>
                 </tr>
-              ))}
-              {!companies.length && <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-500">{t("Aucune entreprise ne correspond à ces filtres.", "No companies match these filters.")}</td></tr>}
+                );
+              })}
+              {!companies.length && <tr><td colSpan={14} className="px-5 py-12 text-center text-sm text-slate-500">{t("Aucune entreprise ne correspond à ces filtres.", "No companies match these filters.")}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -1512,14 +1639,33 @@ function CompanyDirectory({
 
       <section className="grid gap-4 lg:grid-cols-2">
         <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
-          <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-400/10 dark:text-red-300"><AlertCircle size={18} /></div><div><h2 className="font-semibold">{t("Actions destructives", "Destructive actions")}</h2><p className="text-xs text-slate-500">{t("Aucune suppression n’est disponible dans cette interface.", "No deletion action is available in this interface.")}</p></div></div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">{t("Aucun compte ne sera supprimé, archivé ou nettoyé sans contrôles serveur, aperçu, réauthentification, MFA et autorisation explicite.", "No account will be deleted, archived or cleaned without server checks, preview, reauthentication, MFA and explicit authorization.")}</p>
+          <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-400/10 dark:text-red-300"><AlertCircle size={18} /></div><div><h2 className="font-semibold">{t("Actions destructives", "Destructive actions")}</h2><p className="text-xs text-slate-500">{t("La confirmation envoie une demande. Le serveur la refuse.", "Confirmation sends a request. The server refuses it.")}</p></div></div>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{t("Aucune entreprise n'est supprimée, archivée ou nettoyée depuis cet écran, même après confirmation.", "No company is deleted, archived or cleaned from this screen, even after confirmation.")}</p>
         </article>
         <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">
           <div className="flex items-center gap-3"><div className="flex size-10 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-200"><Database size={18} /></div><div><h2 className="font-semibold">{t("Portée des données", "Data scope")}</h2><p className="text-xs text-slate-500">{t("Inventaire administratif SaaS", "SaaS administrative inventory")}</p></div></div>
           <p className="mt-3 text-xs leading-5 text-slate-500">{t("Les courriels, documents, données comptables, journaux opérationnels métier et contenus IA des entreprises ne sont ni chargés ni exportés.", "Company emails, documents, accounting data, business-operation logs and AI content are neither loaded nor exported.")}</p>
         </article>
       </section>
+      {pendingIds && (
+        <div role="dialog" aria-modal="true" aria-labelledby="company-deletion-title" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-white/10 dark:bg-[#0b192a]">
+            <h2 id="company-deletion-title" className="text-lg font-semibold">{t("Confirmer la demande de suppression", "Confirm the deletion request")}</h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{t("Cette confirmation n'autorise aucune suppression. Le serveur refuse la demande et les entreprises restent en place.", "This confirmation does not authorize deletion. The server refuses the request and the companies stay in place.")}</p>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+              {pendingCompanies.map((company) => <li key={company.id}>{company.name}</li>)}
+            </ul>
+            <label className="mt-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
+              <span>{t("Je confirme l'envoi de cette demande de suppression", "I confirm sending this deletion request")}</span>
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => { setPendingIds(null); setAcknowledged(false); }} className="rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-white/10">{t("Annuler", "Cancel")}</button>
+              <button type="button" disabled={!acknowledged || submitting} onClick={() => void sendDeletion()} className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">{t("Envoyer la demande", "Send the request")}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
