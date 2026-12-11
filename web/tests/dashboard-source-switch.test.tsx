@@ -141,7 +141,7 @@ describe("dashboard source switching", () => {
     view.rerender(<DashboardView historicalOnly tenantName="Produits Ero" />);
     expect(await screen.findByText("Chauffeurs actifs")).toBeInTheDocument();
     expect(screen.getByText("72 km")).toBeInTheDocument();
-    expect(screen.getByText("99,9 / 100")).toBeInTheDocument();
+    expect(screen.getByText("100 / 100")).toBeInTheDocument();
     expect(screen.queryByText("Chiffre d'affaires")).not.toBeInTheDocument();
     expect(screen.queryByText("Taux de conversion commerciale")).not.toBeInTheDocument();
   });
