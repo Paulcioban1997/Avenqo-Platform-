@@ -64,6 +64,8 @@ class User(TimestampMixin, Base):
         nullable=True,
     )
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Per-user UI prefs (theme_id, favorites). Not tenant business data.
+    ui_preferences: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     company: Mapped["Company"] = relationship(back_populates="users")
     auth_sessions: Mapped[list["AuthSession"]] = relationship(

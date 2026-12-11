@@ -25,6 +25,9 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("POST", "/api/v1/security/mfa/enroll"),
     ("POST", "/api/v1/security/mfa/confirm"),
     ("DELETE", "/api/v1/security/mfa"),
+    # Personal chrome only — never tenant business data.
+    ("GET", "/api/v1/theme-preferences"),
+    ("PUT", "/api/v1/theme-preferences"),
 })
 
 _PLATFORM_CLASSIFICATION_ROUTE = re.compile(

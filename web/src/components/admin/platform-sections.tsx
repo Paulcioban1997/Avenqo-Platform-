@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { amountLabel, compactNumber, type CurrencyAmount, type Overview, type Period } from "./platform-types";
+import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 
 type Translate = (french: string, english: string) => string;
 
@@ -343,7 +344,8 @@ export function SettingsPanel({ locale, t, themeControl }: { locale: string; t: 
         <article className={surface}>
           <h2 className="mb-2 font-semibold">{t("Affichage", "Display")}</h2>
           <Row label={t("Langue", "Language")} value={locale} />
-          <div className="flex items-center justify-between gap-4 border-t border-slate-100 py-3 text-sm dark:border-white/[0.05]"><span className="text-slate-500 dark:text-slate-400">{t("Thème", "Theme")}</span>{themeControl}</div>
+          <div className="flex items-center justify-between gap-4 border-t border-slate-100 py-3 text-sm dark:border-white/[0.05]"><span className="text-slate-500 dark:text-slate-400">{t("Mode clair/sombre", "Light/dark mode")}</span>{themeControl}</div>
+          <p className="pt-2 text-xs text-slate-500 dark:text-slate-400">{t("Le catalogue premium (30 thèmes) est ci-dessous — ce n’est pas un simple basculeur.", "The premium catalog (30 themes) is below — this is not a simple toggle.")}</p>
         </article>
         <article className={surface}>
           <h2 className="mb-2 font-semibold">{t("Règles plateforme", "Platform rules")}</h2>
@@ -352,6 +354,9 @@ export function SettingsPanel({ locale, t, themeControl }: { locale: string; t: 
           <Row label={t("Notifications d’abonnement", "Subscription notifications")} value={t("Toutes les 15 s", "Every 15 s")} />
           <Row label={t("Classification des entreprises", "Company classification")} value={t("Explicite, auditée", "Explicit, audited")} />
         </article>
+      </section>
+      <section className={surface}>
+        <ThemeCatalogExplorer />
       </section>
       <p className="flex items-center gap-2 text-xs text-slate-500"><CircleDollarSign size={14} />{t("Aucun prix n’est modifié depuis cet espace.", "No price is changed from this space.")}</p>
     </div>

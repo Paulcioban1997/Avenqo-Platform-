@@ -34,6 +34,8 @@ class SecureLocalePreferenceStore implements LocalePreferenceStore {
 abstract interface class ThemePreferenceStore {
   Future<String?> read();
   Future<void> write(String mode);
+  Future<String?> readPremium();
+  Future<void> writePremium(String payload);
 }
 
 class SecureThemePreferenceStore implements ThemePreferenceStore {
@@ -41,13 +43,19 @@ class SecureThemePreferenceStore implements ThemePreferenceStore {
 
   static const _storage = FlutterSecureStorage();
   static const _themeKey = 'avenqo_theme_mode';
+  static const _premiumKey = 'avenqo_premium_theme';
 
   @override
   Future<String?> read() => _storage.read(key: _themeKey);
 
   @override
   Future<void> write(String mode) => _storage.write(key: _themeKey, value: mode);
-}
+
+  @override
+  Future<String?> readPremium() => _storage.read(key: _premiumKey);
+
+  @override
+  Future<void> writePremium(String payload) => _storage.write(key: _premiumKey, value: payload);
 
 class SecureTokenStore implements TokenStore {
   const SecureTokenStore();

@@ -31,6 +31,7 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { VOICE_HEALTH_COPY } from "@/lib/i18n/voice-health-copy";
 import { VOICE_NUMBER_COPY } from "@/lib/i18n/voice-number-copy";
 import { BrandingSettingsView } from "@/components/settings/branding-settings-view";
+import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 import { CompanySectorSettings } from "@/components/settings/company-sector-settings";
 
 interface VoicePinStatusData {
@@ -551,10 +552,14 @@ export function SettingsView() {
         </Link>
       </div>
 
-      {/* Apparence et Identité de Marque (Section 10) */}
-      {(user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin") && (
+      {/* Premium theme catalog: personal for everyone; admins also sync org branding below */}
+      {(user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin") ? (
         <section className="bg-white dark:bg-[#0B132B]/80 rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
           <BrandingSettingsView />
+        </section>
+      ) : (
+        <section className="bg-white dark:bg-[#0B132B]/80 rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
+          <ThemeCatalogExplorer />
         </section>
       )}
 

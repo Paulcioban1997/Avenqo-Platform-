@@ -6,6 +6,7 @@ import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
 import 'package:avenqo/widgets/language_selector.dart';
+import 'package:avenqo/widgets/premium_theme_catalog_panel.dart';
 
 class _Brand {
   const _Brand._();
@@ -97,6 +98,8 @@ class SettingsPage extends StatelessWidget {
                       const LanguageSelector(foregroundColor: _Brand.blue),
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  PremiumThemeCatalogPanel(auth: auth),
                 ],
               ),
               const SizedBox(height: 20),

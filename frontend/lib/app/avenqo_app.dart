@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
-import 'package:avenqo/app/app_theme.dart';
 import 'package:avenqo/app/destinations.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
@@ -121,8 +120,8 @@ class _AvenqoAppState extends State<AvenqoApp> {
       final supportedLocales = _supportedLocalesFrom(widget.locale.availableLocales);
       final isRtl = widget.locale.currentLocaleInfo?.isRtl ?? false;
       final app = !widget.auth.initialized
-        ? MaterialApp(title: 'Avenqo', theme: AppTheme.light, darkTheme: AppTheme.dark, themeMode: widget.theme.mode, locale: effectiveLocale, supportedLocales: supportedLocales, localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate], builder: (context, child) => Directionality(textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr, child: child!), home: const Scaffold(body: Center(child: CircularProgressIndicator())))
-        : MaterialApp.router(title: 'Avenqo', debugShowCheckedModeBanner: false, theme: AppTheme.light, darkTheme: AppTheme.dark, themeMode: widget.theme.mode, locale: effectiveLocale, supportedLocales: supportedLocales, localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate], builder: (context, child) => Directionality(textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr, child: child!), routerConfig: _router);
+        ? MaterialApp(title: 'Avenqo', theme: widget.theme.lightTheme, darkTheme: widget.theme.darkTheme, themeMode: widget.theme.mode, locale: effectiveLocale, supportedLocales: supportedLocales, localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate], builder: (context, child) => Directionality(textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr, child: child!), home: const Scaffold(body: Center(child: CircularProgressIndicator())))
+        : MaterialApp.router(title: 'Avenqo', debugShowCheckedModeBanner: false, theme: widget.theme.lightTheme, darkTheme: widget.theme.darkTheme, themeMode: widget.theme.mode, locale: effectiveLocale, supportedLocales: supportedLocales, localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate], builder: (context, child) => Directionality(textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr, child: child!), routerConfig: _router);
       return AvenqoThemeScope(controller: widget.theme, child: AvenqoLocaleScope(controller: widget.locale, child: app));
     },
   );

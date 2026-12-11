@@ -48,12 +48,19 @@ class _MemoryTokenStore implements TokenStore {
 
 class _MemoryThemePreferenceStore implements ThemePreferenceStore {
   String? mode;
+  String? premium;
 
   @override
   Future<String?> read() async => mode;
 
   @override
   Future<void> write(String mode) async => this.mode = mode;
+
+  @override
+  Future<String?> readPremium() async => premium;
+
+  @override
+  Future<void> writePremium(String payload) async => premium = payload;
 }
 
 final ThemeController _sharedTestTheme = ThemeController(

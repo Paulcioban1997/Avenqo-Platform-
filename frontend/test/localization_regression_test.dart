@@ -18,12 +18,19 @@ class _MemoryLocalePreferenceStore implements LocalePreferenceStore {
 
 class _MemoryThemePreferenceStore implements ThemePreferenceStore {
   String? _mode;
+  String? _premium;
 
   @override
   Future<String?> read() async => _mode;
 
   @override
   Future<void> write(String mode) async => _mode = mode;
+
+  @override
+  Future<String?> readPremium() async => _premium;
+
+  @override
+  Future<void> writePremium(String payload) async => _premium = payload;
 }
 
 Future<LocaleController> _readyController() async {
