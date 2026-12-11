@@ -47,6 +47,10 @@ class VoiceToolGuard:
         user_id: UUID | None = None,
         require_credits: bool = False,
     ) -> None:
+        from backend.app.services.fiscal_document_access import is_fiscal_document_tool
+
+        if is_fiscal_document_tool(tool_name):
+            raise VoiceToolDenied("fiscal_documents_forbidden")
         perms = frozenset(permissions)
         public_caller = is_public_voice_caller(perms)
         user_id = user_id if user_id is not None else tenant.user_id
