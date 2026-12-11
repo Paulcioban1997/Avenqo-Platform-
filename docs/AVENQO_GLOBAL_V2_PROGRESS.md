@@ -572,3 +572,284 @@ or platform-user provisioning is implied.
 This closes two review findings only. It does not claim a PMC account was
 provisioned, MFA was exercised in a browser, PostgreSQL Sandbox was migrated,
 or AVENQO Global V2/V3 was completed.
+
+## État publié vérifié — 2026-12-10, America/Toronto
+
+Revue en lecture seule du dépôt GitHub `Paulcioban1997/Avenqo-Platform-` et
+de la Sandbox déjà publiée. Aucun prix, secret, DNS, abonnement Stripe,
+Production, `main` ou FISQORA n’a été modifié. `docs/AVENQO_COSMIC_PREMIUM_FINAL.md`
+n’existe sur aucune branche distante récupérée.
+
+### Branche Sandbox active
+
+`integration/avenqo-sandbox-latest-20261113` reste la branche Sandbox active.
+Son sommet `c7b7ee13922c235d8b8287895e21d94b77819006` (2026-12-10 12:19:48
+-0500, « Merge PR #178 ») est le commit le plus récent de toutes les branches
+distantes. Deux PR encore ouvertes ont un commit absent de ce sommet :
+#177 et #174, détaillées plus bas.
+`main` s’arrête au merge #114 du 2026-11-13 et ne contient pas cette ligne
+Sandbox (357 commits présents sur Sandbox et absents de `main`).
+
+### Correctif du point de contrôle précédent
+
+La section du 2026-12-10 ci-dessus décrivait la PR #178 comme brouillon, tête
+`c323743d`. Cela était vrai au moment de cette note. GitHub indique ensuite :
+
+- PR #178 « fix(sandbox): harden post-merge V2 review findings » est
+  **fusionnée** le 2026-12-10T17:19:49Z dans cette branche Sandbox.
+  Commit de fusion : `c7b7ee13922c235d8b8287895e21d94b77819006`.
+  Tête fusionnée : `b46d61d9ae2d913dfbd3af353746122a07c7d00b`
+  (5 commits, 24 fichiers, +546/−72).
+- CI poussée sur ce SHA :
+  https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/48602773670
+  conclusion `success`. Jobs réussis : Frontend Web (Next.js), Secret guard,
+  Backend Core (Pyright, suites backend, Accounting, Voice Master, répétition
+  de migration PostgreSQL isolée), Frontend Flutter.
+- Sécurité :
+  https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/48602773841
+  conclusion `success` pour les scans natifs (CVE, Bandit, Trivy, image) et
+  le SBOM CycloneDX. Les étapes CrowdStrike Falcon 5 à 10 sont `skipped`.
+  Cette conclusion n’est pas un scan Falcon exécuté.
+
+### PR #167, #168, #171, #176 et successeurs
+
+Toutes ces PR ont pour base
+`integration/avenqo-sandbox-latest-20261113` et sont **fusionnées** :
+
+| PR | Fusion | Commit de fusion | Sujet |
+|---|---|---|---|
+| #167 | 2026-12-04T12:52:44Z | `5edf15bbd70d9e211f50648ef0f782cefc63e17b` | administration plateforme séparée, refus d’accès métier |
+| #168 | 2026-12-04T12:53:20Z | `d065e69555ce7554880f038a3393aba668ca4d2b` | aperçu des documents originaux |
+| #171 | 2026-12-04T12:53:49Z | `07a88c4546f037d3ee75b908ebf786025e18e621` | originaux gouvernementaux distincts des préparations fiscales |
+| #176 | 2026-12-05T17:05:16Z | `6d8d4477b426fcb9edebdaf23dfd2e54ae180779` | barre de navigation Super Admin mobile |
+
+Successeurs de #176 :
+
+- #177 « Restore dashboard and unify solar Live geography » est **ouverte**,
+  non fusionnée. Tête `21a9c3c3a3e7482ea837ca93a8a7ce2bdc56125e`
+  (2026-12-05, 14 fichiers, +808/−104). Sa base enregistrée est encore
+  `6d8d4477`. Le sommet Sandbox contient 6 commits absents de #177 ; #177
+  contient 1 commit absent du sommet. `web/src/components/global-intelligence/solar-context.ts`
+  n’est pas sur le sommet Sandbox.
+- #178 est fusionnée, voir ci-dessus.
+- La PR #179 n’existe pas. Aucune PR plus récente n’est ouverte.
+
+### Travail du 8 décembre 2026
+
+Aucun commit, sur aucune référence distante récupérée, n’a de date entre
+2026-12-07T00:00:00Z et 2026-12-10T00:00:00Z. Les auteurs de l’historique sont
+Mircea Paul Cioban, `Paulcioban1997`, `copilot-swe-agent[bot]`, Railway Agent
+et `railway-app[bot]`. Aucun message de commit ne contient « Antigravity » ni
+« Cursor ». Le diff annoncé (18 fichiers, +1979/−82) n’est pas sur GitHub.
+Il ne correspond ni à #177 ni à #178.
+
+### Catalogue commercial lu dans le code (non modifié)
+
+Source canonique : `payments/plans.py` et
+`backend/app/services/commercial_reconciler.py`.
+
+- Base : 29,99 CAD / mois, `monthly_ai_credits` = 6 500, au plus 2 modules,
+  3 utilisateurs, 1 site, 1 agent vocal, 1 appel simultané.
+- Professional : 49,99 CAD / mois, `monthly_ai_credits` = 20 000, au plus
+  5 modules, 10 utilisateurs, 3 sites, 3 agents vocaux, 2 appels simultanés.
+- Enterprise : `monthly_price_cad` est `None`, `requires_sales_contact=True`.
+  Pas de crédits inclus codés.
+- 25 000 est un pack additionnel (`credits_25000` et `professional_25000`
+  dans `AI_CREDIT_PACKS`), pas l’allocation mensuelle Professional.
+- `exact_modules_count` vaut aussi 2 et 5, mais
+  `SubscriptionPlan.allows_selection` ne teste que `max_selectable_modules`.
+- Le registre `modules/registry.py` contient 13 modules. `appointments` est
+  `coming_soon`. Les 12 autres sont `available`.
+
+### Nomenclature visible, identifiants techniques inchangés
+
+Dans `web/src/components/dashboard/intelligence-workspace.tsx`, les libellés
+visibles restent « Business Global Intelligence », « Intelligence historique »
+/ « Historical intelligence » et « Live Intelligence ». Les modes techniques
+restent `global`, `history` et `live`. Le renommage vers Données globales /
+Global Data, Données en temps réel / Real-Time Data et Données historiques /
+Historical Data n’est pas fait.
+
+### Déploiement Sandbox constaté
+
+Lectures HTTP GET uniquement, le 2026-12-10 vers 23:31 UTC :
+
+- `https://sandbox.avenqo.ca/api/health` → 200,
+  `environment=sandbox`, `git_sha=c7b7ee13922c235d8b8287895e21d94b77819006`,
+  en-tête `x-render-origin-server: Render`.
+- `https://sandbox.avenqo.ca/api/v1/health` → 200, même SHA, application
+  `Avenqo`, `environment=sandbox`.
+- `https://sandbox.avenqo.ca/api/v1/ready` → 200, `database=ok`,
+  `artifact_storage=ok`, `migrations=ok`, même SHA.
+  Le handler `backend/app/routers/health.py` ne renvoie `migrations=ok` que si
+  la révision Alembic de la base égale la tête du code déployé. La seule tête
+  de ce SHA est `0102_platform_self_mfa`. La colonne `alembic_version` n’a pas
+  été lue directement.
+- `https://avenqo.ca` et `https://api.avenqo.ca` n’ont pas été interrogés.
+
+### Inventaire par surface
+
+Les cinq mots ci-dessous sont des statuts distincts. « Testé » signifie qu’un
+test du dépôt ou un job CI du SHA `c7b7ee13` couvre le sujet. Ce n’est pas
+une acceptation navigateur ni un appel vocal réel.
+
+**Owner Console**
+
+- PLANIFIÉ : le script `scripts/provision_sandbox_platform_owner.py` existe,
+  reste inactif sans `--apply`, et refuse tout environnement Railway autre
+  que la Sandbox identifiée dans le script. La PR #178 fusionnée dit
+  explicitement qu’aucun provisionnement de compte PMC n’a été exécuté.
+  Aucun commit postérieur ne lance ce script.
+- IMPLÉMENTÉ : il n’y a pas d’écran nommé « Owner Console ». L’espace
+  plateforme publié s’appelle « AVENQO · Super Admin » et contient deux vues,
+  « Global Mission Control » et « Platform Management »
+  (`web/src/components/admin/platform-console.tsx`).
+- TESTÉ : `web/tests/platform-console.test.tsx` vérifie que ces deux vues
+  partagent le même espace. Le CI Next.js du SHA a réussi. Aucune session
+  propriétaire réelle n’a été ouverte pour cette note.
+- FUSIONNÉ : la coquille Super Admin est sur le sommet Sandbox via #172 et
+  les correctifs #173, #175, #176 et #178.
+- DÉPLOYÉ : le frontend et l’API Sandbox servent ce SHA. Cela ne prouve pas
+  qu’un compte propriétaire a été assigné.
+
+**Platform Admin**
+
+- PLANIFIÉ : la section « Remaining Global V2 batches » demande encore
+  d’étendre la gestion SaaS (plans, modules, crédits) avec des privilèges
+  étroits. Cette extension n’est pas le contenu de #178.
+- IMPLÉMENTÉ : Global Mission Control affiche le globe des entreprises dont
+  `globe_visible` et les coordonnées sont présents, des métriques SaaS et
+  l’horodatage de réconciliation. Platform Management liste les métadonnées
+  d’entreprise et permet de changer la classification. Les actions
+  destructives sont absentes de l’interface. Les routes MFA plateforme
+  enroll/confirm/disable existent avec la révision `0102_platform_self_mfa`.
+  Il n’y a pas, dans cette vue, de changement de prix, de modules ou de
+  crédits.
+- TESTÉ : suites plateforme et CI Backend/Next.js du SHA `c7b7ee13` réussis.
+  Le MFA n’a pas été exercé dans un navigateur pour cette note.
+- FUSIONNÉ : #167, #172, #173, #175, #176, #178.
+- DÉPLOYÉ : même SHA Sandbox. L’usage réel par un opérateur PMC n’est pas
+  attesté ici.
+
+**Isolement des locataires**
+
+- IMPLÉMENTÉ et FUSIONNÉ : #167 ajoute le refus d’accès métier aux identités
+  plateforme, y compris aux frontières HTTP, outils IA et voix. Les révisions
+  0094 et 0102 limitent les colonnes et lient le MFA plateforme à
+  l’identifiant authentifié.
+- TESTÉ : la répétition PostgreSQL du job Backend Core a réussi sur
+  `c7b7ee13`.
+- DÉPLOYÉ : `/api/v1/ready` indique une base joignable et des migrations
+  alignées sur la tête du code déployé. Aucun test croisé de données clientes
+  n’a été lancé contre la Sandbox vivante.
+
+**Tableau de bord entreprise**
+
+- IMPLÉMENTÉ et FUSIONNÉ : `intelligence-workspace.tsx` ouvre par défaut le
+  mode `global` (ou le sélecteur vide en comptabilité), pas un tableau KPI.
+  `DashboardView` est rendu pour le mode historique.
+- PLANIFIÉ / non fusionné : la PR #177, encore ouverte, décrit le retour du
+  tableau KPI/graphiques/IA comme vue par défaut. Ce commit n’est pas sur le
+  sommet.
+- TESTÉ : `web/tests/intelligence-workspace.test.tsx` est sur le sommet ; le
+  CI Next.js a réussi. Les tests ajoutés seulement par #177 ne font pas
+  partie du SHA déployé.
+- DÉPLOYÉ : le comportement du sommet, donc le défaut « global », est celui
+  servi par `sandbox.avenqo.ca`.
+
+**Globe**
+
+- IMPLÉMENTÉ et FUSIONNÉ : globe Super Admin et globe CRM entreprise
+  (`earth-globe.tsx`, géographie `0099_global_intelligence_geography`).
+  Les marqueurs exigent des coordonnées déjà fournies.
+- PLANIFIÉ / non fusionné : le contexte solaire de #177.
+- TESTÉ : tests globe et CI du sommet. Cette note n’ajoute pas de capture
+  navigateur.
+- DÉPLOYÉ : le code du sommet, sans `solar-context.ts`.
+
+**Trois modes de données**
+
+- IMPLÉMENTÉ, TESTÉ, FUSIONNÉ et DÉPLOYÉ : `global`, `history` et `live`
+  dans l’espace entreprise, avec sources historiques séparées de l’activité
+  live. Les libellés visibles n’ont pas encore les noms « Données … ».
+- PLANIFIÉ : le renommage visible cité plus haut, sans changer les
+  identifiants techniques.
+
+**Comptabilité**
+
+- IMPLÉMENTÉ et FUSIONNÉ : grand livre, exports, aperçu d’originaux (#168)
+  et liens vers cinq formulaires gouvernementaux canadiens vérifiés le
+  2026-12-04 (T2, T4, T5018, CO-17, RL-1) via #171.
+- TESTÉ : la suite Accounting du job Backend Core a réussi sur `c7b7ee13`.
+- DÉPLOYÉ : le code de ce SHA est servi. Aucune déclaration fiscale n’a été
+  produite ni soumise pour cette note.
+- Limite de code : l’en-tête de `tax_jurisdiction_catalog.py` réserve
+  `full_rules_validated` au Canada, mais
+  `list_validated_pack_countries()` renvoie `CA` plus toutes les clés de
+  `INTERNATIONAL_TAX_PACKS`, et `_build_registry` pose alors ce statut.
+  La PR #171 fusionnée dit que ce registre ne certifie pas les calculs
+  internationaux, le remplissage PDF ni la transmission. Cette revue n’a pas
+  recompté les packs ni revu les taux.
+
+**Modules**
+
+- IMPLÉMENTÉ : registre de 13 modules, plafonds 2 et 5 dans le catalogue.
+  `appointments` reste `coming_soon`.
+- TESTÉ : `tests/backend/test_universal_sectors_and_plans.py` et
+  `tests/payments/test_plans.py` figent les prix et `exact_modules_count`.
+- FUSIONNÉ et DÉPLOYÉ : avec le sommet Sandbox. L’activation réelle des
+  modules de chaque entreprise cliente n’a pas été inventoriée.
+
+**Voix**
+
+- IMPLÉMENTÉ et FUSIONNÉ : routeurs `voice.py`, `ai_voice.py` et
+  `voice_provisioning.py`, plus le durcissement de rôle résolveur de #178.
+- TESTÉ : le job « Voice Master contract suite » a réussi sur `c7b7ee13`.
+- DÉPLOYÉ : le code est sur le SHA servi. Aucun appel téléphonique réel ni
+  vérification de NIP n’a été fait pour cette note.
+- Ouvert et non fusionné : la PR #174 reste ouverte sur une ancienne base.
+  Son correctif de course de test n’est pas le sommet ; #178 contient son
+  propre correctif de synchronisation des tours.
+
+**Pays, langues, thèmes**
+
+- IMPLÉMENTÉ : 49 appels `_spec(...)` dans
+  `tax_jurisdiction_catalog.py` ; 44 codes dans
+  `web/src/lib/i18n/canonical-locales.generated.ts` ; le catalogue
+  `ALL_30_THEMES` de `web/src/lib/themes/theme-catalog.ts`.
+  `web/public/app/assets/assets/i18n/_locales.json` est une liste de 46
+  entrées. L’écart 44 / 46 n’a pas été réconcilié ici.
+- TESTÉ : l’étape CI « Run web and 44-locale tests » a réussi.
+- FUSIONNÉ et DÉPLOYÉ : avec le sommet. Cela ne certifie pas les règles
+  fiscales hors du périmètre déjà écrit dans #171.
+
+**Connecteurs**
+
+- IMPLÉMENTÉ et FUSIONNÉ : des routeurs et services existent pour les
+  jeux de données, le commerce, les annonces et le calendrier CRM.
+- TESTÉ : le job CI inclut « Calendar OAuth and cancellation regression
+  suite » et la porte rapide connecteurs, tous deux réussis sur ce SHA.
+- DÉPLOYÉ : le code est servi. Aucune connexion OAuth cliente n’a été
+  ouverte pour cette note. L’audit des stockages externes, index vectoriels
+  et workers privilégiés reste dans les lots encore listés plus haut.
+
+**Facturation**
+
+- IMPLÉMENTÉ et FUSIONNÉ : catalogue CAD ci-dessus, réconciliation
+  commerciale, notifications d’abonnement `0100` et réconciliation horaire
+  `0101`. `/api/v1/ready` rapporte `stripe_configured=true` sur la Sandbox.
+  Aucune valeur de clé n’a été lue.
+- TESTÉ : les tests de plans cités plus haut et le CI Backend.
+- DÉPLOYÉ : le code du SHA. Aucun abonnement Stripe vivant n’a été modifié
+  ni inspecté au-delà de ce booléen de disponibilité.
+
+### Prochaine tranche recommandée, non commencée
+
+Une seule PR Sandbox, sans changer les prix : afficher dans Platform
+Management, en lecture seule, le catalogue canonique de `payments/plans.py`
+(Base 29,99 CAD et 6 500 crédits inclus, Professional 49,99 CAD et 20 000
+crédits inclus, Enterprise sur devis) et distinguer le pack additionnel de
+25 000 crédits de l’allocation mensuelle. Verrouiller ces chiffres par test
+et conserver le refus d’accès métier des identités plateforme. Ne pas
+provisionner de compte, ne pas fusionner #177 dans cette tranche, et ne pas
+déployer.

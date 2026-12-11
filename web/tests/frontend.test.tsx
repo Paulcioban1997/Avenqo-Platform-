@@ -1124,6 +1124,30 @@ it("does not present historical dashboard revenue as live sales", async () => {
 });
 
 
+it("keeps historical period comparison without labeling that revenue live", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/auth/me")) return Response.json({ user: { id: "test-user", first_name: "Alex" }, company: { id: "test-tenant", name: "Test tenant", subscription_plan: "base" } });
+    if (url.endsWith("/ai-credits")) return Response.json({ monthly_included: 6500, monthly_remaining: 6000 });
+    if (url.includes("/dashboard?")) return Response.json({
+      company: { currency: "CAD" },
+      kpis: [
+        { key: "revenue", value: 1200, available: true, change_percent: 12.5 },
+        { key: "orders", value: 4, available: true },
+      ],
+      trend: { points: [{ period: "2019-06", revenue: 1200, orders: 4 }] },
+    });
+    return Response.json({});
+  }));
+  await act(async () => {
+    render(<LocaleProvider><SessionProvider><DashboardView historicalOnly /></SessionProvider></LocaleProvider>);
+  });
+  expect(await screen.findByText("+12.5%")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ce trimestre" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Mode Live/ })).not.toBeInTheDocument();
+  expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+});
+
 it("includes purchased credits in the common balance even when the monthly allowance is exhausted", () => {
   expect(creditBalanceViewModel({ monthly_included: 6500, monthly_remaining: 0, monthly_used: 6500, purchased_remaining: 6500, total_remaining: 6500 })).toEqual({ remaining: 6500, limit: 13000, used: 6500 });
 });

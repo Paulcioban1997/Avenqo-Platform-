@@ -11,15 +11,68 @@ Honesty invariant:
   with its real tax authority, indirect tax label, accounting standard, currency,
   ISO 3166-2 subdivisions, and an explicit disclaimer stating local tax rules
   are not yet certified.
+
+`coverage_status` is the existing preparatory-engine gate. It is not a
+regulatory or legal validation. `configured` means the country is in this
+catalog and keeps its currency. `regulatory_validated` is true only when
+`docs/AVENQO_GLOBAL_FISCAL_COVERAGE.json` records an explicit positive
+`official_template_validation` for that ISO 3166-1 alpha-2 country. A
+preparatory pack, a subdivision row, or a pending audit is not that record.
+This catalog does not claim international tax or legal compliance.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
+from functools import lru_cache
+import json
+from pathlib import Path
 from typing import Any
 
 from backend.app.core.locale_catalog import LOCALES
 from backend.app.services.tax_packs import list_validated_pack_countries
+
+_FISCAL_COVERAGE_PATH = Path(__file__).resolve().parents[3] / "docs" / "AVENQO_GLOBAL_FISCAL_COVERAGE.json"
+_EXPLICIT_REGULATORY_VALIDATION_STATUSES = frozenset({
+    "validated",
+    "regulatory_validated",
+})
+
+
+def regulatory_validated_codes_from_rows(rows: Any) -> frozenset[str]:
+    """ISO country codes with an explicit positive regulatory validation record.
+
+    Subdivision codes such as ``CA-QC`` are ignored. ``pending`` and any other
+    non-positive status do not validate a country.
+    """
+
+    if not isinstance(rows, list):
+        return frozenset()
+    found: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("jurisdiction") or "").strip().upper()
+        if len(code) != 2 or not code.isalpha():
+            continue
+        status = str(row.get("official_template_validation") or "").strip().casefold()
+        status = status.replace("-", "_").replace(" ", "_")
+        if status in _EXPLICIT_REGULATORY_VALIDATION_STATUSES:
+            found.add(code)
+    return frozenset(found)
+
+
+@lru_cache(maxsize=1)
+def explicit_regulatory_validated_countries() -> frozenset[str]:
+    """Countries the repository already records as regulatory-validated."""
+
+    try:
+        payload = json.loads(_FISCAL_COVERAGE_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return frozenset()
+    if not isinstance(payload, dict):
+        return frozenset()
+    return regulatory_validated_codes_from_rows(payload.get("coverage"))
 
 
 @dataclass(frozen=True)
@@ -43,13 +96,15 @@ class CountryTaxSpec:
     tax_authority: str
     indirect_tax_label: str
     accounting_standard: str
-    coverage_status: str  # "full_rules_validated" | "catalog_registered_pending_rules"
+    coverage_status: str  # preparatory engine gate, not regulatory validation
     supports_fiscal_engine: bool
     subdivision_label_en: str
     subdivision_label_fr: str
     fiscal_year_default: str
     supported_languages_hint: tuple[str, ...]
     official_reference_url: str
+    configured: bool = True
+    regulatory_validated: bool = False
 
     def to_dict(self, include_subdivisions: bool = True) -> dict[str, Any]:
         subdivisions = list_subdivisions(self.country_code) if include_subdivisions else []
@@ -63,6 +118,8 @@ class CountryTaxSpec:
             "indirect_tax_label": self.indirect_tax_label,
             "accounting_standard": self.accounting_standard,
             "coverage_status": self.coverage_status,
+            "configured": self.configured,
+            "regulatory_validated": self.regulatory_validated,
             "supports_fiscal_engine": self.supports_fiscal_engine,
             "subdivision_label_en": self.subdivision_label_en,
             "subdivision_label_fr": self.subdivision_label_fr,
@@ -421,7 +478,14 @@ def _spec(
     *,
     coverage: str = "catalog_registered_pending_rules",
     fy_default: str = "Jan 1 - Dec 31",
+    configured: bool = True,
+    regulatory_validated: bool | None = None,
 ) -> CountryTaxSpec:
+    is_regulatory_validated = (
+        code.upper() in explicit_regulatory_validated_countries()
+        if regulatory_validated is None
+        else regulatory_validated
+    )
     return CountryTaxSpec(
         country_code=code,
         name_en=name_en,
@@ -437,6 +501,8 @@ def _spec(
         fiscal_year_default=fy_default,
         supported_languages_hint=langs,
         official_reference_url=url,
+        configured=configured,
+        regulatory_validated=is_regulatory_validated,
     )
 
 
@@ -495,6 +561,7 @@ _BASE_COUNTRIES: list[CountryTaxSpec] = [
 
 def _build_registry() -> dict[str, CountryTaxSpec]:
     validated = list_validated_pack_countries()
+    regulatory_codes = explicit_regulatory_validated_countries()
     registry: dict[str, CountryTaxSpec] = {}
     for item in _BASE_COUNTRIES:
         cov = "full_rules_validated" if item.country_code in validated else "catalog_registered_pending_rules"
@@ -513,6 +580,8 @@ def _build_registry() -> dict[str, CountryTaxSpec]:
             fiscal_year_default=item.fiscal_year_default,
             supported_languages_hint=item.supported_languages_hint,
             official_reference_url=item.official_reference_url,
+            configured=True,
+            regulatory_validated=item.country_code in regulatory_codes,
         )
     # Automatically absorb any country added later in backend/app/core/locale_catalog.py
     for loc in LOCALES:
@@ -649,6 +718,7 @@ def resolve_company_jurisdiction(
         "Subdivision / Région",
         "",
         (),
+        configured=False,
     )
 
     raw_sub = (
