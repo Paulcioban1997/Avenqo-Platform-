@@ -118,6 +118,8 @@ describe("LiveDashboardPanel (Mode Live BI + Offline Queue + 44 Locales)", () =>
     await screen.findByText("Moteur d'Intelligence Temps Réel");
     expect(screen.getAllByText(/En attente d'opérations réelles \(non Live\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Livraisons complétées")).toBeInTheDocument();
+    expect(screen.queryByText("Ventes enregistrées")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recorded Sales")).not.toBeInTheDocument();
     expect(screen.getByText("+40% vs N-1")).toBeInTheDocument();
     expect(screen.getByText(/Chaîne de vérité financière/i)).toBeInTheDocument();
     const refreshButton = screen.getByRole("button", { name: "Actualiser" });

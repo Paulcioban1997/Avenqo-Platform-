@@ -1165,11 +1165,18 @@ class LiveIntelligenceEngine:
             else INDUSTRY_SECTOR_MAP.get(sectors[0]["sector_code"], INDUSTRY_SECTOR_MAP["retail"])
         )
 
+        from backend.app.services.company_sector_dashboard import kpi_allowed_for_sector
+
         kpis: list[dict[str, Any]] = []
         for kdef in active_sector.kpi_definitions:
+            if not kpi_allowed_for_sector(active_sector.sector_code, kdef):
+                continue
             key = kdef["key"]
             cur_v = cur_agg["metrics"].get(key, 0.0)
             prev_v = prev_agg["metrics"].get(key, 0.0)
+            # A zero with no prior observation is the absence of a measurement.
+            if cur_v == 0 and prev_v == 0:
+                continue
             delta_pct = round(((cur_v - prev_v) / prev_v) * 100.0, 2) if prev_v > 0 else None
             kpis.append({
                 "key": key,
