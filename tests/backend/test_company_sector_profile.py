@@ -23,6 +23,7 @@ from backend.app.core.security import hash_password
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_account_notifier
 from backend.app.models import (
+    AuditLogEntry,
     Base,
     Company,
     CompanyMembership,
@@ -251,6 +252,11 @@ def test_company_admin_edits_sectors_and_members_cannot(api) -> None:
     assert {item["key"] for item in body["suggested_kpis"]} >= {"deliveries_completed", "appointments_completed"}
     company = _company_for(sessions, "owner@sector.ca")
     assert company.sector_code == "wholesale"
+    with sessions() as session:
+        audits = session.scalars(select(AuditLogEntry).where(AuditLogEntry.company_id == company.id)).all()
+        assert [(entry.action, entry.safe_metadata["source"]) for entry in audits] == [
+            ("company.sector_profile_updated", "settings"),
+        ]
 
     assert client.put(
         "/api/v1/company/sector-profile", headers=_auth(token), json={"primary_code": "lingerie_spatiale"},

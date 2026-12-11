@@ -169,18 +169,20 @@ def declare_company_sectors(
     elif resolve_company_sector_code(company.industry)[0] != primary_code:
         company.industry = company_sector_label(primary_code, company.preferred_language or "en")[:120]
 
-    session.add(AuditLogEntry(
-        actor_user_id=actor_user_id,
-        action="company.sector_profile_updated",
-        target_type="company",
-        target_id=str(company_id),
-        company_id=company_id,
-        safe_metadata={
-            "primary": primary_code,
-            "secondary": [code for code, _engine, primary in desired if not primary],
-            "source": source,
-        },
-    ))
+    # The sector chosen while the company is being created is its starting state, not a change.
+    if source != "signup":
+        session.add(AuditLogEntry(
+            actor_user_id=actor_user_id,
+            action="company.sector_profile_updated",
+            target_type="company",
+            target_id=str(company_id),
+            company_id=company_id,
+            safe_metadata={
+                "primary": primary_code,
+                "secondary": [code for code, _engine, primary in desired if not primary],
+                "source": source,
+            },
+        ))
     session.flush()
 
 

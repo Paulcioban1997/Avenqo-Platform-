@@ -107,7 +107,7 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
     assert "test-mode-invoice" not in response.text and "unclassified-live-invoice" not in response.text
     assert all(set(row) == {
         "id", "name", "country", "city", "latitude", "longitude", "timezone",
-        "sector", "website", "public_description", "logo_url", "plan",
+        "sector", "sector_code", "website", "public_description", "logo_url", "plan",
         "globe_visible", "account_status", "classification", "billing_status", "current_period_end",
         "trial_started_at", "cancel_at_period_end", "created_at", "last_activity_at",
         "ai_credits_used", "enabled_modules",
