@@ -244,7 +244,7 @@ def test_statistics_split_views_under_platform_role(platform_client):
     commercial = statistics["views"]["commercial"]
     assert commercial["money"]["revenue_commercial_live"] == [{"currency": "CAD", "amount_minor": 4999}]
     assert commercial["companies"]["total"] == 1
-    assert statistics["recurring"]["mrr"]["amounts"] == [{"currency": "CAD", "amount_minor": 4999}]
+    assert statistics["recurring"]["mrr"] == [{"currency": "CAD", "amount_minor": 4999}]
     assert statistics["infrastructure_costs"]["status"] == "unavailable"
     unclassified = next(
         row for row in client.get("/api/v1/platform/overview").json()["companies"]
