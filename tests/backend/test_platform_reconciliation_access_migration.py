@@ -55,7 +55,7 @@ def test_reconciliation_status_grants_only_safe_platform_columns(monkeypatch):
 
 
 def test_postgres_overview_reads_only_reconciliation_status_table():
-    from backend.app.routers.platform_admin import _last_reconciliation_at
+    from backend.app.services.platform_overview_stats import _last_reconciliation_at
 
     expected = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 
