@@ -248,7 +248,7 @@ export function WorkspaceFooter({ locale, canSecurity }: { locale: string; canSe
     { Icon: Plug2, title: copy.footerConnectors, sub: copy.footerConnectorsSub, href: "/connections" },
   ];
   return (
-    <footer data-testid="workspace-footer" className="mt-auto border-t border-(--pw-border-soft) px-3 py-2.5 sm:px-5 lg:px-6">
+    <div role="contentinfo" data-testid="workspace-footer" className="mt-auto shrink-0 border-t border-(--pw-border-soft) px-3 py-2.5 sm:px-5 lg:px-6">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-2">
           {items.map(({ Icon, title, sub, href }) => {
@@ -270,6 +270,6 @@ export function WorkspaceFooter({ locale, canSecurity }: { locale: string; canSe
         </ul>
         <p className="hidden max-w-60 text-end text-[10px] leading-snug text-(--pw-muted) lg:block">{copy.footerTagline}</p>
       </div>
-    </footer>
+    </div>
   );
 }

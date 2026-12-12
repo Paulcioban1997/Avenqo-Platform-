@@ -39,7 +39,7 @@ export function PanelCard({
   testId?: string;
 }) {
   return (
-    <section data-testid={testId} className={`pw-card pw-fade-in flex min-w-0 flex-col p-3.5 ${className}`}>
+    <section data-testid={testId} className={`pw-card pw-fade-in flex min-h-0 min-w-0 flex-col p-3 ${className}`}>
       <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
         <h2 className="pw-card-title min-w-0">
           {icon && <span className="shrink-0 text-(--pw-accent)">{icon}</span>}
@@ -47,7 +47,7 @@ export function PanelCard({
         </h2>
         {action}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      <div className="pw-panel-body flex min-h-0 flex-1 flex-col">{children}</div>
     </section>
   );
 }

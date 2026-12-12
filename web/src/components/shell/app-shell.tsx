@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -343,7 +343,11 @@ function AppShellContent({ children }: AppShellProps) {
   const openSearch = () => setIsCommandPaletteOpen(true);
   const copy = premiumCopy(locale);
   const activeCompanyId = session.identity?.company.id ?? "";
-  const isXl = useMediaQuery("(min-width: 1280px)");
+  const isDashboardRoute = pathname === "/dashboard";
+  const density = useDashboardDensity(isDashboardRoute);
+  const dense = density.dense;
+  const isXlQuery = useMediaQuery("(min-width: 1280px)");
+  const isXl = dense ? density.effectiveWidth >= 1280 : isXlQuery;
   const [assistantCollapsed, setAssistantCollapsed] = useState(false);
   const assistantPrefKey = currentUser ? `avenqo:assistant-panel:${activeCompanyId}:${currentUser.id}` : null;
   useEffect(() => {
@@ -421,7 +425,7 @@ function AppShellContent({ children }: AppShellProps) {
               <span className="block min-w-0 truncate">{item.label}</span>
             </Link>
             {modeLinks.length > 0 && (
-              <ul data-testid={`data-mode-links-${item.href.slice(1)}`} aria-label={`${item.label} · ${globalV3Text(locale, "Modes de données", "Data modes")}`} className="ms-4 space-y-0.5 border-s border-(--pw-border-soft) ps-2">
+              <ul data-testid={`data-mode-links-${item.href.slice(1)}`} aria-label={`${item.label} · ${copy.dataModesAria}`} className="ms-4 space-y-0.5 border-s border-(--pw-border-soft) ps-2">
                 {modeLinks.map((link) => (
                   <li key={link.mode}>
                     <Link
@@ -445,12 +449,16 @@ function AppShellContent({ children }: AppShellProps) {
   );
 
   return (
-    <div className="pw-root pw-backdrop relative flex min-h-dvh text-(--pw-text) font-sans transition-colors duration-200">
+    <div
+      data-dense={dense ? "true" : undefined}
+      style={dense ? ({ zoom: density.zoom, height: `calc(100dvh / ${density.zoom})`, ["--pw-zoom" as string]: density.zoom } as React.CSSProperties) : undefined}
+      className={`pw-root pw-backdrop relative flex text-(--pw-text) font-sans transition-colors duration-200 ${dense ? "overflow-hidden" : "min-h-dvh"}`}
+    >
       {/* Left sidebar: full height on desktop, drawer under the top bar on mobile */}
       <div
         id="app-sidebar"
         data-testid="app-sidebar"
-        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 lg:h-dvh lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 min-[1500px]:w-[13.2rem] ${
+        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 ${dense ? "lg:h-full" : "lg:h-dvh"} lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 min-[1500px]:w-[13.2rem] ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
         }`}
       >
@@ -524,7 +532,7 @@ function AppShellContent({ children }: AppShellProps) {
         <div className="fixed inset-0 z-20 bg-black/55 backdrop-blur-xs lg:hidden" onClick={closeSidebar} />
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={`flex min-w-0 flex-1 flex-col ${dense ? "min-h-0" : ""}`}>
         {/* Top bar */}
         <div ref={headerRef} role="banner" data-testid="app-header" className="pw-topbar sticky top-0 z-40 w-full min-w-0">
           <div className="flex w-full min-w-0 items-center gap-2 px-2 py-2 sm:px-4 lg:px-5">
@@ -634,8 +642,8 @@ function AppShellContent({ children }: AppShellProps) {
           <div data-testid="header-search-tablet" className="hidden" aria-hidden="true" />
         </div>
 
-        <div data-testid="app-body" className="flex min-w-0 flex-1 gap-3 overflow-x-clip px-2 pt-3 sm:px-4 lg:px-5">
-          <main data-testid="app-main" className="min-w-0 flex-1 pb-[calc(var(--app-bottom-nav-h,0px)+1rem)] focus:outline-none">
+        <div data-testid="app-body" className={`flex min-w-0 flex-1 gap-3 overflow-x-clip px-2 pt-3 sm:px-4 lg:px-5 ${dense ? "min-h-0 pb-2" : ""}`}>
+          <main data-testid="app-main" className={`min-w-0 flex-1 focus:outline-none ${dense ? "pw-dense-main flex min-h-0 flex-col overflow-y-auto" : "pb-[calc(var(--app-bottom-nav-h,0px)+1rem)]"}`}>
             {session.error ? <RequestFailure error={session.error} retry={() => { void session.reload(); }} />
               : session.identity ? <>
                 {session.sourceError && <RequestFailure error={session.sourceError} retry={() => { void session.reload(); }} />}
@@ -643,7 +651,7 @@ function AppShellContent({ children }: AppShellProps) {
               </> : <div role="status">{catalog.company.connectionsLoading}</div>}
           </main>
           {showAssistantPanel && (
-            <div id="assistant-dock" data-testid="assistant-dock" className="sticky top-[calc(var(--app-header-h,0px)+0.75rem)] hidden h-[calc(100dvh-var(--app-header-h,0px)-1.5rem)] w-[14.5rem] shrink-0 self-start xl:block min-[1500px]:w-[16rem]">
+            <div id="assistant-dock" data-testid="assistant-dock" className={`w-[14.5rem] shrink-0 min-[1500px]:w-[16rem] ${dense ? "block h-full min-h-0" : "sticky top-[calc(var(--app-header-h,0px)+0.75rem)] hidden h-[calc(100dvh-var(--app-header-h,0px)-1.5rem)] self-start xl:block"}`}>
               <AssistantPanel
                 locale={locale}
                 firstName={currentUser?.first_name ?? ""}
@@ -664,7 +672,7 @@ function AppShellContent({ children }: AppShellProps) {
       <nav
         ref={bottomNavRef}
         data-testid="mobile-bottom-nav"
-        aria-label={globalV3Text(locale, "Navigation mobile", "Mobile navigation")}
+        aria-label={copy.mobileNavAria}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 grid auto-cols-fr grid-flow-col items-stretch gap-0.5 border-t border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-canvas)_92%,transparent)] px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md"
       >
         {allows(["data:read"]) && (
@@ -731,6 +739,28 @@ function AppShellContent({ children }: AppShellProps) {
       />
     </div>
   );
+}
+
+const DENSE_REFERENCE = { width: 1440, height: 810, minZoom: 0.66 };
+
+function subscribeResize(callback: () => void) {
+  window.addEventListener("resize", callback);
+  return () => window.removeEventListener("resize", callback);
+}
+const viewportSnapshot = () => `${window.innerWidth}x${window.innerHeight}`;
+const serverViewportSnapshot = () => "0x0";
+
+/**
+ * Full-screen dashboard: from 1024px wide the dashboard is laid out for a 1440x810 reference
+ * canvas and uniformly scaled down on smaller screens (never up), so the whole workspace fits the viewport.
+ */
+function useDashboardDensity(enabled: boolean) {
+  const viewport = useSyncExternalStore(subscribeResize, viewportSnapshot, serverViewportSnapshot);
+  const [width, height] = viewport.split("x").map(Number);
+  const canMeasure = typeof window !== "undefined" && typeof window.matchMedia === "function";
+  if (!enabled || !canMeasure || width < 1024 || height < 360) return { dense: false, zoom: 1, effectiveWidth: width };
+  const zoom = Math.round(Math.min(1, Math.max(DENSE_REFERENCE.minZoom, Math.min(width / DENSE_REFERENCE.width, height / DENSE_REFERENCE.height))) * 1000) / 1000;
+  return { dense: true, zoom, effectiveWidth: width / zoom };
 }
 
 function useMediaQuery(query: string): boolean {

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { HelpCircle, TrendingDown, TrendingUp } from "lucide-react";
 import { formatDynamicKpiScalar, type DynamicKpiItem } from "@/components/common/kpi-library-drawer";
 import { Sparkline } from "./charts";
+import { premiumCopy } from "./premium-copy";
 
 /** KPI card for the premium dashboard. Same visibility rules as DynamicKpiTile: never renders a non-calculable value. */
 export function PremiumKpiCard({
@@ -28,10 +29,11 @@ export function PremiumKpiCard({
   actionLabel?: string;
 }) {
   const isFr = locale.toLowerCase().startsWith("fr");
+  const copy = premiumCopy(locale);
   const [tipOpen, setTipOpen] = useState(false);
   if (!item.calculable || !item.visible || item.value === null || item.value === undefined) return null;
 
-  const label = isFr ? item.label_fr : item.label_en;
+  const label = isFr ? item.label_fr : (copy.kpiLabels[item.key] ?? item.label_en);
   const formula = isFr ? item.formula_fr : item.formula_en;
   const provenance = isFr ? item.provenance_fr : item.provenance_en;
   const badge = isFr ? item.badge_fr : item.badge_en;
@@ -66,7 +68,7 @@ export function PremiumKpiCard({
         {(formula || provenance) && (
           <button
             type="button"
-            aria-label={isFr ? `Formule et provenance : ${label}` : `Formula and provenance: ${label}`}
+            aria-label={copy.kpiFormulaAria(label)}
             aria-expanded={tipOpen}
             onClick={() => setTipOpen((value) => !value)}
             onMouseEnter={() => setTipOpen(true)}
@@ -106,9 +108,9 @@ export function PremiumKpiCard({
       {tipOpen && (formula || provenance) && (
         <div role="tooltip" className="pointer-events-none absolute inset-x-2 top-9 z-30 space-y-1 rounded-lg border border-(--pw-border) bg-(--pw-card-solid) p-2.5 text-[10.5px] text-(--pw-text) shadow-xl">
           <div className="font-bold text-(--pw-accent)">{label}</div>
-          {formula && <div><span className="font-semibold text-(--pw-muted)">{isFr ? "Formule : " : "Formula: "}</span>{formula}</div>}
-          {provenance && <div><span className="font-semibold text-(--pw-muted)">{isFr ? "Provenance : " : "Provenance: "}</span>{provenance}</div>}
-          {periodLabel && <div><span className="font-semibold text-(--pw-muted)">{isFr ? "Période : " : "Period: "}</span>{periodLabel}</div>}
+          {formula && <div><span className="font-semibold text-(--pw-muted)">{copy.kpiFormula}: </span>{formula}</div>}
+          {provenance && <div><span className="font-semibold text-(--pw-muted)">{copy.kpiProvenance}: </span>{provenance}</div>}
+          {periodLabel && <div><span className="font-semibold text-(--pw-muted)">{copy.kpiPeriod}: </span>{periodLabel}</div>}
         </div>
       )}
     </div>

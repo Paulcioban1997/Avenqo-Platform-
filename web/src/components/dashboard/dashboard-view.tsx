@@ -385,13 +385,14 @@ export function DashboardView({
   const trendSubtitle = sourceScopeLabel
     ?? (sourceScopeMode === "single" ? t.dashboard.trendSubtitleSingle : t.dashboard.trendSubtitle);
 
+  const premium = premiumCopy(locale);
   const periodLabel = {
     all: t.dashboard.dateRangeAll,
     "7d": t.dashboard.dateRange7d,
     "30d": t.dashboard.dateRange30d,
     quarter: t.dashboard.dateRangeQuarter,
-    dataset_30d: isFr ? "30 derniers j. du fichier" : "Last 30d of dataset",
-    custom: customFrom && customTo ? `${customFrom} → ${customTo}` : (isFr ? "Dates personnalisées" : "Custom dates"),
+    dataset_30d: premium.periodDataset30dLabel,
+    custom: customFrom && customTo ? `${customFrom} → ${customTo}` : premium.periodCustomLabel,
   }[dateRange];
 
   // Build final visible KPI tiles (Dynamic KPI Visibility Engine: zero "N/A", "—", "À calculer", or artificial zeros)
@@ -459,7 +460,6 @@ export function DashboardView({
 
   const hasData = effectiveTiles.length > 0 || trendPoints.length > 0;
 
-  const premium = premiumCopy(locale);
   const syncHistory = useSyncHistory(true, session.sourceRevision);
   const systemStatus = useSystemStatus(true, syncHistory);
   const qualitySources = useQualitySources();
@@ -482,41 +482,36 @@ export function DashboardView({
 
   if (error) return <RequestFailure error={error} retry={() => { void fetchDashboardData(); }} />;
 
+  const periodOptions: Array<[DateRangeMode, string]> = [
+    ["all", t.dashboard.dateRangeAll],
+    ["7d", t.dashboard.dateRange7d],
+    ["30d", t.dashboard.dateRange30d],
+    ["quarter", t.dashboard.dateRangeQuarter],
+    ...(dataDateSpan?.max_date ? [["dataset_30d", premium.periodDataset30d] as [DateRangeMode, string]] : []),
+    ["custom", premium.periodCustom],
+  ];
   const periodSegment = (
-    <div role="group" aria-label={globalV3Text(locale, "Période", "Period")} data-testid="dashboard-period-selector" className="pw-segment pw-segment-compact max-w-full flex-wrap">
-      {([
-        ["all", t.dashboard.dateRangeAll],
-        ["7d", t.dashboard.dateRange7d],
-        ["30d", t.dashboard.dateRange30d],
-        ["quarter", t.dashboard.dateRangeQuarter],
-      ] as Array<[DateRangeMode, string]>).map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={dateRange === value} onClick={() => setDateRange(value)}>{label}</button>
-      ))}
-      {dataDateSpan?.max_date && (
-        <button
-          type="button"
-          aria-pressed={dateRange === "dataset_30d"}
-          onClick={() => setDateRange("dataset_30d")}
-          title={isFr
-            ? `30 derniers jours relatifs à la dernière date du fichier (${dataDateSpan.max_date}), distinct des jours calendaires actuels.`
-            : `Last 30 days relative to the dataset's final date (${dataDateSpan.max_date}), distinct from current calendar days.`}
-        >
-          {isFr ? "30 j fin fichier" : "Dataset last 30d"}
-        </button>
-      )}
-      <button
-        type="button"
-        aria-pressed={dateRange === "custom"}
-        onClick={() => {
-          if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
-          if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
-          setDateRange("custom");
+    <label className="pw-pill relative min-h-8 cursor-pointer gap-1.5 ps-2.5 pe-1.5 focus-within:outline-2 focus-within:outline-(--pw-accent)" title={premium.periodMenuHint}>
+      <Calendar className="size-3.5 shrink-0 text-(--pw-accent)" aria-hidden="true" />
+      <select
+        aria-label={premium.periodLabel}
+        data-testid="dashboard-period-selector"
+        value={dateRange}
+        onChange={(event) => {
+          const next = event.target.value as DateRangeMode;
+          if (next === "custom") {
+            if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
+            if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
+          }
+          setDateRange(next);
         }}
+        className="pw-select"
       >
-        <Calendar className="size-3.5" aria-hidden="true" />
-        <span>{isFr ? "Personnalisé" : t.dashboard.dateRangeCustom}</span>
-      </button>
-    </div>
+        {periodOptions.map(([value, label]) => (
+          <option key={value} value={value} title={value === "dataset_30d" && dataDateSpan?.max_date ? premium.periodDataset30dTitle(dataDateSpan.max_date) : undefined}>{label}</option>
+        ))}
+      </select>
+    </label>
   );
 
   const controls = (
@@ -525,7 +520,7 @@ export function DashboardView({
       {kpiLibrary.length > 0 && (
         <button type="button" onClick={() => setKpiDrawerOpen(true)} className="pw-pill min-h-8 cursor-pointer px-2.5">
           <SlidersHorizontal className="size-3.5 text-(--pw-accent)" aria-hidden="true" />
-          <span>{isFr ? "KPI" : "KPIs"}</span>
+          <span>{premium.kpiButton}</span>
         </button>
       )}
       <button
@@ -544,7 +539,7 @@ export function DashboardView({
     <>
       {trendSubtitle}
       {dataDateSpan?.min_date && dataDateSpan?.max_date && (
-        <span className="ms-2 font-medium">· {isFr ? "Couverture source :" : "Source span:"} {dataDateSpan.min_date} → {dataDateSpan.max_date}</span>
+        <span className="ms-2 font-medium">· {premium.datasetCoverage(dataDateSpan.min_date, dataDateSpan.max_date)}</span>
       )}
     </>
   );
@@ -555,7 +550,7 @@ export function DashboardView({
   const visiblePriorities = priorities.slice(0, 3);
 
   return (
-    <div className="w-full min-w-0 space-y-3.5">
+    <div className="pw-fit w-full min-w-0 space-y-3.5">
       {slotted ? (
         <>
           {createPortal(controls, headerSlots!.controls as HTMLElement)}
@@ -589,17 +584,17 @@ export function DashboardView({
 
       {dateRange === "custom" && (
         <div className="pw-card flex flex-wrap items-center gap-3 p-3 text-xs">
-          <span className="font-bold text-(--pw-text)">{isFr ? "Plage personnalisée :" : "Custom date range:"}</span>
+          <span className="font-bold text-(--pw-text)">{premium.customRangeTitle}</span>
           <label className="inline-flex items-center gap-1.5 text-(--pw-muted)">
-            <span>{isFr ? "Du" : "From"}</span>
+            <span>{premium.dateFrom}</span>
             <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="rounded-lg border border-(--pw-border) bg-(--pw-surface) px-2.5 py-1.5 text-(--pw-text)" />
           </label>
           <label className="inline-flex items-center gap-1.5 text-(--pw-muted)">
-            <span>{isFr ? "Au" : "To"}</span>
+            <span>{premium.dateTo}</span>
             <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="rounded-lg border border-(--pw-border) bg-(--pw-surface) px-2.5 py-1.5 text-(--pw-text)" />
           </label>
           {customFrom && customTo && customFrom > customTo && (
-            <span className="font-semibold text-(--pw-negative)">{isFr ? "La date de début doit précéder la date de fin." : "Start date must be on or before end date."}</span>
+            <span className="font-semibold text-(--pw-negative)">{premium.rangeInvalid}</span>
           )}
         </div>
       )}
@@ -616,28 +611,26 @@ export function DashboardView({
                 </div>
                 <div>
                   <p className="text-sm font-bold text-(--pw-text)">
-                    {isFr ? "Reconnectez Google Calendar pour reprendre les réservations" : "Reconnect Google Calendar to resume appointment booking"}
+                    {premium.calendarReconnectTitle}
                   </p>
                   <p className="text-xs text-(--pw-muted)">
-                    {isFr
-                      ? "Le jeton Google Calendar a expiré. Les disponibilités externes ne peuvent pas être vérifiées, suspendant la prise de rendez-vous."
-                      : "Google Calendar token expired. External availability cannot be confirmed, pausing bookings."}
+                    {premium.calendarReconnectBody}
                   </p>
                 </div>
               </div>
               <a href="/crm?tab=connections" className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-amber-700">
-                <span>{isFr ? "Reconnecter" : "Reconnect"}</span>
+                <span>{premium.calendarReconnectButton}</span>
                 <ArrowRight className="size-3.5" />
               </a>
             </div>
           )}
 
           {isLoading ? (
-            <div data-testid="dashboard-kpi-grid" className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+            <div data-testid="dashboard-kpi-grid" className="pw-kpis grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
               {[0, 1, 2, 3, 4].map((index) => <div key={index} aria-hidden="true" className="pw-card h-[5.6rem] animate-pulse" />)}
             </div>
           ) : effectiveTiles.length > 0 ? (
-            <div data-testid="dashboard-kpi-grid" className="grid auto-rows-fr grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+            <div data-testid="dashboard-kpi-grid" className="pw-kpis grid auto-rows-fr grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
               {effectiveTiles.map((tile, index) => (
                 <PremiumKpiCard
                   key={tile.key}
@@ -647,7 +640,7 @@ export function DashboardView({
                   icon={iconForKpi(tile.key)}
                   accent={accents[index % accents.length]}
                   sparkline={sparklineFor(tile.key)}
-                  sparklineAria={sparklineFor(tile.key) ? `${isFr ? tile.label_fr : tile.label_en} — ${periodLabel}` : undefined}
+                  sparklineAria={sparklineFor(tile.key) ? `${isFr ? tile.label_fr : (premium.kpiLabels[tile.key] ?? tile.label_en)} — ${periodLabel}` : undefined}
                 />
               ))}
             </div>
@@ -663,12 +656,13 @@ export function DashboardView({
             <div role="status" className="flex flex-col justify-between gap-2 rounded-xl border-l-4 border-amber-500 bg-amber-500/10 px-4 py-3 text-sm text-(--pw-text) sm:flex-row sm:items-center">
               <span>{t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}</span>
               <button type="button" onClick={() => setDateRange("all")} className="shrink-0 cursor-pointer text-xs font-bold underline">
-                {isFr ? "Afficher Toute la période" : "Show All time"}
+                {premium.showAllPeriod}
               </button>
             </div>
           )}
 
-          <div className={`grid grid-cols-1 gap-3.5 ${retail || retailMetrics === null ? "xl:grid-cols-[minmax(0,1fr)_17.5rem]" : ""}`}>
+          <div className="pw-rows" style={{ ["--pw-rows" as string]: (retail || retailMetrics === null) ? "minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1.3fr) minmax(0,1fr)" }}>
+          <div className={`pw-row pw-row-trend grid grid-cols-1 gap-3.5 ${retail || retailMetrics === null ? "xl:grid-cols-[minmax(0,1fr)_17.5rem]" : ""}`}>
             {(retail || retailMetrics === null) && (
               <TrendPanel
                 copy={premium}
@@ -689,7 +683,7 @@ export function DashboardView({
           </div>
 
           {(retail || retailMetrics === null) && (
-            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
+            <div className="pw-row pw-row-mid grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
               <ProductsPanel copy={premium} sales={productSales} intlLocale={intlLocale} />
               <DistributionPanel copy={premium} items={categorySplit.available ? categorySplit.items : []} currency={currency} intlLocale={intlLocale} loading={isLoading} />
               <div className="md:col-span-2 xl:col-span-1">
@@ -698,7 +692,7 @@ export function DashboardView({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
+          <div className="pw-row pw-row-low grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
             <div className="md:col-span-2 xl:col-span-1">
               <IntelligencePanel copy={premium}>
                 <EnterpriseIntelligenceSummary />
@@ -730,6 +724,7 @@ export function DashboardView({
             </div>
             <ActivityPanel copy={premium} entries={activityEntries} intlLocale={intlLocale} loading={isLoading && syncHistory === null} />
             <StatusPanel copy={premium} status={systemStatus} />
+          </div>
           </div>
 
           <KpiLibraryDrawer

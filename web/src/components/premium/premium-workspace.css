@@ -194,3 +194,79 @@ html:not(.dark) .pw-card {
 .pw-fade-in { animation: pw-fade 0.35s ease both; }
 @keyframes pw-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pw-fade-in { animation: none; } }
+
+.pw-select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding-inline-end: 1.1rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 7px) 55%, calc(100% - 3px) 55%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  outline: none;
+}
+[dir="rtl"] .pw-select {
+  background-position: 7px 55%, 3px 55%;
+}
+.pw-select option {
+  color: #0f172a;
+  background: #fff;
+}
+
+/* Full-screen dashboard. Everything below only applies inside the scaled desktop canvas (AppShell sets .pw-dense-main). */
+.pw-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.pw-panel-body {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pw-dense-main {
+  scrollbar-width: thin;
+}
+.pw-dense-main .pw-fit {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.pw-dense-main .pw-fit > * {
+  flex-shrink: 0;
+}
+.pw-dense-main .pw-fit > .pw-rows {
+  flex: 1 1 0;
+  flex-shrink: 1;
+}
+.pw-dense-main .pw-rows {
+  display: grid;
+  grid-template-rows: var(--pw-rows);
+  gap: 0.75rem;
+  min-height: 21rem;
+}
+.pw-dense-main .pw-row {
+  display: grid;
+  gap: 0.75rem;
+  height: 100%;
+  min-height: 0;
+}
+.pw-dense-main .pw-row > * {
+  grid-column: auto !important;
+  min-height: 0;
+}
+.pw-dense-main .pw-row-trend { grid-template-columns: minmax(0, 1fr) 17.5rem; }
+.pw-dense-main .pw-row-mid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+.pw-dense-main .pw-row-low { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.85fr); }
+.pw-dense-main .pw-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pw-dense-main .pw-row > .pw-card,
+.pw-dense-main .pw-row > div > .pw-card {
+  height: 100%;
+}
+.pw-dense-main .pw-head-left { max-width: 40rem; flex-basis: 36rem; }
+.pw-dense-main [data-testid="data-mode-bar"] { row-gap: 0.5rem; }

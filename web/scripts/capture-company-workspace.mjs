@@ -140,6 +140,22 @@ for (const scene of SCENES) {
   await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
   await page.waitForTimeout(3500);
   await page.screenshot({ path: `${OUT_DIR}/${scene.name}.png`, fullPage: Boolean(scene.full) });
+  if (process.env.EVAL) console.log(scene.name, JSON.stringify(await page.evaluate(process.env.EVAL)));
+  if (process.env.MEASURE === "1") {
+    const fit = await page.evaluate(() => {
+      const box = (selector) => { const r = document.querySelector(selector)?.getBoundingClientRect(); return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) } : null; };
+      const main = document.querySelector("[data-testid=app-main]");
+      const doc = document.scrollingElement;
+      return {
+        viewport: [innerWidth, innerHeight],
+        documentOverflow: doc.scrollHeight - doc.clientHeight,
+        mainOverflow: main ? main.scrollHeight - main.clientHeight : null,
+        header: box("[data-testid=data-mode-bar]"), kpis: box("[data-testid=dashboard-kpi-grid]"), rows: box(".pw-rows"), footer: box("[data-testid=workspace-footer]"),
+        clippedPanels: [...document.querySelectorAll(".pw-panel-body")].filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.closest("[data-testid]")?.getAttribute("data-testid") ?? "panel"),
+      };
+    });
+    console.log(scene.name, JSON.stringify(fit));
+  }
   if (scene.audit) auditRows.push({ theme: scene.theme, mode: scene.mode, ...(await contrastAudit(page)) });
   console.log("captured", scene.name);
   await context.close();

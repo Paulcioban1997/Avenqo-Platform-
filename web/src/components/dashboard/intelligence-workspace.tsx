@@ -113,7 +113,7 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
     : choice === "history"
       ? t("Documents importés, périodes, rapports et sources sélectionnées.", "Imported documents, periods, reports and selected sources.")
       : t("Événements autorisés, activité sectorielle et état des synchronisations.", "Authorized events, sector activity and synchronization status.");
-  const snapshotNotice = t("Un fichier importé est un instantané, pas un flux en temps réel.", "An imported file is a snapshot, not a real-time feed.");
+  const snapshotNotice = premium.snapshotNotice;
 
   const modeTabs = <div role="tablist" aria-label={modesLabel} className="pw-segment max-w-full">
     {choices.map((choice, index) => {
@@ -141,9 +141,9 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
   const greetingText = getAppTranslations(locale).dashboard[greetingKey(new Date())];
   const slotsReady = mode === "history" && !accounting ? { subtitle: subtitleSlot, controls: controlsSlot } : undefined;
 
-  return <section aria-label={modesLabel} data-company-id={companyId} className="w-full min-w-0 space-y-3.5 text-(--pw-text)">
+  return <section aria-label={modesLabel} data-company-id={companyId} className="pw-fit w-full min-w-0 space-y-3.5 text-(--pw-text)">
     <div data-testid="data-mode-bar" className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
-      {!accounting && <div className="min-w-0 basis-80 max-w-md shrink">
+      {!accounting && <div className="pw-head-left min-w-0 basis-80 max-w-md shrink">
         <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">{premium.greeting(firstName, greetingText)}</h1>
         <p className="mt-0.5 text-xs text-(--pw-muted)">{premium.greetingSub}</p>
         <p ref={setSubtitleSlot} className="mt-0.5 text-[11px] text-(--pw-muted)" />
@@ -180,7 +180,7 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
     </div>}
     {/* Activity preserves each view's local filters while suspending effects/SSE when hidden. */}
     {visited.includes("history") && <Activity mode={mode === "history" ? "visible" : "hidden"}>
-      <div role="tabpanel" id="data-mode-panel-history" aria-labelledby="data-mode-tab-history" className="w-full space-y-4">
+      <div role="tabpanel" id="data-mode-panel-history" aria-labelledby="data-mode-tab-history" className="pw-fit w-full space-y-4">
         {accounting ? <AccountingView /> : <DashboardView historicalOnly headerSlots={slotsReady} />}
       </div>
     </Activity>}
