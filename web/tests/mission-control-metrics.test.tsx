@@ -117,8 +117,8 @@ describe("PMC metrics API: payloads serialised by the real backend", () => {
 
   it("parses payloads from the merged backend routes (snapshot history, drift, recorded_at)", () => {
     const history = parseMrrHistory(real("mrr-history-merged"));
-    expect(history?.views.commercial.series.length).toBeGreaterThan(0);
-    expect(history?.views.commercial.current.every((entry) => Number.isInteger(entry.mrrMinor))).toBe(true);
+    expect(history?.views.commercial?.series.length).toBeGreaterThan(0);
+    expect(history?.views.commercial?.current.every((entry) => Number.isInteger(entry.mrrMinor))).toBe(true);
     const commercial = parseStats(real("stats-commercial-merged"));
     expect(commercial).toMatchObject({ view: "commercial" });
     expect(commercial?.aiHistory).toEqual([{ period: "2026-12", creditsUsed: 1200, companiesWithBalance: 1 }]);
