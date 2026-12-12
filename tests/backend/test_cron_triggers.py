@@ -59,8 +59,10 @@ def cron_env(monkeypatch):
 def posts(monkeypatch):
     calls: list[tuple[str, str, int]] = []
 
-    def fake_post(url, token, *, timeout, attempts=4):
+    def fake_post(url, token, *, timeout, attempts=4, deadline_seconds=None, stats=None):
         calls.append((url, token, timeout))
+        if stats is not None:
+            stats.update(attempts=1, http_status=200)
         return {"claimed": 3}
 
     monkeypatch.setattr("backend.app.services.scheduler_http.post_scheduler_json", fake_post)
@@ -163,7 +165,7 @@ class _SchedulerHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *_args) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         return
 
 
@@ -244,3 +246,187 @@ def test_root_railway_config_is_the_api_service_only() -> None:
     root = json.loads((ROOT / "railway.json").read_text(encoding="utf-8"))
     assert "uvicorn backend.main:app" in root["deploy"]["startCommand"]
     assert "cronSchedule" not in root["deploy"]
+
+
+def _result_line(output: str) -> dict[str, str]:
+    lines = [line for line in output.splitlines() if line.startswith("AVENQO_CRON_RESULT ")]
+    assert len(lines) == 1, output
+    return dict(part.split("=", 1) for part in lines[0].split()[1:])
+
+
+def test_ok_run_prints_one_parsable_result_line_with_business_count(cron_env, posts, capsys) -> None:
+    cron_env.setenv("ENVIRONMENT", "sandbox")
+    cron_env.setenv("CONNECTOR_AI_SCHEDULER_URL", "https://sandbox-api.test/internal/connector-ai/evaluate")
+
+    assert connector_cron.main() == 0
+    output = capsys.readouterr().out
+    result = _result_line(output)
+
+    assert result["job"] == "connector_ai"
+    assert result["status"] == "ok"
+    assert result["environment"] == "sandbox"
+    assert result["claimed"] == "3"
+    assert result["http_status"] == "200"
+    assert result["target_path"] == "/internal/connector-ai/evaluate"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", result["ts"])
+    assert "sandbox-api.test" not in output
+
+
+def test_disabled_and_unconfigured_runs_are_not_reported_as_ok(cron_env, posts, capsys) -> None:
+    cron_env.setenv("ENVIRONMENT", "sandbox")
+    cron_env.setenv("COMMERCE_RECONCILIATION_SCHEDULER_URL", "https://sandbox-api.test/internal/commerce/reconcile")
+    assert commerce_cron.main() == 0
+    disabled = _result_line(capsys.readouterr().out)
+    assert disabled["status"] == "disabled"
+    assert disabled["reason"] == "sandbox_flag_off"
+
+    cron_env.setenv("ENVIRONMENT", "production")
+    cron_env.delenv("COMMERCE_RECONCILIATION_SCHEDULER_URL")
+    assert commerce_cron.main() == 0
+    missing = _result_line(capsys.readouterr().out)
+    assert missing["status"] == "not_configured"
+    assert missing["missing"] == "url"
+    assert posts == []
+
+
+def test_strict_config_turns_missing_variables_into_a_failed_run(cron_env, posts, capsys) -> None:
+    cron_env.setenv("ENVIRONMENT", "production")
+    cron_env.setenv("CRON_STRICT_CONFIG", "true")
+    cron_env.delenv("CONNECTOR_AI_SCHEDULER_TOKEN")
+    cron_env.setenv("CONNECTOR_AI_SCHEDULER_URL", "https://api.test/internal/connector-ai/evaluate")
+
+    assert connector_cron.main() == 1
+    result = _result_line(capsys.readouterr().out)
+    assert result["status"] == "not_configured"
+    assert result["missing"] == "token"
+    assert posts == []
+
+
+@pytest.mark.parametrize(
+    ("status_code", "hint"),
+    [(401, "token_mismatch_with_api"), (404, "wrong_url_path"), (503, "api_scheduler_not_configured_or_restarting")],
+)
+def test_failed_run_reports_status_and_hint_without_secrets(cron_env, monkeypatch, capsys, status_code, hint) -> None:
+    cron_env.setenv("ENVIRONMENT", "sandbox")
+    url = "https://sandbox-api.test/internal/connector-ai/evaluate"
+    cron_env.setenv("CONNECTOR_AI_SCHEDULER_URL", url)
+
+    def failing(*_args, **_kwargs):
+        raise HTTPError(url, status_code, "error", None, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("backend.app.services.scheduler_http.post_scheduler_json", failing)
+
+    assert connector_cron.main() == 1
+    output = capsys.readouterr().out
+    result = _result_line(output)
+    assert result["status"] == "failed"
+    assert result["http_status"] == str(status_code)
+    assert result["hint"] == hint
+    assert TOKEN not in output and "sandbox-api.test" not in output
+
+
+class _HealthHandler(BaseHTTPRequestHandler):
+    environment = "sandbox"
+
+    def do_GET(self) -> None:  # noqa: N802
+        body = json.dumps(
+            {"status": "healthy", "environment": type(self).environment, "git_sha": "ba188fc1207de392"}
+        ).encode()
+        self.send_response(200 if self.path == "/api/v1/health" else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:  # noqa: N802
+        raise AssertionError("--check must never POST")
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+def _serve(handler):
+    server = HTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.mark.parametrize(("api_environment", "expected_code", "status"), [("sandbox", 0, "ok"), ("production", 1, "environment_mismatch")])
+def test_check_mode_probes_health_without_triggering_work(cron_env, capsys, api_environment, expected_code, status) -> None:
+    _HealthHandler.environment = api_environment
+    server = _serve(_HealthHandler)
+    try:
+        cron_env.setenv("ENVIRONMENT", "sandbox")
+        cron_env.setenv("SANDBOX_COMMERCE_SYNC_ENABLED", "true")
+        cron_env.setenv(
+            "COMMERCE_RECONCILIATION_SCHEDULER_URL",
+            f"http://127.0.0.1:{server.server_port}/internal/commerce/reconcile",
+        )
+        assert commerce_cron.main(["--check"]) == expected_code
+    finally:
+        server.shutdown()
+        server.server_close()
+    output = capsys.readouterr().out
+    assert output.startswith("AVENQO_CRON_CHECK ")
+    assert f"status={status}" in output
+    assert "api_git_sha=ba188fc1207d" in output
+    assert "sandbox_flag_enabled=True" in output
+    assert TOKEN not in output
+
+
+def test_check_mode_reports_missing_configuration(cron_env, capsys) -> None:
+    cron_env.setenv("ENVIRONMENT", "sandbox")
+    assert connector_cron.main(["--check"]) == 1
+    assert "status=not_configured" in capsys.readouterr().out
+
+
+def test_retry_stops_at_the_deadline_so_runs_never_overlap(monkeypatch, capsys) -> None:
+    from backend.app.services import scheduler_http
+
+    calls = {"n": 0}
+
+    def always_502(request, timeout=0):
+        calls["n"] += 1
+        raise HTTPError(request.full_url, 502, "Bad Gateway", None, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(scheduler_http, "urlopen", always_502)
+    monkeypatch.setattr(scheduler_http.time, "sleep", lambda _s: None)
+    stats: dict[str, int] = {}
+    with pytest.raises(HTTPError):
+        scheduler_http.post_scheduler_json("https://x.test/p", "t", timeout=60, deadline_seconds=60, stats=stats)
+    assert calls["n"] == 1
+    assert stats["attempts"] == 1
+
+    calls["n"] = 0
+    with pytest.raises(HTTPError):
+        scheduler_http.post_scheduler_json("https://x.test/p", "t", timeout=1, attempts=3)
+    assert calls["n"] == 3
+    assert capsys.readouterr().out.count("scheduler transient failure reason=http_502") == 2
+
+
+def test_railway_iac_file_matches_the_config_as_code_files() -> None:
+    """The dormant .railway/sandbox-crons.railway.ts must say exactly what the JSON files say today."""
+    source = (ROOT / ".railway" / "sandbox-crons.railway.ts").read_text(encoding="utf-8")
+    assert 'export const partial = "avenqo-sandbox-crons"' in source
+    assert "variables: { managed: false }" in source
+    assert "throw new Error" in source
+    for name, cron in CRONS.items():
+        config = json.loads((ROOT / cron["config"]).read_text(encoding="utf-8"))
+        assert f'dockerfilePath: "{config["build"]["dockerfilePath"]}"' in source, name
+        assert f'startCommand: "{config["deploy"]["startCommand"]}"' in source, name
+        assert f'cronSchedule: "{config["deploy"]["cronSchedule"]}"' in source, name
+        for pattern in config["build"]["watchPatterns"]:
+            assert f'"{pattern}"' in source, (name, pattern)
+    assert source.count('restartPolicyType: "NEVER"') == len(CRONS)
+    assert "062bbe91-68e7-4e79-8de7-cffeb8a5f5cd" in source and "e5adc24d-23b9-4275-84de-91a7801649b8" in source
+
+
+def test_offline_verification_script_passes_on_the_repository() -> None:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "verify_sandbox_crons.py"), "--offline"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "FAIL" not in result.stdout
