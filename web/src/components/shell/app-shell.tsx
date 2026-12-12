@@ -284,11 +284,7 @@ function AppShellContent({ children }: AppShellProps) {
   const openSearch = () => setIsCommandPaletteOpen(true);
   const copy = premiumCopy(locale);
   const activeCompanyId = session.identity?.company.id ?? "";
-  const isDashboardRoute = pathname === "/dashboard";
-  const density = useDashboardDensity(isDashboardRoute);
-  const dense = density.dense;
-  const isXlQuery = useMediaQuery("(min-width: 1280px)");
-  const isXl = dense ? density.effectiveWidth >= 1280 : isXlQuery;
+  const isXl = useMediaQuery("(min-width: 1280px)");
   const assistantPrefKey = currentUser ? `avenqo:assistant-panel:${activeCompanyId}:${currentUser.id}` : null;
   const assistantCollapsed = useSyncExternalStore(
     subscribeAssistantPref,
@@ -340,7 +336,7 @@ function AppShellContent({ children }: AppShellProps) {
     >
       <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate text-start">{copy.searchPlaceholder}</span>
-      <kbd className="hidden shrink-0 rounded-md border border-(--pw-border) px-1.5 py-0.5 font-mono text-[10px] text-(--pw-muted) xl:inline">
+      <kbd className="hidden shrink-0 rounded-md border border-(--pw-border) px-1.5 py-0.5 font-mono text-[11px] text-(--pw-muted) xl:inline">
         {t.shell.commandPaletteShortcut}
       </kbd>
     </button>
@@ -377,7 +373,7 @@ function AppShellContent({ children }: AppShellProps) {
                       data-mode={link.mode}
                       aria-current={link.current ? "page" : undefined}
                       onClick={closeSidebar}
-                      className={`flex min-h-7 items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-semibold leading-tight transition-colors ${link.current ? "bg-(--pw-chip) text-(--pw-accent)" : "text-(--pw-muted) hover:bg-(--pw-chip) hover:text-(--pw-text)"}`}
+                      className={`flex min-h-7 items-center gap-2 rounded-lg px-2 py-1 text-[12px] font-semibold leading-tight transition-colors ${link.current ? "bg-(--pw-chip) text-(--pw-accent)" : "text-(--pw-muted) hover:bg-(--pw-chip) hover:text-(--pw-text)"}`}
                     >
                       <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${link.mode === "live" ? "bg-(--pw-positive)" : link.mode === "history" ? "bg-(--pw-primary)" : "bg-(--pw-accent)"}`} />
                       <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
@@ -393,16 +389,12 @@ function AppShellContent({ children }: AppShellProps) {
   );
 
   return (
-    <div
-      data-dense={dense ? "true" : undefined}
-      style={dense ? ({ zoom: density.zoom, height: `calc(100dvh / ${density.zoom})`, ["--pw-zoom" as string]: density.zoom } as React.CSSProperties) : undefined}
-      className={`pw-root pw-backdrop relative flex text-(--pw-text) font-sans transition-colors duration-200 ${dense ? "overflow-hidden" : "min-h-dvh"}`}
-    >
+    <div className="pw-root pw-backdrop relative flex min-h-dvh text-(--pw-text) font-sans transition-colors duration-200">
       {/* Left sidebar: full height on desktop, drawer under the top bar on mobile */}
       <div
         id="app-sidebar"
         data-testid="app-sidebar"
-        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 ${dense ? "lg:h-full" : "lg:h-dvh"} lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 lg:rtl:translate-x-0 min-[1500px]:w-[13.2rem] ${
+        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 lg:h-dvh lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 lg:rtl:translate-x-0 min-[1500px]:w-[13.2rem] ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
         }`}
       >
@@ -422,7 +414,7 @@ function AppShellContent({ children }: AppShellProps) {
             )}
             <span className="min-w-0 leading-none">
               <span className="block max-w-32 truncate text-[17px] font-extrabold uppercase tracking-[0.12em] text-(--pw-text)">{showSidebarLogo ? activeTenant : t.brand.name}</span>
-              <span className="mt-1 block text-[7.5px] font-semibold uppercase tracking-[0.16em] text-(--pw-muted)">
+              <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.16em] text-(--pw-muted)">
                 {showSidebarLogo ? `${chrome.whiteLabel} · Business Workspace` : copy.brandTagline}
               </span>
             </span>
@@ -431,7 +423,7 @@ function AppShellContent({ children }: AppShellProps) {
 
         <div className="pw-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2.5 py-1.5">
           {entitlementsStatus === "error" && (
-            <div className="mx-0.5 mb-1 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-300">
+            <div className="mx-0.5 mb-1 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[12px] text-amber-300">
               <span>{chrome.modulesOutOfSync}</span>
               <button onClick={() => void loadModuleEntitlements()} className="font-bold underline">{chrome.retry}</button>
             </div>
@@ -451,7 +443,7 @@ function AppShellContent({ children }: AppShellProps) {
 
         <div className="space-y-2 border-t border-(--pw-border-soft) p-2.5">
           {canAdmin && (
-            <Link href="/settings" onClick={closeSidebar} className="flex h-8 items-center justify-between rounded-lg border border-(--pw-border) px-2.5 text-[11px] font-semibold text-(--pw-text) hover:bg-(--pw-chip)">
+            <Link href="/settings" onClick={closeSidebar} className="flex h-8 items-center justify-between rounded-lg border border-(--pw-border) px-2.5 text-[12px] font-semibold text-(--pw-text) hover:bg-(--pw-chip)">
               <span className="flex items-center gap-2"><Settings className="size-3.5 text-(--pw-muted)" aria-hidden="true" />{copy.adminSpace}</span>
               <ChevronRight className="size-3.5 text-(--pw-muted) rtl:rotate-180" aria-hidden="true" />
             </Link>
@@ -476,7 +468,7 @@ function AppShellContent({ children }: AppShellProps) {
         <div className="fixed inset-0 z-20 bg-black/55 backdrop-blur-xs lg:hidden" onClick={closeSidebar} />
       )}
 
-      <div className={`flex min-w-0 flex-1 flex-col ${dense ? "min-h-0" : ""}`}>
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <div ref={headerRef} role="banner" data-testid="app-header" className="pw-topbar sticky top-0 z-40 w-full min-w-0">
           <div className="flex w-full min-w-0 items-center gap-2 px-2 py-2 sm:px-4 lg:px-5">
@@ -514,7 +506,7 @@ function AppShellContent({ children }: AppShellProps) {
                 </button>
                 {isTenantMenuOpen && (
                   <div className="absolute start-0 z-50 mt-2 w-[min(16rem,calc(100vw-1rem))] rounded-xl border border-(--pw-border) bg-(--pw-card-solid) p-1.5 text-xs shadow-2xl" onMouseLeave={() => setIsTenantMenuOpen(false)}>
-                    <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-(--pw-muted)">{t.shell.switchTenant}</div>
+                    <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-(--pw-muted)">{t.shell.switchTenant}</div>
                     {organizations.map((org) => {
                       const isSelected = org.name === activeTenant;
                       return (
@@ -525,7 +517,7 @@ function AppShellContent({ children }: AppShellProps) {
                         >
                           <div className="min-w-0 truncate">
                             <div className="truncate font-medium">{org.name}</div>
-                            {org.role && <div className="text-[10px] text-(--pw-muted)">{org.role}</div>}
+                            {org.role && <div className="text-[11px] text-(--pw-muted)">{org.role}</div>}
                           </div>
                           {isSelected && <Check className="ms-2 size-3.5 shrink-0" />}
                         </button>
@@ -586,8 +578,8 @@ function AppShellContent({ children }: AppShellProps) {
           <div data-testid="header-search-tablet" className="hidden" aria-hidden="true" />
         </div>
 
-        <div data-testid="app-body" className={`flex min-w-0 flex-1 gap-3 overflow-x-clip px-2 pt-3 sm:px-4 lg:px-5 ${dense ? "min-h-0 pb-2" : ""}`}>
-          <main data-testid="app-main" className={`min-w-0 flex-1 focus:outline-none ${dense ? "pw-dense-main flex min-h-0 flex-col overflow-y-auto" : "pb-[calc(var(--app-bottom-nav-h,0px)+1rem)]"}`}>
+        <div data-testid="app-body" className="flex min-w-0 flex-1 gap-3 overflow-x-clip px-2 pt-3 sm:px-4 lg:px-5">
+          <main data-testid="app-main" className="min-w-0 flex-1 pb-[calc(var(--app-bottom-nav-h,0px)+1rem)] focus:outline-none">
             {session.error ? <RequestFailure error={session.error} retry={() => { void session.reload(); }} />
               : session.identity ? <>
                 {session.sourceError && <RequestFailure error={session.sourceError} retry={() => { void session.reload(); }} />}
@@ -595,7 +587,7 @@ function AppShellContent({ children }: AppShellProps) {
               </> : <div role="status">{catalog.company.connectionsLoading}</div>}
           </main>
           {showAssistantPanel && (
-            <div id="assistant-dock" data-testid="assistant-dock" className={`w-[14.5rem] shrink-0 min-[1500px]:w-[16rem] ${dense ? "block h-full min-h-0" : "sticky top-[calc(var(--app-header-h,0px)+0.75rem)] hidden h-[calc(100dvh-var(--app-header-h,0px)-1.5rem)] self-start xl:block"}`}>
+            <div id="assistant-dock" data-testid="assistant-dock" className={`w-[14.5rem] shrink-0 min-[1500px]:w-[16rem] sticky top-[calc(var(--app-header-h,0px)+0.75rem)] hidden h-[calc(100dvh-var(--app-header-h,0px)-1.5rem)] self-start xl:block`}>
               <AssistantPanel
                 locale={locale}
                 firstName={currentUser?.first_name ?? ""}
@@ -695,28 +687,6 @@ function subscribeAssistantPref(callback: () => void) {
   };
 }
 
-const DENSE_REFERENCE = { width: 1440, height: 810, minZoom: 0.66 };
-
-function subscribeResize(callback: () => void) {
-  window.addEventListener("resize", callback);
-  return () => window.removeEventListener("resize", callback);
-}
-const viewportSnapshot = () => `${window.innerWidth}x${window.innerHeight}`;
-const serverViewportSnapshot = () => "0x0";
-
-/**
- * Full-screen dashboard: from 1024px wide the dashboard is laid out for a 1440x810 reference
- * canvas and uniformly scaled down on smaller screens (never up), so the whole workspace fits the viewport.
- */
-function useDashboardDensity(enabled: boolean) {
-  const viewport = useSyncExternalStore(subscribeResize, viewportSnapshot, serverViewportSnapshot);
-  const [width, height] = viewport.split("x").map(Number);
-  const canMeasure = typeof window !== "undefined" && typeof window.matchMedia === "function";
-  if (!enabled || !canMeasure || width < 1024 || height < 360) return { dense: false, zoom: 1, effectiveWidth: width };
-  const zoom = Math.round(Math.min(1, Math.max(DENSE_REFERENCE.minZoom, Math.min(width / DENSE_REFERENCE.width, height / DENSE_REFERENCE.height))) * 1000) / 1000;
-  return { dense: true, zoom, effectiveWidth: width / zoom };
-}
-
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(false);
   useEffect(() => {
@@ -730,7 +700,7 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-const BOTTOM_NAV_ITEM = "flex min-h-12 min-w-0 flex-col items-center justify-start gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0076FF]";
+const BOTTOM_NAV_ITEM = "flex min-h-12 min-w-0 flex-col items-center justify-start gap-0.5 rounded-lg px-0.5 py-1 text-[11px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0076FF]";
 const BOTTOM_NAV_LABEL = "line-clamp-2 w-full text-center [overflow-wrap:anywhere] hyphens-auto";
 
 function BottomNavLink({ href, active, icon, label, onClick }: {

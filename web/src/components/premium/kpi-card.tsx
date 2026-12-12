@@ -63,7 +63,7 @@ export function PremiumKpiCard({
           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg" style={{ background: `color-mix(in srgb, ${accent} 24%, transparent)`, color: accent }}>
             {icon}
           </span>
-          <span className="min-w-0 text-[11.5px] font-semibold leading-tight text-(--pw-text) [overflow-wrap:anywhere]">{label}</span>
+          <span className="min-w-0 text-[12px] font-semibold leading-tight text-(--pw-text) [overflow-wrap:anywhere]">{label}</span>
         </div>
         {(formula || provenance) && (
           <button
@@ -87,7 +87,7 @@ export function PremiumKpiCard({
           <div className="whitespace-nowrap text-[1.3rem] font-extrabold leading-none tabular-nums tracking-tight text-(--pw-text)">
             {formatDynamicKpiScalar(item, locale, isFr)}
           </div>
-          <div className={`mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-(--pw-muted) ${hasSpark ? "max-w-[58%]" : ""}`}>
+          <div className={`mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-(--pw-muted) ${hasSpark ? "max-w-[58%]" : ""}`}>
             {delta !== null && (
               <span className="inline-flex items-center gap-0.5 font-bold tabular-nums" style={{ color: deltaColor }}>
                 {delta > 0 ? <TrendingUp size={11} aria-hidden="true" /> : delta < 0 ? <TrendingDown size={11} aria-hidden="true" /> : null}
@@ -106,7 +106,7 @@ export function PremiumKpiCard({
       )}
 
       {tipOpen && (formula || provenance) && (
-        <div role="tooltip" className="pointer-events-none absolute inset-x-2 top-9 z-30 space-y-1 rounded-lg border border-(--pw-border) bg-(--pw-card-solid) p-2.5 text-[10.5px] text-(--pw-text) shadow-xl">
+        <div role="tooltip" className="pointer-events-none absolute inset-x-2 top-9 z-30 space-y-1 rounded-lg border border-(--pw-border) bg-(--pw-card-solid) p-2.5 text-[12px] text-(--pw-text) shadow-xl">
           <div className="font-bold text-(--pw-accent)">{label}</div>
           {formula && <div><span className="font-semibold text-(--pw-muted)">{copy.kpiFormula}: </span>{formula}</div>}
           {provenance && <div><span className="font-semibold text-(--pw-muted)">{copy.kpiProvenance}: </span>{provenance}</div>}

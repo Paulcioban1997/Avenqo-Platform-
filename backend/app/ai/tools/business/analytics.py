@@ -458,6 +458,15 @@ def compute_sales_trend(
     revenue_by_period: dict[str, float] = defaultdict(float)
     orders_by_period: dict[str, set[object]] = defaultdict(set)
     row_count_by_period: dict[str, int] = defaultdict(int)
+    customers_by_period: dict[str, set[str]] = defaultdict(set)
+    sessions_by_period: dict[str, set[str]] = defaultdict(set)
+    sample = prepared.rows[0].keys() if prepared.rows else ()
+    session_column = resolve_canonical_source_column(
+        "session_id", prepared.canonical_columns, sample, extra_aliases=_SESSION_ALIASES
+    )
+    has_customer_column = "customer_id" in reverse or any(
+        column in sample for column in _CUSTOMER_ID_FALLBACK_COLUMNS
+    )
 
     for row in rows:
         timestamp = parse_business_datetime(_value(row, reverse, "order_timestamp"))
@@ -475,15 +484,26 @@ def compute_sales_trend(
         if order_id is not None:
             orders_by_period[period].add(order_id)
         row_count_by_period[period] += 1
+        if has_customer_column:
+            customer = _value(row, reverse, "customer_id")
+            if customer is not None and str(customer).strip():
+                customers_by_period[period].add(str(customer).strip())
+        if session_column is not None:
+            session = row.get(session_column)
+            if session not in {None, ""}:
+                sessions_by_period[period].add(str(session).strip())
 
-    points = [
-        {
-            "period": period,
-            "revenue": round(revenue, 2),
-            "orders": len(orders_by_period[period]) or row_count_by_period[period],
-        }
-        for period, revenue in sorted(revenue_by_period.items())
-    ]
+    points = []
+    for period, revenue in sorted(revenue_by_period.items()):
+        order_count = len(orders_by_period[period]) or row_count_by_period[period]
+        point: dict[str, Any] = {"period": period, "revenue": round(revenue, 2), "orders": order_count}
+        # Per-period series exist only when the source really carries the signal; they are never estimated.
+        if has_customer_column:
+            point["customers"] = len(customers_by_period[period]) or None
+        if session_column is not None:
+            sessions = len(sessions_by_period[period])
+            point["conversion_rate"] = round(order_count / sessions * 100, 1) if sessions else None
+        points.append(point)
     for index, point in enumerate(points):
         point["change_percent"] = None
         if index == 0:
