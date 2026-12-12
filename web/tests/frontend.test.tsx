@@ -1143,7 +1143,8 @@ it("keeps historical period comparison without labeling that revenue live", asyn
     render(<LocaleProvider><SessionProvider><DashboardView historicalOnly /></SessionProvider></LocaleProvider>);
   });
   expect(await screen.findByText("+12.5%")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Ce trimestre" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Ce trimestre" })).toBeInTheDocument();
+  expect(screen.getByTestId("dashboard-period-selector")).toHaveValue("all");
   expect(screen.queryByRole("button", { name: /Mode Live/ })).not.toBeInTheDocument();
   expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
 });
