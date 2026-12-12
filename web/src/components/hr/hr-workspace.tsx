@@ -22,7 +22,7 @@ import {
   Layers,
   ArrowRight,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api-request";
+import { apiFetch, isModuleInactiveError } from "@/lib/api-request";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
 
@@ -51,6 +51,8 @@ interface HROverview {
   tasks_metrics: { total: number; open: number; completed: number; overdue: number };
   pending_leaves_count: number;
   company_industry: string;
+  company_sector_code?: string;
+  company_sector_label?: string;
 }
 
 interface HRSOPRole {
@@ -67,6 +69,9 @@ interface HRSOPRole {
 interface HRSectorSOPResponse {
   sector: string;
   sector_name: string;
+  company_sector_code?: string;
+  company_sector_label?: string;
+  sector_specific?: boolean;
   overview: string;
   job_descriptions: HRSOPRole[];
 }
@@ -124,7 +129,7 @@ export function HRWorkspace() {
   const [sopsData, setSopsData] = useState<HRSectorSOPResponse | null>(null);
   const [skills, setSkills] = useState<HRSkillItem[]>([]);
   const [leaves, setLeaves] = useState<HRLeaveItem[]>([]);
-  const [selectedSector, setSelectedSector] = useState<string>("automobile");
+  const [selectedSector, setSelectedSector] = useState<string>("");
   const [moduleInactive, setModuleInactive] = useState(false);
 
   // Filters & Search
@@ -145,30 +150,30 @@ export function HRWorkspace() {
   async function loadHRData() {
     try {
       setLoading(true);
-      const headers = getAuthHeaders();
+      const sectorQuery = selectedSector ? `?sector=${encodeURIComponent(selectedSector)}` : "";
 
-      const [resOverview, resEmployees, resSOPs, resSkills, resLeaves] = await Promise.all([
-        apiFetch("/api/v1/hr/overview", { headers }),
-        apiFetch("/api/v1/hr/employees", { headers }),
-        apiFetch(`/api/v1/hr/job-descriptions?sector=${selectedSector}`, { headers }),
-        apiFetch("/api/v1/hr/skills", { headers }),
-        apiFetch("/api/v1/hr/leaves", { headers }),
+      const [resOverview, resEmployees, resSOPs, resSkills, resLeaves] = await Promise.allSettled([
+        apiFetch("/api/v1/hr/overview"),
+        apiFetch("/api/v1/hr/employees"),
+        apiFetch(`/api/v1/hr/job-descriptions${sectorQuery}`),
+        apiFetch("/api/v1/hr/skills"),
+        apiFetch("/api/v1/hr/leaves"),
       ]);
 
-      if (resOverview.status === 403) {
-        const errData = await resOverview.json().catch(() => ({}));
-        if (JSON.stringify(errData).includes("module_inactive")) {
-          setModuleInactive(true);
-          setLoading(false);
-          return;
-        }
+      const results = [resOverview, resEmployees, resSOPs, resSkills, resLeaves];
+      if (results.some((result) => result.status === "rejected" && isModuleInactiveError(result.reason, "hr"))) {
+        setModuleInactive(true);
+        return;
       }
+      setModuleInactive(false);
 
-      if (resOverview.ok) setOverview(await resOverview.json());
-      if (resEmployees.ok) setEmployees(await resEmployees.json());
-      if (resSOPs.ok) setSopsData(await resSOPs.json());
-      if (resSkills.ok) setSkills(await resSkills.json());
-      if (resLeaves.ok) setLeaves(await resLeaves.json());
+      if (resOverview.status === "fulfilled") setOverview(await resOverview.value.json());
+      if (resEmployees.status === "fulfilled") setEmployees(await resEmployees.value.json());
+      if (resSOPs.status === "fulfilled") setSopsData(await resSOPs.value.json());
+      if (resSkills.status === "fulfilled") setSkills(await resSkills.value.json());
+      if (resLeaves.status === "fulfilled") setLeaves(await resLeaves.value.json());
+      const failed = results.filter((result) => result.status === "rejected");
+      if (failed.length > 0) console.error("Chargement RH partiel:", failed.length, "requête(s) en échec");
     } catch (err) {
       console.error("Erreur de chargement des données RH:", err);
     } finally {
@@ -410,7 +415,7 @@ export function HRWorkspace() {
               <div className="flex items-center gap-3">
                 <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-center">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Secteur Actif</span>
-                  <span className="text-xs font-extrabold text-white">{overview?.company_industry || "Automobile"}</span>
+                  <span className="text-xs font-extrabold text-white">{overview?.company_sector_label || overview?.company_industry || "—"}</span>
                 </div>
               </div>
             </div>
@@ -567,7 +572,7 @@ export function HRWorkspace() {
             </div>
 
             <select
-              value={selectedSector}
+              value={selectedSector || sopsData?.sector || "general"}
               onChange={(e) => setSelectedSector(e.target.value)}
               className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-white/10 text-white focus:outline-none focus:border-[#0076FF]"
             >
@@ -578,6 +583,16 @@ export function HRWorkspace() {
               <option value="general">Services Généraux & Entreprises 🏢</option>
             </select>
           </div>
+
+          {sopsData && sopsData.sector_specific === false && (
+            <p
+              data-testid="hr-generic-sops-note"
+              className="text-xs text-amber-300 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3"
+            >
+              Aucun référentiel SOP dédié n'existe encore pour le secteur « {sopsData.company_sector_label || sopsData.sector_name} » :
+              les standards ci-dessous sont les standards généraux d'entreprise, à adapter à votre activité.
+            </p>
+          )}
 
           {sopsData && (
             <div className="space-y-6">

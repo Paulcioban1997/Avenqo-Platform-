@@ -414,3 +414,52 @@ def test_ia_central_payload_lists_only_selected_ready_sources(env) -> None:
     assert "crm" in ia["module_access"]
     assert ia["module_access"]["crm"]["authorized"] is True
     assert ia["module_access"]["crm"]["source_ids"] == [str(env.superstore.id)]
+
+
+def test_bridge_profiles_file_sources_through_real_ingestion_when_not_injected(env, monkeypatch) -> None:
+    """Standalone callers (module-links, voice, retail) build the bridge without prepared data."""
+    import backend.app.dependencies.datasets as datasets_dependencies
+
+    monkeypatch.setattr(
+        datasets_dependencies,
+        "build_company_dataset_ingestion_service",
+        lambda session, **_: _PreparedIngestion(env.prepared),
+    )
+    tenant = _tenant(env.ero, env.owner)
+
+    _select(env, tenant, "dataset", env.delivery.id)
+    delivery = SourceModuleBridgeService(env.session).resolve(tenant)
+    selected = next(link for link in delivery.links if link.selected)
+    assert selected.sector_code == "transport_logistics"
+    assert "retail" not in selected.compatible_modules
+
+    _select(env, tenant, "dataset", env.superstore.id)
+    retail = SourceModuleBridgeService(env.session).resolve(tenant)
+    selected = next(link for link in retail.links if link.selected)
+    assert selected.sector_code == "retail"
+    assert "retail" in selected.compatible_modules
+
+
+def test_bridge_degrades_without_crashing_when_ingestion_is_unavailable(env, monkeypatch) -> None:
+    import backend.app.dependencies.datasets as datasets_dependencies
+
+    def _boom(session, **_):
+        raise RuntimeError("storage offline")
+
+    monkeypatch.setattr(datasets_dependencies, "build_company_dataset_ingestion_service", _boom)
+    tenant = _tenant(env.ero, env.owner)
+    _select(env, tenant, "dataset", env.superstore.id)
+
+    result = SourceModuleBridgeService(env.session).resolve(tenant)
+
+    assert next(link for link in result.links if link.selected).source_id == str(env.superstore.id)
+
+
+def test_user_selected_source_is_enabled_for_that_user(env) -> None:
+    tenant = _tenant(env.ero, env.owner)
+    for dataset in (env.delivery, env.superstore):
+        _select(env, tenant, "dataset", dataset.id)
+        sources = RetailSourceService(env.session).list_sources(tenant)
+        picked = next(source for source in sources if source.source_id == dataset.id)
+        assert picked.enabled is True
+        assert picked.active is True

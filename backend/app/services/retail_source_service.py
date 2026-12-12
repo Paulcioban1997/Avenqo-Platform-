@@ -98,6 +98,7 @@ class RetailSourceService:
         if active is None and not preserve_selection:
             active = self._resolve_active(TenantContext(tenant.company_id), connections, datasets)
         activation_default = self._company_selection(tenant)
+        user_selection = self._user_selection(tenant)
         if active is None:
             active = activation_default
         states = {
@@ -123,7 +124,8 @@ class RetailSourceService:
                 enabled=states.get(
                     self._source_key(source.source_type, source.source_id),
                     bool(
-                        activation_default is None
+                        self._selection_targets_source(user_selection, source)
+                        or activation_default is None
                         or (activation_default.source_type or "").lower() == "all"
                         or (
                             getattr(activation_default, "selection_mode", "") == "CUSTOM_SET"
@@ -264,6 +266,23 @@ class RetailSourceService:
                 if (dataset_id := self._connection_dataset_id(connection)) is not None
             )
         return frozenset(dataset_ids)
+
+    @staticmethod
+    def _selection_targets_source(
+        selection: UserSourceSelection | RetailActiveSource | None,
+        source: RetailSource,
+    ) -> bool:
+        """A source the user explicitly picked is always enabled for that user."""
+        if selection is None:
+            return False
+        kind = (selection.source_type or "").strip().lower()
+        if kind != source.source_type:
+            return False
+        if kind == "connector":
+            return selection.connection_id is not None and selection.connection_id == source.connection_id
+        if kind == "dataset":
+            return selection.dataset_id is not None and selection.dataset_id == source.dataset_id
+        return False
 
     def select_source(
         self,

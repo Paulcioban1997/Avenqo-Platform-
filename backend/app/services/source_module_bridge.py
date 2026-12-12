@@ -17,6 +17,7 @@ always labelled explicitly; never mix the two silently.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -31,6 +32,8 @@ from backend.app.services.company_sector_dashboard import (
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.services.retail_source_service import RetailSource, RetailSourceService
 from shared.ai_engine.contracts import TenantContext
+
+logger = logging.getLogger(__name__)
 
 DATA_MODES = ("global", "live", "history")
 
@@ -460,14 +463,33 @@ class SourceModuleBridgeService:
         if dataset_id is None:
             return None
         prepared = self._prepared.get(dataset_id)
-        if prepared is None and self._ingestion is not None:
-            try:
-                prepared = self._ingestion.get_prepared_dataset(tenant, dataset_id)
-            except Exception:
-                prepared = None
+        if prepared is None:
+            ingestion = self._ingestion_service()
+            if ingestion is not None:
+                try:
+                    prepared = ingestion.get_prepared_dataset(tenant, dataset_id)
+                except Exception:
+                    logger.warning(
+                        "source_module_bridge_profile_unavailable dataset_id=%s", dataset_id, exc_info=True
+                    )
+                    prepared = None
+                if prepared is not None:
+                    self._prepared[dataset_id] = prepared
         if prepared is None:
             return None
         return profile_prepared_source(prepared, source.display_name, active_modules)
+
+    def _ingestion_service(self) -> Any | None:
+        """Real ingestion service so every caller profiles file sources the same way."""
+        if self._ingestion is None:
+            try:
+                from backend.app.dependencies.datasets import build_company_dataset_ingestion_service
+
+                self._ingestion = build_company_dataset_ingestion_service(self._session)
+            except Exception:
+                logger.warning("source_module_bridge_ingestion_unavailable", exc_info=True)
+                return None
+        return self._ingestion
 
     @staticmethod
     def _fallback_modules(
