@@ -178,19 +178,25 @@ export function SettingsView() {
     try {
       setLoading(true);
       const headers = getHeaders();
-      const [userRes, entRes, pinRes, auditRes] = await Promise.all([
+      const [userRes, entRes, pinRes] = await Promise.all([
         fetch("/api/v1/auth/me", { headers }),
         fetch("/api/v1/modules/entitlements", { headers }),
         fetch("/api/v1/voice/auth/pin/status", { headers, cache: "no-store" }).catch(() => null),
-        fetch("/api/v1/voice/auth/audit", { headers, cache: "no-store" }).catch(() => null),
       ]);
+
+      let voiceActive = false;
+      if (entRes.ok) {
+        const entData = await entRes.json();
+        setEntitlements(entData);
+        voiceActive = Array.isArray(entData?.active_modules) && entData.active_modules.includes("voice");
+      }
 
       if (userRes.ok) {
         const userData = await userRes.json();
         setUser(userData.user);
         setCompany(userData.company);
         const role = String(userData.user?.role || "").toLowerCase();
-        if (role === "owner" || role === "admin") {
+        if (voiceActive && (role === "owner" || role === "admin")) {
           const membersRes = await fetch("/api/v1/voice/auth/members", { headers, cache: "no-store" }).catch(() => null);
           if (membersRes?.ok) {
             const memData = await membersRes.json();
@@ -202,14 +208,12 @@ export function SettingsView() {
       if (pinRes?.ok) {
         setPinStatus(await pinRes.json());
       }
-      if (auditRes?.ok) {
-        const auditData = await auditRes.json();
-        setVoiceAuditLogs(auditData.events || []);
-      }
-
-      if (entRes.ok) {
-        const entData = await entRes.json();
-        setEntitlements(entData);
+      if (voiceActive) {
+        const auditRes = await fetch("/api/v1/voice/auth/audit", { headers, cache: "no-store" }).catch(() => null);
+        if (auditRes?.ok) {
+          const auditData = await auditRes.json();
+          setVoiceAuditLogs(auditData.events || []);
+        }
       }
     } catch {
       setStatusMsg({

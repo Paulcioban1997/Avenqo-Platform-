@@ -97,9 +97,11 @@ class RetailSourceService:
         active = self._user_selection(tenant)
         if active is None and not preserve_selection:
             active = self._resolve_active(TenantContext(tenant.company_id), connections, datasets)
-        activation_default = self._company_selection(tenant)
+        company_default = self._company_selection(tenant)
+        activation_default = company_default
+        user_choice = self._user_selection(tenant)
         if active is None:
-            active = activation_default
+            active = company_default
         states = {
             state.source_key: state.enabled
             for state in self._session.scalars(
@@ -129,21 +131,11 @@ class RetailSourceService:
                             getattr(activation_default, "selection_mode", "") == "CUSTOM_SET"
                             and str(source.source_id) in (getattr(activation_default, "selected_source_ids", None) or [])
                         )
+                        or self._selection_targets(activation_default, source)
                         or (
-                            activation_default.source_type == source.source_type
-                            and (
-                                activation_default.connection_id == source.connection_id
-                                if source.source_type == "connector"
-                                else activation_default.dataset_id == source.dataset_id
-                            )
-                        )
-                        or (
-                            getattr(activation_default, "selection_mode", "") == "SINGLE"
-                            and (
-                                activation_default.connection_id == source.connection_id
-                                if source.source_type == "connector"
-                                else activation_default.dataset_id == source.dataset_id
-                            )
+                            user_choice is not None
+                            and (user_choice.source_type or "").lower() != "all"
+                            and self._selection_targets(user_choice, source)
                         )
                     ),
                 ),
@@ -571,6 +563,18 @@ class RetailSourceService:
         selection.connection_id = connection_id
         self._session.commit()
         return selection
+
+    @staticmethod
+    def _selection_targets(selection, source: RetailSource) -> bool:
+        if selection.source_type == source.source_type:
+            if source.source_type == "connector":
+                return selection.connection_id == source.connection_id
+            return selection.dataset_id == source.dataset_id
+        if getattr(selection, "selection_mode", "") == "SINGLE":
+            if source.source_type == "connector":
+                return selection.connection_id == source.connection_id
+            return selection.dataset_id == source.dataset_id
+        return False
 
     def _user_selection(self, tenant: TenantContext):
         if tenant.user_id is None:
