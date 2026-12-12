@@ -271,3 +271,23 @@ def test_overview_endpoint_accepts_company_scope(stats_db):
         assert body["metric_availability"]["mrr"] == "stored"
         assert body["mrr"] == [{"currency": "CAD", "amount_minor": 4999}]
         assert body["arr"] == [{"currency": "CAD", "amount_minor": 59988}]
+
+
+def test_pmc_mission_control_company_fields_match_the_ui_allowlist(stats_db):
+    """The PMC UI refuses any company field outside its allowlist; the API must emit exactly that set."""
+    import re
+    from pathlib import Path
+
+    db, now, _ids = stats_db
+    overview = build_platform_overview(db, company_scope="all", now=now)
+    emitted = {field for company in overview["companies"] for field in company}
+
+    model = Path(__file__).resolve().parents[2] / "web/src/components/admin/mission-control/mission-model.ts"
+    block = re.search(r"COMPANY_METADATA_FIELDS[^=]*=\s*new Set\(\[(.*?)\]\)", model.read_text(encoding="utf-8"), re.S)
+    assert block, "COMPANY_METADATA_FIELDS must stay declared in mission-model.ts"
+    allowlist = set(re.findall(r'"([a-z_]+)"', block.group(1)))
+
+    assert emitted == allowlist
+    forbidden = {"email", "owner_email", "phone", "address", "customers", "documents", "transactions", "invoice_lines"}
+    assert not (emitted & forbidden)
+    assert "private-" not in str(overview)

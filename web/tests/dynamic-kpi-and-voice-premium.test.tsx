@@ -126,7 +126,7 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
     );
 
     await screen.findByText("Profit total");
-    expect(screen.getByText("5 009 commandes sur la période")).toBeInTheDocument();
+    expect(await screen.findByText("5 009 commandes sur la période")).toBeInTheDocument();
     expect(dashboardUrls[0]).toContain("period=all");
 
     // Non-calculable KPIs and forbidden placeholder labels NEVER appear on the main dashboard grid
@@ -136,14 +136,18 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
     expect(container.textContent).not.toContain("Marge N/D");
 
     // Switch period to 30d, then dispatch sidebar navigation reset event -> resets back to period=all
-    const btn30d = screen.getByRole("button", { name: "30 derniers jours" });
-    fireEvent.click(btn30d);
+    const periodSelect = screen.getByTestId("dashboard-period-selector") as HTMLSelectElement;
+    expect(periodSelect.value).toBe("all");
+    expect(screen.getByRole("option", { name: "30 derniers jours" })).toBeInTheDocument();
+    fireEvent.change(periodSelect, { target: { value: "30d" } });
+    expect(periodSelect.value).toBe("30d");
     await waitFor(() => expect(dashboardUrls.some((u) => u.includes("period=last_30_days"))).toBe(true));
 
     act(() => {
       window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
     });
     await waitFor(() => expect(dashboardUrls[dashboardUrls.length - 1]).toContain("period=all"));
+    expect((screen.getByTestId("dashboard-period-selector") as HTMLSelectElement).value).toBe("all");
   });
 
   it("renders Accounting dynamic KPIs cleanly without 'Marge N/D' and distinguishes imported CSV sales", async () => {
