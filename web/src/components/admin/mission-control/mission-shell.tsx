@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Bell, ChevronDown, Languages, LogOut, Menu, Palette, RefreshCw, Search, ShieldCheck, Users2 } from "lucide-react";
+import { Activity, Bell, ChevronDown, Languages, LogOut, Menu, RefreshCw, Search, ShieldCheck, Users2, Webhook } from "lucide-react";
+import { MissionThemePicker } from "./mission-theme-picker";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { LOCALES } from "@/lib/i18n/locales";
-import { ALL_30_THEMES } from "@/lib/themes/theme-catalog";
 import type { PlatformNotification } from "../platform-types";
 import { Brand, SyncBadge, type SyncState } from "../platform-navigation";
 import { CosmicBackdrop } from "./cosmic-backdrop";
 import type { Translate } from "./mission-panels";
+import type { AvailabilitySummary } from "./pmc-metrics";
 import "./mission-control.css";
 
 export function MissionFrame({ sidebar, drawer, header, footer, children }: {
@@ -58,6 +59,7 @@ export function MissionTopbar({
   profileRole,
   onLogout,
   themeControl,
+  onOpenSettings,
   t,
   locale,
 }: {
@@ -77,6 +79,7 @@ export function MissionTopbar({
   profileRole: string;
   onLogout: () => void;
   themeControl: ReactNode;
+  onOpenSettings: () => void;
   t: Translate;
   locale: string;
 }) {
@@ -142,6 +145,7 @@ export function MissionTopbar({
         <span className="mc-hide-md"><SyncBadge state={syncState} updatedAt={updatedAt} t={t} /></span>
         <span className="mc-region-slot mc-hide-sm"><RegionLanguageSelector appearance="app" /></span>
         <span className="mc-theme-slot">{themeControl}</span>
+        <MissionThemePicker locale={locale} t={t} onOpenSettings={onOpenSettings} />
         <div style={{ position: "relative" }}>
           <button
             type="button"
@@ -201,7 +205,15 @@ export function MissionTopbar({
   );
 }
 
-export function MissionFooter({ updatedAt, t }: { updatedAt: string; t: Translate }) {
+
+export function MissionFooter({ updatedAt, security, availability, locale, t }: {
+  updatedAt: string;
+  security: { passed: number; total: number } | null;
+  availability: AvailabilitySummary | null;
+  locale: string;
+  t: Translate;
+}) {
+  const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
     <footer className="mc-footer" data-testid="mission-footer">
       <Brand showTagline={false} />
@@ -210,19 +222,36 @@ export function MissionFooter({ updatedAt, t }: { updatedAt: string; t: Translat
           <Languages aria-hidden="true" />
           <div><b>{LOCALES.length} {t("langues", "languages")}</b><span>{t("Plateforme multilingue", "Multilingual platform")}</span></div>
         </li>
-        <li className="mc-foot-item">
-          <Palette aria-hidden="true" />
-          <div><b>{ALL_30_THEMES.length} {t("thèmes", "themes")}</b><span>{t("Clair et sombre", "Light and dark")}</span></div>
+        <li className="mc-foot-item" data-testid="footer-security">
+          <ShieldCheck aria-hidden="true" />
+          <div>
+            <b>{t("Contrôles de sécurité", "Security checks")}</b>
+            <span>{security ? `${security.passed}/${security.total} ${t("vérifiés", "verified")}` : t("Non évalué", "Not evaluated")}</span>
+          </div>
         </li>
         <li className="mc-foot-item">
           <Users2 aria-hidden="true" />
-          <div><b>{t("Multi-tenant", "Multi-tenant")}</b><span>{t("Métadonnées SaaS uniquement", "SaaS metadata only")}</span></div>
+          <div><b>{t("Multi-tenant", "Multi-tenant")}</b><span>{t("Isolation par entreprise", "Per-company isolation")}</span></div>
         </li>
         <li className="mc-foot-item">
-          <ShieldCheck aria-hidden="true" />
-          <div><b>{t("Données", "Data")}</b><span>{updatedAt ? `${t("Synchronisé", "Synced")} · ${updatedAt}` : t("Non synchronisé", "Not synced")}</span></div>
+          <Webhook aria-hidden="true" />
+          <div><b>{t("API et webhooks", "API and webhooks")}</b><span>{t("Intégrations commerce", "Commerce integrations")}</span></div>
+        </li>
+        <li className="mc-foot-item" data-testid="footer-availability">
+          <Activity aria-hidden="true" />
+          <div>
+            <b>{t("Disponibilité", "Availability")}</b>
+            <span>
+              {availability?.percent == null
+                ? t("Non évalué", "Not evaluated")
+                : availability.partial && availability.coveragePercent !== null
+                  ? `${percent.format(availability.percent)} % · ${t("Couverture", "Coverage")} ${percent.format(availability.coveragePercent)} %`
+                  : `${percent.format(availability.percent)} % (${availability.windowDays} ${t("jours", "days")})`}
+            </span>
+          </div>
         </li>
       </ul>
+      {updatedAt && <span className="mc-foot-sync">{t("Synchronisé", "Synced")} · {updatedAt}</span>}
     </footer>
   );
 }

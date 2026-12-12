@@ -124,7 +124,7 @@ async function truncatedBottomLabels(page) {
 
 async function settle(page) {
   await page.waitForLoadState("networkidle").catch(() => {});
-  await page.waitForResponse((response) => response.url().endsWith("/earth/nasa-blue-marble.png"), { timeout: 1 }).catch(() => {});
+  await page.waitForResponse((response) => response.url().endsWith("/earth/natural-earth-day.jpg"), { timeout: 1 }).catch(() => {});
   await page.waitForTimeout(2500);
 }
 
