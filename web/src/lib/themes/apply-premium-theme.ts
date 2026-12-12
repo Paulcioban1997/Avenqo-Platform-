@@ -179,7 +179,7 @@ export function buildPremiumThemeCss(theme: PremiumThemeColors): string {
         ...DARK_CARD.flatMap((color) => fadedRule(`dark:bg-[${color}]`, t.card)),
         ...DARK_RAISED.flatMap((color) => fadedRule(`dark:bg-[${color}]`, t.raised)),
         ...DARK_STRONG.flatMap((color) => fadedRule(`dark:bg-[${color}]`, t.strong)),
-        solid(["text-slate-400", "text-slate-500", "text-slate-600", "dark:text-slate-400", "dark:text-slate-500", "dark:text-slate-600"], "color", t.muted),
+        solid(["text-slate-400", "text-slate-500", "text-slate-600", "dark:text-slate-400", "dark:text-slate-500", "dark:text-slate-600", "text-[#94A3B8]", "dark:text-[#94A3B8]", "dark:text-[#9AA7B8]"], "color", t.muted),
       ]
     : [
         solid(["bg-white"], "background-color", t.card),
@@ -198,7 +198,7 @@ export function buildPremiumThemeCss(theme: PremiumThemeColors): string {
     const classes = isDark
       ? [`text-${name}-300`, `text-${name}-400`, `text-${name}-500`, `text-${name}-600`, `text-${name}-700`, `dark:text-${name}-300`, `dark:text-${name}-400`]
       : [`text-${name}-500`, `text-${name}-600`, `text-${name}-700`, `dark:text-${name}-400`];
-    const faded = [60, 70, 80].flatMap((value) => [`text-${name}-800/${value}`, `text-${name}-900/${value}`, `text-${name}-100/${value}`, `text-${name}-200/${value}`]);
+    const faded = [60, 70, 80].flatMap((value) => [`text-${name}-800/${value}`, `text-${name}-900/${value}`, `text-${name}-100/${value}`, `text-${name}-200/${value}`, `dark:text-${name}-100/${value}`, `dark:text-${name}-200/${value}`]);
     return solid(isDark ? [...classes, ...faded.filter((item) => /-(100|200)\//.test(item))] : [...classes, ...faded.filter((item) => /-(800|900)\//.test(item))], "color", color);
   });
   const softText = ensureContrast("#CBD5E1", [...readableOn, mixToward(t.strong, "#FFFFFF", 0.12)], 4.5, "lighten");
