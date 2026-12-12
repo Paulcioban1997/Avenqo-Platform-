@@ -46,7 +46,11 @@ class ThemePreferenceService:
         self._session = session
 
     def get(self, user: User) -> dict[str, Any]:
-        data = _parse(user.ui_preferences)
+        return self._view(user.ui_preferences)
+
+    @staticmethod
+    def _view(raw: str | None) -> dict[str, Any]:
+        data = _parse(raw)
         theme_id = str(data.get("theme_id") or "").strip() or None
         if theme_id and theme_id not in THEMES_BY_ID:
             theme_id = None
@@ -85,8 +89,10 @@ class ThemePreferenceService:
             else:
                 favorites = _normalize_favorites([*favorites, fav])
         data["favorite_theme_ids"] = favorites
-        user.ui_preferences = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        serialized = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        user.ui_preferences = serialized
         self._session.add(user)
         self._session.commit()
-        self._session.refresh(user)
-        return self.get(user)
+        # No refresh: a Super Admin session runs as avenqo_platform, which may
+        # read only granted users columns; the saved value is already in hand.
+        return self._view(serialized)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -95,6 +96,19 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
   String? _statusMessage;
   Map<String, dynamic>? _dashboard;
 
+  static const Duration _autoRefreshInterval = Duration(seconds: 30);
+  Timer? _refreshTimer;
+  bool _autoRefresh = true;
+  bool _connectionLost = false;
+  DateTime? _lastRefreshedAt;
+  String _period = 'day';
+  String? _productFilter;
+  String? _sourceFilter;
+  Map<String, dynamic>? _drilldown;
+  String? _drillTitle;
+  bool _drillLoading = false;
+  String? _drillError;
+
   static const List<Map<String, String>> _sectorOptions = [
     {'code': 'transport_logistics', 'label': 'Transport & Logistique'},
     {'code': 'hair_barbershop', 'label': 'Coiffure & Barbershop'},
@@ -117,19 +131,38 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
   void initState() {
     super.initState();
     _loadDashboard();
+    _startRefreshTimer();
+  }
+
+  void _startRefreshTimer() {
+    _refreshTimer?.cancel();
+    if (!_autoRefresh) return;
+    _refreshTimer = Timer.periodic(_autoRefreshInterval, (_) {
+      if (mounted && !_submitting && !_loading) _loadDashboard(silent: true);
+    });
   }
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     _itemController.dispose();
     _amountController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadDashboard() async {
-    setState(() => _loading = true);
+  String _filterQuery() {
+    final parts = <String>[];
+    final product = _productFilter;
+    final source = _sourceFilter;
+    if (product != null) parts.add('product_or_service=${Uri.encodeQueryComponent(product)}');
+    if (source != null) parts.add('source_id=${Uri.encodeQueryComponent(source)}');
+    return parts.isEmpty ? '' : '&${parts.join('&')}';
+  }
+
+  Future<void> _loadDashboard({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     try {
-      final res = await widget.api.get('/live/dashboard?window_days=30&sector_code=$_sectorCode');
+      final res = await widget.api.get('/live/dashboard?window_days=30&sector_code=$_sectorCode${_filterQuery()}');
       if (mounted && res is Map<String, dynamic>) {
         final nextCompany = res['company_id'] as String?;
         final nextUser = res['actor_user_id'] as String?;
@@ -139,12 +172,44 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
           _userId = nextUser;
           _dashboard = res;
           _loading = false;
+          _connectionLost = false;
+          _lastRefreshedAt = DateTime.now();
         });
         if (changed) await _loadQueue();
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _connectionLost = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _openDrilldown(String dimension, String value, String title) async {
+    setState(() {
+      _drillTitle = title;
+      _drilldown = null;
+      _drillError = null;
+      _drillLoading = true;
+    });
+    try {
+      final res = await widget.api.get(
+        '/live/drilldown?dimension=$dimension&value=${Uri.encodeQueryComponent(value)}'
+        '&window_days=30&sector_code=$_sectorCode${_filterQuery()}',
+      );
+      if (!mounted) return;
+      setState(() {
+        _drilldown = res is Map<String, dynamic> ? res : null;
+        _drillLoading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _drillLoading = false;
+          _drillError = 'Détail indisponible pour le moment';
+        });
       }
     }
   }
@@ -281,6 +346,8 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
               ),
           ],
         ),
+        const SizedBox(height: 10),
+        _buildStatusRow(),
         if (primaryCode != null) ...[
           const SizedBox(height: 10),
           Align(
@@ -362,6 +429,8 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        _buildFilters(),
         const SizedBox(height: 16),
         if (_loading)
           const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
@@ -407,6 +476,9 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
               },
             ),
           const SizedBox(height: 16),
+          if (events.isEmpty && (_dashboard?['empty'] == true)) _buildEmptyState(),
+          if (_dashboard?['empty'] != true) ..._buildAnalytics(),
+          if (_drillTitle != null) _buildDrilldown(),
           for (final ev in events.take(10))
             ListTile(
               contentPadding: EdgeInsets.symmetric(horizontal: isNarrow ? 4 : 8),
@@ -417,6 +489,319 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
             ),
         ],
       ],
+    );
+  }
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  Widget _buildStatusRow() {
+    final last = _lastRefreshedAt;
+    final lost = _connectionLost;
+    final serverLive = _dashboard?['is_live'] == true;
+    final syncText = last == null
+        ? 'Dernière actualisation : en attente'
+        : 'Dernière actualisation : ${_two(last.hour)}:${_two(last.minute)}:${_two(last.second)}';
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Chip(
+          avatar: Icon(lost ? Icons.cloud_off : Icons.cloud_done_outlined, size: 16, color: lost ? Colors.red : Colors.green),
+          label: Text(lost ? 'Connexion perdue' : (serverLive ? 'Connecté · flux actif' : 'Connecté')),
+        ),
+        Text(syncText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Switch(
+              value: _autoRefresh,
+              onChanged: (v) {
+                setState(() => _autoRefresh = v);
+                _startRefreshTimer();
+              },
+            ),
+            const Text('Actualisation auto (30 s)', style: TextStyle(fontSize: 12)),
+          ],
+        ),
+        IconButton(
+          tooltip: 'Rafraîchir maintenant',
+          onPressed: _loading ? null : () => _loadDashboard(silent: true),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilters() {
+    final options = _dashboard?['filter_options'] as Map<String, dynamic>?;
+    final products = ((options?['products'] as List<dynamic>?) ?? const []).whereType<Map<String, dynamic>>().toList();
+    final sources = ((options?['sources'] as List<dynamic>?) ?? const []).whereType<Map<String, dynamic>>().toList();
+    if (products.isEmpty && sources.isEmpty && _productFilter == null && _sourceFilter == null) {
+      return const SizedBox.shrink();
+    }
+    final hasFilter = _productFilter != null || _sourceFilter != null;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (products.isNotEmpty || _productFilter != null)
+          SizedBox(
+            width: 240,
+            child: DropdownButtonFormField<String?>(
+              key: ValueKey('product-filter-$_productFilter'),
+              value: _productFilter,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Produit / service'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Tous')),
+                for (final p in products)
+                  DropdownMenuItem<String?>(
+                    value: p['key']?.toString(),
+                    child: Text('${p['key']} (${p['count']})', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) {
+                setState(() => _productFilter = v);
+                _loadDashboard();
+              },
+            ),
+          ),
+        if (sources.isNotEmpty || _sourceFilter != null)
+          SizedBox(
+            width: 240,
+            child: DropdownButtonFormField<String?>(
+              key: ValueKey('source-filter-$_sourceFilter'),
+              value: _sourceFilter,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Source de données'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Toutes')),
+                for (final src in sources)
+                  DropdownMenuItem<String?>(
+                    value: src['id']?.toString(),
+                    child: Text(src['name']?.toString() ?? '', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) {
+                setState(() => _sourceFilter = v);
+                _loadDashboard();
+              },
+            ),
+          ),
+        if (hasFilter)
+          TextButton.icon(
+            onPressed: () {
+              setState(() {
+                _productFilter = null;
+                _sourceFilter = null;
+              });
+              _loadDashboard();
+            },
+            icon: const Icon(Icons.filter_alt_off),
+            label: const Text('Réinitialiser les filtres'),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Text('Aucune opération réelle pour le moment', style: TextStyle(fontWeight: FontWeight.bold)),
+            SizedBox(height: 6),
+            Text(
+              'Les graphiques apparaissent dès la première opération réelle. Alimentez ce tableau '
+              'par saisie directe ci-dessus, par webhook / API ou par connecteur depuis le web. '
+              'Aucune donnée fictive n\'est jamais mélangée aux données réelles.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static const Map<String, String> _periodLabels = {'hour': 'Heure', 'day': 'Jour', 'week': 'Semaine', 'month': 'Mois'};
+
+  String _delta(dynamic value) {
+    if (value is! num) return 'n/d';
+    final sign = value > 0 ? '+' : '';
+    return '$sign${value.toStringAsFixed(1)} %';
+  }
+
+  List<Widget> _buildAnalytics() {
+    final comparisons = _dashboard?['comparisons'] as Map<String, dynamic>?;
+    final current = comparisons?[_period] as Map<String, dynamic>?;
+    final hourly = ((_dashboard?['hourly_activity'] as List<dynamic>?) ?? const []).whereType<Map<String, dynamic>>().toList();
+    final distributions = _dashboard?['distributions'] as Map<String, dynamic>?;
+    final byType = ((distributions?['by_event_type'] as List<dynamic>?) ?? const []).whereType<Map<String, dynamic>>().toList();
+    return [
+      if (current != null)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Comparaison de périodes', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final e in _periodLabels.entries)
+                      ChoiceChip(
+                        label: Text(e.value),
+                        selected: _period == e.key,
+                        onSelected: (_) => setState(() => _period = e.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('Opérations : ${current['events']} vs ${current['previous_events']} (${_delta(current['events_delta_percent'])})'),
+                Text('Chiffre d\'affaires : ${current['revenue']} vs ${current['previous_revenue']} (${_delta(current['revenue_delta_percent'])})'),
+              ],
+            ),
+          ),
+        ),
+      if (hourly.isNotEmpty) _buildHourlyHistogram(hourly),
+      if (byType.isNotEmpty) _buildDistribution(byType),
+    ];
+  }
+
+  Widget _buildHourlyHistogram(List<Map<String, dynamic>> hourly) {
+    final recent = hourly.length > 24 ? hourly.sublist(hourly.length - 24) : hourly;
+    final maxEvents = recent.map((h) => (h['events'] as num?) ?? 0).fold<num>(1, (a, b) => max(a, b));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Activité par heure (touchez une barre pour le détail)', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 96,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final h in recent)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        label: 'Heure ${h['period']}: ${h['events']} opérations',
+                        child: GestureDetector(
+                          key: ValueKey('hour-bar-${h['period']}'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _openDrilldown('hour', h['period'].toString(), 'Heure ${_shortHour(h['period'].toString())}'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 1),
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: FractionallySizedBox(
+                                heightFactor: max(0.04, ((h['events'] as num?) ?? 0) / maxEvents).toDouble(),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _shortHour(String iso) {
+    final parsed = DateTime.tryParse(iso)?.toLocal();
+    return parsed == null ? iso : '${_two(parsed.hour)}h';
+  }
+
+  Widget _buildDistribution(List<Map<String, dynamic>> rows) {
+    final maxValue = rows.map((r) => (r['value'] as num?) ?? 0).fold<num>(1, (a, b) => max(a, b));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Répartition par type d\'opération', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            for (final r in rows)
+              InkWell(
+                key: ValueKey('type-bar-${r['key']}'),
+                onTap: () => _openDrilldown('event_type', r['key'].toString(), _labelEvent(r['key'].toString())),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${_labelEvent(r['key'].toString())} · ${r['value']}', style: const TextStyle(fontSize: 12)),
+                      const SizedBox(height: 2),
+                      LinearProgressIndicator(value: (((r['value'] as num?) ?? 0) / maxValue).toDouble()),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrilldown() {
+    final data = _drilldown;
+    final events = ((data?['events'] as List<dynamic>?) ?? const []).whereType<Map<String, dynamic>>().toList();
+    return Card(
+      key: const ValueKey('live-drilldown'),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('Détail : $_drillTitle', style: const TextStyle(fontWeight: FontWeight.bold))),
+                IconButton(
+                  tooltip: 'Fermer le détail',
+                  onPressed: () => setState(() {
+                    _drillTitle = null;
+                    _drilldown = null;
+                  }),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            if (_drillLoading) const LinearProgressIndicator(),
+            if (_drillError != null) Text(_drillError!),
+            if (data != null) ...[
+              Text('${data['total_events']} opérations · ${data['revenue']} ${data['currency'] ?? ''}'),
+              for (final ev in events.take(10))
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${_labelEvent(ev['event_type']?.toString() ?? '')} · ${ev['product_or_service'] ?? ''}'),
+                  subtitle: Text('${ev['occurred_at']}'),
+                  trailing: ev['amount'] != null ? Text('${ev['amount']}') : null,
+                ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

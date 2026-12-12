@@ -32,6 +32,8 @@ import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { qualityCopyFor } from "@/lib/i18n/quality-copy";
+import { DataQualityExplainer, QualityBadge } from "@/components/connections/data-quality-explainer";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { useOptionalSession } from "@/lib/session-context";
@@ -1606,7 +1608,7 @@ export function ConnectionsView() {
                   <th className="py-3 px-4">{connector.fileImportTitle}</th>
                   <th className="py-3 px-4">{company.connectionsStatRowsLabel}</th>
                   <th className="py-3 px-4">{company.connectionsStatColumnsLabel}</th>
-                  <th className="py-3 px-4">{locale.startsWith("fr") ? "Qualité des données" : "Data Quality"}</th>
+                  <th className="py-3 px-4">{qualityCopyFor(locale).title}</th>
                   <th className="py-3 px-4">{company.connectionsStatUpdatedLabel}</th>
                   <th className="py-3 px-4">{t.integrations.statusConnected}</th>
                   <th className="py-3 px-4 text-right">{connector.connection}</th>
@@ -1628,11 +1630,8 @@ export function ConnectionsView() {
                       {ds.columns_count || ds.columns?.length || "—"}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 text-[10px] font-bold font-mono">
-                        {ds.quality_score != null
-                          ? `${Math.round(ds.quality_score > 1 ? ds.quality_score : ds.quality_score * 100)} %`
-                          : "100 %"}
-                      </span>
+                      <QualityBadge score={ds.quality_score} locale={locale} copy={qualityCopyFor(locale)} />
+                      <DataQualityExplainer datasetId={ds.id} locale={locale} onRecomputed={() => void loadData()} />
                     </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
                       {ds.uploaded_at

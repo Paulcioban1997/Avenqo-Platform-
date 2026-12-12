@@ -65,6 +65,10 @@ from shared.ai_engine.dataset_ingestion.prepared_dataset import PreparedCompanyD
 from shared.ai_engine.dataset_ingestion.profiling import CompanyDatasetProfile, DatasetProfiler
 from shared.ai_engine.dataset_ingestion.quality import DataQualityStatus
 from shared.ai_engine.dataset_ingestion.quality_context import build_quality_assessment
+from shared.ai_engine.dataset_ingestion.quality_explanation import (
+    QUALITY_ENGINE_VERSION,
+    build_quality_explanation,
+)
 from shared.ai_engine.dataset_ingestion.readiness import CapabilityReadiness, assess_capability_readiness
 from shared.ai_engine.dataset_ingestion.storage import DatasetStorage, LocalDatasetStorage
 from shared.ai_engine.dataset_management.service import DatasetManagementService
@@ -688,6 +692,8 @@ class CompanyDatasetIngestionService:
                     else {}
                 ),
                 "quality_score_detail": dict(quality.score_detail),
+                "quality_engine_version": QUALITY_ENGINE_VERSION,
+                "quality_explanation": build_quality_explanation(quality),
                 "quality_anomalies": [
                     {
                         "code": item.code,

@@ -27,7 +27,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    columns = {column["name"] for column in inspect(bind).get_columns("users")}
-    if "ui_preferences" in columns:
-        op.drop_column("users", "ui_preferences")
+    # The column and every saved preference are kept: rolling back never
+    # discards user data (same policy as 0104). An unused nullable column is
+    # harmless to the previous application version.
+    return None
