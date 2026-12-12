@@ -32,6 +32,8 @@ from backend.app.routers.hr import router as hr_router
 from backend.app.routers.fx_display import router as fx_display_router
 from backend.app.routers.health import router as health_router
 from backend.app.routers.internal_commerce import router as internal_commerce_router
+from backend.app.routers.internal_platform_metrics import router as internal_platform_metrics_router
+from backend.app.routers.platform_metrics import router as platform_metrics_router
 from backend.app.routers.internal_retraining import router as internal_retraining_router
 from backend.app.routers.internal_connector_ai import router as internal_connector_ai_router
 from backend.app.routers.internal_versioning import router as internal_versioning_router
@@ -89,6 +91,7 @@ api_router.include_router(
 api_router.include_router(ai_support_router, prefix="/api/v1")
 api_router.include_router(admin_router, prefix="/api/v1")
 api_router.include_router(platform_admin_router, prefix="/api/v1")
+api_router.include_router(platform_metrics_router, prefix="/api/v1")
 api_router.include_router(ceo_command_center_router, prefix="/api/v1")
 api_router.include_router(
 	assistants_router,
@@ -211,6 +214,7 @@ api_router.include_router(
 api_router.include_router(internal_retraining_router, prefix="/internal")
 api_router.include_router(internal_connector_ai_router, prefix="/internal")
 api_router.include_router(internal_commerce_router, prefix="/internal")
+api_router.include_router(internal_platform_metrics_router, prefix="/internal")
 
 # Routeur interne (Model Versioning Enterprise, Phase 9) : idem, jamais
 # consommé par le frontend utilisateur.

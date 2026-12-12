@@ -119,6 +119,26 @@ class Settings(BaseSettings):
         ge=0,
         alias="PLATFORM_RECONCILIATION_INITIAL_DELAY_SECONDS",
     )
+    platform_health_probe_enabled: bool = Field(
+        default=False,
+        alias="PLATFORM_HEALTH_PROBE_ENABLED",
+    )
+    platform_health_probe_interval_seconds: int = Field(
+        default=300,
+        ge=60,
+        alias="PLATFORM_HEALTH_PROBE_INTERVAL_SECONDS",
+    )
+    platform_health_probe_initial_delay_seconds: float = Field(
+        default=20.0,
+        ge=0,
+        alias="PLATFORM_HEALTH_PROBE_INITIAL_DELAY_SECONDS",
+    )
+    platform_health_retention_days: int = Field(
+        default=90,
+        ge=7,
+        le=400,
+        alias="PLATFORM_HEALTH_RETENTION_DAYS",
+    )
     llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
     llm_model: str = Field(default="gpt-6.2-sol", alias="LLM_MODEL")
     # Chaque fournisseur IA a son propre espace de noms de modèles (les modèles

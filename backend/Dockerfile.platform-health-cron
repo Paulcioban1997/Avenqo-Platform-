@@ -1,0 +1,16 @@
+# syntax=docker/dockerfile:1
+# HTTP trigger only: no API requirements, database client, ML packages, migrations or volume.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/srv
+
+WORKDIR /srv
+
+COPY backend/app/services/scheduler_http.py backend/app/services/scheduler_http.py
+COPY backend/app/services/platform_health_cron_trigger.py backend/app/services/platform_health_cron_trigger.py
+
+USER 65532:65532
+HEALTHCHECK NONE
+CMD ["python", "-m", "backend.app.services.platform_health_cron_trigger"]

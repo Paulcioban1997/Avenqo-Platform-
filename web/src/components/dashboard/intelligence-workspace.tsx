@@ -7,6 +7,8 @@ import { ArrowRight, ChartNoAxesCombined, Globe2, Info, Radio } from "lucide-rea
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { useSession } from "@/lib/session-context";
+import { getAppTranslations } from "@/lib/i18n/app-dictionary";
+import { premiumCopy } from "@/components/premium/premium-copy";
 import { DashboardView } from "./dashboard-view";
 import { LiveDashboardPanel } from "./live-dashboard-panel";
 import { AccountingView } from "@/components/accounting/accounting-view";
@@ -21,12 +23,17 @@ const MODE_TONE = {
   live: "bg-emerald-700 text-white",
 } as const;
 
+function greetingKey(date: Date): "greetingMorning" | "greetingAfternoon" | "greetingEvening" {
+  const hour = date.getHours();
+  return hour < 12 ? "greetingMorning" : hour < 18 ? "greetingAfternoon" : "greetingEvening";
+}
+
 export function IntelligenceWorkspace({ accounting = false }: { accounting?: boolean }) {
-  const { identity } = useSession();
+  const { identity, activeDataSources } = useSession();
   const scope = `${identity?.company.id}:${identity?.user.id}`;
   const [firstScope] = useState(scope);
   // Changing company or employee must discard the previous workspace's state, including a mode deep link.
-  return <Suspense fallback={null}><Workspace key={scope} companyId={identity?.company.id ?? ""} accounting={accounting} ignoreLocation={firstScope !== scope} /></Suspense>;
+  return <Suspense fallback={null}><Workspace key={scope} companyId={identity?.company.id ?? ""} firstName={identity?.user.first_name ?? ""} hasSources={(activeDataSources?.length ?? 0) > 0} accounting={accounting} ignoreLocation={firstScope !== scope} /></Suspense>;
 }
 
 function clearModeFromLocation() {
@@ -36,14 +43,17 @@ function clearModeFromLocation() {
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
 }
 
-function Workspace({ accounting, companyId, ignoreLocation }: { accounting: boolean; companyId: string; ignoreLocation: boolean }) {
+function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocation }: { accounting: boolean; companyId: string; firstName: string; hasSources: boolean; ignoreLocation: boolean }) {
+  const premium = premiumCopy(useLocale().locale);
+  const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
+  const [controlsSlot, setControlsSlot] = useState<HTMLElement | null>(null);
   const { locale } = useLocale();
   const t = useCallback((french: string, english: string) => globalV3Text(locale, french, english), [locale]);
   const choices = (accounting ? ["history", "live"] : ["global", "live", "history"]) as Mode[];
   const allowed = useCallback((value: unknown): value is Mode => isDataMode(value) && (!accounting || value !== "global"), [accounting]);
   const searchParams = useSearchParams();
   const requested = ignoreLocation ? null : searchParams?.get("mode") ?? null;
-  const [mode, setMode] = useState<Mode | null>(() => allowed(requested) ? requested : accounting ? null : "global");
+  const [mode, setMode] = useState<Mode | null>(() => allowed(requested) ? requested : accounting ? null : hasSources ? "history" : "global");
   const [visited, setVisited] = useState<Mode[]>(() => (mode ? [mode] : []));
   const [seenRequest, setSeenRequest] = useState(requested);
   if (requested !== seenRequest) {
@@ -103,34 +113,56 @@ function Workspace({ accounting, companyId, ignoreLocation }: { accounting: bool
     : choice === "history"
       ? t("Documents importés, périodes, rapports et sources sélectionnées.", "Imported documents, periods, reports and selected sources.")
       : t("Événements autorisés, activité sectorielle et état des synchronisations.", "Authorized events, sector activity and synchronization status.");
-  const snapshotNotice = t("Un fichier importé est un instantané, pas un flux en temps réel.", "An imported file is a snapshot, not a real-time feed.");
+  const snapshotNotice = premium.snapshotNotice;
 
-  return <section aria-label={modesLabel} data-company-id={companyId} className="w-full min-w-0 space-y-5 text-slate-900 sm:space-y-6 dark:text-slate-100">
-    <div data-testid="data-mode-bar" className="sticky top-[var(--app-header-h,0px)] z-20 -mx-1 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur sm:mx-0 sm:p-2 dark:border-white/10 dark:bg-[#0B132B]/95">
-      <div role="tablist" aria-label={modesLabel} className={`grid gap-1.5 ${choices.length === 3 ? "grid-cols-3" : "grid-cols-2"} sm:flex sm:flex-wrap`}>
-        {choices.map((choice, index) => {
-          const selected = mode === choice;
-          const Icon = MODE_ICON[choice];
-          return <button
-            key={choice}
-            ref={(element) => { tabRefs.current[choice] = element; }}
-            id={`data-mode-tab-${choice}`}
-            type="button"
-            role="tab"
-            data-mode={choice}
-            aria-selected={selected}
-            aria-controls={`data-mode-panel-${choice}`}
-            tabIndex={selected || (!mode && index === 0) ? 0 : -1}
-            onClick={() => select(choice)}
-            onKeyDown={(event) => onTabKeyDown(event, index)}
-            className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-center text-xs font-semibold leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:flex-row sm:gap-2 sm:px-4 sm:py-2 sm:text-sm ${selected ? MODE_TONE[choice] : "border border-slate-300 text-slate-800 hover:bg-slate-100 dark:border-white/20 dark:text-slate-100 dark:hover:bg-white/10"}`}
-          >
-            <Icon aria-hidden className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{labelFor(choice)}</span>
-          </button>;
-        })}
+  const modeTabs = <div role="tablist" aria-label={modesLabel} className="pw-segment max-w-full">
+    {choices.map((choice, index) => {
+      const selected = mode === choice;
+      const Icon = MODE_ICON[choice];
+      return <button
+        key={choice}
+        ref={(element) => { tabRefs.current[choice] = element; }}
+        id={`data-mode-tab-${choice}`}
+        type="button"
+        role="tab"
+        data-mode={choice}
+        aria-selected={selected}
+        aria-controls={`data-mode-panel-${choice}`}
+        tabIndex={selected || (!mode && index === 0) ? 0 : -1}
+        onClick={() => select(choice)}
+        onKeyDown={(event) => onTabKeyDown(event, index)}
+        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--pw-accent)"
+      >
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{labelFor(choice)}</span>
+      </button>;
+    })}
+  </div>;
+  const greetingText = getAppTranslations(locale).dashboard[greetingKey(new Date())];
+  const slotsReady = mode === "history" && !accounting ? { subtitle: subtitleSlot, controls: controlsSlot } : undefined;
+
+  return <section aria-label={modesLabel} data-company-id={companyId} className="pw-fit w-full min-w-0 space-y-3.5 text-(--pw-text)">
+    <div data-testid="data-mode-bar" className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
+      {!accounting && <div className="pw-head-left min-w-0 basis-80 max-w-md shrink">
+        <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">{premium.greeting(firstName, greetingText)}</h1>
+        <p className="mt-0.5 text-xs text-(--pw-muted)">{premium.greetingSub}</p>
+      </div>}
+      <div className="flex min-w-0 flex-1 basis-[28rem] flex-wrap items-center justify-end gap-2">
+        {modeTabs}
+        <div ref={setControlsSlot} className="min-w-0 max-w-full empty:hidden" />
       </div>
     </div>
+    {!accounting && <div className="pw-source-line flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 empty:hidden">
+      <p ref={setSubtitleSlot} className="text-[11px] text-(--pw-muted) empty:hidden" />
+      {mode === "history" && <p className="flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
+        <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
+        <span>{snapshotNotice}</span>
+      </p>}
+    </div>}
+    {accounting && mode === "history" && <p className="flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
+      <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
+      <span>{snapshotNotice}</span>
+    </p>}
     {!mode && <div className="mx-auto w-full max-w-6xl py-4 sm:py-10">
       <p className="text-center text-xs font-bold tracking-widest text-blue-600 sm:text-sm dark:text-blue-400">AVENQO · BUSINESS INTELLIGENCE</p>
       <h1 className="mt-3 text-center text-2xl font-extrabold sm:mt-4 sm:text-4xl">{t("Choisissez votre mode de données", "Choose your data mode")}</h1>
@@ -150,12 +182,8 @@ function Workspace({ accounting, companyId, ignoreLocation }: { accounting: bool
     </div>}
     {/* Activity preserves each view's local filters while suspending effects/SSE when hidden. */}
     {visited.includes("history") && <Activity mode={mode === "history" ? "visible" : "hidden"}>
-      <div role="tabpanel" id="data-mode-panel-history" aria-labelledby="data-mode-tab-history" className="w-full space-y-4">
-        <p className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-100">
-          <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>{snapshotNotice}</span>
-        </p>
-        {accounting ? <AccountingView /> : <DashboardView historicalOnly />}
+      <div role="tabpanel" id="data-mode-panel-history" aria-labelledby="data-mode-tab-history" className="pw-fit w-full space-y-4">
+        {accounting ? <AccountingView /> : <DashboardView historicalOnly headerSlots={slotsReady} />}
       </div>
     </Activity>}
     {visited.includes("global") && <Activity mode={mode === "global" ? "visible" : "hidden"}>
