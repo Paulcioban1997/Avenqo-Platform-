@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Activity, AlertTriangle, CheckCircle2, CircleHelp, FileUp, Info, Layers, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { Donut, DualAreaChart, MiniBar, PALETTE, RingGauge, type DonutSlice } from "./charts";
 import { locateRegion } from "./geo-centroids";
+import { ReliabilityMethod } from "./reliability-method";
 import { WorldDotMap, type MapMarker } from "./world-dot-map";
 import type { PremiumCopy } from "./premium-copy";
 import type { ProductSales, QualityState } from "./use-dashboard-extras";
@@ -54,7 +55,7 @@ export function PanelCard({
 
 export function PanelEmpty({ children, icon }: { children: React.ReactNode; icon?: React.ReactNode }) {
   return (
-    <div role="note" className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-(--pw-border) px-3 py-5 text-center text-[11px] leading-relaxed text-(--pw-muted)">
+    <div role="note" className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-(--pw-border) px-3 py-5 text-center text-[12px] leading-relaxed text-(--pw-muted)">
       <span className="text-(--pw-accent)">{icon ?? <Info size={18} aria-hidden="true" />}</span>
       <p className="max-w-[26ch] sm:max-w-none">{children}</p>
     </div>
@@ -116,7 +117,7 @@ export function TrendPanel({
       title={title}
       testId="trend-panel"
       action={
-        <div className="flex items-center gap-3 text-[10px] font-semibold text-(--pw-muted)">
+        <div className="flex items-center gap-3 text-[11px] font-semibold text-(--pw-muted)">
           <span className="inline-flex items-center gap-1"><i className="size-2 rounded-full bg-(--pw-primary)" />{revenueLabel}</span>
           <span className="inline-flex items-center gap-1"><i className="size-2 rounded-full bg-(--pw-violet)" />{ordersLabel}</span>
         </div>
@@ -156,13 +157,13 @@ export function TrendPanel({
             </button>
           )}
           {selected ? (
-            <div role="status" className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-lg border border-(--pw-border-soft) bg-(--pw-chip) px-3 py-1.5 text-[11px]">
+            <div role="status" className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-lg border border-(--pw-border-soft) bg-(--pw-chip) px-3 py-1.5 text-[12px]">
               <span className="font-semibold text-(--pw-muted)">{selected.period}</span>
               <span className="font-bold tabular-nums text-(--pw-text)">{renderSelectedAmount(selected)}</span>
               <span className="font-semibold tabular-nums text-(--pw-muted)">{selected.orders.toLocaleString(intlLocale)} {copy.chartOrdersAxis}</span>
             </div>
           ) : (
-            <p className="mt-1.5 text-[10px] text-(--pw-muted)">{copy.chartHint} {copy.chartCurrencyNote}</p>
+            <p className="mt-1.5 text-[11px] text-(--pw-muted)">{copy.chartHint} {copy.chartCurrencyNote}</p>
           )}
         </>
       )}
@@ -180,6 +181,7 @@ export function QualityPanel({
   selectedId,
   onSelect,
   intlLocale,
+  locale,
 }: {
   copy: PremiumCopy;
   state: QualityState;
@@ -187,6 +189,7 @@ export function QualityPanel({
   selectedId: string | null;
   onSelect: (datasetId: string) => void;
   intlLocale: string;
+  locale: string;
 }) {
   const level = state.status === "ready" && state.view.headline !== null
     ? state.view.headline >= 90 ? copy.qualityExcellent : state.view.headline >= 75 ? copy.qualityGood : state.view.headline >= 50 ? copy.qualityFair : copy.qualityPoor
@@ -196,9 +199,9 @@ export function QualityPanel({
       title={copy.qualityTitle}
       testId="quality-panel"
       action={
-        <Link href="/connections" className="pw-link" aria-label={copy.qualityDetails} title={`${copy.qualityDetails}. ${copy.qualityBasis}`}>
-          <CircleHelp size={13} aria-hidden="true" />
-        </Link>
+        state.status === "ready"
+          ? <ReliabilityMethod copy={copy} view={state.view} locale={locale} intlLocale={intlLocale} />
+          : <Link href="/connections" className="pw-link" aria-label={copy.qualityDetails} title={`${copy.qualityDetails}. ${copy.qualityBasis}`}><CircleHelp size={15} aria-hidden="true" /></Link>
       }
     >
       {state.status === "loading" ? (
@@ -212,16 +215,16 @@ export function QualityPanel({
           <RingGauge
             value={state.view.headline ?? 0}
             label={`${(state.view.headline ?? 0).toLocaleString(intlLocale)}%`}
-            sublabel={copy.qualityScore}
+            sublabel={copy.reliabilityScore}
             size={104}
           />
-          <p className="text-center text-[11px] font-bold text-(--pw-positive)">{level}</p>
+          <p className="text-center text-[12px] font-bold text-(--pw-positive)">{level}</p>
           <dl className="grid w-full grid-cols-3 gap-x-2 gap-y-1.5 text-center">
             {state.view.scores.filter((score) => score.key !== "quality").map((score) => (
               <div key={score.key} className="min-w-0 rounded-lg bg-(--pw-chip) px-1.5 py-1">
-                <dt className="truncate text-[9.5px] font-semibold text-(--pw-muted)">{SUB_LABEL(copy, score.key)}</dt>
+                <dt className="truncate text-[11px] font-semibold text-(--pw-muted)">{SUB_LABEL(copy, score.key)}</dt>
                 <dd className="text-[13px] font-extrabold tabular-nums text-(--pw-text)">
-                  {score.applicable && score.value !== null ? `${score.value.toLocaleString(intlLocale)}%` : <span className="text-[10px] font-semibold text-(--pw-muted)">{copy.qualityNotApplicable}</span>}
+                  {score.applicable && score.value !== null ? `${score.value.toLocaleString(intlLocale)}%` : <span className="text-[11px] font-semibold text-(--pw-muted)">{copy.qualityNotApplicable}</span>}
                 </dd>
               </div>
             ))}
@@ -229,12 +232,12 @@ export function QualityPanel({
         </div>
       )}
       {sources.length > 1 && (
-        <label className="mt-2 block text-[10px] text-(--pw-muted)">
+        <label className="mt-2 block text-[11px] text-(--pw-muted)">
           <span className="sr-only">{copy.assistantSource}</span>
           <select
             value={selectedId ?? ""}
             onChange={(event) => onSelect(event.target.value)}
-            className="w-full truncate rounded-lg border border-(--pw-border) bg-(--pw-surface) px-2 py-1 text-[11px] text-(--pw-text)"
+            className="w-full truncate rounded-lg border border-(--pw-border) bg-(--pw-surface) px-2 py-1 text-[12px] text-(--pw-text)"
           >
             {sources.map((source) => <option key={source.dataset_id ?? source.source_id} value={source.dataset_id ?? ""}>{source.display_name}</option>)}
           </select>
@@ -282,9 +285,9 @@ export function ProductsPanel({
           <ul className="space-y-2">
             {rows.map((row, index) => (
               <li key={row.name} className="min-w-0">
-                <div className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold" style={{ background: `color-mix(in srgb, ${PALETTE[index % PALETTE.length]} 22%, transparent)`, color: PALETTE[index % PALETTE.length] }}>{index + 1}</span>
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold" style={{ background: `color-mix(in srgb, ${PALETTE[index % PALETTE.length]} 22%, transparent)`, color: PALETTE[index % PALETTE.length] }}>{index + 1}</span>
                     <span className="truncate font-semibold text-(--pw-text)" title={row.name}>{row.name}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
@@ -338,7 +341,7 @@ export function DistributionPanel({
           <Donut slices={slices} centerTop={compact(intlLocale, total, currency)} centerBottom={copy.totalRevenue} size={112} />
           <ul className="min-w-0 flex-1 space-y-1.5">
             {slices.map((slice) => (
-              <li key={slice.label} className="flex items-center justify-between gap-2 text-[11px]">
+              <li key={slice.label} className="flex items-center justify-between gap-2 text-[12px]">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <i className="size-2 shrink-0 rounded-full" style={{ background: slice.color }} />
                   <span className="truncate text-(--pw-text)" title={slice.label}>{slice.label}</span>
@@ -392,7 +395,7 @@ export function RegionPanel({
           </div>
           <ul className="grid grid-cols-2 gap-x-3 gap-y-1">
             {items.slice(0, 4).map((item, index) => (
-              <li key={item.label} className="flex min-w-0 items-center justify-between gap-1.5 text-[10.5px]">
+              <li key={item.label} className="flex min-w-0 items-center justify-between gap-1.5 text-[12px]">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <i className="size-1.5 shrink-0 rounded-full" style={{ background: PALETTE[index % PALETTE.length] }} />
                   <span className="truncate text-(--pw-text)" title={item.label}>{item.label}</span>
@@ -401,7 +404,7 @@ export function RegionPanel({
               </li>
             ))}
           </ul>
-          {unplaced > 0 && <p className="text-[9.5px] text-(--pw-muted)">{copy.regionUnplaced(unplaced)}</p>}
+          {unplaced > 0 && <p className="text-[11px] text-(--pw-muted)">{copy.regionUnplaced(unplaced)}</p>}
         </div>
       )}
     </PanelCard>
@@ -455,15 +458,15 @@ export function ActivityPanel({ copy, entries, intlLocale, loading }: { copy: Pr
             const failed = entry.kind === "sync_failed";
             const label = entry.kind === "sync" || failed ? copy.activitySync : entry.kind.includes("model") ? copy.activityModel : copy.activityImported;
             return (
-              <li key={entry.id} className="flex min-w-0 items-center gap-2.5 text-[11px]">
+              <li key={entry.id} className="flex min-w-0 items-center gap-2.5 text-[12px]">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-lg" style={{ background: failed ? "color-mix(in srgb, var(--pw-negative) 20%, transparent)" : "color-mix(in srgb, var(--pw-primary) 20%, transparent)", color: failed ? "var(--pw-negative)" : "var(--pw-primary)" }}>
                   {failed ? <AlertTriangle size={12} aria-hidden="true" /> : entry.kind === "sync" ? <RefreshCw size={12} aria-hidden="true" /> : <FileUp size={12} aria-hidden="true" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-(--pw-text)" title={entry.title}>{entry.title}</span>
-                  <span className="block truncate text-[10px] text-(--pw-muted)">{label}</span>
+                  <span className="block truncate text-[11px] text-(--pw-muted)">{label}</span>
                 </span>
-                <time className="shrink-0 text-[10px] text-(--pw-muted)" dateTime={entry.at ?? undefined}>{relativeTime(intlLocale, entry.at)}</time>
+                <time className="shrink-0 text-[11px] text-(--pw-muted)" dateTime={entry.at ?? undefined}>{relativeTime(intlLocale, entry.at)}</time>
               </li>
             );
           })}
@@ -485,13 +488,13 @@ export function StatusPanel({ copy, status }: { copy: PremiumCopy; status: Syste
   const overall = status.overall === "ok" ? copy.statusAllOk : status.overall === "degraded" ? copy.statusDegraded : status.overall === "down" ? copy.statusDown : copy.statusUnknown;
   return (
     <PanelCard title={copy.statusTitle} testId="status-panel" icon={status.overall === "ok" ? <CheckCircle2 size={14} aria-hidden="true" /> : <Activity size={14} aria-hidden="true" />}>
-      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold" style={{ color: STATE_COLOR[status.overall] }}>
+      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold" style={{ color: STATE_COLOR[status.overall] }}>
         <i className="size-2 rounded-full" style={{ background: STATE_COLOR[status.overall], boxShadow: `0 0 8px ${STATE_COLOR[status.overall]}` }} />
         {overall}
       </p>
       <ul className="space-y-1.5">
         {status.rows.map((row) => (
-          <li key={row.id} className="flex items-center justify-between gap-2 text-[11px]">
+          <li key={row.id} className="flex items-center justify-between gap-2 text-[12px]">
             <span className="text-(--pw-text)">{copy.statusRows[row.id]}</span>
             <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: STATE_COLOR[row.state] }}>
               <i className="size-1.5 rounded-full" style={{ background: STATE_COLOR[row.state] }} />

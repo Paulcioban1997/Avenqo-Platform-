@@ -111,7 +111,7 @@ export function AssistantPanel({
         </span>
         <div className="min-w-0 flex-1 leading-tight">
           <h2 className="truncate text-[13px] font-bold text-(--pw-text)">{copy.assistantTitle}</h2>
-          <p className="text-[10px] font-semibold text-(--pw-positive)">{copy.assistantSubtitle}</p>
+          <p className="text-[11px] font-semibold text-(--pw-positive)">{copy.assistantSubtitle}</p>
         </div>
         <button type="button" onClick={onOpenFull} aria-label={copy.assistantOpenFull} title={copy.assistantOpenFull} className="rounded-md p-1.5 text-(--pw-muted) hover:bg-(--pw-chip) hover:text-(--pw-text)">
           <Maximize2 className="size-3.5" aria-hidden="true" />
@@ -124,7 +124,7 @@ export function AssistantPanel({
       <div className="pw-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-3" aria-live="polite">
         <div className="flex gap-2">
           <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-(--pw-chip) text-(--pw-accent)"><Sparkles className="size-3" aria-hidden="true" /></span>
-          <p className="rounded-xl rounded-ss-sm bg-(--pw-chip) px-3 py-2 text-[11px] leading-relaxed text-(--pw-text)">{copy.assistantGreeting(firstName)}</p>
+          <p className="rounded-xl rounded-ss-sm bg-(--pw-chip) px-3 py-2 text-[12px] leading-relaxed text-(--pw-text)">{copy.assistantGreeting(firstName)}</p>
         </div>
 
         {messages.length === 0 && (
@@ -137,7 +137,7 @@ export function AssistantPanel({
                     type="button"
                     onClick={() => void send(action.prompt)}
                     disabled={thinking}
-                    className="flex w-full items-center gap-2 rounded-lg border border-(--pw-border-soft) bg-[color-mix(in_srgb,var(--pw-surface)_70%,transparent)] px-2.5 py-2 text-start text-[11px] font-semibold text-(--pw-text) transition-colors hover:border-(--pw-border) hover:bg-(--pw-chip) disabled:opacity-60"
+                    className="flex w-full items-center gap-2 rounded-lg border border-(--pw-border-soft) bg-[color-mix(in_srgb,var(--pw-surface)_70%,transparent)] px-2.5 py-2 text-start text-[12px] font-semibold text-(--pw-text) transition-colors hover:border-(--pw-border) hover:bg-(--pw-chip) disabled:opacity-60"
                   >
                     <Icon className="size-3.5 shrink-0 text-(--pw-accent)" />
                     <span className="min-w-0 flex-1">{action.label}</span>
@@ -154,13 +154,13 @@ export function AssistantPanel({
             {message.sender === "assistant" && (
               <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-(--pw-chip) text-(--pw-accent)"><Sparkles className="size-3" aria-hidden="true" /></span>
             )}
-            <div className={`max-w-[88%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[11px] leading-relaxed ${message.sender === "user" ? "rounded-ee-sm bg-(--pw-primary) text-white" : message.failed ? "rounded-ss-sm bg-[color-mix(in_srgb,var(--pw-warning)_14%,transparent)] text-(--pw-text)" : "rounded-ss-sm bg-(--pw-chip) text-(--pw-text)"}`}>
+            <div className={`max-w-[88%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[12px] leading-relaxed ${message.sender === "user" ? "rounded-ee-sm bg-(--pw-primary) text-white" : message.failed ? "rounded-ss-sm bg-[color-mix(in_srgb,var(--pw-warning)_14%,transparent)] text-(--pw-text)" : "rounded-ss-sm bg-(--pw-chip) text-(--pw-text)"}`}>
               {message.content}
-              {message.sourceName && <p className="mt-1.5 border-t border-(--pw-border-soft) pt-1 text-[9.5px] text-(--pw-muted)">{copy.assistantSource} : {message.sourceName}</p>}
+              {message.sourceName && <p className="mt-1.5 border-t border-(--pw-border-soft) pt-1 text-[11px] text-(--pw-muted)">{copy.assistantSource} : {message.sourceName}</p>}
             </div>
           </div>
         ))}
-        {thinking && <p role="status" className="ps-8 text-[10.5px] text-(--pw-muted) motion-safe:animate-pulse">{copy.assistantThinking}</p>}
+        {thinking && <p role="status" className="ps-8 text-[12px] text-(--pw-muted) motion-safe:animate-pulse">{copy.assistantThinking}</p>}
         <div ref={endRef} />
       </div>
 
@@ -177,7 +177,7 @@ export function AssistantPanel({
           placeholder={copy.assistantPlaceholder}
           aria-label={copy.assistantPlaceholder}
           maxLength={2000}
-          className="h-9 min-w-0 flex-1 rounded-lg border border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-canvas)_60%,transparent)] px-3 text-[11px] text-(--pw-text) placeholder:text-(--pw-faint) focus-visible:outline-2 focus-visible:outline-(--pw-accent)"
+          className="h-9 min-w-0 flex-1 rounded-lg border border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-canvas)_60%,transparent)] px-3 text-[12px] text-(--pw-text) placeholder:text-(--pw-faint) focus-visible:outline-2 focus-visible:outline-(--pw-accent)"
         />
         <button
           type="submit"

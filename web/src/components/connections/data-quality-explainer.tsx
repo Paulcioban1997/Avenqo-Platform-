@@ -27,6 +27,7 @@ export interface QualityScoreEntry {
 }
 
 export interface QualityExplanation {
+  engine_version?: string;
   headline: number;
   historical?: boolean;
   scores: Record<"quality" | "completeness" | "coverage" | "freshness", QualityScoreEntry>;

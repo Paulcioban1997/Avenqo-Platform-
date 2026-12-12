@@ -48,7 +48,25 @@ const tile = (key, value, previous, unit, labelFr, labelEn) => ({
   currency_confirmed: true,
 });
 
-export function dashboardPayload({ empty = false } = {}) {
+function clinicDashboard() {
+  return {
+    status: "ok", company: { currency: "CAD", plan_code: "base" }, sector: { retail_metrics: false },
+    kpis: [],
+    visible_kpis: [
+      { ...tile("appointments_count", 412, 366, "count", "Rendez-vous", "Appointments"), category: "operations" },
+      { ...tile("active_patients", 1284, 1190, "count", "Patients actifs", "Active patients"), category: "customers" },
+      { ...tile("no_show_rate", 6.2, 8.1, "percent", "Taux d'absence", "No-show rate"), category: "operations" },
+    ],
+    kpi_library: [], presets_available: [], preferences: { preset: "default" }, priorities: [], trend: { points: [] },
+    category_split: { available: false, items: [] }, regional_split: { available: false, items: [] }, conversion: { available: false, value: null },
+    data_date_span: { min_date: "2026-09-01", max_date: "2026-09-30" }, recent_activity: [],
+    source_scope: { mode: "single", label_fr: "Source : Agenda clinique (fixture)", label_en: "Source: Clinic schedule (fixture)", source_name: "Agenda clinique (fixture)" },
+    company_sector_profile: null,
+  };
+}
+
+export function dashboardPayload({ empty = false, sector = "retail" } = {}) {
+  if (sector === "clinic" && !empty) return clinicDashboard();
   if (empty) {
     return {
       status: "ok", company: { currency: "CAD" }, sector: { retail_metrics: true }, kpis: [], visible_kpis: [],
@@ -113,8 +131,13 @@ export function qualityEnvelope() {
   return {
     dataset_id: DATASET_ID, source: "persisted", stored_score: 92.3, recompute_recommended: false,
     explanation: {
-      headline: 92.3, historical: false,
-      scores: { quality: score("quality", 93.1), completeness: score("completeness", 94.4), coverage: score("coverage", 96.2), freshness: score("freshness", 90.5) },
+      engine_version: "quality-v2", headline: 92.3, historical: false,
+      scores: {
+        quality: score("quality", 93.1, { components: [["validity", 95.2], ["consistency", 93.8], ["uniqueness", 99.1], ["type_accuracy", 91.4], ["id_integrity", 100]].map(([code, value]) => ({ code, value })), reasons: [{ code: "invalid_values", params: { n: 42 } }, { code: "exact_duplicates", params: { n: 7 } }] }),
+        completeness: score("completeness", 94.4, { reasons: [{ code: "optional_missing", params: { n: 318 } }] }),
+        coverage: score("coverage", 96.2, { components: [["schema_coverage", 97], ["mapping_confidence", 95.5], ["business_readiness", 96]].map(([code, value]) => ({ code, value })), reasons: [{ code: "required_mapped", params: { mapped: 5, total: 5 } }] }),
+        freshness: score("freshness", 90.5, { reasons: [{ code: "age_days", params: { date: "2026-09-30", days: 3 } }] }),
+      },
     },
   };
 }
@@ -135,7 +158,7 @@ function liveDashboard(withData) {
 import { makeApi as eiApi } from "../lib/ei-fixtures.mjs";
 
 export function apiResponse(path, options = {}) {
-  const { theme = "avenqo_obsidian", plan = "professional", empty = false, role = "owner" } = options;
+  const { theme = "avenqo_obsidian", plan = "professional", empty = false, role = "owner", sector = "retail", modules = null } = options;
   const THEMES = {
     avenqo_obsidian: { primary_color: "#0076FF", secondary_color: "#0B132B", accent_color: "#00D4FF", mode: "dark" },
     aurora_light: { primary_color: "#3B82F6", secondary_color: "#F8FAFC", accent_color: "#8B5CF6", mode: "light" },
@@ -147,7 +170,7 @@ export function apiResponse(path, options = {}) {
       organizations: [{ id: COMPANY_ID, name: "Entreprise Fixture", slug: "entreprise-fixture", subscription_plan: plan, role, is_current: true }],
     });
   }
-  if (path === "/api/v1/modules/entitlements") return json({ active_modules: ["retail", "crm", "accounting", "marketing", "voice", "ocr", "chatbots", "workflow"] });
+  if (path === "/api/v1/modules/entitlements") return json({ active_modules: modules ?? ["retail", "crm", "accounting", "marketing", "voice", "ocr", "chatbots", "workflow"] });
   if (path === "/api/v1/onboarding/branding") return json({ ...((globalThis.__VISUAL_THEMES__ ?? {})[theme] ?? THEMES[theme] ?? THEMES.avenqo_obsidian) });
   if (path === "/api/v1/theme-preferences") return json({ theme_id: theme, favorite_theme_ids: [], has_explicit_theme: false });
   if (path === "/api/v1/onboarding/workspace-access") return json({ workspace_open: true });
@@ -157,7 +180,7 @@ export function apiResponse(path, options = {}) {
   if (path === "/api/v1/datasets/sources/context") return json(empty ? { state: "NO_SOURCE", source_type: null, source_id: null, sources: [] } : { state: "READY", source_type: "dataset", source_id: DATASET_ID, sources: [source] });
   if (path === "/api/v1/workspace/sources/selection") return json({ selected_source_ids: [], sources: [] });
   if (path === `/api/v1/datasets/${DATASET_ID}/quality`) return json(qualityEnvelope());
-  if (path === "/api/v1/dashboard") return json(dashboardPayload({ empty }));
+  if (path === "/api/v1/dashboard") return json(dashboardPayload({ empty, sector }));
   if (path === "/api/v1/live/dashboard") return json(liveDashboard(false));
   if (path === "/api/v1/live/sectors") return json([]);
   if (path === "/api/v1/crm/global-intelligence/markers") {

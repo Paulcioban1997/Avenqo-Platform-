@@ -550,7 +550,7 @@ export function DashboardView({
   const visiblePriorities = priorities.slice(0, 3);
 
   return (
-    <div className="pw-fit w-full min-w-0 space-y-3.5">
+    <div className="w-full min-w-0 space-y-3.5">
       {slotted ? (
         <>
           {createPortal(controls, headerSlots!.controls as HTMLElement)}
@@ -563,7 +563,7 @@ export function DashboardView({
               <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">
                 {greeting}{userFirstName ? `, ${userFirstName}` : ""}
               </h1>
-              {currentTenant && <span className="pw-pill px-2 py-0.5 text-[10px] font-semibold">{currentTenant}</span>}
+              {currentTenant && <span className="pw-pill px-2 py-0.5 text-[11px] font-semibold">{currentTenant}</span>}
             </div>
             <p className="mt-1 text-xs text-(--pw-muted)">{sourceLine}</p>
           </div>
@@ -661,8 +661,8 @@ export function DashboardView({
             </div>
           )}
 
-          <div className="pw-rows" style={{ ["--pw-rows" as string]: (retail || retailMetrics === null) ? "minmax(0,0.9fr) minmax(0,0.75fr) minmax(0,1.45fr)" : "minmax(0,1.1fr) minmax(0,1fr)" }}>
-          <div className={`pw-row pw-row-trend grid grid-cols-1 gap-3.5 ${retail || retailMetrics === null ? "xl:grid-cols-[minmax(0,1fr)_17.5rem]" : ""}`}>
+          <div className="space-y-3.5">
+          <div className={`grid grid-cols-1 gap-3.5 ${retail || retailMetrics === null ? "xl:grid-cols-[minmax(0,1fr)_17.5rem]" : ""}`}>
             {(retail || retailMetrics === null) && (
               <TrendPanel
                 copy={premium}
@@ -679,11 +679,11 @@ export function DashboardView({
                 renderSelectedAmount={(point) => <DisplayAmount amount={point.revenue} currency={currency} locale={intlLocale} />}
               />
             )}
-            <QualityPanel copy={premium} state={qualityState} sources={qualitySources} selectedId={qualityDatasetId} onSelect={setPickedQualityId} intlLocale={intlLocale} />
+            <QualityPanel copy={premium} state={qualityState} sources={qualitySources} selectedId={qualityDatasetId} onSelect={setPickedQualityId} intlLocale={intlLocale} locale={locale} />
           </div>
 
           {(retail || retailMetrics === null) && (
-            <div className="pw-row pw-row-mid grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
               <ProductsPanel copy={premium} sales={productSales} intlLocale={intlLocale} />
               <DistributionPanel copy={premium} items={categorySplit.available ? categorySplit.items : []} currency={currency} intlLocale={intlLocale} loading={isLoading} />
               <div className="md:col-span-2 xl:col-span-1">
@@ -692,21 +692,21 @@ export function DashboardView({
             </div>
           )}
 
-          <div className="pw-row pw-row-low grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.85fr)]">
             <div className="md:col-span-2 xl:col-span-1">
-              <div className="pw-panel-body flex h-full min-h-0 flex-col gap-2" data-testid="intelligence-panel">
+              <div className="flex h-full min-h-0 flex-col gap-2" data-testid="intelligence-panel">
                 <EnterpriseIntelligenceSummary />
                 {isLoading ? null : visiblePriorities.length > 0 ? (
                   <ul className="pw-card space-y-2 p-2.5" aria-label={t.dashboard.aiInsightTitle}>
                     {visiblePriorities.map((p) => (
                       <li key={p.id} className="space-y-1 rounded-lg bg-(--pw-chip) p-2.5">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-[11px] font-bold text-(--pw-text)">{priorityTitle(p, dashboardHome, phase4d)}</span>
-                          <span className="shrink-0 rounded bg-(--pw-chip) px-1.5 py-0.5 text-[9.5px] font-bold text-(--pw-accent)">{prioritySeverity(p.severity, phase4d)}</span>
+                          <span className="text-[12px] font-bold text-(--pw-text)">{priorityTitle(p, dashboardHome, phase4d)}</span>
+                          <span className="shrink-0 rounded bg-(--pw-chip) px-1.5 py-0.5 text-[11px] font-bold text-(--pw-accent)">{prioritySeverity(p.severity, phase4d)}</span>
                         </div>
-                        <p className="text-[10.5px] leading-relaxed text-(--pw-muted)">{priorityExplanation(p, dashboardHome, phase4d)}</p>
+                        <p className="text-[12px] leading-relaxed text-(--pw-muted)">{priorityExplanation(p, dashboardHome, phase4d)}</p>
                         {p.suggested_action && (
-                          <div className="flex items-center gap-1 text-[10.5px] font-semibold text-(--pw-accent)">
+                          <div className="flex items-center gap-1 text-[12px] font-semibold text-(--pw-accent)">
                             <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
                             <span>{priorityAction(p.suggested_action, phase4d, company)}</span>
                           </div>
@@ -715,7 +715,7 @@ export function DashboardView({
                     ))}
                   </ul>
                 ) : (
-                  <p className="pw-card flex items-center gap-1.5 p-2.5 text-[10.5px] text-(--pw-muted)">
+                  <p className="pw-card flex items-center gap-1.5 p-2.5 text-[12px] text-(--pw-muted)">
                     <ShieldCheck className="size-3.5 shrink-0 text-(--pw-positive)" aria-hidden="true" />
                     {hasData ? t.dashboard.aiInsightNoPriority : t.dashboard.aiInsightInsufficient}
                   </p>

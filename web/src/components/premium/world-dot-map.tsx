@@ -103,7 +103,7 @@ export function WorldDotMap({ markers, ariaLabel }: { markers: MapMarker[]; aria
             style={{ left: x, top: y, width: diameter, height: diameter, background: "radial-gradient(circle, #fff 0%, var(--pw-accent) 38%, color-mix(in srgb, var(--pw-accent) 0%, transparent) 72%)", boxShadow: "0 0 12px var(--pw-accent)" }}
           >
             {shown && (
-              <span className="pointer-events-none absolute bottom-full start-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-(--pw-border) bg-(--pw-card-solid) px-2 py-1 text-[10px] font-semibold text-(--pw-text) shadow-lg">
+              <span className="pointer-events-none absolute bottom-full start-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-(--pw-border) bg-(--pw-card-solid) px-2 py-1 text-[11px] font-semibold text-(--pw-text) shadow-lg">
                 {marker.label} · {marker.caption}
               </span>
             )}

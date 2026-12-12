@@ -18,7 +18,7 @@ const fakeJwt = () => {
   return `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: USER_ID, exp: Math.floor(Date.now() / 1000) + 86400 })}.fixture`;
 };
 
-async function newContext(browser, { width, height, locale = "fr", theme = "avenqo_obsidian", mode = "dark", empty = false, plan = "professional", video = "" }) {
+async function newContext(browser, { width, height, locale = "fr", theme = "avenqo_obsidian", mode = "dark", empty = false, plan = "professional", video = "", sector = "retail", modules = null }) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
@@ -43,7 +43,7 @@ async function newContext(browser, { width, height, locale = "fr", theme = "aven
     if (route.request().method() === "POST" && url.pathname === "/api/v1/ai/chat/conversations") {
       return route.fulfill(json({ id: "conv-fixture-1", title: "Fixture" }));
     }
-    return route.fulfill(apiResponse(url.pathname, { theme, plan, empty }));
+    return route.fulfill(apiResponse(url.pathname, { theme, plan, empty, sector, modules }));
   });
   await context.route("**/api/auth/**", (route) => route.fulfill(json({ ok: true })));
   return context;
@@ -62,6 +62,38 @@ const SCENES = [
   { name: "desktop-1440-history-ar-rtl", width: 1440, height: 810, path: "/dashboard?mode=history", locale: "ar" },
   { name: "desktop-1440-history-full", width: 1440, height: 810, path: "/dashboard?mode=history", full: true },
 ];
+
+// FINAL=1: the three data modes on the five reference screens, full page (readability first, normal scrolling).
+if (process.env.FINAL === "1") {
+  SCENES.length = 0;
+  const screens = [["desktop-1920", 1920, 1080], ["desktop-1440", 1440, 810], ["desktop-1024", 1024, 576], ["tablet-820", 820, 1180], ["mobile-390", 390, 844]];
+  for (const mode of ["global", "live", "history"]) {
+    for (const [device, width, height] of screens) SCENES.push({ name: `${mode}-${device}`, width, height, path: `/dashboard?mode=${mode}`, full: true });
+  }
+  const toggle = "[data-testid=reliability-method-toggle]";
+  SCENES.push({ name: "reliability-method-desktop-1440", width: 1440, height: 810, path: "/dashboard?mode=history", click: toggle });
+  SCENES.push({ name: "reliability-method-mobile-390", width: 390, height: 844, path: "/dashboard?mode=history", click: toggle });
+  SCENES.push({ name: "reliability-method-rtl-ar-1440", width: 1440, height: 810, path: "/dashboard?mode=history", locale: "ar", click: toggle });
+  SCENES.push({ name: "reliability-method-light-en-1440", width: 1440, height: 810, path: "/dashboard?mode=history", locale: "en", mode: "light", theme: "aurora_light", click: toggle });
+}
+
+// SECTORS=1: a non-retail sector on the Base plan (2 modules) next to the retail Professional workspace.
+if (process.env.SECTORS === "1") {
+  SCENES.length = 0;
+  for (const [device, width, height] of [["desktop-1440", 1440, 810], ["tablet-820", 820, 1180], ["mobile-390", 390, 844]]) {
+    SCENES.push({ name: `sector-clinic-base-${device}`, width, height, path: "/dashboard?mode=history", full: true, sector: "clinic", plan: "base", modules: ["crm", "accounting"] });
+  }
+}
+
+// LOCALES=1: every canonical locale on desktop and phone (layout overflow, direction, tiny text).
+if (process.env.LOCALES === "1") {
+  SCENES.length = 0;
+  const codes = "fr en es pt fr-FR en-GB ro de it nl pl ru uk el sv tr cs ka hy ar ar-EG he fa sw am af ha zh ja ko hi bn ur ta pa ne vi th id ms tl my km mn".split(" ");
+  for (const locale of codes) {
+    SCENES.push({ name: `locale-${locale}-1440`, width: 1440, height: 810, path: "/dashboard?mode=history", locale });
+    SCENES.push({ name: `locale-${locale}-390`, width: 390, height: 844, path: "/dashboard?mode=history", locale });
+  }
+}
 
 // THEME_AUDIT=1: one capture per catalog theme (30) plus WCAG contrast checks of the key text pairs.
 const AUDIT = process.env.THEME_AUDIT === "1";
@@ -185,6 +217,66 @@ if (process.env.DEMO === "1") {
   process.exit(0);
 }
 
+// GLOBE=1: the interactive globe of "Données globales" (day/night terminator follows UTC, pause/zoom/drag respond).
+if (process.env.GLOBE === "1") {
+  const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+  const results = {};
+  const brightness = async (page, name) => {
+    const path = `${OUT_DIR}/${name}.png`;
+    const box = page.locator("canvas").first();
+    await box.screenshot({ path });
+    return readFileSync(path);
+  };
+  const shoot = async (utc, name) => {
+    const context = await newContext(browser, { width: 1440, height: 810 });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(utc));
+    await page.goto(`${BASE_URL}/dashboard?mode=global`, { waitUntil: "load" });
+    await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
+    await page.waitForTimeout(4500);
+    const pause = page.getByRole("button", { name: /pause|rotation/i }).first();
+    if (await pause.count()) await pause.click();
+    await page.waitForTimeout(600);
+    const panel = page.locator("div.rounded-3xl:has(canvas)").first();
+    await panel.screenshot({ path: `${OUT_DIR}/${name}.png` });
+    const clockText = await page.locator("text=/UTC \\d\\d:\\d\\d:\\d\\d/").first().textContent();
+    const dayNight = await page.locator("text=/Jour|Nuit|Day|Night/").allTextContents();
+    return { context, page, clockText, dayNight: dayNight.slice(0, 3) };
+  };
+  const times = [["2026-12-12T03:00:00Z", "globe-utc-0300"], ["2026-12-12T09:00:00Z", "globe-utc-0900"], ["2026-12-12T15:00:00Z", "globe-utc-1500"], ["2026-12-12T21:00:00Z", "globe-utc-2100"]];
+  const sizes = [];
+  for (const [utc, name] of times) {
+    const shot = await shoot(utc, name);
+    results[name] = { clock: shot.clockText, dayNight: shot.dayNight };
+    sizes.push(readFileSync(`${OUT_DIR}/${name}.png`).length);
+    if (name === "globe-utc-1500") {
+      const page = shot.page;
+      const pressed = await page.getByRole("button", { name: /rotation/i }).first().getAttribute("aria-pressed");
+      results.pauseAriaPressed = pressed;
+      const canvas = page.locator("canvas").first();
+      const box = await canvas.boundingBox();
+      const before = await canvas.screenshot();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 220, box.y + box.height / 2 + 40, { steps: 12 });
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      const afterDrag = await canvas.screenshot({ path: `${OUT_DIR}/globe-after-drag.png` });
+      results.dragChangedView = !before.equals(afterDrag);
+      await page.getByRole("button", { name: /zoom avant|zoom in/i }).first().click();
+      await page.getByRole("button", { name: /zoom avant|zoom in/i }).first().click();
+      await page.waitForTimeout(500);
+      const afterZoom = await canvas.screenshot({ path: `${OUT_DIR}/globe-after-zoom.png` });
+      results.zoomChangedView = !afterDrag.equals(afterZoom);
+    }
+    await shot.context.close();
+  }
+  results.terminatorMovesWithUtc = new Set(sizes).size === sizes.length;
+  console.log(JSON.stringify(results, null, 2));
+  await browser.close();
+  process.exit(0);
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
 for (const scene of SCENES) {
   if (ONLY && !ONLY.includes(scene.name)) continue;
@@ -194,19 +286,39 @@ for (const scene of SCENES) {
   await page.goto(`${BASE_URL}${scene.path}`, { waitUntil: "load" });
   await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
   await page.waitForTimeout(3500);
+  if (scene.click) {
+    await page.locator(scene.click).first().scrollIntoViewIfNeeded();
+    await page.locator(scene.click).first().click();
+    await page.waitForTimeout(500);
+  }
   await page.screenshot({ path: `${OUT_DIR}/${scene.name}.png`, fullPage: Boolean(scene.full) });
   if (process.env.EVAL) console.log(scene.name, JSON.stringify(await page.evaluate(process.env.EVAL)));
   if (process.env.MEASURE === "1") {
     const fit = await page.evaluate(() => {
-      const box = (selector) => { const r = document.querySelector(selector)?.getBoundingClientRect(); return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) } : null; };
-      const main = document.querySelector("[data-testid=app-main]");
       const doc = document.scrollingElement;
+      const main = document.querySelector("[data-testid=app-main]");
+      const tiny = new Map();
+      const clipped = [];
+      for (const el of main ? main.querySelectorAll("*") : []) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+        if (hasText) {
+          const size = parseFloat(getComputedStyle(el).fontSize);
+          if (size < 11 && !el.closest("svg")) tiny.set(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`, size);
+        }
+        const cs = getComputedStyle(el);
+        if ((cs.overflowY === "hidden" || cs.overflowY === "auto" || cs.overflowY === "scroll") && el.scrollHeight > el.clientHeight + 2 && el.closest(".pw-card")) clipped.push(el.closest("[data-testid]")?.getAttribute("data-testid") ?? el.className.toString().slice(0, 40));
+      }
+      const hOverflow = [...document.querySelectorAll("body *")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !el.closest("[aria-hidden=true]") && getComputedStyle(el).position !== "fixed"; }).slice(0, 5).map((el) => `${el.tagName.toLowerCase()}[${el.getAttribute("data-testid") ?? String(el.className).slice(0, 30)}]`);
       return {
         viewport: [innerWidth, innerHeight],
-        documentOverflow: doc.scrollHeight - doc.clientHeight,
-        mainOverflow: main ? main.scrollHeight - main.clientHeight : null,
-        header: box("[data-testid=data-mode-bar]"), kpis: box("[data-testid=dashboard-kpi-grid]"), rows: box(".pw-rows"), footer: box("[data-testid=workspace-footer]"),
-        clippedPanels: [...document.querySelectorAll(".pw-panel-body")].filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.closest("[data-testid]")?.getAttribute("data-testid") ?? "panel"),
+        dir: document.documentElement.dir, lang: document.documentElement.lang,
+        pageHeight: doc.scrollHeight,
+        horizontalScroll: doc.scrollWidth - doc.clientWidth,
+        tinyText: Object.fromEntries(tiny),
+        clippedInsideCards: [...new Set(clipped)],
+        overflowingRight: hOverflow,
       };
     });
     console.log(scene.name, JSON.stringify(fit));

@@ -106,7 +106,7 @@ export function DualAreaChart({
 
   return (
     <div className="flex h-full min-h-0 w-full gap-1.5" data-testid="premium-trend-chart">
-      <div className="flex w-9 shrink-0 flex-col justify-between pb-5 text-[9px] font-semibold tabular-nums text-(--pw-muted)" aria-hidden="true">
+      <div className="flex w-9 shrink-0 flex-col justify-between pb-5 text-[11px] font-semibold tabular-nums text-(--pw-muted)" aria-hidden="true">
         {ticks.map((tick) => <span key={tick}>{formatCompactPrimary(maxPrimary * tick)}</span>)}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -137,7 +137,7 @@ export function DualAreaChart({
               <span className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-(--pw-violet)" style={{ left: `${activeLeft}%`, top: `${(secondaryPts[active][1] / height) * 100}%` }} />
               <div
                 role="status"
-                className="pointer-events-none absolute top-1 z-10 w-max min-w-28 max-w-44 rounded-lg border border-(--pw-border) bg-(--pw-card-solid) px-2.5 py-1.5 text-[10px] shadow-xl"
+                className="pointer-events-none absolute top-1 z-10 w-max min-w-28 max-w-44 rounded-lg border border-(--pw-border) bg-(--pw-card-solid) px-2.5 py-1.5 text-[11px] shadow-xl"
                 style={{ left: `clamp(0%, calc(${activeLeft}% - 3.5rem), calc(100% - 8rem))` }}
               >
                 <p className="font-semibold text-(--pw-muted)">{activePoint.label}</p>
@@ -163,7 +163,7 @@ export function DualAreaChart({
             ))}
           </div>
         </div>
-        <div className="relative mt-1 h-4 text-[9px] font-semibold text-(--pw-muted)" aria-hidden="true">
+        <div className="relative mt-1 h-4 text-[11px] font-semibold text-(--pw-muted)" aria-hidden="true">
           {xTickIdx.map((index) => (
             <span key={index} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${points.length > 1 ? (index / (points.length - 1)) * 100 : 0}%`, ...(index === 0 ? { transform: "none" } : {}), ...(index === points.length - 1 && points.length > 1 ? { transform: "translateX(-100%)" } : {}) }}>
               {formatTick(points[index].label, index)}
@@ -171,7 +171,7 @@ export function DualAreaChart({
           ))}
         </div>
       </div>
-      <div className="flex w-8 shrink-0 flex-col justify-between pb-5 text-end text-[9px] font-semibold tabular-nums text-(--pw-violet)" aria-hidden="true">
+      <div className="flex w-8 shrink-0 flex-col justify-between pb-5 text-end text-[11px] font-semibold tabular-nums text-(--pw-violet)" aria-hidden="true">
         {ticks.map((tick) => <span key={tick}>{formatCompactSecondary(maxSecondary * tick)}</span>)}
       </div>
     </div>
@@ -206,7 +206,7 @@ export function RingGauge({ value, label, sublabel, size = 112 }: { value: numbe
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="text-2xl font-extrabold leading-none tabular-nums text-(--pw-text)">{label}</span>
-        <span className="mt-1 max-w-[70%] text-[9px] font-semibold leading-tight text-(--pw-muted)">{sublabel}</span>
+        <span className="mt-1 max-w-[70%] text-[11px] font-semibold leading-tight text-(--pw-muted)">{sublabel}</span>
       </div>
     </div>
   );
@@ -233,7 +233,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 108 }: { slices:
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="max-w-[68%] truncate text-[13px] font-extrabold leading-tight tabular-nums text-(--pw-text)">{centerTop}</span>
-        <span className="mt-0.5 text-[8px] font-semibold text-(--pw-muted)">{centerBottom}</span>
+        <span className="mt-0.5 text-[11px] font-semibold text-(--pw-muted)">{centerBottom}</span>
       </div>
     </div>
   );
