@@ -106,6 +106,7 @@ class DataQualityAssessment:
     formula: str = ""
     score_detail: tuple[tuple[str, float | str], ...] = ()
     source_type: str = "generic_tabular"
+    facts: tuple[tuple[str, Any], ...] = ()
 
 
 _FORMULA = (
@@ -324,7 +325,7 @@ def assess_quality(
         / 3.0,
         2,
     )
-    freshness, freshness_anomalies, freshness_reasons = _assess_freshness(
+    freshness, freshness_anomalies, freshness_reasons, freshness_facts = _assess_freshness(
         rows=rows,
         column_map=column_map,
         source_type=source_type,
@@ -453,6 +454,20 @@ def assess_quality(
         formula=_FORMULA,
         score_detail=score_detail,
         source_type=source_type,
+        facts=tuple(
+            {
+                **freshness_facts,
+                "rows_after": cleaning_report.rows_after,
+                "applicable_cells": applicable_cells,
+                "applicable_missing": applicable_missing,
+                "invalid_values": invalid_values,
+                "duplicates_removed": cleaning_report.duplicates_removed,
+                "required_total": len(required_fields),
+                "required_mapped": len(required_fields & mapped_fields),
+                "missing_required_fields": tuple(sorted(required_fields - mapped_fields)),
+                "structural_nulls_excluded": structural,
+            }.items()
+        ),
     )
 
 
@@ -636,15 +651,28 @@ def _assess_id_integrity(
     return max(0.0, 100.0 - penalty), anomalies
 
 
+def freshness_score_for_age(age_days: int) -> float:
+    """Banded freshness score; shared with explanation refresh so both stay aligned."""
+    if age_days <= 7:
+        return 100.0
+    if age_days <= 30:
+        return 90.0
+    if age_days <= _HISTORICAL_FRESHNESS_DAYS:
+        return 70.0
+    if age_days <= _STALE_FRESHNESS_DAYS:
+        return 40.0
+    return 15.0
+
+
 def _assess_freshness(
     *,
     rows: Sequence[Mapping[str, Any]],
     column_map: Mapping[str, str | None],
     source_type: str,
     as_of: datetime | None,
-) -> tuple[float, list[QualityAnomaly], list[str]]:
+) -> tuple[float, list[QualityAnomaly], list[str], dict[str, Any]]:
     if not rows:
-        return 100.0, [], []
+        return 100.0, [], [], {"freshness_basis": "no_rows"}
 
     date_fields = [
         field
@@ -653,7 +681,7 @@ def _assess_freshness(
     ]
     if not date_fields:
         # No temporal column: freshness not applicable — neutral 100, no penalty.
-        return 100.0, [], []
+        return 100.0, [], [], {"freshness_basis": "no_date_column"}
 
     newest: datetime | None = None
     for row in rows[:5000]:
@@ -672,7 +700,7 @@ def _assess_freshness(
                 message="Impossible de déterminer la fraîcheur : dates métier non parsables.",
                 count=0,
             )
-        ], ["Fraîcheur indéterminée (dates non parsables)."]
+        ], ["Fraîcheur indéterminée (dates non parsables)."], {"freshness_basis": "unparseable"}
 
     now = as_of or datetime.now(timezone.utc)
     if now.tzinfo is None:
@@ -681,16 +709,7 @@ def _assess_freshness(
 
     # Historical retail dumps (e.g. Superstore 2017) stay low on freshness without
     # touching intrinsic quality — that separation is the point of pillars.
-    if age_days <= 7:
-        score = 100.0
-    elif age_days <= 30:
-        score = 90.0
-    elif age_days <= _HISTORICAL_FRESHNESS_DAYS:
-        score = 70.0
-    elif age_days <= _STALE_FRESHNESS_DAYS:
-        score = 40.0
-    else:
-        score = 15.0
+    score = freshness_score_for_age(age_days)
 
     anomalies: list[QualityAnomaly] = []
     reasons: list[str] = []
@@ -710,7 +729,12 @@ def _assess_freshness(
         reasons.append(
             f"Fraîcheur basse ({age_days} j.) — score intrinsèque non pénalisé pour un historique CSV."
         )
-    return score, anomalies, reasons
+    facts = {
+        "freshness_basis": "age",
+        "age_days": age_days,
+        "newest_business_date": newest.date().isoformat(),
+    }
+    return score, anomalies, reasons, facts
 
 
 def _as_float(value: Any) -> float | None:

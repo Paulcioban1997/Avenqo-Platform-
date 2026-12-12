@@ -28,6 +28,7 @@ from shared.ai_engine.dataset_ingestion.exceptions import (
 from shared.ai_engine.dataset_ingestion.cleaning import CleaningReport
 from shared.ai_engine.dataset_ingestion.quality import column_reports_from_dicts
 from shared.ai_engine.dataset_ingestion.quality_context import build_quality_assessment
+from shared.ai_engine.dataset_ingestion.quality_explanation import build_quality_explanation
 
 
 class DatasetNotReadyForExport(ValueError):
@@ -192,6 +193,7 @@ class DatasetCleaningService:
                 else {}
             ),
             "score_detail": dict(quality.score_detail),
+            "explanation": build_quality_explanation(quality),
             "anomalies": [
                 {
                     "code": item.code,

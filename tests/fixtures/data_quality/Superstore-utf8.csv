@@ -1,0 +1,36 @@
+Row ID,Order ID,Order Date,Ship Date,Ship Mode,Customer ID,Customer Name,Segment,Country,City,State,Postal Code,Region,Product ID,Category,Sub-Category,Product Name,Sales,Quantity,Discount,Profit
+1,CA-2017-100100,1/1/2017,1/3/2017,First Class,CG-12505,Customer 5,Corporate,United States,Henderson,Kentucky,42420,South,TEC-PH-10000001,Technology,Phones,Phones item 1,1023.96,4,0,111.39
+2,CA-2017-100107,2/4/2017,2/7/2017,Standard Class,CG-12506,Customer 6,Home Office,United States,Los Angeles,California,90036,West,FUR-CH-10000002,Furniture,Chairs,Chairs item 2,490.22,2,0,168.08
+3,CA-2017-100107,2/4/2017,2/7/2017,Standard Class,CG-12506,Customer 6,Home Office,United States,Los Angeles,California,90036,West,FUR-TA-10000003,Furniture,Tables,Tables item 3,174.86,2,0,29.92
+4,CA-2017-100107,2/4/2017,2/7/2017,Second Class,CG-12506,Customer 6,Home Office,United States,Los Angeles,California,90036,West,OFF-ST-10000004,Office Supplies,Storage,Storage item 4,307.5,6,0,12.03
+5,CA-2017-100114,3/7/2017,3/12/2017,Second Class,CG-12503,Customer 3,Home Office,United States,Fort Lauderdale,Florida,33311,South,FUR-CH-10000005,Furniture,Chairs,Chairs item 5,1754.6,5,0,231.92
+6,CA-2017-100121,4/10/2017,4/11/2017,Second Class,CG-12504,Customer 4,Home Office,United States,Concord,North Carolina,28027,South,FUR-CH-10000006,Furniture,Chairs,Chairs item 6,1815.6,6,0.2,109.25
+7,CA-2017-100121,4/10/2017,4/11/2017,Standard Class,CG-12504,Customer 4,Corporate,United States,Concord,North Carolina,28027,South,FUR-CH-10000007,Furniture,Chairs,Chairs item 7,542.03,2,0.2,22.7
+8,CA-2017-100121,4/10/2017,4/11/2017,Standard Class,CG-12504,Customer 4,Consumer,United States,Concord,North Carolina,28027,South,OFF-BI-10000008,Office Supplies,Binders,Binders item 8,131.46,4,0.2,18.75
+9,CA-2017-100128,5/13/2017,5/15/2017,Second Class,CG-12507,Customer 7,Consumer,United States,Seattle,Washington,98103,West,OFF-BI-10000009,Office Supplies,Binders,Binders item 9,723.95,5,0,-67.28
+10,CA-2017-100135,6/16/2017,6/18/2017,First Class,CG-12503,Customer 3,Home Office,United States,Burlington,Vermont,,East,FUR-BO-10000010,Furniture,Bookcases,Bookcases item 10,1084.73,5,0.1,-47.81
+11,CA-2017-100135,6/16/2017,6/18/2017,First Class,CG-12503,Customer 3,Corporate,United States,Burlington,Vermont,,East,FUR-CH-10000011,Furniture,Chairs,Chairs item 11,147.36,2,0.2,37.18
+12,CA-2017-100135,6/16/2017,6/18/2017,Same Day,CG-12503,Customer 3,Consumer,United States,Burlington,Vermont,,East,OFF-BI-10000012,Office Supplies,Binders,Binders item 12,1279.7,5,0,-118.93
+13,CA-2017-100142,7/19/2017,7/21/2017,Second Class,CG-12503,Customer 3,Consumer,United States,Henderson,Kentucky,42420,South,OFF-ST-10000013,Office Supplies,Storage,Storage item 13,671.23,2,0.2,184.62
+14,CA-2017-100142,7/19/2017,7/21/2017,First Class,CG-12503,Customer 3,Consumer,United States,Henderson,Kentucky,42420,South,FUR-CH-10000014,Furniture,Chairs,Chairs item 14,241.58,2,0,17.12
+15,CA-2017-100142,7/19/2017,7/21/2017,First Class,CG-12503,Customer 3,Corporate,United States,Henderson,Kentucky,42420,South,OFF-ST-10000015,Office Supplies,Storage,Storage item 15,132.9,4,0.2,15.96
+16,CA-2017-100149,8/22/2017,8/26/2017,Standard Class,CG-12501,Customer 1,Home Office,United States,Los Angeles,California,90036,West,FUR-BO-10000016,Furniture,Bookcases,Bookcases item 16,1230.18,3,0,257.91
+17,CA-2017-100149,8/22/2017,8/26/2017,Standard Class,CG-12501,Customer 1,Consumer,United States,Los Angeles,California,90036,West,TEC-PH-10000017,Technology,Phones,Phones item 17,295.7,1,0.2,70.69
+18,CA-2017-100156,9/25/2017,9/28/2017,Second Class,CG-12501,Customer 1,Home Office,United States,Fort Lauderdale,Florida,33311,South,FUR-TA-10000018,Furniture,Tables,Tables item 18,174.98,1,0.1,38.76
+19,CA-2017-100156,9/25/2017,9/28/2017,First Class,CG-12501,Customer 1,Corporate,United States,Fort Lauderdale,Florida,33311,South,FUR-TA-10000019,Furniture,Tables,Tables item 19,1591.8,5,0,-27.77
+20,CA-2017-100156,9/25/2017,9/28/2017,Same Day,CG-12501,Customer 1,Corporate,United States,Fort Lauderdale,Florida,33311,South,FUR-BO-10000020,Furniture,Bookcases,Bookcases item 20,1309.03,4,0.1,165.83
+21,CA-2017-100163,10/1/2017,10/3/2017,First Class,CG-12502,Customer 2,Home Office,United States,Concord,North Carolina,28027,South,FUR-TA-10000021,Furniture,Tables,Tables item 21,1100.65,5,0,-49.87
+22,CA-2017-100170,11/4/2017,11/5/2017,Second Class,CG-12501,Customer 1,Home Office,United States,Seattle,Washington,98103,West,FUR-BO-10000022,Furniture,Bookcases,Bookcases item 22,552.66,3,0.1,123.08
+23,CA-2017-100170,11/4/2017,11/5/2017,Standard Class,CG-12501,Customer 1,Consumer,United States,Seattle,Washington,98103,West,TEC-PH-10000023,Technology,Phones,Phones item 23,751.9,3,0.2,226.79
+24,CA-2017-100177,12/7/2017,12/12/2017,Standard Class,CG-12505,Customer 5,Corporate,United States,Burlington,Vermont,,East,TEC-AC-10000024,Technology,Accessories,Accessories item 24,118.7,2,0,16.18
+25,CA-2017-100184,1/10/2017,1/12/2017,First Class,CG-12506,Customer 6,Consumer,United States,Henderson,Kentucky,42420,South,FUR-CH-10000025,Furniture,Chairs,Chairs item 25,78.96,1,0,16.52
+26,CA-2017-100191,2/13/2017,2/16/2017,First Class,CG-12501,Customer 1,Corporate,United States,Los Angeles,California,90036,West,TEC-AC-10000026,Technology,Accessories,Accessories item 26,685.37,2,0.1,38.28
+27,CA-2017-100191,2/13/2017,2/16/2017,Same Day,CG-12501,Customer 1,Home Office,United States,Los Angeles,California,90036,West,OFF-ST-10000027,Office Supplies,Storage,Storage item 27,972.2,4,0,267.19
+28,CA-2017-100198,3/16/2017,3/20/2017,Same Day,CG-12502,Customer 2,Corporate,United States,Fort Lauderdale,Florida,33311,South,TEC-PH-10000028,Technology,Phones,Phones item 28,2219.51,6,0.1,275.55
+29,CA-2017-100205,4/19/2017,4/24/2017,Same Day,CG-12506,Customer 6,Home Office,United States,Concord,North Carolina,28027,South,TEC-AC-10000029,Technology,Accessories,Accessories item 29,864.22,4,0.1,21.69
+30,CA-2017-100205,4/19/2017,4/24/2017,Same Day,CG-12506,Customer 6,Consumer,United States,Concord,North Carolina,28027,South,TEC-AC-10000030,Technology,Accessories,Accessories item 30,939.1,5,0,-30.18
+31,CA-2017-100205,4/19/2017,4/24/2017,Standard Class,CG-12506,Customer 6,Corporate,United States,Concord,North Carolina,28027,South,FUR-TA-10000031,Furniture,Tables,Tables item 31,443.95,4,0.1,33.17
+32,CA-2017-100212,5/22/2017,5/23/2017,First Class,CG-12507,Customer 7,Home Office,United States,Seattle,Washington,98103,West,TEC-PH-10000032,Technology,Phones,Phones item 32,184.26,2,0.2,23.32
+33,CA-2017-100212,5/22/2017,5/23/2017,Second Class,CG-12507,Customer 7,Consumer,United States,Seattle,Washington,98103,West,FUR-CH-10000033,Furniture,Chairs,Chairs item 33,1683.36,6,0,461.47
+34,CA-2017-100219,6/25/2017,6/28/2017,Same Day,CG-12505,Customer 5,Corporate,United States,Burlington,Vermont,,East,OFF-BI-10000034,Office Supplies,Binders,Binders item 34,1027.94,6,0.1,-27.8
+35,CA-2017-100219,6/25/2017,6/28/2017,Standard Class,CG-12505,Customer 5,Home Office,United States,Burlington,Vermont,,East,OFF-ST-10000035,Office Supplies,Storage,Storage item 35,501.52,5,0.2,45.12
