@@ -20,11 +20,6 @@ export function fakeJwt() {
 }
 
 const WEEKLY_HISTORY = [38200, 40150, 39400, 42800, 44100, 43650, 46200, 47900, 47100, 49800, 51250, 50600];
-function isoDay(offset) {
-  const d = new Date(Date.UTC(2026, 11, 12));
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
 
 function forecastFor(period) {
   const horizon = period === "last_7_days" ? 4 : period === "last_90_days" ? 12 : 8;
