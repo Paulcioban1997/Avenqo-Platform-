@@ -154,6 +154,12 @@ interface RetailStatus {
   product_count: number;
   order_count: number;
   customer_count: number;
+  module_compatibility?: {
+    known: boolean;
+    compatible: boolean;
+    sector_code: string | null;
+    source_names: string[];
+  };
   source_context?: {
     state: string;
     selection: string | null;
@@ -535,6 +541,17 @@ export function RetailIntelligenceView({
           {retailStatus?.source_context?.state === "READY" && selectedSourceName && (
             <p className="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
               {SOURCE_SELECTOR_COPY[locale][0]}: {selectedSourceName}
+            </p>
+          )}
+          {retailStatus?.module_compatibility?.known && !retailStatus.module_compatibility.compatible && (
+            <p
+              role="status"
+              data-testid="retail-source-incompatible"
+              className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              {locale === "fr"
+                ? "La source sélectionnée n’est pas une source de commerce de détail : les chiffres ci-dessous reprennent ses lignes brutes et ne sont pas des ventes Retail fiables. Choisissez une source commerce pour des indicateurs pertinents."
+                : "The selected source is not a retail source: the figures below reflect its raw rows and are not reliable Retail sales. Select a retail source for relevant indicators."}
             </p>
           )}
         </div>

@@ -11,6 +11,7 @@ from backend.app.database import get_db
 from backend.app.core.permissions import permissions_for
 from backend.app.dependencies.auth import get_tenant_context, require_permission
 from backend.app.dependencies.ai_authorization import get_active_ai_membership
+from backend.app.dependencies.module_access import require_module
 from backend.app.dependencies.retail import get_retail_assistant
 from backend.app.dependencies.tenant_business import (
     get_tenant_analytics_service,
@@ -389,7 +390,7 @@ def ask_retail_assistant(
     )
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(require_module("retail"))])
 def retail_status(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
@@ -435,6 +436,7 @@ def retail_status(
 
     return {
         "tenant_locale": get_company_locale(db, tenant.company_id),
+        "module_compatibility": _retail_source_compatibility(db, tenant),
         "is_connected": source_state == "READY" and bool(selected_sources),
         "provider": connection.provider if connection else None,
         "store_url": connection.display_name if connection else None,
@@ -452,6 +454,26 @@ def retail_status(
         "product_count": product_count,
         "order_count": order_count,
         "customer_count": customer_count,
+    }
+
+
+def _retail_source_compatibility(db: Session, tenant: TenantContext) -> dict:
+    """Tell whether the selected source(s) are commerce data, per the source-module bridge."""
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    try:
+        bridge = SourceModuleBridgeService(db).resolve(tenant)
+    except Exception:  # noqa: BLE001 - informational only, never break the retail status
+        return {"known": False, "compatible": True, "sector_code": None, "source_names": []}
+    selected = [link for link in bridge.links if link.source_id in set(bridge.selected_source_ids)]
+    if not selected:
+        return {"known": False, "compatible": True, "sector_code": None, "source_names": []}
+    compatible = any("retail" in link.compatible_modules for link in selected)
+    return {
+        "known": True,
+        "compatible": compatible,
+        "sector_code": selected[0].sector_code if len(selected) == 1 else None,
+        "source_names": [link.source_name for link in selected],
     }
 
 
@@ -479,7 +501,7 @@ def _extract_product_fields(d: dict) -> tuple[str, str, float, int]:
     return name, sku, price, stock
 
 
-@router.get("/products")
+@router.get("/products", dependencies=[Depends(require_module("retail"))])
 def list_retail_products(
     tenant: TenantContext = Depends(get_tenant_context),
     service: TenantProductsService = Depends(get_tenant_products_service),
@@ -511,7 +533,7 @@ def list_retail_products(
     }
 
 
-@router.get("/orders")
+@router.get("/orders", dependencies=[Depends(require_module("retail"))])
 def list_retail_orders(
     tenant: TenantContext = Depends(get_tenant_context),
     analytics: TenantAnalyticsService = Depends(get_tenant_analytics_service),
@@ -554,7 +576,7 @@ def list_retail_orders(
     return {"orders": orders[:min(max(limit, 1), 500)], "total": len(orders)}
 
 
-@router.get("/customers")
+@router.get("/customers", dependencies=[Depends(require_module("retail"))])
 def list_retail_customers(
     tenant: TenantContext = Depends(get_tenant_context),
     service: TenantCustomersService = Depends(get_tenant_customers_service),
@@ -577,7 +599,7 @@ def list_retail_customers(
     return {"customers": customers, "total": result["pagination"]["total"]}
 
 
-@router.get("/inventory")
+@router.get("/inventory", dependencies=[Depends(require_module("retail"))])
 def list_retail_inventory(
     tenant: TenantContext = Depends(get_tenant_context),
     products_service: TenantProductsService = Depends(get_tenant_products_service),
@@ -632,7 +654,7 @@ class UpdateReservationStatusRequest(BaseModel):
     reason: str | None = Field(default=None, description="Motif de changement ou d'annulation.")
 
 
-@router.get("/reservations")
+@router.get("/reservations", dependencies=[Depends(require_module("retail"))])
 def list_retail_reservations(
     status: str | None = None,
     limit: int = 50,
@@ -675,7 +697,7 @@ def list_retail_reservations(
     }
 
 
-@router.patch("/reservations/{reservation_id}/status")
+@router.patch("/reservations/{reservation_id}/status", dependencies=[Depends(require_module("retail"))])
 def update_retail_reservation_status(
     reservation_id: str,
     payload: UpdateReservationStatusRequest,
