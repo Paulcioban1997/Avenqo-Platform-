@@ -14,7 +14,7 @@
   --mc-red: #ff5470;
   --mc-bg: var(--tenant-secondary, #030a1c);
   --mc-text: var(--tenant-on-secondary, #eaf1ff);
-  --mc-dim: color-mix(in srgb, var(--mc-text) 68%, transparent);
+  --mc-dim: color-mix(in srgb, var(--mc-text) 75%, transparent);
   --mc-faint: color-mix(in srgb, var(--mc-text) 46%, transparent);
   --mc-panel-a: color-mix(in srgb, var(--mc-bg) 72%, var(--mc-primary) 28%);
   --mc-panel-b: color-mix(in srgb, var(--mc-bg) 90%, var(--mc-primary) 10%);
