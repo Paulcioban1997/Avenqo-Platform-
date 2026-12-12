@@ -1136,6 +1136,42 @@ class LiveIntelligenceEngine:
             row["settled"] = round(row["settled"], 2)
         return {"metrics": {k: round(v, 2) for k, v in metrics.items()}, "series": series}
 
+    def _scoped_rows(
+        self,
+        tenant: TenantContext,
+        actor_user: User | None,
+        *,
+        start: datetime,
+        end: datetime,
+        establishment_id: UUID | None = None,
+        employee_user_id: UUID | None = None,
+        product_or_service: str | None = None,
+        sector_code: str | None = None,
+        source_id: UUID | None = None,
+    ) -> list[LiveBusinessEvent]:
+        """Authorised, company-scoped live rows (company_id only ever comes from the server context)."""
+        stmt = select(LiveBusinessEvent).where(
+            LiveBusinessEvent.company_id == tenant.company_id,
+            LiveBusinessEvent.occurred_at >= start,
+            LiveBusinessEvent.occurred_at <= end,
+        )
+        # Non-executive staff only see their own operational events
+        if actor_user is not None:
+            staff_role = resolve_verified_staff_role(self._db, tenant.company_id, actor_user.id, fallback_role=actor_user.role)
+            if not is_executive_role(staff_role):
+                stmt = stmt.where(LiveBusinessEvent.employee_user_id == actor_user.id)
+        if establishment_id is not None:
+            stmt = stmt.where(LiveBusinessEvent.establishment_id == establishment_id)
+        if employee_user_id is not None:
+            stmt = stmt.where(LiveBusinessEvent.employee_user_id == employee_user_id)
+        if product_or_service:
+            stmt = stmt.where(LiveBusinessEvent.product_or_service == product_or_service)
+        if sector_code:
+            stmt = stmt.where(LiveBusinessEvent.sector_code == sector_code)
+        if source_id is not None:
+            stmt = stmt.where(LiveBusinessEvent.source_id == source_id)
+        return list(self._db.scalars(stmt.order_by(desc(LiveBusinessEvent.seq_id))).all())
+
     def build_live_dashboard(
         self,
         tenant: TenantContext,
@@ -1165,29 +1201,27 @@ class LiveIntelligenceEngine:
             cur_start = local_midnight.astimezone(timezone.utc)
             prev_start = (local_midnight - timedelta(days=1)).astimezone(timezone.utc)
 
-        stmt = select(LiveBusinessEvent).where(
-            LiveBusinessEvent.company_id == tenant.company_id,
-            LiveBusinessEvent.occurred_at >= prev_start,
-            LiveBusinessEvent.occurred_at <= now,
+        scope_filters: dict[str, Any] = {
+            "establishment_id": establishment_id,
+            "employee_user_id": employee_user_id,
+            "sector_code": sector_code,
+            "source_id": source_id,
+        }
+        all_rows = self._scoped_rows(
+            tenant,
+            actor_user,
+            start=prev_start,
+            end=now,
+            product_or_service=product_or_service,
+            **scope_filters,
         )
-        # Non-executive staff only see their own operational events
-        if actor_user is not None:
-            staff_role = resolve_verified_staff_role(self._db, tenant.company_id, actor_user.id, fallback_role=actor_user.role)
-            if not is_executive_role(staff_role):
-                stmt = stmt.where(LiveBusinessEvent.employee_user_id == actor_user.id)
-
-        if establishment_id is not None:
-            stmt = stmt.where(LiveBusinessEvent.establishment_id == establishment_id)
-        if employee_user_id is not None:
-            stmt = stmt.where(LiveBusinessEvent.employee_user_id == employee_user_id)
-        if product_or_service:
-            stmt = stmt.where(LiveBusinessEvent.product_or_service == product_or_service)
-        if sector_code:
-            stmt = stmt.where(LiveBusinessEvent.sector_code == sector_code)
-        if source_id is not None:
-            stmt = stmt.where(LiveBusinessEvent.source_id == source_id)
-
-        all_rows = list(self._db.scalars(stmt.order_by(desc(LiveBusinessEvent.seq_id))).all())
+        # Filter menus must list every option inside the same authorised scope, even when
+        # one product is already selected; otherwise the user could never switch back.
+        option_rows = (
+            self._scoped_rows(tenant, actor_user, start=prev_start, end=now, product_or_service=None, **scope_filters)
+            if product_or_service
+            else all_rows
+        )
         # Historical imports are never Live; demo/synthetic ops never affect real KPIs.
         operational_rows = [
             r for r in all_rows
@@ -1372,6 +1406,7 @@ class LiveIntelligenceEngine:
             "hourly_activity": [{"period": hour, "events": hourly_counts[hour]} for hour in sorted(hourly_counts)],
             "comparisons": comparisons,
             "distributions": distributions,
+            "filter_options": self._build_filter_options(option_rows, sources_payload),
             "recent_events": [self._serialize_event(r) for r in cur_rows[:40]],
             "demo_events": [self._serialize_event(r) for r in demo_cur_rows[:20]],
             "sources": sources_payload,
@@ -1404,6 +1439,118 @@ class LiveIntelligenceEngine:
             "open_dead_letters_count": len(dead_letters),
             "metrics": LIVE_EVENT_BUS.snapshot_metrics(tenant.company_id),
             "empty": not has_real_ops,
+        }
+
+    def _build_filter_options(
+        self,
+        rows: list[LiveBusinessEvent],
+        sources: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        counts: dict[str, int] = defaultdict(int)
+        for ev in rows:
+            if _is_historical_live_row(ev) or _is_demo_live_row(ev) or ev.status == "cancelled":
+                continue
+            name = (ev.product_or_service or "").strip()
+            if name:
+                counts[name] += 1
+        ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:100]
+        return {
+            "products": [{"key": key, "count": count} for key, count in ranked],
+            "sources": [
+                {"id": src["id"], "name": src["name"], "mode": src["mode"]}
+                for src in sources
+                if src.get("mode") != "file_import" and src.get("connection_status") != "historical_import"
+            ],
+        }
+
+    DRILLDOWN_DIMENSIONS = ("hour", "day", "product", "event_type", "site", "category")
+
+    def build_live_drilldown(
+        self,
+        tenant: TenantContext,
+        actor_user: User | None = None,
+        *,
+        dimension: str,
+        value: str,
+        window_days: int = 30,
+        establishment_id: UUID | None = None,
+        product_or_service: str | None = None,
+        sector_code: str | None = None,
+        source_id: UUID | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Real operations behind one chart bucket; same scope, exclusions and currency rules as the dashboard."""
+        if dimension not in self.DRILLDOWN_DIMENSIONS:
+            raise ValueError(f"Unsupported drill-down dimension: {dimension}")
+        company = self._db.get(Company, tenant.company_id)
+        if company is None:
+            raise ValueError("Company not found")
+        now = datetime.now(timezone.utc)
+        start = now - timedelta(days=max(1, window_days))
+        rows = self._scoped_rows(
+            tenant,
+            actor_user,
+            start=start,
+            end=now,
+            establishment_id=establishment_id,
+            product_or_service=product_or_service,
+            sector_code=sector_code,
+            source_id=source_id,
+        )
+        rows = [
+            r for r in rows
+            if not _is_historical_live_row(r)
+            and not _is_demo_live_row(r)
+            and r.status != "cancelled"
+            and r.event_type not in {"EventCancelled", "EventCorrected", "EventReconciled"}
+        ]
+
+        est_labels = {
+            str(e.get("id")): str(e.get("label") or e.get("id"))
+            for e in TaxIntelligenceEngine(self._db).list_establishments(tenant.company_id)
+        }
+
+        def _site_label(ev: LiveBusinessEvent) -> str:
+            site_key = str(ev.establishment_id) if ev.establishment_id else "company"
+            return est_labels.get(site_key, site_key)
+
+        wanted = value.strip()
+        if dimension == "hour":
+            try:
+                target = _utc(datetime.fromisoformat(wanted.replace("Z", "+00:00"))).replace(minute=0, second=0, microsecond=0)
+            except ValueError as exc:
+                raise ValueError("Invalid hour bucket") from exc
+            matched = [r for r in rows if _utc(r.occurred_at).replace(minute=0, second=0, microsecond=0) == target]
+        elif dimension == "day":
+            matched = [r for r in rows if _utc(r.occurred_at).date().isoformat() == wanted[:10]]
+        elif dimension == "product":
+            matched = [r for r in rows if ((r.product_or_service or "").strip() or "—") == wanted]
+        elif dimension == "event_type":
+            matched = [r for r in rows if r.event_type == wanted]
+        elif dimension == "site":
+            matched = [r for r in rows if _site_label(r) == wanted or (str(r.establishment_id) if r.establishment_id else "company") == wanted]
+        else:
+            matched = [r for r in rows if r.sector_code == wanted]
+
+        reporting_currency = (company.currency_code or "CAD").upper()
+        agg = self._aggregate_events([r for r in matched if r.currency == reporting_currency])
+        by_event_type: dict[str, int] = defaultdict(int)
+        for r in matched:
+            by_event_type[r.event_type] += 1
+        capped = max(1, min(int(limit), 200))
+        return {
+            "dimension": dimension,
+            "value": wanted,
+            "window_days": window_days,
+            "currency": reporting_currency,
+            "total_events": len(matched),
+            "revenue": round(float(agg["metrics"]["live_revenue"]), 2),
+            "by_event_type": [
+                {"key": key, "value": count}
+                for key, count in sorted(by_event_type.items(), key=lambda item: (-item[1], item[0]))[:8]
+            ],
+            "events": [self._serialize_event(r) for r in matched[:capped]],
+            "truncated": len(matched) > capped,
         }
 
     def _build_period_comparisons(
