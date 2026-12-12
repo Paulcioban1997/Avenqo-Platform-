@@ -228,9 +228,67 @@ def test_command_projects_overview_and_keeps_unsourced_metrics_closed(platform_c
     body = client.get("/api/v1/platform/command").json()
     assert body["read_only"] is True and body["business_access"] is False
     assert body["revenue"]["status"] == "stored"
-    for slot in ("mrr", "arr", "infrastructure_costs", "ai_model_costs"):
+    assert body["mrr"]["status"] == "stored"
+    assert body["mrr"]["amounts"] == [{"currency": "CAD", "amount_minor": 4999}]
+    assert body["arr"]["amounts"] == [{"currency": "CAD", "amount_minor": 59988}]
+    for slot in ("infrastructure_costs", "ai_model_costs"):
         assert body[slot]["amounts"] == []
         assert body[slot]["status"] != "stored"
+
+
+def test_statistics_split_views_under_platform_role(platform_client):
+    client, company_ids = platform_client
+    statistics = client.get("/api/v1/platform/overview").json()["statistics"]
+    assert statistics["schema"] == "platform_statistics_v2"
+    assert set(statistics["views"]) == {"commercial", "test", "consolidated"}
+    commercial = statistics["views"]["commercial"]
+    assert commercial["money"]["revenue_commercial_live"] == [{"currency": "CAD", "amount_minor": 4999}]
+    assert commercial["companies"]["total"] == 1
+    assert statistics["recurring"]["mrr"]["amounts"] == [{"currency": "CAD", "amount_minor": 4999}]
+    assert statistics["infrastructure_costs"]["status"] == "unavailable"
+    unclassified = next(
+        row for row in client.get("/api/v1/platform/overview").json()["companies"]
+        if row["id"] == str(company_ids[0])
+    )
+    assert "unclassified_excluded_from_commercial" in unclassified["diagnostics"]
+
+
+def test_infrastructure_costs_roundtrip_under_platform_role(platform_pg, platform_client):
+    client, _ = platform_client
+    period = datetime.now(timezone.utc).strftime("%Y-%m")
+    created = client.post("/api/v1/platform/infrastructure-costs", json={
+        "period": period, "provider": "Railway", "category": "API", "currency": "cad", "amount_minor": 2500,
+    })
+    assert created.status_code == 201, created.text
+    infra = client.get("/api/v1/platform/overview").json()["statistics"]["infrastructure_costs"]
+    assert infra["status"] == "stored"
+    assert {"currency": "CAD", "amount_minor": 2500} in infra["current_month"]
+    exported = client.get("/api/v1/platform/reports/export?view=commercial&kind=summary")
+    assert exported.status_code == 200
+    assert "private-" not in exported.text
+
+
+def test_statistics_degrade_before_migration_0106_grants(platform_pg, platform_client):
+    engine, _, _ = platform_pg
+    client, _ = platform_client
+    with engine.begin() as connection:
+        connection.execute(text(
+            "REVOKE SELECT (period_start, period_end, tax_total, plan_code) "
+            "ON billing_invoices FROM avenqo_platform"
+        ))
+        connection.execute(text("REVOKE SELECT ON platform_infrastructure_costs FROM avenqo_platform"))
+    try:
+        response = client.get("/api/v1/platform/overview")
+        assert response.status_code == 200, response.text
+        infra = response.json()["statistics"]["infrastructure_costs"]
+        assert infra["status"] == "not_granted"
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "GRANT SELECT (period_start, period_end, tax_total, plan_code) "
+                "ON billing_invoices TO avenqo_platform"
+            ))
+            connection.execute(text("GRANT SELECT ON platform_infrastructure_costs TO avenqo_platform"))
 
 
 def test_platform_role_still_cannot_read_tenant_business_rows(platform_pg):
