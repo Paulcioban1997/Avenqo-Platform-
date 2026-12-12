@@ -35,3 +35,14 @@ def activate_subscription_by_id(session: Session, company_id: UUID | str) -> Non
     if company is None:
         raise AssertionError(f"Test company {company_id} does not exist")
     activate_subscription(session, company)
+
+def activate_modules(session: Session, company: Company, *module_keys: str) -> None:
+    """Activate business modules through the real entitlement service (plan limits apply)."""
+    from backend.app.services.module_entitlement_service import ModuleEntitlementService
+    from shared.ai_engine.contracts import TenantContext
+
+    service = ModuleEntitlementService(session)
+    tenant = TenantContext(company_id=company.id)
+    for key in module_keys:
+        service.activate_module(tenant, key)
+    session.flush()
