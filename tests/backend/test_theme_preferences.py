@@ -116,3 +116,25 @@ def test_all_thirty_themes_round_trip_preference(theme_env):
         assert response.status_code == 200, theme.id
         assert response.json()["theme_id"] == theme.id
         assert response.json()["theme"]["primary_color"] == theme.primary_color
+
+
+def test_platform_admin_can_read_and_persist_theme_preference(theme_env):
+    from backend.app.models import User
+
+    client, notifier = theme_env
+    email = "theme-root@example.com"
+    headers = _register(client, notifier, email)
+    override = client.app.dependency_overrides[get_db]
+    session = next(override())
+    user = session.query(User).filter(User.email == email).one()
+    user.is_platform_admin = True
+    session.commit()
+    session.close()
+
+    target = ALL_30_THEMES[29]
+    saved = client.put("/api/v1/theme-preferences", headers=headers, json={"theme_id": target.id})
+    assert saved.status_code == 200, saved.text
+    reread = client.get("/api/v1/theme-preferences", headers=headers)
+    assert reread.status_code == 200
+    assert reread.json()["theme_id"] == target.id
+    assert reread.json()["has_explicit_theme"] is True

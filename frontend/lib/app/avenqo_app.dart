@@ -60,6 +60,38 @@ class AvenqoApp extends StatefulWidget {
 }
 
 class _AvenqoAppState extends State<AvenqoApp> {
+  bool _themeHydrated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.auth.addListener(_hydrateThemePreferences);
+    _hydrateThemePreferences();
+  }
+
+  @override
+  void dispose() {
+    widget.auth.removeListener(_hydrateThemePreferences);
+    super.dispose();
+  }
+
+  Future<void> _hydrateThemePreferences() async {
+    if (!widget.auth.isAuthenticated) {
+      _themeHydrated = false;
+      return;
+    }
+    if (_themeHydrated) return;
+    _themeHydrated = true;
+    try {
+      final data = await widget.auth.api.get('/api/v1/theme-preferences');
+      if (data is Map<String, dynamic> && mounted) {
+        await widget.theme.hydrateFromApi(data);
+      }
+    } catch (_) {
+      _themeHydrated = false;
+    }
+  }
+
   late final GoRouter _router = _createRouter();
   GoRouter _createRouter() => GoRouter(
     refreshListenable: widget.auth,
