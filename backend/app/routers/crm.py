@@ -27,6 +27,7 @@ from backend.app.core.permissions import permissions_for
 from backend.app.models.base import UserRole
 from backend.app.database import get_db
 from backend.app.services.tenant_rls import apply_tenant_rls
+from backend.app.dependencies.module_access import require_module
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
 from backend.app.dependencies.ai_authorization import get_active_ai_membership
 from backend.app.dependencies.commerce import get_connector_secret_cipher
@@ -80,7 +81,11 @@ def guard_crm_access(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
 
 
-router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(guard_crm_access)])
+router = APIRouter(
+    prefix="/crm",
+    tags=["crm"],
+    dependencies=[Depends(require_module("crm")), Depends(guard_crm_access)],
+)
 google_oauth_callback_router = APIRouter(prefix="/crm", tags=["crm-oauth"])
 
 

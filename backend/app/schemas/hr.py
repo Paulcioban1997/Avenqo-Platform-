@@ -32,6 +32,8 @@ class HROverviewResponse(BaseModel):
     tasks_metrics: dict[str, int]
     pending_leaves_count: int
     company_industry: str
+    company_sector_code: str = "custom"
+    company_sector_label: str = ""
 
 
 class HRJobDescriptionSOP(BaseModel):
@@ -48,6 +50,9 @@ class HRJobDescriptionSOP(BaseModel):
 class HRSectorSOPResponse(BaseModel):
     sector: str
     sector_name: str
+    company_sector_code: str = "custom"
+    company_sector_label: str = ""
+    sector_specific: bool = True
     overview: str
     job_descriptions: list[HRJobDescriptionSOP]
 
