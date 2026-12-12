@@ -189,3 +189,6 @@ button.ei-chip[aria-pressed="true"] { color: var(--ei-text); border-color: var(-
   .ei-card, .ei-btn, .ei-prompt { transition: none; }
   .ei-skeleton { animation: none; }
 }
+
+.ei-card[data-interactive] > .flex > .ei-plate { width: 2.1rem; height: 2.1rem; border-radius: 10px; }
+.ei-card[data-interactive] > .flex > .ei-plate svg { width: 1.05rem; height: 1.05rem; }

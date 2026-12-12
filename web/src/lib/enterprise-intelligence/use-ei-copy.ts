@@ -13,6 +13,7 @@ import { EI_COPY_EN, EI_COPY_FR, resolveEiLocale, toEiCopy, type EiCopy } from "
 import { EI_COPY_ASIA } from "./copy-asia";
 import { EI_COPY_EUROPE } from "./copy-europe";
 import { EI_COPY_MEA } from "./copy-mea";
+import { applySharedFallback } from "./shared-fallback";
 
 const TUPLES: Partial<Record<LocaleCode, readonly string[]>> = {
   en: EI_COPY_EN,
@@ -34,13 +35,63 @@ export function fillCount(template: string, count: number | string): string {
   return template.replace("{n}", String(count));
 }
 
+function buildShared(locale: LocaleCode) {
+  const t = getAppTranslations(locale);
+  const catalog = getApplicationCatalog(locale);
+  const anomaly = RETAIL_ANOMALY_COPY[locale] ?? RETAIL_ANOMALY_COPY.en;
+  const g = (french: string, english: string) => globalV3Text(locale, french, english);
+  return {
+    overview: t.retail.overview,
+    customers: t.retail.customers,
+    sales: t.retail.sales,
+    stock: t.retail.stock,
+    unit: t.retail.unit,
+    forecasts: t.retail.forecasts,
+    anomalies: t.retail.anomalies,
+    recommendations: t.retail.recommendations,
+    products: t.retail.products,
+    forecastUnavailable: t.retail.forecastUnavailable,
+    forecastNeedHistory: t.retail.forecastNeedHistory,
+    forecastMethodModel: t.retail.forecastMethodModel,
+    forecastMethodHistorical: t.retail.forecastMethodHistorical,
+    recommendationsUnavailable: t.retail.recommendationsUnavailable,
+    recommendationsNeedOrders: t.retail.recommendationsNeedOrders,
+    recommendationsEmpty: catalog.phase4d.recommendationsEmpty,
+    evidence: catalog.phase4d.evidenceLabel,
+    businessImpact: catalog.phase4d.businessImpactLabel,
+    priority: catalog.phase4d.priorityLabel,
+    severityCritical: catalog.phase4d.severityCritical,
+    severityHigh: catalog.phase4d.severityHigh,
+    severityMedium: catalog.phase4d.severityMedium,
+    severityLow: catalog.phase4d.severityLow,
+    noAnomalies: anomaly.none,
+    observed: anomaly.observed,
+    expectedRange: anomaly.expectedRange,
+    difference: anomaly.difference,
+    retry: catalog.assistant.retry,
+    creditsExhausted: catalog.assistant.creditsExhausted,
+    you: catalog.assistant.you,
+    thinking: catalog.assistant.thinking,
+    assistantTitle: catalog.assistant.avenqoAi,
+    refresh: g("Actualiser", "Refresh"),
+    sector: g("Secteur", "Sector"),
+    dataModes: g("Modes de données", "Data modes"),
+    insufficient: g(
+      "Données insuffisantes. Activez un jeu de données ou une source connectée pour continuer.",
+      "Insufficient data. Enable a dataset or connected source to continue.",
+    ),
+    modeGlobal: dataModeLabel(locale, "global"),
+    modeLive: dataModeLabel(locale, "live"),
+    modeHistory: dataModeLabel(locale, "history"),
+  };
+}
+
 export function useEiCopy() {
   const { locale } = useLocale();
   return useMemo(() => {
     const t = getAppTranslations(locale);
     const catalog = getApplicationCatalog(locale);
     const anomaly = RETAIL_ANOMALY_COPY[locale] ?? RETAIL_ANOMALY_COPY.en;
-    const g = (french: string, english: string) => globalV3Text(locale, french, english);
     const open = eiOwnCopy(locale).openAction;
 
     const sourceLabel = (source: AnomalySource | undefined) => {
@@ -85,50 +136,7 @@ export function useEiCopy() {
       text: { sourceLabel, recommendationTitle, recommendationDescription, anomalyExplanation, routeLabel },
       locale,
       c: eiOwnCopy(locale),
-      shared: {
-        overview: t.retail.overview,
-        customers: t.retail.customers,
-        sales: t.retail.sales,
-        stock: t.retail.stock,
-        unit: t.retail.unit,
-        forecasts: t.retail.forecasts,
-        anomalies: t.retail.anomalies,
-        recommendations: t.retail.recommendations,
-        products: t.retail.products,
-        forecastUnavailable: t.retail.forecastUnavailable,
-        forecastNeedHistory: t.retail.forecastNeedHistory,
-        forecastMethodModel: t.retail.forecastMethodModel,
-        forecastMethodHistorical: t.retail.forecastMethodHistorical,
-        recommendationsUnavailable: t.retail.recommendationsUnavailable,
-        recommendationsNeedOrders: t.retail.recommendationsNeedOrders,
-        recommendationsEmpty: catalog.phase4d.recommendationsEmpty,
-        evidence: catalog.phase4d.evidenceLabel,
-        businessImpact: catalog.phase4d.businessImpactLabel,
-        priority: catalog.phase4d.priorityLabel,
-        severityCritical: catalog.phase4d.severityCritical,
-        severityHigh: catalog.phase4d.severityHigh,
-        severityMedium: catalog.phase4d.severityMedium,
-        severityLow: catalog.phase4d.severityLow,
-        noAnomalies: anomaly.none,
-        observed: anomaly.observed,
-        expectedRange: anomaly.expectedRange,
-        difference: anomaly.difference,
-        retry: catalog.assistant.retry,
-        creditsExhausted: catalog.assistant.creditsExhausted,
-        you: catalog.assistant.you,
-        thinking: catalog.assistant.thinking,
-        assistantTitle: catalog.assistant.avenqoAi,
-        refresh: g("Actualiser", "Refresh"),
-        sector: g("Secteur", "Sector"),
-        dataModes: g("Modes de données", "Data modes"),
-        insufficient: g(
-          "Données insuffisantes. Activez un jeu de données ou une source connectée pour continuer.",
-          "Insufficient data. Enable a dataset or connected source to continue.",
-        ),
-        modeGlobal: dataModeLabel(locale, "global"),
-        modeLive: dataModeLabel(locale, "live"),
-        modeHistory: dataModeLabel(locale, "history"),
-      },
+      shared: applySharedFallback(locale, buildShared(locale), buildShared("en")),
     };
   }, [locale]);
 }

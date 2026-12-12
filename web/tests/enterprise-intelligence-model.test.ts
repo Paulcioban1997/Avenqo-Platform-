@@ -94,3 +94,25 @@ describe("enterprise intelligence model", () => {
     expect(tileState({ state: "ready", data: {} }, true)).toBe("ready");
   });
 });
+
+describe("shared fallback translations", () => {
+  it("has a complete row for every non-English/French locale", async () => {
+    const { EI_SHARED_FALLBACK_KEYS, sharedFallbackLocales } = await import("@/lib/enterprise-intelligence/shared-fallback");
+    const covered = new Set<string>(sharedFallbackLocales());
+    const { resolveEiLocale } = await import("@/lib/enterprise-intelligence/copy");
+    for (const { code } of LOCALES) {
+      const base = resolveEiLocale(code);
+      if (base === "en" || base === "fr") continue;
+      expect(covered.has(base), `missing fallback for ${code}`).toBe(true);
+    }
+    const { EI_SHARED_FALLBACK_EUROPE } = await import("@/lib/enterprise-intelligence/shared-fallback-europe");
+    const { EI_SHARED_FALLBACK_MEA } = await import("@/lib/enterprise-intelligence/shared-fallback-mea");
+    const { EI_SHARED_FALLBACK_ASIA } = await import("@/lib/enterprise-intelligence/shared-fallback-asia");
+    for (const table of [EI_SHARED_FALLBACK_EUROPE, EI_SHARED_FALLBACK_MEA, EI_SHARED_FALLBACK_ASIA]) {
+      for (const [locale, row] of Object.entries(table)) {
+        expect(row, locale).toHaveLength(EI_SHARED_FALLBACK_KEYS.length);
+        row!.forEach((value) => expect(value.trim().length).toBeGreaterThan(0));
+      }
+    }
+  });
+});

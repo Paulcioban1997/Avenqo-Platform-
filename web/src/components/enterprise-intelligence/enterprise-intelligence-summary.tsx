@@ -15,7 +15,7 @@ import {
 import type { EnterpriseIntelligenceData } from "@/lib/enterprise-intelligence/types";
 import { fillCount, useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
 import { useEnterpriseIntelligenceData } from "@/lib/enterprise-intelligence/use-enterprise-intelligence-data";
-import { EiCard, EiPlate, EiRoot, EiSkeleton, type EiTone } from "./cosmic-primitives";
+import { EiCard, EiPlate, EiRoot, EiSkeleton, EiSpark, type EiTone } from "./cosmic-primitives";
 
 export const ENTERPRISE_INTELLIGENCE_PATH = "/enterprise-intelligence";
 
@@ -28,13 +28,14 @@ interface TileProps {
   value?: React.ReactNode;
   valueTone?: "up" | "down";
   textual?: boolean;
+  spark?: number[];
   caption?: React.ReactNode;
   forbiddenText: string;
   errorText: string;
   emptyText: string;
 }
 
-function Tile({ href, tone, icon, title, state, value, valueTone, textual, caption, forbiddenText, errorText, emptyText }: TileProps) {
+function Tile({ href, tone, icon, title, state, value, valueTone, textual, spark, caption, forbiddenText, errorText, emptyText }: TileProps) {
   const body =
     state === "loading" ? (
       <div className="mt-3 flex flex-col gap-2" aria-hidden="true">
@@ -56,6 +57,11 @@ function Tile({ href, tone, icon, title, state, value, valueTone, textual, capti
       <>
         <div data-text={textual || undefined} className={`ei-big mt-2 ${valueTone === "up" ? "ei-delta-up" : valueTone === "down" ? "ei-delta-down" : ""}`}>{value}</div>
         {caption ? <div className="mt-1 text-xs ei-muted">{caption}</div> : null}
+        {spark && spark.length > 1 ? (
+          <div className="mt-2" data-testid="ei-tile-spark">
+            <EiSpark values={spark} color="var(--ei-green)" height={26} />
+          </div>
+        ) : null}
       </>
     );
   return (
@@ -116,6 +122,7 @@ export function EiSummaryTiles({ data, base = ENTERPRISE_INTELLIGENCE_PATH }: { 
             <DisplayAmount amount={forecast.forecasted_total} currency={currency} locale={locale} />
           ) : null
         }
+        spark={[...(data.sales.data?.trend?.points ?? []).slice(-12).map((point) => point.revenue), ...(forecast?.points ?? []).map((point) => point.value)]}
         valueTone={delta === null ? undefined : delta >= 0 ? "up" : "down"}
         caption={forecast ? `${fillCount(c.forecastAhead, forecast.points.length)}${delta !== null ? "" : ` · ${c.projectedRevenue}`}` : null}
         emptyText={shared.forecastUnavailable}
