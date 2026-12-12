@@ -279,7 +279,7 @@ def test_caller_phone_alone_never_grants_access(multi_tenant_env):
 
 
 def test_cross_tenant_pin_isolation(multi_tenant_env):
-    """Le NIP d'un employé Alpha est rejeté sur les appels de l'entreprise Beta."""
+    """Un NIP ne résout jamais une identité d'une autre entreprise (company_id serveur uniquement)."""
     env = multi_tenant_env
     db = env["db"]
     auth = VoiceCallerAuth(db, env["settings"])
@@ -302,27 +302,75 @@ def test_cross_tenant_pin_isolation(multi_tenant_env):
         phone_number=env["beta"]["emp"].phone,
     )
 
-    # Appel vers Beta depuis le téléphone de l'employé Alpha
-    call_beta = VoiceCall(
-        id=uuid.uuid4(),
-        company_id=env["beta"]["company"].id,
-        config_id=env["beta"]["config"].id,
-        caller_phone=env["alpha"]["emp"].phone,
-        status="in_progress",
-        started_at=datetime.now(timezone.utc),
-    )
-    db.add(call_beta)
-    db.flush()
+    def new_call(tenant: str, caller_phone: str | None) -> VoiceCall:
+        call = VoiceCall(
+            id=uuid.uuid4(),
+            company_id=env[tenant]["company"].id,
+            config_id=env[tenant]["config"].id,
+            caller_phone=caller_phone,
+            status="in_progress",
+            started_at=datetime.now(timezone.utc),
+        )
+        db.add(call)
+        db.flush()
+        return call
 
-    # Tente le NIP Alpha sur l'appel Beta : ÉCHEC
-    res_cross = auth.verify_gather(call_beta, pin_alpha)
-    assert res_cross["authenticated"] is False
-    assert call_beta.authenticated_user_id is None
+    alpha_phone = env["alpha"]["emp"].phone
+    beta_phone = env["beta"]["emp"].phone
+    alpha_id = env["alpha"]["emp"].id
+    beta_id = env["beta"]["emp"].id
 
-    # Tente le NIP Beta sur l'appel Beta mais depuis le téléphone Alpha sans identifiant : ÉCHEC
-    res_mismatch = auth.verify_gather(call_beta, pin_beta)
-    assert res_mismatch["authenticated"] is False
-    assert call_beta.authenticated_user_id is None
+    def assert_unauthenticated(call: VoiceCall, result: dict) -> None:
+        assert result["authenticated"] is False
+        assert call.authenticated_user_id is None
+        assert call.verified_client_id is None
+        assert auth.valid_session(call) is None
+
+    # Le NIP d'une entreprise n'ouvre JAMAIS l'autre, quel que soit le téléphone ou l'identifiant.
+    for tenant, other, pin, other_emp, own_emp in (
+        ("beta", "alpha", pin_alpha, alpha_id, beta_id),
+        ("alpha", "beta", pin_beta, beta_id, alpha_id),
+    ):
+        for phone in (alpha_phone, beta_phone):
+            call = new_call(tenant, phone)
+            assert_unauthenticated(call, auth.verify_gather(call, pin))
+        call = new_call(tenant, env[other]["emp"].phone)
+        assert_unauthenticated(call, auth.verify_gather(call, pin, identifier=str(other_emp)))
+        call = new_call(tenant, env[other]["emp"].phone)
+        assert_unauthenticated(call, auth.verify_gather(call, pin, identifier=env[other]["emp"].email))
+        call = new_call(tenant, env[other]["emp"].phone)
+        assert_unauthenticated(call, auth.verify_gather(call, pin, identifier=env[other]["emp"].phone))
+        # Le NIP de l'autre entreprise reste inutilisable avec l'identifiant local aussi.
+        call = new_call(tenant, env[tenant]["emp"].phone)
+        assert_unauthenticated(call, auth.verify_gather(call, pin, identifier=str(own_emp)))
+
+    # Politique documentée des petites équipes : sans identifiant et sans téléphone reconnu,
+    # le NIP seul est résolu DANS l'entreprise de l'appel (company_id serveur). Le NIP Beta
+    # saisi sur un appel Beta depuis un téléphone Alpha authentifie donc uniquement
+    # l'employé Beta : aucune donnée, session ou identité Alpha n'est impliquée.
+    call_beta = new_call("beta", alpha_phone)
+    result = auth.verify_gather(call_beta, pin_beta)
+    assert result["authenticated"] is True
+    assert call_beta.company_id == env["beta"]["company"].id
+    assert call_beta.authenticated_user_id == beta_id
+    session = auth.valid_session(call_beta)
+    assert session is not None
+    assert session.company_id == env["beta"]["company"].id
+    assert session.principal_id == beta_id
+    assert session.principal_id != alpha_id
+
+    # Même fallback côté Alpha : jamais l'identité Beta.
+    call_alpha = new_call("alpha", beta_phone)
+    assert auth.verify_gather(call_alpha, pin_alpha)["authenticated"] is True
+    assert call_alpha.authenticated_user_id == alpha_id
+    assert auth.valid_session(call_alpha).company_id == env["alpha"]["company"].id
+
+    # Les sessions d'authentification restent cloisonnées par entreprise.
+    sessions = db.scalars(select(VoiceAuthSession)).all()
+    assert {(row.company_id, row.principal_id) for row in sessions} == {
+        (env["beta"]["company"].id, beta_id),
+        (env["alpha"]["company"].id, alpha_id),
+    }
 
 
 def test_incoming_telnyx_phone_number_mapping_strict(multi_tenant_env):
