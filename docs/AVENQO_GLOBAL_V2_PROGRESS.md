@@ -401,8 +401,8 @@ points to `07a88c4546f037d3ee75b908ebf786025e18e621`.
   non-synthetic clients belonging to the authenticated tenant and only when an
   address has explicit coordinates. It does not expose email or phone data and
   never substitutes geocoded or fictional locations.
-- A shared Three.js Earth renderer now uses local official NASA Blue Marble and
-  Black Marble textures, astronomical day/night blending, atmosphere, rotation,
+- A shared Three.js Earth renderer now uses local public-domain Natural Earth
+  day and generated night-light textures (see `docs/globe-earth-textures.md`), astronomical day/night blending, atmosphere, rotation,
   drag, zoom, full screen and interactive markers. It has a clear no-WebGL
   fallback. The obsolete low-resolution texture was removed.
 - Business Global Intelligence opens by default outside Accounting and consumes

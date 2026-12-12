@@ -21,13 +21,10 @@ The previous background used `web/public/earth/nasa-black-marble.jpg`.
 | Original asset URL | Not recorded in the repository (single commit, `5bc5e1c8`, with no provenance, credit line or source URL). A fetch of the NASA Earth Observatory / Visible Earth pages from the build environment timed out (restricted egress), so the exact asset, its credit line and its terms could not be confirmed from the primary source. |
 | Conclusion | Licence **not verified** for a commercial SaaS product. Per the brief, the asset is replaced by one whose rights are fully known. |
 
-## Not changed (needs an owner decision)
+## Global Atlas globe
 
-The **Global Atlas** view (`web/src/components/global-intelligence/earth-globe.tsx`) still loads
-`/earth/nasa-blue-marble.png` and `/earth/nasa-black-marble.jpg`. That surface is outside the PMC Mission Control
-scope and was left untouched. Before keeping these files, record for each the exact Visible Earth / Black Marble
-asset page, its credit line (for example "NASA Earth Observatory") and confirm commercial use is acceptable; or
-replace them with a CC0 / procedural texture as done here. Until then they remain unverified.
+Resolved in [`globe-earth-textures.md`](globe-earth-textures.md): the NASA files were removed and replaced by
+public-domain Natural Earth textures with a recorded source, licence text and checksum.
 
 ## Adding a replacement later
 

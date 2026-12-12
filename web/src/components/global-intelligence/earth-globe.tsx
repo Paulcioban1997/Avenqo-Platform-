@@ -105,8 +105,8 @@ export function EarthGlobe({
     scene.add(globe);
 
     const loader = new THREE.TextureLoader();
-    const dayTexture = loader.load("/earth/nasa-blue-marble.png");
-    const nightTexture = loader.load("/earth/nasa-black-marble.jpg");
+    const dayTexture = loader.load("/earth/natural-earth-day.jpg");
+    const nightTexture = loader.load("/earth/natural-earth-night-lights.jpg");
     dayTexture.colorSpace = THREE.SRGBColorSpace;
     nightTexture.colorSpace = THREE.SRGBColorSpace;
     dayTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -408,7 +408,7 @@ export function EarthGlobe({
         </div>
       )}
       <p className="absolute bottom-3 start-4 text-[10px] text-slate-400">
-        NASA Blue Marble / Black Marble 2016
+        Made with Natural Earth
       </p>
     </div>
   );
