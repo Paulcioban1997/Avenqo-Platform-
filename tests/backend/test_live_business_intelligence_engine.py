@@ -591,3 +591,100 @@ def test_demo_ops_isolated_from_kpis_and_accounting_and_sector_profile_exposed(l
     for kpi in dash["kpis"]:
         if kpi["key"] in {"live_revenue", "deliveries_completed"}:
             assert kpi["value"] < 999
+
+
+def _ingest(engine: LiveIntelligenceEngine, tenant, key: str, event_type: str, product: str, amount: float, **extra):
+    return engine.ingest_event(
+        tenant,
+        event_type=event_type,
+        sector_code="transport_logistics",
+        source_mode="direct_entry",
+        idempotency_key=key,
+        product_or_service=product,
+        amount=amount,
+        provenance=extra.pop("provenance", "authenticated_direct_entry"),
+        **extra,
+    )
+
+
+def test_filter_options_and_drilldown_are_scoped_real_only_and_tenant_isolated(live_env):
+    session, client = live_env
+    company = _seed_sector_company(session, "drill", industry="Transport et logistique")
+    other = _seed_sector_company(session, "drillother", industry="Transport et logistique")
+    engine = LiveIntelligenceEngine(session)
+    tenant = company["tenant"]
+
+    _ingest(engine, tenant, "d-1", "DeliveryCompleted", "Route A", 100.0)
+    _ingest(engine, tenant, "d-2", "DeliveryCompleted", "Route A", 50.0)
+    _ingest(engine, tenant, "d-3", "SaleCreated", "Route B", 30.0)
+    _ingest(
+        engine, tenant, "d-demo", "DeliveryCompleted", "Route DEMO", 999.0,
+        provenance="authenticated_direct_entry|live_demo", payload={"is_demo": True}, create_accounting_proposal=False,
+    )
+    _ingest(engine, tenant, "d-hist", "SaleCreated", "Archive 2019", 5.0, provenance="historical_import")
+    _ingest(engine, other["tenant"], "o-1", "DeliveryCompleted", "Route SECRET", 77.0)
+    session.commit()
+
+    headers = {"X-Test-User-Id": str(company["owner"].id)}
+    dash = client.get("/api/v1/live/dashboard", headers=headers).json()
+    option_keys = [item["key"] for item in dash["filter_options"]["products"]]
+    assert option_keys == ["Route A", "Route B"]
+    assert all(src["mode"] != "file_import" for src in dash["filter_options"]["sources"])
+
+    filtered = client.get("/api/v1/live/dashboard", params={"product_or_service": "Route A"}, headers=headers).json()
+    assert [item["key"] for item in filtered["filter_options"]["products"]] == ["Route A", "Route B"]
+    assert {ev["product_or_service"] for ev in filtered["recent_events"]} == {"Route A"}
+
+    by_type = client.get(
+        "/api/v1/live/drilldown", params={"dimension": "event_type", "value": "DeliveryCompleted"}, headers=headers
+    ).json()
+    assert by_type["total_events"] == 2
+    assert {ev["product_or_service"] for ev in by_type["events"]} == {"Route A"}
+    assert by_type["revenue"] == 150.0
+
+    by_product = client.get(
+        "/api/v1/live/drilldown", params={"dimension": "product", "value": "Route B"}, headers=headers
+    ).json()
+    assert by_product["total_events"] == 1
+    assert by_product["events"][0]["event_type"] == "SaleCreated"
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    by_day = client.get("/api/v1/live/drilldown", params={"dimension": "day", "value": today}, headers=headers).json()
+    assert by_day["total_events"] == 3
+    products = {ev["product_or_service"] for ev in by_day["events"]}
+    assert products == {"Route A", "Route B"}
+
+    hour = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat()
+    by_hour = client.get("/api/v1/live/drilldown", params={"dimension": "hour", "value": hour}, headers=headers).json()
+    assert by_hour["total_events"] in {0, 3}
+
+    for blocked in ("Route DEMO", "Archive 2019", "Route SECRET"):
+        res = client.get(
+            "/api/v1/live/drilldown", params={"dimension": "product", "value": blocked}, headers=headers
+        ).json()
+        assert res["total_events"] == 0
+
+    assert client.get(
+        "/api/v1/live/drilldown", params={"dimension": "nope", "value": "x"}, headers=headers
+    ).status_code == 400
+    assert client.get("/api/v1/live/drilldown", params={"dimension": "day", "value": today}).status_code == 401
+
+
+def test_drilldown_hides_other_employees_events_from_field_staff(live_env):
+    session, client = live_env
+    company = _seed_sector_company(session, "drillstaff", industry="Transport et logistique")
+    engine = LiveIntelligenceEngine(session)
+    tenant = company["tenant"]
+    _ingest(engine, tenant, "s-owner", "DeliveryCompleted", "Owner route", 10.0, employee_user_id=company["owner"].id)
+    _ingest(engine, tenant, "s-worker", "DeliveryCompleted", "Worker route", 20.0, employee_user_id=company["worker"].id)
+    company["worker"].role = UserRole.ANALYST
+    for membership in session.query(CompanyMembership).filter_by(user_id=company["worker"].id):
+        membership.role = UserRole.ANALYST
+    session.commit()
+
+    res = client.get(
+        "/api/v1/live/drilldown",
+        params={"dimension": "event_type", "value": "DeliveryCompleted"},
+        headers={"X-Test-User-Id": str(company["worker"].id)},
+    ).json()
+    assert {ev["product_or_service"] for ev in res["events"]} == {"Worker route"}

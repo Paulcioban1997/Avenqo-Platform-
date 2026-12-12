@@ -538,6 +538,8 @@ def authorize_shopify(
             actor_user_id=identity.user.id,
             shop_domain=request.shop_domain,
         )
+    except ShopifyConnectorError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except (CommerceConnectionError, ConnectorNotRegisteredError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -570,6 +572,8 @@ def authorize_shopify_get(
             actor_user_id=identity.user.id,
             shop_domain=target_shop,
         )
+    except ShopifyConnectorError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except (CommerceConnectionError, ConnectorNotRegisteredError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

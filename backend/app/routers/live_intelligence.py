@@ -294,6 +294,37 @@ def get_live_dashboard(
     )
 
 
+@router.get("/drilldown")
+def get_live_drilldown(
+    dimension: str = Query(..., min_length=3, max_length=24),
+    value: str = Query(..., min_length=1, max_length=180),
+    window_days: int = Query(30, ge=1, le=365),
+    establishment_id: UUID | None = Query(default=None),
+    product_or_service: str | None = Query(default=None),
+    sector_code: str | None = Query(default=None),
+    source_id: UUID | None = Query(default=None),
+    limit: int = Query(50, ge=1, le=200),
+    identity: CurrentIdentity = Depends(_require_live_perm("live:read")),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        return LiveIntelligenceEngine(db).build_live_drilldown(
+            tenant,
+            identity.user,
+            dimension=dimension,
+            value=value,
+            window_days=window_days,
+            establishment_id=establishment_id,
+            product_or_service=product_or_service,
+            sector_code=sector_code,
+            source_id=source_id,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.get("/stream")
 async def stream_live_events(
     after_seq_id: int = Query(0, ge=0),

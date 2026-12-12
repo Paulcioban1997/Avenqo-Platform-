@@ -163,9 +163,10 @@ class OnboardingService:
                 with self._session.begin_nested():
                     record = CompanyOnboarding(company_id=tenant.company_id)
                     self._session.add(record)
+                    self._session.flush()
             except IntegrityError:
-                # A parallel request created the row first (the UI fires several reads at once).
-                record = self._session.get(CompanyOnboarding, tenant.company_id)
+                # A concurrent request created the row first (parallel page loads).
+                record = self._session.get(CompanyOnboarding, tenant.company_id, populate_existing=True)
                 if record is None:
                     raise
         return record

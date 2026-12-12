@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from math import isfinite
 import httpx
 from httpx import HTTPStatusError, TimeoutException
@@ -86,6 +87,7 @@ from backend.app.voice.quotes import signed_number_quote, verify_number_quote, v
 from backend.app.voice.telnyx_media import telnyx_media_socket, media_audio_available, issue_media_client_state
 from backend.app.core.security import verify_password
 from pydantic import BaseModel, SecretStr
+from pydantic import ValidationError as PydanticValidationError
 from backend.app.schemas.voice import (
     VoicePinRequest,
     VoicePinSetupRequest,
@@ -1655,7 +1657,16 @@ async def update_voice_config(
 
     # If full VoiceConfigRequest fields (business_name, etc.) are present, run full upsert
     if "business_name" in request:
-        validated = VoiceConfigRequest(**request)
+        try:
+            validated = VoiceConfigRequest(**request)
+        except PydanticValidationError as exc:
+            db.rollback()
+            raise RequestValidationError(
+                [
+                    {"type": err["type"], "loc": ("body", *err["loc"]), "msg": str(err["msg"]), "input": None}
+                    for err in exc.errors(include_url=False, include_context=False)
+                ]
+            ) from exc
         config, _ = await service.upsert_config(
             TenantContext(identity.user.company_id), validated.model_dump(mode="json")
         )
