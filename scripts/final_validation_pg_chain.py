@@ -53,6 +53,10 @@ FORCE_RLS_EXCEPTIONS: dict[str, str] = {
     ),
 }
 
+KNOWN_HEADS = ("0110_platform_health_probes", "0112_crm_reservation_tables")
+NOTIFICATIONS_RLS_REVISION = "0111_platform_notifications_rls"
+CRM_TABLES = ("crm_leads", "crm_contacts", "crm_opportunities", "crm_activities", "product_reservations")
+
 results: list[dict] = []
 
 
@@ -97,7 +101,7 @@ def main() -> int:
     try:
         record("single_head", len(heads) == 1, heads)
         head = heads[0]
-        record("head_is_0110", head == "0110_platform_health_probes", head)
+        record("head_is_known", head in KNOWN_HEADS, head)
 
         timings: dict[str, float] = {}
         failed_step = None
@@ -126,6 +130,8 @@ def main() -> int:
         _check_force_rls(engine)
         _check_grants(engine)
         _check_role_behaviour(engine)
+        if head >= "0112":
+            _check_0111_0112(engine)
         _check_downgrade_keeps_data(engine, cfg, head)
     finally:
         engine.dispose()
@@ -153,9 +159,12 @@ def _check_force_rls(engine) -> None:
             "WHERE k.table_schema = 'public' AND k.table_name = c.relname AND k.column_name = 'company_id') "
             "ORDER BY 1"
         )).all()
-        no_force = [r[0] for r in rows if not (r[1] and r[2]) and r[0] not in FORCE_RLS_EXCEPTIONS]
+        applied = c.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+        notif_fixed = any(v >= "0111" for v in applied)
+        exceptions = {k: v for k, v in FORCE_RLS_EXCEPTIONS.items() if not (k == "platform_notifications" and notif_fixed)}
+        no_force = [r[0] for r in rows if not (r[1] and r[2]) and r[0] not in exceptions]
         record("force_rls_on_all_company_id_tables", not no_force, f"{len(rows)} tables; unexpected_missing={no_force}")
-        for table, reason in FORCE_RLS_EXCEPTIONS.items():
+        for table, reason in exceptions.items():
             warn(f"force_rls_exception.{table}", reason)
         for table in PLATFORM_TABLES:
             flags = c.execute(text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = :t"), {"t": table}).one()
@@ -245,6 +254,129 @@ def _check_role_behaviour(engine) -> None:
                 denied = "permission denied" in str(exc.orig).lower()
             record(f"platform_role_full_row_select_denied_on.{table}", denied)
             c.rollback()
+
+
+def _check_0111_0112(admin_engine) -> None:
+    """platform_notifications FORCE RLS (0111) and the five CRM/reservation tables (0112).
+
+    A non-pooled engine is used so SET ROLE and session settings never leak between checks.
+    """
+    from sqlalchemy.pool import NullPool
+    from uuid import uuid4 as _uuid4
+
+    engine = create_engine(admin_engine.url, poolclass=NullPool)
+
+    company_a, company_b = str(_uuid4()), str(_uuid4())
+    with engine.begin() as c:
+        for cid in (company_a, company_b):
+            c.execute(text(
+                "INSERT INTO companies (id, name, slug, email, billing_email, country, timezone, business_hours, industry, "
+                "region, company_size, preferred_language, currency_code, subscription_plan, status, created_at, updated_at) "
+                "VALUES (:id, :n, :n, :n || '@local-validation.ca', :n || '@local-validation.ca', 'CA', 'America/Montreal', '{}', 'Retail', "
+                "'North America', '1-10', 'fr', 'CAD', 'base', 'ACTIVE', now(), now())"
+            ), {"id": cid, "n": f"rls-co-{cid[:8]}"})
+    with engine.connect() as c:
+        flags = c.execute(text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname='platform_notifications'")).one()
+        record("0111.platform_notifications_force_rls", tuple(flags) == (True, True), tuple(flags))
+        app_privs = sorted(c.execute(text(
+            "SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name='platform_notifications' AND grantee='avenqo_app'"
+        )).scalars().all())
+        record("0111.avenqo_app_table_privileges_insert_only", app_privs == ["INSERT"], app_privs)
+        public = c.execute(text(
+            "SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name='platform_notifications' AND grantee='PUBLIC'"
+        )).scalars().all()
+        record("0111.public_has_no_privilege", not public, public)
+        for priv in ("SELECT", "UPDATE", "DELETE"):
+            has = c.execute(text("SELECT has_table_privilege('avenqo_app','public.platform_notifications', :p)"), {"p": priv}).scalar_one()
+            if priv != "DELETE":
+                has = has or c.execute(text("SELECT has_any_column_privilege('avenqo_app','public.platform_notifications', :p)"), {"p": priv}).scalar_one()
+            record(f"0111.avenqo_app_cannot_{priv}", not has, has)
+
+    def _insert_notification(company_id: str, tenant: str | None, bypass: bool = False):
+        with engine.connect() as c:
+            c.execute(text("SET ROLE avenqo_app"))
+            if tenant:
+                c.execute(text("SELECT set_config('app.current_company_id', :t, false)"), {"t": tenant})
+            if bypass:
+                c.execute(text("SELECT set_config('app.bypass_rls', 'on', false)"))
+            try:
+                c.execute(text(
+                    "INSERT INTO platform_notifications (id, event_key, event_type, company_id, safe_metadata, created_at) "
+                    "VALUES (gen_random_uuid(), :k, 'final-validation', :cid, '{}', now())"
+                ), {"k": f"fv-{uuid4().hex}", "cid": company_id})
+                c.commit()
+                return "inserted"
+            except DBAPIError as exc:
+                c.rollback()
+                return "denied:" + ("rls" if "row-level security" in str(exc.orig).lower() else "permission" if "permission denied" in str(exc.orig).lower() else "other")
+
+    record("0111.tenant_inserts_own_company_notification", _insert_notification(company_a, company_a) == "inserted")
+    outcome = _insert_notification(company_b, company_a)
+    record("0111.tenant_cannot_insert_for_other_company", outcome == "denied:rls", outcome)
+    outcome = _insert_notification(company_a, None)
+    record("0111.insert_without_tenant_context_denied", outcome == "denied:rls", outcome)
+    record("0111.webhook_bypass_insert_allowed", _insert_notification(company_b, None, bypass=True) == "inserted")
+    for action, sql in (("select", "SELECT count(*) FROM platform_notifications"),
+                        ("update", "UPDATE platform_notifications SET event_type='x'"),
+                        ("delete", "DELETE FROM platform_notifications")):
+        with engine.connect() as c:
+            c.execute(text("SET ROLE avenqo_app"))
+            c.execute(text("SELECT set_config('app.current_company_id', :t, false)"), {"t": company_a})
+            denied = False
+            try:
+                c.execute(text(sql)).all() if action == "select" else c.execute(text(sql))
+            except DBAPIError as exc:
+                denied = "permission denied" in str(exc.orig).lower()
+            record(f"0111.tenant_{action}_on_notifications_denied", denied)
+            c.rollback()
+    for operator, expect_rows in (("off", False), ("on", True)):
+        with engine.connect() as c:
+            c.execute(text("SET ROLE avenqo_platform"))
+            c.execute(text("SELECT set_config('app.platform_operator', :o, false)"), {"o": operator})
+            n = c.execute(text("SELECT count(*) FROM platform_notifications")).scalar_one()
+            record(f"0111.platform_operator_{operator}_reads_{'rows' if expect_rows else 'zero_rows'}", (n > 0) == expect_rows, n)
+            c.rollback()
+
+    with engine.connect() as c:
+        for table in CRM_TABLES:
+            flags = c.execute(text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname=:t"), {"t": table}).one()
+            record(f"0112.{table}_force_rls", tuple(flags) == (True, True), tuple(flags))
+            pols = c.execute(text("SELECT policyname FROM pg_policies WHERE tablename=:t"), {"t": table}).scalars().all()
+            record(f"0112.{table}_policies", f"{table}_tenant_isolation" in pols and "platform_business_deny" in pols, sorted(pols))
+            has_platform = c.execute(text("SELECT has_any_column_privilege('avenqo_platform', :t, 'SELECT')"), {"t": f"public.{table}"}).scalar_one()
+            record(f"0112.{table}_platform_role_no_privilege", not has_platform, has_platform)
+            cols = c.execute(text("SELECT is_nullable FROM information_schema.columns WHERE table_name=:t AND column_name='company_id'"), {"t": table}).scalar_one()
+            record(f"0112.{table}_company_id_not_null", cols == "NO", cols)
+    with engine.begin() as c:
+        c.execute(text("SET LOCAL ROLE avenqo_app"))
+        c.execute(text("SELECT set_config('app.current_company_id', :t, true)"), {"t": company_a})
+        try:
+            c.execute(text(
+                "INSERT INTO crm_leads (id, company_id, first_name, last_name, email, status, source, score, estimated_value, conversion_probability, extra_data, created_at, updated_at) "
+                "VALUES (gen_random_uuid(), :cid, 'Iso', 'Lation', 'iso@local-validation.ca', 'new', 'manual', 0, 0, 0, '{}', now(), now())"
+            ), {"cid": company_a})
+            inserted = True
+        except DBAPIError as exc:
+            inserted = f"error:{str(exc.orig)[:120]}"
+    record("0112.tenant_inserts_crm_lead_for_own_company", inserted is True, inserted)
+    for tenant, expected in ((company_a, 1), (company_b, 0)):
+        with engine.connect() as c:
+            c.execute(text("SET ROLE avenqo_app"))
+            c.execute(text("SELECT set_config('app.current_company_id', :t, false)"), {"t": tenant})
+            n = c.execute(text("SELECT count(*) FROM crm_leads")).scalar_one()
+            record(f"0112.crm_leads_visible_rows_for_{'owner' if tenant == company_a else 'other_tenant'}", n == expected, n)
+            c.rollback()
+    with engine.connect() as c:
+        c.execute(text("SET ROLE avenqo_platform"))
+        c.execute(text("SELECT set_config('app.platform_operator', 'on', false)"))
+        denied = False
+        try:
+            c.execute(text("SELECT count(*) FROM crm_leads")).scalar_one()
+        except DBAPIError as exc:
+            denied = "permission denied" in str(exc.orig).lower()
+        record("0112.platform_operator_cannot_read_crm_leads", denied)
+        c.rollback()
+    engine.dispose()
 
 
 def _check_downgrade_keeps_data(engine, cfg, head: str) -> None:
