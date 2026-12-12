@@ -217,6 +217,39 @@ if (process.env.DEMO === "1") {
   process.exit(0);
 }
 
+// THEMESWITCH=1: runtime theme switching (hover preview of catalog themes) re-themes the live workspace without a reload.
+if (process.env.THEMESWITCH === "1") {
+  const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+  const context = await newContext(browser, { width: 1440, height: 810 });
+  const page = await context.newPage();
+  await page.goto(`${BASE_URL}/settings`, { waitUntil: "load" });
+  await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
+  await page.waitForTimeout(3500);
+  const cards = page.locator("[role=button][tabindex='0']").filter({ has: page.locator("text=/./") });
+  const total = await cards.count();
+  const seen = [];
+  const read = () => page.evaluate(() => {
+    const root = document.querySelector(".pw-root");
+    const cs = getComputedStyle(root);
+    return { primary: cs.getPropertyValue("--pw-primary").trim(), tenant: getComputedStyle(document.documentElement).getPropertyValue("--tenant-primary").trim(), dark: document.documentElement.classList.contains("dark"), canvas: cs.getPropertyValue("--pw-canvas").trim() };
+  });
+  seen.push(await read());
+  const sampled = Math.min(total, 40);
+  for (let i = 0; i < sampled; i += 1) {
+    const card = cards.nth(i);
+    if (!(await card.isVisible().catch(() => false))) continue;
+    await card.scrollIntoViewIfNeeded().catch(() => {});
+    await card.hover().catch(() => {});
+    await page.waitForTimeout(120);
+    seen.push(await read());
+  }
+  const distinct = new Set(seen.map((value) => `${value.tenant}|${value.dark}`));
+  console.log(JSON.stringify({ cardsFound: total, samples: seen.length, distinctThemeStates: distinct.size, first: seen[0], last: seen[seen.length - 1], reloads: "none (single page load)" }, null, 2));
+  await page.screenshot({ path: `${OUT_DIR}/theme-switch-hover.png` });
+  await browser.close();
+  process.exit(0);
+}
+
 // GLOBE=1: the interactive globe of "Données globales" (day/night terminator follows UTC, pause/zoom/drag respond).
 if (process.env.GLOBE === "1") {
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });

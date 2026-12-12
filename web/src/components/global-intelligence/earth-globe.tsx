@@ -407,7 +407,7 @@ export function EarthGlobe({
           ))}
         </div>
       )}
-      <p className="absolute bottom-3 start-4 text-[10px] text-slate-400">
+      <p className="absolute bottom-3 start-4 text-[11px] text-slate-400">
         NASA Blue Marble / Black Marble 2016
       </p>
     </div>
