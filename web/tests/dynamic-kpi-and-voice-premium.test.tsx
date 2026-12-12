@@ -8,13 +8,17 @@ import { AccountingView } from "@/components/accounting/accounting-view";
 import { VoiceModuleView } from "@/components/settings/voice-module-view";
 import { LOCALES } from "@/lib/i18n/locales";
 
+// Views refetch once the session identity arrives and clear their tiles meanwhile, so a node found
+// earlier can be detached by the time it is asserted. Assert on the live DOM, atomically, with a CI-safe budget.
+const SETTLE = { timeout: 8000 };
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
-describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
+describe("Dynamic KPI Visibility Engine & Voice Premium UX", { timeout: 20000 }, () => {
   it("opens Dashboard on 'Toute la période' ('all'), hides non-calculable KPIs from main grid, and resets on nav event", async () => {
     window.localStorage.setItem("avenqo-locale", "fr");
     const dashboardUrls: string[] = [];
@@ -125,8 +129,10 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
       </LocaleProvider>
     );
 
-    await screen.findByText("Profit total");
-    expect(await screen.findByText("5 009 commandes sur la période")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("Profit total")).toBeInTheDocument();
+      expect(screen.getByText("5 009 commandes sur la période")).toBeInTheDocument();
+    }, SETTLE);
     expect(dashboardUrls[0]).toContain("period=all");
 
     // Non-calculable KPIs and forbidden placeholder labels NEVER appear on the main dashboard grid
@@ -141,12 +147,12 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
     expect(screen.getByRole("option", { name: "30 derniers jours" })).toBeInTheDocument();
     fireEvent.change(periodSelect, { target: { value: "30d" } });
     expect(periodSelect.value).toBe("30d");
-    await waitFor(() => expect(dashboardUrls.some((u) => u.includes("period=last_30_days"))).toBe(true));
+    await waitFor(() => expect(dashboardUrls.some((u) => u.includes("period=last_30_days"))).toBe(true), SETTLE);
 
     act(() => {
       window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
     });
-    await waitFor(() => expect(dashboardUrls[dashboardUrls.length - 1]).toContain("period=all"));
+    await waitFor(() => expect(dashboardUrls[dashboardUrls.length - 1]).toContain("period=all"), SETTLE);
     expect((screen.getByTestId("dashboard-period-selector") as HTMLSelectElement).value).toBe("all");
   });
 
@@ -253,8 +259,10 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
       </LocaleProvider>
     );
 
-    await screen.findByText("Ventes commerciales importées");
-    expect(screen.getByText(/Source commerciale importée/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("Ventes commerciales importées")).toBeInTheDocument();
+      expect(screen.getByText(/Source commerciale importée/i)).toBeInTheDocument();
+    }, SETTLE);
     expect(container.textContent).not.toContain("Marge N/D");
     expect(container.textContent).not.toContain("Revenus comptabilisés");
   });
@@ -380,15 +388,19 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
       </LocaleProvider>
     );
 
-    await screen.findByText("Voix à ultra-faible latence");
-    expect(screen.getByRole("button", { name: /Tout activer/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("Voix à ultra-faible latence")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Tout activer/i })).toBeInTheDocument();
+    }, SETTLE);
     const disableAllBtn = screen.getByRole("button", { name: /Tout désactiver/i });
     fireEvent.click(disableAllBtn);
-    await waitFor(() => expect(putPayloads).toContainEqual({ action: "disable_all" }));
+    await waitFor(() => expect(putPayloads).toContainEqual({ action: "disable_all" }), SETTLE);
 
     // Verify clear PIN-only vs Public & Staff permission badges
-    expect(await screen.findByText(/Employés authentifiés par NIP uniquement/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Mode public & employé/i).length).toBeGreaterThanOrEqual(1);
+    await waitFor(() => {
+      expect(screen.getByText(/Employés authentifiés par NIP uniquement/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Mode public & employé/i).length).toBeGreaterThanOrEqual(1);
+    }, SETTLE);
 
     // Redundant bottom sections and developer notes are gone
     expect(container.textContent).not.toContain("Paramètres avancés & Téléphonie technique");
