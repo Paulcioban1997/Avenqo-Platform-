@@ -38,6 +38,12 @@ Reproduce with `python3 web/scripts/generate-earth-textures.py` (needs numpy, sc
 downloads the sources and aborts if their SHA-256 differs from the values above. Shipped checksums can differ by
 JPEG encoder version; the source checksums are the authoritative record.
 
+## Land mask for the dot-matrix sales map
+
+`web/src/components/premium/land-mask.ts` (180x72 bitmask, used by `world-dot-map.tsx`) was generated from the removed
+NASA Blue Marble file. It is now regenerated from `natural-earth-day.jpg` with
+`BASE_URL=<dev server> node web/scripts/visual/generate-land-mask.mjs` (172 of 12 960 cells differ from the previous mask).
+
 ## Behaviour unchanged
 
 The shader, day/night terminator, markers, rotation, zoom, full screen and no-WebGL fallback are unchanged; only the

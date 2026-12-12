@@ -115,6 +115,18 @@ describe("PMC metrics API: payloads serialised by the real backend", () => {
     expect(view?.series.some((point) => point.currency === "USD")).toBe(true);
   });
 
+  it("parses payloads from the merged backend routes (snapshot history, drift, recorded_at)", () => {
+    const history = parseMrrHistory(real("mrr-history-merged"));
+    expect(history?.views.commercial.series.length).toBeGreaterThan(0);
+    expect(history?.views.commercial.current.every((entry) => Number.isInteger(entry.mrrMinor))).toBe(true);
+    const commercial = parseStats(real("stats-commercial-merged"));
+    expect(commercial).toMatchObject({ view: "commercial" });
+    expect(commercial?.aiHistory).toEqual([{ period: "2026-12", creditsUsed: 1200, companiesWithBalance: 1 }]);
+    expect(parseStats(real("stats-test-merged"))).toMatchObject({ view: "test" });
+    expect(parseStats(real("stats-consolidated-merged"))).toMatchObject({ view: "consolidated" });
+    expect(parseAvailability(real("availability-merged"))).not.toBeNull();
+  });
+
   it("parses the real incidents, stats and empty availability", () => {
     expect(parseIncidents(real("incidents"))?.incidents[0]).toMatchObject({ component: "database", severity: "major", ongoing: false });
     expect(parseStats(real("stats-commercial"))).toMatchObject({ view: "commercial" });

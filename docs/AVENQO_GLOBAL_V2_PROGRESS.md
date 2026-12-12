@@ -44,7 +44,7 @@ operation was performed.
 - The Three.js camera now derives its distance from the limiting horizontal or
   vertical field of view on every `ResizeObserver` update. The globe remains
   centered and fully framed at 1920x1080, 1440x900, 1280x800 and 390x844 while
-  preserving user zoom, NASA textures and astronomical day/night lighting.
+  preserving user zoom, Natural Earth textures and astronomical day/night lighting.
 - Verified markers have keyboard-accessible selector chips. Selecting Produits_Ero
   or Arcocim opens the corresponding public/administrative company card.
 - The legal-profile editor is now the tenant self-service path for a missing
