@@ -8,7 +8,9 @@ from decimal import Decimal, ROUND_CEILING
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -82,18 +84,29 @@ class BillingService:
     ) -> None:
         if not subscription_id:
             return
-        event_key = f"stripe_subscription:{subscription_id}"
-        existing = self._session.scalar(
-            select(PlatformNotification.id).where(PlatformNotification.event_key == event_key)
-        )
-        if existing is not None:
+        values = {
+            "id": uuid4(),
+            "event_key": f"stripe_subscription:{subscription_id}",
+            "event_type": "subscription_created",
+            "company_id": company_id,
+            "safe_metadata": {"status": status, "plan": plan_code},
+        }
+        # The tenant SQL role may only INSERT into platform_notifications (RLS, 0111):
+        # idempotency is the unique event_key. No conflict target: inferring one needs SELECT.
+        dialect = self._session.get_bind().dialect.name
+        if dialect in {"postgresql", "sqlite"}:
+            dialect_insert = pg_insert if dialect == "postgresql" else sqlite_insert
+            self._session.execute(
+                dialect_insert(PlatformNotification)
+                .values(**values)
+                .on_conflict_do_nothing()
+            )
             return
-        self._session.add(PlatformNotification(
-            event_key=event_key,
-            event_type="subscription_created",
-            company_id=company_id,
-            safe_metadata={"status": status, "plan": plan_code},
-        ))
+        try:
+            with self._session.begin_nested():
+                self._session.execute(insert(PlatformNotification).values(**values))
+        except IntegrityError:
+            return
 
     def _customer_is_visible(self, customer_id: str) -> bool:
         try:
