@@ -1117,3 +1117,70 @@ def test_product_and_recommendation_outputs_invalidate_after_dataset_deletion(bu
 
     assert products.build(TenantContext(company.id))["available"] is False
     assert recommendations.build(TenantContext(company.id))["recommendations"] == []
+
+
+class _RealShapedForecastPredictions(_PredictionService):
+    """Renvoie la forme réelle de `ForecastingModel.forecast` (points en dictionnaires)."""
+
+    def predict(self, tenant, module_code, task_code, features, executor):
+        if task_code == "weekly_forecast":
+            self.calls.append((tenant, module_code, task_code, features))
+            return {
+                "result": {
+                    "forecast": [
+                        {"timestamp": f"2026-01-{day:02d}T00:00:00", "prediction": 80.0 + day}
+                        for day in range(4, 8)
+                    ]
+                }
+            }
+        return super().predict(tenant, module_code, task_code, features, executor)
+
+
+class _BrokenForecastPredictions(_PredictionService):
+    def predict(self, tenant, module_code, task_code, features, executor):
+        if task_code == "weekly_forecast":
+            raise OSError("model artefact missing")
+        return super().predict(tenant, module_code, task_code, features, executor)
+
+
+def _sales_with_predictions(session, prepared, predictions):
+    analytics = TenantAnalyticsService(session, _PreparedIngestion(prepared))
+    return TenantSalesService(session, analytics, predictions)
+
+
+def test_sales_uses_trained_forecast_with_real_dictionary_points(business_environment):
+    session, company, _company_b, dataset, prepared = business_environment
+    _model(session, company, dataset, "weekly_forecast", "forecasting", active=True)
+    predictions = _RealShapedForecastPredictions()
+    sales = _sales_with_predictions(session, prepared, predictions)
+
+    result = sales.build(TenantContext(company.id))
+
+    assert result["forecast"] is not None
+    assert result["forecast_unavailable_reason"] is None
+    assert result["forecast"]["method"] == "trained_model"
+    assert result["forecast"]["forecasted_total"] == 4 * 80.0 + (4 + 5 + 6 + 7)
+    assert [point["value"] for point in result["forecast"]["points"]] == [84.0, 85.0, 86.0, 87.0]
+    assert [call[0].company_id for call in predictions.calls] == [company.id]
+
+
+def test_sales_falls_back_to_dataset_history_when_trained_model_cannot_predict(business_environment):
+    session, company, _company_b, dataset, prepared = business_environment
+    _model(session, company, dataset, "weekly_forecast", "forecasting", active=True)
+    sales = _sales_with_predictions(session, prepared, _BrokenForecastPredictions())
+
+    result = sales.build(TenantContext(company.id))
+
+    assert result["forecast"] is not None
+    assert result["forecast"]["method"] == "historical_weekly_mean"
+    assert result["forecast_unavailable_reason"] is None
+
+
+def test_sales_forecast_signal_reads_dictionary_and_numeric_points():
+    from backend.app.services.portfolio_decision_service import _forecast_point_value
+
+    assert _forecast_point_value({"timestamp": "2026-01-04", "prediction": 12.5}) == 12.5
+    assert _forecast_point_value({"value": 3}) == 3.0
+    assert _forecast_point_value(7) == 7.0
+    with pytest.raises(ValueError):
+        _forecast_point_value({"timestamp": "2026-01-04"})

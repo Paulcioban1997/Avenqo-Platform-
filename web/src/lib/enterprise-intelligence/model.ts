@@ -128,6 +128,60 @@ export function periodLabel(period: string, locale: string): string {
   return period;
 }
 
+const DAY_MS = 86_400_000;
+
+function utcDay(period: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(period);
+  if (!match) return null;
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / DAY_MS;
+}
+
+function isoFromDay(day: number): string {
+  return new Date(day * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Re-aggregates the observed daily trend into the forecast granularity so both series share one scale.
+ * Only sums of real observed points are produced; an incomplete oldest bucket is dropped rather than extrapolated.
+ * Returns null when the pair of granularities is not supported (the chart then shows the projection alone).
+ */
+export function rebucketTrend(
+  points: Array<{ period: string; revenue: number }>,
+  from: string,
+  to: string,
+): Array<{ period: string; revenue: number }> | null {
+  if (from === to) return points;
+  if (from !== "day") return null;
+  const dated = points
+    .map((point) => ({ day: utcDay(point.period), revenue: point.revenue }))
+    .filter((point): point is { day: number; revenue: number } => point.day !== null && finite(point.revenue));
+  if (!dated.length) return [];
+  if (to === "week") {
+    const last = Math.max(...dated.map((point) => point.day));
+    const first = Math.min(...dated.map((point) => point.day));
+    const buckets = new Map<number, number>();
+    for (const point of dated) {
+      const index = Math.floor((last - point.day) / 7);
+      buckets.set(index, (buckets.get(index) ?? 0) + point.revenue);
+    }
+    const oldestComplete = Math.floor((last - first + 1) / 7) - 1;
+    return [...buckets.entries()]
+      .filter(([index]) => index <= oldestComplete)
+      .sort((a, b) => b[0] - a[0])
+      .map(([index, revenue]) => ({ period: isoFromDay(last - index * 7), revenue }));
+  }
+  if (to === "month") {
+    const months = new Map<string, number>();
+    for (const point of dated) {
+      const key = isoFromDay(point.day).slice(0, 7);
+      months.set(key, (months.get(key) ?? 0) + point.revenue);
+    }
+    const keys = [...months.keys()].sort();
+    return keys.length > 2 ? keys.slice(1, -1).map((key) => ({ period: key, revenue: months.get(key) ?? 0 })) : keys.map((key) => ({ period: key, revenue: months.get(key) ?? 0 }));
+  }
+  return null;
+}
+
 /** Observed history (most recent first N) and projected points, exactly as returned by the sales API. */
 export function buildForecastSeries(
   sales: SalesSummaryPayload | null,
@@ -136,7 +190,12 @@ export function buildForecastSeries(
 ): { history: SeriesPoint[]; forecast: SeriesPoint[] } {
   if (!sales) return { history: [], forecast: [] };
   const forecastPoints = sales.forecast?.points ?? [];
-  const history = (sales.trend?.points ?? [])
+  const trendPoints = sales.trend?.points ?? [];
+  const aligned =
+    sales.forecast?.granularity && sales.trend?.granularity && forecastPoints.length
+      ? rebucketTrend(trendPoints, sales.trend.granularity, sales.forecast.granularity) ?? []
+      : trendPoints;
+  const history = aligned
     .filter((point) => finite(point.revenue))
     .slice(-maxHistory)
     .map((point) => ({ label: periodLabel(point.period, locale), value: point.revenue }));

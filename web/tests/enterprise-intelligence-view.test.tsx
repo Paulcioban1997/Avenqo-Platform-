@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eiOwnCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
+import { eiFinishCopy as eiFinishCopyFor } from "@/lib/enterprise-intelligence/finish-copy";
 import { EnterpriseIntelligenceView } from "@/components/enterprise-intelligence/enterprise-intelligence-view";
 
 const apiFetch = vi.hoisted(() => vi.fn());
@@ -30,7 +31,27 @@ function emptyApi(url: string) {
   if (url.startsWith("/api/v1/recommendations")) return json({ recommendations: [], recommendation_state: "INSUFFICIENT_DATA" });
   if (url.startsWith("/api/v1/company/sector-profile")) return json({ primary: null, secondary: [], suggestions: [], recommended_modules: [], suggested_kpis: [] });
   if (url.startsWith("/api/v1/live/dashboard")) return json({ kpis: [], triggered_alerts: [] });
+  if (url.startsWith("/api/v1/dashboard")) return json({ company: { currency: "CAD" }, regional_split: { available: false, reason: "no_data", items: [] }, category_split: { available: false, reason: "no_data", items: [] }, conversion: { available: false, reason: "no_data" } });
   return json({});
+}
+
+function realShapedApi(url: string) {
+  if (url.startsWith("/api/v1/dashboard")) {
+    return json({
+      company: { currency: "CAD" },
+      regional_split: {
+        available: true,
+        reason: null,
+        items: [
+          { label: "West", revenue: 4200, orders: 12, share: 60 },
+          { label: "East", revenue: 2800, orders: 8, share: 40 },
+        ],
+      },
+      category_split: { available: true, reason: null, items: [{ label: "Technology", revenue: 7000, orders: 20, share: 100 }] },
+      conversion: { available: true, reason: null, value: 89.3, type: "repeat_customers", basis: "repeat_purchase_rate", label: "Taux de conversion" },
+    });
+  }
+  return emptyApi(url);
 }
 
 describe("Enterprise Intelligence view", () => {
@@ -43,7 +64,7 @@ describe("Enterprise Intelligence view", () => {
     apiFetch.mockImplementation(async (url: string) => emptyApi(url));
     render(<EnterpriseIntelligenceView />);
     expect(screen.getByRole("heading", { name: "Enterprise Intelligence" })).toBeInTheDocument();
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(5));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(6));
     const tiles = await screen.findByTestId("ei-overview");
     await waitFor(() => expect(tiles.querySelectorAll(".ei-skeleton").length).toBe(0));
     expect(tiles.textContent).not.toMatch(/\d{2,}\s?%/);
@@ -53,7 +74,7 @@ describe("Enterprise Intelligence view", () => {
   it("never sends a company identifier and only calls tenant-resolved endpoints", async () => {
     apiFetch.mockImplementation(async (url: string) => emptyApi(url));
     render(<EnterpriseIntelligenceView />);
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(5));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(6));
     for (const [url, init] of apiFetch.mock.calls as [string, RequestInit | undefined][]) {
       expect(url.startsWith("/api/v1/")).toBe(true);
       expect(url).not.toMatch(/company_id|companyId|c-1/);
@@ -78,5 +99,21 @@ describe("Enterprise Intelligence view", () => {
     const tile = await screen.findByTestId("ei-tile-forecasts");
     expect(tile).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText(eiOwnCopy("en").forbidden).length).toBeGreaterThan(0));
+  });
+
+  it("renders regional, category and conversion figures only from the tenant breakdown and keeps the benchmark empty", async () => {
+    apiFetch.mockImplementation(async (url: string) => realShapedApi(url));
+    render(<EnterpriseIntelligenceView />);
+    expect(await screen.findByText("West")).toBeInTheDocument();
+    expect(screen.getByText("East")).toBeInTheDocument();
+    expect(screen.getByText("Technology")).toBeInTheDocument();
+    const dashboardCalls = (apiFetch.mock.calls as [string][]).filter(([url]) => url.startsWith("/api/v1/dashboard"));
+    expect(dashboardCalls).toHaveLength(1);
+  });
+
+  it("shows the breakdown empty state when the tenant has no regional or category data", async () => {
+    apiFetch.mockImplementation(async (url: string) => emptyApi(url));
+    render(<EnterpriseIntelligenceView />);
+    await waitFor(() => expect(screen.getAllByText(eiFinishCopyFor("en").breakdownEmpty).length).toBeGreaterThan(0));
   });
 });

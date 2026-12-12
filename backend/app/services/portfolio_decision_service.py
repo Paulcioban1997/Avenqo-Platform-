@@ -12,6 +12,9 @@ technique, jamais de donnee inventee).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -372,6 +375,22 @@ def build_segmentation_signal(
 _MAX_EXPOSED_RECORD_IDS = 20
 
 
+def _forecast_point_value(point: Any) -> float:
+    """Valeur numérique d'un point de prévision.
+
+    `ForecastingModel.forecast` renvoie des dictionnaires business-friendly
+    (`{"timestamp", "prediction", "confidence_interval"?}`) ; d'anciens
+    exécuteurs renvoient directement des nombres.
+    """
+
+    if isinstance(point, Mapping):
+        for key in ("prediction", "value", "forecast"):
+            if point.get(key) is not None:
+                return float(point[key])
+        raise ValueError("forecast point has no numeric value")
+    return float(point)
+
+
 def build_sales_forecast_signal(
     session: Session,
     tenant: TenantContext,
@@ -404,7 +423,10 @@ def build_sales_forecast_signal(
     if not forecast_points:
         raise PortfolioAnalysisUnavailable("No sales forecast could be produced for this company.")
 
-    forecast_values = [float(point) for point in forecast_points]
+    try:
+        forecast_values = [_forecast_point_value(point) for point in forecast_points]
+    except (TypeError, ValueError) as exc:
+        raise PortfolioAnalysisUnavailable("The sales forecast returned an unreadable point.") from exc
     return BusinessSignal(
         company_id=tenant.company_id,
         module_code=module_code,

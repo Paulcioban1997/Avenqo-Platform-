@@ -880,8 +880,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Real Estate.",
+        "name": "Inmobiliaria",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Inmobiliaria.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -892,8 +892,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Hospitality / Tourism.",
+        "name": "Hostelería / Turismo",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Hostelería / Turismo.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -976,8 +976,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Human Resources / Staffing.",
+        "name": "Recursos humanos / Selección de personal",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Recursos humanos / Selección de personal.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -988,8 +988,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para IT Services / Tech Support.",
+        "name": "Servicios de TI / Soporte técnico",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Servicios de TI / Soporte técnico.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -1000,8 +1000,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Manufacturing / Industry.",
+        "name": "Fabricación / Industria",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Fabricación / Industria.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -1072,8 +1072,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Municipal / Public Services.",
+        "name": "Servicios municipales / Públicos",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Servicios municipales / Públicos.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -1096,8 +1096,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Commercial Real Estate.",
+        "name": "Inmobiliaria comercial",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Inmobiliaria comercial.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -1120,8 +1120,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Fitness / Gyms.",
+        "name": "Fitness / Gimnasios",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Fitness / Gimnasios.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -1144,8 +1144,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Courier / Delivery.",
+        "name": "Mensajería / Reparto",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Mensajería / Reparto.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -1156,8 +1156,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Cleaning / Janitorial Services.",
+        "name": "Servicios de limpieza / Mantenimiento",
+        "desc": "Recepción telefónica especializada, flujos adaptados y experiencia personalizada para Servicios de limpieza / Mantenimiento.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -1274,8 +1274,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Real Estate.",
+        "name": "Imobiliário",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Imobiliário.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -1286,8 +1286,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Hospitality / Tourism.",
+        "name": "Hotelaria / Turismo",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Hotelaria / Turismo.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -1370,8 +1370,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Human Resources / Staffing.",
+        "name": "Recursos humanos / Recrutamento",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Recursos humanos / Recrutamento.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -1382,8 +1382,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para IT Services / Tech Support.",
+        "name": "Serviços de TI / Suporte técnico",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Serviços de TI / Suporte técnico.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -1394,8 +1394,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Manufacturing / Industry.",
+        "name": "Fabricação / Indústria",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Fabricação / Indústria.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -1466,8 +1466,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Municipal / Public Services.",
+        "name": "Serviços municipais / Públicos",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Serviços municipais / Públicos.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -1490,8 +1490,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Commercial Real Estate.",
+        "name": "Imobiliário comercial",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Imobiliário comercial.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -1514,8 +1514,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Fitness / Gyms.",
+        "name": "Fitness / Ginásios",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Fitness / Ginásios.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -1538,8 +1538,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Courier / Delivery.",
+        "name": "Correio / Entregas",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Correio / Entregas.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -1550,8 +1550,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Cleaning / Janitorial Services.",
+        "name": "Serviços de limpeza / Manutenção",
+        "desc": "Atendimento telefônico inteligente, fluxos integrados e respostas especializadas para Serviços de limpeza / Manutenção.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -1668,8 +1668,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Real Estate.",
+        "name": "Imobiliare",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Imobiliare.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -1680,8 +1680,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Hospitality / Tourism.",
+        "name": "Ospitalitate / Turism",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Ospitalitate / Turism.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -1764,8 +1764,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Human Resources / Staffing.",
+        "name": "Resurse umane / Recrutare",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Resurse umane / Recrutare.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -1776,8 +1776,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru IT Services / Tech Support.",
+        "name": "Servicii IT / Suport tehnic",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Servicii IT / Suport tehnic.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -1788,8 +1788,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Manufacturing / Industry.",
+        "name": "Producție / Industrie",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Producție / Industrie.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -1860,8 +1860,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Municipal / Public Services.",
+        "name": "Servicii municipale / Publice",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Servicii municipale / Publice.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -1884,8 +1884,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Commercial Real Estate.",
+        "name": "Imobiliare comerciale",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Imobiliare comerciale.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -1908,8 +1908,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Fitness / Gyms.",
+        "name": "Fitness / Săli de sport",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Fitness / Săli de sport.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -1932,8 +1932,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Courier / Delivery.",
+        "name": "Curierat / Livrări",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Curierat / Livrări.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -1944,8 +1944,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Cleaning / Janitorial Services.",
+        "name": "Servicii de curățenie / Întreținere",
+        "desc": "Recepție telefonică inteligentă, fluxuri adaptate și experiență dedicată pentru Servicii de curățenie / Întreținere.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -2062,8 +2062,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Real Estate.",
+        "name": "العقارات",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع العقارات.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -2074,8 +2074,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Hospitality / Tourism.",
+        "name": "الضيافة / السياحة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع الضيافة / السياحة.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -2158,8 +2158,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Human Resources / Staffing.",
+        "name": "الموارد البشرية / التوظيف",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع الموارد البشرية / التوظيف.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -2170,8 +2170,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع IT Services / Tech Support.",
+        "name": "خدمات تقنية المعلومات / الدعم التقني",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع خدمات تقنية المعلومات / الدعم التقني.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -2182,8 +2182,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Manufacturing / Industry.",
+        "name": "التصنيع / الصناعة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع التصنيع / الصناعة.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -2254,8 +2254,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Municipal / Public Services.",
+        "name": "الخدمات البلدية / العامة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع الخدمات البلدية / العامة.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -2278,8 +2278,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Commercial Real Estate.",
+        "name": "العقارات التجارية",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع العقارات التجارية.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -2302,8 +2302,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Fitness / Gyms.",
+        "name": "اللياقة البدنية / الصالات الرياضية",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع اللياقة البدنية / الصالات الرياضية.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -2326,8 +2326,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Courier / Delivery.",
+        "name": "التوصيل / البريد السريع",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع التوصيل / البريد السريع.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -2338,8 +2338,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Cleaning / Janitorial Services.",
+        "name": "خدمات التنظيف / النظافة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع خدمات التنظيف / النظافة.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -2456,8 +2456,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Real Estate.",
+        "name": "العقارات",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع العقارات.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -2468,8 +2468,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Hospitality / Tourism.",
+        "name": "الضيافة / السياحة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع الضيافة / السياحة.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -2552,8 +2552,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Human Resources / Staffing.",
+        "name": "الموارد البشرية / التوظيف",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع الموارد البشرية / التوظيف.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -2564,8 +2564,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع IT Services / Tech Support.",
+        "name": "خدمات تقنية المعلومات / الدعم التقني",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع خدمات تقنية المعلومات / الدعم التقني.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -2576,8 +2576,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Manufacturing / Industry.",
+        "name": "التصنيع / الصناعة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع التصنيع / الصناعة.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -2648,8 +2648,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Municipal / Public Services.",
+        "name": "الخدمات البلدية / العامة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع الخدمات البلدية / العامة.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -2672,8 +2672,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Commercial Real Estate.",
+        "name": "العقارات التجارية",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع العقارات التجارية.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -2696,8 +2696,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Fitness / Gyms.",
+        "name": "اللياقة البدنية / الصالات الرياضية",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع اللياقة البدنية / الصالات الرياضية.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -2720,8 +2720,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Courier / Delivery.",
+        "name": "التوصيل / البريد السريع",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع التوصيل / البريد السريع.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -2732,8 +2732,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع Cleaning / Janitorial Services.",
+        "name": "خدمات التنظيف / النظافة",
+        "desc": "استقبال هاتفي ذكي ومحادثات مخصصة لقطاع خدمات التنظيف / النظافة.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -2850,8 +2850,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "专为Real Estate定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "房地产",
+        "desc": "专为房地产定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -2862,8 +2862,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "专为Hospitality / Tourism定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "酒店 / 旅游",
+        "desc": "专为酒店 / 旅游定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -2946,8 +2946,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "专为Human Resources / Staffing定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "人力资源 / 人员招聘",
+        "desc": "专为人力资源 / 人员招聘定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -2958,8 +2958,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "专为IT Services / Tech Support定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "IT服务 / 技术支持",
+        "desc": "专为IT服务 / 技术支持定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -2970,8 +2970,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "专为Manufacturing / Industry定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "制造 / 工业",
+        "desc": "专为制造 / 工业定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -3042,8 +3042,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "专为Municipal / Public Services定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "市政 / 公共服务",
+        "desc": "专为市政 / 公共服务定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -3066,8 +3066,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "专为Commercial Real Estate定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "商业地产",
+        "desc": "专为商业地产定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -3090,8 +3090,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "专为Fitness / Gyms定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "健身 / 健身房",
+        "desc": "专为健身 / 健身房定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -3114,8 +3114,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "专为Courier / Delivery定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "快递 / 配送",
+        "desc": "专为快递 / 配送定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -3126,8 +3126,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "专为Cleaning / Janitorial Services定制的智能语音接待、业务流程整合与专属客户体验。",
+        "name": "清洁 / 保洁服务",
+        "desc": "专为清洁 / 保洁服务定制的智能语音接待、业务流程整合与专属客户体验。",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -3244,8 +3244,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estateに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "不動産",
+        "desc": "不動産に特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -3256,8 +3256,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourismに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "ホスピタリティ / 観光",
+        "desc": "ホスピタリティ / 観光に特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -3340,8 +3340,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffingに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "人事 / 人材紹介",
+        "desc": "人事 / 人材紹介に特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -3352,8 +3352,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Supportに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "ITサービス / テクニカルサポート",
+        "desc": "ITサービス / テクニカルサポートに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -3364,8 +3364,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industryに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "製造 / 産業",
+        "desc": "製造 / 産業に特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -3436,8 +3436,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Servicesに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "自治体 / 公共サービス",
+        "desc": "自治体 / 公共サービスに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -3460,8 +3460,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estateに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "商業用不動産",
+        "desc": "商業用不動産に特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -3484,8 +3484,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gymsに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "フィットネス / ジム",
+        "desc": "フィットネス / ジムに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -3508,8 +3508,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Deliveryに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "配送 / 宅配",
+        "desc": "配送 / 宅配に特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -3520,8 +3520,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Servicesに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
+        "name": "清掃 / ビルメンテナンスサービス",
+        "desc": "清掃 / ビルメンテナンスサービスに特化した高精度AI音声受付、統合された業務ワークフロー、パーソナライズされた顧客対応。",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -3638,8 +3638,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "부동산",
+        "desc": "부동산 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -3650,8 +3650,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "환대 / 관광",
+        "desc": "환대 / 관광 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -3734,8 +3734,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "인사 / 인력 채용",
+        "desc": "인사 / 인력 채용 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -3746,8 +3746,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "IT 서비스 / 기술 지원",
+        "desc": "IT 서비스 / 기술 지원 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -3758,8 +3758,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "제조 / 산업",
+        "desc": "제조 / 산업 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -3830,8 +3830,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "지자체 / 공공 서비스",
+        "desc": "지자체 / 공공 서비스 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -3854,8 +3854,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "상업용 부동산",
+        "desc": "상업용 부동산 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -3878,8 +3878,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "피트니스 / 헬스장",
+        "desc": "피트니스 / 헬스장 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -3902,8 +3902,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "택배 / 배송",
+        "desc": "택배 / 배송 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -3914,8 +3914,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
+        "name": "청소 / 시설 관리 서비스",
+        "desc": "청소 / 시설 관리 서비스 분야를 위한 맞춤형 AI 전화 접수, 업무 프로세스 연동 및 전문 고객 경험.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -4032,8 +4032,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Real Estate.",
+        "name": "Immobilien",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Immobilien.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -4044,8 +4044,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Hospitality / Tourism.",
+        "name": "Gastgewerbe / Tourismus",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Gastgewerbe / Tourismus.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -4128,8 +4128,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Human Resources / Staffing.",
+        "name": "Personalwesen / Personalvermittlung",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Personalwesen / Personalvermittlung.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -4140,8 +4140,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für IT Services / Tech Support.",
+        "name": "IT-Dienstleistungen / Technischer Support",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für IT-Dienstleistungen / Technischer Support.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -4152,8 +4152,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Manufacturing / Industry.",
+        "name": "Fertigung / Industrie",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Fertigung / Industrie.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -4224,8 +4224,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Municipal / Public Services.",
+        "name": "Kommunale / Öffentliche Dienste",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Kommunale / Öffentliche Dienste.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -4248,8 +4248,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Commercial Real Estate.",
+        "name": "Gewerbeimmobilien",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Gewerbeimmobilien.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -4272,8 +4272,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Fitness / Gyms.",
+        "name": "Fitness / Fitnessstudios",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Fitness / Fitnessstudios.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -4296,8 +4296,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Courier / Delivery.",
+        "name": "Kurier / Lieferdienst",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Kurier / Lieferdienst.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -4308,8 +4308,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Cleaning / Janitorial Services.",
+        "name": "Reinigungs- / Gebäudedienste",
+        "desc": "Intelligente Telefonzentrale, branchenspezifische Abläufe und maßgeschneiderte Dialoge für Reinigungs- / Gebäudedienste.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -4426,8 +4426,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Real Estate.",
+        "name": "Immobiliare",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Immobiliare.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -4438,8 +4438,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Hospitality / Tourism.",
+        "name": "Ospitalità / Turismo",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Ospitalità / Turismo.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -4522,8 +4522,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Human Resources / Staffing.",
+        "name": "Risorse umane / Selezione del personale",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Risorse umane / Selezione del personale.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -4534,8 +4534,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per IT Services / Tech Support.",
+        "name": "Servizi IT / Assistenza tecnica",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Servizi IT / Assistenza tecnica.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -4546,8 +4546,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Manufacturing / Industry.",
+        "name": "Produzione / Industria",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Produzione / Industria.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -4618,8 +4618,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Municipal / Public Services.",
+        "name": "Servizi comunali / Pubblici",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Servizi comunali / Pubblici.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -4642,8 +4642,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Commercial Real Estate.",
+        "name": "Immobiliare commerciale",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Immobiliare commerciale.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -4666,8 +4666,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Fitness / Gyms.",
+        "name": "Fitness / Palestre",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Fitness / Palestre.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -4690,8 +4690,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Courier / Delivery.",
+        "name": "Corriere / Consegne",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Corriere / Consegne.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -4702,8 +4702,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Cleaning / Janitorial Services.",
+        "name": "Servizi di pulizia / Manutenzione",
+        "desc": "Accoglienza telefonica intelligente, flussi dedicati ed esperienza su misura per Servizi di pulizia / Manutenzione.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -4820,8 +4820,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Real Estate.",
+        "name": "Vastgoed",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Vastgoed.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -4832,8 +4832,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Hospitality / Tourism.",
+        "name": "Horeca / Toerisme",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Horeca / Toerisme.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -4916,8 +4916,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Human Resources / Staffing.",
+        "name": "Personeelszaken / Werving",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Personeelszaken / Werving.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -4928,8 +4928,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor IT Services / Tech Support.",
+        "name": "IT-diensten / Technische ondersteuning",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor IT-diensten / Technische ondersteuning.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -4940,8 +4940,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Manufacturing / Industry.",
+        "name": "Productie / Industrie",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Productie / Industrie.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -5012,8 +5012,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Municipal / Public Services.",
+        "name": "Gemeentelijke / Openbare diensten",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Gemeentelijke / Openbare diensten.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -5036,8 +5036,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Commercial Real Estate.",
+        "name": "Commercieel vastgoed",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Commercieel vastgoed.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -5060,8 +5060,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Fitness / Gyms.",
+        "name": "Fitness / Sportscholen",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Fitness / Sportscholen.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -5084,8 +5084,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Courier / Delivery.",
+        "name": "Koerier / Bezorging",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Koerier / Bezorging.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -5096,8 +5096,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Cleaning / Janitorial Services.",
+        "name": "Schoonmaak- / Onderhoudsdiensten",
+        "desc": "Slimme telefonische ontvangst, geïntegreerde processen en advies op maat voor Schoonmaak- / Onderhoudsdiensten.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -5214,8 +5214,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Real Estate.",
+        "name": "Nieruchomości",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Nieruchomości.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -5226,8 +5226,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Hospitality / Tourism.",
+        "name": "Hotelarstwo / Turystyka",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Hotelarstwo / Turystyka.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -5310,8 +5310,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Human Resources / Staffing.",
+        "name": "Zasoby ludzkie / Rekrutacja",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Zasoby ludzkie / Rekrutacja.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -5322,8 +5322,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla IT Services / Tech Support.",
+        "name": "Usługi IT / Wsparcie techniczne",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Usługi IT / Wsparcie techniczne.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -5334,8 +5334,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Manufacturing / Industry.",
+        "name": "Produkcja / Przemysł",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Produkcja / Przemysł.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -5406,8 +5406,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Municipal / Public Services.",
+        "name": "Usługi komunalne / Publiczne",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Usługi komunalne / Publiczne.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -5430,8 +5430,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Commercial Real Estate.",
+        "name": "Nieruchomości komercyjne",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Nieruchomości komercyjne.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -5454,8 +5454,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Fitness / Gyms.",
+        "name": "Fitness / Siłownie",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Fitness / Siłownie.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -5478,8 +5478,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Courier / Delivery.",
+        "name": "Kurier / Dostawy",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Kurier / Dostawy.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -5490,8 +5490,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Cleaning / Janitorial Services.",
+        "name": "Usługi sprzątania / Utrzymania czystości",
+        "desc": "Inteligentna recepcja telefoniczna, dostosowane procesy i obsługa klienta dla Usługi sprzątania / Utrzymania czystości.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -5608,8 +5608,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Real Estate.",
+        "name": "Недвижимость",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Недвижимость.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -5620,8 +5620,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Hospitality / Tourism.",
+        "name": "Гостеприимство / Туризм",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Гостеприимство / Туризм.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -5704,8 +5704,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Human Resources / Staffing.",
+        "name": "Кадры / Подбор персонала",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Кадры / Подбор персонала.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -5716,8 +5716,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для IT Services / Tech Support.",
+        "name": "ИТ-услуги / Техническая поддержка",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для ИТ-услуги / Техническая поддержка.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -5728,8 +5728,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Manufacturing / Industry.",
+        "name": "Производство / Промышленность",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Производство / Промышленность.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -5800,8 +5800,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Municipal / Public Services.",
+        "name": "Муниципальные / Государственные услуги",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Муниципальные / Государственные услуги.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -5824,8 +5824,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Commercial Real Estate.",
+        "name": "Коммерческая недвижимость",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Коммерческая недвижимость.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -5848,8 +5848,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Fitness / Gyms.",
+        "name": "Фитнес / Спортзалы",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Фитнес / Спортзалы.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -5872,8 +5872,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Courier / Delivery.",
+        "name": "Курьерская служба / Доставка",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Курьерская служба / Доставка.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -5884,8 +5884,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Cleaning / Janitorial Services.",
+        "name": "Услуги клининга / Уборки",
+        "desc": "Интеллектуальный голосовой прием звонков, отраслевые сценарии и консультации для Услуги клининга / Уборки.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -6002,8 +6002,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Real Estate.",
+        "name": "Нерухомість",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Нерухомість.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -6014,8 +6014,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Hospitality / Tourism.",
+        "name": "Гостинність / Туризм",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Гостинність / Туризм.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -6098,8 +6098,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Human Resources / Staffing.",
+        "name": "Кадри / Підбір персоналу",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Кадри / Підбір персоналу.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -6110,8 +6110,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для IT Services / Tech Support.",
+        "name": "ІТ-послуги / Технічна підтримка",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для ІТ-послуги / Технічна підтримка.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -6122,8 +6122,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Manufacturing / Industry.",
+        "name": "Виробництво / Промисловість",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Виробництво / Промисловість.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -6194,8 +6194,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Municipal / Public Services.",
+        "name": "Муніципальні / Державні послуги",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Муніципальні / Державні послуги.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -6218,8 +6218,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Commercial Real Estate.",
+        "name": "Комерційна нерухомість",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Комерційна нерухомість.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -6242,8 +6242,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Fitness / Gyms.",
+        "name": "Фітнес / Спортзали",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Фітнес / Спортзали.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -6266,8 +6266,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Courier / Delivery.",
+        "name": "Кур'єрська служба / Доставка",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Кур'єрська служба / Доставка.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -6278,8 +6278,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Cleaning / Janitorial Services.",
+        "name": "Послуги клінінгу / Прибирання",
+        "desc": "Інтелектуальний голосовий прийом дзвінків, галузеві сценарії та консультації для Послуги клінінгу / Прибирання.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -6396,8 +6396,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Real Estate.",
+        "name": "Ακίνητα",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Ακίνητα.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -6408,8 +6408,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Hospitality / Tourism.",
+        "name": "Φιλοξενία / Τουρισμός",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Φιλοξενία / Τουρισμός.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -6492,8 +6492,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Human Resources / Staffing.",
+        "name": "Ανθρώπινο δυναμικό / Στελέχωση",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Ανθρώπινο δυναμικό / Στελέχωση.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -6504,8 +6504,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για IT Services / Tech Support.",
+        "name": "Υπηρεσίες IT / Τεχνική υποστήριξη",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Υπηρεσίες IT / Τεχνική υποστήριξη.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -6516,8 +6516,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Manufacturing / Industry.",
+        "name": "Παραγωγή / Βιομηχανία",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Παραγωγή / Βιομηχανία.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -6588,8 +6588,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Municipal / Public Services.",
+        "name": "Δημοτικές / Δημόσιες υπηρεσίες",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Δημοτικές / Δημόσιες υπηρεσίες.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -6612,8 +6612,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Commercial Real Estate.",
+        "name": "Επαγγελματικά ακίνητα",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Επαγγελματικά ακίνητα.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -6636,8 +6636,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Fitness / Gyms.",
+        "name": "Γυμναστική / Γυμναστήρια",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Γυμναστική / Γυμναστήρια.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -6660,8 +6660,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Courier / Delivery.",
+        "name": "Ταχυμεταφορές / Παραδόσεις",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Ταχυμεταφορές / Παραδόσεις.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -6672,8 +6672,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Cleaning / Janitorial Services.",
+        "name": "Υπηρεσίες καθαρισμού / Συντήρησης",
+        "desc": "Έξυπνη τηλεφωνική υποδοχή, εξειδικευμένες ροές εργασίας και εξατομικευμένη εξυπηρέτηση για Υπηρεσίες καθαρισμού / Συντήρησης.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -6790,8 +6790,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Real Estate.",
+        "name": "Fastigheter",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Fastigheter.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -6802,8 +6802,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Hospitality / Tourism.",
+        "name": "Gästfrihet / Turism",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Gästfrihet / Turism.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -6886,8 +6886,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Human Resources / Staffing.",
+        "name": "Personal / Rekrytering",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Personal / Rekrytering.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -6898,8 +6898,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för IT Services / Tech Support.",
+        "name": "IT-tjänster / Teknisk support",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för IT-tjänster / Teknisk support.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -6910,8 +6910,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Manufacturing / Industry.",
+        "name": "Tillverkning / Industri",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Tillverkning / Industri.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -6982,8 +6982,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Municipal / Public Services.",
+        "name": "Kommunala / Offentliga tjänster",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Kommunala / Offentliga tjänster.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -7006,8 +7006,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Commercial Real Estate.",
+        "name": "Kommersiella fastigheter",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Kommersiella fastigheter.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -7030,8 +7030,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Fitness / Gyms.",
+        "name": "Fitness / Gym",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Fitness / Gym.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -7054,8 +7054,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Courier / Delivery.",
+        "name": "Budtjänst / Leverans",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Budtjänst / Leverans.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -7066,8 +7066,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Cleaning / Janitorial Services.",
+        "name": "Städ- / Fastighetsservice",
+        "desc": "Smart telefonväxel, anpassade arbetsflöden och skräddarsydd kundupplevelse för Städ- / Fastighetsservice.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -7184,8 +7184,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Real Estate için kişiselleştirilmiş deneyim.",
+        "name": "Gayrimenkul",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Gayrimenkul için kişiselleştirilmiş deneyim.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -7196,8 +7196,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Hospitality / Tourism için kişiselleştirilmiş deneyim.",
+        "name": "Konaklama / Turizm",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Konaklama / Turizm için kişiselleştirilmiş deneyim.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -7280,8 +7280,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Human Resources / Staffing için kişiselleştirilmiş deneyim.",
+        "name": "İnsan kaynakları / İşe alım",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve İnsan kaynakları / İşe alım için kişiselleştirilmiş deneyim.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -7292,8 +7292,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve IT Services / Tech Support için kişiselleştirilmiş deneyim.",
+        "name": "BT hizmetleri / Teknik destek",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve BT hizmetleri / Teknik destek için kişiselleştirilmiş deneyim.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -7304,8 +7304,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Manufacturing / Industry için kişiselleştirilmiş deneyim.",
+        "name": "İmalat / Sanayi",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve İmalat / Sanayi için kişiselleştirilmiş deneyim.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -7376,8 +7376,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Municipal / Public Services için kişiselleştirilmiş deneyim.",
+        "name": "Belediye / Kamu hizmetleri",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Belediye / Kamu hizmetleri için kişiselleştirilmiş deneyim.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -7400,8 +7400,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Commercial Real Estate için kişiselleştirilmiş deneyim.",
+        "name": "Ticari gayrimenkul",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Ticari gayrimenkul için kişiselleştirilmiş deneyim.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -7424,8 +7424,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Fitness / Gyms için kişiselleştirilmiş deneyim.",
+        "name": "Fitness / Spor salonları",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Fitness / Spor salonları için kişiselleştirilmiş deneyim.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -7448,8 +7448,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Courier / Delivery için kişiselleştirilmiş deneyim.",
+        "name": "Kurye / Teslimat",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Kurye / Teslimat için kişiselleştirilmiş deneyim.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -7460,8 +7460,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Cleaning / Janitorial Services için kişiselleştirilmiş deneyim.",
+        "name": "Temizlik / Bakım hizmetleri",
+        "desc": "Akıllı telefon karşılama, sektöre özel iş akışları ve Temizlik / Bakım hizmetleri için kişiselleştirilmiş deneyim.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -7578,8 +7578,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Real Estate.",
+        "name": "Nemovitosti",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Nemovitosti.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -7590,8 +7590,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Hospitality / Tourism.",
+        "name": "Pohostinství / Cestovní ruch",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Pohostinství / Cestovní ruch.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -7674,8 +7674,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Human Resources / Staffing.",
+        "name": "Lidské zdroje / Nábor",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Lidské zdroje / Nábor.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -7686,8 +7686,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro IT Services / Tech Support.",
+        "name": "IT služby / Technická podpora",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro IT služby / Technická podpora.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -7698,8 +7698,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Manufacturing / Industry.",
+        "name": "Výroba / Průmysl",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Výroba / Průmysl.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -7770,8 +7770,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Municipal / Public Services.",
+        "name": "Městské / Veřejné služby",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Městské / Veřejné služby.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -7794,8 +7794,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Commercial Real Estate.",
+        "name": "Komerční nemovitosti",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Komerční nemovitosti.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -7818,8 +7818,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Fitness / Gyms.",
+        "name": "Fitness / Posilovny",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Fitness / Posilovny.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -7842,8 +7842,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Courier / Delivery.",
+        "name": "Kurýrní služby / Doručování",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Kurýrní služby / Doručování.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -7854,8 +7854,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Cleaning / Janitorial Services.",
+        "name": "Úklidové služby / Správa budov",
+        "desc": "Chytrá telefonní recepce, integrované procesy a přizpůsobený servis pro Úklidové služby / Správa budov.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -7972,8 +7972,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Real Estate.",
+        "name": "נדל\"ן",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור נדל\"ן.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -7984,8 +7984,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Hospitality / Tourism.",
+        "name": "אירוח / תיירות",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור אירוח / תיירות.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -8068,8 +8068,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Human Resources / Staffing.",
+        "name": "משאבי אנוש / איוש",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור משאבי אנוש / איוש.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -8080,8 +8080,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור IT Services / Tech Support.",
+        "name": "שירותי IT / תמיכה טכנית",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור שירותי IT / תמיכה טכנית.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -8092,8 +8092,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Manufacturing / Industry.",
+        "name": "ייצור / תעשייה",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור ייצור / תעשייה.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -8164,8 +8164,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Municipal / Public Services.",
+        "name": "שירותים עירוניים / ציבוריים",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור שירותים עירוניים / ציבוריים.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -8188,8 +8188,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Commercial Real Estate.",
+        "name": "נדל\"ן מסחרי",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור נדל\"ן מסחרי.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -8212,8 +8212,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Fitness / Gyms.",
+        "name": "כושר / חדרי כושר",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור כושר / חדרי כושר.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -8236,8 +8236,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Courier / Delivery.",
+        "name": "שליחויות / משלוחים",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור שליחויות / משלוחים.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -8248,8 +8248,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור Cleaning / Janitorial Services.",
+        "name": "שירותי ניקיון / תחזוקה",
+        "desc": "מענה קולי חכם, תהליכים מותאמים ושירות אישי עבור שירותי ניקיון / תחזוקה.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -8366,8 +8366,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Real Estate.",
+        "name": "املاک و مستغلات",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای املاک و مستغلات.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -8378,8 +8378,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Hospitality / Tourism.",
+        "name": "مهمان‌نوازی / گردشگری",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای مهمان‌نوازی / گردشگری.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -8462,8 +8462,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Human Resources / Staffing.",
+        "name": "منابع انسانی / استخدام",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای منابع انسانی / استخدام.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -8474,8 +8474,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای IT Services / Tech Support.",
+        "name": "خدمات فناوری اطلاعات / پشتیبانی فنی",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای خدمات فناوری اطلاعات / پشتیبانی فنی.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -8486,8 +8486,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Manufacturing / Industry.",
+        "name": "تولید / صنعت",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای تولید / صنعت.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -8558,8 +8558,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Municipal / Public Services.",
+        "name": "خدمات شهری / عمومی",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای خدمات شهری / عمومی.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -8582,8 +8582,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Commercial Real Estate.",
+        "name": "املاک تجاری",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای املاک تجاری.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -8606,8 +8606,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Fitness / Gyms.",
+        "name": "تناسب اندام / باشگاه‌های ورزشی",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای تناسب اندام / باشگاه‌های ورزشی.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -8630,8 +8630,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Courier / Delivery.",
+        "name": "پیک / تحویل",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای پیک / تحویل.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -8642,8 +8642,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای Cleaning / Janitorial Services.",
+        "name": "خدمات نظافت / سرایداری",
+        "desc": "پاسخگویی تلفنی هوشمند و جریان‌های مکالمه اختصاصی برای خدمات نظافت / سرایداری.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -8760,8 +8760,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Real Estate.",
+        "name": "Mali Isiyohamishika",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Mali Isiyohamishika.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -8772,8 +8772,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Hospitality / Tourism.",
+        "name": "Ukarimu / Utalii",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Ukarimu / Utalii.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -8856,8 +8856,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Human Resources / Staffing.",
+        "name": "Rasilimali Watu / Uajiri",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Rasilimali Watu / Uajiri.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -8868,8 +8868,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya IT Services / Tech Support.",
+        "name": "Huduma za TEHAMA / Msaada wa Kiufundi",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Huduma za TEHAMA / Msaada wa Kiufundi.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -8880,8 +8880,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Manufacturing / Industry.",
+        "name": "Utengenezaji / Viwanda",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Utengenezaji / Viwanda.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -8952,8 +8952,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Municipal / Public Services.",
+        "name": "Huduma za Manispaa / Umma",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Huduma za Manispaa / Umma.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -8976,8 +8976,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Commercial Real Estate.",
+        "name": "Mali Isiyohamishika ya Kibiashara",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Mali Isiyohamishika ya Kibiashara.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -9000,8 +9000,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Fitness / Gyms.",
+        "name": "Mazoezi ya Mwili / Ukumbi wa Mazoezi",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Mazoezi ya Mwili / Ukumbi wa Mazoezi.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -9024,8 +9024,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Courier / Delivery.",
+        "name": "Usafirishaji / Uwasilishaji",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Usafirishaji / Uwasilishaji.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -9036,8 +9036,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Cleaning / Janitorial Services.",
+        "name": "Huduma za Usafi / Usafishaji",
+        "desc": "Mapokezi ya simu ya akili bandia na michakato maalum kwa sekta ya Huduma za Usafi / Usafishaji.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -9154,8 +9154,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "ለReal Estate የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "የሪል እስቴት",
+        "desc": "ለየሪል እስቴት የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -9166,8 +9166,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "ለHospitality / Tourism የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "መስተንግዶ / ቱሪዝም",
+        "desc": "ለመስተንግዶ / ቱሪዝም የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -9250,8 +9250,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "ለHuman Resources / Staffing የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "የሰው ሀብት / ቅጥር",
+        "desc": "ለየሰው ሀብት / ቅጥር የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -9262,8 +9262,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "ለIT Services / Tech Support የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "የአይቲ አገልግሎቶች / ቴክኒካዊ ድጋፍ",
+        "desc": "ለየአይቲ አገልግሎቶች / ቴክኒካዊ ድጋፍ የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -9274,8 +9274,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "ለManufacturing / Industry የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "ማኑፋክቸሪንግ / ኢንዱስትሪ",
+        "desc": "ለማኑፋክቸሪንግ / ኢንዱስትሪ የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -9346,8 +9346,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "ለMunicipal / Public Services የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "የማዘጋጃ ቤት / የሕዝብ አገልግሎቶች",
+        "desc": "ለየማዘጋጃ ቤት / የሕዝብ አገልግሎቶች የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -9370,8 +9370,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "ለCommercial Real Estate የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "የንግድ ሪል እስቴት",
+        "desc": "ለየንግድ ሪል እስቴት የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -9394,8 +9394,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "ለFitness / Gyms የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "ብቃት / ጂሞች",
+        "desc": "ለብቃት / ጂሞች የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -9418,8 +9418,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "ለCourier / Delivery የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "መልእክተኛ / ማድረስ",
+        "desc": "ለመልእክተኛ / ማድረስ የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -9430,8 +9430,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "ለCleaning / Janitorial Services የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
+        "name": "የጽዳት / የንጽህና አገልግሎቶች",
+        "desc": "ለየጽዳት / የንጽህና አገልግሎቶች የተዘጋጀ ብልህ የስልክ መቀበያ እና የደንበኛ አገልግሎት።",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -9548,8 +9548,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Real Estate.",
+        "name": "Eiendom",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Eiendom.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -9560,8 +9560,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Hospitality / Tourism.",
+        "name": "Gasvryheid / Toerisme",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Gasvryheid / Toerisme.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -9644,8 +9644,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Human Resources / Staffing.",
+        "name": "Menslike Hulpbronne / Werwing",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Menslike Hulpbronne / Werwing.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -9656,8 +9656,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir IT Services / Tech Support.",
+        "name": "IT-dienste / Tegniese Ondersteuning",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir IT-dienste / Tegniese Ondersteuning.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -9668,8 +9668,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Manufacturing / Industry.",
+        "name": "Vervaardiging / Nywerheid",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Vervaardiging / Nywerheid.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -9740,8 +9740,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Municipal / Public Services.",
+        "name": "Munisipale / Openbare Dienste",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Munisipale / Openbare Dienste.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -9764,8 +9764,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Commercial Real Estate.",
+        "name": "Kommersiële Eiendom",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Kommersiële Eiendom.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -9788,8 +9788,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Fitness / Gyms.",
+        "name": "Fiksheid / Gimnasiums",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Fiksheid / Gimnasiums.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -9812,8 +9812,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Courier / Delivery.",
+        "name": "Koerier / Aflewering",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Koerier / Aflewering.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -9824,8 +9824,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Cleaning / Janitorial Services.",
+        "name": "Skoonmaak- / Opruimingsdienste",
+        "desc": "Slim telefoniese ontvangs en pasgemaakte werkvloeie vir Skoonmaak- / Opruimingsdienste.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -9942,8 +9942,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Real Estate.",
+        "name": "Gidaje da Filaye",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Gidaje da Filaye.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -9954,8 +9954,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Hospitality / Tourism.",
+        "name": "Karɓar Baƙi / Yawon Buɗe Ido",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Karɓar Baƙi / Yawon Buɗe Ido.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -10038,8 +10038,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Human Resources / Staffing.",
+        "name": "Albarkatun Ɗan Adam / Daukar Ma'aikata",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Albarkatun Ɗan Adam / Daukar Ma'aikata.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -10050,8 +10050,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren IT Services / Tech Support.",
+        "name": "Ayyukan IT / Taimakon Fasaha",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Ayyukan IT / Taimakon Fasaha.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -10062,8 +10062,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Manufacturing / Industry.",
+        "name": "Masana'antu / Kera Kayayyaki",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Masana'antu / Kera Kayayyaki.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -10134,8 +10134,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Municipal / Public Services.",
+        "name": "Ayyukan Karamar Hukuma / Na Jama'a",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Ayyukan Karamar Hukuma / Na Jama'a.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -10158,8 +10158,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Commercial Real Estate.",
+        "name": "Gidaje da Filaye na Kasuwanci",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Gidaje da Filaye na Kasuwanci.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -10182,8 +10182,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Fitness / Gyms.",
+        "name": "Motsa Jiki / Dakunan Motsa Jiki",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Motsa Jiki / Dakunan Motsa Jiki.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -10206,8 +10206,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Courier / Delivery.",
+        "name": "Aikawa / Isar da Kaya",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Aikawa / Isar da Kaya.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -10218,8 +10218,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Cleaning / Janitorial Services.",
+        "name": "Ayyukan Tsabtace-tsabtace / Gyaran Wuri",
+        "desc": "Hanyar tarbar kira mai basira da aka tsara don bangaren Ayyukan Tsabtace-tsabtace / Gyaran Wuri.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -10336,8 +10336,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "रियल एस्टेट",
+        "desc": "रियल एस्टेट के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -10348,8 +10348,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "आतिथ्य / पर्यटन",
+        "desc": "आतिथ्य / पर्यटन के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -10432,8 +10432,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "मानव संसाधन / स्टाफिंग",
+        "desc": "मानव संसाधन / स्टाफिंग के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -10444,8 +10444,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "IT सेवाएँ / तकनीकी सहायता",
+        "desc": "IT सेवाएँ / तकनीकी सहायता के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -10456,8 +10456,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "विनिर्माण / उद्योग",
+        "desc": "विनिर्माण / उद्योग के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -10528,8 +10528,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "नगरपालिका / सार्वजनिक सेवाएँ",
+        "desc": "नगरपालिका / सार्वजनिक सेवाएँ के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -10552,8 +10552,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "वाणिज्यिक रियल एस्टेट",
+        "desc": "वाणिज्यिक रियल एस्टेट के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -10576,8 +10576,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "फिटनेस / जिम",
+        "desc": "फिटनेस / जिम के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -10600,8 +10600,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "कूरियर / डिलीवरी",
+        "desc": "कूरियर / डिलीवरी के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -10612,8 +10612,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
+        "name": "सफाई / हाउसकीपिंग सेवाएँ",
+        "desc": "सफाई / हाउसकीपिंग सेवाएँ के लिए स्मार्ट वॉयस रिसेप्शन और अनुकूलित व्यावसायिक प्रक्रियाएं।",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -10730,8 +10730,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "রিয়েল এস্টেট",
+        "desc": "রিয়েল এস্টেট এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -10742,8 +10742,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "আতিথেয়তা / পর্যটন",
+        "desc": "আতিথেয়তা / পর্যটন এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -10826,8 +10826,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "মানবসম্পদ / নিয়োগ",
+        "desc": "মানবসম্পদ / নিয়োগ এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -10838,8 +10838,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "আইটি সেবা / প্রযুক্তিগত সহায়তা",
+        "desc": "আইটি সেবা / প্রযুক্তিগত সহায়তা এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -10850,8 +10850,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "উৎপাদন / শিল্প",
+        "desc": "উৎপাদন / শিল্প এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -10922,8 +10922,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "পৌর / সরকারি সেবা",
+        "desc": "পৌর / সরকারি সেবা এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -10946,8 +10946,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "বাণিজ্যিক রিয়েল এস্টেট",
+        "desc": "বাণিজ্যিক রিয়েল এস্টেট এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -10970,8 +10970,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "ফিটনেস / জিম",
+        "desc": "ফিটনেস / জিম এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -10994,8 +10994,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "কুরিয়ার / ডেলিভারি",
+        "desc": "কুরিয়ার / ডেলিভারি এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -11006,8 +11006,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
+        "name": "পরিষ্কার / রক্ষণাবেক্ষণ সেবা",
+        "desc": "পরিষ্কার / রক্ষণাবেক্ষণ সেবা এর জন্য স্মার্ট ভয়েস রিসেপশন এবং কাস্টমাইজড গ্রাহক সেবা।",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -11124,8 +11124,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "رئیل اسٹیٹ",
+        "desc": "رئیل اسٹیٹ کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -11136,8 +11136,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "مہمان نوازی / سیاحت",
+        "desc": "مہمان نوازی / سیاحت کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -11220,8 +11220,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "انسانی وسائل / بھرتی",
+        "desc": "انسانی وسائل / بھرتی کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -11232,8 +11232,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "آئی ٹی خدمات / تکنیکی معاونت",
+        "desc": "آئی ٹی خدمات / تکنیکی معاونت کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -11244,8 +11244,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "مینوفیکچرنگ / صنعت",
+        "desc": "مینوفیکچرنگ / صنعت کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -11316,8 +11316,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "بلدیاتی / عوامی خدمات",
+        "desc": "بلدیاتی / عوامی خدمات کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -11340,8 +11340,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "کمرشل رئیل اسٹیٹ",
+        "desc": "کمرشل رئیل اسٹیٹ کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -11364,8 +11364,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "فٹنس / جم",
+        "desc": "فٹنس / جم کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -11388,8 +11388,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "کوریئر / ڈیلیوری",
+        "desc": "کوریئر / ڈیلیوری کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -11400,8 +11400,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
+        "name": "صفائی / دیکھ بھال کی خدمات",
+        "desc": "صفائی / دیکھ بھال کی خدمات کے لیے سمارٹ صوتی استقبالیہ اور موافق کاروباری عمل۔",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -11518,8 +11518,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "ரியல் எஸ்டேட்",
+        "desc": "ரியல் எஸ்டேட் துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -11530,8 +11530,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "விருந்தோம்பல் / சுற்றுலா",
+        "desc": "விருந்தோம்பல் / சுற்றுலா துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -11614,8 +11614,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "மனிதவளம் / ஆட்சேர்ப்பு",
+        "desc": "மனிதவளம் / ஆட்சேர்ப்பு துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -11626,8 +11626,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "ஐடி சேவைகள் / தொழில்நுட்ப ஆதரவு",
+        "desc": "ஐடி சேவைகள் / தொழில்நுட்ப ஆதரவு துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -11638,8 +11638,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "உற்பத்தி / தொழில்துறை",
+        "desc": "உற்பத்தி / தொழில்துறை துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -11710,8 +11710,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "நகராட்சி / பொதுச் சேவைகள்",
+        "desc": "நகராட்சி / பொதுச் சேவைகள் துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -11734,8 +11734,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "வணிக ரியல் எஸ்டேட்",
+        "desc": "வணிக ரியல் எஸ்டேட் துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -11758,8 +11758,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "உடற்பயிற்சி / ஜிம்கள்",
+        "desc": "உடற்பயிற்சி / ஜிம்கள் துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -11782,8 +11782,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "கூரியர் / டெலிவரி",
+        "desc": "கூரியர் / டெலிவரி துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -11794,8 +11794,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
+        "name": "துப்புரவு / பராமரிப்புச் சேவைகள்",
+        "desc": "துப்புரவு / பராமரிப்புச் சேவைகள் துறைகளுக்கான அறிவார்ந்த குரல் வரவேற்பு மற்றும் வணிக சேவை.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -11912,8 +11912,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਰੀਅਲ ਅਸਟੇਟ",
+        "desc": "ਰੀਅਲ ਅਸਟੇਟ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -11924,8 +11924,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਮਹਿਮਾਨਨਿਵਾਜ਼ੀ / ਸੈਰ-ਸਪਾਟਾ",
+        "desc": "ਮਹਿਮਾਨਨਿਵਾਜ਼ੀ / ਸੈਰ-ਸਪਾਟਾ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -12008,8 +12008,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਮਨੁੱਖੀ ਸਰੋਤ / ਭਰਤੀ",
+        "desc": "ਮਨੁੱਖੀ ਸਰੋਤ / ਭਰਤੀ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -12020,8 +12020,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਆਈਟੀ ਸੇਵਾਵਾਂ / ਤਕਨੀਕੀ ਸਹਾਇਤਾ",
+        "desc": "ਆਈਟੀ ਸੇਵਾਵਾਂ / ਤਕਨੀਕੀ ਸਹਾਇਤਾ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -12032,8 +12032,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਨਿਰਮਾਣ / ਉਦਯੋਗ",
+        "desc": "ਨਿਰਮਾਣ / ਉਦਯੋਗ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -12104,8 +12104,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਨਗਰ ਪਾਲਿਕਾ / ਜਨਤਕ ਸੇਵਾਵਾਂ",
+        "desc": "ਨਗਰ ਪਾਲਿਕਾ / ਜਨਤਕ ਸੇਵਾਵਾਂ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -12128,8 +12128,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਵਪਾਰਕ ਰੀਅਲ ਅਸਟੇਟ",
+        "desc": "ਵਪਾਰਕ ਰੀਅਲ ਅਸਟੇਟ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -12152,8 +12152,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਫਿਟਨੈਸ / ਜਿਮ",
+        "desc": "ਫਿਟਨੈਸ / ਜਿਮ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -12176,8 +12176,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਕੋਰੀਅਰ / ਡਿਲੀਵਰੀ",
+        "desc": "ਕੋਰੀਅਰ / ਡਿਲੀਵਰੀ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -12188,8 +12188,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
+        "name": "ਸਫ਼ਾਈ / ਰੱਖ-ਰਖਾਅ ਸੇਵਾਵਾਂ",
+        "desc": "ਸਫ਼ਾਈ / ਰੱਖ-ਰਖਾਅ ਸੇਵਾਵਾਂ ਖੇਤਰ ਲਈ ਸਮਾਰਟ ਵੌਇਸ ਰਿਸੈਪਸ਼ਨ ਅਤੇ ਕਸਟਮ ਕਾਲਰ ਅਨੁਭਵ।",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -12306,8 +12306,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "घरजग्गा / रियल एस्टेट",
+        "desc": "घरजग्गा / रियल एस्टेट क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -12318,8 +12318,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "आतिथ्य / पर्यटन",
+        "desc": "आतिथ्य / पर्यटन क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -12402,8 +12402,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "मानव संसाधन / भर्ती",
+        "desc": "मानव संसाधन / भर्ती क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -12414,8 +12414,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "आईटी सेवा / प्राविधिक सहायता",
+        "desc": "आईटी सेवा / प्राविधिक सहायता क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -12426,8 +12426,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "उत्पादन / उद्योग",
+        "desc": "उत्पादन / उद्योग क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -12498,8 +12498,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "नगरपालिका / सार्वजनिक सेवा",
+        "desc": "नगरपालिका / सार्वजनिक सेवा क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -12522,8 +12522,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "व्यावसायिक रियल एस्टेट",
+        "desc": "व्यावसायिक रियल एस्टेट क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -12546,8 +12546,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "फिटनेस / जिम",
+        "desc": "फिटनेस / जिम क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -12570,8 +12570,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "कुरियर / डेलिभरी",
+        "desc": "कुरियर / डेलिभरी क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -12582,8 +12582,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
+        "name": "सरसफाइ / मर्मतसम्भार सेवा",
+        "desc": "सरसफाइ / मर्मतसम्भार सेवा क्षेत्रका लागि स्मार्ट भ्वाइस रिसेप्शन र व्यावसायिक सेवा।",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -12700,8 +12700,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Real Estate.",
+        "name": "Bất động sản",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Bất động sản.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -12712,8 +12712,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Hospitality / Tourism.",
+        "name": "Khách sạn / Du lịch",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Khách sạn / Du lịch.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -12796,8 +12796,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Human Resources / Staffing.",
+        "name": "Nhân sự / Tuyển dụng",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Nhân sự / Tuyển dụng.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -12808,8 +12808,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho IT Services / Tech Support.",
+        "name": "Dịch vụ CNTT / Hỗ trợ kỹ thuật",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Dịch vụ CNTT / Hỗ trợ kỹ thuật.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -12820,8 +12820,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Manufacturing / Industry.",
+        "name": "Sản xuất / Công nghiệp",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Sản xuất / Công nghiệp.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -12892,8 +12892,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Municipal / Public Services.",
+        "name": "Dịch vụ đô thị / Công cộng",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Dịch vụ đô thị / Công cộng.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -12916,8 +12916,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Commercial Real Estate.",
+        "name": "Bất động sản thương mại",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Bất động sản thương mại.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -12940,8 +12940,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Fitness / Gyms.",
+        "name": "Thể hình / Phòng tập gym",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Thể hình / Phòng tập gym.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -12964,8 +12964,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Courier / Delivery.",
+        "name": "Chuyển phát / Giao hàng",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Chuyển phát / Giao hàng.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -12976,8 +12976,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Cleaning / Janitorial Services.",
+        "name": "Dịch vụ vệ sinh / Bảo trì",
+        "desc": "Lễ tân giọng nói thông minh, quy trình tích hợp và trải nghiệm khách hàng tối ưu cho Dịch vụ vệ sinh / Bảo trì.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -13094,8 +13094,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Real Estate.",
+        "name": "อสังหาริมทรัพย์",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ อสังหาริมทรัพย์.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -13106,8 +13106,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Hospitality / Tourism.",
+        "name": "การบริการ / การท่องเที่ยว",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ การบริการ / การท่องเที่ยว.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -13190,8 +13190,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Human Resources / Staffing.",
+        "name": "ทรัพยากรบุคคล / การจัดหางาน",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ ทรัพยากรบุคคล / การจัดหางาน.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -13202,8 +13202,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ IT Services / Tech Support.",
+        "name": "บริการไอที / ฝ่ายสนับสนุนด้านเทคนิค",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ บริการไอที / ฝ่ายสนับสนุนด้านเทคนิค.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -13214,8 +13214,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Manufacturing / Industry.",
+        "name": "การผลิต / อุตสาหกรรม",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ การผลิต / อุตสาหกรรม.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -13286,8 +13286,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Municipal / Public Services.",
+        "name": "บริการเทศบาล / บริการสาธารณะ",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ บริการเทศบาล / บริการสาธารณะ.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -13310,8 +13310,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Commercial Real Estate.",
+        "name": "อสังหาริมทรัพย์เชิงพาณิชย์",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ อสังหาริมทรัพย์เชิงพาณิชย์.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -13334,8 +13334,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Fitness / Gyms.",
+        "name": "ฟิตเนส / ยิม",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ ฟิตเนส / ยิม.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -13358,8 +13358,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Courier / Delivery.",
+        "name": "ขนส่งพัสดุ / จัดส่ง",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ ขนส่งพัสดุ / จัดส่ง.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -13370,8 +13370,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ Cleaning / Janitorial Services.",
+        "name": "บริการทำความสะอาด / ดูแลอาคาร",
+        "desc": "ระบบตอบรับโทรศัพท์อัจฉริยะและขั้นตอนการทำงานที่ออกแบบเฉพาะสำหรับ บริการทำความสะอาด / ดูแลอาคาร.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -13488,8 +13488,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Real Estate.",
+        "name": "Real Estat",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Real Estat.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -13500,8 +13500,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Hospitality / Tourism.",
+        "name": "Perhotelan / Pariwisata",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Perhotelan / Pariwisata.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -13584,8 +13584,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Human Resources / Staffing.",
+        "name": "Sumber Daya Manusia / Perekrutan",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Sumber Daya Manusia / Perekrutan.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -13596,8 +13596,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk IT Services / Tech Support.",
+        "name": "Layanan TI / Dukungan Teknis",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Layanan TI / Dukungan Teknis.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -13608,8 +13608,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Manufacturing / Industry.",
+        "name": "Manufaktur / Industri",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Manufaktur / Industri.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -13680,8 +13680,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Municipal / Public Services.",
+        "name": "Layanan Kota / Publik",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Layanan Kota / Publik.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -13704,8 +13704,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Commercial Real Estate.",
+        "name": "Real Estat Komersial",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Real Estat Komersial.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -13728,8 +13728,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Fitness / Gyms.",
+        "name": "Kebugaran / Gym",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Kebugaran / Gym.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -13752,8 +13752,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Courier / Delivery.",
+        "name": "Kurir / Pengiriman",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Kurir / Pengiriman.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -13764,8 +13764,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Cleaning / Janitorial Services.",
+        "name": "Layanan Kebersihan / Perawatan Gedung",
+        "desc": "Resepsionis suara cerdas, alur kerja terintegrasi, dan layanan pelanggan khusus untuk Layanan Kebersihan / Perawatan Gedung.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -13882,8 +13882,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Real Estate.",
+        "name": "Hartanah",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Hartanah.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -13894,8 +13894,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Hospitality / Tourism.",
+        "name": "Perhotelan / Pelancongan",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Perhotelan / Pelancongan.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -13978,8 +13978,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Human Resources / Staffing.",
+        "name": "Sumber Manusia / Pengambilan Pekerja",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Sumber Manusia / Pengambilan Pekerja.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -13990,8 +13990,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor IT Services / Tech Support.",
+        "name": "Perkhidmatan IT / Sokongan Teknikal",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Perkhidmatan IT / Sokongan Teknikal.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -14002,8 +14002,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Manufacturing / Industry.",
+        "name": "Pembuatan / Industri",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Pembuatan / Industri.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -14074,8 +14074,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Municipal / Public Services.",
+        "name": "Perkhidmatan Perbandaran / Awam",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Perkhidmatan Perbandaran / Awam.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -14098,8 +14098,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Commercial Real Estate.",
+        "name": "Hartanah Komersial",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Hartanah Komersial.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -14122,8 +14122,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Fitness / Gyms.",
+        "name": "Kecergasan / Gim",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Kecergasan / Gim.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -14146,8 +14146,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Courier / Delivery.",
+        "name": "Kurier / Penghantaran",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Kurier / Penghantaran.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -14158,8 +14158,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Cleaning / Janitorial Services.",
+        "name": "Perkhidmatan Pembersihan / Penyelenggaraan",
+        "desc": "Penyambut tetamu suara pintar dan aliran kerja khusus untuk sektor Perkhidmatan Pembersihan / Penyelenggaraan.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -14276,8 +14276,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Real Estate.",
+        "name": "Ari-arian",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Ari-arian.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -14288,8 +14288,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Hospitality / Tourism.",
+        "name": "Hospitality / Turismo",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Hospitality / Turismo.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -14372,8 +14372,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Human Resources / Staffing.",
+        "name": "Human Resources / Pagrerekrut",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Human Resources / Pagrerekrut.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -14384,8 +14384,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa IT Services / Tech Support.",
+        "name": "Serbisyo sa IT / Teknikal na Suporta",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Serbisyo sa IT / Teknikal na Suporta.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -14396,8 +14396,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Manufacturing / Industry.",
+        "name": "Paggawa / Industriya",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Paggawa / Industriya.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -14468,8 +14468,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Municipal / Public Services.",
+        "name": "Serbisyong Munisipal / Pampubliko",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Serbisyong Munisipal / Pampubliko.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -14492,8 +14492,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Commercial Real Estate.",
+        "name": "Komersyal na Real Estate",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Komersyal na Real Estate.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -14516,8 +14516,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Fitness / Gyms.",
+        "name": "Fitness / Gym",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Fitness / Gym.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -14540,8 +14540,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Courier / Delivery.",
+        "name": "Kurier / Paghahatid",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Kurier / Paghahatid.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -14552,8 +14552,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Cleaning / Janitorial Services.",
+        "name": "Serbisyo sa Paglilinis / Pagpapanatili",
+        "desc": "Matalinong pagtanggap sa telepono at pinasadyang serbisyo para sa Serbisyo sa Paglilinis / Pagpapanatili.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -14670,8 +14670,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "အိမ်ခြံမြေ",
+        "desc": "အိမ်ခြံမြေ ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -14682,8 +14682,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "ဧည့်ဝန်ဆောင်မှု / ခရီးသွားလုပ်ငန်း",
+        "desc": "ဧည့်ဝန်ဆောင်မှု / ခရီးသွားလုပ်ငန်း ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -14766,8 +14766,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "လူ့စွမ်းအားအရင်းအမြစ် / ဝန်ထမ်းစုဆောင်းရေး",
+        "desc": "လူ့စွမ်းအားအရင်းအမြစ် / ဝန်ထမ်းစုဆောင်းရေး ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -14778,8 +14778,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "အိုင်တီဝန်ဆောင်မှု / နည်းပညာပံ့ပိုးမှု",
+        "desc": "အိုင်တီဝန်ဆောင်မှု / နည်းပညာပံ့ပိုးမှု ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -14790,8 +14790,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "ထုတ်လုပ်ရေး / စက်မှုလုပ်ငန်း",
+        "desc": "ထုတ်လုပ်ရေး / စက်မှုလုပ်ငန်း ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -14862,8 +14862,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "မြူနီစပ် / အများပြည်သူဝန်ဆောင်မှု",
+        "desc": "မြူနီစပ် / အများပြည်သူဝန်ဆောင်မှု ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -14886,8 +14886,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "စီးပွားဖြစ်အိမ်ခြံမြေ",
+        "desc": "စီးပွားဖြစ်အိမ်ခြံမြေ ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -14910,8 +14910,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "ကာယဗလ / ကျန်းမာရေးကစားခန်း",
+        "desc": "ကာယဗလ / ကျန်းမာရေးကစားခန်း ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -14934,8 +14934,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "ကူရီယာ / ပို့ဆောင်ရေး",
+        "desc": "ကူရီယာ / ပို့ဆောင်ရေး ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -14946,8 +14946,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
+        "name": "သန့်ရှင်းရေး / ပြုပြင်ထိန်းသိမ်းရေးဝန်ဆောင်မှု",
+        "desc": "သန့်ရှင်းရေး / ပြုပြင်ထိန်းသိမ်းရေးဝန်ဆောင်မှု ကဏ္ဍအတွက် စမတ်အသံဖုန်းလက်ခံရေးနှင့် သီးသန့်ဝန်ဆောင်မှု။",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -15064,8 +15064,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Real Estate។",
+        "name": "អចលនទ្រព្យ",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ អចលនទ្រព្យ។",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -15076,8 +15076,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Hospitality / Tourism។",
+        "name": "បដិសណ្ឋារកិច្ច / ទេសចរណ៍",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ បដិសណ្ឋារកិច្ច / ទេសចរណ៍។",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -15160,8 +15160,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Human Resources / Staffing។",
+        "name": "ធនធានមនុស្ស / ការជ្រើសរើស",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ ធនធានមនុស្ស / ការជ្រើសរើស។",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -15172,8 +15172,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ IT Services / Tech Support។",
+        "name": "សេវាកម្ម IT / ជំនួយបច្ចេកទេស",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ សេវាកម្ម IT / ជំនួយបច្ចេកទេស។",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -15184,8 +15184,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Manufacturing / Industry។",
+        "name": "ផលិតកម្ម / ឧស្សាហកម្ម",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ ផលិតកម្ម / ឧស្សាហកម្ម។",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -15256,8 +15256,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Municipal / Public Services។",
+        "name": "សេវាកម្មក្រុង / សាធារណៈ",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ សេវាកម្មក្រុង / សាធារណៈ។",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -15280,8 +15280,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Commercial Real Estate។",
+        "name": "អចលនទ្រព្យពាណិជ្ជកម្ម",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ អចលនទ្រព្យពាណិជ្ជកម្ម។",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -15304,8 +15304,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Fitness / Gyms។",
+        "name": "កីឡា / កន្លែងហាត់ប្រាណ",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ កីឡា / កន្លែងហាត់ប្រាណ។",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -15328,8 +15328,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Courier / Delivery។",
+        "name": "ដឹកជញ្ជូន / ចែកចាយ",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ ដឹកជញ្ជូន / ចែកចាយ។",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -15340,8 +15340,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ Cleaning / Janitorial Services។",
+        "name": "សេវាកម្មសម្អាត / ថែទាំអគារ",
+        "desc": "ការទទួលទូរស័ព្ទឆ្លាតវៃ និងលំហូរការងារសមស្របសម្រាប់ សេវាកម្មសម្អាត / ថែទាំអគារ។",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -15458,8 +15458,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Real Estate салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Үл хөдлөх хөрөнгө",
+        "desc": "Үл хөдлөх хөрөнгө салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -15470,8 +15470,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Hospitality / Tourism салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Зочлох үйлчилгээ / Аялал жуулчлал",
+        "desc": "Зочлох үйлчилгээ / Аялал жуулчлал салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -15554,8 +15554,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Human Resources / Staffing салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Хүний нөөц / Ажилд авалт",
+        "desc": "Хүний нөөц / Ажилд авалт салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -15566,8 +15566,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "IT Services / Tech Support салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Мэдээллийн технологийн үйлчилгээ / Техникийн дэмжлэг",
+        "desc": "Мэдээллийн технологийн үйлчилгээ / Техникийн дэмжлэг салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -15578,8 +15578,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Manufacturing / Industry салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Үйлдвэрлэл / Аж үйлдвэр",
+        "desc": "Үйлдвэрлэл / Аж үйлдвэр салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -15650,8 +15650,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Municipal / Public Services салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Хотын / Нийтийн үйлчилгээ",
+        "desc": "Хотын / Нийтийн үйлчилгээ салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -15674,8 +15674,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Commercial Real Estate салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Арилжааны үл хөдлөх хөрөнгө",
+        "desc": "Арилжааны үл хөдлөх хөрөнгө салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -15698,8 +15698,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Fitness / Gyms салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Фитнес / Спорт заал",
+        "desc": "Фитнес / Спорт заал салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -15722,8 +15722,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Courier / Delivery салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Шуудан / Хүргэлт",
+        "desc": "Шуудан / Хүргэлт салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -15734,8 +15734,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Cleaning / Janitorial Services салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
+        "name": "Цэвэрлэгээ / Үйлчилгээний аж ахуй",
+        "desc": "Цэвэрлэгээ / Үйлчилгээний аж ахуй салбарт зориулсан ухаалаг дуут хүлээн авагч ба тусгай үйлчилгээ.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -15852,8 +15852,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Real Estate სექტორისთვის.",
+        "name": "უძრავი ქონება",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები უძრავი ქონება სექტორისთვის.",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -15864,8 +15864,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Hospitality / Tourism სექტორისთვის.",
+        "name": "სასტუმროები / ტურიზმი",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები სასტუმროები / ტურიზმი სექტორისთვის.",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -15948,8 +15948,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Human Resources / Staffing სექტორისთვის.",
+        "name": "ადამიანური რესურსები / პერსონალის შერჩევა",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები ადამიანური რესურსები / პერსონალის შერჩევა სექტორისთვის.",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -15960,8 +15960,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები IT Services / Tech Support სექტორისთვის.",
+        "name": "IT სერვისები / ტექნიკური მხარდაჭერა",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები IT სერვისები / ტექნიკური მხარდაჭერა სექტორისთვის.",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -15972,8 +15972,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Manufacturing / Industry სექტორისთვის.",
+        "name": "წარმოება / მრეწველობა",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები წარმოება / მრეწველობა სექტორისთვის.",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -16044,8 +16044,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Municipal / Public Services სექტორისთვის.",
+        "name": "მუნიციპალური / საჯარო სერვისები",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები მუნიციპალური / საჯარო სერვისები სექტორისთვის.",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -16068,8 +16068,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Commercial Real Estate სექტორისთვის.",
+        "name": "კომერციული უძრავი ქონება",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები კომერციული უძრავი ქონება სექტორისთვის.",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -16092,8 +16092,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Fitness / Gyms სექტორისთვის.",
+        "name": "ფიტნესი / სპორტდარბაზები",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები ფიტნესი / სპორტდარბაზები სექტორისთვის.",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -16116,8 +16116,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Courier / Delivery სექტორისთვის.",
+        "name": "კურიერი / მიწოდება",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები კურიერი / მიწოდება სექტორისთვის.",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -16128,8 +16128,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები Cleaning / Janitorial Services სექტორისთვის.",
+        "name": "დასუფთავების / დალაგების სერვისები",
+        "desc": "ინტელექტუალური ხმოვანი მიღება და მორგებული პროცესები დასუფთავების / დალაგების სერვისები სექტორისთვის.",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [
@@ -16246,8 +16246,8 @@
         ]
       },
       "real_estate": {
-        "name": "Real Estate",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Real Estate ոլորտի համար:",
+        "name": "Անշարժ գույք",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Անշարժ գույք ոլորտի համար:",
         "category": "property",
         "icon": "🏡",
         "suggestedCapabilities": [
@@ -16258,8 +16258,8 @@
         ]
       },
       "hospitality": {
-        "name": "Hospitality / Tourism",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Hospitality / Tourism ոլորտի համար:",
+        "name": "Հյուրընկալություն / Զբոսաշրջություն",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Հյուրընկալություն / Զբոսաշրջություն ոլորտի համար:",
         "category": "hospitality",
         "icon": "🏨",
         "suggestedCapabilities": [
@@ -16342,8 +16342,8 @@
         ]
       },
       "hr_recruitment": {
-        "name": "Human Resources / Staffing",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Human Resources / Staffing ոլորտի համար:",
+        "name": "Մարդկային ռեսուրսներ / Կադրերի ընտրություն",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Մարդկային ռեսուրսներ / Կադրերի ընտրություն ոլորտի համար:",
         "category": "professional",
         "icon": "👥",
         "suggestedCapabilities": [
@@ -16354,8 +16354,8 @@
         ]
       },
       "it_services": {
-        "name": "IT Services / Tech Support",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ IT Services / Tech Support ոլորտի համար:",
+        "name": "IT ծառայություններ / Տեխնիկական աջակցություն",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ IT ծառայություններ / Տեխնիկական աջակցություն ոլորտի համար:",
         "category": "professional",
         "icon": "💻",
         "suggestedCapabilities": [
@@ -16366,8 +16366,8 @@
         ]
       },
       "manufacturing": {
-        "name": "Manufacturing / Industry",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Manufacturing / Industry ոլորտի համար:",
+        "name": "Արտադրություն / Արդյունաբերություն",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Արտադրություն / Արդյունաբերություն ոլորտի համար:",
         "category": "professional",
         "icon": "⚙️",
         "suggestedCapabilities": [
@@ -16438,8 +16438,8 @@
         ]
       },
       "public_services": {
-        "name": "Municipal / Public Services",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Municipal / Public Services ոլորտի համար:",
+        "name": "Քաղաքային / Հանրային ծառայություններ",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Քաղաքային / Հանրային ծառայություններ ոլորտի համար:",
         "category": "professional",
         "icon": "🏛️",
         "suggestedCapabilities": [
@@ -16462,8 +16462,8 @@
         ]
       },
       "commercial_real_estate": {
-        "name": "Commercial Real Estate",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Commercial Real Estate ոլորտի համար:",
+        "name": "Առևտրային անշարժ գույք",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Առևտրային անշարժ գույք ոլորտի համար:",
         "category": "property",
         "icon": "🏙️",
         "suggestedCapabilities": [
@@ -16486,8 +16486,8 @@
         ]
       },
       "fitness_gym": {
-        "name": "Fitness / Gyms",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Fitness / Gyms ոլորտի համար:",
+        "name": "Ֆիթնես / Մարզասրահներ",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Ֆիթնես / Մարզասրահներ ոլորտի համար:",
         "category": "hospitality",
         "icon": "🏋️",
         "suggestedCapabilities": [
@@ -16510,8 +16510,8 @@
         ]
       },
       "delivery_courier": {
-        "name": "Courier / Delivery",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Courier / Delivery ոլորտի համար:",
+        "name": "Առաքիչ / Առաքում",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Առաքիչ / Առաքում ոլորտի համար:",
         "category": "transport",
         "icon": "🛵",
         "suggestedCapabilities": [
@@ -16522,8 +16522,8 @@
         ]
       },
       "cleaning_services": {
-        "name": "Cleaning / Janitorial Services",
-        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Cleaning / Janitorial Services ոլորտի համար:",
+        "name": "Մաքրման / Սանիտարական ծառայություններ",
+        "desc": "Խելացի ձայնային ընդունարան և հարմարեցված գործընթացներ Մաքրման / Սանիտարական ծառայություններ ոլորտի համար:",
         "category": "property",
         "icon": "🧹",
         "suggestedCapabilities": [

@@ -202,7 +202,7 @@ export function EiGauge({ percent, label, size = 132 }: { percent: number | null
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
         <span style={{ fontSize: size * 0.24, fontWeight: 750, lineHeight: 1 }}>{percent === null ? "—" : `${value}%`}</span>
-        <span className="ei-muted" style={{ fontSize: 10, marginTop: 4, maxWidth: size * 0.62, lineHeight: 1.2 }}>
+        <span className="ei-muted" style={{ fontSize: 11, marginTop: 4, maxWidth: size * 0.62, lineHeight: 1.2 }}>
           {label}
         </span>
       </div>
@@ -328,14 +328,14 @@ export function EiForecastChart({
         {ticks.map((tick) => (
           <g key={tick}>
             <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} stroke="color-mix(in srgb, var(--ei-text) 9%, transparent)" strokeDasharray="3 5" />
-            <text x={margin.left - 8} y={y(tick) + 4} textAnchor="end" fontSize="10" fill="var(--ei-muted)">
+            <text x={margin.left - 8} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="var(--ei-muted)">
               {compact(tick, locale)}
             </text>
           </g>
         ))}
         {model.all.map((point, index) =>
           index % labelEvery === 0 ? (
-            <text key={`${point.label}-${index}`} x={x(index)} y={height - 8} textAnchor="middle" fontSize="10" fill="var(--ei-muted)">
+            <text key={`${point.label}-${index}`} x={x(index)} y={height - 8} textAnchor="middle" fontSize="11" fill="var(--ei-muted)">
               {point.label}
             </text>
           ) : null,
