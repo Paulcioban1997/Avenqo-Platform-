@@ -23,6 +23,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { companySectorLabel, isCompanySectorCode } from "@/lib/sectors/company-sectors";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import { useOptionalSession } from "@/lib/session-context";
 import { MobileNavDrawer, PlatformSidebar, type PlatformView, type SyncState } from "./platform-navigation";
@@ -216,6 +217,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 export function PlatformConsole() {
+  usePersistedPremiumTheme();
   const router = useRouter();
   const { locale } = useLocale();
   const language = locale;
