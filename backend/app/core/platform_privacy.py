@@ -21,6 +21,8 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("GET", "/api/v1/platform/command"),
     ("GET", "/api/v1/platform/notifications"),
     ("GET", "/api/v1/platform/overview"),
+    ("GET", "/api/v1/platform/reports/export"),
+    ("POST", "/api/v1/platform/infrastructure-costs"),
     ("POST", "/api/v1/platform/companies/deletion-requests"),
     ("POST", "/api/v1/security/mfa/enroll"),
     ("POST", "/api/v1/security/mfa/confirm"),
