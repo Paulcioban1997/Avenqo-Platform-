@@ -10,7 +10,7 @@ PostgreSQL, then ingests the repository fixtures through the real upload API
 - ``PMC Solutions AI Inc.`` operator (platform role, no tenant data)
 
 Usage (all variables required, host must be localhost):
-    SEED_OWNER_DATABASE_URL=postgresql+psycopg2://postgres:...@localhost:5432/avenqo_local \
+    SEED_OWNER_DATABASE_URL=postgresql+psycopg2://postgres:${PG_PASSWORD}@localhost:5432/avenqo_local \
     SEED_API_BASE=http://127.0.0.1:8100/api/v1 SEED_PASSWORD=... \
     python scripts/final_validation_seed_local.py
 

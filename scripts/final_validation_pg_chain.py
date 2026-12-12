@@ -14,7 +14,7 @@ creates one scratch database, then proves:
    without the operator context, the tenant role cannot touch platform tables.
 
 Usage:
-    AVENQO_TEST_POSTGRES_URL=postgresql+psycopg2://postgres:...@localhost:5432/postgres \
+    AVENQO_TEST_POSTGRES_URL=postgresql+psycopg2://postgres:${PG_PASSWORD}@localhost:5432/postgres \
         python scripts/final_validation_pg_chain.py [--json out.json]
 
 Exit code 0 only when every check passes.
