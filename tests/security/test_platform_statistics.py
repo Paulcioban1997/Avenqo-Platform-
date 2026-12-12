@@ -241,6 +241,9 @@ def test_monthly_series_covers_twelve_months_and_splits_modes(stats):
     assert current["revenue_credit_packs"] == 1500
     assert current["stripe_test_mode"] == 100
     assert commercial[("2026-10", "CAD")]["revenue_commercial_live"] == 3389
+    assert commercial[("2026-10", "CAD")]["paid_invoices_commercial_live"] == 1
+    # Credit packs are not invoices; test-mode money never counts as a paid commercial invoice.
+    assert current["paid_invoices_commercial_live"] == 1
 
 
 def test_mrr_arr_use_real_net_live_invoices_not_the_catalog(stats):
