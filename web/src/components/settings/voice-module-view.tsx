@@ -37,7 +37,7 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { VOICE_HEALTH_COPY } from "@/lib/i18n/voice-health-copy";
 import { VOICE_NUMBER_COPY, VOICE_SELECTION_COPY, VOICE_NUMBER_TYPE_COPY } from "@/lib/i18n/voice-number-copy";
 import { VOICE_AUTH_MESSAGES } from "@/lib/i18n/voice-auth-messages.generated";
-import { apiFetch } from "@/lib/api-request";
+import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { VoiceCustomizationSection } from "@/components/voice/voice-customization-section";
 import { VoiceBusinessOnboarding } from "@/components/voice/voice-business-onboarding";
 import { VoiceProvisioningSection } from "@/components/voice/voice-provisioning-section";
@@ -137,6 +137,9 @@ export function VoiceModuleView() {
   const [error, setError] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const [activationError, setActivationError] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
   const [filters, setFilters] = useState({
     country_code: "",
     region: "",
@@ -157,7 +160,6 @@ export function VoiceModuleView() {
   ]);
   const [languageMode, setLanguageMode] = useState<string>("auto");
   const [allowedModules, setAllowedModules] = useState<string[]>(["crm", "retail"]);
-  const [testCallStatus, setTestCallStatus] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   // COMPANY TELEPHONE ROUTING NIP (DTMF) STATE
@@ -215,7 +217,7 @@ export function VoiceModuleView() {
       controller.abort();
       searchAbort.current?.abort();
     };
-  }, [tenantId, identity?.user.id, sourceRevision]);
+  }, [tenantId, identity?.user.id, sourceRevision, reloadToken]);
 
   const active = context?.tenant_id === tenantId ? context : null;
   const currentStatus = status && status.tenant === tenantId ? status.data : null;
@@ -440,15 +442,82 @@ export function VoiceModuleView() {
     );
   };
 
-  const handleSimulateTestCall = () => {
-    setTestCallStatus("calling");
-    setTimeout(() => {
-      setTestCallStatus("connected");
-      setTimeout(() => {
-        setTestCallStatus("success");
-      }, 3000);
-    }, 2000);
+  const activateVoiceModule = async () => {
+    setActivating(true);
+    setActivationError("");
+    try {
+      const response = await apiFetch("/api/v1/modules/voice/activate", { method: "POST" });
+      if (response.ok) {
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("avenqo:sources-changed"));
+        setReloadToken((value) => value + 1);
+      }
+    } catch (err) {
+      setActivationError(
+        err instanceof ApiRequestError && err.status === 409
+          ? fr
+            ? "Limite de modules atteinte pour votre forfait. Désactivez un module ou passez au forfait supérieur pour activer Voice AI."
+            : "Your plan's module limit is reached. Deactivate a module or upgrade your plan to activate Voice AI."
+          : err instanceof ApiRequestError && err.publicMessage
+          ? err.publicMessage
+          : fr
+            ? "Impossible d'activer ce module. Vérifiez votre abonnement."
+            : "Unable to activate this module. Please check your subscription."
+      );
+    } finally {
+      setActivating(false);
+    }
   };
+
+  if (active && !enabled) {
+    return (
+      <div className="space-y-7 animate-in fade-in duration-300">
+        <header className="pb-2 border-b border-slate-200 dark:border-slate-800">
+          <span className="text-xs font-bold uppercase tracking-widest text-[#0076FF] dark:text-[#00D4FF]">Avenqo Voice AI</span>
+          <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            {fr ? "Voice AI — Votre réceptionniste intelligent" : "Voice AI — Your Intelligent Receptionist"}
+          </h1>
+        </header>
+        <div
+          role="status"
+          data-testid="voice-module-inactive"
+          className="rounded-2xl border border-amber-300/80 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700/60 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-bold">
+              <Lock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>{fr ? "Module non activé" : "Module Not Active"}</span>
+            </div>
+            <p className="text-sm text-amber-800 dark:text-amber-300">
+              {fr
+                ? "Le module Voice AI n'est pas activé pour votre entreprise. Aucun numéro ni agent vocal n'est actif tant que vous ne l'activez pas (dans la limite de modules de votre forfait)."
+                : "The Voice AI module is not active for your company. No number or voice agent is active until you activate it (within your plan's module limit)."}
+            </p>
+            {activationError && (
+              <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
+                {activationError}
+              </p>
+            )}
+          </div>
+          {canManageVoice ? (
+            <button
+              type="button"
+              onClick={() => void activateVoiceModule()}
+              disabled={activating}
+              className="shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold text-xs shadow-md hover:shadow-lg transition disabled:opacity-60"
+            >
+              {activating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>{fr ? "Activer le module maintenant" : "Activate Module Now"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <Link href="/workspace/modules" className="shrink-0 text-xs font-bold text-[#0076FF] underline">
+              {fr ? "Voir les modules" : "View modules"}
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-7 animate-in fade-in duration-300">
