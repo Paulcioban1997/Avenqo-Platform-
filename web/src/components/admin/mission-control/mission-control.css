@@ -22,6 +22,10 @@
   --mc-line-soft: color-mix(in srgb, var(--mc-text) 10%, transparent);
   --mc-glow: color-mix(in srgb, var(--mc-primary) 20%, transparent);
   --mc-shadow: rgba(0, 6, 30, 0.55);
+  --mc-cosmic: var(--cosmic-gradient, linear-gradient(180deg, color-mix(in srgb, var(--mc-bg) 92%, #000 8%), var(--mc-bg)));
+  --mc-edge: var(--card-border-glow, var(--mc-line));
+  --mc-glow-shadow: var(--glow-primary, 0 0 20px var(--mc-glow));
+  --mc-glow-accent: var(--glow-accent, 0 0 20px color-mix(in srgb, var(--mc-accent) 30%, transparent));
   --mc-chip: color-mix(in srgb, var(--mc-bg) 80%, var(--mc-primary) 20%);
   --mc-sidebar: color-mix(in srgb, var(--mc-bg) 94%, #000 6%);
   position: relative;
@@ -42,6 +46,7 @@ html:not(.dark) .mc-root {
   --mc-line: color-mix(in srgb, var(--mc-primary) 32%, transparent);
   --mc-glow: color-mix(in srgb, var(--mc-primary) 12%, transparent);
   --mc-shadow: rgba(30, 60, 130, 0.18);
+  --mc-cosmic: var(--cosmic-gradient, linear-gradient(180deg, #f4f8ff, var(--mc-bg)));
   --mc-chip: color-mix(in srgb, #ffffff 80%, var(--mc-primary) 14%);
   --mc-sidebar: color-mix(in srgb, #ffffff 70%, var(--mc-bg) 30%);
 }
@@ -55,11 +60,11 @@ html:not(.dark) .mc-root {
   radial-gradient(120% 70% at 62% -12%, color-mix(in srgb, var(--mc-primary) 34%, transparent) 0%, transparent 58%),
   radial-gradient(60% 50% at 8% 108%, color-mix(in srgb, var(--mc-violet) 16%, transparent) 0%, transparent 70%),
   radial-gradient(50% 40% at 100% 100%, color-mix(in srgb, var(--mc-accent) 18%, transparent) 0%, transparent 70%),
-  linear-gradient(180deg, color-mix(in srgb, var(--mc-bg) 92%, #000 8%), var(--mc-bg)); }
+  var(--mc-cosmic); }
 html:not(.dark) .mc-backdrop { background:
   radial-gradient(120% 70% at 62% -12%, color-mix(in srgb, var(--mc-primary) 22%, transparent) 0%, transparent 58%),
   radial-gradient(60% 50% at 8% 108%, color-mix(in srgb, var(--mc-violet) 10%, transparent) 0%, transparent 70%),
-  linear-gradient(180deg, #f4f8ff, var(--mc-bg)); }
+  var(--mc-cosmic); }
 .mc-planet-stage { position: absolute; left: 0; right: 0; top: 0; height: 34vh; min-height: 230px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 52%, transparent 100%); mask-image: linear-gradient(180deg, #000 52%, transparent 100%); }
 .mc-planet-wrap { position: absolute; left: 55%; top: -2.2vw; transform: translateX(-50%); width: 60vw; height: 60vw; min-width: 420px; min-height: 420px; border-radius: 50%;
   background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--mc-primary) 38%, #02081c) 0%, #030b24 62%, #01040f 100%);
@@ -118,7 +123,7 @@ html:not(.dark) .mc-nav-item[aria-current="page"] { color: #fff; }
 .mc-sidebar[data-collapsed="true"] .mc-nav-label, .mc-sidebar[data-collapsed="true"] .mc-brand > div:last-child,
 .mc-sidebar[data-collapsed="true"] .mc-role-pill, .mc-sidebar[data-collapsed="true"] .mc-platform-card { display: none; }
 .mc-sidebar-spacer { flex: 1; min-height: 0.5em; }
-.mc-platform-card { border: 1px solid var(--mc-line); border-radius: 0.9em; padding: 0.8em; background: linear-gradient(160deg, var(--mc-panel-a), var(--mc-panel-b)); box-shadow: 0 0 18px var(--mc-glow); }
+.mc-platform-card { border: 1px solid var(--mc-edge); border-radius: 0.9em; padding: 0.8em; background: linear-gradient(160deg, var(--mc-panel-a), var(--mc-panel-b)); box-shadow: var(--mc-glow-shadow); }
 .mc-platform-head { display: flex; align-items: center; gap: 0.7em; padding-bottom: 0.7em; border-bottom: 1px solid var(--mc-line-soft); }
 .mc-crown { display: grid; place-items: center; width: 2.6em; height: 2.6em; border-radius: 0.6em; flex: none; color: #f5c451; background: color-mix(in srgb, var(--mc-primary) 26%, var(--mc-bg)); }
 .mc-crown svg { width: 1.5em; height: 1.5em; filter: drop-shadow(0 0 6px rgba(245, 196, 81, 0.6)); }
@@ -177,7 +182,7 @@ html:not(.dark) .mc-title h1 { text-shadow: none; }
 .mc-scope { display: inline-flex; padding: 0.2em; border-radius: 0.9em; border: 1px solid var(--mc-line); background: color-mix(in srgb, var(--mc-chip) 80%, transparent); gap: 0.15em; }
 .mc-scope button { border: 0; background: transparent; cursor: pointer; min-height: 2.2em; padding: 0 0.85em; border-radius: 0.7em; font-size: 0.86em; color: var(--mc-dim); white-space: nowrap; }
 .mc-scope button[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, var(--mc-primary), color-mix(in srgb, var(--mc-primary) 55%, var(--mc-violet))); box-shadow: 0 0 12px var(--mc-glow); }
-.mc-env { display: flex; align-items: center; gap: 0.7em; padding: 0.55em 1em; border-radius: 0.9em; border: 1px solid var(--mc-line); background: linear-gradient(160deg, var(--mc-panel-a), var(--mc-panel-b)); box-shadow: 0 0 16px var(--mc-glow); }
+.mc-env { display: flex; align-items: center; gap: 0.7em; padding: 0.55em 1em; border-radius: 0.9em; border: 1px solid var(--mc-edge); background: linear-gradient(160deg, var(--mc-panel-a), var(--mc-panel-b)); box-shadow: var(--mc-glow-shadow); }
 .mc-env svg { width: 1.7em; height: 1.7em; color: var(--mc-accent); flex: none; }
 .mc-env-title { font-weight: 600; font-size: 0.98em; line-height: 1.1; }
 .mc-env-sub { display: flex; align-items: center; gap: 0.4em; font-size: 0.82em; color: var(--mc-green); }
@@ -209,8 +214,9 @@ html:not(.dark) .mc-title h1 { text-shadow: none; }
 
 /* ---------- Panels ---------- */
 .mc-panel { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 0.95em; padding: 0.7em 0.85em;
-  border: 1px solid var(--mc-line); background: linear-gradient(165deg, var(--mc-panel-a), var(--mc-panel-b));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mc-text) 9%, transparent), 0 10px 30px var(--mc-shadow), 0 0 20px var(--mc-glow); }
+  border: 1px solid var(--mc-edge); background: linear-gradient(165deg, var(--mc-panel-a), var(--mc-panel-b));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mc-text) 9%, transparent), 0 10px 30px var(--mc-shadow), var(--mc-glow-shadow); }
+.mc-panel:hover { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mc-text) 9%, transparent), 0 10px 30px var(--mc-shadow), var(--mc-glow-accent); }
 .mc-panel-head { display: flex; align-items: center; gap: 0.55em; margin-bottom: 0.4em; min-height: 1.7em; flex-wrap: nowrap; }
 .mc-panel-head svg.mc-panel-icon { width: 1.5em; height: 1.5em; flex: none; color: var(--mc-accent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mc-accent) 60%, transparent)); }
 .mc-panel-head h2 { margin: 0; white-space: nowrap; font-size: 1.12em; font-weight: 600; letter-spacing: 0.01em; }

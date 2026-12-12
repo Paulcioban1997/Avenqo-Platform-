@@ -153,3 +153,13 @@ describe("PMC Mission Control", () => {
     expect(block).toMatch(/animation:\s*none/);
   });
 });
+
+describe("PMC Mission Control theme tokens", () => {
+  it("consumes the premium theme glow and cosmic tokens with safe fallbacks", () => {
+    const css = readFileSync(resolve(__dirname, "../src/components/admin/mission-control/mission-control.css"), "utf8");
+    for (const token of ["--cosmic-gradient", "--card-border-glow", "--glow-primary", "--glow-accent"]) {
+      expect(css).toMatch(new RegExp(`var\\(${token},`));
+    }
+    expect(css).toMatch(/\.mc-backdrop[^}]*var\(--mc-cosmic\)/);
+  });
+});
