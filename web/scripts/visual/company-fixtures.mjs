@@ -16,6 +16,8 @@ function dailySeries(days = 30) {
       period: day.toISOString().slice(0, 10),
       revenue: Math.round(210000 * growth * (1 + wave) / 30) * 4,
       orders: Math.round(260 * growth * (1 + wave * 0.8)),
+      customers: Math.round(230 * growth * (1 + wave * 0.7)),
+      conversion_rate: Number((3.1 + (index / days) * 0.9 + wave * 2).toFixed(1)),
       change_percent: null,
     };
   });
@@ -75,7 +77,11 @@ export function dashboardPayload({ empty = false, sector = "retail" } = {}) {
       data_date_span: {}, recent_activity: [], source_scope: { mode: "none" },
     };
   }
-  const points = dailySeries();
+  const points = dailySeries().map((point) => {
+    if (sector !== "retail_noseries") return point;
+    const { customers, conversion_rate, ...rest } = point;
+    return rest;
+  });
   const revenue = points.reduce((sum, p) => sum + p.revenue, 0);
   const orders = points.reduce((sum, p) => sum + p.orders, 0);
   return {

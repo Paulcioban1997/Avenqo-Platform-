@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   BarChart3,
 } from "lucide-react";
+import { trendSparkline } from "./trend-series";
 import { SectorEmptyGuidance, type SectorGuidance } from "@/components/dashboard/sector-empty-guidance";
 import { EmptyState } from "@/components/ui/status-states";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -74,6 +75,10 @@ interface DashboardTrendPoint {
   period: string;
   revenue: number;
   orders: number;
+  /** Distinct customers in the period; null/absent when the source has no customer identifier. */
+  customers?: number | null;
+  /** Orders per session (%) in the period; null/absent unless the source has real sessions. */
+  conversion_rate?: number | null;
 }
 
 interface DashboardSplitItem {
@@ -468,16 +473,7 @@ export function DashboardView({
   const qualityState = useDatasetQuality(qualityDatasetId, (session.sourceChoices?.length ?? 0) > 0, session.sourceRevision);
   const productSales = useProductSales(`${session.sourceRevision}:${dateRange}`, retailMetrics === true);
   const activityEntries = React.useMemo(() => buildActivity(recentActivity, syncHistory), [recentActivity, syncHistory]);
-  const sparklineFor = (key: string): number[] | undefined => {
-    if (trendPoints.length < 2) return undefined;
-    if (key === "revenue") return trendPoints.map((point) => point.revenue);
-    if (key === "orders") return trendPoints.map((point) => point.orders);
-    if (key === "average_order_value" || key === "aov") {
-      const usable = trendPoints.filter((point) => point.orders > 0);
-      return usable.length >= 2 ? usable.map((point) => point.revenue / point.orders) : undefined;
-    }
-    return undefined;
-  };
+  const sparklineFor = (key: string): number[] | undefined => trendSparkline(key, trendPoints, conversion.type);
   const accents = ["var(--pw-kpi-1)", "var(--pw-kpi-2)", "var(--pw-kpi-3)", "var(--pw-kpi-4)", "var(--pw-kpi-5)"];
 
   if (error) return <RequestFailure error={error} retry={() => { void fetchDashboardData(); }} />;

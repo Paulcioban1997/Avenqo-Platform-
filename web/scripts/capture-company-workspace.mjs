@@ -85,6 +85,15 @@ if (process.env.SECTORS === "1") {
   }
 }
 
+// SERIES=1: KPI mini charts for customers and conversion, and the same workspace when the API has no such series.
+if (process.env.SERIES === "1") {
+  SCENES.length = 0;
+  for (const [device, width, height] of [["desktop-1440", 1440, 810], ["mobile-390", 390, 844]]) {
+    SCENES.push({ name: `series-customers-conversion-${device}`, width, height, path: "/dashboard?mode=history", full: true });
+    SCENES.push({ name: `series-absent-honest-${device}`, width, height, path: "/dashboard?mode=history", full: true, sector: "retail_noseries" });
+  }
+}
+
 // LOCALES=1: every canonical locale on desktop and phone (layout overflow, direction, tiny text).
 if (process.env.LOCALES === "1") {
   SCENES.length = 0;
