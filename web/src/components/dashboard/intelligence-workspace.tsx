@@ -166,7 +166,7 @@ function Workspace({ accounting, companyId, ignoreLocation }: { accounting: bool
     {visited.includes("live") && <Activity mode={mode === "live" ? "visible" : "hidden"}>
       <div role="tabpanel" id="data-mode-panel-live" aria-labelledby="data-mode-tab-live" className="w-full space-y-4">
         {accounting && <p className="rounded-xl border border-amber-300 p-4 text-sm dark:border-amber-800">{t("Activité opérationnelle : les ventes et paiements ci-dessous ne remplacent pas les écritures validées du Grand Livre. Retrouvez la comptabilité et les documents fiscaux en mode historique.", "Operational activity: sales and payments below do not replace approved General Ledger entries. Accounting and tax documents are available in historical mode.")}</p>}
-        <LiveDashboardPanel locale={locale} />
+        <LiveDashboardPanel locale={locale} otherModes={choices.filter((choice) => choice !== "live").map((choice) => ({ id: choice, label: labelFor(choice) }))} onOpenMode={(next) => select(next as Mode)} />
       </div>
     </Activity>}
   </section>;
