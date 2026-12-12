@@ -466,7 +466,7 @@ function InfrastructureCard({ statistics, locale, t, onReload }: { statistics: P
       ) : (
         <p className="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300">
           {infra.status === "not_granted"
-            ? t("Indisponible : la migration 0106 n’est pas encore appliquée à cette base.", "Unavailable: migration 0106 is not yet applied to this database.")
+            ? t("Indisponible : la migration 0108 n’est pas encore appliquée à cette base.", "Unavailable: migration 0108 is not yet applied to this database.")
             : t("Indisponible : aucun coût n’a encore été saisi. Aucun coût n’est estimé ni inventé.", "Unavailable: no cost has been entered yet. No cost is estimated or invented.")}
         </p>
       )}

@@ -586,7 +586,7 @@ def build_platform_overview(
             "status": "unavailable",
             "mrr": [],
             "arr": [],
-            "reason": "migration_0106_grants_pending",
+            "reason": "migration_0108_grants_pending",
         }
         statistics["recurring"] = recurring
     mrr_marker = recurring["status"]

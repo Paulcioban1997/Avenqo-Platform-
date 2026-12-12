@@ -5,8 +5,8 @@ metadata needed for commercial MRR/ARR (net of tax, billing interval) and
 creates an append-only table of infrastructure costs typed by finance operators.
 No tenant document, customer, line item, tax identifier or provider id is exposed.
 
-Revision ID: 0106_platform_statistics_provenance
-Revises: 0105_user_ui_preferences
+Revision ID: 0108_platform_statistics_provenance
+Revises: 0107_users_platform_self_row_rls
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0106_platform_statistics_provenance"
-down_revision = "0105_user_ui_preferences"
+revision = "0108_platform_statistics_provenance"
+down_revision = "0107_users_platform_self_row_rls"
 branch_labels = depends_on = None
 
 _TABLE = "platform_infrastructure_costs"

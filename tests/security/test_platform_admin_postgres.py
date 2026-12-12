@@ -268,7 +268,7 @@ def test_infrastructure_costs_roundtrip_under_platform_role(platform_pg, platfor
     assert "private-" not in exported.text
 
 
-def test_statistics_degrade_before_migration_0106_grants(platform_pg, platform_client):
+def test_statistics_degrade_before_migration_0108_grants(platform_pg, platform_client):
     engine, _, _ = platform_pg
     client, _ = platform_client
     with engine.begin() as connection:

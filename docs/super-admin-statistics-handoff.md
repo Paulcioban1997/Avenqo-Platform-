@@ -15,14 +15,14 @@ Everything below is read-only except the two explicit, audited actions in step 5
   (e.g. `unclassified_excluded_from_commercial`, `active_without_live_cash`, `ai_balance_stale_period`).
 - `GET /api/v1/platform/reports/export?view=<commercial|test|consolidated>&kind=<summary|monthly|companies>` (CSV).
 - `POST /api/v1/platform/infrastructure-costs` (role `PLATFORM_FINANCE` or `PLATFORM_SUPER_ADMIN`; append-only).
-- Migration `0106_platform_statistics_provenance` (additive): new table `platform_infrastructure_costs`
+- Migration `0108_platform_statistics_provenance` (additive): new table `platform_infrastructure_costs`
   and a `GRANT SELECT (period_start, period_end, tax_total, plan_code) ON billing_invoices TO avenqo_platform`.
   Until it is applied the API still answers; `infrastructure_costs.status` is `not_granted` and MRR falls back to the
   documented monthly assumption or is excluded as `billing_interval_unresolved`.
 
 ## Steps
 
-1. **Deploy/migrate the Sandbox** with this branch (Alembic head must be `0106_platform_statistics_provenance`).
+1. **Deploy/migrate the Sandbox** with this branch (Alembic head must be `0108_platform_statistics_provenance`).
    Verify: `SELECT version_num FROM alembic_version;`
 2. **Verify the grants** (read-only), connected as an admin role:
    ```sql
