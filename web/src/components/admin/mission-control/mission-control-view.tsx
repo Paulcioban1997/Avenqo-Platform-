@@ -32,7 +32,6 @@ import {
   detectEnvironment,
   healthRows,
   moneyCompact,
-  monthOverMonth,
   monthlyMoneySeries,
   planAllowances,
   securityChecks,
@@ -46,9 +45,11 @@ import {
   HealthPanel,
   PlanMixPanel,
   RevenuePanel,
+  type TrendRange,
   overallHealthTone,
   type Translate,
 } from "./mission-panels";
+import { mrrSeriesFor, mrrViewFor, type PmcMetrics } from "./pmc-metrics";
 
 type KpiTone = "teal" | "blue" | "violet" | "cyan" | "indigo" | "green";
 
@@ -120,6 +121,7 @@ export function MissionControlView({
   onScopeChange,
   onNavigate,
   apiLatencyMs,
+  metrics,
   locale,
   t,
 }: {
@@ -130,10 +132,11 @@ export function MissionControlView({
   onScopeChange: (scope: CompanyScope) => void;
   onNavigate: (view: PlatformView) => void;
   apiLatencyMs: number | null;
+  metrics: PmcMetrics;
   locale: string;
   t: Translate;
 }) {
-  const [months, setMonths] = useState<6 | 12>(12);
+  const [range, setRange] = useState<TrendRange>(12);
   const [now, setNow] = useState(() => new Date());
   const hostname = useSyncExternalStore(subscribeNever, () => window.location.hostname, () => "");
   const environment: Environment | null = hostname ? detectEnvironment(hostname) : null;
@@ -145,7 +148,7 @@ export function MissionControlView({
   const statistics = data.statistics;
   const view = activeStatisticsView(data, scope);
   const allowances = useMemo(() => planAllowances(catalog?.plans), [catalog]);
-  const chartMoney = useMemo(() => monthlyMoneySeries(statistics, scope === "all" ? "consolidated" : scope === "commercial" ? "commercial" : "test", months), [statistics, scope, months]);
+  const chartMoney = useMemo(() => monthlyMoneySeries(statistics, scope === "all" ? "consolidated" : scope === "commercial" ? "commercial" : "test", range), [statistics, scope, range]);
   const commercialMoney = useMemo(() => monthlyMoneySeries(statistics, "commercial", 12), [statistics]);
   const numbers = new Intl.NumberFormat(locale);
   const current = currentMonthKey(data);
@@ -154,8 +157,15 @@ export function MissionControlView({
   const currency = commercialMoney?.currency ?? recurring?.mrr[0]?.currency ?? "CAD";
   const mrrMinor = recurring ? sumByCurrency(recurring.mrr, currency) : 0;
   const mrrKnown = !!recurring && (recurring.status === "stored" || recurring.status === "zero") && (recurring.mrr.length > 0 || recurring.status === "zero");
-  const mrrDelta = commercialMoney ? monthOverMonth(commercialMoney.subscriptions, commercialMoney.months, current) : null;
-  const mrrBars = commercialMoney ? commercialMoney.subscriptions.slice(-7) : [];
+  const mrrCommercial = metrics.mrr.state === "ready" ? mrrViewFor(metrics.mrr.data, "commercial") : null;
+  const mrrCurrent = mrrCommercial?.current.find((entry) => entry.currency === currency) ?? mrrCommercial?.current[0] ?? null;
+  const mrrPoints = mrrCommercial && mrrCurrent ? mrrSeriesFor(mrrCommercial, mrrCurrent.currency, 7) : [];
+  const lastPoint = mrrPoints[mrrPoints.length - 1];
+  const mrrDeltaPercent = lastPoint && lastPoint.openingMinor > 0
+    ? ((lastPoint.closingMinor - lastPoint.openingMinor) / lastPoint.openingMinor) * 100
+    : null;
+  const mrrBars = mrrPoints.map((point) => point.closingMinor);
+  const mrrValue = mrrCurrent ?? (mrrKnown ? { currency, mrrMinor } : null);
 
   const activeCompanies = activeCompanyCount(data.companies);
   const growth = companyGrowth(data.companies, now);
@@ -215,11 +225,11 @@ export function MissionControlView({
             tone="teal"
             icon={<Layers />}
             label={t("Revenus mensuels (MRR)", "Monthly revenue (MRR)")}
-            value={mrrKnown ? moneyCompact(mrrMinor, currency, locale) : t("Non évalué", "Not evaluated")}
-            unavailable={!mrrKnown}
+            value={mrrValue ? moneyCompact(mrrValue.mrrMinor, mrrValue.currency, locale) : t("Non évalué", "Not evaluated")}
+            unavailable={!mrrValue}
           >
             <div className="mc-kpi-foot">
-              <Delta percent={mrrDelta?.percent ?? null} suffix={t("vs mois préc.", "vs prev. month")} t={t} locale={locale} />
+              <Delta percent={mrrDeltaPercent} suffix={t("vs mois préc.", "vs prev. month")} t={t} locale={locale} />
               {mrrBars.some((value) => value > 0) && <SparkBars values={mrrBars} />}
             </div>
           </Kpi>
@@ -306,13 +316,13 @@ export function MissionControlView({
         </div>
 
         <div className="mc-row mc-row-a">
-          <RevenuePanel money={chartMoney} scope={scope} locale={locale} months={months} onMonthsChange={setMonths} t={t} />
+          <RevenuePanel money={chartMoney} scope={scope} locale={locale} range={range} onRangeChange={setRange} metrics={metrics} t={t} />
           <PlanMixPanel view={view} plans={data.plans ?? data.commercial_plans} locale={locale} t={t} />
-          <HealthPanel data={data} apiLatencyMs={apiLatencyMs} now={now} t={t} action={{ label: t("Détails", "Details"), onClick: () => onNavigate("infrastructure") }} />
+          <HealthPanel data={data} apiLatencyMs={apiLatencyMs} now={now} metrics={metrics} locale={locale} t={t} action={{ label: t("Détails", "Details"), onClick: () => onNavigate("infrastructure") }} />
         </div>
 
         <div className="mc-row mc-row-b">
-          <AiCreditsPanel companies={data.companies} allowances={allowances} period={data.ai_credits_period} locale={locale} t={t} onDetails={() => onNavigate("credits")} />
+          <AiCreditsPanel companies={data.companies} allowances={allowances} period={data.ai_credits_period} locale={locale} stats={metrics.stats} t={t} onDetails={() => onNavigate("credits")} />
           <ActivityPanel data={data} notifications={notifications} now={now} locale={locale} t={t} onAll={() => onNavigate("subscriptions")} />
           <AlertsPanel data={data} allowances={allowances} now={now} locale={locale} t={t} limit={3} onAll={() => onNavigate("incidents")} />
         </div>

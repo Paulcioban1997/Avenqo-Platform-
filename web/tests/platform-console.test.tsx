@@ -599,7 +599,7 @@ it("shows incidents and health from computed checks only, never a simulated regi
   fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Incidents et santé" }));
   const view = await screen.findByTestId("mission-incidents");
   expect(within(view).getByRole("heading", { level: 1, name: "Incidents et santé" })).toBeInTheDocument();
-  expect(view).toHaveTextContent("Aucun registre d’incidents n’est connecté");
+  expect(view).toHaveTextContent("Aucun historique mesuré n’est disponible");
   expect(within(view).getAllByText("Non évalué").length).toBeGreaterThan(0);
 });
 

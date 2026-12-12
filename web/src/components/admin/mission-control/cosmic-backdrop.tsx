@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { buildPlanetMap, type PlanetMap } from "./procedural-planet";
 
-const TEXTURE_URL = "/earth/nasa-black-marble.jpg";
 const SPHERE_PIXELS = 720;
 const TWINKLES: ReadonlyArray<{ left: string; top: string; delay: string }> = [
   { left: "14%", top: "9%", delay: "0s" },
@@ -50,22 +50,11 @@ function paintStars(canvas: HTMLCanvasElement) {
   }
 }
 
-/** Renders the night side of the Earth once, as an orthographic sphere, from the bundled NASA texture. */
-function paintPlanet(canvas: HTMLCanvasElement, texture: HTMLImageElement): boolean {
+/** Renders the night side of an original, procedurally generated planet as an orthographic sphere. */
+function paintPlanet(canvas: HTMLCanvasElement, map: PlanetMap): boolean {
   const size = SPHERE_PIXELS;
-  const sample = document.createElement("canvas");
-  sample.width = 1440;
-  sample.height = 720;
-  const sampleContext = sample.getContext("2d", { willReadFrequently: true });
   const output = canvas.getContext("2d");
-  if (!sampleContext || !output) return false;
-  sampleContext.drawImage(texture, 0, 0, sample.width, sample.height);
-  let source: ImageData;
-  try {
-    source = sampleContext.getImageData(0, 0, sample.width, sample.height);
-  } catch {
-    return false;
-  }
+  if (!output) return false;
   canvas.width = size;
   canvas.height = size;
   const image = output.createImageData(size, size);
@@ -91,10 +80,9 @@ function paintPlanet(canvas: HTMLCanvasElement, texture: HTMLImageElement): bool
       const longitude = Math.atan2(nx, tz) + spin;
       const u = (((longitude / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
       const v = 0.5 - latitude / Math.PI;
-      const sx = Math.min(sample.width - 1, Math.floor(u * sample.width));
-      const sy = Math.min(sample.height - 1, Math.floor(v * sample.height));
-      const texel = (sy * sample.width + sx) * 4;
-      const light = Math.min(1, source.data[texel] / 255 * 1.15 + source.data[texel + 1] / 255 * 0.6);
+      const sx = Math.min(map.width - 1, Math.floor(u * map.width));
+      const sy = Math.min(map.height - 1, Math.floor(v * map.height));
+      const light = Math.min(1, (map.lights[sy * map.width + sx] / 255) * 1.5);
       const fresnel = Math.pow(1 - nz, 2.2);
       const base = 0.1 + 0.18 * nz;
       const red = 8 + light * 255 * 0.95 + fresnel * 20;
@@ -135,21 +123,14 @@ export function CosmicBackdrop() {
     const canvas = planetRef.current;
     if (!canvas) return;
     let cancelled = false;
-    const texture = new Image();
-    texture.decoding = "async";
-    texture.onload = () => {
-      if (cancelled) return;
-      const idle = (window as Window & { requestIdleCallback?: (callback: () => void) => number }).requestIdleCallback;
-      const render = () => {
-        if (!cancelled && paintPlanet(canvas, texture)) setPlanetReady(true);
-      };
-      if (idle) idle(render);
-      else window.setTimeout(render, 0);
+    const idle = (window as Window & { requestIdleCallback?: (callback: () => void) => number }).requestIdleCallback;
+    const render = () => {
+      if (!cancelled && paintPlanet(canvas, buildPlanetMap())) setPlanetReady(true);
     };
-    texture.src = TEXTURE_URL;
+    if (idle) idle(render);
+    else window.setTimeout(render, 0);
     return () => {
       cancelled = true;
-      texture.onload = null;
     };
   }, []);
 

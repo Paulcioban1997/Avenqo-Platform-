@@ -141,9 +141,9 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
   const greetingText = getAppTranslations(locale).dashboard[greetingKey(new Date())];
   const slotsReady = mode === "history" && !accounting ? { subtitle: subtitleSlot, controls: controlsSlot } : undefined;
 
-  return <section aria-label={modesLabel} data-company-id={companyId} className="pw-fit w-full min-w-0 space-y-3.5 text-(--pw-text)">
+  return <section aria-label={modesLabel} data-company-id={companyId} className="w-full min-w-0 space-y-3.5 text-(--pw-text)">
     <div data-testid="data-mode-bar" className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
-      {!accounting && <div className="pw-head-left min-w-0 basis-80 max-w-md shrink">
+      {!accounting && <div className="min-w-0 basis-80 max-w-md shrink">
         <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">{premium.greeting(firstName, greetingText)}</h1>
         <p className="mt-0.5 text-xs text-(--pw-muted)">{premium.greetingSub}</p>
       </div>}
@@ -153,13 +153,13 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
       </div>
     </div>
     {!accounting && <div className="pw-source-line flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 empty:hidden">
-      <p ref={setSubtitleSlot} className="text-[11px] text-(--pw-muted) empty:hidden" />
-      {mode === "history" && <p className="flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
+      <p ref={setSubtitleSlot} className="text-[12px] text-(--pw-muted) empty:hidden" />
+      {mode === "history" && <p className="flex items-center gap-1.5 text-[12px] text-(--pw-muted)">
         <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
         <span>{snapshotNotice}</span>
       </p>}
     </div>}
-    {accounting && mode === "history" && <p className="flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
+    {accounting && mode === "history" && <p className="flex items-center gap-1.5 text-[12px] text-(--pw-muted)">
       <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
       <span>{snapshotNotice}</span>
     </p>}
@@ -182,7 +182,7 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
     </div>}
     {/* Activity preserves each view's local filters while suspending effects/SSE when hidden. */}
     {visited.includes("history") && <Activity mode={mode === "history" ? "visible" : "hidden"}>
-      <div role="tabpanel" id="data-mode-panel-history" aria-labelledby="data-mode-tab-history" className="pw-fit w-full space-y-4">
+      <div role="tabpanel" id="data-mode-panel-history" aria-labelledby="data-mode-tab-history" className="w-full space-y-4">
         {accounting ? <AccountingView /> : <DashboardView historicalOnly headerSlots={slotsReady} />}
       </div>
     </Activity>}

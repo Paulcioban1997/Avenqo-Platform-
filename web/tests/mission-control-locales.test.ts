@@ -12,7 +12,7 @@ const SOURCES = [
 ];
 
 const QUOTED = String.raw`("(?:[^"\\]|\\.)*")`;
-const CALL = new RegExp(String.raw`\bt\(\s*${QUOTED}\s*,\s*${QUOTED}\s*\)`, "g");
+const CALL = new RegExp(String.raw`\bt\(\s*${QUOTED}\s*,\s*${QUOTED}\s*,?\s*\)`, "g");
 const PAIR = new RegExp(String.raw`\[\s*${QUOTED}\s*,\s*${QUOTED}\s*\]`, "g");
 
 function collectPairs() {
@@ -32,7 +32,7 @@ function collectPairs() {
 }
 
 // Product and technical terms that are intentionally kept as-is in every language.
-const KEPT_AS_IS = new Set(["Multi-tenant", "Super Admin", "Test", "Demo"]);
+const KEPT_AS_IS = new Set(["Multi-tenant", "Super Admin", "Test", "Demo", "Histogram"]);
 
 describe("PMC Mission Control translations", () => {
   const pairs = collectPairs();

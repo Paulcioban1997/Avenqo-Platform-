@@ -5,7 +5,7 @@
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { adminIdentity, buildOverview, catalog, notifications } from "./pmc-fixture.mjs";
+import { adminIdentity, buildOverview, catalog, metricsAvailability, metricsIncidents, metricsMrrHistory, metricsStats, notifications } from "./pmc-fixture.mjs";
 
 const BASE_URL = process.env.BASE_URL || "http://localhost:3100";
 const OUT_DIR = process.env.OUT_DIR || resolve("capture-pmc");
@@ -39,6 +39,10 @@ function api(path, url) {
   if (path === "/api/v1/platform/overview") return json(EMPTY ? emptyOverview() : buildOverview());
   if (path === "/api/v1/platform/notifications") return json(EMPTY ? { scope: "platform_metadata_only", notifications: [] } : notifications);
   if (path === "/api/v1/platform/catalog") return json(catalog);
+  if (path === "/api/v1/platform/metrics/mrr-history") return json(metricsMrrHistory({ empty: EMPTY }));
+  if (path === "/api/v1/platform/metrics/availability") return json(metricsAvailability({ empty: EMPTY }));
+  if (path === "/api/v1/platform/metrics/incidents") return json(metricsIncidents({ empty: EMPTY }));
+  if (path === "/api/v1/platform/metrics/stats") return json(metricsStats(url.searchParams.get("view") || "commercial", { empty: EMPTY }));
   if (path === "/api/v1/theme-preferences") return json({ favorites: [], active_theme_id: null });
   if (path === "/api/v1/billing/ai-credits") return json({ remaining: 0, limit: 0, used: 0 });
   return json({ detail: `fixture: unmocked ${path}` }, 404);
