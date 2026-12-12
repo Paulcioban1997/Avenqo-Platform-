@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta, timezone
 from typing import Any, Literal
 
-from sqlalchemy import and_, func, literal, select, text
+from sqlalchemy import func, literal, select, text
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
@@ -23,9 +23,15 @@ from backend.app.models import (
     CompanyModule,
     Module,
     PlatformCompanyClassification,
+    PlatformInfrastructureCost,
     TenantAICreditBalance,
 )
 from backend.app.models.company_module import company_module_is_active
+from backend.app.services.platform_statistics import (
+    build_statistics,
+    company_diagnostics,
+    company_payment_profiles,
+)
 
 CompanyScope = Literal["all", "commercial", "test", "demo"]
 _CLASSIFICATIONS = ("commercial", "test", "demo", "to_verify")
@@ -98,6 +104,15 @@ def platform_can_read_column(db: Session, table: str, column: str) -> bool:
     ))
 
 
+def platform_can_read_table(db: Session, table: str) -> bool:
+    if db.get_bind().dialect.name != "postgresql":
+        return True
+    return bool(db.scalar(
+        text("SELECT has_table_privilege(current_user, :table, 'SELECT')"),
+        {"table": f"public.{table}"},
+    ))
+
+
 def build_platform_overview(
     db: Session,
     *,
@@ -140,6 +155,8 @@ def build_platform_overview(
             BillingAccount.trial_started_at,
             BillingAccount.cancel_at_period_end,
             TenantAICreditBalance.monthly_used.label("ai_credits_used"),
+            TenantAICreditBalance.monthly_period.label("ai_balance_period"),
+            TenantAICreditBalance.purchased_balance.label("purchased_credits_balance"),
         )
         .outerjoin(
             PlatformCompanyClassification,
@@ -148,10 +165,7 @@ def build_platform_overview(
         .outerjoin(BillingAccount, BillingAccount.company_id == Company.id)
         .outerjoin(
             TenantAICreditBalance,
-            and_(
-                TenantAICreditBalance.company_id == Company.id,
-                TenantAICreditBalance.monthly_period == period,
-            ),
+            TenantAICreditBalance.company_id == Company.id,
         )
         .order_by(Company.created_at.desc(), Company.id)
     ).all()
@@ -166,6 +180,80 @@ def build_platform_overview(
         codes = modules_by_company[company_id]
         if code not in codes:
             codes.append(code)
+
+    def _invoice_column(column: str, attribute: Any) -> Any:
+        return attribute if platform_can_read_column(db, "billing_invoices", column) else literal(None)
+
+    invoice_rows = db.execute(
+        select(
+            BillingInvoice.company_id,
+            BillingInvoice.currency,
+            BillingInvoice.amount_paid,
+            BillingInvoice.paid_at,
+            BillingInvoice.stripe_livemode,
+            _invoice_column("tax_total", BillingInvoice.tax_total).label("tax_total"),
+            _invoice_column("period_start", BillingInvoice.period_start).label("period_start"),
+            _invoice_column("period_end", BillingInvoice.period_end).label("period_end"),
+            classification.label("classification"),
+        )
+        .join(Company, Company.id == BillingInvoice.company_id)
+        .outerjoin(
+            PlatformCompanyClassification,
+            PlatformCompanyClassification.company_id == Company.id,
+        )
+        .where(
+            BillingInvoice.status == "paid",
+            BillingInvoice.amount_paid > 0,
+        )
+    ).all()
+    credit_rows = db.execute(
+        select(
+            AICreditPurchase.company_id,
+            AICreditPurchase.currency,
+            AICreditPurchase.amount_paid,
+            AICreditPurchase.refunded_amount,
+            AICreditPurchase.paid_at,
+            AICreditPurchase.stripe_livemode,
+            classification.label("classification"),
+        )
+        .join(Company, Company.id == AICreditPurchase.company_id)
+        .outerjoin(
+            PlatformCompanyClassification,
+            PlatformCompanyClassification.company_id == Company.id,
+        )
+        .where(
+            AICreditPurchase.status.in_(_PAID_CREDIT_STATUSES),
+            AICreditPurchase.amount_paid.is_not(None),
+            AICreditPurchase.amount_paid > 0,
+        )
+    ).all()
+    invoice_facts = [
+        {
+            "company_id": row.company_id,
+            "classification": row.classification if row.classification in _CLASSIFICATIONS else "to_verify",
+            "currency": row.currency,
+            "amount": int(row.amount_paid),
+            "paid_at": row.paid_at,
+            "livemode": row.stripe_livemode,
+            "tax_total": row.tax_total,
+            "period_start": row.period_start,
+            "period_end": row.period_end,
+        }
+        for row in invoice_rows
+    ]
+    credit_facts = [
+        {
+            "company_id": row.company_id,
+            "classification": row.classification if row.classification in _CLASSIFICATIONS else "to_verify",
+            "currency": row.currency,
+            "amount": int(row.amount_paid or 0),
+            "refunded": min(max(int(row.refunded_amount or 0), 0), int(row.amount_paid or 0)),
+            "paid_at": row.paid_at,
+            "livemode": row.stripe_livemode,
+        }
+        for row in credit_rows
+    ]
+    payment_profiles = company_payment_profiles(invoice_facts, credit_facts)
 
     classification_counts = Counter({value: 0 for value in _CLASSIFICATIONS})
     statuses_by_classification = {value: Counter() for value in _CLASSIFICATIONS}
@@ -194,12 +282,19 @@ def build_platform_overview(
             commercial_sectors[row.industry] += 1
             if row.sector_code:
                 commercial_sector_codes[row.sector_code] += 1
+        balance_current = (
+            row.ai_credits_used is not None and row.ai_balance_period == period
+        )
+        balance_stale = row.ai_credits_used is not None and not balance_current
+        ai_credits_current = int(row.ai_credits_used or 0) if balance_current else None
         in_scope = _in_scope(company_class, company_scope)
         if in_scope:
             scoped_companies += 1
-            if row.ai_credits_used is not None:
+            if ai_credits_current is not None:
                 scoped_ai_observed += 1
-                scoped_ai_sum += int(row.ai_credits_used)
+                scoped_ai_sum += ai_credits_current
+        modules_enabled = modules_by_company.get(row.id, [])
+        profile = payment_profiles.get(row.id)
         companies.append(
             {
                 "id": str(row.id),
@@ -226,51 +321,32 @@ def build_platform_overview(
                 "created_at": row.created_at,
                 "last_activity_at": None,
                 # Null = no balance row for the period (unknown), not a true zero.
-                "ai_credits_used": None if row.ai_credits_used is None else int(row.ai_credits_used),
-                "enabled_modules": modules_by_company.get(row.id, []),
+                "ai_credits_used": ai_credits_current,
+                "ai_credits_balance_period": row.ai_balance_period,
+                # Counter of an older period: shown separately, never as this month's usage.
+                "ai_credits_last_recorded": int(row.ai_credits_used or 0) if balance_stale else None,
+                "purchased_credits_balance": (
+                    None if row.purchased_credits_balance is None else int(row.purchased_credits_balance)
+                ),
+                "enabled_modules": modules_enabled,
+                "payment_profile": {
+                    "live": (profile or {}).get("live", 0),
+                    "test_mode": (profile or {}).get("test_mode", 0),
+                    "unknown": (profile or {}).get("unknown", 0),
+                },
+                "diagnostics": company_diagnostics(
+                    classification=company_class,
+                    billing_status=billing_status,
+                    has_billing_account=row.billing_status is not None,
+                    profile=profile,
+                    has_current_balance=balance_current,
+                    has_stale_balance=balance_stale,
+                    modules_count=len(modules_enabled),
+                ),
             }
         )
 
     starts = _period_starts(current)
-    invoice_rows = db.execute(
-        select(
-            BillingInvoice.currency,
-            BillingInvoice.amount_paid,
-            BillingInvoice.paid_at,
-            BillingInvoice.stripe_livemode,
-            classification.label("classification"),
-        )
-        .join(Company, Company.id == BillingInvoice.company_id)
-        .outerjoin(
-            PlatformCompanyClassification,
-            PlatformCompanyClassification.company_id == Company.id,
-        )
-        .where(
-            BillingInvoice.status == "paid",
-            BillingInvoice.amount_paid > 0,
-        )
-    ).all()
-    credit_rows = db.execute(
-        select(
-            AICreditPurchase.currency,
-            AICreditPurchase.amount_paid,
-            AICreditPurchase.refunded_amount,
-            AICreditPurchase.paid_at,
-            AICreditPurchase.stripe_livemode,
-            classification.label("classification"),
-        )
-        .join(Company, Company.id == AICreditPurchase.company_id)
-        .outerjoin(
-            PlatformCompanyClassification,
-            PlatformCompanyClassification.company_id == Company.id,
-        )
-        .where(
-            AICreditPurchase.status.in_(_PAID_CREDIT_STATUSES),
-            AICreditPurchase.amount_paid.is_not(None),
-            AICreditPurchase.amount_paid > 0,
-        )
-    ).all()
-
     buckets = {
         "commercial": {
             "subscriptions": defaultdict(int),
@@ -464,6 +540,57 @@ def build_platform_overview(
             payload["test_mode_collections"] = _currency_totals(bucket["test_mode"])
         return payload
 
+    infra_granted = platform_can_read_table(db, "platform_infrastructure_costs")
+    infra_entries: list[dict[str, Any]] | None = None
+    if infra_granted:
+        # Append-only ledger: the latest entry per period/provider/category/currency
+        # supersedes earlier ones, so a correction never double counts.
+        latest_entries: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+        for entry in db.execute(
+            select(
+                PlatformInfrastructureCost.period,
+                PlatformInfrastructureCost.provider,
+                PlatformInfrastructureCost.category,
+                PlatformInfrastructureCost.currency,
+                PlatformInfrastructureCost.amount_minor,
+            ).order_by(PlatformInfrastructureCost.created_at, PlatformInfrastructureCost.id)
+        ).all():
+            key = (entry.period, entry.provider.lower(), entry.category.lower(), entry.currency.upper())
+            latest_entries[key] = {
+                "period": entry.period,
+                "provider": entry.provider,
+                "category": entry.category,
+                "currency": entry.currency,
+                "amount_minor": entry.amount_minor,
+            }
+        infra_entries = list(latest_entries.values())
+    statistics = build_statistics(
+        current=current,
+        ai_period=period,
+        companies=companies,
+        invoice_facts=invoice_facts,
+        credit_facts=credit_facts,
+        infra_entries=infra_entries,
+        infra_granted=infra_granted,
+    )
+    recurring = statistics["recurring"]
+    infra = statistics["infrastructure_costs"]
+    infra_connected = infra["status"] == "stored"
+    invoice_period_granted = all(
+        platform_can_read_column(db, "billing_invoices", column)
+        for column in ("tax_total", "period_start", "period_end")
+    )
+    if not invoice_period_granted:
+        recurring = {
+            **recurring,
+            "status": "unavailable",
+            "mrr": [],
+            "arr": [],
+            "reason": "migration_0108_grants_pending",
+        }
+        statistics["recurring"] = recurring
+    mrr_marker = recurring["status"]
+
     return {
         "scope": "platform_metadata_only",
         "company_scope": company_scope,
@@ -522,6 +649,10 @@ def build_platform_overview(
             "demo": pack_bucket("demo"),
         },
         "excluded_provenance": excluded_provenance,
+        "mrr": recurring["mrr"] if mrr_marker in ("stored", "zero") else [],
+        "arr": recurring["arr"] if mrr_marker in ("stored", "zero") else [],
+        "infrastructure_costs": infra.get("current_month", []) if infra_connected else [],
+        "statistics": statistics,
         "commercial_data_status": commercial_data_status,
         "metric_availability": {
             "registered_companies": "stored",
@@ -531,18 +662,19 @@ def build_platform_overview(
             "scoped_collections": collections_status,
             "ai_credits": ai_credits_status,
             "plans": "stored" if scoped_companies else "unavailable",
-            # Never invent MRR/ARR from catalog prices.
-            "mrr": "unavailable",
-            "arr": "unavailable",
-            "infrastructure_costs": "unavailable",
+            # MRR/ARR come only from real Live invoices, never catalog prices.
+            "mrr": mrr_marker,
+            "arr": mrr_marker,
+            "infrastructure_costs": "stored" if infra_connected else "unavailable",
             "ai_model_costs": "unavailable",
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",
             "last_activity": "unavailable",
         },
         "financial_data_limits": {
-            "mrr_arr": "not_connected",
-            "infrastructure_costs": "not_connected",
+            "mrr_arr": "connected" if mrr_marker in ("stored", "zero") else "not_connected",
+            "arr": "connected" if mrr_marker in ("stored", "zero") else "not_connected",
+            "infrastructure_costs": "connected" if infra_connected else "not_connected",
             "ai_model_costs": "not_connected",
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",

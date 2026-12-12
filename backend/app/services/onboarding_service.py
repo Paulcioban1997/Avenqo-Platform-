@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
@@ -158,9 +159,16 @@ class OnboardingService:
     def _get_or_create(self, tenant: TenantContext) -> CompanyOnboarding:
         record = self._session.get(CompanyOnboarding, tenant.company_id)
         if record is None:
-            record = CompanyOnboarding(company_id=tenant.company_id)
-            self._session.add(record)
-            self._session.flush()
+            try:
+                with self._session.begin_nested():
+                    record = CompanyOnboarding(company_id=tenant.company_id)
+                    self._session.add(record)
+                    self._session.flush()
+            except IntegrityError:
+                # A concurrent request created the row first (parallel page loads).
+                record = self._session.get(CompanyOnboarding, tenant.company_id, populate_existing=True)
+                if record is None:
+                    raise
         return record
 
     def activate_selected_modules(

@@ -45,6 +45,7 @@ from backend.app.models.platform_company_classification import (
     PlatformCompanyClassification,
     PlatformCompanyClassificationEvent,
 )
+from backend.app.models.platform_infrastructure_cost import PlatformInfrastructureCost
 from backend.app.models.platform_notification import PlatformNotification
 from backend.app.models.company import Company
 from backend.app.models.company_locale_profile import CompanyLocaleProfile
@@ -146,6 +147,7 @@ __all__ = [
     "BillingInvoice",
     "PlatformCompanyClassification",
     "PlatformCompanyClassificationEvent",
+    "PlatformInfrastructureCost",
     "PlatformNotification",
     "Company",
     "CompanyContract",

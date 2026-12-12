@@ -1,10 +1,11 @@
 """Allowlisted SaaS metadata. No tenant content models or arbitrary diagnostics."""
 
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,7 @@ from backend.app.models import (
     Company,
     PlatformCompanyClassification,
     PlatformCompanyClassificationEvent,
+    PlatformInfrastructureCost,
     PlatformNotification,
 )
 from backend.app.services.platform_command_view import project_platform_command
@@ -25,6 +27,7 @@ from backend.app.services.platform_overview_stats import (
     CompanyScope,
     build_platform_overview,
 )
+from backend.app.services.platform_reports import ReportKind, export_csv
 from payments.plans import platform_catalog_view
 
 router = APIRouter(prefix="/platform", tags=["platform-administration"])
@@ -34,6 +37,27 @@ CompanyClass = Literal["commercial", "test", "demo", "to_verify"]
 
 class CompanyClassificationUpdate(BaseModel):
     classification: CompanyClass
+
+
+_LABEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9 ._&()/+-]{0,78}$"
+
+
+class InfrastructureCostEntry(BaseModel):
+    """Finance-typed cost. Never an estimate computed by the platform."""
+
+    period: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    provider: str = Field(pattern=_LABEL_PATTERN)
+    category: str = Field(pattern=_LABEL_PATTERN)
+    currency: str = Field(pattern=r"^[A-Za-z]{3}$")
+    amount_minor: int = Field(ge=0, le=10**12)
+    note: str | None = Field(default=None, max_length=240)
+
+    @field_validator("note")
+    @classmethod
+    def note_is_plain_text(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(char) < 32 for char in value):
+            raise ValueError("note must be plain text")
+        return value
 
 
 class CompanyDeletionRequest(BaseModel):
@@ -124,6 +148,54 @@ def overview(
     response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
     response.headers["X-Platform-Company-Scope"] = company_scope
     return build_platform_overview(db, company_scope=company_scope)
+
+
+@router.get("/reports/export")
+def export_report(
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+    view: Literal["commercial", "test", "consolidated"] = Query(default="commercial"),
+    kind: ReportKind = Query(default="summary"),
+) -> Response:
+    """CSV of SaaS aggregates for one explicitly labelled view."""
+
+    body = export_csv(build_platform_overview(db, company_scope="all"), view, kind)
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Platform-Data-Scope": "saas-metadata-only",
+            "X-Platform-Statistics-View": view,
+            "Content-Disposition": f'attachment; filename="avenqo-{view}-{kind}.csv"',
+        },
+    )
+
+
+@router.post("/infrastructure-costs", status_code=status.HTTP_201_CREATED)
+def record_infrastructure_cost(
+    entry: InfrastructureCostEntry,
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_FINANCE")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Append a finance-typed cost. Existing entries and prices are never edited."""
+
+    response.headers["Cache-Control"] = "no-store"
+    record = PlatformInfrastructureCost(
+        id=uuid4(),
+        period=entry.period,
+        provider=entry.provider.strip(),
+        category=entry.category.strip(),
+        currency=entry.currency.upper(),
+        amount_minor=entry.amount_minor,
+        note=entry.note,
+        recorded_by=identity.user.id,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(record)
+    db.commit()
+    return {"id": str(record.id), "period": record.period, "source": "manual_finance_entry"}
 
 
 @router.patch("/companies/{company_id}/classification")

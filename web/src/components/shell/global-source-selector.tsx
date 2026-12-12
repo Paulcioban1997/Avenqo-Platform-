@@ -42,7 +42,7 @@ export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
   const isNoneSelected = context?.source_type === "none" || context?.state === "NO_SELECTION";
   const state = session.loading || !context && !session.sourceError ? "LOADING" : session.sourceError ? "SOURCE_ERROR" : context?.state || "NO_SOURCES";
   const noneLabel = isFr ? "Aucune source active" : "No active source";
-  const label = state === "LOADING" ? catalog.connectionsLoading : isNoneSelected ? noneLabel : context?.source_type === "all" ? all : selected?.display_name ? `${selected.provider ? `${selected.provider} — ` : ""}${selected.display_name}` : (state === "NO_SOURCES" ? t.common.insufficientData : labels.unavailable);
+  const label = state === "LOADING" ? catalog.connectionsLoading : isNoneSelected ? noneLabel : context?.source_type === "all" ? all : selected?.display_name ? `${selected.provider ? `${selected.provider} — ` : ""}${selected.display_name}` : (state === "NO_SOURCES" ? noneLabel : labels.unavailable);
   const SourceIcon = isNoneSelected ? Ban : context?.source_type === "all" ? Globe : selected?.source_type === "connector" ? Store : selected?.source_type === "dataset" ? File : Database;
   const status = state === "READY" ? labels.ready : isNoneSelected ? noneLabel : state === "SOURCE_DISCONNECTED" ? labels.disconnected : state === "SOURCE_ERROR" ? labels.error : labels.unavailable;
   const choose = async (type: string, id: string | null) => {
@@ -59,7 +59,7 @@ export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
     {describedBy && <span id={describedBy} role="tooltip" className="pointer-events-none absolute start-0 top-full z-20 mt-1 hidden w-max max-w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 shadow-md group-hover/source:block group-focus-within/source:block dark:border-white/10 dark:bg-[#111D3D] dark:text-[#F4F7FB]">{label}</span>}
     {open && <div role="menu" aria-label={title} className="absolute start-0 top-full z-20 mt-1 max-h-[65vh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-white/10 dark:bg-[#0B132B]">
       <div className="px-2 py-2 text-xs font-semibold">{title}</div>
-      {state !== "READY" && <p role="status" className="px-2 py-2 text-xs text-amber-700 dark:text-amber-400">{state === "LOADING" ? catalog.connectionsLoading : state === "NO_SOURCES" ? t.common.insufficientData : status}</p>}
+      {state !== "READY" && <p role="status" className="px-2 py-2 text-xs text-amber-700 dark:text-amber-400">{state === "LOADING" ? catalog.connectionsLoading : state === "NO_SOURCES" ? noneLabel : status}</p>}
       {failed && <p role="alert" className="px-2 py-2 text-xs text-red-600">{labels.unavailable}</p>}
       {(session.sourceError || session.sourceSelectionState === "unconfirmed") && (
         <button type="button" role="menuitem" disabled={busy || session.loading} onClick={() => void session.reload()} className="px-2 py-2 text-xs font-semibold underline">
