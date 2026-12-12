@@ -3,11 +3,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api-request";
 import { useSession, type ContextSource } from "@/lib/session-context";
-import { normalizeScore, type QualityEnvelope } from "@/components/connections/data-quality-explainer";
+import { normalizeScore, type QualityEnvelope, type QualityScoreEntry } from "@/components/connections/data-quality-explainer";
+
+export type QualityScoreKey = "coverage" | "completeness" | "freshness" | "quality";
 
 export interface QualityView {
   headline: number | null;
-  scores: Array<{ key: "coverage" | "completeness" | "freshness" | "quality"; value: number | null; applicable: boolean }>;
+  scores: Array<{ key: QualityScoreKey; value: number | null; applicable: boolean }>;
+  /** Server-side explanation kept as returned so the methodology can be shown without recomputing anything. */
+  method: {
+    engineVersion: string | null;
+    historical: boolean;
+    recomputeRecommended: boolean;
+    entries: Array<{ key: QualityScoreKey; entry: QualityScoreEntry | null }>;
+  };
 }
 
 export type QualityState =
@@ -62,6 +71,12 @@ export function useDatasetQuality(datasetId: string | null, hasAnySource: boolea
               const applicable = Boolean(entry?.applicable) && entry?.value !== null && entry?.value !== undefined;
               return { key: scoreKey, value: applicable ? normalizeScore(entry.value) : null, applicable };
             }),
+            method: {
+              engineVersion: typeof explanation.engine_version === "string" ? explanation.engine_version : null,
+              historical: Boolean(explanation.historical),
+              recomputeRecommended: Boolean(envelope.recompute_recommended),
+              entries: (["quality", "completeness", "coverage", "freshness"] as const).map((scoreKey) => ({ key: scoreKey, entry: explanation.scores?.[scoreKey] ?? null })),
+            },
           },
         });
       } catch {

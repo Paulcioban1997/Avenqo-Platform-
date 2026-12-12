@@ -63,6 +63,8 @@ class DashboardTrendPointResponse(BaseModel):
     revenue: float
     orders: int
     change_percent: float | None = None
+    customers: int | None = None
+    conversion_rate: float | None = None
 
 
 class DashboardTrendResponse(BaseModel):

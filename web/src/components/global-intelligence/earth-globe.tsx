@@ -407,7 +407,7 @@ export function EarthGlobe({
           ))}
         </div>
       )}
-      <p className="absolute bottom-3 start-4 text-[10px] text-slate-400">
+      <p className="absolute bottom-3 start-4 rounded-full bg-slate-950/75 px-2 py-0.5 text-[11px] text-slate-300">
         Made with Natural Earth
       </p>
     </div>

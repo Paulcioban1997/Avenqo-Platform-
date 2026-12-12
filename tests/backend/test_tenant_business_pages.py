@@ -624,7 +624,7 @@ def test_sales_period_and_trend_support_non_iso_csv_dates(business_environment):
     assert result["summary"]["previous_revenue"] == 100
     assert result["summary"]["revenue_change_percent"] == 100
     assert result["trend"]["points"] == [
-        {"period": current_date.strftime("%Y-%m-%d"), "revenue": 200.0, "orders": 1, "change_percent": None}
+        {"period": current_date.strftime("%Y-%m-%d"), "revenue": 200.0, "orders": 1, "customers": 1, "change_percent": None}
     ]
 
 

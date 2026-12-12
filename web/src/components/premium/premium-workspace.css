@@ -101,14 +101,14 @@ html:not(.dark) .pw-card {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.005em;
   color: var(--pw-text);
 }
 
 .pw-link {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--pw-accent);
   white-space: nowrap;
@@ -123,7 +123,7 @@ html:not(.dark) .pw-card {
   border-radius: 9px;
   background: color-mix(in srgb, var(--pw-surface) 80%, transparent);
   color: var(--pw-text);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 600;
   min-height: 2rem;
   padding: 0 0.7rem;
@@ -145,7 +145,7 @@ html:not(.dark) .pw-card {
   min-height: 1.75rem;
   padding: 0 0.65rem;
   border-radius: 9px;
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--pw-muted);
   white-space: nowrap;
@@ -161,7 +161,7 @@ html:not(.dark) .pw-card {
 .pw-segment-compact button {
   min-height: 1.6rem;
   padding: 0 0.5rem;
-  font-size: 0.66rem;
+  font-size: 0.75rem;
 }
 
 .pw-nav-link {
@@ -171,7 +171,7 @@ html:not(.dark) .pw-card {
   min-height: 2rem;
   padding: 0 0.7rem;
   border-radius: 9px;
-  font-size: 0.74rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--pw-muted);
   transition: background-color 0.15s, color 0.15s;
@@ -218,60 +218,7 @@ html:not(.dark) .pw-card {
   background: #fff;
 }
 
-/* Full-screen dashboard. Everything below only applies inside the scaled desktop canvas (AppShell sets .pw-dense-main). */
-.pw-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
+/* Enterprise Intelligence summary inside the dashboard: wide enough tiles so long labels never break mid-word. */
+[data-testid="intelligence-panel"] .ei-grid-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
 }
-.pw-panel-body {
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-.pw-dense-main {
-  scrollbar-width: thin;
-}
-.pw-dense-main .pw-fit {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-.pw-dense-main .pw-fit > * {
-  flex-shrink: 0;
-}
-.pw-dense-main .pw-fit > .pw-rows {
-  flex: 1 1 0;
-  flex-shrink: 1;
-}
-.pw-dense-main .pw-rows {
-  display: grid;
-  grid-template-rows: var(--pw-rows);
-  gap: 0.75rem;
-  min-height: 21rem;
-}
-.pw-dense-main .pw-row {
-  display: grid;
-  gap: 0.75rem;
-  height: 100%;
-  min-height: 0;
-}
-.pw-dense-main .pw-row > * {
-  grid-column: auto !important;
-  min-height: 0;
-}
-.pw-dense-main .pw-row-trend { grid-template-columns: minmax(0, 1fr) 17.5rem; }
-.pw-dense-main .pw-row-mid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr); }
-.pw-dense-main .pw-row-low { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 0.8fr); }
-.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
-.pw-dense-main .pw-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.pw-dense-main .pw-row > .pw-card,
-.pw-dense-main .pw-row > div > .pw-card {
-  height: 100%;
-}
-
-.pw-dense-main [data-testid="data-mode-bar"] { row-gap: 0.5rem; }
-.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-card { padding: 0.65rem 0.7rem; }
-.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-big { font-size: 1.05rem; line-height: 1.2; overflow-wrap: anywhere; }
-.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-plate { display: none; }
-.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-card [data-testid^="ei-tile"] { min-width: 0; }
