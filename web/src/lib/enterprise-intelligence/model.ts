@@ -1,4 +1,4 @@
-import { eiSectorLabel } from "./finish-copy";
+import { companySectorLabel } from "@/lib/sectors/company-sectors";
 import type {
   InventoryAnomaly,
   RecommendationItem,
@@ -70,7 +70,7 @@ export function meanConfidencePercent(items: RecommendationItem[]): number | nul
 export function sectorName(entry: SectorEntry | null | undefined, locale: string): string {
   if (!entry) return "";
   if (entry.custom_name) return entry.custom_name;
-  const localized = eiSectorLabel(entry.code, locale);
+  const localized = companySectorLabel(entry.code, locale);
   if (localized && localized !== entry.code) return localized;
   if (entry.label) return entry.label;
   return (locale.startsWith("fr") ? entry.label_fr : entry.label_en) || entry.code;

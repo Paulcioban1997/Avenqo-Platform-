@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api-request";
 import { declaredSectors, sectorName } from "@/lib/enterprise-intelligence/model";
 import type { EnterpriseIntelligenceData, LiveKpi } from "@/lib/enterprise-intelligence/types";
 import { useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
-import { eiSectorLabel } from "@/lib/enterprise-intelligence/finish-copy";
+import { companySectorLabel } from "@/lib/sectors/company-sectors";
 import { BenchmarkCard } from "./ei-breakdown-section";
 import { EiCard, EiChip, EiEmpty, EiNotice, EiPlate, EiSkeleton } from "./cosmic-primitives";
 
@@ -132,7 +132,7 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
                 {profile.suggestions.map((suggestion) => (
                   <li key={suggestion.id} className="ei-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold">{eiSectorLabel(suggestion.code, locale)}</div>
+                      <div className="text-sm font-semibold">{companySectorLabel(suggestion.code, locale)}</div>
                       <div className="text-[11px] ei-muted">
                         {c.confidence}: {Math.round(Math.min(1, Math.max(0, suggestion.confidence)) * 100)}%
                         {suggestion.sources[0]?.name ? ` · ${suggestion.sources.map((source) => source.name).filter(Boolean).join(", ")}` : ""}

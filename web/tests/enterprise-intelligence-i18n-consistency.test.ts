@@ -1,12 +1,13 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { describe, expect, it } from "vitest";
-import { eiFinishCopy, eiKpiLabel, eiSectorLabel, EI_KPI_LABELS_EN } from "@/lib/enterprise-intelligence/finish-copy";
+import { eiFinishCopy, eiKpiLabel, EI_KPI_LABELS_EN } from "@/lib/enterprise-intelligence/finish-copy";
 import { eiOwnCopy, eiSharedCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
 import { resolveEiLocale } from "@/lib/enterprise-intelligence/copy";
 import { LOCALES } from "@/lib/i18n/locales";
 import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
-import { COMPANY_SECTORS } from "@/lib/sectors/company-sectors";
+import { COMPANY_SECTORS, companySectorLabel } from "@/lib/sectors/company-sectors";
+import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import type { LocaleCode } from "@/lib/i18n/types";
 
 const ALL = LOCALES.map((locale) => locale.code as LocaleCode);
@@ -85,6 +86,21 @@ describe("Enterprise Intelligence i18n consistency (44 locales)", () => {
     });
   }
 
+  it("reads the assistant credit message, refresh and sector labels from the shared catalogues without corruption", () => {
+    const broken: string[] = [];
+    for (const locale of ALL) {
+      const credits = getApplicationCatalog(locale).assistant.creditsExhausted;
+      const shared = eiSharedCopy(locale);
+      for (const [key, value] of [["creditsExhausted", credits], ["refresh", shared.refresh], ["sector", shared.sector]] as const) {
+        if (!value.trim() || PLACEHOLDER.test(value)) broken.push(`${locale} ${key}: ${value}`);
+        const script = SCRIPT[resolveEiLocale(locale)];
+        if (script && !script.test(value) && key !== "creditsExhausted") broken.push(`${locale} ${key}: ${value} (script)`);
+        if (script && key === "creditsExhausted" && !script.test(value)) broken.push(`${locale} ${key}: ${value} (script)`);
+      }
+    }
+    expect(broken, broken.join("\n")).toEqual([]);
+  });
+
   it("translates the data-mode and sector labels for every locale", () => {
     const leaks: string[] = [];
     for (const locale of ALL) {
@@ -97,10 +113,10 @@ describe("Enterprise Intelligence i18n consistency (44 locales)", () => {
         if (!script && value === dataModeLabel("en", mode)) leaks.push(`${locale} mode ${mode}: ${value}`);
       }
       for (const sector of COMPANY_SECTORS) {
-        const value = eiSectorLabel(sector.code, locale);
+        const value = companySectorLabel(sector.code, locale);
         expect(value.trim().length).toBeGreaterThan(0);
         if (script && !script.test(value) && !isNeutral(value)) leaks.push(`${locale} sector ${sector.code}: ${value}`);
-        if (!script && value === eiSectorLabel(sector.code, "en") && !(COGNATES[base] ?? []).includes(value)) leaks.push(`${locale} sector ${sector.code}: ${value} (English)`);
+        if (!script && value === companySectorLabel(sector.code, "en") && !(COGNATES[base] ?? []).includes(value)) leaks.push(`${locale} sector ${sector.code}: ${value} (English)`);
       }
     }
     expect(leaks, leaks.join("\n")).toEqual([]);

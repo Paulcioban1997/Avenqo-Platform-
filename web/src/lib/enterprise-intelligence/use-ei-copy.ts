@@ -13,7 +13,7 @@ import { EI_COPY_EN, EI_COPY_FR, resolveEiLocale, toEiCopy, type EiCopy } from "
 import { EI_COPY_ASIA } from "./copy-asia";
 import { EI_COPY_EUROPE } from "./copy-europe";
 import { EI_COPY_MEA } from "./copy-mea";
-import { eiCreditsExhausted, eiFinishCopy, eiKpiLabel, eiRepairShared } from "./finish-copy";
+import { eiFinishCopy, eiKpiLabel } from "./finish-copy";
 import { applySharedFallback } from "./shared-fallback";
 
 const TUPLES: Partial<Record<LocaleCode, readonly string[]>> = {
@@ -70,7 +70,7 @@ function buildShared(locale: LocaleCode) {
     expectedRange: anomaly.expectedRange,
     difference: anomaly.difference,
     retry: catalog.assistant.retry,
-    creditsExhausted: eiCreditsExhausted(locale),
+    creditsExhausted: catalog.assistant.creditsExhausted,
     you: catalog.assistant.you,
     thinking: catalog.assistant.thinking,
     assistantTitle: catalog.assistant.avenqoAi,
@@ -89,7 +89,7 @@ function buildShared(locale: LocaleCode) {
 
 /** Every string the module borrows from the shared application catalogues, with the module's own fallback tables applied. */
 export function eiSharedCopy(locale: LocaleCode) {
-  return eiRepairShared(locale, applySharedFallback(locale, buildShared(locale), buildShared("en")));
+  return applySharedFallback(locale, buildShared(locale), buildShared("en"));
 }
 
 export function useEiCopy() {
