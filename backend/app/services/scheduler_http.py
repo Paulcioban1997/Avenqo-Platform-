@@ -119,6 +119,7 @@ def post_scheduler_json(
     attempts: int = 4,
     deadline_seconds: int | None = None,
     stats: dict[str, int] | None = None,
+    body: Mapping[str, object] | None = None,
 ) -> dict:
     """POST JSON with retries on transient upstream errors such as a 502 during API restart.
 
@@ -129,12 +130,13 @@ def post_scheduler_json(
     payload: dict | None = None
     last_error: Exception | None = None
     started = time.monotonic()
+    data = json.dumps(body).encode("utf-8") if body is not None else b"{}"
     for attempt in range(attempts):
         if stats is not None:
             stats["attempts"] = attempt + 1
         request = Request(
             url,
-            data=b"{}",
+            data=data,
             headers={
                 "Content-Type": "application/json",
                 "X-Avenqo-Scheduler-Token": token,
@@ -176,8 +178,14 @@ def run_trigger(
     timeout: int,
     job: str | None = None,
     deadline_seconds: int | None = None,
+    body_factory: Callable[[], Mapping[str, object]] | None = None,
+    count_key: str = "claimed",
 ) -> int:
-    """POST once (with bounded retries); report the outcome without the URL, token or body."""
+    """POST once (with bounded retries); report the outcome without the URL, token or body.
+
+    ``body_factory`` (optional) builds the JSON body just before the POST, ``count_key`` names
+    the integer field of the response reported as the business count.
+    """
 
     job_id = job or name.lower().replace(" ", "_")
     stats: dict[str, int] = {}
@@ -188,14 +196,24 @@ def run_trigger(
         return int((time.monotonic() - started) * 1000)
 
     try:
-        payload = post_scheduler_json(
-            target.url,
-            target.token,
-            timeout=timeout,
-            deadline_seconds=deadline_seconds,
-            stats=stats,
-        )
-        claimed = int(payload.get("claimed", 0))
+        if body_factory is None:
+            payload = post_scheduler_json(
+                target.url,
+                target.token,
+                timeout=timeout,
+                deadline_seconds=deadline_seconds,
+                stats=stats,
+            )
+        else:
+            payload = post_scheduler_json(
+                target.url,
+                target.token,
+                timeout=timeout,
+                deadline_seconds=deadline_seconds,
+                stats=stats,
+                body=body_factory(),
+            )
+        claimed = int(payload.get(count_key, 0))
     except HTTPError as exc:
         print(f"{name} trigger failed http_status={exc.code}", flush=True)
         emit_result(
@@ -222,12 +240,12 @@ def run_trigger(
             hint="wrong_url_or_api_unreachable",
         )
         return 1
-    print(f"{name} trigger completed claimed={claimed}", flush=True)
+    print(f"{name} trigger completed {count_key}={claimed}", flush=True)
     emit_result(
         job_id,
         "ok",
         target.environment,
-        claimed=claimed,
+        **{count_key: claimed},
         http_status=stats.get("http_status", 200),
         attempts=stats.get("attempts", 1),
         duration_ms=duration_ms(),
@@ -284,7 +302,13 @@ def run_check(spec: CronJob, target: SchedulerTarget) -> int:
     return 0 if status == "ok" else 1
 
 
-def run_cron_job(spec: CronJob, argv: Sequence[str] = ()) -> int:
+def run_cron_job(
+    spec: CronJob,
+    argv: Sequence[str] = (),
+    *,
+    body_factory: Callable[[], Mapping[str, object]] | None = None,
+    count_key: str = "claimed",
+) -> int:
     """Entry point shared by the two cron services.
 
     ``--check`` (or ``CRON_DRY_RUN=true``) validates the configuration and the API health
@@ -336,6 +360,8 @@ def run_cron_job(spec: CronJob, argv: Sequence[str] = ()) -> int:
         timeout=spec.timeout,
         job=spec.job,
         deadline_seconds=spec.deadline,
+        body_factory=body_factory,
+        count_key=count_key,
     )
 
 

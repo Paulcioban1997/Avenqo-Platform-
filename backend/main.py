@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
         # docs/production-deployment.md § Migrations.
         create_database_tables()
     import asyncio
-    task=None;backup_task=None;reconciliation_task=None;stop=asyncio.Event()
+    task=None;backup_task=None;reconciliation_task=None;health_probe_task=None;stop=asyncio.Event()
     if settings.voice_commercial_enabled and settings.voice_provisioning_worker_enabled:
         from backend.app.services.voice_provisioning_worker import loop
         task=asyncio.create_task(loop(settings,stop))
@@ -64,6 +64,10 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Platform reconciliation worker is restricted to Sandbox")
         from backend.app.services.platform_reconciliation_worker import reconciliation_loop
         reconciliation_task=asyncio.create_task(reconciliation_loop(settings,stop))
+    if settings.platform_health_probe_enabled:
+        from backend.app.database.session import SessionLocal
+        from backend.app.services.platform_health_monitor import health_probe_loop
+        health_probe_task=asyncio.create_task(health_probe_loop(settings,stop,SessionLocal))
     market_stream_enabled = settings.environment.lower() in {"sandbox", "development", "dev"}
     if market_stream_enabled:
         from backend.app.services.market_stream import start_market_stream
@@ -81,6 +85,9 @@ async def lifespan(app: FastAPI):
         if backup_task:
             try:await asyncio.wait_for(backup_task,timeout=10)
             except (asyncio.TimeoutError, asyncio.CancelledError):backup_task.cancel()
+        if health_probe_task:
+            try:await asyncio.wait_for(health_probe_task,timeout=10)
+            except (asyncio.TimeoutError, asyncio.CancelledError):health_probe_task.cancel()
         if reconciliation_task:
             try:await asyncio.wait_for(reconciliation_task,timeout=20)
             except (asyncio.TimeoutError, asyncio.CancelledError):reconciliation_task.cancel()
