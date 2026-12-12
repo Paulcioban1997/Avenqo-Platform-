@@ -126,6 +126,8 @@ export interface MonthlyMoneyRow {
   cashed_live_non_commercial: number;
   stripe_test_mode: number;
   unknown_mode: number;
+  /** Count of paid Live invoices on commercial companies (absent on older API builds). */
+  paid_invoices_commercial_live?: number;
 }
 
 export interface StatisticsView {

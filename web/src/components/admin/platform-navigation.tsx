@@ -9,10 +9,10 @@ import {
   ChevronsRight,
   CircleDollarSign,
   CreditCard,
+  Crown,
   FileText,
   Globe2,
-  LifeBuoy,
-  LockKeyhole,
+  LayoutDashboard,
   LogOut,
   Server,
   Settings,
@@ -21,15 +21,16 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { BrandMark } from "./mission-control/brand-mark";
 
 export type PlatformView =
   | "mission"
+  | "atlas"
   | "command"
   | "management"
   | "subscriptions"
   | "credits"
   | "billing"
-  | "support"
   | "incidents"
   | "infrastructure"
   | "security"
@@ -40,113 +41,79 @@ export type SyncState = "loading" | "synced" | "error";
 
 type Translate = (french: string, english: string) => string;
 
+export type SystemTone = "ok" | "warn" | "bad" | "muted";
+
 interface NavItem {
   view: PlatformView;
   label: string;
   icon: ReactNode;
 }
 
-interface NavGroup {
-  id: string;
-  label: string;
-  items: NavItem[];
-}
-
-export function platformNavGroups(t: Translate): NavGroup[] {
+export function platformNavItems(t: Translate): NavItem[] {
   return [
-    {
-      id: "owner",
-      label: "Owner Console",
-      items: [
-        { view: "mission", label: "Global Mission Control", icon: <Globe2 size={18} aria-hidden="true" /> },
-        { view: "command", label: "PMC Command", icon: <CircleDollarSign size={18} aria-hidden="true" /> },
-      ],
-    },
-    {
-      id: "admin",
-      label: "Platform Admin",
-      items: [
-        { view: "management", label: "Platform Management", icon: <Building2 size={18} aria-hidden="true" /> },
-        { view: "subscriptions", label: t("Abonnements", "Subscriptions"), icon: <CreditCard size={18} aria-hidden="true" /> },
-        { view: "credits", label: t("Crédits IA", "AI credits"), icon: <Sparkles size={18} aria-hidden="true" /> },
-        { view: "billing", label: t("Facturation et paiements", "Billing and payments"), icon: <Wallet size={18} aria-hidden="true" /> },
-      ],
-    },
-    {
-      id: "ops",
-      label: t("Opérations", "Operations"),
-      items: [
-        { view: "support", label: t("Support", "Support"), icon: <LifeBuoy size={18} aria-hidden="true" /> },
-        { view: "incidents", label: t("Incidents", "Incidents"), icon: <AlertTriangle size={18} aria-hidden="true" /> },
-        { view: "infrastructure", label: t("Infrastructure", "Infrastructure"), icon: <Server size={18} aria-hidden="true" /> },
-        { view: "security", label: t("Sécurité", "Security"), icon: <ShieldCheck size={18} aria-hidden="true" /> },
-        { view: "reports", label: t("Rapports", "Reports"), icon: <BarChart3 size={18} aria-hidden="true" /> },
-        { view: "settings", label: t("Paramètres admin", "Admin settings"), icon: <Settings size={18} aria-hidden="true" /> },
-      ],
-    },
+    { view: "mission", label: "Mission Control", icon: <LayoutDashboard aria-hidden="true" /> },
+    { view: "atlas", label: "Global Atlas", icon: <Globe2 aria-hidden="true" /> },
+    { view: "command", label: "PMC Command", icon: <CircleDollarSign aria-hidden="true" /> },
+    { view: "subscriptions", label: t("Abonnements", "Subscriptions"), icon: <CreditCard aria-hidden="true" /> },
+    { view: "management", label: t("Entreprises", "Companies"), icon: <Building2 aria-hidden="true" /> },
+    { view: "billing", label: t("Facturation SaaS", "SaaS billing"), icon: <Wallet aria-hidden="true" /> },
+    { view: "credits", label: t("Crédits IA", "AI credits"), icon: <Sparkles aria-hidden="true" /> },
+    { view: "infrastructure", label: t("Infrastructure", "Infrastructure"), icon: <Server aria-hidden="true" /> },
+    { view: "security", label: t("Sécurité et accès", "Security and access"), icon: <ShieldCheck aria-hidden="true" /> },
+    { view: "incidents", label: t("Incidents et santé", "Incidents and health"), icon: <AlertTriangle aria-hidden="true" /> },
+    { view: "reports", label: t("Rapports", "Reports"), icon: <BarChart3 aria-hidden="true" /> },
+    { view: "settings", label: t("Paramètres PMC", "PMC settings"), icon: <Settings aria-hidden="true" /> },
   ];
 }
 
-function NavList({
-  groups,
-  view,
-  onSelect,
-  labelClass,
-  groupLabelClass,
-  itemClass,
-  collapsed,
-}: {
-  groups: NavGroup[];
-  view: PlatformView;
-  onSelect: (view: PlatformView) => void;
-  labelClass: string;
-  groupLabelClass: string;
-  itemClass: string;
-  collapsed?: boolean;
-}) {
+function NavList({ items, view, onSelect }: { items: NavItem[]; view: PlatformView; onSelect: (view: PlatformView) => void }) {
   return (
     <>
-      {groups.map((group) => (
-        <div key={group.id} role="group" aria-label={group.label} className="space-y-1">
-          <p className={`px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400 ${groupLabelClass}`}>{group.label}</p>
-          {group.items.map((item) => {
-            const active = view === item.view;
-            return (
-              <button
-                key={item.view}
-                type="button"
-                title={item.label}
-                aria-label={item.label}
-                onClick={() => onSelect(item.view)}
-                aria-current={active ? "page" : undefined}
-                data-collapsed={collapsed ? "true" : "false"}
-                className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${itemClass} ${
-                  active
-                    ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-cyan-200"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.04]"
-                }`}
-              >
-                <span className="shrink-0" aria-hidden="true">{item.icon}</span>
-                <span className={labelClass}>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {items.map((item) => (
+        <button
+          key={item.view}
+          type="button"
+          title={item.label}
+          aria-label={item.label}
+          onClick={() => onSelect(item.view)}
+          aria-current={view === item.view ? "page" : undefined}
+          className="mc-nav-item"
+        >
+          {item.icon}
+          <span className="mc-nav-label">{item.label}</span>
+        </button>
       ))}
     </>
   );
 }
 
-function Brand({ compactClass = "" }: { compactClass?: string }) {
+export function Brand({ showTagline = true }: { showTagline?: boolean }) {
   return (
-    <div className="flex items-center gap-3 px-2">
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-lg shadow-blue-950/30" aria-hidden="true">
-        <ShieldCheck size={23} />
+    <div className="mc-brand">
+      <BrandMark />
+      <div>
+        <p className="mc-brand-word">AVENQO</p>
+        {showTagline && <p className="mc-brand-tag">AI for a smarter tomorrow</p>}
       </div>
-      <div className={compactClass}>
-        <p className="text-sm font-bold tracking-tight">AVENQO</p>
-        <p className="text-xs text-slate-500 dark:text-slate-400">Super Admin</p>
+    </div>
+  );
+}
+
+/** Status of the platform shown in the sidebar card. It mirrors the computed health checks, never a fixed claim. */
+export function SystemCard({ tone, label, t }: { tone: SystemTone; label: string; t: Translate }) {
+  return (
+    <div className="mc-platform-card" data-testid="platform-system-card">
+      <div className="mc-platform-head">
+        <span className="mc-crown" aria-hidden="true"><Crown /></span>
+        <div>
+          <p className="mc-platform-title">AVENQO Platform</p>
+          <p className="mc-platform-sub">PMC Solutions AI</p>
+        </div>
       </div>
+      <p className="mc-status-line" role="status" aria-label={t("État du système", "System status")}>
+        <span className="mc-dot" data-tone={tone} aria-hidden="true" />
+        {label}
+      </p>
     </div>
   );
 }
@@ -157,58 +124,43 @@ export function PlatformSidebar({
   collapsed,
   onSelect,
   onToggleCollapsed,
+  systemTone,
+  systemLabel,
   t,
 }: {
   view: PlatformView;
   collapsed: boolean;
   onSelect: (view: PlatformView) => void;
   onToggleCollapsed: () => void;
+  systemTone: SystemTone;
+  systemLabel: string;
   t: Translate;
 }) {
-  const hideOnCompact = collapsed ? "sr-only" : "md:sr-only lg:not-sr-only";
   return (
     <aside
       data-testid="platform-sidebar"
       data-collapsed={collapsed ? "true" : "false"}
       aria-label={t("Barre latérale Super Admin", "Super Admin sidebar")}
-      className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white px-3 py-5 dark:border-white/[0.07] dark:bg-[#091525] md:flex md:w-[84px] ${
-        collapsed ? "lg:w-[84px]" : "lg:w-[272px]"
-      }`}
+      className="mc-sidebar"
     >
-      <Brand compactClass={hideOnCompact} />
-      <nav aria-label={t("Navigation plateforme", "Platform navigation")} className="mt-5 space-y-1">
-        <NavList
-          groups={platformNavGroups(t)}
-          view={view}
-          onSelect={onSelect}
-          labelClass={`truncate ${hideOnCompact}`}
-          groupLabelClass={collapsed ? "sr-only" : "md:sr-only lg:not-sr-only"}
-          itemClass={collapsed ? "justify-center" : "md:justify-center lg:justify-start"}
-          collapsed={collapsed}
-        />
+      <Brand />
+      <p className="mc-role-pill">PMC · Super Admin</p>
+      <nav aria-label={t("Navigation plateforme", "Platform navigation")} className="mc-nav">
+        <NavList items={platformNavItems(t)} view={view} onSelect={onSelect} />
       </nav>
-      <div className="mt-auto space-y-3 pt-5">
-        <div className={`rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-400/15 dark:bg-emerald-400/[0.06] ${collapsed ? "hidden" : "hidden lg:block"}`}>
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            <LockKeyhole size={15} aria-hidden="true" />
-            {t("Périmètre sécurisé", "Protected scope")}
-          </div>
-          <p className="text-xs leading-5 text-emerald-900/70 dark:text-slate-400">
-            {t("Métadonnées SaaS uniquement. Aucun accès aux données métier des clients.", "SaaS metadata only. No access to customer business data.")}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-expanded={!collapsed}
-          aria-controls="platform-sidebar-labels"
-          aria-label={collapsed ? t("Déplier la navigation", "Expand navigation") : t("Replier la navigation", "Collapse navigation")}
-          className="hidden min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:text-slate-300 lg:flex"
-        >
-          {collapsed ? <ChevronsRight size={16} aria-hidden="true" /> : <ChevronsLeft size={16} aria-hidden="true" />}
-          <span className={collapsed ? "sr-only" : ""} id="platform-sidebar-labels">{t("Replier", "Collapse")}</span>
-        </button>
-      </div>
+      <div className="mc-sidebar-spacer" />
+      <SystemCard tone={systemTone} label={systemLabel} t={t} />
+      <button
+        type="button"
+        onClick={onToggleCollapsed}
+        aria-expanded={!collapsed}
+        aria-controls="platform-sidebar-labels"
+        aria-label={collapsed ? t("Déplier la navigation", "Expand navigation") : t("Replier la navigation", "Collapse navigation")}
+        className="mc-ghost-btn mc-collapse"
+      >
+        {collapsed ? <ChevronsRight size={16} aria-hidden="true" /> : <ChevronsLeft size={16} aria-hidden="true" />}
+        <span id="platform-sidebar-labels">{collapsed ? t("Déplier", "Expand") : t("Replier", "Collapse")}</span>
+      </button>
     </aside>
   );
 }
@@ -274,54 +226,26 @@ export function MobileNavDrawer({
 
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 md:hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("Menu Super Admin", "Super Admin menu")}
-      aria-describedby={titleId}
-    >
-      <button type="button" aria-label={t("Fermer le menu", "Close menu")} onClick={onClose} className="absolute inset-0 bg-slate-950/60" tabIndex={-1} />
-      <div
-        ref={panelRef}
-        className="relative flex h-full w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-white/10 bg-white px-3 py-5 shadow-2xl dark:bg-[#091525]"
-      >
-        <div className="flex items-center justify-between gap-3">
+    <div className="mc-drawer" role="dialog" aria-modal="true" aria-label={t("Menu Super Admin", "Super Admin menu")} aria-describedby={titleId}>
+      <button type="button" aria-label={t("Fermer le menu", "Close menu")} onClick={onClose} className="mc-drawer-scrim" tabIndex={-1} />
+      <div ref={panelRef} className="mc-drawer-panel">
+        <div className="mc-drawer-head">
           <Brand />
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label={t("Fermer le menu", "Close menu")}
-            className="flex size-11 items-center justify-center rounded-xl border border-slate-200 text-slate-600 dark:border-white/10 dark:text-slate-300"
-          >
-            <X size={18} aria-hidden="true" />
+          <button ref={closeRef} type="button" onClick={onClose} aria-label={t("Fermer le menu", "Close menu")} className="mc-iconbtn">
+            <X aria-hidden="true" />
           </button>
         </div>
-        <p id={titleId} className="mt-3 px-2 text-xs text-slate-500 dark:text-slate-400">
-          {t("Toutes les sections admin, libellés complets", "Every admin section with full labels")}
-        </p>
-        <nav aria-label={t("Navigation mobile", "Mobile navigation")} className="mt-2 space-y-1">
-          <NavList
-            groups={platformNavGroups(t)}
-            view={view}
-            onSelect={(next) => { onSelect(next); onClose(); }}
-            labelClass=""
-            groupLabelClass=""
-            itemClass=""
-          />
+        <p id={titleId} className="mc-note">{t("Toutes les sections admin, libellés complets", "Every admin section with full labels")}</p>
+        <nav aria-label={t("Navigation mobile", "Mobile navigation")} className="mc-nav">
+          <NavList items={platformNavItems(t)} view={view} onSelect={(next) => { onSelect(next); onClose(); }} />
         </nav>
-        {extra && <div className="mt-6 flex items-center gap-3 px-3 text-sm text-slate-600 dark:text-slate-300">{extra}</div>}
-        <button
-          type="button"
-          onClick={onLogout}
-          className="mt-4 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-red-50 hover:text-red-600 dark:text-slate-300 dark:hover:bg-red-400/10"
-        >
-          <LogOut size={18} aria-hidden="true" />
-          {t("Déconnexion", "Sign out")}
+        {extra && <div className="mc-drawer-extra">{extra}</div>}
+        <button type="button" onClick={onLogout} className="mc-nav-item">
+          <LogOut aria-hidden="true" />
+          <span className="mc-nav-label">{t("Déconnexion", "Sign out")}</span>
         </button>
-        <p className="mt-4 flex items-start gap-2 px-3 text-xs leading-5 text-slate-500">
-          <FileText size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <p className="mc-note mc-drawer-note">
+          <FileText size={14} aria-hidden="true" />
           {t("Métadonnées SaaS uniquement. Aucun accès aux données métier des clients.", "SaaS metadata only. No access to customer business data.")}
         </p>
       </div>
@@ -331,16 +255,6 @@ export function MobileNavDrawer({
 
 /** Claims synchronization only after the overview payload actually loaded. */
 export function SyncBadge({ state, updatedAt, t }: { state: SyncState; updatedAt: string; t: Translate }) {
-  const styles: Record<SyncState, string> = {
-    synced: "border-emerald-300/70 bg-emerald-50 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/[0.07] dark:text-emerald-300",
-    loading: "border-slate-300/70 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300",
-    error: "border-red-300/70 bg-red-50 text-red-700 dark:border-red-400/25 dark:bg-red-400/[0.08] dark:text-red-200",
-  };
-  const dot: Record<SyncState, string> = {
-    synced: "bg-emerald-500",
-    loading: "animate-pulse bg-slate-400",
-    error: "bg-red-500",
-  };
   const label = state === "synced"
     ? t("Synchronisé", "Synced")
     : state === "loading"
@@ -352,9 +266,9 @@ export function SyncBadge({ state, updatedAt, t }: { state: SyncState; updatedAt
       data-testid="platform-sync-state"
       data-sync-state={state}
       title={state === "synced" ? updatedAt : undefined}
-      className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold ${styles[state]}`}
+      className="mc-sync"
     >
-      <span className={`size-2 shrink-0 rounded-full ${dot[state]}`} aria-hidden="true" />
+      <span className="mc-dot" data-tone={state === "synced" ? "ok" : state === "loading" ? "muted" : "bad"} aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
