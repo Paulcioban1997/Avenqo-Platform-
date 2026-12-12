@@ -7,7 +7,7 @@ import html
 import logging
 from datetime import datetime, timezone
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -73,7 +73,7 @@ def _resolve_canonical_artifact_path(base_root: str | Path, relative_storage_pat
         )
 
     rel_path = Path(relative_storage_path)
-    if rel_path.is_absolute() or rel_path.drive:
+    if rel_path.is_absolute() or rel_path.drive or PureWindowsPath(relative_storage_path).drive:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Les chemins absolus sont strictement interdits.",
