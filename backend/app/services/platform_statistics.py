@@ -298,6 +298,8 @@ def _money_views(
                 monthly[(month, currency)][
                     "revenue_subscriptions" if kind == "subscription" else "revenue_credit_packs"
                 ] += amount
+                if kind == "subscription":
+                    monthly[(month, currency)]["paid_invoices_commercial_live"] += 1
 
     for fact in invoice_facts:
         add(fact, "subscription")
@@ -314,6 +316,7 @@ def _money_views(
             "cashed_live_non_commercial": values.get("cashed_live_non_commercial", 0),
             "stripe_test_mode": values.get("stripe_test_mode", 0),
             "unknown_mode": values.get("unknown_mode", 0),
+            "paid_invoices_commercial_live": values.get("paid_invoices_commercial_live", 0),
         }
         for (month, currency), values in sorted(monthly.items())
     ]

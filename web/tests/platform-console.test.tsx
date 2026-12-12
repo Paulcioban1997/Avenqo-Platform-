@@ -173,13 +173,15 @@ it("shows only verified financial data and keeps client business content private
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
 
-  expect(await screen.findByRole("heading", { name: "Zéro vérifié pour cette période" })).toBeInTheDocument();
-  expect(screen.getByText("12")).toBeInTheDocument();
-  expect(screen.getByText(/Les montants ne sont affichés que si leur provenance commerciale est vérifiée/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Toutes les entreprises" })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("heading", { name: "AVENQO Mission Control" })).toBeInTheDocument();
+  const kpis = screen.getByTestId("mission-kpis");
+  expect(within(screen.getByTestId("kpi-companies")).getByText("1")).toBeInTheDocument();
+  expect(within(screen.getByTestId("kpi-mrr")).getByText("Non évalué")).toBeInTheDocument();
+  expect(kpis.textContent).not.toMatch(/128\s?450|1\s?247/);
+  expect(screen.getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/platform/overview?company_scope=all"), expect.anything());
 
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
   expect(await screen.findByText("Synthetic Alpha")).toBeInTheDocument();
   expect(screen.getByText("Orion Santé")).toBeInTheDocument();
   expect(screen.getByText("Indisponible")).toBeInTheDocument();
@@ -190,47 +192,47 @@ it("reloads overview when switching commercial and test cohort filters", async (
   const fetch = vi.fn(platformFetch);
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Clients commerciaux" }));
+  fireEvent.click(screen.getByRole("button", { name: "Commerciales" }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith(
     expect.stringContaining("/api/v1/platform/overview?company_scope=commercial"),
     expect.anything(),
   ));
-  fireEvent.click(screen.getByRole("button", { name: "Entreprises de test" }));
+  fireEvent.click(screen.getByRole("button", { name: "Test" }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith(
     expect.stringContaining("/api/v1/platform/overview?company_scope=test"),
     expect.anything(),
   ));
-  expect(screen.getByText(/Les encaissements commerciaux Live restent séparés/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Test" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("keeps Mission Control and Platform Management in one Super Admin space", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
 
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
   expect(within(navigation).getAllByRole("button")).toHaveLength(12);
-  expect(within(navigation).getByRole("button", { name: "Global Mission Control" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
+  expect(within(navigation).getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("PMC · Super Admin")).toBeInTheDocument();
 
-  fireEvent.click(within(navigation).getByRole("button", { name: "Platform Management" }));
+  fireEvent.click(within(navigation).getByRole("button", { name: "Entreprises" }));
 
   expect(await screen.findByRole("heading", { name: "Platform Management" })).toBeInTheDocument();
-  expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
-  expect(within(navigation).getByRole("button", { name: "Platform Management" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("PMC · Super Admin")).toBeInTheDocument();
+  expect(within(navigation).getByRole("button", { name: "Entreprises" })).toHaveAttribute("aria-current", "page");
 
   fireEvent.click(within(navigation).getByRole("button", { name: "PMC Command" }));
   expect(await screen.findByRole("heading", { name: "PMC Command" })).toBeInTheDocument();
-  expect(screen.getByText("AVENQO · Super Admin")).toBeInTheDocument();
+  expect(screen.getByText("PMC · Super Admin")).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Owner Console" })).not.toBeInTheDocument();
 });
 
 it("shows the canonical catalog as read-only and labels the 25000 pack as an add-on", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   const plans = await within(catalog).findByRole("table", { name: "Forfaits mensuels" });
@@ -270,7 +272,7 @@ it("refuses a catalog that presents 25000 as the Professional monthly inclusion"
       : overview,
   )));
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   expect(await within(catalog).findByRole("alert")).toHaveTextContent("ne correspond pas");
@@ -358,7 +360,7 @@ it("filters the company table and refuses confirmed single and group deletion", 
   });
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
   const table = await screen.findByRole("table", { name: "Entreprises clientes" });
   expect(within(table).getByRole("button", { name: "Ville" })).toBeInTheDocument();
   expect(within(table).getByText("Montréal")).toBeInTheDocument();
@@ -422,7 +424,7 @@ it("persists an explicit account classification through the platform endpoint", 
   });
   vi.stubGlobal("fetch", fetch);
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Platform Management" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
   const selector = await screen.findByRole("combobox", { name: "Classification de Orion Santé" });
 
   fireEvent.change(selector, { target: { value: "test" } });
@@ -463,6 +465,8 @@ it("does not mark a company that has no stored coordinates", async () => {
     input.includes("/platform/notifications") ? notificationHistory : payload,
   )));
   render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Global Atlas" }));
 
   await waitFor(() => {
     expect(screen.getByRole("button", { name: /Stored Site/ })).toBeInTheDocument();
@@ -513,8 +517,9 @@ it("shows a popup for a newly persisted subscription and keeps its history", asy
     await Promise.resolve();
   });
 
-  expect(screen.getByRole("status")).toHaveTextContent("Nouvel abonnement");
-  expect(screen.getByRole("status")).toHaveTextContent("Synthetic Alpha");
+  const toast = screen.getAllByRole("status").find((node) => node.classList.contains("mc-toast"));
+  expect(toast).toHaveTextContent("Nouvel abonnement");
+  expect(toast).toHaveTextContent("Synthetic Alpha");
   fireEvent.click(screen.getByRole("button", { name: "Historique des notifications" }));
   expect(screen.getByText("Abonnements récents")).toBeInTheDocument();
 });
@@ -567,39 +572,48 @@ it("retries a failed load and recovers the real data", async () => {
 });
 
 it.each([
-  ["Abonnements", "Abonnements par entreprise"],
-  ["Crédits IA", "Consommation par entreprise"],
-  ["Facturation et paiements", "Encaissements commerciaux par période"],
-  ["Infrastructure", "Coûts d’infrastructure"],
-  ["Sécurité", "Périmètre des données"],
-  ["Rapports", "Statistiques détaillées indisponibles"],
-  ["Paramètres admin", "Règles plateforme"],
-])("opens the %s section from the sidebar", async (label, subheading) => {
+  ["Abonnements", "Abonnements", "Abonnements par entreprise"],
+  ["Crédits IA", "Crédits IA", "Consommation par entreprise"],
+  ["Facturation SaaS", "Facturation et paiements", "Encaissements commerciaux par période"],
+  ["Infrastructure", "Infrastructure", "Coûts d’infrastructure"],
+  ["Sécurité et accès", "Sécurité", "Périmètre des données"],
+  ["Rapports", "Rapports", "Statistiques détaillées indisponibles"],
+  ["Paramètres PMC", "Paramètres admin", "Règles plateforme"],
+])("opens the %s section from the sidebar", async (label, title, subheading) => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
   fireEvent.click(within(navigation).getByRole("button", { name: label }));
-  expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: subheading })).toBeInTheDocument();
   expect(within(navigation).getByRole("button", { name: label })).toHaveAttribute("aria-current", "page");
 });
 
-it.each(["Support", "Incidents"])("shows %s as unavailable instead of simulating data", async (label) => {
+it("shows incidents and health from computed checks only, never a simulated register", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: label }));
-  expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
-  expect(screen.getByText("Source non connectée")).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Incidents et santé" }));
+  const view = await screen.findByTestId("mission-incidents");
+  expect(within(view).getByRole("heading", { level: 1, name: "Incidents et santé" })).toBeInTheDocument();
+  expect(view).toHaveTextContent("Aucun registre d’incidents n’est connecté");
+  expect(within(view).getAllByText("Non évalué").length).toBeGreaterThan(0);
+});
+
+it("offers no Support section while no privacy-reviewed ticket source exists", async () => {
+  vi.stubGlobal("fetch", vi.fn(platformFetch));
+  render(<PlatformConsole />);
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
+  expect(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).queryByRole("button", { name: "Support" })).not.toBeInTheDocument();
 });
 
 it("keeps margins unavailable on PMC Command while costs are not connected", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
   fireEvent.click(within(screen.getByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "PMC Command" }));
   expect(await screen.findByRole("heading", { name: "Marges" })).toBeInTheDocument();
@@ -609,7 +623,7 @@ it("keeps margins unavailable on PMC Command while costs are not connected", asy
 it("opens the phone menu, reaches every admin section and closes after navigation", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
   fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
   const drawer = screen.getByRole("dialog", { name: "Menu Super Admin" });
@@ -617,7 +631,7 @@ it("opens the phone menu, reaches every admin section and closes after navigatio
   expect(within(mobileNav).getAllByRole("button")).toHaveLength(12);
   expect(within(drawer).getByRole("button", { name: "Déconnexion" })).toBeInTheDocument();
 
-  fireEvent.click(within(mobileNav).getByRole("button", { name: "Facturation et paiements" }));
+  fireEvent.click(within(mobileNav).getByRole("button", { name: "Facturation SaaS" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Facturation et paiements" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog", { name: "Menu Super Admin" })).not.toBeInTheDocument();
 
@@ -629,7 +643,7 @@ it("opens the phone menu, reaches every admin section and closes after navigatio
 it("collapses the desktop sidebar without hiding any section", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
   const toggle = screen.getByRole("button", { name: "Replier la navigation" });
   expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -651,12 +665,12 @@ it("never renders tenant business fields in any admin section", async () => {
     input.includes("/platform/overview") ? leaky : await (await platformFetch(input)).json(),
   )));
   render(<PlatformConsole />);
-  await screen.findByRole("heading", { name: "Global Mission Control" });
+  await screen.findByRole("heading", { name: "AVENQO Mission Control" });
 
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
-  for (const label of ["Platform Management", "Abonnements", "Crédits IA", "Facturation et paiements", "Rapports", "Sécurité"]) {
+  for (const [label, title] of [["Entreprises", "Platform Management"], ["Abonnements", "Abonnements"], ["Crédits IA", "Crédits IA"], ["Facturation SaaS", "Facturation et paiements"], ["Rapports", "Rapports"], ["Sécurité et accès", "Sécurité"]]) {
     fireEvent.click(within(navigation).getByRole("button", { name: label }));
-    await screen.findByRole("heading", { level: 1, name: label });
+    await screen.findByRole("heading", { level: 1, name: title });
     expect(screen.queryByText(/owner@example\.com|Client secret|Ligne privée/)).not.toBeInTheDocument();
   }
 });
