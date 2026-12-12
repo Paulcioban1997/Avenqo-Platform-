@@ -572,7 +572,7 @@ it.each([
   ["Facturation et paiements", "Encaissements commerciaux par période"],
   ["Infrastructure", "Coûts d’infrastructure"],
   ["Sécurité", "Périmètre des données"],
-  ["Rapports", "Rapports exportables"],
+  ["Rapports", "Statistiques détaillées indisponibles"],
   ["Paramètres admin", "Règles plateforme"],
 ])("opens the %s section from the sidebar", async (label, subheading) => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));

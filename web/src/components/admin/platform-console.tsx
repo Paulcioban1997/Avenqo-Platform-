@@ -38,6 +38,7 @@ import {
   SubscriptionsPanel,
   UnavailableSection,
 } from "./platform-sections";
+import { StatisticsPanel } from "./platform-statistics";
 
 import {
   amountLabel,
@@ -680,7 +681,7 @@ export function PlatformConsole() {
             {(view === "support" || view === "incidents") && <UnavailableSection view={view} t={t} />}
             {data && view === "infrastructure" && <InfrastructurePanel data={data} locale={language} t={t} />}
             {data && view === "security" && <SecurityPanel data={data} t={t} />}
-            {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} />}
+            {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} statistics={<StatisticsPanel data={data} locale={language} t={t} onReload={() => void reload()} />} />}
             {view === "settings" && <SettingsPanel locale={language} t={t} themeControl={<ThemeToggle />} />}
           </div>
         </div>
