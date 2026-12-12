@@ -35,6 +35,8 @@ import {
   Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { applyPremiumTheme } from "@/lib/themes/apply-premium-theme";
+import { getThemeById } from "@/lib/themes/theme-catalog";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -45,7 +47,6 @@ import { CreditMeter } from "./credit-meter";
 import { useSession, type OrganizationItem } from "@/lib/session-context";
 import { GlobalSourceSelector } from "./global-source-selector";
 import { apiFetch } from "@/lib/api-request";
-import { accessibleSurface, readableText } from "@/lib/themes/theme-contrast";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
@@ -164,53 +165,66 @@ function AppShellContent({ children }: AppShellProps) {
 
   useEffect(() => {
     let cancelled = false;
-    const apply = (data: typeof tenantBrand) => {
-      if (!cancelled && data) setTenantBrand(data);
+    let personalOverride = false;
+    const applyBrand = (data: typeof tenantBrand) => {
+      if (cancelled || !data) return;
+      setTenantBrand(data);
+      if (!personalOverride) {
+        applyPremiumTheme({
+          id: "tenant-brand",
+          primary_color: data.primary_color || "#0076FF",
+          secondary_color: data.secondary_color || "#0B132B",
+          accent_color: data.accent_color || "#00D4FF",
+          mode: data.mode === "light" || data.mode === "dark" ? data.mode : "dark",
+          background_style: "mesh_dark",
+        });
+      }
     };
-    const onBrand = (event: Event) => apply((event as CustomEvent).detail);
+    const onBrand = (event: Event) => applyBrand((event as CustomEvent).detail);
+    const onPremium = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (!cancelled && detail) {
+        personalOverride = true;
+        applyPremiumTheme(detail);
+      }
+    };
     window.addEventListener("avenqo-branding", onBrand);
-    void apiFetch("/api/v1/onboarding/branding")
-      .then(async (response) => {
-        if (response.ok) apply(await response.json());
-      })
-      .catch(() => undefined);
+    window.addEventListener("avenqo-premium-theme", onPremium);
+    void (async () => {
+      try {
+        const [prefsRes, brandRes] = await Promise.all([
+          apiFetch("/api/v1/theme-preferences"),
+          apiFetch("/api/v1/onboarding/branding"),
+        ]);
+        if (cancelled) return;
+        if (brandRes.ok) applyBrand(await brandRes.json());
+        if (prefsRes.ok) {
+          const data = await prefsRes.json();
+          if (cancelled) return;
+          if (data.has_explicit_theme) {
+            personalOverride = true;
+            const theme = getThemeById(data.theme_id);
+            applyPremiumTheme({
+              id: theme.id,
+              primary_color: theme.primary_color,
+              secondary_color: theme.secondary_color,
+              accent_color: theme.accent_color,
+              mode: theme.mode,
+              background_style: theme.background_style,
+              font_family: theme.font_family,
+            });
+          }
+        }
+      } catch {
+        /* Branding/theme are best-effort chrome. */
+      }
+    })();
     return () => {
       cancelled = true;
       window.removeEventListener("avenqo-branding", onBrand);
+      window.removeEventListener("avenqo-premium-theme", onPremium);
     };
   }, []);
-
-  useEffect(() => {
-    if (!tenantBrand) return;
-    const hex = (value: string | undefined, fallback: string) =>
-      value && /^#[0-9a-fA-F]{3,8}$/.test(value) ? value : fallback;
-    const primary = hex(tenantBrand?.primary_color, "#0076FF");
-    const secondary = hex(tenantBrand?.secondary_color, "#0B132B");
-    const accent = hex(tenantBrand?.accent_color, "#00D4FF");
-    const onSecondary = readableText(secondary);
-    const buttonSurface = accessibleSurface(primary);
-    const onButton = readableText(buttonSurface);
-    const mode = onSecondary === "#F8FAFC" ? "dark" : "light";
-    document.documentElement.dataset.tenantTheme = mode;
-    document.documentElement.classList.toggle("dark", mode === "dark");
-    let style = document.getElementById("tenant-brand-style");
-    if (!style) {
-      style = document.createElement("style");
-      style.id = "tenant-brand-style";
-      document.head.appendChild(style);
-    }
-    style.textContent = `
-      html[data-tenant-theme] { --tenant-primary: ${primary}; --tenant-secondary: ${secondary}; --tenant-accent: ${accent}; --tenant-on-secondary: ${onSecondary}; --tenant-on-primary: ${onButton}; }
-      html[data-tenant-theme] .min-h-screen,
-      html[data-tenant-theme] header,
-      html[data-tenant-theme] aside { background-color: ${secondary} !important; color: ${onSecondary}; }
-      html[data-tenant-theme] .bg-\\[\\#0076FF\\] { background-color: ${buttonSurface} !important; color: ${onButton} !important; }
-      html[data-tenant-theme] .text-\\[\\#0076FF\\] { color: ${primary} !important; }
-      html[data-tenant-theme] .border-\\[\\#0076FF\\] { border-color: ${primary} !important; }
-      html[data-tenant-theme] .ring-\\[\\#0076FF\\] { --tw-ring-color: ${primary} !important; }
-      html[data-tenant-theme] .text-\\[\\#00D4FF\\] { color: ${accent} !important; }
-    `;
-  }, [tenantBrand]);
 
   useEffect(() => {
     void loadModuleEntitlements();

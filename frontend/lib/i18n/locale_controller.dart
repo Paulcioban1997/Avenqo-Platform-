@@ -156,9 +156,15 @@ class LocaleController extends ChangeNotifier {
       return cached;
     }
     try {
-      final raw = await rootBundle
-          .loadString('assets/i18n/$code.json')
+      // Decode on the calling isolate: rootBundle.loadString spawns a compute
+      // isolate above 50 KiB, which never completes under the widget-test
+      // fake-async zone (large locale catalogs such as fr.json hang the suite).
+      final data = await rootBundle
+          .load('assets/i18n/$code.json')
           .timeout(const Duration(seconds: 5));
+      final raw = utf8.decode(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final translations = Translations.fromJson(decoded);
       _cache[code] = translations;
