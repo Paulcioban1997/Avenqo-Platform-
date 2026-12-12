@@ -97,9 +97,12 @@ class RetailSourceService:
         active = self._user_selection(tenant)
         if active is None and not preserve_selection:
             active = self._resolve_active(TenantContext(tenant.company_id), connections, datasets)
-        activation_default = self._company_selection(tenant)
+        company_default = self._company_selection(tenant)
+        # The caller's own explicit selection decides which sources are enabled by
+        # default; the company-level default only applies when the user has not chosen.
+        activation_default = self._user_selection(tenant) or company_default
         if active is None:
-            active = activation_default
+            active = company_default
         states = {
             state.source_key: state.enabled
             for state in self._session.scalars(

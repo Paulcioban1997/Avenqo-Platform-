@@ -718,7 +718,10 @@ def get_dataset_rows(
     _: CurrentIdentity = Depends(require_dataset_read),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
 ) -> dict:
-    dataset = service.get(tenant, dataset_id)
+    try:
+        dataset = service.get(tenant, dataset_id)
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     raw_rows = []
     preview_snapshot = None
     try:
