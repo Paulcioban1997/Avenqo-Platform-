@@ -426,7 +426,12 @@
     "Loading…": "Chargement…",
     "No AI credit history recorded yet": "Aucun historique de crédits IA enregistré",
     "History only contains months that were actually recorded; nothing is back-filled.": "L’historique ne contient que les mois réellement enregistrés ; rien n’est reconstitué.",
-    "Credit packs": "Packs de crédits"
+    "Credit packs": "Packs de crédits",
+    "Availability covers recorded checks only; gaps never count as available.": "La disponibilité porte uniquement sur les contrôles enregistrés ; les lacunes ne comptent jamais comme disponibles.",
+    "Coverage": "Couverture",
+    "Measurement gaps": "Lacunes de mesure",
+    "No measurement gap detected.": "Aucune lacune de mesure détectée.",
+    "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période."
   },
   "en": {
     "Global Data": "Global Data",
@@ -855,7 +860,12 @@
     "Loading…": "Loading…",
     "No AI credit history recorded yet": "No AI credit history recorded yet",
     "History only contains months that were actually recorded; nothing is back-filled.": "History only contains months that were actually recorded; nothing is back-filled.",
-    "Credit packs": "Credit packs"
+    "Credit packs": "Credit packs",
+    "Availability covers recorded checks only; gaps never count as available.": "Availability covers recorded checks only; gaps never count as available.",
+    "Coverage": "Coverage",
+    "Measurement gaps": "Measurement gaps",
+    "No measurement gap detected.": "No measurement gap detected.",
+    "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period."
   },
   "es": {
     "Global Data": "Datos globales",
@@ -1284,7 +1294,12 @@
     "Loading…": "Cargando…",
     "No AI credit history recorded yet": "Aún no se ha registrado ningún historial de créditos de IA",
     "History only contains months that were actually recorded; nothing is back-filled.": "El historial solo contiene los meses realmente registrados; no se rellena nada retroactivamente.",
-    "Credit packs": "Paquetes de créditos"
+    "Credit packs": "Paquetes de créditos",
+    "Availability covers recorded checks only; gaps never count as available.": "La disponibilidad solo contempla las comprobaciones registradas; las lagunas nunca cuentan como disponibles.",
+    "Coverage": "Cobertura",
+    "Measurement gaps": "Lagunas de medición",
+    "No measurement gap detected.": "No se detectó ninguna laguna de medición.",
+    "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: la disponibilidad solo refleja una parte del período."
   },
   "pt": {
     "Global Data": "Dados globais",
@@ -1713,7 +1728,12 @@
     "Loading…": "A carregar…",
     "No AI credit history recorded yet": "Ainda não foi registado nenhum histórico de créditos de IA",
     "History only contains months that were actually recorded; nothing is back-filled.": "O histórico contém apenas os meses efetivamente registados; nada é preenchido retroativamente.",
-    "Credit packs": "Pacotes de créditos"
+    "Credit packs": "Pacotes de créditos",
+    "Availability covers recorded checks only; gaps never count as available.": "A disponibilidade considera apenas as verificações registradas; lacunas nunca contam como disponíveis.",
+    "Coverage": "Cobertura",
+    "Measurement gaps": "Lacunas de medição",
+    "No measurement gap detected.": "Nenhuma lacuna de medição detectada.",
+    "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: a disponibilidade reflete apenas parte do período."
   },
   "fr-FR": {
     "Global Data": "Données globales",
@@ -2142,7 +2162,12 @@
     "Loading…": "Chargement…",
     "No AI credit history recorded yet": "Aucun historique de crédits IA enregistré",
     "History only contains months that were actually recorded; nothing is back-filled.": "L’historique ne contient que les mois réellement enregistrés ; rien n’est reconstitué.",
-    "Credit packs": "Packs de crédits"
+    "Credit packs": "Packs de crédits",
+    "Availability covers recorded checks only; gaps never count as available.": "La disponibilité porte uniquement sur les contrôles enregistrés ; les lacunes ne comptent jamais comme disponibles.",
+    "Coverage": "Couverture",
+    "Measurement gaps": "Lacunes de mesure",
+    "No measurement gap detected.": "Aucune lacune de mesure détectée.",
+    "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période."
   },
   "en-GB": {
     "Global Data": "Global Data",
@@ -2571,7 +2596,12 @@
     "Loading…": "Loading…",
     "No AI credit history recorded yet": "No AI credit history recorded yet",
     "History only contains months that were actually recorded; nothing is back-filled.": "History only contains months that were actually recorded; nothing is back-filled.",
-    "Credit packs": "Credit packs"
+    "Credit packs": "Credit packs",
+    "Availability covers recorded checks only; gaps never count as available.": "Availability covers recorded checks only; gaps never count as available.",
+    "Coverage": "Coverage",
+    "Measurement gaps": "Measurement gaps",
+    "No measurement gap detected.": "No measurement gap detected.",
+    "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period."
   },
   "ro": {
     "Global Data": "Date globale",
@@ -3000,7 +3030,12 @@
     "Loading…": "Se încarcă…",
     "No AI credit history recorded yet": "Niciun istoric de credite AI înregistrat încă",
     "History only contains months that were actually recorded; nothing is back-filled.": "Istoricul conține doar lunile înregistrate efectiv; nimic nu este completat retroactiv.",
-    "Credit packs": "Pachete de credite"
+    "Credit packs": "Pachete de credite",
+    "Availability covers recorded checks only; gaps never count as available.": "Disponibilitatea include doar verificările înregistrate; golurile nu sunt niciodată considerate disponibile.",
+    "Coverage": "Acoperire",
+    "Measurement gaps": "Goluri de măsurare",
+    "No measurement gap detected.": "Nu a fost detectat niciun gol de măsurare.",
+    "Partial coverage: availability only reflects part of the period.": "Acoperire parțială: disponibilitatea reflectă doar o parte din perioadă."
   },
   "de": {
     "Global Data": "Globale Daten",
@@ -3429,7 +3464,12 @@
     "Loading…": "Wird geladen…",
     "No AI credit history recorded yet": "Noch kein KI-Credit-Verlauf erfasst",
     "History only contains months that were actually recorded; nothing is back-filled.": "Der Verlauf enthält nur tatsächlich erfasste Monate; nichts wird nachträglich aufgefüllt.",
-    "Credit packs": "Kreditpakete"
+    "Credit packs": "Kreditpakete",
+    "Availability covers recorded checks only; gaps never count as available.": "Die Verfügbarkeit berücksichtigt nur erfasste Prüfungen; Lücken zählen nie als verfügbar.",
+    "Coverage": "Abdeckung",
+    "Measurement gaps": "Messlücken",
+    "No measurement gap detected.": "Keine Messlücke erkannt.",
+    "Partial coverage: availability only reflects part of the period.": "Teilabdeckung: Die Verfügbarkeit bildet nur einen Teil des Zeitraums ab."
   },
   "it": {
     "Global Data": "Dati globali",
@@ -3858,7 +3898,12 @@
     "Loading…": "Caricamento…",
     "No AI credit history recorded yet": "Nessuna cronologia dei crediti IA ancora registrata",
     "History only contains months that were actually recorded; nothing is back-filled.": "La cronologia contiene solo i mesi effettivamente registrati; nulla viene ricostruito retroattivamente.",
-    "Credit packs": "Pacchetti di crediti"
+    "Credit packs": "Pacchetti di crediti",
+    "Availability covers recorded checks only; gaps never count as available.": "La disponibilità considera solo i controlli registrati; i vuoti non contano mai come disponibili.",
+    "Coverage": "Copertura",
+    "Measurement gaps": "Lacune di misurazione",
+    "No measurement gap detected.": "Nessuna lacuna di misurazione rilevata.",
+    "Partial coverage: availability only reflects part of the period.": "Copertura parziale: la disponibilità riflette solo una parte del periodo."
   },
   "nl": {
     "Global Data": "Globale gegevens",
@@ -4287,7 +4332,12 @@
     "Loading…": "Laden…",
     "No AI credit history recorded yet": "Nog geen geschiedenis van AI-credits geregistreerd",
     "History only contains months that were actually recorded; nothing is back-filled.": "De geschiedenis bevat alleen maanden die daadwerkelijk zijn geregistreerd; er wordt niets achteraf aangevuld.",
-    "Credit packs": "Kredietpakketten"
+    "Credit packs": "Kredietpakketten",
+    "Availability covers recorded checks only; gaps never count as available.": "Beschikbaarheid omvat alleen geregistreerde controles; hiaten tellen nooit als beschikbaar.",
+    "Coverage": "Dekking",
+    "Measurement gaps": "Meetlacunes",
+    "No measurement gap detected.": "Geen meetlacune gedetecteerd.",
+    "Partial coverage: availability only reflects part of the period.": "Gedeeltelijke dekking: beschikbaarheid weerspiegelt slechts een deel van de periode."
   },
   "pl": {
     "Global Data": "Dane globalne",
@@ -4716,7 +4766,12 @@
     "Loading…": "Ładowanie…",
     "No AI credit history recorded yet": "Nie zarejestrowano jeszcze historii kredytów AI",
     "History only contains months that were actually recorded; nothing is back-filled.": "Historia zawiera tylko miesiące, które faktycznie zarejestrowano; nic nie jest uzupełniane wstecznie.",
-    "Credit packs": "Pakiety kredytów"
+    "Credit packs": "Pakiety kredytów",
+    "Availability covers recorded checks only; gaps never count as available.": "Dostępność uwzględnia wyłącznie zarejestrowane kontrole; luki nigdy nie są liczone jako dostępność.",
+    "Coverage": "Pokrycie",
+    "Measurement gaps": "Luki w pomiarach",
+    "No measurement gap detected.": "Nie wykryto luk w pomiarach.",
+    "Partial coverage: availability only reflects part of the period.": "Pokrycie częściowe: dostępność odzwierciedla tylko część okresu."
   },
   "ru": {
     "Global Data": "Глобальные данные",
@@ -5145,7 +5200,12 @@
     "Loading…": "Загрузка…",
     "No AI credit history recorded yet": "История кредитов ИИ пока не записана",
     "History only contains months that were actually recorded; nothing is back-filled.": "История содержит только фактически записанные месяцы; ничего не восстанавливается задним числом.",
-    "Credit packs": "Пакеты кредитов"
+    "Credit packs": "Пакеты кредитов",
+    "Availability covers recorded checks only; gaps never count as available.": "Доступность учитывает только зарегистрированные проверки; пропуски никогда не считаются доступными.",
+    "Coverage": "Покрытие",
+    "Measurement gaps": "Пропуски измерений",
+    "No measurement gap detected.": "Пропусков измерений не обнаружено.",
+    "Partial coverage: availability only reflects part of the period.": "Частичное покрытие: доступность отражает только часть периода."
   },
   "uk": {
     "Global Data": "Глобальні дані",
@@ -5574,7 +5634,12 @@
     "Loading…": "Завантаження…",
     "No AI credit history recorded yet": "Історію кредитів ШІ ще не записано",
     "History only contains months that were actually recorded; nothing is back-filled.": "Історія містить лише фактично записані місяці; нічого не відновлюється заднім числом.",
-    "Credit packs": "Пакети кредитів"
+    "Credit packs": "Пакети кредитів",
+    "Availability covers recorded checks only; gaps never count as available.": "Доступність враховує лише зареєстровані перевірки; прогалини ніколи не вважаються доступними.",
+    "Coverage": "Покриття",
+    "Measurement gaps": "Прогалини вимірювання",
+    "No measurement gap detected.": "Прогалин вимірювання не виявлено.",
+    "Partial coverage: availability only reflects part of the period.": "Часткове покриття: доступність відображає лише частину періоду."
   },
   "el": {
     "Global Data": "Καθολικά δεδομένα",
@@ -6003,7 +6068,12 @@
     "Loading…": "Φόρτωση…",
     "No AI credit history recorded yet": "Δεν έχει καταγραφεί ακόμη ιστορικό πιστώσεων AI",
     "History only contains months that were actually recorded; nothing is back-filled.": "Το ιστορικό περιέχει μόνο μήνες που καταγράφηκαν πραγματικά· τίποτα δεν συμπληρώνεται αναδρομικά.",
-    "Credit packs": "Πακέτα πιστώσεων"
+    "Credit packs": "Πακέτα πιστώσεων",
+    "Availability covers recorded checks only; gaps never count as available.": "Η διαθεσιμότητα καλύπτει μόνο τους καταγεγραμμένους ελέγχους· τα κενά δεν υπολογίζονται ποτέ ως διαθέσιμα.",
+    "Coverage": "Κάλυψη",
+    "Measurement gaps": "Κενά μέτρησης",
+    "No measurement gap detected.": "Δεν εντοπίστηκε κενό μέτρησης.",
+    "Partial coverage: availability only reflects part of the period.": "Μερική κάλυψη: η διαθεσιμότητα αντανακλά μόνο μέρος της περιόδου."
   },
   "sv": {
     "Global Data": "Globala data",
@@ -6432,7 +6502,12 @@
     "Loading…": "Laddar…",
     "No AI credit history recorded yet": "Ingen historik över AI-krediter har registrerats ännu",
     "History only contains months that were actually recorded; nothing is back-filled.": "Historiken innehåller bara månader som faktiskt har registrerats; inget fylls i retroaktivt.",
-    "Credit packs": "Kreditpaket"
+    "Credit packs": "Kreditpaket",
+    "Availability covers recorded checks only; gaps never count as available.": "Tillgängligheten omfattar endast registrerade kontroller; luckor räknas aldrig som tillgängliga.",
+    "Coverage": "Täckning",
+    "Measurement gaps": "Mätluckor",
+    "No measurement gap detected.": "Ingen mätlucka upptäckt.",
+    "Partial coverage: availability only reflects part of the period.": "Partiell täckning: tillgängligheten speglar endast en del av perioden."
   },
   "tr": {
     "Global Data": "Küresel veriler",
@@ -6861,7 +6936,12 @@
     "Loading…": "Yükleniyor…",
     "No AI credit history recorded yet": "Henüz kaydedilmiş yapay zekâ kredisi geçmişi yok",
     "History only contains months that were actually recorded; nothing is back-filled.": "Geçmiş yalnızca gerçekten kaydedilmiş ayları içerir; geriye dönük hiçbir şey doldurulmaz.",
-    "Credit packs": "Kredi paketleri"
+    "Credit packs": "Kredi paketleri",
+    "Availability covers recorded checks only; gaps never count as available.": "Kullanılabilirlik yalnızca kaydedilen kontrolleri kapsar; boşluklar hiçbir zaman kullanılabilir sayılmaz.",
+    "Coverage": "Kapsam",
+    "Measurement gaps": "Ölçüm boşlukları",
+    "No measurement gap detected.": "Ölçüm boşluğu tespit edilmedi.",
+    "Partial coverage: availability only reflects part of the period.": "Kısmi kapsam: kullanılabilirlik yalnızca dönemin bir bölümünü yansıtır."
   },
   "cs": {
     "Global Data": "Globální data",
@@ -7290,7 +7370,12 @@
     "Loading…": "Načítání…",
     "No AI credit history recorded yet": "Zatím nebyla zaznamenána žádná historie AI kreditů",
     "History only contains months that were actually recorded; nothing is back-filled.": "Historie obsahuje pouze měsíce, které byly skutečně zaznamenány; nic se zpětně nedopočítává.",
-    "Credit packs": "Balíčky kreditů"
+    "Credit packs": "Balíčky kreditů",
+    "Availability covers recorded checks only; gaps never count as available.": "Dostupnost zahrnuje pouze zaznamenané kontroly; mezery se nikdy nepočítají jako dostupné.",
+    "Coverage": "Pokrytí",
+    "Measurement gaps": "Mezery v měření",
+    "No measurement gap detected.": "Nebyla zjištěna žádná mezera v měření.",
+    "Partial coverage: availability only reflects part of the period.": "Částečné pokrytí: dostupnost odráží jen část období."
   },
   "ka": {
     "Global Data": "გლობალური მონაცემები",
@@ -7719,7 +7804,12 @@
     "Loading…": "იტვირთება…",
     "No AI credit history recorded yet": "AI კრედიტების ისტორია ჯერ არ დაფიქსირებულა",
     "History only contains months that were actually recorded; nothing is back-filled.": "ისტორია მხოლოდ რეალურად დაფიქსირებულ თვეებს შეიცავს; არაფერი ივსება უკანა რიცხვით.",
-    "Credit packs": "კრედიტის პაკეტები"
+    "Credit packs": "კრედიტის პაკეტები",
+    "Availability covers recorded checks only; gaps never count as available.": "ხელმისაწვდომობა მოიცავს მხოლოდ დაფიქსირებულ შემოწმებებს; ხარვეზები არასდროს ითვლება ხელმისაწვდომად.",
+    "Coverage": "დაფარვა",
+    "Measurement gaps": "გაზომვის ხარვეზები",
+    "No measurement gap detected.": "გაზომვის ხარვეზი არ დაფიქსირებულა.",
+    "Partial coverage: availability only reflects part of the period.": "ნაწილობრივი დაფარვა: ხელმისაწვდომობა ასახავს პერიოდის მხოლოდ ნაწილს."
   },
   "hy": {
     "Global Data": "Գլոբալ տվյալներ",
@@ -8148,7 +8238,12 @@
     "Loading…": "Բեռնվում է…",
     "No AI credit history recorded yet": "AI կրեդիտների պատմություն դեռ գրանցված չէ",
     "History only contains months that were actually recorded; nothing is back-filled.": "Պատմությունը պարունակում է միայն իրականում գրանցված ամիսները. ոչինչ հետադարձ չի լրացվում։",
-    "Credit packs": "Կրեդիտային փաթեթներ"
+    "Credit packs": "Կրեդիտային փաթեթներ",
+    "Availability covers recorded checks only; gaps never count as available.": "Հասանելիությունը ներառում է միայն գրանցված ստուգումները. բացերը երբեք չեն համարվում հասանելի։",
+    "Coverage": "Ընդգրկվածություն",
+    "Measurement gaps": "Չափման բացեր",
+    "No measurement gap detected.": "Չափման բացեր չեն հայտնաբերվել։",
+    "Partial coverage: availability only reflects part of the period.": "Մասնակի ընդգրկվածություն. հասանելիությունն արտացոլում է ժամանակահատվածի միայն մի մասը։"
   },
   "ar": {
     "Global Data": "البيانات العالمية",
@@ -8577,7 +8672,12 @@
     "Loading…": "جارٍ التحميل…",
     "No AI credit history recorded yet": "لم يُسجَّل أي سجل لأرصدة الذكاء الاصطناعي حتى الآن",
     "History only contains months that were actually recorded; nothing is back-filled.": "يحتوي السجل فقط على الأشهر التي سُجّلت فعليًا؛ لا يتم ملء أي بيانات بأثر رجعي.",
-    "Credit packs": "باقات الأرصدة"
+    "Credit packs": "باقات الأرصدة",
+    "Availability covers recorded checks only; gaps never count as available.": "تشمل الإتاحة الفحوصات المسجلة فقط؛ ولا تُحتسب الفجوات أبدًا على أنها متاحة.",
+    "Coverage": "التغطية",
+    "Measurement gaps": "فجوات القياس",
+    "No measurement gap detected.": "لم يتم رصد أي فجوة قياس.",
+    "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة."
   },
   "ar-EG": {
     "Global Data": "البيانات العالمية",
@@ -9006,7 +9106,12 @@
     "Loading…": "جارٍ التحميل…",
     "No AI credit history recorded yet": "لم يُسجَّل أي سجل لأرصدة الذكاء الاصطناعي حتى الآن",
     "History only contains months that were actually recorded; nothing is back-filled.": "يحتوي السجل فقط على الأشهر التي سُجّلت فعليًا؛ لا يتم ملء أي بيانات بأثر رجعي.",
-    "Credit packs": "باقات الأرصدة"
+    "Credit packs": "باقات الأرصدة",
+    "Availability covers recorded checks only; gaps never count as available.": "تشمل الإتاحة الفحوصات المسجلة فقط؛ ولا تُحتسب الفجوات أبدًا على أنها متاحة.",
+    "Coverage": "التغطية",
+    "Measurement gaps": "فجوات القياس",
+    "No measurement gap detected.": "لم يتم رصد أي فجوة قياس.",
+    "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة."
   },
   "he": {
     "Global Data": "נתונים גלובליים",
@@ -9435,7 +9540,12 @@
     "Loading…": "טוען…",
     "No AI credit history recorded yet": "טרם נרשמה היסטוריית קרדיטים של AI",
     "History only contains months that were actually recorded; nothing is back-filled.": "ההיסטוריה כוללת רק חודשים שנרשמו בפועל; דבר אינו מושלם בדיעבד.",
-    "Credit packs": "חבילות קרדיטים"
+    "Credit packs": "חבילות קרדיטים",
+    "Availability covers recorded checks only; gaps never count as available.": "הזמינות מתייחסת לבדיקות שנרשמו בלבד; פערים לעולם אינם נחשבים כזמינים.",
+    "Coverage": "כיסוי",
+    "Measurement gaps": "פערי מדידה",
+    "No measurement gap detected.": "לא זוהה פער מדידה.",
+    "Partial coverage: availability only reflects part of the period.": "כיסוי חלקי: הזמינות משקפת רק חלק מהתקופה."
   },
   "fa": {
     "Global Data": "داده های جهانی",
@@ -9864,7 +9974,12 @@
     "Loading…": "در حال بارگذاری…",
     "No AI credit history recorded yet": "هنوز تاریخچه‌ای از اعتبارهای هوش مصنوعی ثبت نشده است",
     "History only contains months that were actually recorded; nothing is back-filled.": "تاریخچه فقط شامل ماه‌هایی است که واقعاً ثبت شده‌اند؛ چیزی به‌صورت بازنگرانه پر نمی‌شود.",
-    "Credit packs": "بسته‌های اعتبار"
+    "Credit packs": "بسته‌های اعتبار",
+    "Availability covers recorded checks only; gaps never count as available.": "دسترس‌پذیری فقط شامل بررسی‌های ثبت‌شده است؛ شکاف‌ها هرگز به‌عنوان دسترس‌پذیر محاسبه نمی‌شوند.",
+    "Coverage": "پوشش",
+    "Measurement gaps": "شکاف‌های اندازه‌گیری",
+    "No measurement gap detected.": "هیچ شکاف اندازه‌گیری شناسایی نشد.",
+    "Partial coverage: availability only reflects part of the period.": "پوشش جزئی: دسترس‌پذیری فقط بخشی از بازه زمانی را نشان می‌دهد."
   },
   "sw": {
     "Global Data": "Data za kimataifa",
@@ -10293,7 +10408,12 @@
     "Loading…": "Inapakia…",
     "No AI credit history recorded yet": "Bado hakuna historia ya mikopo ya AI iliyorekodiwa",
     "History only contains months that were actually recorded; nothing is back-filled.": "Historia ina miezi tu iliyorekodiwa kikweli; hakuna kinachojazwa kwa nyuma.",
-    "Credit packs": "Vifurushi vya mikopo"
+    "Credit packs": "Vifurushi vya mikopo",
+    "Availability covers recorded checks only; gaps never count as available.": "Upatikanaji unahusisha ukaguzi uliorekodiwa pekee; mapengo hayahesabiwi kamwe kama yanayopatikana.",
+    "Coverage": "Ufunikaji",
+    "Measurement gaps": "Mapengo ya vipimo",
+    "No measurement gap detected.": "Hakuna pengo la kipimo lililogunduliwa.",
+    "Partial coverage: availability only reflects part of the period.": "Ufunikaji wa sehemu: upatikanaji unaonyesha sehemu tu ya kipindi."
   },
   "am": {
     "Global Data": "ዓለም አቀፍ ውሂብ",
@@ -10722,7 +10842,12 @@
     "Loading…": "በመጫን ላይ…",
     "No AI credit history recorded yet": "እስካሁን የተመዘገበ የAI ክሬዲት ታሪክ የለም",
     "History only contains months that were actually recorded; nothing is back-filled.": "ታሪኩ በእርግጥ የተመዘገቡ ወራትን ብቻ ይይዛል፤ ምንም ወደ ኋላ አይሞላም።",
-    "Credit packs": "የክሬዲት ጥቅሎች"
+    "Credit packs": "የክሬዲት ጥቅሎች",
+    "Availability covers recorded checks only; gaps never count as available.": "ተደራሽነት የተመዘገቡ ፍተሻዎችን ብቻ ያካትታል፤ ክፍተቶች እንደ ተደራሽ ተቆጥረው አያውቁም።",
+    "Coverage": "ሽፋን",
+    "Measurement gaps": "የመለኪያ ክፍተቶች",
+    "No measurement gap detected.": "ምንም የመለኪያ ክፍተት አልተገኘም።",
+    "Partial coverage: availability only reflects part of the period.": "ከፊል ሽፋን፦ ተደራሽነት የጊዜ ወቅቱን ከፊል ብቻ ያንጸባርቃል።"
   },
   "af": {
     "Global Data": "Globale data",
@@ -11151,7 +11276,12 @@
     "Loading…": "Laai tans…",
     "No AI credit history recorded yet": "Nog geen KI-kredietgeskiedenis aangeteken nie",
     "History only contains months that were actually recorded; nothing is back-filled.": "Die geskiedenis bevat slegs maande wat werklik aangeteken is; niks word agterna ingevul nie.",
-    "Credit packs": "Kredietpakkette"
+    "Credit packs": "Kredietpakkette",
+    "Availability covers recorded checks only; gaps never count as available.": "Beskikbaarheid dek slegs aangetekende kontroles; gapings tel nooit as beskikbaar nie.",
+    "Coverage": "Dekking",
+    "Measurement gaps": "Metingsgapings",
+    "No measurement gap detected.": "Geen metingsgaping bespeur nie.",
+    "Partial coverage: availability only reflects part of the period.": "Gedeeltelike dekking: beskikbaarheid weerspieël slegs 'n deel van die tydperk."
   },
   "ha": {
     "Global Data": "Bayanan duniya",
@@ -11580,7 +11710,12 @@
     "Loading…": "Ana lodawa…",
     "No AI credit history recorded yet": "Ba a riga an yi rikodin tarihin kiredit ɗin AI ba",
     "History only contains months that were actually recorded; nothing is back-filled.": "Tarihin yana ƙunshe da watannin da aka yi rikodinsu da gaske kawai; ba a cike komai a baya ba.",
-    "Credit packs": "Fakitin kiredit"
+    "Credit packs": "Fakitin kiredit",
+    "Availability covers recorded checks only; gaps never count as available.": "Samuwa yana ƙunshe da binciken da aka rubuta kawai; ba a taɓa ƙidaya gibi a matsayin samuwa ba.",
+    "Coverage": "Rufewa",
+    "Measurement gaps": "Gibin awo",
+    "No measurement gap detected.": "Ba a gano gibin awo ba.",
+    "Partial coverage: availability only reflects part of the period.": "Rufewa a wani ɓangare: samuwa yana nuna wani ɓangare ne kawai na lokacin."
   },
   "zh": {
     "Global Data": "全球数据",
@@ -12009,7 +12144,12 @@
     "Loading…": "加载中…",
     "No AI credit history recorded yet": "尚未记录任何 AI 额度历史",
     "History only contains months that were actually recorded; nothing is back-filled.": "历史记录仅包含实际记录的月份；不会回填任何数据。",
-    "Credit packs": "积分包"
+    "Credit packs": "积分包",
+    "Availability covers recorded checks only; gaps never count as available.": "可用性仅涵盖已记录的检测；缺失的时段绝不计为可用。",
+    "Coverage": "覆盖率",
+    "Measurement gaps": "测量缺口",
+    "No measurement gap detected.": "未检测到测量缺口。",
+    "Partial coverage: availability only reflects part of the period.": "部分覆盖：可用性仅反映该时段的一部分。"
   },
   "ja": {
     "Global Data": "グローバルデータ",
@@ -12438,7 +12578,12 @@
     "Loading…": "読み込み中…",
     "No AI credit history recorded yet": "AIクレジットの履歴はまだ記録されていません",
     "History only contains months that were actually recorded; nothing is back-filled.": "履歴には実際に記録された月のみが含まれます。過去分の補完は行われません。",
-    "Credit packs": "クレジットパック"
+    "Credit packs": "クレジットパック",
+    "Availability covers recorded checks only; gaps never count as available.": "可用性は記録されたチェックのみを対象とし、欠測期間が可用として計上されることはありません。",
+    "Coverage": "カバレッジ",
+    "Measurement gaps": "計測ギャップ",
+    "No measurement gap detected.": "計測ギャップは検出されませんでした。",
+    "Partial coverage: availability only reflects part of the period.": "部分的なカバレッジ：可用性は期間の一部のみを反映しています。"
   },
   "ko": {
     "Global Data": "글로벌 데이터",
@@ -12867,7 +13012,12 @@
     "Loading…": "로드 중…",
     "No AI credit history recorded yet": "아직 기록된 AI 크레딧 내역이 없습니다",
     "History only contains months that were actually recorded; nothing is back-filled.": "내역에는 실제로 기록된 달만 포함되며 소급하여 채우지 않습니다.",
-    "Credit packs": "크레딧 팩"
+    "Credit packs": "크레딧 팩",
+    "Availability covers recorded checks only; gaps never count as available.": "가용성은 기록된 점검만 포함하며, 공백 구간은 절대 가용으로 간주되지 않습니다.",
+    "Coverage": "커버리지",
+    "Measurement gaps": "측정 공백",
+    "No measurement gap detected.": "감지된 측정 공백이 없습니다.",
+    "Partial coverage: availability only reflects part of the period.": "부분 커버리지: 가용성은 기간의 일부만 반영합니다."
   },
   "hi": {
     "Global Data": "वैश्विक डेटा",
@@ -13296,7 +13446,12 @@
     "Loading…": "लोड हो रहा है…",
     "No AI credit history recorded yet": "अभी तक कोई AI क्रेडिट इतिहास दर्ज नहीं है",
     "History only contains months that were actually recorded; nothing is back-filled.": "इतिहास में केवल वे महीने शामिल हैं जो वास्तव में दर्ज किए गए थे; कुछ भी बाद में नहीं भरा जाता।",
-    "Credit packs": "क्रेडिट पैक"
+    "Credit packs": "क्रेडिट पैक",
+    "Availability covers recorded checks only; gaps never count as available.": "उपलब्धता में केवल दर्ज की गई जांचें शामिल हैं; अंतराल को कभी उपलब्ध नहीं गिना जाता।",
+    "Coverage": "कवरेज",
+    "Measurement gaps": "माप अंतराल",
+    "No measurement gap detected.": "कोई माप अंतराल नहीं मिला।",
+    "Partial coverage: availability only reflects part of the period.": "आंशिक कवरेज: उपलब्धता केवल अवधि के एक हिस्से को दर्शाती है।"
   },
   "bn": {
     "Global Data": "বৈশ্বিক ডেটা",
@@ -13725,7 +13880,12 @@
     "Loading…": "লোড হচ্ছে…",
     "No AI credit history recorded yet": "এখনও কোনো AI ক্রেডিট ইতিহাস রেকর্ড করা হয়নি",
     "History only contains months that were actually recorded; nothing is back-filled.": "ইতিহাসে শুধুমাত্র সেই মাসগুলো আছে যা প্রকৃতপক্ষে রেকর্ড করা হয়েছে; কিছুই পরে পূরণ করা হয় না।",
-    "Credit packs": "ক্রেডিট প্যাক"
+    "Credit packs": "ক্রেডিট প্যাক",
+    "Availability covers recorded checks only; gaps never count as available.": "প্রাপ্যতা শুধুমাত্র রেকর্ড করা চেকগুলিকে বিবেচনা করে; ফাঁকগুলি কখনোই প্রাপ্য হিসেবে গণ্য হয় না।",
+    "Coverage": "কভারেজ",
+    "Measurement gaps": "পরিমাপের ফাঁক",
+    "No measurement gap detected.": "কোনো পরিমাপের ফাঁক শনাক্ত হয়নি।",
+    "Partial coverage: availability only reflects part of the period.": "আংশিক কভারেজ: প্রাপ্যতা কেবল সময়কালের একটি অংশ প্রতিফলিত করে।"
   },
   "ur": {
     "Global Data": "عالمی ڈیٹا",
@@ -14154,7 +14314,12 @@
     "Loading…": "لوڈ ہو رہا ہے…",
     "No AI credit history recorded yet": "ابھی تک AI کریڈٹس کی کوئی تاریخ ریکارڈ نہیں ہوئی",
     "History only contains months that were actually recorded; nothing is back-filled.": "تاریخ میں صرف وہی مہینے شامل ہیں جو واقعی ریکارڈ کیے گئے؛ کچھ بھی بعد میں نہیں بھرا جاتا۔",
-    "Credit packs": "کریڈٹ پیکس"
+    "Credit packs": "کریڈٹ پیکس",
+    "Availability covers recorded checks only; gaps never count as available.": "دستیابی صرف ریکارڈ شدہ جانچ پر مشتمل ہے؛ خلا کو کبھی دستیاب شمار نہیں کیا جاتا۔",
+    "Coverage": "کوریج",
+    "Measurement gaps": "پیمائش کے خلا",
+    "No measurement gap detected.": "پیمائش میں کوئی خلا نہیں ملا۔",
+    "Partial coverage: availability only reflects part of the period.": "جزوی کوریج: دستیابی مدت کے صرف ایک حصے کی عکاسی کرتی ہے۔"
   },
   "ta": {
     "Global Data": "உலகளாவிய தரவு",
@@ -14583,7 +14748,12 @@
     "Loading…": "ஏற்றுகிறது…",
     "No AI credit history recorded yet": "AI கிரெடிட் வரலாறு இன்னும் பதிவு செய்யப்படவில்லை",
     "History only contains months that were actually recorded; nothing is back-filled.": "உண்மையில் பதிவு செய்யப்பட்ட மாதங்கள் மட்டுமே வரலாற்றில் உள்ளன; எதுவும் பின்னோக்கி நிரப்பப்படுவதில்லை.",
-    "Credit packs": "கிரெடிட் தொகுப்புகள்"
+    "Credit packs": "கிரெடிட் தொகுப்புகள்",
+    "Availability covers recorded checks only; gaps never count as available.": "கிடைப்புத்தன்மை பதிவு செய்யப்பட்ட சோதனைகளை மட்டுமே உள்ளடக்கும்; இடைவெளிகள் ஒருபோதும் கிடைப்பதாகக் கணக்கிடப்படாது.",
+    "Coverage": "கவரேஜ்",
+    "Measurement gaps": "அளவீட்டு இடைவெளிகள்",
+    "No measurement gap detected.": "அளவீட்டு இடைவெளி எதுவும் கண்டறியப்படவில்லை.",
+    "Partial coverage: availability only reflects part of the period.": "பகுதி கவரேஜ்: கிடைப்புத்தன்மை காலத்தின் ஒரு பகுதியை மட்டுமே பிரதிபலிக்கிறது."
   },
   "pa": {
     "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
@@ -15012,7 +15182,12 @@
     "Loading…": "ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",
     "No AI credit history recorded yet": "ਅਜੇ ਤੱਕ ਕੋਈ AI ਕ੍ਰੈਡਿਟ ਇਤਿਹਾਸ ਦਰਜ ਨਹੀਂ ਕੀਤਾ ਗਿਆ",
     "History only contains months that were actually recorded; nothing is back-filled.": "ਇਤਿਹਾਸ ਵਿੱਚ ਸਿਰਫ਼ ਉਹੀ ਮਹੀਨੇ ਹਨ ਜੋ ਸੱਚਮੁੱਚ ਦਰਜ ਕੀਤੇ ਗਏ ਸਨ; ਕੁਝ ਵੀ ਬਾਅਦ ਵਿੱਚ ਨਹੀਂ ਭਰਿਆ ਜਾਂਦਾ।",
-    "Credit packs": "ਕ੍ਰੈਡਿਟ ਪੈਕ"
+    "Credit packs": "ਕ੍ਰੈਡਿਟ ਪੈਕ",
+    "Availability covers recorded checks only; gaps never count as available.": "ਉਪਲਬਧਤਾ ਸਿਰਫ਼ ਦਰਜ ਕੀਤੀਆਂ ਜਾਂਚਾਂ ਨੂੰ ਸ਼ਾਮਲ ਕਰਦੀ ਹੈ; ਖਾਲੀ ਅੰਤਰਾਲ ਕਦੇ ਵੀ ਉਪਲਬਧ ਨਹੀਂ ਗਿਣੇ ਜਾਂਦੇ।",
+    "Coverage": "ਕਵਰੇਜ",
+    "Measurement gaps": "ਮਾਪ ਦੇ ਅੰਤਰਾਲ",
+    "No measurement gap detected.": "ਕੋਈ ਮਾਪ ਅੰਤਰਾਲ ਨਹੀਂ ਮਿਲਿਆ।",
+    "Partial coverage: availability only reflects part of the period.": "ਅੰਸ਼ਕ ਕਵਰੇਜ: ਉਪਲਬਧਤਾ ਸਿਰਫ਼ ਮਿਆਦ ਦੇ ਇੱਕ ਹਿੱਸੇ ਨੂੰ ਦਰਸਾਉਂਦੀ ਹੈ।"
   },
   "ne": {
     "Global Data": "विश्वव्यापी डेटा",
@@ -15441,7 +15616,12 @@
     "Loading…": "लोड हुँदैछ…",
     "No AI credit history recorded yet": "अहिलेसम्म कुनै एआई क्रेडिट इतिहास रेकर्ड गरिएको छैन",
     "History only contains months that were actually recorded; nothing is back-filled.": "इतिहासमा वास्तवमै रेकर्ड गरिएका महिनाहरू मात्र हुन्छन्; कुनै पनि पछि भरिएको छैन।",
-    "Credit packs": "क्रेडिट प्याकहरू"
+    "Credit packs": "क्रेडिट प्याकहरू",
+    "Availability covers recorded checks only; gaps never count as available.": "उपलब्धतामा दर्ता गरिएका जाँचहरू मात्र समावेश हुन्छन्; खाली अन्तरालहरू कहिल्यै उपलब्ध गणना गरिँदैनन्।",
+    "Coverage": "कभरेज",
+    "Measurement gaps": "मापन अन्तरालहरू",
+    "No measurement gap detected.": "कुनै मापन अन्तराल फेला परेन।",
+    "Partial coverage: availability only reflects part of the period.": "आंशिक कभरेज: उपलब्धताले अवधिको केही भाग मात्र झल्काउँछ।"
   },
   "vi": {
     "Global Data": "Dữ liệu toàn cầu",
@@ -15870,7 +16050,12 @@
     "Loading…": "Đang tải…",
     "No AI credit history recorded yet": "Chưa có lịch sử tín dụng AI nào được ghi nhận",
     "History only contains months that were actually recorded; nothing is back-filled.": "Lịch sử chỉ gồm các tháng thực sự được ghi nhận; không có dữ liệu nào được điền bù.",
-    "Credit packs": "Gói tín dụng"
+    "Credit packs": "Gói tín dụng",
+    "Availability covers recorded checks only; gaps never count as available.": "Tính khả dụng chỉ bao gồm các lần kiểm tra đã ghi nhận; các khoảng trống không bao giờ được tính là khả dụng.",
+    "Coverage": "Độ phủ",
+    "Measurement gaps": "Khoảng trống đo lường",
+    "No measurement gap detected.": "Không phát hiện khoảng trống đo lường.",
+    "Partial coverage: availability only reflects part of the period.": "Độ phủ một phần: tính khả dụng chỉ phản ánh một phần của kỳ."
   },
   "th": {
     "Global Data": "ข้อมูลทั่วโลก",
@@ -16299,7 +16484,12 @@
     "Loading…": "กำลังโหลด…",
     "No AI credit history recorded yet": "ยังไม่มีประวัติเครดิต AI ที่บันทึกไว้",
     "History only contains months that were actually recorded; nothing is back-filled.": "ประวัติมีเฉพาะเดือนที่บันทึกไว้จริงเท่านั้น ไม่มีการเติมข้อมูลย้อนหลัง",
-    "Credit packs": "แพ็กเครดิต"
+    "Credit packs": "แพ็กเครดิต",
+    "Availability covers recorded checks only; gaps never count as available.": "ความพร้อมใช้งานครอบคลุมเฉพาะการตรวจสอบที่บันทึกไว้เท่านั้น ช่วงที่ขาดหายจะไม่ถูกนับเป็นพร้อมใช้งาน",
+    "Coverage": "ความครอบคลุม",
+    "Measurement gaps": "ช่วงที่ขาดการวัด",
+    "No measurement gap detected.": "ไม่พบช่วงที่ขาดการวัด",
+    "Partial coverage: availability only reflects part of the period.": "ครอบคลุมบางส่วน: ความพร้อมใช้งานสะท้อนเพียงบางส่วนของช่วงเวลา"
   },
   "id": {
     "Global Data": "Data global",
@@ -16728,7 +16918,12 @@
     "Loading…": "Memuat…",
     "No AI credit history recorded yet": "Belum ada riwayat kredit AI yang tercatat",
     "History only contains months that were actually recorded; nothing is back-filled.": "Riwayat hanya berisi bulan-bulan yang benar-benar tercatat; tidak ada data yang diisi ulang.",
-    "Credit packs": "Paket kredit"
+    "Credit packs": "Paket kredit",
+    "Availability covers recorded checks only; gaps never count as available.": "Ketersediaan hanya mencakup pemeriksaan yang tercatat; celah tidak pernah dihitung sebagai tersedia.",
+    "Coverage": "Cakupan",
+    "Measurement gaps": "Celah pengukuran",
+    "No measurement gap detected.": "Tidak ada celah pengukuran yang terdeteksi.",
+    "Partial coverage: availability only reflects part of the period.": "Cakupan parsial: ketersediaan hanya mencerminkan sebagian periode."
   },
   "ms": {
     "Global Data": "Data global",
@@ -17157,7 +17352,12 @@
     "Loading…": "Memuatkan…",
     "No AI credit history recorded yet": "Belum ada sejarah kredit AI direkodkan",
     "History only contains months that were actually recorded; nothing is back-filled.": "Sejarah hanya mengandungi bulan yang benar-benar direkodkan; tiada data diisi semula.",
-    "Credit packs": "Pek kredit"
+    "Credit packs": "Pek kredit",
+    "Availability covers recorded checks only; gaps never count as available.": "Ketersediaan hanya merangkumi pemeriksaan yang direkodkan; jurang tidak pernah dikira sebagai tersedia.",
+    "Coverage": "Liputan",
+    "Measurement gaps": "Jurang pengukuran",
+    "No measurement gap detected.": "Tiada jurang pengukuran dikesan.",
+    "Partial coverage: availability only reflects part of the period.": "Liputan separa: ketersediaan hanya mencerminkan sebahagian daripada tempoh."
   },
   "tl": {
     "Global Data": "Pandaigdigang datos",
@@ -17586,7 +17786,12 @@
     "Loading…": "Naglo-load…",
     "No AI credit history recorded yet": "Wala pang naitalang kasaysayan ng AI credit",
     "History only contains months that were actually recorded; nothing is back-filled.": "Ang kasaysayan ay naglalaman lamang ng mga buwang talagang naitala; walang pinunan pabalik.",
-    "Credit packs": "Mga credit pack"
+    "Credit packs": "Mga credit pack",
+    "Availability covers recorded checks only; gaps never count as available.": "Ang availability ay sumasaklaw lamang sa mga naitalang check; ang mga puwang ay hindi kailanman ibinibilang bilang available.",
+    "Coverage": "Saklaw",
+    "Measurement gaps": "Mga puwang sa pagsukat",
+    "No measurement gap detected.": "Walang natukoy na puwang sa pagsukat.",
+    "Partial coverage: availability only reflects part of the period.": "Bahagyang saklaw: ang availability ay sumasalamin lamang sa bahagi ng panahon."
   },
   "my": {
     "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
@@ -18015,7 +18220,12 @@
     "Loading…": "တင်နေသည်…",
     "No AI credit history recorded yet": "AI ခရက်ဒစ် မှတ်တမ်း မရှိသေးပါ",
     "History only contains months that were actually recorded; nothing is back-filled.": "မှတ်တမ်းတွင် အမှန်တကယ် မှတ်တမ်းတင်ထားသော လများသာ ပါဝင်သည်။ နောက်ပြန်ဖြည့်ထားခြင်း မရှိပါ။",
-    "Credit packs": "ခရက်ဒစ်ပက်ကေ့ချ်များ"
+    "Credit packs": "ခရက်ဒစ်ပက်ကေ့ချ်များ",
+    "Availability covers recorded checks only; gaps never count as available.": "ရရှိနိုင်မှုတွင် မှတ်တမ်းတင်ထားသော စစ်ဆေးမှုများကိုသာ ထည့်သွင်းထားပြီး ကွာဟချက်များကို ရရှိနိုင်သည်ဟု ဘယ်တော့မှ မရေတွက်ပါ။",
+    "Coverage": "အကျုံးဝင်မှု",
+    "Measurement gaps": "တိုင်းတာမှု ကွာဟချက်များ",
+    "No measurement gap detected.": "တိုင်းတာမှု ကွာဟချက် မတွေ့ရှိပါ။",
+    "Partial coverage: availability only reflects part of the period.": "တစ်စိတ်တစ်ပိုင်း အကျုံးဝင်မှု - ရရှိနိုင်မှုသည် ကာလ၏ အစိတ်အပိုင်းတစ်ခုကိုသာ ထင်ဟပ်သည်။"
   },
   "km": {
     "Global Data": "ទិន្នន័យសកល",
@@ -18444,7 +18654,12 @@
     "Loading…": "កំពុងផ្ទុក…",
     "No AI credit history recorded yet": "មិនទាន់មានប្រវត្តិឥណទាន AI ត្រូវបានកត់ត្រាទេ",
     "History only contains months that were actually recorded; nothing is back-filled.": "ប្រវត្តិមានតែខែដែលបានកត់ត្រាពិតប្រាកដប៉ុណ្ណោះ គ្មានការបំពេញបន្ថែមបែបថយក្រោយទេ។",
-    "Credit packs": "កញ្ចប់ក្រេឌីត"
+    "Credit packs": "កញ្ចប់ក្រេឌីត",
+    "Availability covers recorded checks only; gaps never count as available.": "ភាពអាចរកបានរួមបញ្ចូលតែការត្រួតពិនិត្យដែលបានកត់ត្រាប៉ុណ្ណោះ។ ចន្លោះទទេមិនត្រូវបានរាប់ជាអាចរកបានទេ។",
+    "Coverage": "ការគ្របដណ្តប់",
+    "Measurement gaps": "ចន្លោះនៃការវាស់វែង",
+    "No measurement gap detected.": "រកមិនឃើញចន្លោះនៃការវាស់វែងទេ។",
+    "Partial coverage: availability only reflects part of the period.": "ការគ្របដណ្តប់មួយផ្នែក៖ ភាពអាចរកបានឆ្លុះបញ្ចាំងតែផ្នែកមួយនៃរយៈពេលប៉ុណ្ណោះ។"
   },
   "mn": {
     "Global Data": "Глобал өгөгдөл",
@@ -18873,6 +19088,11 @@
     "Loading…": "Ачаалж байна…",
     "No AI credit history recorded yet": "AI кредитийн түүх одоогоор бүртгэгдээгүй байна",
     "History only contains months that were actually recorded; nothing is back-filled.": "Түүх нь зөвхөн үнэхээр бүртгэгдсэн саруудыг агуулна; ямар ч мэдээллийг буцаан нөхөөгүй.",
-    "Credit packs": "Кредитийн багцууд"
+    "Credit packs": "Кредитийн багцууд",
+    "Availability covers recorded checks only; gaps never count as available.": "Хүртээмж нь зөвхөн бүртгэгдсэн шалгалтыг хамарна; зөрүү хэзээ ч хүртээмжтэй гэж тооцогдохгүй.",
+    "Coverage": "Хамрах хүрээ",
+    "Measurement gaps": "Хэмжилтийн цоорхойнууд",
+    "No measurement gap detected.": "Хэмжилтийн цоорхой илрээгүй.",
+    "Partial coverage: availability only reflects part of the period.": "Хэсэгчилсэн хамрах хүрээ: хүртээмж нь хугацааны зөвхөн нэг хэсгийг тусгана."
   }
 }

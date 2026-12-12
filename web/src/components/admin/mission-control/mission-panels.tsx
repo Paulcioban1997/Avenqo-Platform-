@@ -19,7 +19,7 @@ import {
 import type { Company, CompanyScope, Overview, PlatformNotification, StatisticsView } from "../platform-types";
 import { AvailabilityStrip, HorizontalBars, StackedBarChart } from "./mission-bars";
 import { DonutChart, LineAreaChart, monthLabel, type ChartSeries } from "./mission-charts";
-import { availabilitySummary, mrrCurrenciesOf, mrrSeriesFor, mrrViewFor, type MetricState, type MetricsStats, type PmcMetrics } from "./pmc-metrics";
+import { availabilitySummary, LOW_COVERAGE_PERCENT, mrrCurrenciesOf, mrrSeriesFor, mrrViewFor, type MetricState, type MetricsStats, type PmcMetrics } from "./pmc-metrics";
 import {
   aiUsageRows,
   axisMoney,
@@ -538,15 +538,41 @@ export function IncidentList({ metrics, locale, now, limit, t }: {
   );
 }
 
+const GAPS_SHOWN = 3;
+
+function formatSpan(seconds: number, locale: string): string {
+  const unit = seconds >= 86_400 ? "day" : seconds >= 3_600 ? "hour" : "minute";
+  const value = seconds / (unit === "day" ? 86_400 : unit === "hour" ? 3_600 : 60);
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: value >= 10 ? 0 : 1 }).format(value);
+}
+
 export function AvailabilityComponents({ metrics, locale, t }: { metrics: PmcMetrics; locale: string; t: Translate }) {
   const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 2, minimumFractionDigits: 0 });
+  const stamp = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
   const measured = metrics.availability.state === "ready" ? metrics.availability.data.components.filter((component) => component.measured) : [];
   if (measured.length === 0) return null;
   return (
-        <ul className="mc-incidents" data-testid="mission-availability-components" aria-label={t("Disponibilité par composant", "Availability by component")}>
-          {measured.map((component) => (
-            <li key={component.key}>
-              <span>{componentLabel(component, locale)}{component.uptimePercent !== null ? ` · ${percent.format(component.uptimePercent)} %` : ""}</span>
+    <div data-testid="mission-availability-components">
+      <p className="mc-note">
+        {t(
+          "La disponibilité porte uniquement sur les contrôles enregistrés ; les lacunes ne comptent jamais comme disponibles.",
+          "Availability covers recorded checks only; gaps never count as available.",
+        )}
+      </p>
+      <ul className="mc-incidents" aria-label={t("Disponibilité par composant", "Availability by component")}>
+        {measured.map((component) => {
+          const partial = component.coveragePercent !== null && component.coveragePercent < LOW_COVERAGE_PERCENT;
+          return (
+            <li key={component.key} data-testid={`mission-availability-${component.key}`}>
+              <span>
+                {componentLabel(component, locale)}{component.uptimePercent !== null ? ` · ${percent.format(component.uptimePercent)} %` : ""}
+                {component.coveragePercent !== null && (
+                  <small data-tone={partial ? "warn" : undefined}>
+                    {" · "}{t("Couverture", "Coverage")} {percent.format(component.coveragePercent)} %
+                    {component.expectedProbes !== null ? ` (${component.probes}/${component.expectedProbes} ${t("contrôles", "checks")})` : ""}
+                  </small>
+                )}
+              </span>
               <span>
                 {component.current
                   ? component.current.stale
@@ -558,9 +584,25 @@ export function AvailabilityComponents({ metrics, locale, t }: { metrics: PmcMet
                         : t("Injoignable", "Unreachable")
                   : t("Non évalué", "Not evaluated")}
               </span>
+              {component.coveragePercent !== null && (
+                <ul className="mc-gaps" aria-label={`${t("Lacunes de mesure", "Measurement gaps")} · ${componentLabel(component, locale)}`}>
+                  {component.gaps.length === 0 ? (
+                    <li>{t("Aucune lacune de mesure détectée.", "No measurement gap detected.")}</li>
+                  ) : (
+                    component.gaps.slice(0, GAPS_SHOWN).map((gap) => (
+                      <li key={`${gap.from}-${gap.to}`}>
+                        <time dateTime={gap.from}>{stamp.format(new Date(gap.from))}</time> → <time dateTime={gap.to}>{stamp.format(new Date(gap.to))}</time>
+                        {" · "}{formatSpan(gap.durationSeconds, locale)}
+                      </li>
+                    ))
+                  )}
+                </ul>
+              )}
             </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -593,16 +635,24 @@ export function HealthPanel({ data, apiLatencyMs, now, metrics, locale, t, actio
             </li>
           );
         })}
-        <li data-state={known ? "ok" : "not_evaluated"} data-testid="mission-availability">
-          <span className="mc-health-icon" data-tone={known ? "ok" : "muted"} aria-hidden="true">
-            {known ? <CheckCircle2 size={14} /> : <Info size={14} />}
+        <li data-state={known ? (summary?.partial ? "late" : "ok") : "not_evaluated"} data-testid="mission-availability">
+          <span className="mc-health-icon" data-tone={known ? (summary?.partial ? "warn" : "ok") : "muted"} aria-hidden="true">
+            {known ? (summary?.partial ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />) : <Info size={14} />}
           </span>
           <span>{t("Disponibilité mesurée", "Measured availability")}</span>
-          <span className="mc-health-val" data-tone={known ? "ok" : "muted"}>
+          <span className="mc-health-val" data-tone={known ? (summary?.partial ? "warn" : "ok") : "muted"}>
             {known ? `${percent.format(summary.percent as number)} % · ${summary.windowDays} ${t("jours", "days")}` : t("Non évalué", "Not evaluated")}
           </span>
         </li>
       </ul>
+      {summary?.partial && summary.coveragePercent !== null && (
+        <p className="mc-note" data-tone="warn" data-testid="mission-availability-coverage">
+          {t(
+            "Couverture partielle : la disponibilité ne reflète qu’une partie de la période.",
+            "Partial coverage: availability only reflects part of the period.",
+          )} {t("Couverture", "Coverage")} {percent.format(summary.coveragePercent)} %
+        </p>
+      )}
       {cells.length > 0 && <AvailabilityStrip ariaLabel={t("Disponibilité par jour", "Daily availability")} cells={cells} />}
       <IncidentList metrics={metrics} locale={locale} now={now} limit={1} t={t} />
     </Panel>

@@ -426,7 +426,7 @@ html:not(.dark) .mc-title h1 { text-shadow: none; }
 .mc-uptime-cells { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; height: 1.5em; }
 .mc-uptime-cells i { display: block; border-radius: 2px; background: color-mix(in srgb, var(--mc-text) 18%, transparent); }
 .mc-uptime-cells i[data-tone="ok"] { background: var(--mc-ok, #22e58f); }
-.mc-uptime-cells i[data-tone="warn"] { background: var(--mc-warn, #f5a524); }
+.mc-uptime-cells i[data-tone="warn"] { background: var(--mc-amber); }
 .mc-uptime-cells i[data-tone="bad"] { background: var(--mc-bad, #ff5d73); }
 .mc-uptime-cells i[data-active="true"] { outline: 2px solid var(--mc-text); outline-offset: 1px; }
 .mc-uptime-tip { margin: 0; min-height: 1.2em; font-size: 0.78em; color: var(--mc-dim); }
@@ -435,4 +435,11 @@ html:not(.dark) .mc-title h1 { text-shadow: none; }
 .mc-incidents time { white-space: nowrap; }
 .mc-chart-meta { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; flex-wrap: wrap; margin-bottom: 0.3em; }
 .mc-badge { display: inline-flex; align-items: center; padding: 0.1em 0.6em; border-radius: 999px; font-size: 0.78em; border: 1px solid var(--mc-line); }
-.mc-badge[data-tone="warn"] { color: var(--mc-warn, #f5a524); border-color: currentColor; }
+.mc-badge[data-tone="warn"] { color: var(--mc-amber); border-color: currentColor; }
+
+/* Measurement coverage and gaps */
+.mc-incidents li { flex-wrap: wrap; }
+.mc-gaps { flex: 1 1 100%; margin: 0; padding: 0; padding-inline-start: 1em; list-style: disc; display: grid; gap: 0.15em; font-size: 0.95em; }
+.mc-gaps li { display: list-item; color: var(--mc-faint); }
+.mc-note[data-tone="warn"], .mc-incidents small[data-tone="warn"] { color: var(--mc-amber); }
+.mc-incidents small { font-size: 1em; color: var(--mc-faint); }

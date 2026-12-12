@@ -244,7 +244,9 @@ export function MissionFooter({ updatedAt, security, availability, locale, t }: 
             <span>
               {availability?.percent == null
                 ? t("Non évalué", "Not evaluated")
-                : `${percent.format(availability.percent)} % (${availability.windowDays} ${t("jours", "days")})`}
+                : availability.partial && availability.coveragePercent !== null
+                  ? `${percent.format(availability.percent)} % · ${t("Couverture", "Coverage")} ${percent.format(availability.coveragePercent)} %`
+                  : `${percent.format(availability.percent)} % (${availability.windowDays} ${t("jours", "days")})`}
             </span>
           </div>
         </li>

@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
 import {
+  LOW_COVERAGE_PERCENT,
   availabilitySummary,
   parseAvailability,
   parseIncidents,
@@ -25,8 +27,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 afterEach(() => vi.unstubAllGlobals());
 
+const real = (name: string) => JSON.parse(readFileSync(`tests/fixtures/pmc-metrics-real/${name}.json`, "utf8"));
+
 interface Stub {
-  metrics?: "ready" | "empty" | "missing";
+  metrics?: "ready" | "empty" | "missing" | "real" | "real-empty";
   themes?: { put?: (body: string) => Response };
 }
 
@@ -37,6 +41,13 @@ function stubApi({ metrics = "ready", themes }: Stub = {}) {
     calls.push(`${init?.method ?? "GET"} ${input}`);
     if (input.includes("/platform/metrics/")) {
       if (metrics === "missing") return Response.json({ detail: "not found" }, { status: 404 });
+      if (metrics === "real" || metrics === "real-empty") {
+        const emptyAvailability = metrics === "real-empty";
+        if (input.includes("/mrr-history")) return Response.json(real("mrr-history"));
+        if (input.includes("/availability")) return Response.json(real(emptyAvailability ? "availability-empty" : "availability-gaps"));
+        if (input.includes("/incidents")) return Response.json(real(emptyAvailability ? "incidents-empty" : "incidents"));
+        return Response.json(real("stats-commercial"));
+      }
       if (input.includes("/mrr-history")) return Response.json(metricsMrrHistory({ empty }));
       if (input.includes("/availability")) return Response.json(metricsAvailability({ empty }));
       if (input.includes("/incidents")) return Response.json(metricsIncidents({ empty }));
@@ -79,6 +90,66 @@ describe("PMC metrics API client", () => {
     expect(parseIncidents(metricsIncidents({ empty: true }))?.incidents).toEqual([]);
     expect(parseStats(metricsStats())?.aiHistory.map((entry) => entry.period)).toEqual(["2026-10", "2026-11", "2026-12"]);
     expect(parseStats(metricsStats("commercial", { empty: true }))?.aiHistory).toEqual([]);
+  });
+});
+
+describe("PMC metrics API: payloads serialised by the real backend", () => {
+  it("parses coverage, expected probes and gaps without turning them into uptime", () => {
+    const parsed = parseAvailability(real("availability-gaps"));
+    const database = parsed?.components.find((component) => component.key === "database");
+    expect(database).toMatchObject({ measured: true, probes: 22, expectedProbes: 41, coveragePercent: 53.7, gapThresholdSeconds: 900 });
+    expect(database?.gaps).toEqual([{ from: expect.any(String), to: expect.any(String), durationSeconds: 5700 }]);
+    expect(parsed?.probeIntervalSeconds).toBe(300);
+    const api = parsed?.components.find((component) => component.key === "api");
+    expect(api).toMatchObject({ measured: false, coveragePercent: null, expectedProbes: null, gaps: [] });
+    const summary = availabilitySummary({ state: "ready", data: parsed! });
+    expect(summary?.percent).toBeCloseTo(90.909, 2);
+    expect(summary?.coveragePercent).toBe(0.2);
+    expect(summary?.partial).toBe(true);
+    expect(LOW_COVERAGE_PERCENT).toBeGreaterThan(50);
+  });
+
+  it("keeps per-currency MRR from the real payload", () => {
+    const view = parseMrrHistory(real("mrr-history"))?.views.commercial;
+    expect(view?.current.map((entry) => entry.currency).sort()).toEqual(["CAD", "USD"]);
+    expect(view?.series.some((point) => point.currency === "USD")).toBe(true);
+  });
+
+  it("parses the real incidents, stats and empty availability", () => {
+    expect(parseIncidents(real("incidents"))?.incidents[0]).toMatchObject({ component: "database", severity: "major", ongoing: false });
+    expect(parseStats(real("stats-commercial"))).toMatchObject({ view: "commercial" });
+    const empty = parseAvailability(real("availability-empty"));
+    expect(empty?.evaluated).toBe(false);
+    expect(availabilitySummary({ state: "ready", data: empty! })).toBeNull();
+  });
+
+  it("flags partial coverage in the footer and the health panel instead of a clean uptime", async () => {
+    stubApi({ metrics: "real" });
+    render(<PlatformConsole />);
+    await waitFor(() => expect(screen.getByTestId("footer-availability")).toHaveTextContent("Couverture 0,2 %"));
+    expect(screen.getByTestId("footer-availability")).not.toHaveTextContent("(30 jours)");
+    const health = screen.getByTestId("mission-health");
+    expect(within(health).getByTestId("mission-availability")).toHaveTextContent("90,91 %");
+    expect(within(health).getByTestId("mission-availability-coverage")).toHaveTextContent("Couverture partielle");
+  });
+
+  it("lists measurement gaps per component on the incidents view", async () => {
+    stubApi({ metrics: "real" });
+    render(<PlatformConsole />);
+    fireEvent.click(await screen.findByRole("button", { name: /Incidents et sant/ }));
+    const database = await screen.findByTestId("mission-availability-database");
+    expect(database).toHaveTextContent("Couverture 53,7 % (22/41 contrôles)");
+    expect(within(database).getByRole("list", { name: /Lacunes de mesure/ })).toHaveTextContent(/1[.,]6 h|95 min|1\.6 h|1,6 h/);
+    const storage = screen.getByTestId("mission-availability-artifact_storage");
+    expect(storage).toHaveTextContent("Couverture 0,2 %");
+    expect(screen.getByTestId("mission-availability-components")).toHaveTextContent("jamais comme disponibles");
+  });
+
+  it("shows no coverage claim and no uptime when the real API has no probe yet", async () => {
+    stubApi({ metrics: "real-empty" });
+    render(<PlatformConsole />);
+    await waitFor(() => expect(screen.getByTestId("footer-availability")).toHaveTextContent("Non évalué"));
+    expect(screen.queryByTestId("mission-availability-coverage")).toBeNull();
   });
 });
 

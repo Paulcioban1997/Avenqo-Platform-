@@ -8,6 +8,7 @@ import { adminIdentity, buildOverview, catalog, metricsAvailability, metricsInci
 const BASE_URL = process.env.BASE_URL || "http://localhost:3100";
 const OUT_DIR = process.env.OUT_DIR || resolve("capture-pmc");
 const LABEL = process.env.LABEL || "finish";
+const PARTIAL = process.env.PARTIAL === "1";
 const VIDEO_DIR = process.env.VIDEO_DIR;
 mkdirSync(OUT_DIR, { recursive: true });
 
@@ -23,7 +24,7 @@ function api(path, url, request) {
   if (path === "/api/v1/platform/notifications") return json(notifications);
   if (path === "/api/v1/platform/catalog") return json(catalog);
   if (path === "/api/v1/platform/metrics/mrr-history") return json(metricsMrrHistory());
-  if (path === "/api/v1/platform/metrics/availability") return json(metricsAvailability());
+  if (path === "/api/v1/platform/metrics/availability") return json(metricsAvailability({ partial: PARTIAL }));
   if (path === "/api/v1/platform/metrics/incidents") return json(metricsIncidents());
   if (path === "/api/v1/platform/metrics/stats") return json(metricsStats(url.searchParams.get("view") || "commercial"));
   if (path === "/api/v1/theme-preferences") {
@@ -59,6 +60,17 @@ async function open({ scheme = "dark", locale = "fr", viewport = { width: 1440, 
   return { context, page };
 }
 const shot = (page, name) => page.screenshot({ path: resolve(OUT_DIR, `${LABEL}-${name}.png`) });
+
+if (PARTIAL) {
+  const { context, page } = await open({});
+  await shot(page, "availability-partial-dashboard");
+  await page.getByRole("button", { name: /Incidents et sant/ }).first().click();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: resolve(OUT_DIR, `${LABEL}-availability-partial-incidents.png`), fullPage: true });
+  await context.close();
+  await browser.close();
+  process.exit(0);
+}
 
 for (const scheme of ["dark", "light"]) {
   const { context, page } = await open({ scheme });

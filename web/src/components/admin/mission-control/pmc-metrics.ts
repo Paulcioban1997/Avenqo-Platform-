@@ -56,6 +56,12 @@ export interface AvailabilityDay {
   uptimePercent: number | null;
 }
 
+export interface AvailabilityGap {
+  from: string;
+  to: string;
+  durationSeconds: number;
+}
+
 export interface AvailabilityComponent {
   key: string;
   labelFr: string;
@@ -64,12 +70,19 @@ export interface AvailabilityComponent {
   current: { status: "ok" | "degraded" | "down"; latencyMs: number | null; stale: boolean } | null;
   probes: number;
   uptimePercent: number | null;
+  /** Probes the schedule should have produced in the observed span; null when the API does not say. */
+  expectedProbes: number | null;
+  /** Share of the observed span actually covered by probes: gaps are not uptime. */
+  coveragePercent: number | null;
+  gaps: AvailabilityGap[];
+  gapThresholdSeconds: number | null;
   daily: AvailabilityDay[];
 }
 
 export interface Availability {
   evaluated: boolean;
   windowDays: number;
+  probeIntervalSeconds: number | null;
   generatedAt: string;
   components: AvailabilityComponent[];
 }
@@ -190,6 +203,16 @@ function parseDaily(raw: unknown): AvailabilityDay[] {
   return days.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function parseGaps(raw: unknown): AvailabilityGap[] {
+  const gaps: AvailabilityGap[] = [];
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    if (!isRecord(entry) || typeof entry.from !== "string" || typeof entry.to !== "string") continue;
+    if (Number.isNaN(Date.parse(entry.from)) || Number.isNaN(Date.parse(entry.to)) || !int(entry.duration_seconds) || entry.duration_seconds <= 0) continue;
+    gaps.push({ from: entry.from, to: entry.to, durationSeconds: entry.duration_seconds });
+  }
+  return gaps.sort((a, b) => b.durationSeconds - a.durationSeconds);
+}
+
 function probeStatus(value: unknown): "ok" | "degraded" | "down" | null {
   return value === "ok" || value === "degraded" || value === "down" ? value : null;
 }
@@ -215,12 +238,17 @@ export function parseAvailability(payload: unknown): Availability | null {
       current: measured ? current : null,
       probes: measured && windowStats && int(windowStats.probes) ? windowStats.probes : 0,
       uptimePercent: measured && windowStats && int(windowStats.uptime_percent) ? Math.max(0, Math.min(100, windowStats.uptime_percent)) : null,
+      expectedProbes: measured && windowStats && int(windowStats.expected_probes) && windowStats.expected_probes > 0 ? windowStats.expected_probes : null,
+      coveragePercent: measured && windowStats && int(windowStats.coverage_percent) ? Math.max(0, Math.min(100, windowStats.coverage_percent)) : null,
+      gaps: measured && windowStats ? parseGaps(windowStats.gaps) : [],
+      gapThresholdSeconds: measured && windowStats && int(windowStats.gap_threshold_seconds) ? windowStats.gap_threshold_seconds : null,
       daily: measured ? parseDaily(entry.daily) : [],
     });
   }
   return {
     evaluated: root.evaluated === true,
     windowDays: int(root.window.days) ? root.window.days : 30,
+    probeIntervalSeconds: int(root.probe_interval_seconds) && root.probe_interval_seconds > 0 ? root.probe_interval_seconds : null,
     generatedAt: typeof root.generated_at === "string" ? root.generated_at : new Date().toISOString(),
     components,
   };
@@ -316,15 +344,28 @@ export function mrrCurrenciesOf(view: MrrViewData | null): string[] {
   return [...new Set([...view.currencies, ...view.series.map((point) => point.currency)])];
 }
 
+/** Below this coverage the uptime figure only describes part of the period and is flagged as partial. */
+export const LOW_COVERAGE_PERCENT = 95;
+
 export interface AvailabilitySummary {
   windowDays: number;
   /** Worst measured component: the platform is only as available as its weakest probe. */
   percent: number | null;
+  /** Lowest probe coverage among measured components; null when the API does not report it. */
+  coveragePercent: number | null;
+  partial: boolean;
 }
 
 export function availabilitySummary(state: MetricState<Availability>): AvailabilitySummary | null {
   if (state.state !== "ready" || !state.data.evaluated) return null;
   const measured = state.data.components.filter((component) => component.measured && component.uptimePercent !== null);
-  if (measured.length === 0) return { windowDays: state.data.windowDays, percent: null };
-  return { windowDays: state.data.windowDays, percent: Math.min(...measured.map((component) => component.uptimePercent as number)) };
+  if (measured.length === 0) return { windowDays: state.data.windowDays, percent: null, coveragePercent: null, partial: false };
+  const coverages = measured.map((component) => component.coveragePercent).filter((value): value is number => value !== null);
+  const coveragePercent = coverages.length > 0 ? Math.min(...coverages) : null;
+  return {
+    windowDays: state.data.windowDays,
+    percent: Math.min(...measured.map((component) => component.uptimePercent as number)),
+    coveragePercent,
+    partial: coveragePercent !== null && coveragePercent < LOW_COVERAGE_PERCENT,
+  };
 }

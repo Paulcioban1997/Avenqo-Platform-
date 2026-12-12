@@ -187,7 +187,7 @@ export function metricsMrrHistory({ empty = false } = {}) {
 }
 
 /** Availability in the shape of GET /api/v1/platform/metrics/availability. */
-export function metricsAvailability({ empty = false } = {}) {
+export function metricsAvailability({ empty = false, partial = false } = {}) {
   const generated_at = FIXTURE_NOW.toISOString();
   const notEvaluated = [
     { key: "ai_providers", label_fr: "Fournisseurs IA", label_en: "AI providers", status: "not_evaluated", reason: "no_probe_implemented" },
@@ -207,7 +207,12 @@ export function metricsAvailability({ empty = false } = {}) {
   const component = (key, label_fr, label_en, uptime) => ({
     key, label_fr, label_en, measurement: "probe", status: "measured", reason: null,
     current: { status: "ok", latency_ms: 118, probed_at: generated_at, age_seconds: 60, stale: false },
-    window: { probes: 6912, ok: 6907, degraded: 0, down: 5, uptime_percent: uptime, healthy_percent: uptime, avg_latency_ms: 120, p95_latency_ms: 240 },
+    window: {
+      probes: partial ? 3110 : 6912, ok: partial ? 3105 : 6907, degraded: 0, down: 5, uptime_percent: uptime, healthy_percent: uptime, avg_latency_ms: 120, p95_latency_ms: 240,
+      first_probe_at: "2026-11-12T09:30:00Z", last_probe_at: generated_at,
+      expected_probes: partial ? 8641 : 6950, coverage_percent: partial ? 36 : 99.5, gap_threshold_seconds: 900,
+      gaps: partial ? [{ from: "2026-11-20T02:00:00Z", to: "2026-11-24T08:00:00Z", duration_seconds: 367200 }, { from: "2026-12-01T10:00:00Z", to: "2026-12-02T01:30:00Z", duration_seconds: 55800 }] : [],
+    },
     daily,
   });
   return {
