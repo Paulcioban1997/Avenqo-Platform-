@@ -74,7 +74,19 @@ def get_company_dataset_ingestion_service(
     quota: DataImportPolicy = Depends(get_data_import_policy),
     dispatcher: TrainingDispatcher | None = Depends(get_training_dispatcher),
 ) -> CompanyDatasetIngestionService:
+    return build_company_dataset_ingestion_service(db, quota=quota, dispatcher=dispatcher)
+
+
+def build_company_dataset_ingestion_service(
+    db: Session,
+    *,
+    quota: DataImportPolicy | None = None,
+    dispatcher: TrainingDispatcher | None = None,
+) -> CompanyDatasetIngestionService:
+    """Same storage wiring as the route dependency, usable outside a request graph."""
     settings = get_settings()
+    if quota is None:
+        quota = get_data_import_policy(db)
     local_storage = LocalDatasetStorage(Path(settings.artifact_root) / "company_datasets")
     storage_status = getattr(settings, "dataset_storage_status", "LOCAL_PERSISTENCE")
     if storage_status == "STORAGE_CONFIGURATION_MISSING":

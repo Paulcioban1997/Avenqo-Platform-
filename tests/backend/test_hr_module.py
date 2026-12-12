@@ -257,3 +257,46 @@ def test_hr_performance_review(hr_db_session):
     # 3. Liste des revues
     reviews = service.list_reviews(company.id)
     assert len(reviews) == 2
+
+
+def test_hr_sops_follow_company_sector_by_default(hr_db_session):
+    session, company, *_ = hr_db_session
+    service = HRService(session)
+
+    default_sops = service.get_job_descriptions(company.id)
+    assert default_sops.sector == "automobile"
+    assert default_sops.company_sector_code == "auto"
+    assert default_sops.sector_specific is True
+
+    overview = service.get_overview(company.id)
+    assert overview.company_sector_code == "auto"
+    assert overview.company_sector_label
+
+
+def test_hr_sops_cover_every_canonical_sector_without_error(hr_db_session):
+    from shared.company_sectors import COMPANY_SECTORS
+
+    session, company, *_ = hr_db_session
+    service = HRService(session)
+    families = set()
+    for sector in COMPANY_SECTORS:
+        company.sector_code = sector.code
+        company.industry = sector.code
+        session.commit()
+        sops = service.get_job_descriptions(company.id)
+        assert sops.job_descriptions, sector.code
+        assert sops.company_sector_code == sector.code
+        assert sops.sector_specific == (sops.sector != "general")
+        families.add(sops.sector)
+        assert service.get_overview(company.id).company_sector_code == sector.code
+        explicit = service.get_job_descriptions(company.id, sector=sector.code)
+        assert explicit.sector == sops.sector
+    assert families == {"automobile", "construction", "beaute", "commerce", "general"}
+
+
+def test_hr_sops_explicit_sector_unaffected_by_company_sector(hr_db_session):
+    session, company, *_ = hr_db_session
+    service = HRService(session)
+    sops = service.get_job_descriptions(company.id, sector="construction")
+    assert sops.sector == "construction"
+    assert sops.company_sector_code == "auto"

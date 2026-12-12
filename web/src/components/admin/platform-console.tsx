@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertCircle,
-  Bell,
   Building2,
   ChevronDown,
   ChevronLeft,
@@ -15,8 +14,6 @@ import {
   Database,
   Globe2,
   LockKeyhole,
-  Menu,
-  RefreshCw,
   Search,
   Sparkles,
   Users,
@@ -28,7 +25,13 @@ import { companySectorLabel, isCompanySectorCode } from "@/lib/sectors/company-s
 import { ThemeToggle } from "@/components/theme-toggle";
 import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
-import { MobileNavDrawer, PlatformSidebar, SyncBadge, type PlatformView, type SyncState } from "./platform-navigation";
+import { useOptionalSession } from "@/lib/session-context";
+import { MobileNavDrawer, PlatformSidebar, type PlatformView, type SyncState } from "./platform-navigation";
+import { MissionControlView } from "./mission-control/mission-control-view";
+import { MissionIncidents } from "./mission-control/mission-incidents";
+import { MissionFooter, MissionFrame, MissionTopbar } from "./mission-control/mission-shell";
+import { healthRows } from "./mission-control/mission-model";
+import { overallHealthTone } from "./mission-control/mission-panels";
 import {
   BillingPanel,
   CreditsPanel,
@@ -37,7 +40,6 @@ import {
   SecurityPanel,
   SettingsPanel,
   SubscriptionsPanel,
-  UnavailableSection,
 } from "./platform-sections";
 import { StatisticsPanel } from "./platform-statistics";
 
@@ -220,6 +222,7 @@ export function PlatformConsole() {
   const { locale } = useLocale();
   const language = locale;
   const [data, setData] = useState<Overview | null>(null);
+  const [apiLatencyMs, setApiLatencyMs] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<PlatformView>("mission");
@@ -245,7 +248,6 @@ export function PlatformConsole() {
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
   const [notifications, setNotifications] = useState<PlatformNotification[]>([]);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationToast, setNotificationToast] = useState<PlatformNotification | null>(null);
   const [notificationError, setNotificationError] = useState("");
   const lastNotificationRef = useRef<string | null>(null);
@@ -255,7 +257,9 @@ export function PlatformConsole() {
     setLoading(true);
     setError("");
     try {
+      const startedAt = performance.now();
       const response = await apiFetch(`/api/v1/platform/overview?company_scope=${companyScope}`, { cache: "no-store" });
+      setApiLatencyMs(performance.now() - startedAt);
       const payload = await response.json() as Overview;
       if (payload.scope !== "platform_metadata_only" || payload.business_access || payload.impersonation) {
         throw new Error("Réponse de périmètre plateforme invalide.");
@@ -322,7 +326,7 @@ export function PlatformConsole() {
   }, [locale, loadNotifications]);
 
   useEffect(() => {
-    if (view !== "management" && view !== "credits" && view !== "billing") return;
+    if (view !== "management" && view !== "credits" && view !== "billing" && view !== "mission" && view !== "incidents") return;
     let cancelled = false;
     setCatalogLoading(true);
     setCatalogError("");
@@ -493,16 +497,30 @@ export function PlatformConsole() {
     : "";
   const catalogPanel = <CommercialCatalogPanel catalog={catalog} loading={catalogLoading} error={catalogError} locale={language} t={t} />;
 
+  const session = useOptionalSession();
+  const user = session?.identity?.user;
+  const profileName = user ? `${user.first_name} ${user.last_name}`.trim() || "PMC" : "PMC";
+  const profileRole = user?.job_title || t("Super Admin", "Super Admin");
+  const healthTone = data ? overallHealthTone(healthRows(data, { apiLatencyMs, now: new Date(data.generated_at) })) : "muted";
+  const systemLabel = !data
+    ? t("Non évalué", "Not evaluated")
+    : healthTone === "ok" ? t("Système opérationnel", "System operational")
+      : healthTone === "muted" ? t("Non évalué", "Not evaluated") : t("Attention requise", "Attention needed");
+
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#07111f] dark:text-slate-100">
-      <div className="flex min-h-screen">
+    <MissionFrame
+      sidebar={(
         <PlatformSidebar
           view={view}
           collapsed={sidebarCollapsed}
           onSelect={selectView}
           onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
+          systemTone={healthTone}
+          systemLabel={systemLabel}
           t={t}
         />
+      )}
+      drawer={(
         <MobileNavDrawer
           open={mobileNavOpen}
           view={view}
@@ -512,183 +530,145 @@ export function PlatformConsole() {
           extra={<><span>{t("Thème", "Theme")}</span><ThemeToggle /></>}
           t={t}
         />
-
-        <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#07111f]/90">
-            <div className="flex min-h-[76px] items-center justify-between gap-4 px-4 sm:px-7">
-              <div className="flex min-w-0 items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setMobileNavOpen(true)}
-                  aria-label={t("Ouvrir le menu", "Open menu")}
-                  aria-expanded={mobileNavOpen}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-700 dark:border-white/10 dark:text-slate-200 md:hidden"
-                >
-                  <Menu size={20} />
-                </button>
-                <div className="hidden min-w-0 sm:block">
-                  <p className="truncate text-sm font-bold tracking-tight sm:text-base">AVENQO · Super Admin</p>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">PMC Solutions AI Inc.</p>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-                <SyncBadge state={syncState} updatedAt={generatedAt} t={t} />
-                <span className="hidden text-xs text-slate-500 xl:block">{updatedAt}</span>
-                <span className="hidden sm:block"><ThemeToggle /></span>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setNotificationsOpen((current) => !current)}
-                    aria-label={t("Historique des notifications", "Notification history")}
-                    className="relative flex size-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:text-slate-300"
-                  >
-                    <Bell size={16} />
-                    {notifications.length > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-cyan-400" />}
-                  </button>
-                  {notificationsOpen && (
-                    <div className="absolute right-0 top-11 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-white/10 dark:bg-[#0b192a]">
-                      <p className="px-2 pb-2 text-sm font-bold">{t("Abonnements récents", "Recent subscriptions")}</p>
-                      {notificationError && <p role="alert" className="px-2 pb-2 text-xs text-rose-500">{notificationError}</p>}
-                      <div className="max-h-80 space-y-2 overflow-y-auto">
-                        {notifications.length === 0 ? (
-                          <p className="p-3 text-xs text-slate-500">{t("Aucune notification persistée.", "No persisted notification.")}</p>
-                        ) : notifications.map((notification) => (
-                          <button
-                            key={notification.id}
-                            type="button"
-                            onClick={() => {
-                              selectView("management");
-                              setSearch(notification.company_name);
-                              setPage(1);
-                              setNotificationsOpen(false);
-                            }}
-                            className="w-full rounded-xl bg-slate-50 p-3 text-left hover:bg-blue-50 dark:bg-white/[0.04] dark:hover:bg-blue-500/10"
-                          >
-                            <span className="block text-sm font-semibold">{notification.company_name}</span>
-                            <span className="mt-1 block text-xs text-slate-500">{notification.plan ?? "—"} · {notification.status ?? "—"} · {new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short" }).format(new Date(notification.created_at))}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void reload()}
-                  aria-label={t("Actualiser les données", "Refresh data")}
-                  className="flex size-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-blue-300 hover:text-blue-600 disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:border-cyan-400/40 dark:hover:text-cyan-200"
-                >
-                  <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-                </button>
-                <button type="button" onClick={() => void logout()} className="hidden text-sm font-medium text-slate-500 hover:text-red-500 md:block">
-                  {t("Déconnexion", "Sign out")}
-                </button>
-              </div>
+      )}
+      header={(
+        <MissionTopbar
+          search={search}
+          onSearch={(value) => { setSearch(value); setPage(1); }}
+          onSearchSubmit={() => { selectView("management"); setPage(1); }}
+          syncState={syncState}
+          updatedAt={generatedAt}
+          notifications={notifications}
+          notificationError={notificationError}
+          onOpenNotification={(notification) => {
+            selectView("management");
+            setSearch(notification.company_name);
+            setPage(1);
+          }}
+          onRefresh={() => void reload()}
+          loading={loading}
+          onOpenMenu={() => setMobileNavOpen(true)}
+          menuOpen={mobileNavOpen}
+          profileName={profileName}
+          profileRole={profileRole}
+          onLogout={() => void logout()}
+          themeControl={<ThemeToggle />}
+          t={t}
+          locale={language}
+        />
+      )}
+      footer={<MissionFooter updatedAt={updatedAt === "—" ? "" : updatedAt} t={t} />}
+    >
+      {notificationToast && (
+        <div role="status" className="mc-toast">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">{t("Nouvel abonnement", "New subscription")}</p>
+              <p className="mt-1 font-bold">{notificationToast.company_name}</p>
+              <p className="mt-1 text-xs opacity-80">{notificationToast.plan ?? "—"} · {notificationToast.status ?? "—"}</p>
             </div>
-          </header>
-
-          <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
-            {notificationToast && (
-              <div role="status" className="fixed right-4 top-24 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-cyan-300/30 bg-[#0b192a] p-4 text-white shadow-2xl">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">{t("Nouvel abonnement", "New subscription")}</p>
-                    <p className="mt-1 font-bold">{notificationToast.company_name}</p>
-                    <p className="mt-1 text-xs text-slate-300">{notificationToast.plan ?? "—"} · {notificationToast.status ?? "—"}</p>
-                  </div>
-                  <button type="button" onClick={() => setNotificationToast(null)} aria-label={t("Fermer", "Close")} className="text-slate-400 hover:text-white">×</button>
-                </div>
-              </div>
-            )}
-            {error && (
-              <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200 sm:flex-row sm:items-center sm:justify-between">
-                <span className="flex items-start gap-3">
-                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                  <span>
-                    <span className="block font-semibold">{t("Données administratives non chargées", "Administrative data not loaded")}</span>
-                    <span className="block">{error}</span>
-                    {data && <span className="mt-1 block text-xs opacity-80">{t("Les chiffres affichés proviennent du dernier chargement réussi", "Figures shown come from the last successful load")} ({generatedAt}).</span>}
-                  </span>
-                </span>
-                <button type="button" onClick={() => void reload()} disabled={loading} className="min-h-10 shrink-0 rounded-xl border border-red-300 px-3 text-xs font-semibold hover:bg-red-100 disabled:opacity-50 dark:border-red-400/30 dark:hover:bg-red-400/10">
-                  {t("Réessayer", "Retry")}
-                </button>
-              </div>
-            )}
-            {actionError && (
-              <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/[0.07] dark:text-red-200">
-                <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                <span>{actionError}</span>
-              </div>
-            )}
-            {loading && !data && <p role="status" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 dark:border-white/10 dark:bg-[#0b192a]">{t("Chargement des données administratives vérifiées…", "Loading verified administrative data…")}</p>}
-
-            {data && view === "mission" && (
-              <Dashboard
-                data={data}
-                companyScope={companyScope}
-                onCompanyScopeChange={setCompanyScope}
-                selectedPeriod={period}
-                onPeriodChange={setPeriod}
-                locale={language}
-                t={t}
-              />
-            )}
-
-            {data && view === "management" && (
-              <CompanyDirectory
-                companies={pageCompanies}
-                allCompanies={filteredCompanies}
-                total={filteredCompanies.length}
-                page={page}
-                pageCount={pageCount}
-                pageSize={PAGE_SIZE}
-                search={search}
-                classificationFilter={classificationFilter}
-                statusFilter={statusFilter}
-                countryFilter={countryFilter}
-                planFilter={planFilter}
-                accountStatusFilter={accountStatusFilter}
-                countries={countries}
-                plans={plans}
-                accountStatuses={accountStatuses}
-                sortKey={sortKey}
-                sortAscending={sortAscending}
-                updatingCompany={updatingCompany}
-                locale={language}
-                onSearch={(value) => { setSearch(value); setPage(1); }}
-                onClassificationFilter={(value) => { setClassificationFilter(value); setPage(1); }}
-                onStatusFilter={(value) => { setStatusFilter(value); setPage(1); }}
-                onCountryFilter={(value) => { setCountryFilter(value); setPage(1); }}
-                onPlanFilter={(value) => { setPlanFilter(value); setPage(1); }}
-                onAccountStatusFilter={(value) => { setAccountStatusFilter(value); setPage(1); }}
-                onSort={changeSort}
-                onReset={resetFilters}
-                onPageChange={setPage}
-                onClassificationChange={updateClassification}
-                catalog={catalog}
-                catalogLoading={catalogLoading}
-                catalogError={catalogError}
-                t={t}
-              />
-            )}
-
-            {view === "command" && (
-              <PlatformCommandPanel command={command} loading={commandLoading} error={commandError} locale={language} t={t} />
-            )}
-            {data && view === "subscriptions" && <SubscriptionsPanel data={data} locale={language} t={t} />}
-            {data && view === "credits" && <CreditsPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
-            {data && view === "billing" && <BillingPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
-            {(view === "support" || view === "incidents") && <UnavailableSection view={view} t={t} />}
-            {data && view === "infrastructure" && <InfrastructurePanel data={data} locale={language} t={t} />}
-            {data && view === "security" && <SecurityPanel data={data} t={t} />}
-            {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} statistics={<StatisticsPanel data={data} locale={language} t={t} onReload={() => void reload()} />} />}
-            {view === "settings" && <SettingsPanel locale={language} t={t} themeControl={<ThemeToggle />} />}
+            <button type="button" onClick={() => setNotificationToast(null)} aria-label={t("Fermer", "Close")} className="opacity-70 hover:opacity-100">×</button>
           </div>
         </div>
-      </div>
-    </main>
+      )}
+      {error && (
+        <div role="alert" className="mc-banner-alert">
+          <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="block font-semibold">{t("Données administratives non chargées", "Administrative data not loaded")}</span>
+            <span className="block">{error}</span>
+            {data && <span className="mt-1 block text-xs opacity-80">{t("Les chiffres affichés proviennent du dernier chargement réussi", "Figures shown come from the last successful load")} ({generatedAt}).</span>}
+          </span>
+          <button type="button" onClick={() => void reload()} disabled={loading}>{t("Réessayer", "Retry")}</button>
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="mc-banner-alert">
+          <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{actionError}</span>
+        </div>
+      )}
+      {loading && !data && <p role="status" className="mc-banner">{t("Chargement des données administratives vérifiées…", "Loading verified administrative data…")}</p>}
+
+      {data && view === "mission" && (
+        <MissionControlView
+          data={data}
+          notifications={notifications}
+          catalog={catalog}
+          scope={companyScope}
+          onScopeChange={setCompanyScope}
+          onNavigate={selectView}
+          apiLatencyMs={apiLatencyMs}
+          locale={language}
+          t={t}
+        />
+      )}
+      {view !== "mission" && (
+        <div className="mc-view">
+          {data && view === "atlas" && (
+            <Dashboard
+              data={data}
+              companyScope={companyScope}
+              onCompanyScopeChange={setCompanyScope}
+              selectedPeriod={period}
+              onPeriodChange={setPeriod}
+              locale={language}
+              t={t}
+            />
+          )}
+
+          {data && view === "management" && (
+            <CompanyDirectory
+              companies={pageCompanies}
+              allCompanies={filteredCompanies}
+              total={filteredCompanies.length}
+              page={page}
+              pageCount={pageCount}
+              pageSize={PAGE_SIZE}
+              search={search}
+              classificationFilter={classificationFilter}
+              statusFilter={statusFilter}
+              countryFilter={countryFilter}
+              planFilter={planFilter}
+              accountStatusFilter={accountStatusFilter}
+              countries={countries}
+              plans={plans}
+              accountStatuses={accountStatuses}
+              sortKey={sortKey}
+              sortAscending={sortAscending}
+              updatingCompany={updatingCompany}
+              locale={language}
+              onSearch={(value) => { setSearch(value); setPage(1); }}
+              onClassificationFilter={(value) => { setClassificationFilter(value); setPage(1); }}
+              onStatusFilter={(value) => { setStatusFilter(value); setPage(1); }}
+              onCountryFilter={(value) => { setCountryFilter(value); setPage(1); }}
+              onPlanFilter={(value) => { setPlanFilter(value); setPage(1); }}
+              onAccountStatusFilter={(value) => { setAccountStatusFilter(value); setPage(1); }}
+              onSort={changeSort}
+              onReset={resetFilters}
+              onPageChange={setPage}
+              onClassificationChange={updateClassification}
+              catalog={catalog}
+              catalogLoading={catalogLoading}
+              catalogError={catalogError}
+              t={t}
+            />
+          )}
+
+          {view === "command" && (
+            <PlatformCommandPanel command={command} loading={commandLoading} error={commandError} locale={language} t={t} />
+          )}
+          {data && view === "subscriptions" && <SubscriptionsPanel data={data} locale={language} t={t} />}
+          {data && view === "credits" && <CreditsPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
+          {data && view === "billing" && <BillingPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
+          {data && view === "incidents" && <MissionIncidents data={data} catalog={catalog} apiLatencyMs={apiLatencyMs} locale={language} t={t} />}
+          {data && view === "infrastructure" && <InfrastructurePanel data={data} locale={language} t={t} />}
+          {data && view === "security" && <SecurityPanel data={data} t={t} />}
+          {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} statistics={<StatisticsPanel data={data} locale={language} t={t} onReload={() => void reload()} />} />}
+          {view === "settings" && <SettingsPanel locale={language} t={t} themeControl={<ThemeToggle />} />}
+        </div>
+      )}
+    </MissionFrame>
   );
 }
 
@@ -788,7 +768,7 @@ function Dashboard({
             <Activity size={13} />
             {t("Centre de commandement", "Command center")}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Global Mission Control</h1>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Global Atlas</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-blue-100/70">
             {t("Performance SaaS, abonnements, usage IA et santé de la plateforme. Les montants ne sont affichés que si leur provenance commerciale est vérifiée.", "SaaS performance, subscriptions, AI usage and platform health. Amounts appear only when their commercial provenance is verified.")}
           </p>
