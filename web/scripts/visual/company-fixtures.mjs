@@ -132,6 +132,8 @@ function liveDashboard(withData) {
   };
 }
 
+import { makeApi as eiApi } from "../lib/ei-fixtures.mjs";
+
 export function apiResponse(path, options = {}) {
   const { theme = "avenqo_obsidian", plan = "professional", empty = false, role = "owner" } = options;
   const THEMES = {
@@ -176,7 +178,9 @@ export function apiResponse(path, options = {}) {
     const rows = [["Produit A (fixture)", 48320, 32], ["Produit B (fixture)", 32450, 24], ["Produit C (fixture)", 28930, 18], ["Produit D (fixture)", 22150, 12], ["Produit E (fixture)", 18420, 8]];
     return json({ status: "ok", available: true, currency: "CAD", categories: [], items: rows.map(([name, revenue, change], i) => ({ product_id: `p${i}`, name, category: "Fixture", revenue, change_percent: change, orders: 10 })) });
   }
-  if (path === "/api/v1/recommendations") return json({ status: "ok", currency: "CAD", generated_at: new Date().toISOString(), recommendation_state: "READY", data_freshness: {}, recommendations: [] });
+  if (["/api/v1/recommendations", "/api/v1/sales/summary", "/api/v1/retail/inventory", "/api/v1/company/sector-profile"].includes(path)) {
+    return eiApi({ scenario: empty ? "empty" : "full" })(path, new URL(`http://fixture.local${path}`));
+  }
   return json({ detail: "fixture_not_found" }, 404);
 }
 

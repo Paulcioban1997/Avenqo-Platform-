@@ -140,7 +140,6 @@ export const PREMIUM_SOURCE = {
   dataModesAria: { fr: "Modes de données", en: "Data modes" },
   mobileNavAria: { fr: "Navigation mobile", en: "Mobile navigation" },
   snapshotNotice: { fr: "Un fichier importé est un instantané, pas un flux en temps réel.", en: "An imported file is a snapshot, not a real-time feed." },
-  eiStubBody: { fr: "Les analyses sectorielles, prévisions, anomalies et recommandations sont dans le module Enterprise Intelligence.", en: "Sector analysis, forecasts, anomalies and recommendations live in the Enterprise Intelligence module." },
   periodMenuHint: { fr: "Choisir la période d'analyse", en: "Choose the analysis period" },
 } as const;
 

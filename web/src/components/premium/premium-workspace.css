@@ -21,7 +21,7 @@
   --pw-card: linear-gradient(152deg, color-mix(in srgb, var(--pw-primary) 13%, var(--pw-surface)) 0%, color-mix(in srgb, var(--pw-surface) 94%, var(--pw-canvas)) 58%);
   --pw-card-solid: color-mix(in srgb, var(--pw-surface) 92%, var(--pw-primary));
   --pw-chip: color-mix(in srgb, var(--pw-primary) 14%, transparent);
-  --pw-glow: 0 0 0 1px color-mix(in srgb, var(--pw-primary) 6%, transparent), 0 10px 30px -14px color-mix(in srgb, var(--pw-primary) 55%, transparent);
+  --pw-glow: 0 0 0 1px color-mix(in srgb, var(--pw-primary) 6%, transparent), var(--glow-primary, 0 10px 30px -14px color-mix(in srgb, var(--pw-primary) 55%, transparent));
   --pw-radius: 14px;
   --pw-series-1: var(--pw-primary);
   --pw-series-2: color-mix(in srgb, var(--pw-violet) 78%, var(--pw-accent));
@@ -262,11 +262,16 @@ html:not(.dark) .pw-card {
 }
 .pw-dense-main .pw-row-trend { grid-template-columns: minmax(0, 1fr) 17.5rem; }
 .pw-dense-main .pw-row-mid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr); }
-.pw-dense-main .pw-row-low { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.85fr); }
+.pw-dense-main .pw-row-low { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 0.8fr); }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
 .pw-dense-main .pw-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .pw-dense-main .pw-row > .pw-card,
 .pw-dense-main .pw-row > div > .pw-card {
   height: 100%;
 }
-.pw-dense-main .pw-head-left { max-width: 40rem; flex-basis: 36rem; }
+
 .pw-dense-main [data-testid="data-mode-bar"] { row-gap: 0.5rem; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-card { padding: 0.65rem 0.7rem; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-big { font-size: 1.05rem; line-height: 1.2; overflow-wrap: anywhere; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-plate { display: none; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-card [data-testid^="ei-tile"] { min-width: 0; }

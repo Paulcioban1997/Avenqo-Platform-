@@ -146,17 +146,19 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
       {!accounting && <div className="pw-head-left min-w-0 basis-80 max-w-md shrink">
         <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">{premium.greeting(firstName, greetingText)}</h1>
         <p className="mt-0.5 text-xs text-(--pw-muted)">{premium.greetingSub}</p>
-        <p ref={setSubtitleSlot} className="mt-0.5 text-[11px] text-(--pw-muted)" />
-        {mode === "history" && <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
-          <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
-          <span>{snapshotNotice}</span>
-        </p>}
       </div>}
-      <div className="flex min-w-0 flex-1 basis-[30rem] flex-col items-end gap-2">
+      <div className="flex min-w-0 flex-1 basis-[28rem] flex-wrap items-center justify-end gap-2">
         {modeTabs}
         <div ref={setControlsSlot} className="min-w-0 max-w-full empty:hidden" />
       </div>
     </div>
+    {!accounting && <div className="pw-source-line flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 empty:hidden">
+      <p ref={setSubtitleSlot} className="text-[11px] text-(--pw-muted) empty:hidden" />
+      {mode === "history" && <p className="flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
+        <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
+        <span>{snapshotNotice}</span>
+      </p>}
+    </div>}
     {accounting && mode === "history" && <p className="flex items-center gap-1.5 text-[11px] text-(--pw-muted)">
       <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
       <span>{snapshotNotice}</span>

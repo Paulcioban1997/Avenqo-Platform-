@@ -348,24 +348,27 @@ function AppShellContent({ children }: AppShellProps) {
   const dense = density.dense;
   const isXlQuery = useMediaQuery("(min-width: 1280px)");
   const isXl = dense ? density.effectiveWidth >= 1280 : isXlQuery;
-  const [assistantCollapsed, setAssistantCollapsed] = useState(false);
   const assistantPrefKey = currentUser ? `avenqo:assistant-panel:${activeCompanyId}:${currentUser.id}` : null;
-  useEffect(() => {
-    if (!assistantPrefKey) return;
-    try {
-      setAssistantCollapsed(window.localStorage.getItem(assistantPrefKey) === "closed");
-    } catch {
-      setAssistantCollapsed(false);
-    }
-  }, [assistantPrefKey]);
+  const assistantCollapsed = useSyncExternalStore(
+    subscribeAssistantPref,
+    () => {
+      if (!assistantPrefKey) return false;
+      try {
+        return window.localStorage.getItem(assistantPrefKey) === "closed";
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
   const setAssistantPanel = (collapsed: boolean) => {
-    setAssistantCollapsed(collapsed);
     if (!assistantPrefKey) return;
     try {
       window.localStorage.setItem(assistantPrefKey, collapsed ? "closed" : "open");
     } catch {
       /* The panel preference is best-effort. */
     }
+    window.dispatchEvent(new Event(ASSISTANT_PREF_EVENT));
   };
   const panelRoute = pathname === "/dashboard";
   const showAssistantPanel = showCopilot && panelRoute && isXl && !assistantCollapsed;
@@ -458,7 +461,7 @@ function AppShellContent({ children }: AppShellProps) {
       <div
         id="app-sidebar"
         data-testid="app-sidebar"
-        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 ${dense ? "lg:h-full" : "lg:h-dvh"} lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 min-[1500px]:w-[13.2rem] ${
+        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 ${dense ? "lg:h-full" : "lg:h-dvh"} lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 lg:rtl:translate-x-0 min-[1500px]:w-[13.2rem] ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
         }`}
       >
@@ -739,6 +742,16 @@ function AppShellContent({ children }: AppShellProps) {
       />
     </div>
   );
+}
+
+const ASSISTANT_PREF_EVENT = "avenqo:assistant-pref";
+function subscribeAssistantPref(callback: () => void) {
+  window.addEventListener(ASSISTANT_PREF_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(ASSISTANT_PREF_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
 }
 
 const DENSE_REFERENCE = { width: 1440, height: 810, minZoom: 0.66 };

@@ -38,7 +38,7 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { createPortal } from "react-dom";
 import { premiumCopy } from "@/components/premium/premium-copy";
 import { PremiumKpiCard } from "@/components/premium/kpi-card";
-import { ActivityPanel, DistributionPanel, IntelligencePanel, ProductsPanel, QualityPanel, RegionPanel, StatusPanel, TrendPanel, buildActivity } from "@/components/premium/dashboard-panels";
+import { ActivityPanel, DistributionPanel, ProductsPanel, QualityPanel, RegionPanel, StatusPanel, TrendPanel, buildActivity } from "@/components/premium/dashboard-panels";
 import { useDatasetQuality, useProductSales, useQualitySources } from "@/components/premium/use-dashboard-extras";
 import { useSyncHistory, useSystemStatus } from "@/components/premium/workspace-signals";
 import { EnterpriseIntelligenceSummary } from "@/components/enterprise-intelligence/enterprise-intelligence-summary";
@@ -661,7 +661,7 @@ export function DashboardView({
             </div>
           )}
 
-          <div className="pw-rows" style={{ ["--pw-rows" as string]: (retail || retailMetrics === null) ? "minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1.3fr) minmax(0,1fr)" }}>
+          <div className="pw-rows" style={{ ["--pw-rows" as string]: (retail || retailMetrics === null) ? "minmax(0,0.9fr) minmax(0,0.75fr) minmax(0,1.45fr)" : "minmax(0,1.1fr) minmax(0,1fr)" }}>
           <div className={`pw-row pw-row-trend grid grid-cols-1 gap-3.5 ${retail || retailMetrics === null ? "xl:grid-cols-[minmax(0,1fr)_17.5rem]" : ""}`}>
             {(retail || retailMetrics === null) && (
               <TrendPanel
@@ -694,10 +694,10 @@ export function DashboardView({
 
           <div className="pw-row pw-row-low grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
             <div className="md:col-span-2 xl:col-span-1">
-              <IntelligencePanel copy={premium}>
+              <div className="pw-panel-body flex h-full min-h-0 flex-col gap-2" data-testid="intelligence-panel">
                 <EnterpriseIntelligenceSummary />
                 {isLoading ? null : visiblePriorities.length > 0 ? (
-                  <ul className="mt-3 space-y-2 border-t border-(--pw-border-soft) pt-3" aria-label={t.dashboard.aiInsightTitle}>
+                  <ul className="pw-card space-y-2 p-2.5" aria-label={t.dashboard.aiInsightTitle}>
                     {visiblePriorities.map((p) => (
                       <li key={p.id} className="space-y-1 rounded-lg bg-(--pw-chip) p-2.5">
                         <div className="flex items-start justify-between gap-2">
@@ -715,12 +715,12 @@ export function DashboardView({
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 flex items-center gap-1.5 border-t border-(--pw-border-soft) pt-3 text-[10.5px] text-(--pw-muted)">
+                  <p className="pw-card flex items-center gap-1.5 p-2.5 text-[10.5px] text-(--pw-muted)">
                     <ShieldCheck className="size-3.5 shrink-0 text-(--pw-positive)" aria-hidden="true" />
                     {hasData ? t.dashboard.aiInsightNoPriority : t.dashboard.aiInsightInsufficient}
                   </p>
                 )}
-              </IntelligencePanel>
+              </div>
             </div>
             <ActivityPanel copy={premium} entries={activityEntries} intlLocale={intlLocale} loading={isLoading && syncHistory === null} />
             <StatusPanel copy={premium} status={systemStatus} />
