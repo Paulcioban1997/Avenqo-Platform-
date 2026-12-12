@@ -137,10 +137,10 @@ class DatasetQualityRecomputeService:
         source: str,
         stored_pct: float | None,
     ) -> dict[str, Any]:
-        headline = explanation.get("headline") if explanation else None
+        headline = float(explanation.get("headline") or 0.0) if explanation else None
         recompute_recommended = bool(
-            explanation is not None
-            and (stored_pct is None or abs(float(headline) - stored_pct) > 0.1)
+            headline is not None
+            and (stored_pct is None or abs(headline - stored_pct) > 0.1)
         )
         return {
             "dataset_id": str(dataset.id),
