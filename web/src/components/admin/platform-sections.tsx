@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { amountLabel, compactNumber, type CurrencyAmount, type Overview, type Period } from "./platform-types";
+import { StatisticsPreferencesCard } from "./platform-statistics-preferences";
 import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 
 type Translate = (french: string, english: string) => string;
@@ -298,7 +299,15 @@ export function InfrastructurePanel({ data, locale, t }: { data: Overview; local
       </section>
       <section className={surface}>
         <h2 className="font-semibold">{t("Coûts d’infrastructure", "Infrastructure costs")}</h2>
-        <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucune facture d’hébergement n’est enregistrée. La marge n’est pas calculée.", "No hosting invoice is stored. Margin is not computed.")} /></div>
+        {data.statistics?.infrastructure_costs.status === "stored" ? (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div><p className="text-xs text-slate-500">{t("Mois courant", "Current month")}</p><Amounts values={data.statistics.infrastructure_costs.current_month ?? []} locale={locale} empty={t("Aucune entrée ce mois", "No entry this month")} /></div>
+            <div><p className="text-xs text-slate-500">{t("12 derniers mois", "Trailing 12 months")}</p><Amounts values={data.statistics.infrastructure_costs.trailing_12_months ?? []} locale={locale} empty="—" /></div>
+            <p className="text-xs text-slate-500 sm:col-span-2">{t("Saisis par la Finance (Rapports → Statistiques). La marge n’est pas calculée.", "Typed by Finance (Reports → Statistics). Margin is not computed.")}</p>
+          </div>
+        ) : (
+          <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucun coût d’infrastructure n’a été saisi. La marge n’est pas calculée.", "No infrastructure cost has been entered. Margin is not computed.")} /></div>
+        )}
       </section>
     </div>
   );
@@ -326,7 +335,7 @@ export function SecurityPanel({ data, t }: { data: Overview; t: Translate }) {
   );
 }
 
-export function ReportsPanel({ data, locale, t }: { data: Overview; locale: string; t: Translate }) {
+export function ReportsPanel({ data, locale, t, statistics }: { data: Overview; locale: string; t: Translate; statistics?: ReactNode }) {
   return (
     <div className="space-y-6">
       <SectionHeader icon={<BarChart3 size={14} />} kicker={t("Opérations", "Operations")} title={t("Rapports", "Reports")} body={t("Agrégats SaaS calculés sur les entreprises classées commerciales.", "SaaS aggregates computed over companies classified commercial.")} badge={<ReadOnlyBadge t={t} />} />
@@ -340,10 +349,12 @@ export function ReportsPanel({ data, locale, t }: { data: Overview; locale: stri
         <article className={surface}><h2 className="mb-4 font-semibold">{t("Pays", "Countries")}</h2><CountList entries={sortedEntries(data.commercial_countries)} empty={t("Aucune entreprise commerciale", "No commercial company")} locale={locale} /></article>
         <article className={surface}><h2 className="mb-4 font-semibold">{t("Secteurs", "Sectors")}</h2><CountList entries={sortedEntries(data.commercial_sectors)} empty={t("Aucune entreprise commerciale", "No commercial company")} locale={locale} /></article>
       </section>
-      <section className={surface}>
-        <h2 className="font-semibold">{t("Rapports exportables", "Exportable reports")}</h2>
-        <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucun export plateforme n’a passé la revue de confidentialité.", "No platform export has passed the privacy review.")} /></div>
-      </section>
+      {statistics ?? (
+        <section className={surface}>
+          <h2 className="font-semibold">{t("Rapports exportables", "Exportable reports")}</h2>
+          <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Les statistiques détaillées sont indisponibles.", "Detailed statistics are unavailable.")} /></div>
+        </section>
+      )}
     </div>
   );
 }
@@ -367,6 +378,7 @@ export function SettingsPanel({ locale, t, themeControl }: { locale: string; t: 
           <Row label={t("Classification des entreprises", "Company classification")} value={t("Explicite, auditée", "Explicit, audited")} />
         </article>
       </section>
+      <StatisticsPreferencesCard t={t} />
       <section className={surface}>
         <ThemeCatalogExplorer />
       </section>

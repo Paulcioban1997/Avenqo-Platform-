@@ -35,6 +35,7 @@ R0104 = "0104_company_sector_profile"
 R0105 = "0105_user_ui_preferences"
 R0106 = "0106_platform_self_ui_preferences"
 R0107 = "0107_users_platform_self_row_rls"
+R_HEAD = "0108_platform_statistics_provenance"
 
 _COMPANY = text(
     "INSERT INTO companies (id, name, slug, email, billing_email, country, timezone, business_hours, industry, "
@@ -123,7 +124,7 @@ def _seed_legacy(rehearsal: Rehearsal) -> dict:
 def test_fresh_database_reaches_head_and_head_is_idempotent(rehearsal):
     rehearsal.upgrade("head")
     first = rehearsal.current()
-    assert first == R0107
+    assert first == R_HEAD
     rehearsal.upgrade("head")
     assert rehearsal.current() == first
     report = _verify(rehearsal)
@@ -191,7 +192,7 @@ def test_downgrade_is_data_safe_and_reupgrade_works(rehearsal):
         ).scalar_one() is False
         assert connection.execute(text("SELECT relrowsecurity FROM pg_class WHERE relname = 'users'")).scalar_one() is False
     rehearsal.upgrade("head")
-    assert rehearsal.current() == R0107
+    assert rehearsal.current() == R_HEAD
     with rehearsal.engine.connect() as connection:
         assert connection.execute(text("SELECT ui_preferences FROM users WHERE id = :id"), {"id": ids["garage_user"]}).scalar_one() == '{"theme_id":"avenqo_obsidian"}'
     report = _verify(rehearsal)
@@ -337,13 +338,13 @@ def test_check_mode_is_read_only_and_apply_is_guarded(rehearsal, monkeypatch, ca
     assert verify.main(["apply", "--confirm-sandbox"]) == 0
     output = capsys.readouterr().out
     payload = json.loads(output)
-    assert rehearsal.current() == R0107
+    assert rehearsal.current() == R_HEAD
     assert {item["name"]: item["status"] for item in payload["checks"]}["apply.no_row_loss"] == "pass"
     assert rehearsal.rendered not in output and make_url(rehearsal.rendered).password not in output
 
     assert verify.main(["apply", "--confirm-sandbox"]) == 0
     capsys.readouterr()
-    assert rehearsal.current() == R0107
+    assert rehearsal.current() == R_HEAD
 
 
 @pytest.mark.parametrize("filename", ["0103_platform_company_account_status.py", "0106_platform_self_ui_preferences.py"])

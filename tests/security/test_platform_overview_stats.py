@@ -243,8 +243,8 @@ def test_true_zero_collections_when_commercial_cohort_exists_without_payments(tm
     assert overview["avenqo_collected_revenue"] == []
     command = project_platform_command(overview)
     assert command["revenue"]["status"] == "zero"
-    assert command["mrr"]["status"] == "not_connected"
-    assert command["arr"]["status"] == "not_connected"
+    assert command["mrr"]["status"] == "not_stored"
+    assert command["arr"]["status"] == "not_stored"
 
 
 def test_overview_endpoint_accepts_company_scope(stats_db):
@@ -267,5 +267,7 @@ def test_overview_endpoint_accepts_company_scope(stats_db):
         assert body["scoped_collections"]["collected"] == [
             {"currency": "CAD", "amount_minor": 2500},
         ]
-        assert body["metric_availability"]["mrr"] == "unavailable"
-        assert body["metric_availability"]["arr"] == "unavailable"
+        # MRR/ARR are commercial-only and independent of the KPI cohort filter.
+        assert body["metric_availability"]["mrr"] == "stored"
+        assert body["mrr"] == [{"currency": "CAD", "amount_minor": 4999}]
+        assert body["arr"] == [{"currency": "CAD", "amount_minor": 59988}]

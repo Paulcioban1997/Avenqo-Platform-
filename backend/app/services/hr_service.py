@@ -25,6 +25,13 @@ from backend.app.models.workspace import (
     EmployeeSkill,
     EmployeeTask,
 )
+from backend.app.services.company_sector_profile import primary_company_sector_code
+from shared.company_sectors import (
+    CUSTOM_SECTOR_CODE,
+    company_sector_label,
+    is_company_sector_code,
+    resolve_company_sector_code,
+)
 from backend.app.schemas.hr import (
     HREmployeeItem,
     HRJobDescriptionSOP,
@@ -37,6 +44,19 @@ from backend.app.schemas.hr import (
 
 
 # Standards Opératoires & Fiches de poste par secteur
+# Les 30 secteurs canoniques partagent 4 référentiels SOP dédiés ; les autres
+# utilisent le référentiel général, signalé comme tel (sector_specific=False).
+SECTOR_SOP_FAMILY_BY_CODE: dict[str, str] = {
+    "auto": "automobile",
+    "construction": "construction",
+    "beauty": "beaute",
+    "fitness_gym": "beaute",
+    "retail": "commerce",
+    "wholesale": "commerce",
+    "pharmacy": "commerce",
+}
+
+
 SECTOR_SOPS_DATABASE: dict[str, dict[str, Any]] = {
     "automobile": {
         "sector_name": "Automobile & Mécanique",
@@ -259,6 +279,8 @@ class HRService:
     def get_overview(self, company_id: UUID) -> HROverviewResponse:
         company = self._session.get(Company, company_id)
         industry_name = getattr(company, "industry", "Services Généraux") or "Services Généraux"
+        sector_code = primary_company_sector_code(self._session, company)
+        sector_label = company_sector_label(sector_code, getattr(company, "preferred_language", None) or "fr")
 
         users = self._session.scalars(select(User).where(User.company_id == company_id)).all()
         total_employees = len(users)
@@ -327,6 +349,8 @@ class HRService:
             },
             pending_leaves_count=pending_leaves,
             company_industry=industry_name,
+            company_sector_code=sector_code,
+            company_sector_label=sector_label,
         )
 
     def list_employees(self, company_id: UUID) -> list[HREmployeeItem]:
@@ -388,20 +412,38 @@ class HRService:
             )
         return results
 
+    def _resolve_sop_family(self, company: Company | None, sector: str | None) -> tuple[str, str]:
+        """Return ``(sop_family, canonical_sector_code)`` for an explicit or inferred sector."""
+        company_code = primary_company_sector_code(self._session, company)
+        requested = (sector or "").strip().lower()
+        if requested in SECTOR_SOPS_DATABASE:
+            return requested, company_code
+        if requested:
+            code, _ = resolve_company_sector_code(requested)
+            if code == CUSTOM_SECTOR_CODE:
+                code = self._legacy_text_code(requested)
+        else:
+            code = company_code
+        return SECTOR_SOP_FAMILY_BY_CODE.get(code, "general"), company_code
+
+    @staticmethod
+    def _legacy_text_code(text: str) -> str:
+        if "auto" in text or "mécani" in text or "garage" in text:
+            return "auto"
+        if "construct" in text or "bâtiment" in text or "rénov" in text:
+            return "construction"
+        if "beaut" in text or "coiff" in text or "esthét" in text or "spa" in text:
+            return "beauty"
+        if "retail" in text or "commerce" in text or "magasin" in text or "boutique" in text:
+            return "retail"
+        return CUSTOM_SECTOR_CODE
+
     def get_job_descriptions(self, company_id: UUID, sector: str | None = None) -> HRSectorSOPResponse:
         company = self._session.get(Company, company_id)
-        industry = sector or (company.industry if company else "general")
-        ind_lower = industry.lower()
-
-        key = "general"
-        if "auto" in ind_lower or "mécani" in ind_lower or "garage" in ind_lower:
-            key = "automobile"
-        elif "construct" in ind_lower or "bâtiment" in ind_lower or "rénov" in ind_lower:
-            key = "construction"
-        elif "beaut" in ind_lower or "coiff" in ind_lower or "esthét" in ind_lower or "spa" in ind_lower:
-            key = "beaute"
-        elif "retail" in ind_lower or "commerce" in ind_lower or "magasin" in ind_lower or "boutique" in ind_lower:
-            key = "commerce"
+        key, company_code = self._resolve_sop_family(company, sector)
+        if not is_company_sector_code(company_code):
+            company_code = CUSTOM_SECTOR_CODE
+        language = getattr(company, "preferred_language", None) or "fr"
 
         data = SECTOR_SOPS_DATABASE.get(key, SECTOR_SOPS_DATABASE["general"])
         roles = [
@@ -421,6 +463,9 @@ class HRService:
         return HRSectorSOPResponse(
             sector=key,
             sector_name=data["sector_name"],
+            company_sector_code=company_code,
+            company_sector_label=company_sector_label(company_code, language),
+            sector_specific=key != "general",
             overview=data["overview"],
             job_descriptions=roles,
         )

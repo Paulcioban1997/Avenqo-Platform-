@@ -25,6 +25,7 @@ export type ThemeCatalogCopy = {
   contrastOk: string;
   noResults: string;
   loading: string;
+  saveFailed: string;
 };
 
 const FALLBACK_EN: ThemeCatalogCopy = {
@@ -58,6 +59,7 @@ const FALLBACK_EN: ThemeCatalogCopy = {
   contrastOk: "WCAG AA contrast verified",
   noResults: "No themes match these filters.",
   loading: "Loading themes…",
+  saveFailed: "An unexpected error occurred. Your theme was not saved.",
 };
 
 const FALLBACK_FR: ThemeCatalogCopy = {
@@ -91,6 +93,7 @@ const FALLBACK_FR: ThemeCatalogCopy = {
   contrastOk: "Contraste WCAG AA vérifié",
   noResults: "Aucun thème ne correspond à ces filtres.",
   loading: "Chargement des thèmes…",
+  saveFailed: "Une erreur inattendue est survenue. Votre thème n'a pas été enregistré.",
 };
 
 export function getThemeCatalogCopy(locale: string): ThemeCatalogCopy {
@@ -132,5 +135,6 @@ export function getThemeCatalogCopy(locale: string): ThemeCatalogCopy {
     contrastOk: pick("ContrastOk", base.contrastOk),
     noResults: pick("NoResults", base.noResults),
     loading: pick("Loading", base.loading),
+    saveFailed: pick("SaveFailed", typeof company.connectionsGenericError === "string" && company.connectionsGenericError ? company.connectionsGenericError : base.saveFailed),
   };
 }

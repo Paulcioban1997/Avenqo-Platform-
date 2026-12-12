@@ -26,6 +26,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { companySectorLabel, isCompanySectorCode } from "@/lib/sectors/company-sectors";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import { MobileNavDrawer, PlatformSidebar, SyncBadge, type PlatformView, type SyncState } from "./platform-navigation";
 import {
@@ -38,6 +39,7 @@ import {
   SubscriptionsPanel,
   UnavailableSection,
 } from "./platform-sections";
+import { StatisticsPanel } from "./platform-statistics";
 
 import {
   amountLabel,
@@ -213,6 +215,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 export function PlatformConsole() {
+  usePersistedPremiumTheme();
   const router = useRouter();
   const { locale } = useLocale();
   const language = locale;
@@ -680,7 +683,7 @@ export function PlatformConsole() {
             {(view === "support" || view === "incidents") && <UnavailableSection view={view} t={t} />}
             {data && view === "infrastructure" && <InfrastructurePanel data={data} locale={language} t={t} />}
             {data && view === "security" && <SecurityPanel data={data} t={t} />}
-            {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} />}
+            {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} statistics={<StatisticsPanel data={data} locale={language} t={t} onReload={() => void reload()} />} />}
             {view === "settings" && <SettingsPanel locale={language} t={t} themeControl={<ThemeToggle />} />}
           </div>
         </div>

@@ -29,6 +29,13 @@ class ThemeToggleButton extends StatelessWidget {
         final tooltip = controller.mode == ThemeMode.dark
             ? t.themeToggleSwitchToLight
             : t.themeToggleSwitchToDark;
+        if (controller.hasExplicitPremiumTheme) {
+          return IconButton(
+            tooltip: controller.premiumTheme.name,
+            icon: Icon(_iconFor(controller.mode), color: foregroundColor),
+            onPressed: null,
+          );
+        }
         return PopupMenuButton<ThemeMode>(
           tooltip: tooltip,
           icon: Icon(_iconFor(controller.mode), color: foregroundColor),
