@@ -130,6 +130,61 @@ async function contrastAudit(page) {
   });
 }
 
+
+// DEMO=1 VIDEO_DIR=/tmp/video: short walkthrough recording (visible cursor, hover/click every control that is used).
+if (process.env.DEMO === "1") {
+  const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+  const context = await newContext(browser, { width: 1440, height: 810, video: process.env.VIDEO_DIR || "/tmp/video" });
+  await context.addInitScript(() => {
+    window.addEventListener("DOMContentLoaded", () => {
+      const dot = document.createElement("div");
+      dot.style.cssText = "position:fixed;z-index:2147483647;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:rgba(255,80,80,.85);border:2px solid #fff;box-shadow:0 0 8px #000;pointer-events:none;left:-50px;top:-50px;transition:transform .08s";
+      document.documentElement.appendChild(dot);
+      window.addEventListener("mousemove", (event) => { dot.style.left = `${event.clientX}px`; dot.style.top = `${event.clientY}px`; }, true);
+      window.addEventListener("mousedown", () => { dot.style.transform = "scale(.7)"; }, true);
+      window.addEventListener("mouseup", () => { dot.style.transform = "scale(1)"; }, true);
+    });
+  });
+  const page = await context.newPage();
+  const go = async (locator) => {
+    await locator.scrollIntoViewIfNeeded().catch(() => {});
+    const box = await locator.boundingBox();
+    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 18 });
+    await page.waitForTimeout(450);
+  };
+  await page.goto(`${BASE_URL}/dashboard?mode=history`, { waitUntil: "load" });
+  await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
+  await page.waitForTimeout(3500);
+  for (const id of ["dashboard-kpi-grid", "trend-panel", "quality-panel", "products-panel", "region-panel", "ei-summary", "activity-panel", "status-panel"]) {
+    await go(page.locator(`[data-testid="${id}"]`).first());
+    await page.waitForTimeout(500);
+  }
+  const select = page.getByTestId("dashboard-period-selector");
+  await go(select);
+  await select.selectOption("7d");
+  await page.waitForTimeout(900);
+  await select.selectOption("custom");
+  await page.waitForTimeout(1200);
+  await select.selectOption("all");
+  await page.waitForTimeout(900);
+  await go(page.getByRole("tab", { name: /temps réel/i }));
+  await page.getByRole("tab", { name: /temps réel/i }).click();
+  await page.waitForTimeout(1500);
+  await go(page.getByRole("tab", { name: /globales/i }));
+  await page.getByRole("tab", { name: /globales/i }).click();
+  await page.waitForTimeout(1500);
+  await go(page.getByRole("tab", { name: /historiques/i }));
+  await page.getByRole("tab", { name: /historiques/i }).click();
+  await page.waitForTimeout(1500);
+  await go(page.locator('[data-testid="app-sidebar"] a[href="/enterprise-intelligence"]').first());
+  await page.waitForTimeout(900);
+  await go(page.locator("#assistant-dock button").first());
+  await page.waitForTimeout(1200);
+  await context.close();
+  await browser.close();
+  process.exit(0);
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
 for (const scene of SCENES) {
   if (ONLY && !ONLY.includes(scene.name)) continue;
