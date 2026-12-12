@@ -8,6 +8,9 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
+  Filter,
+  Globe2,
+  History,
   Layers,
   Plus,
   Radio,
@@ -28,9 +31,19 @@ import {
   liveStatusLabel,
 } from "@/lib/i18n/live-labels";
 import { companySectorLabel } from "@/lib/sectors/company-sectors";
+import { liveSectorChartSpec } from "@/lib/sectors/live-sector-charts";
+import { fillTemplate, getLiveOpsCopy } from "@/lib/i18n/live-ops-copy";
 import type { LocaleCode } from "@/lib/i18n/types";
 import { LiveSetupAssistant } from "@/components/dashboard/live-setup-assistant";
-import { LiveDistributionBars, LiveDualAxisSeries, LiveHourlyHistogram } from "@/components/dashboard/live-charts";
+import { LiveDemoWorkspace } from "@/components/dashboard/live-demo-workspace";
+import { LiveDrilldownPanel, type LiveDrilldownRequest } from "@/components/dashboard/live-drilldown-panel";
+import {
+  LiveComparisonBars,
+  LiveDistributionBars,
+  LiveDonut,
+  LiveDualAxisSeries,
+  LiveHourlyHistogram,
+} from "@/components/dashboard/live-charts";
 
 interface LiveKpiItem {
   key: string;
@@ -138,6 +151,10 @@ interface LiveDashboardData {
     by_site: Array<{ key: string; value: number }>;
     by_category: Array<{ key: string; value: number }>;
   };
+  filter_options?: {
+    products: Array<{ key: string; count: number }>;
+    sources: Array<{ id: string; name: string; mode: string }>;
+  };
   recent_events: LiveEventItem[];
   demo_events?: LiveEventItem[];
   sources: LiveSourceItem[];
@@ -166,6 +183,8 @@ interface OfflineQueuedOp {
 
 const OFFLINE_STORAGE_KEY = "avenqo_live_offline_queue_v1";
 const DEMO_PREF_KEY = "demo";
+const AUTO_REFRESH_SECONDS = 20;
+const AUTO_REFRESH_SECONDS_STREAMING = 60;
 
 const RETAIL_HIDE_SECTORS = new Set([
   "healthcare_services",
@@ -201,12 +220,40 @@ function deltaClass(delta: number | null | undefined): string {
   return delta >= 0 ? "text-emerald-500" : "text-rose-500";
 }
 
-export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) {
+export interface LiveOtherMode {
+  id: string;
+  label: string;
+}
+
+function CountdownLabel({ nextAt, template, fallback }: { nextAt: number | null; template: string; fallback: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (nextAt === null) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [nextAt]);
+  if (nextAt === null) return <>{fallback}</>;
+  return <>{fillTemplate(template, { s: Math.max(0, Math.ceil((nextAt - now) / 1000)) })}</>;
+}
+
+export function LiveDashboardPanel({
+  locale,
+  otherModes = [],
+  onOpenMode,
+}: {
+  locale: LocaleCode | string;
+  otherModes?: LiveOtherMode[];
+  onOpenMode?: (mode: string) => void;
+}) {
   const isFr = String(locale || "fr").toLowerCase().startsWith("fr");
   const copy = getLiveBiCopy(locale);
+  const ops = getLiveOpsCopy(locale);
   const { identity } = useSession();
   const companyId = identity?.company.id;
   const userId = identity?.user.id;
+  const permissions = identity?.user.permissions;
+  const canManageLive = permissions ? permissions.includes("live:manage") : true;
+  const canEnterOps = permissions ? permissions.includes("live:write_ops") || permissions.includes("live:manage") : true;
   const queueKey = companyId && userId ? `${OFFLINE_STORAGE_KEY}:${companyId}:${userId}` : null;
   const preferenceKey = (filter: string) => (companyId && userId ? `avenqo:live:${companyId}:${userId}:${filter}` : null);
 
@@ -217,6 +264,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [refreshDurationMs, setRefreshDurationMs] = useState<number | null>(null);
+  const [lastAttemptAt, setLastAttemptAt] = useState<number | null>(null);
   const requestIdRef = useRef(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -227,8 +275,13 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
   const [selectedSector, setSelectedSector] = useWorkspacePreference(preferenceKey("sector"), "", isPreferenceString);
   const [selectedEst, setSelectedEst] = useWorkspacePreference(preferenceKey("establishment"), "", isPreferenceString);
   const [productFilter, setProductFilter] = useWorkspacePreference(preferenceKey("product"), "", isPreferenceString);
+  const [sourceFilter, setSourceFilter] = useWorkspacePreference(preferenceKey("source"), "", isPreferenceString);
+  const [autoRefreshPref, setAutoRefreshPref] = useWorkspacePreference(preferenceKey("autorefresh"), "1", isPreferenceString);
   const [demoMode, setDemoMode] = useWorkspacePreference(preferenceKey(DEMO_PREF_KEY), "0", isPreferenceString);
   const demoEnabled = demoMode === "1";
+  const autoRefresh = autoRefreshPref !== "0";
+  const [drill, setDrill] = useState<LiveDrilldownRequest | null>(null);
+  const [tabVisible, setTabVisible] = useState(true);
 
   const [showSectorsCfg, setShowSectorsCfg] = useState(false);
   const [pickedSectors, setPickedSectors] = useState<string[]>([]);
@@ -246,6 +299,8 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
     lastSeqRef.current = 0;
     setData(null);
     setLastUpdatedAt(null);
+    setLastAttemptAt(null);
+    setDrill(null);
     setRefreshDurationMs(null);
     setRefreshing(false);
     setErrorMsg(null);
@@ -276,6 +331,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         if (selectedSector) params.set("sector_code", selectedSector);
         if (selectedEst) params.set("establishment_id", selectedEst);
         if (productFilter.trim()) params.set("product_or_service", productFilter.trim());
+        if (sourceFilter) params.set("source_id", sourceFilter);
         const resp = await fetch(`/api/v1/live/dashboard?${params.toString()}`, {
           headers: getAuthHeaders(),
           cache: "no-store",
@@ -303,10 +359,11 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         if (requestId === requestIdRef.current && activeQueueKey.current === queueKey) {
           setLoading(false);
           setRefreshing(false);
+          setLastAttemptAt(Date.now());
         }
       }
     },
-    [windowDays, selectedSector, selectedEst, productFilter, pickedSectors.length, queueKey, companyId, userId],
+    [windowDays, selectedSector, selectedEst, productFilter, sourceFilter, pickedSectors.length, queueKey, companyId, userId],
   );
 
   useEffect(() => {
@@ -367,6 +424,30 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       if (retryTimer) clearTimeout(retryTimer);
     };
   }, [fetchLive, queueKey]);
+
+  useEffect(() => {
+    const onVisibility = () => setTabVisible(document.visibilityState !== "hidden");
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  const refreshSeconds = sseState === "connected" ? AUTO_REFRESH_SECONDS_STREAMING : AUTO_REFRESH_SECONDS;
+  const nextRefreshAt = autoRefresh && tabVisible && lastAttemptAt !== null ? lastAttemptAt + refreshSeconds * 1000 : null;
+  useEffect(() => {
+    if (nextRefreshAt === null) return;
+    const timer = setTimeout(() => void fetchLive(), Math.max(1000, nextRefreshAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextRefreshAt, fetchLive]);
+
+  const scopeQuery = useMemo(() => {
+    const params = new URLSearchParams({ window_days: String(windowDays) });
+    if (selectedSector) params.set("sector_code", selectedSector);
+    if (selectedEst) params.set("establishment_id", selectedEst);
+    if (productFilter.trim()) params.set("product_or_service", productFilter.trim());
+    if (sourceFilter) params.set("source_id", sourceFilter);
+    return params.toString();
+  }, [windowDays, selectedSector, selectedEst, productFilter, sourceFilter]);
 
   const submitOperation = async (op: OfflineQueuedOp, removeIdx?: number) => {
     if (!queueKey || op.expected_company_id !== companyId || op.expected_user_id !== userId) {
@@ -479,10 +560,17 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
     return { cls: "bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300", text: copy.statusIdle };
   };
 
+  const connection = (() => {
+    if (!data) return { cls: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300", dot: "bg-slate-400", text: ops.noSyncYet };
+    if (errorMsg) return { cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300", dot: "bg-rose-500", text: ops.connOffline };
+    if (sseState === "connected") return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", text: ops.connStream };
+    return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: ops.connPolling };
+  })();
+
   const pill = statusPill();
   const realEvents = (data?.recent_events || []).filter((ev) => !eventIsHistorical(ev) && !eventIsDemo(ev));
   const demoEvents = (data?.demo_events || []).filter((ev) => !eventIsHistorical(ev));
-  const visibleEvents = demoEnabled ? [...demoEvents, ...realEvents].slice(0, 40) : realEvents;
+  const visibleEvents = demoEnabled ? demoEvents.slice(0, 40) : realEvents;
   const filteredEvents = eventTypeFilter
     ? visibleEvents.filter((ev) => ev.event_type === eventTypeFilter)
     : visibleEvents;
@@ -509,6 +597,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
 
   const comparison = data?.comparisons?.[comparePeriod];
   const profile = data?.company_sector_profile;
+  const sectorSpec = liveSectorChartSpec(profile?.primary.code);
   const isEmpty = Boolean(data?.empty) && suppliedKpis.length === 0 && realEvents.length === 0;
 
   const localeTag = String(locale);
@@ -530,12 +619,34 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                 ? copy.refreshing
                 : lastUpdatedAt &&
                   `${copy.refreshedAt} ${lastUpdatedAt.toLocaleTimeString(localeTag)}`}
-              {data?.last_sync_at && (
-                <span className="ms-2">
-                  · {copy.lastSync} {new Date(data.last_sync_at).toLocaleString(localeTag)}
-                </span>
-              )}
             </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]" data-testid="live-connection-indicator">
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-bold ${connection.cls}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${connection.dot}`} aria-hidden />
+                {connection.text}
+              </span>
+              <span className="text-slate-500 dark:text-[#94A3B8]">
+                {data?.last_sync_at
+                  ? `${copy.lastSync} ${new Date(data.last_sync_at).toLocaleString(localeTag)}`
+                  : ops.noSyncYet}
+              </span>
+              <button
+                type="button"
+                aria-pressed={autoRefresh}
+                onClick={() => setAutoRefreshPref(autoRefresh ? "0" : "1")}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-0.5 font-semibold dark:border-white/10"
+              >
+                <RefreshCw size={11} aria-hidden />
+                {ops.autoRefresh}:{" "}
+                {!autoRefresh ? (
+                  ops.autoOff
+                ) : !tabVisible ? (
+                  ops.autoPaused
+                ) : (
+                  <CountdownLabel nextAt={nextRefreshAt} template={ops.nextIn} fallback="…" />
+                )}
+              </button>
+            </div>
             {profile && (
               <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
                 <span className="rounded-full bg-[#0076FF]/10 px-2 py-0.5 font-semibold text-[#0076FF]">
@@ -591,55 +702,101 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
             className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-100"
           >
             {copy.demoBanner}
+            <span className="ms-2 rounded bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-extrabold">{ops.demoBadge}</span>
           </div>
         )}
 
         {/* Filters — stack on mobile */}
-        <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 text-xs dark:border-white/[0.06] sm:grid-cols-2 lg:grid-cols-4">
-          <select
-            aria-label={copy.sectorsLabel}
-            value={selectedSector}
-            onChange={(e) => setSelectedSector(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
-          >
-            <option value="">{data?.primary_sector ? sectorName(data.primary_sector, isFr) : copy.sectorsLabel}</option>
-            {(data?.active_sectors || []).map((s) => (
-              <option key={s.sector_code} value={s.sector_code}>
-                {sectorName(s, isFr)}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={copy.establishmentFilterAll}
-            value={selectedEst}
-            onChange={(e) => setSelectedEst(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
-          >
-            <option value="">{copy.establishmentFilterAll}</option>
-            {(data?.establishments || []).map((est) => (
-              <option key={est.id} value={est.id}>
-                {est.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Window"
-            value={windowDays}
-            onChange={(e) => setWindowDays(Number(e.target.value))}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
-          >
-            <option value={1}>{copy.windowToday}</option>
-            <option value={7}>{copy.window7d}</option>
-            <option value={30}>{copy.window30d}</option>
-          </select>
-          <input
-            type="search"
-            value={productFilter}
-            onChange={(e) => setProductFilter(e.target.value)}
-            placeholder={copy.productFilterPlaceholder}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-[#111D3D]"
-          />
-        </div>
+        {!demoEnabled && (
+          <div className="space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-white/[0.06]" data-testid="live-filters">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <select
+                aria-label={copy.sectorsLabel}
+                value={selectedSector}
+                onChange={(e) => setSelectedSector(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
+              >
+                <option value="">{data?.primary_sector ? sectorName(data.primary_sector, isFr) : copy.sectorsLabel}</option>
+                {(data?.active_sectors || []).map((s) => (
+                  <option key={s.sector_code} value={s.sector_code}>
+                    {sectorName(s, isFr)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={copy.establishmentFilterAll}
+                value={selectedEst}
+                onChange={(e) => setSelectedEst(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
+              >
+                <option value="">{copy.establishmentFilterAll}</option>
+                {(data?.establishments || []).map((est) => (
+                  <option key={est.id} value={est.id}>
+                    {est.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Window"
+                value={windowDays}
+                onChange={(e) => setWindowDays(Number(e.target.value))}
+                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
+              >
+                <option value={1}>{copy.windowToday}</option>
+                <option value={7}>{copy.window7d}</option>
+                <option value={30}>{copy.window30d}</option>
+              </select>
+              <select
+                aria-label={copy.byProduct}
+                value={(data?.filter_options?.products || []).some((p) => p.key === productFilter) ? productFilter : ""}
+                onChange={(e) => setProductFilter(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
+              >
+                <option value="">{ops.allProducts}</option>
+                {(data?.filter_options?.products || []).map((prod) => (
+                  <option key={prod.key} value={prod.key}>
+                    {prod.key} ({prod.count})
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={copy.dataHubTitle}
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
+              >
+                <option value="">{ops.allSources}</option>
+                {(data?.filter_options?.sources || []).map((src) => (
+                  <option key={src.id} value={src.id}>
+                    {src.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="search"
+                value={productFilter}
+                onChange={(e) => setProductFilter(e.target.value)}
+                placeholder={copy.productFilterPlaceholder}
+                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-white/10 dark:bg-[#111D3D]"
+              />
+            </div>
+            {(selectedSector || selectedEst || productFilter.trim() || sourceFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSector("");
+                  setSelectedEst("");
+                  setProductFilter("");
+                  setSourceFilter("");
+                }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold dark:border-white/10"
+              >
+                <Filter size={12} aria-hidden />
+                {ops.clearFilters}
+              </button>
+            )}
+          </div>
+        )}
 
         {showSectorsCfg && catalogSectors.length > 0 && (
           <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-[#111D3D]">
@@ -680,27 +837,52 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         </div>
       )}
 
-      {isEmpty && (
+      {isEmpty && !demoEnabled && (
         <section
           data-testid="live-empty-state"
           className="space-y-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-5 dark:border-white/15 dark:bg-[#111D3D]/60"
         >
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{copy.emptyTitle}</h3>
           <p className="text-xs text-slate-500">{copy.emptySubtitle}</p>
-          <Link
-            href="/connections"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0076FF] px-3 py-2 text-xs font-bold text-white"
-          >
-            {copy.emptyConfigureCta}
-          </Link>
+          <p className="text-xs text-slate-600 dark:text-slate-300">{ops.waitingFirstOp}</p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/connections"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#0076FF] px-3 py-2 text-xs font-bold text-white"
+            >
+              {copy.emptyConfigureCta}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setDemoMode("1")}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-amber-400/50 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-200"
+            >
+              <Sparkles size={13} aria-hidden />
+              {ops.tryDemo}
+            </button>
+          </div>
         </section>
       )}
 
-      <LiveSetupAssistant
-        copy={copy}
-        hasLiveSource={data?.setup_assistant?.has_live_source}
-        hasRealOps={data?.setup_assistant?.has_real_ops}
-      />
+      {!demoEnabled && (
+        <LiveSetupAssistant
+          copy={copy}
+          ops={ops}
+          hasLiveSource={data?.setup_assistant?.has_live_source}
+          hasRealOps={data?.setup_assistant?.has_real_ops}
+          canManage={canManageLive}
+          canEnter={canEnterOps}
+          onRefresh={() => void fetchLive(true)}
+          onTryDemo={() => setDemoMode("1")}
+        />
+      )}
+
+      {demoEnabled && (
+        <LiveDemoWorkspace copy={copy} ops={ops} locale={localeTag} sectorCode={profile?.primary.code} />
+      )}
+
+      {!demoEnabled && (
+        <>
 
       {/* Comparisons */}
       {data?.comparisons && (
@@ -751,6 +933,24 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                     : "—"}
                 </div>
               </div>
+            </div>
+          )}
+          {comparison && (
+            <div className="mt-3">
+              <LiveComparisonBars
+                title={ops.compareChart}
+                currentLabel={ops.current}
+                previousLabel={ops.previous}
+                rows={[
+                  { label: copy.eventsCount, current: comparison.events, previous: comparison.previous_events },
+                  {
+                    label: copy.revenueLabel,
+                    current: comparison.revenue,
+                    previous: comparison.previous_revenue,
+                    format: (value) => `${value.toLocaleString(localeTag)} ${data.currency}`,
+                  },
+                ]}
+              />
             </div>
           )}
         </section>
@@ -806,7 +1006,11 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
       {/* Charts */}
       {data && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-[#0B132B]">
+          <section
+            className={`rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-[#0B132B] ${
+              sectorSpec.peak === "daily" ? "xl:order-2" : ""
+            }`}
+          >
             <h3 className="font-bold">{copy.hourlyTitle}</h3>
             {(data.hourly_activity || []).length === 0 ? (
               <p className="mt-4 text-sm text-slate-500">{copy.noEventsYet}</p>
@@ -815,6 +1019,14 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                 points={data.hourly_activity || []}
                 locale={localeTag}
                 ariaLabel={copy.hourlyTitle}
+                selectedPeriod={drill?.dimension === "hour" ? drill.value : null}
+                onSelect={(period) =>
+                  setDrill({
+                    dimension: "hour",
+                    value: period,
+                    label: new Date(period).toLocaleString(localeTag, { month: "short", day: "numeric", hour: "2-digit" }),
+                  })
+                }
               />
             )}
           </section>
@@ -828,11 +1040,35 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
                 locale={localeTag}
                 revenueLabel={copy.revenueLabel}
                 eventsLabel={copy.eventsCount}
+                settledLabel={ops.settled}
                 hint={copy.dualAxisHint}
+                selectedPeriod={drill?.dimension === "day" ? drill.value : null}
+                onSelectPeriod={(period) => setDrill({ dimension: "day", value: period, label: period })}
               />
             )}
           </section>
         </div>
+      )}
+
+      {data && drill && (
+        <LiveDrilldownPanel request={drill} scopeQuery={scopeQuery} ops={ops} locale={localeTag} onClose={() => setDrill(null)} />
+      )}
+
+      {data && (
+        <section data-testid="live-sector-view" className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+          <h3 className="text-sm font-extrabold">
+            {ops.sectorViewTitle}
+            {profile ? ` · ${companySectorLabel(profile.primary.code, localeTag) || profile.primary.label || profile.primary.code}` : ""}
+          </h3>
+          <LiveDonut
+            title={ops.operationMix}
+            items={data.distributions?.by_event_type || []}
+            labelForKey={(key) => liveEventLabel(key, locale)}
+            highlightKeys={sectorSpec.emphasis}
+            selectedKey={drill?.dimension === "event_type" ? drill.value : null}
+            onSelect={(key) => setDrill({ dimension: "event_type", value: key, label: liveEventLabel(key, locale) })}
+          />
+        </section>
       )}
 
       {/* Distributions */}
@@ -840,14 +1076,31 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
         <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
           <h3 className="text-sm font-extrabold">{copy.distributionsTitle}</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <LiveDistributionBars title={copy.byProduct} items={data.distributions.by_product_or_service} />
+            <LiveDistributionBars
+              title={copy.byProduct}
+              items={data.distributions.by_product_or_service}
+              selectedKey={drill?.dimension === "product" ? drill.value : null}
+              onSelect={(key) => setDrill({ dimension: "product", value: key, label: key })}
+            />
             <LiveDistributionBars
               title={copy.byEventType}
               items={data.distributions.by_event_type}
               labelForKey={(key) => liveEventLabel(key, locale)}
+              selectedKey={drill?.dimension === "event_type" ? drill.value : null}
+              onSelect={(key) => setDrill({ dimension: "event_type", value: key, label: liveEventLabel(key, locale) })}
             />
-            <LiveDistributionBars title={copy.bySite} items={data.distributions.by_site} />
-            <LiveDistributionBars title={copy.byCategory} items={data.distributions.by_category} />
+            <LiveDistributionBars
+              title={copy.bySite}
+              items={data.distributions.by_site}
+              selectedKey={drill?.dimension === "site" ? drill.value : null}
+              onSelect={(key) => setDrill({ dimension: "site", value: key, label: key })}
+            />
+            <LiveDistributionBars
+              title={copy.byCategory}
+              items={data.distributions.by_category}
+              selectedKey={drill?.dimension === "category" ? drill.value : null}
+              onSelect={(key) => setDrill({ dimension: "category", value: key, label: key })}
+            />
           </div>
         </section>
       )}
@@ -886,6 +1139,9 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
               ))}
           </div>
         </div>
+      )}
+
+        </>
       )}
 
       {/* Manual entry + sources — stack on mobile */}
@@ -950,6 +1206,7 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
           </button>
         </form>
 
+        {!demoEnabled && (
         <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
           <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
             <Activity size={15} className="text-[#00D4FF]" />
@@ -961,13 +1218,21 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
             <div className="max-h-48 space-y-2 overflow-y-auto text-xs">
               {liveSources.map((src) => (
                 <div key={src.id} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 dark:bg-[#111D3D]">
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    aria-pressed={sourceFilter === src.id}
+                    onClick={() => setSourceFilter(sourceFilter === src.id ? "" : src.id)}
+                    className="min-h-10 min-w-0 text-start"
+                  >
                     <div className="truncate font-bold text-slate-900 dark:text-white">{src.name}</div>
                     <div className="text-[11px] text-slate-500">
                       {liveModeLabel(src.mode, locale)} · {src.events_processed_count} ·{" "}
                       {isFr ? src.freshness_label_fr : src.freshness_label_en}
                     </div>
-                  </div>
+                    <div className="text-[11px] text-slate-400">
+                      {src.last_sync_at ? `${copy.lastSync} ${new Date(src.last_sync_at).toLocaleString(localeTag)}` : ops.noSyncYet}
+                    </div>
+                  </button>
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       sourceLabeledLive(src) ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300"
@@ -998,10 +1263,33 @@ export function LiveDashboardPanel({ locale }: { locale: LocaleCode | string }) 
             </details>
           )}
         </div>
+        )}
       </div>
 
+      {otherModes.length > 0 && onOpenMode && (
+        <nav
+          aria-label={ops.otherViews}
+          data-testid="live-other-views"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 text-xs dark:border-white/[0.08] dark:bg-[#0B132B]"
+        >
+          <span className="font-bold text-slate-500">{ops.otherViews}</span>
+          {otherModes.map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              data-mode-target={mode.id}
+              onClick={() => onOpenMode(mode.id)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 font-semibold hover:border-[#0076FF]/40 dark:border-white/10"
+            >
+              {mode.id === "global" ? <Globe2 size={13} aria-hidden /> : <History size={13} aria-hidden />}
+              {mode.label}
+            </button>
+          ))}
+        </nav>
+      )}
+
       {/* Module deep links */}
-      {(data?.module_links || []).length > 0 && (
+      {!demoEnabled && (data?.module_links || []).length > 0 && (
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[#0B132B]">
           <h3 className="mb-2 text-sm font-extrabold">{copy.deepLinksTitle}</h3>
           <div className="flex flex-wrap gap-2">
