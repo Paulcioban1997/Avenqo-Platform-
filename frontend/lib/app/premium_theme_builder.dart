@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/app/premium_theme_catalog.dart';
+import 'package:avenqo/app/premium_theme_contrast.dart';
 
 Color _parseHex(String hex, {Color fallback = const Color(0xFF087CF0)}) {
   final cleaned = hex.trim().replaceFirst('#', '');
@@ -16,34 +17,43 @@ ThemeData buildPremiumThemeData(PremiumThemeDefinition theme) {
   final secondary = _parseHex(theme.secondaryColor);
   final accent = _parseHex(theme.accentColor);
   final isDark = theme.isDark;
-  final onSecondary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-  final surface = Color.lerp(secondary, isDark ? Colors.white : Colors.black, isDark ? 0.08 : 0.04)!;
   final canvas = secondary;
+  final ink = premiumReadableOn(canvas);
+  final surface = Color.lerp(canvas, Colors.white, isDark ? 0.08 : 0.65)!;
+  final muted = premiumEnsureContrast(
+    isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+    [canvas, surface],
+    4.5,
+    lighten: isDark,
+  );
+  final brand = premiumAccessibleSurface(primary);
+  final accentSurface = premiumAccessibleSurface(accent);
   final scheme = ColorScheme(
     brightness: isDark ? Brightness.dark : Brightness.light,
-    primary: primary,
-    onPrimary: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-    secondary: accent,
-    onSecondary: onSecondary,
+    primary: brand,
+    onPrimary: premiumReadableOn(brand),
+    secondary: accentSurface,
+    onSecondary: premiumReadableOn(accentSurface),
     error: const Color(0xFFEF4444),
     onError: Colors.white,
     surface: surface,
-    onSurface: onSecondary,
+    onSurface: ink,
   );
   final avenqoColors = AvenqoColors(
-    ink: onSecondary,
-    muted: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+    ink: ink,
+    muted: muted,
     line: isDark ? const Color(0xFF25313F) : const Color(0xFFE4E8ED),
     canvas: canvas,
     surface: surface,
   );
+
   return ThemeData(
     useMaterial3: true,
     brightness: scheme.brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: canvas,
     fontFamily: 'Aptos',
-    appBarTheme: AppBarTheme(backgroundColor: surface, foregroundColor: onSecondary),
+    appBarTheme: AppBarTheme(backgroundColor: surface, foregroundColor: ink),
     cardTheme: CardThemeData(
       elevation: 0,
       margin: EdgeInsets.zero,

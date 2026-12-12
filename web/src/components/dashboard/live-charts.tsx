@@ -15,6 +15,7 @@ export function LiveHourlyHistogram({
   if (points.length === 0) return null;
   return (
     <div
+      data-avenqo-chart
       className="mt-4 flex h-44 items-end gap-1.5 overflow-x-auto pb-8 sm:gap-2.5 sm:pb-9"
       role="list"
       aria-label={ariaLabel}
@@ -78,7 +79,7 @@ export function LiveDualAxisSeries({
   if (!chart) return null;
 
   return (
-    <div className="mt-3" data-testid="live-dual-axis-series">
+    <div className="mt-3" data-testid="live-dual-axis-series" data-avenqo-chart>
       <p className="text-[11px] text-slate-500">{hint}</p>
       <div className="mt-2 overflow-x-auto">
         <svg
@@ -129,7 +130,7 @@ export function LiveDistributionBars({
 }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-[#111D3D]">
+    <div data-avenqo-chart className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-[#111D3D]">
       <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">{title}</h4>
       {items.length === 0 ? (
         <p className="mt-2 text-[11px] text-slate-500">—</p>
