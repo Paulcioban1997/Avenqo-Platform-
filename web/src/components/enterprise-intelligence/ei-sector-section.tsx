@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Check, Compass, Info, Radio, X } from "lucide-react";
+import { Check, Compass, Radio, X } from "lucide-react";
 import { DisplayAmount } from "@/components/common/display-amount";
-import { kpiLabel, moduleDisplayName } from "@/components/settings/company-sector-settings";
+import { moduleDisplayName } from "@/components/settings/company-sector-settings";
 import { apiFetch } from "@/lib/api-request";
 import { declaredSectors, sectorName } from "@/lib/enterprise-intelligence/model";
 import type { EnterpriseIntelligenceData, LiveKpi } from "@/lib/enterprise-intelligence/types";
 import { useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
-import { companySectorLabel } from "@/lib/sectors/company-sectors";
+import { eiSectorLabel } from "@/lib/enterprise-intelligence/finish-copy";
+import { BenchmarkCard } from "./ei-breakdown-section";
 import { EiCard, EiChip, EiEmpty, EiNotice, EiPlate, EiSkeleton } from "./cosmic-primitives";
 
 function KpiValue({ kpi, locale, fallbackCurrency }: { kpi: LiveKpi; locale: string; fallbackCurrency?: string }) {
@@ -20,7 +21,7 @@ function KpiValue({ kpi, locale, fallbackCurrency }: { kpi: LiveKpi; locale: str
 }
 
 export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
-  const { locale, c, shared } = useEiCopy();
+  const { locale, c, shared, kpiLabel } = useEiCopy();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const resource = data.sector;
@@ -105,7 +106,7 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
                 const measured = liveByKey.get(definition.key);
                 return (
                   <li key={definition.key} className="ei-row" style={{ flexDirection: "column", gap: "0.25rem" }}>
-                    <span className="text-xs ei-muted">{kpiLabel(definition, locale)}</span>
+                    <span className="text-xs ei-muted">{kpiLabel(definition)}</span>
                     <span className="text-lg font-bold">{measured ? <KpiValue kpi={measured} locale={locale} fallbackCurrency={currency} /> : "—"}</span>
                     {measured && typeof measured.delta_percent === "number" ? (
                       <span className={`text-xs ${measured.delta_percent >= 0 ? "ei-delta-up" : "ei-delta-down"}`}>
@@ -122,11 +123,6 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
           ) : (
             <EiEmpty compactSize title={shared.insufficient} />
           )}
-
-          <p className="m-0 mt-4 flex items-start gap-2 text-xs ei-muted" style={{ lineHeight: 1.5 }} data-testid="ei-benchmark-note">
-            <Info className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
-            {c.benchmarkNote}
-          </p>
         </EiCard>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -136,7 +132,7 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
                 {profile.suggestions.map((suggestion) => (
                   <li key={suggestion.id} className="ei-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold">{companySectorLabel(suggestion.code, locale)}</div>
+                      <div className="text-sm font-semibold">{eiSectorLabel(suggestion.code, locale)}</div>
                       <div className="text-[11px] ei-muted">
                         {c.confidence}: {Math.round(Math.min(1, Math.max(0, suggestion.confidence)) * 100)}%
                         {suggestion.sources[0]?.name ? ` · ${suggestion.sources.map((source) => source.name).filter(Boolean).join(", ")}` : ""}
@@ -167,6 +163,8 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
             ) : null}
           </EiCard>
 
+          <BenchmarkCard data={data} />
+
           <EiCard title={c.recommendedModules}>
             <div className="flex flex-wrap gap-2">
               {profile.recommended_modules.map((key) => (
@@ -194,7 +192,7 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
           <ul className="m-0 grid list-none gap-2.5 p-0" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))" }}>
             {live.kpis.map((kpi) => (
               <li key={kpi.key} className="ei-row" style={{ flexDirection: "column", gap: "0.25rem" }}>
-                <span className="text-xs ei-muted">{kpiLabel(kpi, locale)}</span>
+                <span className="text-xs ei-muted">{kpiLabel(kpi)}</span>
                 <span className="text-lg font-bold">
                   <KpiValue kpi={kpi} locale={locale} fallbackCurrency={currency} />
                 </span>

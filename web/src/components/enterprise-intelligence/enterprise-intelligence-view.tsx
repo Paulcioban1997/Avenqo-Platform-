@@ -29,7 +29,7 @@ export function EnterpriseIntelligenceView() {
   const tab = parseEiTab(searchParams?.get("tab"));
   const [horizon, setHorizon] = useState<ForecastHorizon>("30d");
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const data = useEnterpriseIntelligenceData(horizon);
+  const data = useEnterpriseIntelligenceData(horizon, { includeBreakdown: true });
 
   const selectTab = useCallback(
     (next: EiTab) => {

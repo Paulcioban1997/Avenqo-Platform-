@@ -7,6 +7,7 @@ import type { EnterpriseIntelligenceData, ForecastHorizon } from "@/lib/enterpri
 import { useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
 import { EiCard, EiGauge, EiSkeleton } from "./cosmic-primitives";
 import { EiSummaryTiles } from "./enterprise-intelligence-summary";
+import { BreakdownSection } from "./ei-breakdown-section";
 import { ForecastSection } from "./ei-forecast-section";
 import { AnomaliesSection, RecommendationsSection } from "./ei-lists-section";
 
@@ -105,6 +106,7 @@ export function OverviewSection({ data, horizon, onHorizon }: { data: Enterprise
         <ForecastSection data={data} horizon={horizon} onHorizon={onHorizon} full={false} />
         <ConfidenceCard data={data} />
       </div>
+      <BreakdownSection data={data} />
       <div className="ei-grid-two">
         <AnomaliesSection data={data} full={false} limit={3} />
         <RecommendationsSection data={data} full={false} limit={3} />

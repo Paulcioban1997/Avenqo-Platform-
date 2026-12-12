@@ -164,12 +164,42 @@ export interface LivePayload {
 
 export type ForecastHorizon = "7d" | "30d" | "90d";
 
+export interface SplitItem {
+  label: string;
+  revenue: number;
+  orders: number;
+  share: number;
+}
+
+export interface DimensionSplit {
+  available: boolean;
+  reason?: string | null;
+  items: SplitItem[];
+}
+
+export interface ConversionPayload {
+  available: boolean;
+  reason?: string | null;
+  value?: number | null;
+  type?: string | null;
+}
+
+/** Tenant-scoped breakdowns read from `/api/v1/dashboard`; only real, authorised rows ever appear here. */
+export interface BreakdownPayload {
+  currency?: string;
+  regional_split: DimensionSplit;
+  category_split: DimensionSplit;
+  conversion: ConversionPayload;
+}
+
 export interface EnterpriseIntelligenceData {
   sales: Resource<SalesSummaryPayload>;
   inventory: Resource<InventoryPayload>;
   recommendations: Resource<RecommendationsPayload>;
   sector: Resource<SectorProfilePayload>;
   live: Resource<LivePayload>;
+  /** Present only when the caller asked for it (the full module); the dashboard summary never fetches it. */
+  breakdown?: Resource<BreakdownPayload>;
   reload: () => void;
   refreshing: boolean;
 }

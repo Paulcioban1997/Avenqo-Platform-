@@ -96,11 +96,11 @@ export function AnomaliesSection({ data, full, limit }: { data: EnterpriseIntell
                     <span className="text-sm font-bold" style={{ overflowWrap: "anywhere" }}>
                       {item.product}
                     </span>
-                    {item.sku ? <span className="font-mono text-[10px] ei-muted">({item.sku})</span> : null}
+                    {item.sku ? <span className="font-mono text-[11px] ei-muted">({item.sku})</span> : null}
                     <EiChip tone={bucket === "critical" ? "rose" : "amber"}>{bucket === "critical" ? shared.severityCritical : c.moderate}</EiChip>
                   </div>
                   <p className="m-0 mt-1 text-xs ei-muted">{text.anomalyExplanation(item)}</p>
-                  {source ? <p className="m-0 mt-0.5 text-[10px] ei-muted">{source}</p> : null}
+                  {source ? <p className="m-0 mt-0.5 text-[11px] ei-muted">{source}</p> : null}
                   {full ? (
                     <dl className="m-0 mt-2 grid gap-x-6 gap-y-1 text-xs" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(9rem, max-content))" }}>
                       <div>
@@ -236,7 +236,7 @@ export function RecommendationsSection({ data, full, limit }: { data: Enterprise
                   </div>
                   {full ? <p className="m-0 mt-1 text-xs ei-muted">{text.recommendationDescription(item)}</p> : null}
                   {evidence ? <p className="m-0 mt-1 text-xs font-medium">{evidence}</p> : null}
-                  {full && source ? <p className="m-0 mt-0.5 text-[10px] ei-muted">{source}</p> : null}
+                  {full && source ? <p className="m-0 mt-0.5 text-[11px] ei-muted">{source}</p> : null}
                   {full && (typeof item.confidence === "number" || (typeof item.estimated_impact === "number" && item.estimated_impact > 0)) ? (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {typeof item.confidence === "number" ? (

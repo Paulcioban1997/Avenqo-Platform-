@@ -9,6 +9,7 @@ import {
   forecastDeltaPercent,
   meanConfidencePercent,
   periodLabel,
+  rebucketTrend,
   recommendationBucket,
   safeInternalRoute,
   tileState,
@@ -71,6 +72,21 @@ describe("enterprise intelligence model", () => {
     const series = buildForecastSeries(sales, "en");
     expect(series.history).toHaveLength(2);
     expect(series.forecast).toHaveLength(2);
+  });
+
+  it("aggregates a daily trend into the weekly forecast granularity without extrapolating", () => {
+    const days = Array.from({ length: 16 }, (_, index) => ({ period: new Date(Date.UTC(2026, 10, 10 + index)).toISOString().slice(0, 10), revenue: 10 }));
+    const weekly = rebucketTrend(days, "day", "week");
+    expect(weekly).toHaveLength(2);
+    expect(weekly?.every((point) => point.revenue === 70)).toBe(true);
+    expect(rebucketTrend(days, "week", "week")).toBe(days);
+    expect(rebucketTrend(days, "month", "week")).toBeNull();
+    const sales = {
+      trend: { granularity: "day", points: days },
+      forecast: { granularity: "week", forecasted_total: 140, points: [{ period: "1", value: 70 }], method: "historical_weekly_mean" },
+    } as unknown as SalesSummaryPayload;
+    expect(buildForecastSeries(sales, "en").history.map((point) => point.value)).toEqual([70, 70]);
+    expect(forecastDeltaPercent(sales)).toBeNull();
   });
 
   it("formats period keys", () => {

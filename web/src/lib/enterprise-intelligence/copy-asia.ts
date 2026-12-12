@@ -770,7 +770,7 @@ export const EI_COPY_ASIA: Partial<Record<LocaleCode, readonly string[]>> = {
   ],
   tl: [
     "Sector intelligence, mga forecast, pagtuklas ng anomalya at mga rekomendasyon ng AI mula sa iyong awtorisadong data.",
-    "Sector intelligence",
+    "Intelihensya ng sektor",
     "Tingnan ang buong pagsusuri",
     "{n} indicator ng sektor",
     "{n} panahon sa hinaharap",
@@ -785,7 +785,7 @@ export const EI_COPY_ASIA: Partial<Record<LocaleCode, readonly string[]>> = {
     "Pansamantalang hindi available.",
     "Forecast ng kita",
     "Naobserbahan",
-    "Forecast",
+    "Pagtataya",
     "Tinatayang agwat",
     "Kumpiyansa ng AI",
     "Wala pang confidence score",

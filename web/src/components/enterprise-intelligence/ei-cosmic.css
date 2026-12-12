@@ -58,6 +58,7 @@ html:not(.dark) .ei-root::before { opacity: 0.55; }
     var(--ei-card);
   box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent), 0 0 22px -6px var(--ei-glow), 0 12px 30px -18px rgb(0 0 0 / 0.55);
   padding: 1rem 1.1rem;
+  container-type: inline-size;
   transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
 }
 html:not(.dark) .ei-card { box-shadow: 0 1px 0 #fff inset, 0 10px 28px -16px color-mix(in srgb, var(--ei-primary) 40%, transparent); }
@@ -89,7 +90,7 @@ html:not(.dark) .ei-root .ei-link { color: var(--ei-primary); }
 
 /* Segmented control — tabs and horizon switchers. */
 .ei-seg {
-  display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: 12px; max-width: 100%;
+  display: inline-flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem; border-radius: 12px; max-width: 100%;
   border: 1px solid var(--ei-line); background: color-mix(in srgb, var(--ei-card-deep) 88%, transparent); backdrop-filter: blur(6px);
 }
 .ei-seg button {
@@ -127,8 +128,8 @@ button.ei-chip[aria-pressed="true"] { color: var(--ei-text); border-color: var(-
 .ei-plate[data-tone="rose"] { --plate-a: #e11d48; --plate-b: var(--ei-rose); }
 .ei-plate[data-tone="blue"] { --plate-a: var(--ei-primary); --plate-b: var(--ei-accent); }
 
-.ei-big { font-size: clamp(1.4rem, 1.1rem + 0.9vw, 1.9rem); font-weight: 750; line-height: 1.1; letter-spacing: -0.01em; color: var(--ei-text); overflow-wrap: break-word; hyphens: auto; }
-.ei-big[data-text="true"] { font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.35rem); line-height: 1.2; }
+.ei-big { font-size: clamp(1.15rem, 9.5cqi, 1.9rem); font-weight: 750; line-height: 1.1; letter-spacing: -0.01em; color: var(--ei-text); overflow-wrap: break-word; hyphens: auto; }
+.ei-big[data-text="true"] { font-size: clamp(1.05rem, 7cqi, 1.35rem); line-height: 1.2; }
 .ei-delta-up { color: var(--ei-green); }
 .ei-delta-down { color: var(--ei-rose); }
 
@@ -182,7 +183,7 @@ button.ei-chip[aria-pressed="true"] { color: var(--ei-text); border-color: var(-
 .ei-fab { position: fixed; z-index: 55; inset-inline-end: 1rem; bottom: calc(var(--app-bottom-nav-h, 0px) + 1rem); }
 
 .ei-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ei-primary) 40%, transparent) transparent; }
-.ei-tabs-scroll { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.ei-tabs-scroll { max-width: 100%; min-width: 0; }
 .ei-tabs-scroll::-webkit-scrollbar { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
