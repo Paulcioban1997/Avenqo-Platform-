@@ -32,8 +32,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { applyPremiumTheme } from "@/lib/themes/apply-premium-theme";
-import { getThemeById } from "@/lib/themes/theme-catalog";
+import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -161,68 +160,10 @@ function AppShellContent({ children }: AppShellProps) {
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    let personalOverride = false;
-    const applyBrand = (data: typeof tenantBrand) => {
-      if (cancelled || !data) return;
-      setTenantBrand(data);
-      if (!personalOverride) {
-        applyPremiumTheme({
-          id: "tenant-brand",
-          primary_color: data.primary_color || "#0076FF",
-          secondary_color: data.secondary_color || "#0B132B",
-          accent_color: data.accent_color || "#00D4FF",
-          mode: data.mode === "light" || data.mode === "dark" ? data.mode : "dark",
-          background_style: "mesh_dark",
-        });
-      }
-    };
-    const onBrand = (event: Event) => applyBrand((event as CustomEvent).detail);
-    const onPremium = (event: Event) => {
-      const detail = (event as CustomEvent).detail;
-      if (!cancelled && detail) {
-        personalOverride = true;
-        applyPremiumTheme(detail);
-      }
-    };
-    window.addEventListener("avenqo-branding", onBrand);
-    window.addEventListener("avenqo-premium-theme", onPremium);
-    void (async () => {
-      try {
-        const [prefsRes, brandRes] = await Promise.all([
-          apiFetch("/api/v1/theme-preferences"),
-          apiFetch("/api/v1/onboarding/branding"),
-        ]);
-        if (cancelled) return;
-        if (brandRes.ok) applyBrand(await brandRes.json());
-        if (prefsRes.ok) {
-          const data = await prefsRes.json();
-          if (cancelled) return;
-          if (data.has_explicit_theme) {
-            personalOverride = true;
-            const theme = getThemeById(data.theme_id);
-            applyPremiumTheme({
-              id: theme.id,
-              primary_color: theme.primary_color,
-              secondary_color: theme.secondary_color,
-              accent_color: theme.accent_color,
-              mode: theme.mode,
-              background_style: theme.background_style,
-              font_family: theme.font_family,
-            });
-          }
-        }
-      } catch {
-        /* Branding/theme are best-effort chrome. */
-      }
-    })();
-    return () => {
-      cancelled = true;
-      window.removeEventListener("avenqo-branding", onBrand);
-      window.removeEventListener("avenqo-premium-theme", onPremium);
-    };
-  }, []);
+  usePersistedPremiumTheme({
+    includeCompanyBranding: true,
+    onBrand: (brand) => setTenantBrand(brand as NonNullable<typeof tenantBrand>),
+  });
 
   useEffect(() => {
     void loadModuleEntitlements();

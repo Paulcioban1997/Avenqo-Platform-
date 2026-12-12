@@ -52,3 +52,19 @@ export function accessibleSurface(color: string): string {
   }
   return text === LIGHT_TEXT ? "#0F172A" : "#F8FAFC";
 }
+
+/** Shift `color` toward white or black until it reaches `minimum` against every background. */
+export function ensureContrast(
+  color: string,
+  backgrounds: string[],
+  minimum: number,
+  direction: "lighten" | "darken",
+): string {
+  const target = direction === "lighten" ? "#FFFFFF" : "#000000";
+  const passes = (candidate: string) => backgrounds.every((background) => contrastRatio(candidate, background) >= minimum);
+  let current = normalizeHex(color);
+  for (let step = 0; step < 40 && !passes(current); step += 1) {
+    current = mix(current, target, 0.06);
+  }
+  return current;
+}
