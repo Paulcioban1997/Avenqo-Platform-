@@ -282,6 +282,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Repository audit of the cron configuration (offline)
+        run: python3 scripts/verify_sandbox_crons.py --offline
+
       - name: Build and smoke-run each cron image without network
         run: |
           set -euo pipefail
@@ -290,6 +293,7 @@ jobs:
             test "$(docker run --rm "avenqo-${cron}-cron:ci" id -u)" != "0"
             docker run --rm --network none -e ENVIRONMENT=sandbox "avenqo-${cron}-cron:ci" | tee "/tmp/${cron}.log"
             grep -Eq "disabled|not configured" "/tmp/${cron}.log"
+            grep -Eq "^AVENQO_CRON_RESULT job=[a-z_]+ status=(disabled|not_configured) environment=sandbox ts=" "/tmp/${cron}.log"
           done
 
   frontend-flutter:
