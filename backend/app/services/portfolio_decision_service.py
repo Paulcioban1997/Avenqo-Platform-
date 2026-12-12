@@ -13,6 +13,7 @@ technique, jamais de donnee inventee).
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 import pandas as pd
 from sqlalchemy import select
@@ -374,7 +375,7 @@ def build_segmentation_signal(
 _MAX_EXPOSED_RECORD_IDS = 20
 
 
-def _forecast_point_value(point: object) -> float:
+def _forecast_point_value(point: Any) -> float:
     """Valeur numérique d'un point de prévision.
 
     `ForecastingModel.forecast` renvoie des dictionnaires business-friendly
