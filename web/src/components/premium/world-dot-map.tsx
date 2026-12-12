@@ -17,7 +17,7 @@ export interface MapMarker {
   caption: string;
 }
 
-/** Dot-matrix world map built from the shipped NASA land mask. Markers are real regional sales only. */
+/** Dot-matrix world map built from a land mask derived from the public-domain Natural Earth day texture. Markers are real regional sales only. */
 export function WorldDotMap({ markers, ariaLabel }: { markers: MapMarker[]; ariaLabel: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);

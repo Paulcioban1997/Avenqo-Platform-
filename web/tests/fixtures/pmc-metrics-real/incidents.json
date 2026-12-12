@@ -1,0 +1,29 @@
+{
+  "business_access": false,
+  "derived_from": "failed_health_probes",
+  "generated_at": "2026-12-12T14:05:21.046215Z",
+  "impersonation": false,
+  "incidents": [
+    {
+      "component": "database",
+      "derived_from": "failed_probes",
+      "duration_seconds": 900,
+      "failed_probes": 2,
+      "id": "084c0eed-c4f1-483e-8026-bc7db5fde7ad",
+      "last_error_code": "db_unreachable",
+      "last_failure_at": "2026-12-12T11:05:20.985260Z",
+      "ongoing": false,
+      "resolved_at": "2026-12-12T11:15:20.985260Z",
+      "severity": "major",
+      "started_at": "2026-12-12T11:00:20.985260Z",
+      "status": "resolved"
+    }
+  ],
+  "open_count": 0,
+  "scope": "platform_metadata_only",
+  "total": 1,
+  "window": {
+    "days": 90,
+    "since": "2026-09-13T14:05:21.046215Z"
+  }
+}

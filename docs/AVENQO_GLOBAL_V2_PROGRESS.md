@@ -44,7 +44,7 @@ operation was performed.
 - The Three.js camera now derives its distance from the limiting horizontal or
   vertical field of view on every `ResizeObserver` update. The globe remains
   centered and fully framed at 1920x1080, 1440x900, 1280x800 and 390x844 while
-  preserving user zoom, NASA textures and astronomical day/night lighting.
+  preserving user zoom, Natural Earth textures and astronomical day/night lighting.
 - Verified markers have keyboard-accessible selector chips. Selecting Produits_Ero
   or Arcocim opens the corresponding public/administrative company card.
 - The legal-profile editor is now the tenant self-service path for a missing
@@ -401,8 +401,8 @@ points to `07a88c4546f037d3ee75b908ebf786025e18e621`.
   non-synthetic clients belonging to the authenticated tenant and only when an
   address has explicit coordinates. It does not expose email or phone data and
   never substitutes geocoded or fictional locations.
-- A shared Three.js Earth renderer now uses local official NASA Blue Marble and
-  Black Marble textures, astronomical day/night blending, atmosphere, rotation,
+- A shared Three.js Earth renderer now uses local public-domain Natural Earth
+  day and generated night-light textures (see `docs/globe-earth-textures.md`), astronomical day/night blending, atmosphere, rotation,
   drag, zoom, full screen and interactive markers. It has a clear no-WebGL
   fallback. The obsolete low-resolution texture was removed.
 - Business Global Intelligence opens by default outside Accounting and consumes
