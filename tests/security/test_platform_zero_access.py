@@ -101,7 +101,7 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
         {"currency": "USD", "amount_minor": 1200},
     ]
     assert body["commercial_data_status"] == "connected"
-    assert body["financial_data_limits"]["mrr_arr"] == "not_connected"
+    assert body["financial_data_limits"]["mrr_arr"] == "connected"
     assert body["business_access"] is False and body["impersonation"] is False
     assert "private-" not in response.text
     assert "test-mode-invoice" not in response.text and "unclassified-live-invoice" not in response.text
@@ -111,6 +111,8 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
         "globe_visible", "account_status", "classification", "billing_status", "current_period_end",
         "trial_started_at", "cancel_at_period_end", "created_at", "last_activity_at",
         "ai_credits_used", "enabled_modules",
+        "ai_credits_balance_period", "ai_credits_last_recorded", "purchased_credits_balance",
+        "payment_profile", "diagnostics",
     } for row in body["companies"])
 
 

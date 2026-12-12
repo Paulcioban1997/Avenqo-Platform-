@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/app/premium_theme_catalog.dart';
+import 'package:avenqo/app/premium_theme_contrast.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
 import 'package:avenqo/auth/auth_controller.dart';
@@ -66,6 +67,8 @@ class _PremiumThemeCatalogPanelState extends State<PremiumThemeCatalogPanel> {
         final selectedId = themeController.premiumThemeId;
         final favorites = themeController.favoriteThemeIds;
         final preview = premiumThemeById(_previewId ?? selectedId);
+        final previewStart = premiumReadableOn(premiumGradientStop(preview.previewGradient, first: true));
+        final previewEnd = premiumReadableOn(premiumGradientStop(preview.previewGradient, first: false));
         final filtered = kAllPremiumThemes.where((theme) {
           final q = _query.trim().toLowerCase();
           final matchesQuery = q.isEmpty ||
@@ -96,9 +99,9 @@ class _PremiumThemeCatalogPanelState extends State<PremiumThemeCatalogPanel> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t.themeCatalogPreview, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+                  Text(t.themeCatalogPreview, style: TextStyle(color: previewStart, fontSize: 11, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(preview.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                  Text(preview.name, style: TextStyle(color: previewStart, fontWeight: FontWeight.w700, fontSize: 16)),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -108,7 +111,7 @@ class _PremiumThemeCatalogPanelState extends State<PremiumThemeCatalogPanel> {
                       const SizedBox(width: 6),
                       _swatch(preview.accentColor),
                       const Spacer(),
-                      Text(t.themeCatalogContrastOk, style: const TextStyle(color: Color(0xFFD1FAE5), fontSize: 11)),
+                      Text(t.themeCatalogContrastOk, style: TextStyle(color: previewEnd, fontSize: 11)),
                     ],
                   ),
                 ],
@@ -263,14 +266,14 @@ class _ThemeTile extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Text('#${theme.number}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                    Text('#${theme.number}', style: TextStyle(color: premiumReadableOn(premiumGradientStop(theme.previewGradient, first: true)), fontSize: 10, fontWeight: FontWeight.w700)),
                     const Spacer(),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                       onPressed: onFavorite,
-                      icon: Icon(favorite ? Icons.favorite : Icons.favorite_border, color: favorite ? Colors.pinkAccent : Colors.white, size: 16),
+                      icon: Icon(favorite ? Icons.favorite : Icons.favorite_border, color: premiumReadableOn(premiumGradientStop(theme.previewGradient, first: false)), size: 16),
                     ),
                   ],
                 ),
@@ -278,7 +281,7 @@ class _ThemeTile extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(theme.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-            Text('${theme.mode} • ${theme.category}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+            Text('${theme.mode} • ${theme.category}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: AvenqoColors.of(context).muted)),
           ],
         ),
       ),
@@ -287,15 +290,11 @@ class _ThemeTile extends StatelessWidget {
 }
 
 LinearGradient _cssLikeGradient(String css) {
-  final matches = RegExp(r'#([0-9a-fA-F]{6})').allMatches(css).map((m) => m.group(0)!).toList();
-  if (matches.length >= 2) {
+  if (RegExp(r'#([0-9a-fA-F]{6})').allMatches(css).length >= 2) {
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [
-        Color(int.parse('FF${matches.first.substring(1)}', radix: 16)),
-        Color(int.parse('FF${matches.last.substring(1)}', radix: 16)),
-      ],
+      colors: [premiumGradientStop(css, first: true), premiumGradientStop(css, first: false)],
     );
   }
   return const LinearGradient(colors: [Color(0xFF0B132B), Color(0xFF0076FF)]);

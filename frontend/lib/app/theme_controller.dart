@@ -20,16 +20,20 @@ class ThemeController extends ChangeNotifier {
   ThemeMode _mode;
   String _premiumThemeId;
   List<String> _favoriteThemeIds = const [];
+  bool _explicitPremiumTheme = false;
 
   ThemeMode get mode => _mode;
   String get premiumThemeId => _premiumThemeId;
+  /// True once the user picked a catalog theme: the light/dark quick switch is then
+  /// inert because the catalog theme itself defines the brightness.
+  bool get hasExplicitPremiumTheme => _explicitPremiumTheme;
   List<String> get favoriteThemeIds => List.unmodifiable(_favoriteThemeIds);
   PremiumThemeDefinition get premiumTheme => premiumThemeById(_premiumThemeId);
   ThemeData get lightTheme => buildPremiumThemeData(
-        premiumTheme.isDark ? premiumThemeById('titanium_minimal') : premiumTheme,
+        _explicitPremiumTheme || !premiumTheme.isDark ? premiumTheme : premiumThemeById('titanium_minimal'),
       );
   ThemeData get darkTheme => buildPremiumThemeData(
-        premiumTheme.isDark ? premiumTheme : premiumThemeById('avenqo_obsidian'),
+        _explicitPremiumTheme || premiumTheme.isDark ? premiumTheme : premiumThemeById('avenqo_obsidian'),
       );
 
   Future<void> initialize() async {
@@ -48,6 +52,7 @@ class ThemeController extends ChangeNotifier {
           if (themeId != null && themeId.isNotEmpty) {
             _premiumThemeId = themeId;
           }
+          _explicitPremiumTheme = decoded['explicit'] == true;
           final favorites = decoded['favorite_theme_ids'];
           if (favorites is List) {
             _favoriteThemeIds = favorites.map((item) => item.toString()).where((id) => id.isNotEmpty).toList(growable: false);
@@ -62,8 +67,13 @@ class ThemeController extends ChangeNotifier {
 
   Future<void> hydrateFromApi(Map<String, dynamic> payload) async {
     final themeId = payload['theme_id']?.toString();
-    if (themeId != null && themeId.isNotEmpty) {
-      _premiumThemeId = themeId;
+    final hasExplicitTheme = payload['has_explicit_theme'] == true;
+    if (hasExplicitTheme && themeId != null && themeId.isNotEmpty) {
+      final theme = premiumThemeById(themeId);
+      _premiumThemeId = theme.id;
+      _explicitPremiumTheme = true;
+      final nextMode = theme.isDark ? ThemeMode.dark : ThemeMode.light;
+      _mode = nextMode;
     }
     final favorites = payload['favorite_theme_ids'];
     if (favorites is List) {
@@ -71,6 +81,11 @@ class ThemeController extends ChangeNotifier {
     }
     notifyListeners();
     await _persistPremium();
+    if (hasExplicitTheme) {
+      try {
+        await _store.write(_encode(_mode)).timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
   }
 
   Future<void> setMode(ThemeMode mode) async {
@@ -86,18 +101,21 @@ class ThemeController extends ChangeNotifier {
     String themeId, {
     Future<void> Function(Map<String, dynamic> payload)? sync,
   }) async {
-    if (_premiumThemeId == themeId) return;
-    _premiumThemeId = themeId;
     final theme = premiumThemeById(themeId);
-    _mode = theme.isDark ? ThemeMode.dark : ThemeMode.light;
-    notifyListeners();
-    await _persistPremium();
-    try {
-      await _store.write(_encode(_mode)).timeout(const Duration(seconds: 2));
-    } catch (_) {}
+    final changed = _premiumThemeId != theme.id || !_explicitPremiumTheme;
+    if (changed) {
+      _premiumThemeId = theme.id;
+      _explicitPremiumTheme = true;
+      _mode = theme.isDark ? ThemeMode.dark : ThemeMode.light;
+      notifyListeners();
+      await _persistPremium();
+      try {
+        await _store.write(_encode(_mode)).timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
     if (sync != null) {
       try {
-        await sync({'theme_id': themeId});
+        await sync({'theme_id': theme.id});
       } catch (_) {}
     }
   }
@@ -127,6 +145,7 @@ class ThemeController extends ChangeNotifier {
       await _store.writePremium(jsonEncode({
         'theme_id': _premiumThemeId,
         'favorite_theme_ids': _favoriteThemeIds,
+        'explicit': _explicitPremiumTheme,
       })).timeout(const Duration(seconds: 2));
     } catch (_) {}
   }

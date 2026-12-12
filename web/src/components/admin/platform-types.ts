@@ -36,6 +36,12 @@ export interface Company {
   /** Null means no balance row for the period (unknown), not a verified zero. */
   ai_credits_used: number | null;
   enabled_modules?: string[];
+  ai_credits_balance_period?: string | null;
+  /** Counter of an older period: never this month's usage. */
+  ai_credits_last_recorded?: number | null;
+  purchased_credits_balance?: number | null;
+  payment_profile?: { live: number; test_mode: number; unknown: number };
+  diagnostics?: string[];
 }
 
 export type CompanySortKey = "name" | "country" | "city" | "created_at" | "last_activity_at" | "ai_credits_used";
@@ -97,6 +103,9 @@ export interface Overview {
     sector_code?: string;
   };
   companies: Company[];
+  mrr?: CurrencyAmount[];
+  arr?: CurrencyAmount[];
+  statistics?: PlatformStatistics;
   infrastructure: {
     database: string;
     ai_providers: string;
@@ -104,6 +113,109 @@ export interface Overview {
   };
   business_access: false;
   impersonation: false;
+}
+
+export type StatisticsViewKey = "commercial" | "test" | "consolidated";
+
+export interface MonthlyMoneyRow {
+  month: string;
+  currency: string;
+  revenue_commercial_live: number;
+  revenue_subscriptions: number;
+  revenue_credit_packs: number;
+  cashed_live_non_commercial: number;
+  stripe_test_mode: number;
+  unknown_mode: number;
+}
+
+export interface StatisticsView {
+  key: StatisticsViewKey;
+  label_fr: string;
+  label_en: string;
+  description_fr: string;
+  description_en: string;
+  classes: Classification[];
+  counts_as_commercial_revenue: boolean;
+  companies: { total: number; by_classification: Partial<Record<Classification, number>> };
+  subscriptions: {
+    paid_active_cashed: number;
+    active_test_payments: number;
+    active_no_payment: number;
+    trialing: number;
+    at_risk: number;
+    canceled: number;
+    inactive: number;
+    scheduled_cancellation: number;
+  };
+  plans: Record<string, number>;
+  money: {
+    revenue_commercial_live: CurrencyAmount[];
+    revenue_subscriptions: CurrencyAmount[];
+    revenue_credit_packs: CurrencyAmount[];
+    credit_pack_refunds: CurrencyAmount[];
+    cashed_live_non_commercial: CurrencyAmount[];
+    stripe_test_mode: CurrencyAmount[];
+    unknown_mode: CurrencyAmount[];
+  };
+  monthly: MonthlyMoneyRow[];
+  ai_credits: {
+    period: string;
+    status: MetricAvailability;
+    used: number | null;
+    companies_with_current_balance: number;
+    companies_with_stale_balance: number;
+    companies_without_balance: number;
+    last_recorded_stale_total: number | null;
+    included_allowance_observed: number | null;
+    allowance_unknown_companies: number;
+    utilization_percent: number | null;
+    purchased_balance_total: number;
+    purchased_balance_companies: number;
+    ai_model_cost: string;
+  };
+  modules: {
+    status: MetricAvailability;
+    basis: string;
+    usage_events: string;
+    companies_with_modules: number;
+    average_modules_per_company: number;
+    by_module: { code: string; name: string; companies: number }[];
+  };
+  diagnostics: Record<string, number>;
+}
+
+export interface InfrastructureCosts {
+  status: MetricAvailability | "not_granted";
+  source: string;
+  entries_count?: number;
+  reason?: string;
+  latest_period?: string;
+  current_month?: CurrencyAmount[];
+  trailing_12_months?: CurrencyAmount[];
+  by_month?: { month: string; currency: string; amount_minor: number }[];
+  by_provider?: { provider: string; currency: string; amount_minor: number }[];
+}
+
+export interface PlatformStatistics {
+  schema: "platform_statistics_v2";
+  months: string[];
+  revenue_rule: string;
+  views: Record<StatisticsViewKey, StatisticsView>;
+  recurring: {
+    status: MetricAvailability | "not_stored";
+    basis: string;
+    mrr: CurrencyAmount[];
+    arr: CurrencyAmount[];
+    subscriptions_counted: number;
+    excluded: Record<string, number>;
+  };
+  historical_revenue: {
+    all_time: CurrencyAmount[];
+    trailing_12_months: CurrencyAmount[];
+    first_cash_month: string | null;
+    rule: string;
+  };
+  infrastructure_costs: InfrastructureCosts;
 }
 
 export interface PlatformNotification {

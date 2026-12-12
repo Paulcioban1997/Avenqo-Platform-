@@ -8,8 +8,15 @@ import {
   DEFAULT_THEME,
   type ThemeDefinition,
 } from "@/lib/themes/theme-catalog";
-import { getThemeCatalogCopy } from "@/lib/themes/theme-catalog-copy";
-import { dispatchPremiumTheme } from "@/lib/themes/apply-premium-theme";
+import { getThemeCatalogCopy, type ThemeCatalogCopy } from "@/lib/themes/theme-catalog-copy";
+import {
+  applyThemePreferences,
+  hasPersonalTheme,
+  previewPremiumTheme,
+  restoreActiveTheme,
+  setPersonalTheme,
+  toPremiumColors,
+} from "@/lib/themes/theme-runtime";
 import { contrastRatio, readableText } from "@/lib/themes/theme-contrast";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
@@ -22,6 +29,86 @@ type Props = {
   syncCompanyBranding?: boolean;
   compact?: boolean;
 };
+
+function ThemeCard({
+  theme,
+  large = false,
+  isSelected,
+  isFavorite,
+  copy,
+  onPreview,
+  onLeavePreview,
+  onSelect,
+  onToggleFavorite,
+}: {
+  theme: ThemeDefinition;
+  large?: boolean;
+  isSelected: boolean;
+  isFavorite: boolean;
+  copy: ThemeCatalogCopy;
+  onPreview: (theme: ThemeDefinition) => void;
+  onLeavePreview: () => void;
+  onSelect: (theme: ThemeDefinition) => void;
+  onToggleFavorite: (themeId: string, event: React.MouseEvent) => void;
+}) {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(theme)}
+        onMouseEnter={() => onPreview(theme)}
+        onFocus={() => onPreview(theme)}
+        onMouseLeave={onLeavePreview}
+        onBlur={onLeavePreview}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelect(theme);
+          }
+        }}
+        className={`rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+          large ? "p-3" : "p-2.5"
+        } ${
+          isSelected
+            ? "bg-slate-50 dark:bg-[#111D3D] border-[#0076FF] shadow-sm ring-2 ring-[#0076FF]"
+            : "bg-white dark:bg-[#0B132B]/60 border-slate-200 dark:border-white/[0.08] hover:border-slate-300"
+        }`}
+      >
+        <div>
+          <div
+            className={`${large ? "h-14" : "h-10"} rounded-lg mb-2 p-1.5 flex items-start justify-between border border-white/10`}
+            style={{ background: theme.preview_gradient }}
+          >
+            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-black/50 text-white">
+              #{theme.number} {theme.mode === "dark" ? copy.dark : copy.light}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label={isFavorite ? copy.favoriteRemove : copy.favoriteAdd}
+                onClick={(event) => onToggleFavorite(theme.id, event)}
+                className="rounded-full bg-black/40 p-1 text-white hover:bg-black/60"
+              >
+                <Heart className={`w-3 h-3 ${isFavorite ? "fill-rose-400 text-rose-400" : ""}`} />
+              </button>
+              {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
+            </div>
+          </div>
+          <h4 className={`font-bold text-slate-900 dark:text-white ${large ? "text-xs" : "text-[11px]"} truncate`}>
+            {theme.name}
+          </h4>
+          <p className={`text-slate-500 dark:text-slate-400 ${large ? "text-[11px] line-clamp-1 mt-0.5" : "text-[10px] truncate"}`}>
+            {large ? theme.description : `${theme.mode === "dark" ? copy.dark : copy.light} • ${copy.categories[theme.category] || theme.category}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-1 mt-2">
+          <span className="w-2.5 h-2.5 rounded-full border border-black/20" style={{ background: theme.primary_color }} />
+          <span className="w-2.5 h-2.5 rounded-full border border-black/20" style={{ background: theme.secondary_color }} />
+          <span className="w-2.5 h-2.5 rounded-full border border-black/20" style={{ background: theme.accent_color }} />
+        </div>
+      </div>
+    );
+}
 
 export function ThemeCatalogExplorer({ syncCompanyBranding = false, compact = false }: Props) {
   const { locale } = useLocale();
@@ -49,20 +136,20 @@ export function ThemeCatalogExplorer({ syncCompanyBranding = false, compact = fa
         setSelectedId(theme.id);
         setFavorites(Array.isArray(data.favorite_theme_ids) ? data.favorite_theme_ids : []);
         setPreviewTheme(theme);
-        dispatchPremiumTheme(theme);
+        applyThemePreferences(data);
       }
     } catch {
-      setErrorMessage(copy.loading);
+      setErrorMessage(copy.saveFailed);
     } finally {
       setIsLoading(false);
     }
-  }, [copy.loading]);
+  }, [copy.saveFailed]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const persist = async (next: { theme_id?: string; toggle_favorite?: string }) => {
+  const persist = async (next: { theme_id?: string; toggle_favorite?: string }): Promise<boolean> => {
     setIsSaving(true);
     setErrorMessage(null);
     try {
@@ -93,22 +180,42 @@ export function ThemeCatalogExplorer({ syncCompanyBranding = false, compact = fa
           }),
         }).catch(() => undefined);
       }
+      return true;
     } catch {
-      setErrorMessage(copy.saving);
+      setErrorMessage(copy.saveFailed);
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
+  const selectedTheme = useMemo(
+    () => ALL_30_THEMES.find((item) => item.id === selectedId) || DEFAULT_THEME,
+    [selectedId],
+  );
+
   const handlePreview = (theme: ThemeDefinition) => {
     setPreviewTheme(theme);
-    dispatchPremiumTheme(theme);
+    previewPremiumTheme(toPremiumColors(theme));
   };
 
-  const handleSelect = (theme: ThemeDefinition) => {
-    handlePreview(theme);
+  const handleLeavePreview = () => {
+    setPreviewTheme(selectedTheme);
+    restoreActiveTheme();
+  };
+
+  const handleSelect = async (theme: ThemeDefinition) => {
+    const previous = selectedTheme;
+    const hadPersonal = hasPersonalTheme();
+    setPreviewTheme(theme);
     setSelectedId(theme.id);
-    void persist({ theme_id: theme.id });
+    setPersonalTheme(toPremiumColors(theme));
+    const saved = await persist({ theme_id: theme.id });
+    if (!saved) {
+      setSelectedId(previous.id);
+      setPreviewTheme(previous);
+      setPersonalTheme(hadPersonal ? toPremiumColors(previous) : null);
+    }
   };
 
   const handleToggleFavorite = (themeId: string, event: React.MouseEvent) => {
@@ -138,66 +245,6 @@ export function ThemeCatalogExplorer({ syncCompanyBranding = false, compact = fa
   if (isLoading) {
     return <div className="p-4 text-xs text-slate-400">{copy.loading}</div>;
   }
-
-  const ThemeCard = ({ theme, large = false }: { theme: ThemeDefinition; large?: boolean }) => {
-    const isSelected = selectedId === theme.id;
-    const isFavorite = favorites.includes(theme.id);
-    return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => handleSelect(theme)}
-        onMouseEnter={() => handlePreview(theme)}
-        onFocus={() => handlePreview(theme)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            handleSelect(theme);
-          }
-        }}
-        className={`rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-          large ? "p-3" : "p-2.5"
-        } ${
-          isSelected
-            ? "bg-slate-50 dark:bg-[#111D3D] border-[#0076FF] shadow-sm ring-2 ring-[#0076FF]"
-            : "bg-white dark:bg-[#0B132B]/60 border-slate-200 dark:border-white/[0.08] hover:border-slate-300"
-        }`}
-      >
-        <div>
-          <div
-            className={`${large ? "h-14" : "h-10"} rounded-lg mb-2 p-1.5 flex items-start justify-between border border-white/10`}
-            style={{ background: theme.preview_gradient }}
-          >
-            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-black/50 text-white">
-              #{theme.number} {theme.mode === "dark" ? copy.dark : copy.light}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label={isFavorite ? copy.favoriteRemove : copy.favoriteAdd}
-                onClick={(event) => handleToggleFavorite(theme.id, event)}
-                className="rounded-full bg-black/40 p-1 text-white hover:bg-black/60"
-              >
-                <Heart className={`w-3 h-3 ${isFavorite ? "fill-rose-400 text-rose-400" : ""}`} />
-              </button>
-              {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
-            </div>
-          </div>
-          <h4 className={`font-bold text-slate-900 dark:text-white ${large ? "text-xs" : "text-[11px]"} truncate`}>
-            {theme.name}
-          </h4>
-          <p className={`text-slate-500 dark:text-slate-400 ${large ? "text-[11px] line-clamp-1 mt-0.5" : "text-[10px] truncate"}`}>
-            {large ? theme.description : `${theme.mode === "dark" ? copy.dark : copy.light} • ${copy.categories[theme.category] || theme.category}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-1 mt-2">
-          <span className="w-2.5 h-2.5 rounded-full border border-black/20" style={{ background: theme.primary_color }} />
-          <span className="w-2.5 h-2.5 rounded-full border border-black/20" style={{ background: theme.secondary_color }} />
-          <span className="w-2.5 h-2.5 rounded-full border border-black/20" style={{ background: theme.accent_color }} />
-        </div>
-      </div>
-    );
-  };
 
   return (
     <div className={`space-y-6 ${compact ? "" : ""}`} data-avenqo-form>
@@ -252,7 +299,7 @@ export function ThemeCatalogExplorer({ syncCompanyBranding = false, compact = fa
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {recommendedThemes.map((theme) => (
-            <ThemeCard key={theme.id} theme={theme} large />
+            <ThemeCard key={theme.id} theme={theme} large isSelected={selectedId === theme.id} isFavorite={favorites.includes(theme.id)} copy={copy} onPreview={handlePreview} onLeavePreview={handleLeavePreview} onSelect={(item) => void handleSelect(item)} onToggleFavorite={handleToggleFavorite} />
           ))}
         </div>
       </div>
@@ -340,7 +387,7 @@ export function ThemeCatalogExplorer({ syncCompanyBranding = false, compact = fa
         ) : (
           <div className="grid max-h-[420px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6" data-avenqo-viewer>
             {filteredThemes.map((theme) => (
-              <ThemeCard key={theme.id} theme={theme} />
+              <ThemeCard key={theme.id} theme={theme} isSelected={selectedId === theme.id} isFavorite={favorites.includes(theme.id)} copy={copy} onPreview={handlePreview} onLeavePreview={handleLeavePreview} onSelect={(item) => void handleSelect(item)} onToggleFavorite={handleToggleFavorite} />
             ))}
           </div>
         )}

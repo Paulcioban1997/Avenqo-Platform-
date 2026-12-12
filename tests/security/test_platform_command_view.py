@@ -214,8 +214,9 @@ def test_command_endpoint_returns_stored_revenue_and_empty_mrr(command_client):
         "commercial": 1, "demo": 0, "test": 0, "to_verify": 1,
     }
     assert body["revenue"]["amounts"] == [{"currency": "CAD", "amount_minor": 500}]
-    assert body["mrr"] == {"status": "not_connected", "amounts": []}
-    assert body["arr"] == {"status": "not_connected", "amounts": []}
+    # No active commercial subscription with a Live invoice: verified empty, never invented.
+    assert body["mrr"] == {"status": "not_stored", "amounts": []}
+    assert body["arr"] == {"status": "not_stored", "amounts": []}
     assert body["cash"] == {"status": "not_stored", "amounts": []}
     assert body["read_only"] is True and body["business_access"] is False
     assert "245320" not in response.text

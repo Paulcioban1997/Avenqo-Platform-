@@ -21,12 +21,13 @@ def sqlite_config(tmp_path, monkeypatch):
 
 def test_single_head_and_linear_chain_0102_to_0107():
     script = ScriptDirectory.from_config(_config())
-    assert script.get_heads() == ["0107_users_platform_self_row_rls"]
+    assert len(script.get_heads()) == 1
     chain = [
         revision.revision
         for revision in script.walk_revisions(base="0102_platform_self_mfa", head="heads")
     ]
-    assert chain[:5] == [
+    tail = chain.index("0107_users_platform_self_row_rls")
+    assert chain[tail:tail + 5] == [
         "0107_users_platform_self_row_rls",
         "0106_platform_self_ui_preferences",
         "0105_user_ui_preferences",
@@ -50,7 +51,7 @@ def test_sqlite_upgrade_to_head_is_additive_and_idempotent(sqlite_config):
     assert "ui_preferences" in {c["name"] for c in inspector.get_columns("users")}
     assert inspector.has_table("company_sector_evidence")
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0107_users_platform_self_row_rls"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0108_platform_statistics_provenance"
 
 
 def test_sqlite_downgrade_keeps_columns_and_data(sqlite_config):
