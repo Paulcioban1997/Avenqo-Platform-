@@ -64,6 +64,9 @@ from backend.app.services.dataset_export_service import (
     DatasetExportPermissionError,
     DatasetExportService,
 )
+from backend.app.services.dataset_quality_recompute_service import (
+    DatasetQualityRecomputeService,
+)
 from backend.app.services.dataset_import_service import (
     DatasetAccessDeniedError,
     DatasetImportError,
@@ -92,6 +95,75 @@ def require_dataset_read(
             detail="Permission insuffisante",
         )
     return identity
+
+
+def require_dataset_manage(
+    identity: CurrentIdentity = Depends(get_current_identity),
+) -> CurrentIdentity:
+    from backend.app.core.permission_grants import effective_permissions
+
+    if "data:manage" not in set(effective_permissions(identity.user)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission insuffisante",
+        )
+    return identity
+
+
+def get_dataset_quality_service(
+    ingestion: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
+) -> DatasetQualityRecomputeService:
+    return DatasetQualityRecomputeService(ingestion)
+
+
+@router.post("/quality/recompute")
+def recompute_company_dataset_quality(
+    dry_run: bool = Query(default=False),
+    tenant: TenantContext = Depends(get_tenant_context),
+    _: CurrentIdentity = Depends(require_dataset_manage),
+    service: DatasetQualityRecomputeService = Depends(get_dataset_quality_service),
+) -> dict[str, object]:
+    """Recompute the quality pillars of every dataset of the caller's company.
+
+    Idempotent and non-destructive: original files are never modified.
+    """
+    results = service.recompute_company(tenant, apply=not dry_run)
+    return {
+        "dry_run": dry_run,
+        "count": len(results),
+        "results": [item.to_dict() for item in results],
+    }
+
+
+@router.get("/{dataset_id}/quality")
+def get_dataset_quality_explanation(
+    dataset_id: UUID,
+    tenant: TenantContext = Depends(get_tenant_context),
+    _: CurrentIdentity = Depends(require_dataset_read),
+    service: DatasetQualityRecomputeService = Depends(get_dataset_quality_service),
+) -> dict[str, object]:
+    """Quality / completeness / coverage / freshness, each explained (language-neutral codes)."""
+    try:
+        return service.explain(tenant, dataset_id)
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except DatasetIngestionError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post("/{dataset_id}/quality/recompute")
+def recompute_dataset_quality(
+    dataset_id: UUID,
+    dry_run: bool = Query(default=False),
+    tenant: TenantContext = Depends(get_tenant_context),
+    _: CurrentIdentity = Depends(require_dataset_manage),
+    service: DatasetQualityRecomputeService = Depends(get_dataset_quality_service),
+) -> dict[str, object]:
+    try:
+        result = service.recompute(tenant, dataset_id, apply=not dry_run)
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"dry_run": dry_run, **result.to_dict()}
 
 
 @router.get("/sources", response_model=list[RetailSourceResponse])
