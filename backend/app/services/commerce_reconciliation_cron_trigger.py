@@ -2,28 +2,32 @@
 
 Runs in backend/Dockerfile.commerce-cron, which ships only this module and
 scheduler_http: import nothing from the API, its settings or the database here.
+
+``python -m backend.app.services.commerce_reconciliation_cron_trigger --check`` is a
+read-only preflight (variables + API health), safe to run from a Railway shell.
 """
 
 from __future__ import annotations
 
-from backend.app.services.scheduler_http import env_flag, read_scheduler_target, run_trigger
+from collections.abc import Sequence
+
+from backend.app.services.scheduler_http import CronJob, cli_entry, run_cron_job
+
+JOB = CronJob(
+    job="commerce_reconciliation",
+    label="Commerce reconciliation",
+    url_variable="COMMERCE_RECONCILIATION_SCHEDULER_URL",
+    timeout=600,
+    deadline=780,
+    disabled_message="Commerce reconciliation trigger is disabled in Sandbox. Exiting cleanly (exit 0).",
+    unconfigured_message="Commerce reconciliation URL or scheduler token not configured. Exiting cleanly (exit 0).",
+    sandbox_flag="SANDBOX_COMMERCE_SYNC_ENABLED",
+)
 
 
-def main() -> int:
-    target = read_scheduler_target("COMMERCE_RECONCILIATION_SCHEDULER_URL")
-
-    if target.is_disabled or (
-        target.is_isolated_environment and not env_flag("SANDBOX_COMMERCE_SYNC_ENABLED")
-    ):
-        print("Commerce reconciliation trigger is disabled in Sandbox. Exiting cleanly (exit 0).")
-        return 0
-
-    if not target.url or not target.token:
-        print("Commerce reconciliation URL or scheduler token not configured. Exiting cleanly (exit 0).")
-        return 0
-
-    return run_trigger("Commerce reconciliation", target, timeout=600)
+def main(argv: Sequence[str] = ()) -> int:
+    return run_cron_job(JOB, argv)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    cli_entry(main)

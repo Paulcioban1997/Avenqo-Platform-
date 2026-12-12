@@ -2,21 +2,37 @@
 
 Standard library only: the cron images copy this module without the API
 dependencies, settings, database client or ML packages.
+
+Every run prints exactly one machine-readable line, so a Railway "SUCCESS"
+deployment can be told apart from a run that really reached the API::
+
+    AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=... claimed=0 http_status=200 ...
+
+``status`` is one of ``ok``, ``disabled``, ``not_configured`` or ``failed``.
+Only ``ok`` proves that the Sandbox API accepted the scheduler token and ran.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+
+RESULT_PREFIX = "AVENQO_CRON_RESULT"
+CHECK_PREFIX = "AVENQO_CRON_CHECK"
 
 _RETRYABLE_STATUS = {502, 503, 504}
 _TRUE_VALUES = {"1", "true", "yes", "on", "y", "t"}
 _DISABLED_TOKENS = {"DISABLED_BY_AUDIT", "disabled"}
 _ISOLATED_ENVIRONMENTS = {"sandbox", "staging"}
+_HEALTH_PATH = "/api/v1/health"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +50,21 @@ class SchedulerTarget:
         return self.token in _DISABLED_TOKENS or "disabled" in self.url.lower()
 
 
+@dataclass(frozen=True, slots=True)
+class CronJob:
+    """Static description of one Railway cron service."""
+
+    job: str
+    label: str
+    url_variable: str
+    timeout: int
+    deadline: int
+    disabled_message: str
+    unconfigured_message: str
+    sandbox_flag: str | None = None
+    require_http_url: bool = False
+
+
 def env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in _TRUE_VALUES
 
@@ -48,18 +79,59 @@ def read_scheduler_target(url_variable: str) -> SchedulerTarget:
     )
 
 
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _format_fields(fields: Mapping[str, object]) -> str:
+    return " ".join(f"{key}={str(value).replace(' ', '_')}" for key, value in fields.items())
+
+
+def emit_result(job: str, status: str, environment: str, **fields: object) -> None:
+    """Print the single result line of a run (no URL host, no token, no response body)."""
+
+    head = {"job": job, "status": status, "environment": environment or "unset", "ts": _utc_now()}
+    print(f"{RESULT_PREFIX} {_format_fields(head)} {_format_fields(fields)}".rstrip(), flush=True)
+
+
+def _target_path(url: str) -> str:
+    try:
+        return urlsplit(url).path or "/"
+    except ValueError:
+        return "invalid"
+
+
+def _failure_hint(status_code: int) -> str:
+    if status_code in {401, 403}:
+        return "token_mismatch_with_api"
+    if status_code == 404:
+        return "wrong_url_path"
+    if status_code == 503:
+        return "api_scheduler_not_configured_or_restarting"
+    return "see_api_logs"
+
+
 def post_scheduler_json(
     url: str,
     token: str,
     *,
     timeout: int,
     attempts: int = 4,
+    deadline_seconds: int | None = None,
+    stats: dict[str, int] | None = None,
 ) -> dict:
-    """POST JSON with retries on transient upstream errors such as a 502 during API restart."""
+    """POST JSON with retries on transient upstream errors such as a 502 during API restart.
+
+    ``deadline_seconds`` bounds the total time so a slow API cannot make a run overlap
+    the next schedule. ``stats`` receives ``attempts`` and ``http_status``.
+    """
 
     payload: dict | None = None
     last_error: Exception | None = None
+    started = time.monotonic()
     for attempt in range(attempts):
+        if stats is not None:
+            stats["attempts"] = attempt + 1
         request = Request(
             url,
             data=b"{}",
@@ -71,34 +143,201 @@ def post_scheduler_json(
         )
         try:
             with urlopen(request, timeout=timeout) as response:
+                if stats is not None:
+                    stats["http_status"] = int(getattr(response, "status", 200) or 200)
                 payload = json.loads(response.read().decode("utf-8"))
             break
-        except HTTPError as exc:
+        except (HTTPError, URLError) as exc:
             last_error = exc
-            if exc.code not in _RETRYABLE_STATUS or attempt == attempts - 1:
+            if isinstance(exc, HTTPError) and exc.code not in _RETRYABLE_STATUS:
                 raise
-            time.sleep(min(2 ** attempt, 8))
-        except URLError as exc:
-            last_error = exc
-            if attempt == attempts - 1:
+            delay = min(2**attempt, 8)
+            out_of_time = (
+                deadline_seconds is not None
+                and time.monotonic() - started + delay + timeout > deadline_seconds
+            )
+            if attempt == attempts - 1 or out_of_time:
                 raise
-            time.sleep(min(2 ** attempt, 8))
+            reason = f"http_{exc.code}" if isinstance(exc, HTTPError) else type(exc).__name__
+            print(
+                f"scheduler transient failure reason={reason} attempt={attempt + 1}/{attempts} retry_in_s={delay}",
+                flush=True,
+            )
+            time.sleep(delay)
     if not isinstance(payload, dict):
         raise RuntimeError("Scheduler response was not JSON object") from last_error
     return payload
 
 
-def run_trigger(name: str, target: SchedulerTarget, *, timeout: int) -> int:
+def run_trigger(
+    name: str,
+    target: SchedulerTarget,
+    *,
+    timeout: int,
+    job: str | None = None,
+    deadline_seconds: int | None = None,
+) -> int:
     """POST once (with bounded retries); report the outcome without the URL, token or body."""
 
+    job_id = job or name.lower().replace(" ", "_")
+    stats: dict[str, int] = {}
+    started = time.monotonic()
+    path = _target_path(target.url)
+
+    def duration_ms() -> int:
+        return int((time.monotonic() - started) * 1000)
+
     try:
-        payload = post_scheduler_json(target.url, target.token, timeout=timeout)
+        payload = post_scheduler_json(
+            target.url,
+            target.token,
+            timeout=timeout,
+            deadline_seconds=deadline_seconds,
+            stats=stats,
+        )
         claimed = int(payload.get("claimed", 0))
     except HTTPError as exc:
         print(f"{name} trigger failed http_status={exc.code}", flush=True)
+        emit_result(
+            job_id,
+            "failed",
+            target.environment,
+            http_status=exc.code,
+            attempts=stats.get("attempts", 1),
+            duration_ms=duration_ms(),
+            target_path=path,
+            hint=_failure_hint(exc.code),
+        )
         return 1
     except Exception as exc:
         print(f"{name} trigger failed error_class={type(exc).__name__}", flush=True)
+        emit_result(
+            job_id,
+            "failed",
+            target.environment,
+            error_class=type(exc).__name__,
+            attempts=stats.get("attempts", 1),
+            duration_ms=duration_ms(),
+            target_path=path,
+            hint="wrong_url_or_api_unreachable",
+        )
         return 1
     print(f"{name} trigger completed claimed={claimed}", flush=True)
+    emit_result(
+        job_id,
+        "ok",
+        target.environment,
+        claimed=claimed,
+        http_status=stats.get("http_status", 200),
+        attempts=stats.get("attempts", 1),
+        duration_ms=duration_ms(),
+        target_path=path,
+    )
     return 0
+
+
+def _http_get_json(url: str, *, timeout: int) -> tuple[int, dict]:
+    with urlopen(Request(url, method="GET"), timeout=timeout) as response:
+        body = json.loads(response.read().decode("utf-8"))
+        return int(getattr(response, "status", 200) or 200), body if isinstance(body, dict) else {}
+
+
+def run_check(spec: CronJob, target: SchedulerTarget) -> int:
+    """Read-only preflight: validate variables and probe the API health. Never POSTs."""
+
+    fields: dict[str, object] = {
+        "job": spec.job,
+        "environment": target.environment or "unset",
+        "url_set": bool(target.url),
+        "token_set": bool(target.token),
+        "target_path": _target_path(target.url) if target.url else "unset",
+    }
+    if spec.sandbox_flag:
+        fields["sandbox_flag_enabled"] = env_flag(spec.sandbox_flag)
+    if not target.url or not target.token or not target.url.startswith(("http://", "https://")):
+        print(f"{CHECK_PREFIX} {_format_fields(fields)} status=not_configured", flush=True)
+        return 1
+    parts = urlsplit(target.url)
+    if parts.username or parts.password:
+        print(f"{CHECK_PREFIX} {_format_fields(fields)} status=url_contains_credentials", flush=True)
+        return 1
+    health_url = f"{parts.scheme}://{parts.netloc}{_HEALTH_PATH}"
+    try:
+        http_status, body = _http_get_json(health_url, timeout=15)
+    except Exception as exc:
+        print(
+            f"{CHECK_PREFIX} {_format_fields(fields)} status=api_unreachable error_class={type(exc).__name__}",
+            flush=True,
+        )
+        return 1
+    api_environment = str(body.get("environment", "unknown")).lower()
+    fields.update(
+        api_health_http=http_status,
+        api_environment=api_environment,
+        api_git_sha=str(body.get("git_sha", "unknown"))[:12],
+    )
+    if target.is_isolated_environment and api_environment != target.environment:
+        print(f"{CHECK_PREFIX} {_format_fields(fields)} status=environment_mismatch", flush=True)
+        return 1
+    status = "ok" if http_status == 200 else "api_unhealthy"
+    print(f"{CHECK_PREFIX} {_format_fields(fields)} status={status}", flush=True)
+    return 0 if status == "ok" else 1
+
+
+def run_cron_job(spec: CronJob, argv: Sequence[str] = ()) -> int:
+    """Entry point shared by the two cron services.
+
+    ``--check`` (or ``CRON_DRY_RUN=true``) validates the configuration and the API health
+    without triggering any business work. ``CRON_STRICT_CONFIG=true`` turns a missing
+    URL/token into a failed run instead of a silent clean exit.
+    """
+
+    target = read_scheduler_target(spec.url_variable)
+    if "--check" in argv or env_flag("CRON_DRY_RUN"):
+        return run_check(spec, target)
+
+    strict = env_flag("CRON_STRICT_CONFIG")
+    common = {"target_path": _target_path(target.url) if target.url else "unset"}
+
+    sandbox_flag_off = bool(
+        spec.sandbox_flag and target.is_isolated_environment and not env_flag(spec.sandbox_flag)
+    )
+    no_http_target = spec.require_http_url and target.is_isolated_environment and not target.url.startswith("http")
+    if target.is_disabled or sandbox_flag_off or no_http_target:
+        print(spec.disabled_message, flush=True)
+        reason = (
+            "audit_disabled"
+            if target.is_disabled
+            else "sandbox_flag_off"
+            if sandbox_flag_off
+            else "no_http_target"
+        )
+        emit_result(spec.job, "disabled", target.environment, reason=reason, **common)
+        return 0
+
+    if not target.url or not target.token:
+        print(spec.unconfigured_message, flush=True)
+        missing = ",".join(
+            name for name, present in (("url", target.url), ("token", target.token)) if not present
+        )
+        emit_result(
+            spec.job,
+            "not_configured",
+            target.environment,
+            missing=missing,
+            strict=strict,
+            **common,
+        )
+        return 1 if strict else 0
+
+    return run_trigger(
+        spec.label,
+        target,
+        timeout=spec.timeout,
+        job=spec.job,
+        deadline_seconds=spec.deadline,
+    )
+
+
+def cli_entry(main: Callable[[Sequence[str]], int]) -> None:
+    raise SystemExit(main(sys.argv[1:]))

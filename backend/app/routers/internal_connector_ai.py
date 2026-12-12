@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -14,6 +15,8 @@ from backend.app.services.connector_ai_evaluation_service import (
     ConnectorAIEvaluationService,
 )
 from backend.app.services.training_dispatcher import TrainingDispatcher
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["internal-connector-ai"])
 
@@ -42,4 +45,5 @@ def evaluate_connector_changes(
         lease_seconds=settings.connector_ai_evaluation_lease_seconds,
         batch_size=settings.connector_ai_evaluation_batch_size,
     ).run_due()
+    logger.info("Connector AI scheduler trigger completed claimed=%s", processed)
     return {"claimed": processed}
