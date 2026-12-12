@@ -1,0 +1,277 @@
+/*
+ * Premium workspace tokens (company subscriber space).
+ * Every colour derives from the live theme variables written by applyPremiumTheme
+ * (--tenant-primary, --ai-cyan, --canvas, --surface, --border-subtle, --text-*),
+ * so the 30 themes and light/dark keep working. Default theme = Cosmic Premium (avenqo_obsidian).
+ */
+.pw-root {
+  --pw-primary: var(--tenant-primary, var(--avenqo-blue, #0076ff));
+  --pw-accent: var(--tenant-accent, var(--ai-cyan, #00d4ff));
+  --pw-canvas: var(--canvas, #060b13);
+  --pw-surface: var(--surface, #0b132b);
+  --pw-text: var(--text-primary, #f4f7fb);
+  --pw-muted: color-mix(in srgb, var(--text-secondary, #94a3b8) 78%, var(--text-primary, #f4f7fb));
+  --pw-faint: var(--text-muted, #64748b);
+  --pw-positive: #3ddc84;
+  --pw-negative: #f43f5e;
+  --pw-warning: #f59e0b;
+  --pw-violet: #8b5cf6;
+  --pw-border: color-mix(in srgb, var(--pw-primary) 26%, var(--border-subtle, rgba(255, 255, 255, 0.08)));
+  --pw-border-soft: var(--border-subtle, rgba(255, 255, 255, 0.08));
+  --pw-card: linear-gradient(152deg, color-mix(in srgb, var(--pw-primary) 13%, var(--pw-surface)) 0%, color-mix(in srgb, var(--pw-surface) 94%, var(--pw-canvas)) 58%);
+  --pw-card-solid: color-mix(in srgb, var(--pw-surface) 92%, var(--pw-primary));
+  --pw-chip: color-mix(in srgb, var(--pw-primary) 14%, transparent);
+  --pw-glow: 0 0 0 1px color-mix(in srgb, var(--pw-primary) 6%, transparent), var(--glow-primary, 0 10px 30px -14px color-mix(in srgb, var(--pw-primary) 55%, transparent));
+  --pw-radius: 14px;
+  --pw-series-1: var(--pw-primary);
+  --pw-series-2: color-mix(in srgb, var(--pw-violet) 78%, var(--pw-accent));
+  --pw-kpi-1: var(--pw-positive);
+  --pw-kpi-2: var(--pw-primary);
+  --pw-kpi-3: var(--pw-accent);
+  --pw-kpi-4: var(--pw-violet);
+  --pw-kpi-5: var(--pw-warning);
+  --pw-status-ok: var(--pw-positive);
+  --pw-status-degraded: var(--pw-warning);
+  --pw-status-down: var(--pw-negative);
+  --pw-status-unknown: var(--pw-muted);
+  --pw-glass: color-mix(in srgb, var(--pw-surface) 72%, transparent);
+  color: var(--pw-text);
+}
+
+/* Light themes: darker semantic tones keep 4.5:1 text contrast on near-white cards. */
+html:not(.dark) .pw-root {
+  --pw-positive: #166534;
+  --pw-negative: #be123c;
+  --pw-warning: #92400e;
+  --pw-violet: #6d28d9;
+  --pw-glass: color-mix(in srgb, var(--pw-surface) 92%, transparent);
+}
+
+.dark .pw-root,
+html:not(.dark) .pw-root {
+  background-color: var(--pw-canvas);
+}
+
+.pw-backdrop {
+  background-color: color-mix(in srgb, var(--pw-canvas) 82%, #000);
+  background-image:
+    radial-gradient(70rem 38rem at -8% 108%, color-mix(in srgb, var(--pw-primary) 34%, transparent), transparent 62%),
+    radial-gradient(52rem 30rem at 108% -12%, color-mix(in srgb, var(--pw-accent) 12%, transparent), transparent 60%),
+    radial-gradient(40rem 26rem at 60% 120%, color-mix(in srgb, var(--pw-violet) 10%, transparent), transparent 70%);
+  background-attachment: fixed;
+}
+html:not(.dark) .pw-backdrop {
+  background-color: var(--pw-canvas);
+  background-image:
+    radial-gradient(60rem 30rem at -8% 108%, color-mix(in srgb, var(--pw-primary) 10%, transparent), transparent 62%),
+    radial-gradient(48rem 26rem at 108% -12%, color-mix(in srgb, var(--pw-accent) 8%, transparent), transparent 60%);
+}
+
+.pw-sidebar {
+  background-color: color-mix(in srgb, var(--pw-canvas) 78%, #000);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--pw-primary) 6%, transparent) 0%, color-mix(in srgb, var(--pw-primary) 22%, transparent) 100%);
+  border-inline-end: 1px solid var(--pw-border);
+}
+html:not(.dark) .pw-sidebar {
+  background-color: var(--pw-surface);
+  background-image: none;
+}
+
+.pw-topbar {
+  background-color: color-mix(in srgb, var(--pw-canvas) 70%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--pw-border-soft);
+}
+
+.pw-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--pw-border);
+  border-radius: var(--pw-radius);
+  background: var(--pw-card);
+  box-shadow: var(--pw-glow);
+}
+html:not(.dark) .pw-card {
+  background: var(--pw-surface);
+  border-color: var(--pw-border-soft);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px -16px rgba(15, 23, 42, 0.18);
+}
+
+.pw-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  color: var(--pw-text);
+}
+
+.pw-link {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--pw-accent);
+  white-space: nowrap;
+}
+.pw-link:hover { text-decoration: underline; }
+
+.pw-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--pw-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--pw-surface) 80%, transparent);
+  color: var(--pw-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+}
+
+.pw-segment {
+  display: inline-flex;
+  border: 1px solid var(--pw-border);
+  border-radius: 11px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--pw-surface) 70%, transparent);
+}
+.pw-segment [role="tab"],
+.pw-segment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 1.75rem;
+  padding: 0 0.65rem;
+  border-radius: 9px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--pw-muted);
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.pw-segment [aria-selected="true"],
+.pw-segment [aria-pressed="true"] {
+  color: #fff;
+  background: linear-gradient(135deg, var(--pw-primary), color-mix(in srgb, var(--pw-primary) 60%, var(--pw-accent)));
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--pw-primary) 80%, transparent);
+}
+
+.pw-segment-compact button {
+  min-height: 1.6rem;
+  padding: 0 0.5rem;
+  font-size: 0.66rem;
+}
+
+.pw-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border-radius: 9px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--pw-muted);
+  transition: background-color 0.15s, color 0.15s;
+}
+.pw-nav-link:hover { background: var(--pw-chip); color: var(--pw-text); }
+.pw-nav-link[aria-current="page"] {
+  color: #fff;
+  background: linear-gradient(135deg, var(--pw-primary), color-mix(in srgb, var(--pw-primary) 70%, var(--pw-accent)));
+  box-shadow: 0 0 20px -6px color-mix(in srgb, var(--pw-primary) 85%, transparent);
+}
+
+.pw-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--pw-primary) 40%, transparent) transparent; }
+
+.pw-cta {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pw-primary) 38%, var(--pw-surface)), color-mix(in srgb, var(--pw-violet) 30%, var(--pw-surface)));
+  border: 1px solid color-mix(in srgb, var(--pw-accent) 45%, transparent);
+  box-shadow: 0 0 22px -8px color-mix(in srgb, var(--pw-accent) 70%, transparent);
+}
+
+.pw-fade-in { animation: pw-fade 0.35s ease both; }
+@keyframes pw-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pw-fade-in { animation: none; } }
+
+.pw-select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding-inline-end: 1.1rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 7px) 55%, calc(100% - 3px) 55%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  outline: none;
+}
+[dir="rtl"] .pw-select {
+  background-position: 7px 55%, 3px 55%;
+}
+.pw-select option {
+  color: #0f172a;
+  background: #fff;
+}
+
+/* Full-screen dashboard. Everything below only applies inside the scaled desktop canvas (AppShell sets .pw-dense-main). */
+.pw-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.pw-panel-body {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pw-dense-main {
+  scrollbar-width: thin;
+}
+.pw-dense-main .pw-fit {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.pw-dense-main .pw-fit > * {
+  flex-shrink: 0;
+}
+.pw-dense-main .pw-fit > .pw-rows {
+  flex: 1 1 0;
+  flex-shrink: 1;
+}
+.pw-dense-main .pw-rows {
+  display: grid;
+  grid-template-rows: var(--pw-rows);
+  gap: 0.75rem;
+  min-height: 21rem;
+}
+.pw-dense-main .pw-row {
+  display: grid;
+  gap: 0.75rem;
+  height: 100%;
+  min-height: 0;
+}
+.pw-dense-main .pw-row > * {
+  grid-column: auto !important;
+  min-height: 0;
+}
+.pw-dense-main .pw-row-trend { grid-template-columns: minmax(0, 1fr) 17.5rem; }
+.pw-dense-main .pw-row-mid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+.pw-dense-main .pw-row-low { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 0.8fr); }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-grid-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.pw-dense-main .pw-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pw-dense-main .pw-row > .pw-card,
+.pw-dense-main .pw-row > div > .pw-card {
+  height: 100%;
+}
+
+.pw-dense-main [data-testid="data-mode-bar"] { row-gap: 0.5rem; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-card { padding: 0.65rem 0.7rem; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-big { font-size: 1.05rem; line-height: 1.2; overflow-wrap: anywhere; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-plate { display: none; }
+.pw-dense-main .pw-row-low [data-testid="ei-summary"] .ei-card [data-testid^="ei-tile"] { min-width: 0; }

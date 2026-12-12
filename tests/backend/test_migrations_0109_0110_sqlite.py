@@ -1,0 +1,85 @@
+"""Alembic 0109/0110 (PMC metrics) on SQLite: additive, idempotent, data kept on downgrade."""
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, inspect, text
+
+ROOT = Path(__file__).resolve().parents[2]
+TABLES = {
+    "platform_mrr_snapshots": {"period", "provenance", "currency", "closing_mrr_minor", "arr_minor", "by_plan"},
+    "platform_ai_credit_snapshots": {"period", "provenance", "credits_used"},
+    "platform_health_probes": {"component", "status", "latency_ms", "error_code", "source", "probed_at"},
+    "platform_incidents": {"component", "severity", "status", "started_at", "resolved_at", "failed_probes"},
+}
+
+
+@pytest.fixture
+def sqlite_config(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'pmc.db'}"
+    monkeypatch.setenv("ALEMBIC_DATABASE_URL", url)
+    config = Config(str(ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(ROOT / "alembic"))
+    return config, create_engine(url)
+
+
+def test_0109_and_0110_extend_the_single_linear_chain():
+    config = Config(str(ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(ROOT / "alembic"))
+    script = ScriptDirectory.from_config(config)
+    assert script.get_heads() == ["0110_platform_health_probes"]
+    chain = [r.revision for r in script.walk_revisions(base="0108_platform_statistics_provenance", head="heads")]
+    assert chain[:3] == [
+        "0110_platform_health_probes", "0109_platform_mrr_snapshots", "0108_platform_statistics_provenance",
+    ]
+
+
+def test_upgrade_creates_platform_only_tables_without_company_id(sqlite_config):
+    config, engine = sqlite_config
+    command.upgrade(config, "head")
+    command.upgrade(config, "head")
+    inspector = inspect(engine)
+    for table, expected in TABLES.items():
+        columns = {c["name"] for c in inspector.get_columns(table)}
+        assert expected <= columns, table
+        assert "company_id" not in columns, table
+    assert {i["name"] for i in inspector.get_indexes("platform_health_probes")} >= {
+        "ix_platform_health_probes_probed_at", "ix_platform_health_probes_component_time",
+    }
+    unique = {tuple(u["column_names"]) for u in inspector.get_unique_constraints("platform_mrr_snapshots")}
+    assert ("period", "provenance", "currency") in unique
+
+
+def test_downgrade_is_non_destructive_and_reupgrade_is_idempotent(sqlite_config):
+    config, engine = sqlite_config
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO platform_health_probes (id, component, status, source, probed_at) "
+            "VALUES ('00000000-0000-0000-0000-000000000001', 'database', 'ok', 'api_internal', CURRENT_TIMESTAMP)"
+        ))
+    command.downgrade(config, "0108_platform_statistics_provenance")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
+            "0108_platform_statistics_provenance"
+        )
+        assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
+            "0110_platform_health_probes"
+        )
+
+
+def test_status_checks_reject_invalid_values(sqlite_config):
+    config, engine = sqlite_config
+    command.upgrade(config, "head")
+    with pytest.raises(Exception):
+        with engine.begin() as connection:
+            connection.execute(text(
+                "INSERT INTO platform_health_probes (id, component, status, source, probed_at) "
+                "VALUES ('00000000-0000-0000-0000-000000000002', 'api', 'fine', 'external_cron', CURRENT_TIMESTAMP)"
+            ))
