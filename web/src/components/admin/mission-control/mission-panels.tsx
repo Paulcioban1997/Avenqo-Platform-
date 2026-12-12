@@ -369,9 +369,9 @@ export function ActivityPanel({
           {items.map((item) => {
             const plan = item.plan ? planDisplayName(item.plan, t) : null;
             const text = item.kind === "subscription"
-              ? t(`Nouvel abonnement — ${item.label}${plan ? ` (${plan})` : ""}`, `New subscription — ${item.label}${plan ? ` (${plan})` : ""}`)
+              ? `${t("Nouvel abonnement", "New subscription")} — ${item.label}${plan ? ` (${plan})` : ""}`
               : item.kind === "company"
-                ? t(`Nouvelle entreprise inscrite — ${item.label}${plan ? ` (${plan})` : ""}`, `New company registered — ${item.label}${plan ? ` (${plan})` : ""}`)
+                ? `${t("Nouvelle entreprise inscrite", "New company registered")} — ${item.label}${plan ? ` (${plan})` : ""}`
                 : t("Rapprochement Stripe effectué", "Stripe reconciliation completed");
             return (
               <li key={item.id}>
@@ -409,7 +409,7 @@ function alertCopy(alert: MissionAlert, data: Overview, now: Date, locale: strin
     case "ai_quota_high":
       return {
         title: `${n} ${plural(n, ["alerte mineure", "minor alert"], ["alertes mineures", "minor alerts"], t)}`,
-        sub: t(`Usage de crédits IA > 80 % (${n} ${n === 1 ? "client" : "clients"})`, `AI credit usage > 80% (${n} ${n === 1 ? "client" : "clients"})`),
+        sub: `${t("Usage de crédits IA > 80 %", "AI credit usage > 80%")} (${n})`,
       };
     case "unclassified":
       return {

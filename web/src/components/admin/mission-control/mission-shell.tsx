@@ -151,7 +151,7 @@ export function MissionTopbar({
             aria-expanded={notificationsOpen}
           >
             <Bell aria-hidden="true" />
-            {recent > 0 && <span className="mc-badge" aria-label={t(`${recent} nouveaux en 24 h`, `${recent} new in 24 h`)}>{recent > 9 ? "9+" : recent}</span>}
+            {recent > 0 && <span className="mc-badge" aria-label={`${recent} ${t("nouveaux en 24 h", "new in 24 h")}`}>{recent > 9 ? "9+" : recent}</span>}
           </button>
           {notificationsOpen && (
             <div className="mc-menu" role="region" aria-label={t("Abonnements récents", "Recent subscriptions")}>

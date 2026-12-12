@@ -39,6 +39,25 @@ describe("PMC Mission Control", () => {
     expect(screen.getByTestId("kpi-security")).toHaveTextContent("4/4");
   });
 
+  it("offers the real theme toggle and a profile avatar with initials in the topbar", async () => {
+    stubApi(buildOverview());
+    const { container } = render(<PlatformConsole />);
+    await screen.findByRole("heading", { name: "AVENQO Mission Control" });
+    expect(container.querySelector(".mc-theme-slot")).toContainElement(screen.getByRole("button", { name: "Thème" }));
+    const profile = container.querySelector<HTMLElement>(".mc-profile");
+    expect(profile).not.toBeNull();
+    expect(profile?.querySelector(".mc-avatar")?.textContent).toMatch(/^[A-Z]{1,2}$/);
+    expect(profile?.querySelector("img")).toBeNull();
+  });
+
+  it("does not render sidebar chevrons or uptime bars that no real data backs", async () => {
+    stubApi(buildOverview());
+    const { container } = render(<PlatformConsole />);
+    await screen.findByRole("heading", { name: "AVENQO Mission Control" });
+    expect(container.querySelector("[aria-expanded] .mc-chevron, .mc-nav-chevron, .mc-uptime")).toBeNull();
+    expect(screen.queryByText(/uptime|disponibilité \d/i)).toBeNull();
+  });
+
   it("never shows the mockup figures or fake compliance claims", async () => {
     stubApi(buildOverview());
     render(<PlatformConsole />);
