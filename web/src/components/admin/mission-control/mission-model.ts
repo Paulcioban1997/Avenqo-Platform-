@@ -34,6 +34,7 @@ export interface MoneySeries {
   months: string[];
   revenue: number[];
   subscriptions: number[];
+  creditPacks: number[];
   testMode: number[];
   invoices: number[];
   /** True when other currencies exist: amounts are never converted or added. */
@@ -74,6 +75,7 @@ export function monthlyMoneySeries(
     months,
     revenue: pick((row) => row.revenue_commercial_live),
     subscriptions: pick((row) => row.revenue_subscriptions),
+    creditPacks: pick((row) => row.revenue_credit_packs),
     testMode: pick((row) => row.stripe_test_mode + row.cashed_live_non_commercial),
     invoices: pick((row) => row.paid_invoices_commercial_live ?? 0),
     otherCurrencies: ranked.slice(1).map(([code]) => code),

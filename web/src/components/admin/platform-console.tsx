@@ -30,6 +30,8 @@ import { MobileNavDrawer, PlatformSidebar, type PlatformView, type SyncState } f
 import { MissionControlView } from "./mission-control/mission-control-view";
 import { MissionIncidents } from "./mission-control/mission-incidents";
 import { MissionFooter, MissionFrame, MissionTopbar } from "./mission-control/mission-shell";
+import { securityChecks, statisticsViewFor } from "./mission-control/mission-model";
+import { availabilitySummary, usePmcMetrics } from "./mission-control/pmc-metrics";
 import { healthRows } from "./mission-control/mission-model";
 import { overallHealthTone } from "./mission-control/mission-panels";
 import {
@@ -230,6 +232,7 @@ export function PlatformConsole() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [period, setPeriod] = useState<Period>("month");
   const [companyScope, setCompanyScope] = useState<CompanyScope>("all");
+  const metrics = usePmcMetrics(statisticsViewFor(companyScope));
   const [search, setSearch] = useState("");
   const [classificationFilter, setClassificationFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -486,6 +489,9 @@ export function PlatformConsole() {
   }
 
   const t = (french: string, english: string) => globalV3Text(locale, french, english);
+  const footerChecks = data ? securityChecks(data) : null;
+  const footerSecurity = footerChecks ? { passed: footerChecks.filter((check) => check.passed).length, total: footerChecks.length } : null;
+
   const selectView = (next: PlatformView) => {
     setView(next);
     if (next === "management") setPage(1);
@@ -553,11 +559,20 @@ export function PlatformConsole() {
           profileRole={profileRole}
           onLogout={() => void logout()}
           themeControl={<ThemeToggle />}
+          onOpenSettings={() => selectView("settings")}
           t={t}
           locale={language}
         />
       )}
-      footer={<MissionFooter updatedAt={updatedAt === "—" ? "" : updatedAt} t={t} />}
+      footer={(
+        <MissionFooter
+          updatedAt={updatedAt === "—" ? "" : updatedAt}
+          security={footerSecurity}
+          availability={availabilitySummary(metrics.availability)}
+          locale={language}
+          t={t}
+        />
+      )}
     >
       {notificationToast && (
         <div role="status" className="mc-toast">
@@ -599,6 +614,7 @@ export function PlatformConsole() {
           onScopeChange={setCompanyScope}
           onNavigate={selectView}
           apiLatencyMs={apiLatencyMs}
+          metrics={metrics}
           locale={language}
           t={t}
         />
@@ -661,7 +677,7 @@ export function PlatformConsole() {
           {data && view === "subscriptions" && <SubscriptionsPanel data={data} locale={language} t={t} />}
           {data && view === "credits" && <CreditsPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
           {data && view === "billing" && <BillingPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
-          {data && view === "incidents" && <MissionIncidents data={data} catalog={catalog} apiLatencyMs={apiLatencyMs} locale={language} t={t} />}
+          {data && view === "incidents" && <MissionIncidents data={data} catalog={catalog} apiLatencyMs={apiLatencyMs} metrics={metrics} locale={language} t={t} />}
           {data && view === "infrastructure" && <InfrastructurePanel data={data} locale={language} t={t} />}
           {data && view === "security" && <SecurityPanel data={data} t={t} />}
           {data && view === "reports" && <ReportsPanel data={data} locale={language} t={t} statistics={<StatisticsPanel data={data} locale={language} t={t} onReload={() => void reload()} />} />}
