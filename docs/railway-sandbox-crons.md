@@ -99,18 +99,47 @@ Settings tab, in this order:
 
 ## How to verify (no manual runs needed)
 
-- Build log: `Using Dockerfile backend/Dockerfile.<name>-cron`, commit = integration tip,
-  a small `python:3.11-slim` image (no `pip install`).
-- Next scheduled run of the Connector AI cron logs
-  `Connector AI evaluation trigger completed claimed=N` and exits 0.
-- Next scheduled run of the Commerce cron logs either
-  `Commerce reconciliation trigger is disabled in Sandbox. Exiting cleanly (exit 0).`
-  or `Commerce reconciliation trigger completed claimed=N`.
-- A failure logs `… trigger failed http_status=401` (token mismatch) or
-  `… error_class=URLError` (wrong URL) and exits 1, without printing the URL or token.
-- Watch two consecutive runs of each before calling it fixed.
+A Railway deployment `SUCCESS` only proves the image built. A cron is proven by its **run logs**.
+Every run prints one machine-readable line (never the URL host, token or response body):
+
+```
+AVENQO_CRON_RESULT job=<connector_ai|commerce_reconciliation> status=<ok|disabled|not_configured|failed> environment=sandbox ts=<UTC> ...
+```
+
+| status | Meaning | Exit | Counts as proof? |
+|---|---|---|---|
+| `ok` (`claimed=N http_status=200 attempts=1 duration_ms=...`) | The Sandbox API accepted the scheduler token and ran the job. `claimed=0` is normal when nothing is due. | 0 | Yes |
+| `disabled` (`reason=sandbox_flag_off` / `no_http_target` / `audit_disabled`) | Clean skip. Expected for the commerce cron while `SANDBOX_COMMERCE_SYNC_ENABLED` is not `true`. | 0 | No: nothing reached the API |
+| `not_configured` (`missing=url,token`) | URL and/or token variable absent. Exit 1 when `CRON_STRICT_CONFIG=true`. | 0 (1 strict) | No |
+| `failed` (`http_status=401` `hint=token_mismatch_with_api`, `404 wrong_url_path`, `503 api_scheduler_not_configured_or_restarting`, or `error_class=...`) | The run did not reach a healthy API. | 1 | No |
+
+Retries: transient 502/503/504 and connection errors are retried up to 4 times (1 s, 2 s, 4 s backoff),
+each logged as `scheduler transient failure reason=... attempt=n/4`, bounded by a deadline
+(connector 240 s, commerce 780 s) so a run never overlaps the next schedule. 401/403/404 are never retried.
+Railway restart policy is `NEVER`: the next schedule is the retry.
+
+Checks, in order:
+
+1. Build log: `Using Dockerfile backend/Dockerfile.<name>-cron`, commit = integration tip, small `python:3.11-slim` image (no `pip install`).
+2. Two consecutive scheduled runs per cron whose logs contain `AVENQO_CRON_RESULT ... status=ok` (or, for commerce with the flag off, `status=disabled reason=sandbox_flag_off`, which must then be reported as "skipped", not "working").
+3. API side, same minute: `Connector AI scheduler trigger completed claimed=N` / `Commerce reconciliation scheduler trigger completed claimed=N` in the Sandbox API log.
+4. Optional preflight from a Railway shell of the cron service (read-only, never POSTs):
+   `python -m backend.app.services.connector_ai_cron_trigger --check` (or `commerce_reconciliation_cron_trigger --check`)
+   prints `AVENQO_CRON_CHECK ... api_environment=sandbox api_git_sha=<sha> status=ok`; `status=environment_mismatch`
+   means the cron points at an API of another environment and must be fixed before anything else.
+5. From anywhere (no secret): `python scripts/verify_sandbox_crons.py --expect-sha <tip>` audits the repository files,
+   checks the public Sandbox API health/ready, and checks that both `/internal/*` routes refuse an invalid token with 401.
+
+Idempotency: both crons are stateless HTTP triggers. The work is leased on the API side
+(connector evaluations use claim leases with `skip_locked`; commerce uses a per-connection reservation), so a
+duplicate or overlapping run cannot process the same item twice. Re-running or redeploying is always safe.
 
 ## Rollback
 
 In each service: set **Branch** back to the value written down earlier and clear
 **Railway Config File**, then Deploy. No database, variable or secret change is involved.
+
+## Config-as-code retirement
+
+Railway stops reading `railway.json` / `railway.toml` on **2027-01-01**. See
+`docs/railway-iac-migration-plan.md` for the reversible migration of these two services.
