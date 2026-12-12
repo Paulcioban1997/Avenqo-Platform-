@@ -7,20 +7,15 @@ import {
   Users,
   TrendingUp,
   Percent,
-  Sparkles,
   Calendar,
   RefreshCw,
   ArrowRight,
   ShieldCheck,
   AlertCircle,
-  MapPin,
-  PieChart as PieIcon,
   SlidersHorizontal,
   BarChart3,
 } from "lucide-react";
-import { AvenqoCard, StatusBadge } from "@/components/ui/avenqo-card";
 import { SectorEmptyGuidance, type SectorGuidance } from "@/components/dashboard/sector-empty-guidance";
-import { KPISkeleton, ChartSkeleton, AIInsightSkeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/status-states";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
@@ -30,23 +25,29 @@ import { useSession } from "@/lib/session-context";
 import { dashboardMatchesSelection } from "@/lib/dashboard-source-scope";
 import { useWorkspacePreference, isPreferenceString } from "@/lib/use-workspace-preference";
 import { RequestFailure } from "@/components/ui/request-failure";
-import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
 import { LiveDashboardPanel } from "@/components/dashboard/live-dashboard-panel";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import {
-  DynamicKpiTile,
   KpiLibraryDrawer,
   type DynamicKpiItem,
   type KpiPresetOption,
 } from "@/components/common/kpi-library-drawer";
 import { getAuthHeaders } from "@/lib/api-headers";
+import { createPortal } from "react-dom";
+import { premiumCopy } from "@/components/premium/premium-copy";
+import { PremiumKpiCard } from "@/components/premium/kpi-card";
+import { ActivityPanel, DistributionPanel, IntelligencePanel, ProductsPanel, QualityPanel, RegionPanel, StatusPanel, TrendPanel, buildActivity } from "@/components/premium/dashboard-panels";
+import { useDatasetQuality, useProductSales, useQualitySources } from "@/components/premium/use-dashboard-extras";
+import { useSyncHistory, useSystemStatus } from "@/components/premium/workspace-signals";
+import { EnterpriseIntelligenceSummary } from "@/components/enterprise-intelligence/enterprise-intelligence-summary";
 
 export interface DashboardViewProps {
   historicalOnly?: boolean;
   tenantName?: string;
   userName?: string;
+  headerSlots?: { subtitle: HTMLElement | null; controls: HTMLElement | null };
 }
 
 interface DashboardKPI {
@@ -172,6 +173,7 @@ export function DashboardView({
   tenantName = "",
   userName = "",
   historicalOnly = false,
+  headerSlots,
 }: DashboardViewProps) {
   const { locale } = useLocale();
   const session = useSession();
@@ -202,6 +204,7 @@ export function DashboardView({
   const [dataDateSpan, setDataDateSpan] = useState<{ min_date?: string | null; max_date?: string | null }>({});
   const [kpiDrawerOpen, setKpiDrawerOpen] = useState(false);
 
+  const [recentActivity, setRecentActivity] = useState<Array<{ kind?: string; title?: string; occurred_at?: string }>>([]);
   const [priorities, setPriorities] = useState<DashboardPriority[]>([]);
   const [trendPoints, setTrendPoints] = useState<DashboardTrendPoint[]>([]);
   const [categorySplit, setCategorySplit] = useState<DashboardSplit>({ available: false, items: [] });
@@ -259,6 +262,7 @@ export function DashboardView({
     setKpis({});
     setVisibleDynamicKpis(null);
     setPriorities([]);
+    setRecentActivity([]);
     setTrendPoints([]);
     setSelectedTrendIdx(null);
     setCategorySplit({ available: false, items: [] });
@@ -337,6 +341,7 @@ export function DashboardView({
         if (Array.isArray(data.priorities)) {
           setPriorities(data.priorities);
         }
+        setRecentActivity(Array.isArray(data.recent_activity) ? data.recent_activity : []);
         const points = data.trend?.points;
         setTrendPoints(Array.isArray(points) ? points : []);
         setCategorySplit(data.category_split && Array.isArray(data.category_split.items)
@@ -454,210 +459,147 @@ export function DashboardView({
 
   const hasData = effectiveTiles.length > 0 || trendPoints.length > 0;
 
-  const formatMoney = (val: number | null | undefined) => {
-    if (val === null || val === undefined) return "";
-    return new Intl.NumberFormat(intlLocale, {
-      style: "currency",
-      currency: currency || "CAD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(val);
+  const premium = premiumCopy(locale);
+  const syncHistory = useSyncHistory(true, session.sourceRevision);
+  const systemStatus = useSystemStatus(true, syncHistory);
+  const qualitySources = useQualitySources();
+  const [pickedQualityId, setPickedQualityId] = useState<string | null>(null);
+  const qualityDatasetId = qualitySources.find((source) => source.dataset_id === pickedQualityId)?.dataset_id ?? qualitySources[0]?.dataset_id ?? null;
+  const qualityState = useDatasetQuality(qualityDatasetId, (session.sourceChoices?.length ?? 0) > 0, session.sourceRevision);
+  const productSales = useProductSales(`${session.sourceRevision}:${dateRange}`, retailMetrics === true);
+  const activityEntries = React.useMemo(() => buildActivity(recentActivity, syncHistory), [recentActivity, syncHistory]);
+  const sparklineFor = (key: string): number[] | undefined => {
+    if (trendPoints.length < 2) return undefined;
+    if (key === "revenue") return trendPoints.map((point) => point.revenue);
+    if (key === "orders") return trendPoints.map((point) => point.orders);
+    if (key === "average_order_value" || key === "aov") {
+      const usable = trendPoints.filter((point) => point.orders > 0);
+      return usable.length >= 2 ? usable.map((point) => point.revenue / point.orders) : undefined;
+    }
+    return undefined;
   };
+  const accents = ["var(--pw-positive)", "var(--pw-primary)", "var(--pw-accent)", "var(--pw-violet)", "var(--pw-warning)"];
 
   if (error) return <RequestFailure error={error} retry={() => { void fetchDashboardData(); }} />;
 
-  return (
-    <div className="space-y-6 w-full animate-in fade-in duration-200">
-      {/* Dynamic Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.08]">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
-              {greeting}{userFirstName ? `, ${userFirstName}` : ""}
-            </h1>
-            {currentTenant && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 dark:bg-[#0076FF]/15 dark:text-[#00D4FF] border border-blue-200 dark:border-[#0076FF]/30">
-                {currentTenant}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
-            {trendSubtitle}
-            {dataDateSpan?.min_date && dataDateSpan?.max_date && (
-              <span className="ml-2 font-medium text-slate-600 dark:text-slate-300">
-                · {isFr ? "Couverture source :" : "Source span:"} {dataDateSpan.min_date} → {dataDateSpan.max_date}
-              </span>
-            )}
-          </p>
-        </div>
+  const periodSegment = (
+    <div role="group" aria-label={globalV3Text(locale, "Période", "Period")} data-testid="dashboard-period-selector" className="pw-segment pw-segment-compact max-w-full flex-wrap">
+      {([
+        ["all", t.dashboard.dateRangeAll],
+        ["7d", t.dashboard.dateRange7d],
+        ["30d", t.dashboard.dateRange30d],
+        ["quarter", t.dashboard.dateRangeQuarter],
+      ] as Array<[DateRangeMode, string]>).map(([value, label]) => (
+        <button key={value} type="button" aria-pressed={dateRange === value} onClick={() => setDateRange(value)}>{label}</button>
+      ))}
+      {dataDateSpan?.max_date && (
+        <button
+          type="button"
+          aria-pressed={dateRange === "dataset_30d"}
+          onClick={() => setDateRange("dataset_30d")}
+          title={isFr
+            ? `30 derniers jours relatifs à la dernière date du fichier (${dataDateSpan.max_date}), distinct des jours calendaires actuels.`
+            : `Last 30 days relative to the dataset's final date (${dataDateSpan.max_date}), distinct from current calendar days.`}
+        >
+          {isFr ? "30 j fin fichier" : "Dataset last 30d"}
+        </button>
+      )}
+      <button
+        type="button"
+        aria-pressed={dateRange === "custom"}
+        onClick={() => {
+          if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
+          if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
+          setDateRange("custom");
+        }}
+      >
+        <Calendar className="size-3.5" aria-hidden="true" />
+        <span>{isFr ? "Personnalisé" : t.dashboard.dateRangeCustom}</span>
+      </button>
+    </div>
+  );
 
-        {/* Date Range Picker, Classic/Live Mode Toggle & KPI Customization Controls */}
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          {!historicalOnly && <div className="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
-            <button
-              type="button"
-              onClick={() => setViewMode("classic")}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
-                viewMode === "classic"
-                  ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {liveCopy.classicModeBtn}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("live")}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                viewMode === "live"
-                  ? "bg-emerald-600 text-white shadow-2xs"
-                  : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{liveCopy.liveModeBtn}</span>
-            </button>
-          </div>}
-          <div className="order-first w-full min-w-0 sm:order-none sm:w-auto">
-              <div role="group" aria-label={globalV3Text(locale, "Période", "Period")} data-testid="dashboard-period-selector" className="flex w-full flex-wrap gap-1 rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs sm:inline-flex sm:w-auto">
-                <button
-                  type="button"
-                  aria-pressed={dateRange === "all"}
-                  onClick={() => setDateRange("all")}
-                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
-                    dateRange === "all"
-                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {t.dashboard.dateRangeAll}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={dateRange === "7d"}
-                  onClick={() => setDateRange("7d")}
-                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
-                    dateRange === "7d"
-                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {t.dashboard.dateRange7d}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={dateRange === "30d"}
-                  onClick={() => setDateRange("30d")}
-                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
-                    dateRange === "30d"
-                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {t.dashboard.dateRange30d}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={dateRange === "quarter"}
-                  onClick={() => setDateRange("quarter")}
-                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
-                    dateRange === "quarter"
-                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {t.dashboard.dateRangeQuarter}
-                </button>
-                {dataDateSpan?.max_date && (
-                  <button
-                    type="button"
-                    aria-pressed={dateRange === "dataset_30d"}
-                  onClick={() => setDateRange("dataset_30d")}
-                    title={
-                      isFr
-                        ? `30 derniers jours relatifs à la dernière date du fichier (${dataDateSpan.max_date}), distinct des jours calendaires actuels.`
-                        : `Last 30 days relative to the dataset's final date (${dataDateSpan.max_date}), distinct from current calendar days.`
-                    }
-                    className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none transition-colors cursor-pointer ${
-                      dateRange === "dataset_30d"
-                        ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                        : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    {isFr ? "30 j fin fichier" : "Dataset last 30d"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-pressed={dateRange === "custom"}
-                  onClick={() => {
-                    if (!customFrom && dataDateSpan?.min_date) setCustomFrom(dataDateSpan.min_date);
-                    if (!customTo && dataDateSpan?.max_date) setCustomTo(dataDateSpan.max_date);
-                    setDateRange("custom");
-                  }}
-                  className={`min-h-9 flex-auto whitespace-nowrap px-3 py-1.5 rounded-lg font-semibold sm:flex-none inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                    dateRange === "custom"
-                      ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                      : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>{isFr ? "Personnalisé" : t.dashboard.dateRangeCustom}</span>
+  const controls = (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      {periodSegment}
+      {kpiLibrary.length > 0 && (
+        <button type="button" onClick={() => setKpiDrawerOpen(true)} className="pw-pill min-h-8 cursor-pointer px-2.5">
+          <SlidersHorizontal className="size-3.5 text-(--pw-accent)" aria-hidden="true" />
+          <span>{isFr ? "KPI" : "KPIs"}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void fetchDashboardData()}
+        aria-label={company.employeesRefreshTooltip}
+        title={company.employeesRefreshTooltip}
+        className="pw-pill min-h-8 cursor-pointer px-2"
+      >
+        <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+      </button>
+    </div>
+  );
+
+  const sourceLine = (
+    <>
+      {trendSubtitle}
+      {dataDateSpan?.min_date && dataDateSpan?.max_date && (
+        <span className="ms-2 font-medium">· {isFr ? "Couverture source :" : "Source span:"} {dataDateSpan.min_date} → {dataDateSpan.max_date}</span>
+      )}
+    </>
+  );
+
+  const slotted = Boolean(headerSlots?.controls && headerSlots?.subtitle);
+
+  const retail = retailMetrics === true;
+  const visiblePriorities = priorities.slice(0, 3);
+
+  return (
+    <div className="w-full min-w-0 space-y-3.5">
+      {slotted ? (
+        <>
+          {createPortal(controls, headerSlots!.controls as HTMLElement)}
+          {createPortal(sourceLine, headerSlots!.subtitle as HTMLElement)}
+        </>
+      ) : (
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">
+                {greeting}{userFirstName ? `, ${userFirstName}` : ""}
+              </h1>
+              {currentTenant && <span className="pw-pill px-2 py-0.5 text-[10px] font-semibold">{currentTenant}</span>}
+            </div>
+            <p className="mt-1 text-xs text-(--pw-muted)">{sourceLine}</p>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {!historicalOnly && (
+              <div className="pw-segment">
+                <button type="button" aria-pressed={viewMode === "classic"} onClick={() => setViewMode("classic")}>{liveCopy.classicModeBtn}</button>
+                <button type="button" aria-pressed={viewMode === "live"} onClick={() => setViewMode("live")}>
+                  <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  <span>{liveCopy.liveModeBtn}</span>
                 </button>
               </div>
+            )}
+            {controls}
           </div>
-
-          {kpiLibrary.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setKpiDrawerOpen(true)}
-              className="px-3 py-2 rounded-xl bg-white dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#172652] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#0076FF] dark:text-[#00D4FF]" />
-              <span>{isFr ? "KPI" : "KPIs"}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void fetchDashboardData()}
-            aria-label={company.employeesRefreshTooltip}
-            className="p-2 rounded-xl bg-white dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#172652] text-slate-600 dark:text-[#94A3B8] transition-colors cursor-pointer"
-            title={company.employeesRefreshTooltip}
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
-          </button>
         </div>
-      </div>
+      )}
 
-      {/* Custom Date Range Inputs */}
       {dateRange === "custom" && (
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center gap-3 text-xs">
-          <span className="font-bold text-slate-700 dark:text-slate-200">
-            {isFr ? "Plage personnalisée :" : "Custom date range:"}
-          </span>
-          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+        <div className="pw-card flex flex-wrap items-center gap-3 p-3 text-xs">
+          <span className="font-bold text-(--pw-text)">{isFr ? "Plage personnalisée :" : "Custom date range:"}</span>
+          <label className="inline-flex items-center gap-1.5 text-(--pw-muted)">
             <span>{isFr ? "Du" : "From"}</span>
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
-            />
+            <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="rounded-lg border border-(--pw-border) bg-(--pw-surface) px-2.5 py-1.5 text-(--pw-text)" />
           </label>
-          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+          <label className="inline-flex items-center gap-1.5 text-(--pw-muted)">
             <span>{isFr ? "Au" : "To"}</span>
-            <input
-              type="date"
-              value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] text-slate-900 dark:text-white"
-            />
+            <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="rounded-lg border border-(--pw-border) bg-(--pw-surface) px-2.5 py-1.5 text-(--pw-text)" />
           </label>
           {customFrom && customTo && customFrom > customTo && (
-            <span className="text-rose-600 dark:text-rose-400 font-semibold">
-              {isFr ? "La date de début doit précéder la date de fin." : "Start date must be on or before end date."}
-            </span>
+            <span className="font-semibold text-(--pw-negative)">{isFr ? "La date de début doit précéder la date de fin." : "Start date must be on or before end date."}</span>
           )}
         </div>
       )}
@@ -667,392 +609,144 @@ export function DashboardView({
       ) : (
         <>
           {calendarReconnectNeeded && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <AlertCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-amber-950 dark:text-amber-200">
-                {isFr
-                  ? "Reconnectez Google Calendar pour reprendre les réservations"
-                  : "Reconnect Google Calendar to resume appointment booking"}
-              </p>
-              <p className="text-xs text-amber-800/90 dark:text-amber-300/80">
-                {isFr
-                  ? "Le jeton Google Calendar a expiré. Les disponibilités externes ne peuvent pas être vérifiées, suspendant la prise de rendez-vous."
-                  : "Google Calendar token expired. External availability cannot be confirmed, pausing bookings."}
-              </p>
-            </div>
-          </div>
-          <a
-            href="/crm?tab=connections"
-            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shrink-0 flex items-center gap-1.5 shadow-sm"
-          >
-            <span>{isFr ? "Reconnecter" : "Reconnect"}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      )}
-
-      {/* Uniform-Height Dynamic KPI Grid — Auto-reflows with zero empty slots & zero N/A cards */}
-      {isLoading ? (
-        <div data-testid="dashboard-kpi-grid" className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
-          <KPISkeleton />
-          <KPISkeleton />
-          <KPISkeleton />
-          <KPISkeleton />
-        </div>
-      ) : effectiveTiles.length > 0 ? (
-        <div data-testid="dashboard-kpi-grid" className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 auto-rows-fr">
-          {effectiveTiles.map((tile) => (
-            <DynamicKpiTile
-              key={tile.key}
-              item={tile}
-              locale={locale}
-              periodLabel={periodLabel}
-              icon={iconForKpi(tile.key)}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      {!isLoading && effectiveTiles.length === 0 && <SectorEmptyGuidance profile={sectorGuidance} locale={locale} />}
-
-      {retailMetrics === false && !isLoading && effectiveTiles.length === 0 && !sectorGuidance?.guidance && (
-        <EmptyState
-          title={t.dashboard.aiInsightEmpty}
-          description={t.dashboard.aiInsightInsufficient}
-        />
-      )}
-
-      {retailMetrics === true && !isLoading && dateRange !== "all" && (kpis.orders?.value ?? 0) === 0 && effectiveTiles.every((item) => item.key !== "orders" || item.value === 0) && (
-        <div role="status" className="rounded-xl border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <span>{t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}</span>
-          <button
-            type="button"
-            onClick={() => setDateRange("all")}
-            className="text-xs font-bold underline text-amber-900 dark:text-amber-200 shrink-0 cursor-pointer"
-          >
-            {isFr ? "Afficher Toute la période" : "Show All time"}
-          </button>
-        </div>
-      )}
-
-      {/* Main Charts & Avenqo AI Insight Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Sales and order charts stay on commerce sectors that already have this dashboard. */}
-        {retailMetrics === true && <div className="lg:col-span-2 space-y-6 min-w-0">
-          <AvenqoCard variant="default" className="p-5 sm:p-6 overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-100 dark:border-white/[0.06]">
-              <div>
-                <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
-                  {t.dashboard.trendTitle}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {trendSubtitle}
-                </p>
-              </div>
-              <div className="flex items-center gap-4 text-xs shrink-0">
-                <div className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-[#94A3B8]">
-                  <span className="w-3 h-1 rounded-full bg-[#0076FF]" />
-                  <span>{t.dashboard.revenue}</span>
+            <div className="pw-card flex flex-col items-start justify-between gap-3 border-amber-500/40 p-3.5 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-500">
+                  <AlertCircle className="size-5" />
                 </div>
-                <div className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-[#94A3B8]">
-                  <span className="w-3 h-1 rounded-full bg-[#00D4FF]" />
-                  <span>{t.dashboard.orders}</span>
-                </div>
-              </div>
-            </div>
-
-            {isLoading ? (
-              <ChartSkeleton height={240} />
-            ) : hasData && trendPoints.length > 0 ? (
-              <>
-                <p className="mb-3 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                  {isFr
-                    ? "Le graphique reste dans la devise d'origine. Le montant sélectionné est un cours du jour, pas le taux de chaque vente."
-                    : "The chart stays in the original currency. The selected amount uses today's rate, not each sale's rate."}
-                </p>
-                {selectedTrendIdx !== null && trendPoints[selectedTrendIdx] ? (
-                  <div
-                    role="status"
-                    className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.04]"
-                  >
-                    <p className="col-span-2 text-xs font-semibold text-slate-500 dark:text-[#94A3B8]">
-                      {trendPoints[selectedTrendIdx].period}
-                    </p>
-                    <div>
-                      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#94A3B8]">
-                        {t.dashboard.revenue}
-                      </p>
-                      <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-[#F4F7FB]">
-                        <DisplayAmount amount={trendPoints[selectedTrendIdx].revenue} currency={currency} locale={intlLocale} />
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#94A3B8]">
-                        {t.dashboard.orders}
-                      </p>
-                      <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-[#F4F7FB]">
-                        {trendPoints[selectedTrendIdx].orders.toLocaleString(intlLocale)}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="mb-4 text-xs text-slate-500 dark:text-[#94A3B8]">
-                    {t.dashboard.trendPointHint}
+                <div>
+                  <p className="text-sm font-bold text-(--pw-text)">
+                    {isFr ? "Reconnectez Google Calendar pour reprendre les réservations" : "Reconnect Google Calendar to resume appointment booking"}
                   </p>
-                )}
-                {(() => {
-                  const rawMaxRev = Math.max(...trendPoints.map((item) => item.revenue), 1);
-                  const rawMaxOrd = Math.max(...trendPoints.map((item) => item.orders), 1);
-                  const niceStep = (val: number) => {
-                    if (val <= 10) return Math.ceil(val);
-                    const mag = Math.pow(10, Math.floor(Math.log10(val)));
-                    return Math.ceil(val / (mag / 2)) * (mag / 2);
-                  };
-                  const maxRevenue = niceStep(rawMaxRev);
-                  const maxOrders = niceStep(rawMaxOrd);
-                  const fmtCompactMoney = (val: number) =>
-                    new Intl.NumberFormat(intlLocale, {
-                      notation: "compact",
-                      maximumFractionDigits: 1,
-                    }).format(val);
-                  return (
-                    <div className="flex items-stretch gap-2">
-                      {/* Left Y-Axis: Revenue Currency */}
-                      <div className="hidden sm:flex flex-col justify-between items-end pr-2 pb-6 pt-2 text-[10px] font-semibold tabular-nums text-[#0076FF] dark:text-[#00D4FF] border-r border-slate-200/70 dark:border-white/[0.08] shrink-0">
-                        <span>{fmtCompactMoney(maxRevenue)} {currency}</span>
-                        <span>{fmtCompactMoney(maxRevenue / 2)} {currency}</span>
-                        <span>0 {currency}</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <HorizontalScroller>
-                          <div className="h-60 flex items-end gap-3 pt-4" style={{ minWidth: `${Math.max(trendPoints.length * 48, 300)}px` }}>
-                            {trendPoints.map((point, idx) => {
-                              const revenueHeight = (point.revenue / maxRevenue) * 100;
-                              const ordersHeight = (point.orders / maxOrders) * 100;
-                              const selected = selectedTrendIdx === idx;
-                              return (
-                                <button
-                                  key={point.period}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  aria-label={`${point.period}. ${t.dashboard.revenue} ${formatMoney(point.revenue)}. ${t.dashboard.orders} ${point.orders.toLocaleString(intlLocale)}`}
-                                  onClick={() => setSelectedTrendIdx(idx)}
-                                  className={`flex-1 flex flex-col items-center h-full justify-end rounded-lg px-0.5 group cursor-pointer ${selected ? "ring-2 ring-[#0076FF]" : ""}`}
-                                >
-                                  <div className="w-full max-w-[28px] flex items-end gap-1 h-full justify-center">
-                                    <div
-                                      className="w-1/2 rounded-t-md bg-[#0076FF] group-hover:bg-[#158bff] transition-all duration-300"
-                                      style={{ height: `${revenueHeight}%` }}
-                                    />
-                                    <div
-                                      className="w-1/2 rounded-t-md bg-[#00D4FF] group-hover:bg-cyan-300 transition-all duration-300"
-                                      style={{ height: `${ordersHeight}%` }}
-                                    />
-                                  </div>
-                                  <span className={`mt-2 text-[11px] font-medium whitespace-nowrap ${selected ? "text-slate-900 dark:text-white" : "text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white"}`}>
-                                    {point.period}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </HorizontalScroller>
-                      </div>
-                      {/* Right Y-Axis: Orders Integer Count */}
-                      <div className="hidden sm:flex flex-col justify-between items-start pl-2 pb-6 pt-2 text-[10px] font-semibold tabular-nums text-cyan-700 dark:text-[#00D4FF] border-l border-slate-200/70 dark:border-white/[0.08] shrink-0">
-                        <span>{Math.round(maxOrders).toLocaleString(intlLocale)} {isFr ? "cmd" : "ord"}</span>
-                        <span>{Math.round(maxOrders / 2).toLocaleString(intlLocale)} {isFr ? "cmd" : "ord"}</span>
-                        <span>0</span>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </>
-            ) : (
-              <EmptyState
-                title={t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}
-                description={t.dashboard.aiInsightInsufficient}
-                className="py-10"
-              />
-            )}
-          </AvenqoCard>
-
-          {/* Regional Sales & Category Breakdown — Dynamic Visibility (only render available splits!) */}
-          {(isLoading ||
-            (categorySplit.available && categorySplit.items.length > 0) ||
-            (regionalSplit.available && regionalSplit.items.length > 0)) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {(isLoading || (categorySplit.available && categorySplit.items.length > 0)) && (
-                <AvenqoCard variant="default" className="p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <PieIcon className="w-4 h-4 text-[#0076FF]" />
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
-                        {t.dashboard.categorySplitTitle}
-                      </h3>
-                    </div>
-                  </div>
-                  {isLoading ? (
-                    <ChartSkeleton height={120} />
-                  ) : (
-                    <DashboardSplitList items={categorySplit.items} currency={currency} locale={intlLocale} />
-                  )}
-                </AvenqoCard>
-              )}
-
-              {(isLoading || (regionalSplit.available && regionalSplit.items.length > 0)) && (
-                <AvenqoCard variant="default" className="p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-[#00D4FF]" />
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
-                        {t.dashboard.regionalSalesTitle}
-                      </h3>
-                    </div>
-                  </div>
-                  {isLoading ? (
-                    <ChartSkeleton height={120} />
-                  ) : (
-                    <DashboardSplitList items={regionalSplit.items} currency={currency} locale={intlLocale} />
-                  )}
-                </AvenqoCard>
-              )}
+                  <p className="text-xs text-(--pw-muted)">
+                    {isFr
+                      ? "Le jeton Google Calendar a expiré. Les disponibilités externes ne peuvent pas être vérifiées, suspendant la prise de rendez-vous."
+                      : "Google Calendar token expired. External availability cannot be confirmed, pausing bookings."}
+                  </p>
+                </div>
+              </div>
+              <a href="/crm?tab=connections" className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-amber-700">
+                <span>{isFr ? "Reconnecter" : "Reconnect"}</span>
+                <ArrowRight className="size-3.5" />
+              </a>
             </div>
           )}
-        </div>}
 
-        {/* Right Col: Synchronized Period-Aware "Avenqo AI Insight" */}
-        <div className="space-y-6 min-w-0">
-          <AvenqoCard
-            variant="highlighted"
-            className="p-5 sm:p-6 relative overflow-hidden flex flex-col justify-between min-h-[380px]"
-          >
-            <div>
-              <div className="flex items-center justify-between pb-3 border-b border-blue-100 dark:border-white/[0.06]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#0076FF] to-[#00D4FF] text-white flex items-center justify-center shadow-xs shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-[#F4F7FB]">
-                      {t.dashboard.aiInsightTitle}
-                    </h3>
-                    <span className="text-[10px] text-[#0076FF] dark:text-[#00D4FF] font-semibold">
-                      {periodLabel}
-                    </span>
-                  </div>
-                </div>
-                <StatusBadge status={priorities.length > 0 ? "active" : "pending"} size="sm" />
+          {isLoading ? (
+            <div data-testid="dashboard-kpi-grid" className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+              {[0, 1, 2, 3, 4].map((index) => <div key={index} aria-hidden="true" className="pw-card h-[5.6rem] animate-pulse" />)}
+            </div>
+          ) : effectiveTiles.length > 0 ? (
+            <div data-testid="dashboard-kpi-grid" className="grid auto-rows-fr grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+              {effectiveTiles.map((tile, index) => (
+                <PremiumKpiCard
+                  key={tile.key}
+                  item={tile}
+                  locale={locale}
+                  periodLabel={periodLabel}
+                  icon={iconForKpi(tile.key)}
+                  accent={accents[index % accents.length]}
+                  sparkline={sparklineFor(tile.key)}
+                  sparklineAria={sparklineFor(tile.key) ? `${isFr ? tile.label_fr : tile.label_en} — ${periodLabel}` : undefined}
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {!isLoading && effectiveTiles.length === 0 && <SectorEmptyGuidance profile={sectorGuidance} locale={locale} />}
+
+          {retailMetrics === false && !isLoading && effectiveTiles.length === 0 && !sectorGuidance?.guidance && (
+            <EmptyState title={t.dashboard.aiInsightEmpty} description={t.dashboard.aiInsightInsufficient} />
+          )}
+
+          {retailMetrics === true && !isLoading && dateRange !== "all" && (kpis.orders?.value ?? 0) === 0 && effectiveTiles.every((item) => item.key !== "orders" || item.value === 0) && (
+            <div role="status" className="flex flex-col justify-between gap-2 rounded-xl border-l-4 border-amber-500 bg-amber-500/10 px-4 py-3 text-sm text-(--pw-text) sm:flex-row sm:items-center">
+              <span>{t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}</span>
+              <button type="button" onClick={() => setDateRange("all")} className="shrink-0 cursor-pointer text-xs font-bold underline">
+                {isFr ? "Afficher Toute la période" : "Show All time"}
+              </button>
+            </div>
+          )}
+
+          <div className={`grid grid-cols-1 gap-3.5 ${retail || retailMetrics === null ? "xl:grid-cols-[minmax(0,1fr)_17.5rem]" : ""}`}>
+            {(retail || retailMetrics === null) && (
+              <TrendPanel
+                copy={premium}
+                title={premium.chartTitle}
+                subtitle={trendSubtitle}
+                points={trendPoints}
+                currency={currency}
+                intlLocale={intlLocale}
+                revenueLabel={t.dashboard.revenue}
+                ordersLabel={t.dashboard.orders}
+                selectedIdx={selectedTrendIdx}
+                onSelect={setSelectedTrendIdx}
+                loading={isLoading}
+                emptyText={t.dashboard.noTransactionsForPeriod.replace("{period}", periodLabel)}
+                renderSelectedAmount={(point) => <DisplayAmount amount={point.revenue} currency={currency} locale={intlLocale} />}
+              />
+            )}
+            <QualityPanel copy={premium} state={qualityState} sources={qualitySources} selectedId={qualityDatasetId} onSelect={setPickedQualityId} intlLocale={intlLocale} />
+          </div>
+
+          {(retail || retailMetrics === null) && (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
+              <ProductsPanel copy={premium} sales={productSales} intlLocale={intlLocale} />
+              <DistributionPanel copy={premium} items={categorySplit.available ? categorySplit.items : []} currency={currency} intlLocale={intlLocale} loading={isLoading} />
+              <div className="md:col-span-2 xl:col-span-1">
+                <RegionPanel copy={premium} items={regionalSplit.available ? regionalSplit.items : []} currency={currency} intlLocale={intlLocale} loading={isLoading} />
               </div>
+            </div>
+          )}
 
-              {isLoading ? (
-                <div className="py-6">
-                  <AIInsightSkeleton />
-                </div>
-              ) : priorities.length > 0 ? (
-                <div className="mt-4 space-y-3">
-                  {priorities.map((p) => (
-                    <div
-                      key={p.id}
-                      className="p-3.5 rounded-xl bg-white/80 dark:bg-[#111D3D]/80 border border-slate-200/80 dark:border-white/[0.08] shadow-2xs space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900 dark:text-[#F4F7FB]">
-                          {priorityTitle(p, dashboardHome, phase4d)}
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-[#0076FF]/20 dark:text-[#00D4FF] shrink-0">
-                          {prioritySeverity(p.severity, phase4d)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-[#94A3B8] leading-relaxed">
-                        {priorityExplanation(p, dashboardHome, phase4d)}
-                      </p>
-                      {p.suggested_action && (
-                        <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] text-[11px] font-semibold text-[#0076FF] dark:text-[#00D4FF] flex items-center gap-1">
-                          <ArrowRight className="w-3 h-3 shrink-0" />
-                          <span>{priorityAction(p.suggested_action, phase4d, company)}</span>
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
+            <div className="md:col-span-2 xl:col-span-1">
+              <IntelligencePanel copy={premium}>
+                <EnterpriseIntelligenceSummary />
+                {isLoading ? null : visiblePriorities.length > 0 ? (
+                  <ul className="mt-3 space-y-2 border-t border-(--pw-border-soft) pt-3" aria-label={t.dashboard.aiInsightTitle}>
+                    {visiblePriorities.map((p) => (
+                      <li key={p.id} className="space-y-1 rounded-lg bg-(--pw-chip) p-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-[11px] font-bold text-(--pw-text)">{priorityTitle(p, dashboardHome, phase4d)}</span>
+                          <span className="shrink-0 rounded bg-(--pw-chip) px-1.5 py-0.5 text-[9.5px] font-bold text-(--pw-accent)">{prioritySeverity(p.severity, phase4d)}</span>
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="my-8 p-4 rounded-xl border border-dashed border-slate-200 dark:border-white/[0.08] text-center space-y-2 bg-slate-50/50 dark:bg-white/[0.02]">
-                  <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
-                  <div className="text-xs font-bold text-slate-800 dark:text-[#F4F7FB]">
+                        <p className="text-[10.5px] leading-relaxed text-(--pw-muted)">{priorityExplanation(p, dashboardHome, phase4d)}</p>
+                        {p.suggested_action && (
+                          <div className="flex items-center gap-1 text-[10.5px] font-semibold text-(--pw-accent)">
+                            <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
+                            <span>{priorityAction(p.suggested_action, phase4d, company)}</span>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 flex items-center gap-1.5 border-t border-(--pw-border-soft) pt-3 text-[10.5px] text-(--pw-muted)">
+                    <ShieldCheck className="size-3.5 shrink-0 text-(--pw-positive)" aria-hidden="true" />
                     {hasData ? t.dashboard.aiInsightNoPriority : t.dashboard.aiInsightInsufficient}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                    {!hasData && t.dashboard.aiInsightEmpty}
                   </p>
-                </div>
-              )}
+                )}
+              </IntelligencePanel>
             </div>
+            <ActivityPanel copy={premium} entries={activityEntries} intlLocale={intlLocale} loading={isLoading && syncHistory === null} />
+            <StatusPanel copy={premium} status={systemStatus} />
+          </div>
 
-            <div className="mt-4 pt-3 border-t border-blue-100 dark:border-white/[0.06] flex items-center justify-between text-xs text-slate-500 dark:text-[#94A3B8]">
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>{t.dashboard.aiInsightConfidence}</span>
-              </div>
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-[#F4F7FB]">
-                {periodLabel}
-              </span>
-            </div>
-          </AvenqoCard>
-        </div>
-      </div>
-
-      <KpiLibraryDrawer
-        open={kpiDrawerOpen}
-        onClose={() => setKpiDrawerOpen(false)}
-        moduleName="dashboard"
-        locale={locale}
-        library={kpiLibrary}
-        currentPreset={currentPreset}
-        presets={kpiPresets}
-        canSaveOrgDefault={canSaveOrgKpis}
-        onSaved={fetchDashboardData}
-      />
+          <KpiLibraryDrawer
+            open={kpiDrawerOpen}
+            onClose={() => setKpiDrawerOpen(false)}
+            moduleName="dashboard"
+            locale={locale}
+            library={kpiLibrary}
+            currentPreset={currentPreset}
+            presets={kpiPresets}
+            canSaveOrgDefault={canSaveOrgKpis}
+            onSaved={fetchDashboardData}
+          />
         </>
       )}
     </div>
-  );
-}
-
-function DashboardSplitList({
-  items,
-  currency,
-  locale,
-}: {
-  items: DashboardSplitItem[];
-  currency: string;
-  locale: string;
-}) {
-  const max = Math.max(...items.map((item) => item.revenue), 1);
-  return (
-    <ul className="space-y-2.5">
-      {items.map((item) => (
-        <li key={item.label} className="space-y-1">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-800 dark:text-[#F4F7FB] truncate">{item.label}</span>
-            <span className="shrink-0 text-slate-500 dark:text-[#94A3B8]">
-              <DisplayAmount amount={item.revenue} currency={currency} locale={locale} align="end" />
-              <span> · {item.share.toFixed(1)}%</span>
-            </span>
-          </div>
-          <div className="h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.06]">
-            <div
-              className="h-1.5 rounded-full bg-[#0076FF]"
-              style={{ width: `${Math.max((item.revenue / max) * 100, 4)}%` }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 

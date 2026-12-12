@@ -20,19 +20,16 @@ import {
   Settings,
   Sparkles,
   Search,
-  Bell,
   ChevronDown,
   Building2,
   CreditCard,
-  LogOut,
   Menu,
   X,
   Check,
-  Globe,
-  Sliders,
   ShieldAlert,
-  Layers,
   Users,
+  Gem,
+  ChevronRight,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { applyPremiumTheme } from "@/lib/themes/apply-premium-theme";
@@ -43,7 +40,11 @@ import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
-import { CreditMeter } from "./credit-meter";
+import "@/components/premium/premium-workspace.css";
+import { AssistantPanel } from "@/components/premium/assistant-panel";
+import { EnterpriseCta, NotificationBell, ProfileMenu, SidebarCredits, WorkspaceFooter } from "@/components/premium/workspace-chrome";
+import { premiumCopy } from "@/components/premium/premium-copy";
+import { buildNotifications, useSyncHistory } from "@/components/premium/workspace-signals";
 import { useSession, type OrganizationItem } from "@/lib/session-context";
 import { GlobalSourceSelector } from "./global-source-selector";
 import { apiFetch } from "@/lib/api-request";
@@ -76,7 +77,7 @@ function AppShellContent({ children }: AppShellProps) {
   const headerModeLabel = activeMode === "live" || activeMode === "global" ? activeModeLabel : null;
   const dataModeLinks = (href: string): { mode: DataMode; href: string; label: string; current: boolean }[] => {
     const onRoute = pathname === href || pathname.startsWith(`${href}/`);
-    const modes: DataMode[] | null = href === "/dashboard" ? ["global", "live", "history"]
+    const modes: DataMode[] | null = href === "/dashboard" && onRoute ? ["global", "live", "history"]
       : href === "/accounting" && onRoute ? ["live", "history"]
         : null;
     if (!modes) return [];
@@ -101,13 +102,10 @@ function AppShellContent({ children }: AppShellProps) {
   const currentUser = session.identity?.user ?? null;
   const activeTenant = session.identity?.company.name ?? "";
   const organizations = session.identity?.organizations ?? [];
-  const activeDataSources = session.activeDataSources;
   const catalog = getApplicationCatalog(locale);
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
-  const [isNotifMenuOpen, setIsNotifMenuOpen] = useState(false);
-  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
 
-  const headerRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const bottomNavRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const root = document.documentElement;
@@ -282,6 +280,7 @@ function AppShellContent({ children }: AppShellProps) {
 
   const allMainModules: NavItem[] = [
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
+    { href: "/enterprise-intelligence", label: "Enterprise Intelligence", icon: Gem, permissions: ["data:read"] },
     { href: "/retail", label: t.navigation.retailAi, icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
     { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
     { href: "/accounting", label: t.navigation.accountingAi, icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
@@ -320,7 +319,6 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },
     { href: "/settings/contracts", label: chrome.contracts, icon: FileScan, permissions: ["billing:manage"] },
-    { href: "/settings", label: t.navigation.settings, icon: Settings, permissions: ["company:manage"] },
     { href: "/security", label: chrome.security, icon: ShieldAlert, permissions: ["company:manage"] },
   ].filter((item) => !granted || !item.permissions || item.permissions.some((permission) => granted.includes(permission)));
 
@@ -343,462 +341,323 @@ function AppShellContent({ children }: AppShellProps) {
   const showHeaderLogo = Boolean(brandMark) && (placement === "header" || placement === "both");
   const showSidebarLogo = Boolean(brandMark) && (placement === "sidebar" || placement === "both");
   const openSearch = () => setIsCommandPaletteOpen(true);
+  const copy = premiumCopy(locale);
+  const activeCompanyId = session.identity?.company.id ?? "";
+  const isXl = useMediaQuery("(min-width: 1280px)");
+  const [assistantCollapsed, setAssistantCollapsed] = useState(false);
+  const assistantPrefKey = currentUser ? `avenqo:assistant-panel:${activeCompanyId}:${currentUser.id}` : null;
+  useEffect(() => {
+    if (!assistantPrefKey) return;
+    try {
+      setAssistantCollapsed(window.localStorage.getItem(assistantPrefKey) === "closed");
+    } catch {
+      setAssistantCollapsed(false);
+    }
+  }, [assistantPrefKey]);
+  const setAssistantPanel = (collapsed: boolean) => {
+    setAssistantCollapsed(collapsed);
+    if (!assistantPrefKey) return;
+    try {
+      window.localStorage.setItem(assistantPrefKey, collapsed ? "closed" : "open");
+    } catch {
+      /* The panel preference is best-effort. */
+    }
+  };
+  const panelRoute = pathname === "/dashboard";
+  const showAssistantPanel = showCopilot && panelRoute && isXl && !assistantCollapsed;
+  const onAssistantButton = () => {
+    if (showCopilot && panelRoute && isXl) setAssistantPanel(!assistantCollapsed);
+    else setIsCopilotOpen(true);
+  };
+
+  const canSyncHistory = allows(["data:read", "data:manage"]);
+  const syncHistory = useSyncHistory(canSyncHistory, session.sourceRevision);
+  const notifications = buildNotifications({ remaining: aiCreditsRemaining, limit: aiCreditsLimit }, syncHistory);
+  const planCode = (session.identity?.company as { subscription_plan?: string } | undefined)?.subscription_plan ?? "";
+  const planName = planCode ? planCode.charAt(0).toUpperCase() + planCode.slice(1) : "";
+  const isEnterprise = planCode.toLowerCase() === "enterprise";
+  const canAdmin = allows(["company:manage"]);
+  const displayName = currentUser ? `${currentUser.first_name} ${currentUser.last_name}`.trim() : chrome.userFallback;
+  const initials = currentUser
+    ? `${(currentUser.first_name || "")[0] || ""}${(currentUser.last_name || "")[0] || ""}`.toUpperCase() || "U"
+    : "U";
+  const closeSidebar = () => setIsSidebarOpen(false);
+
   const searchField = (testId: string) => (
     <button
       type="button"
       data-testid={testId}
       onClick={openSearch}
-      className="flex h-9 w-full min-w-0 items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-100 px-3 text-xs text-slate-600 hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0076FF] dark:border-white/10 dark:bg-[#111D3D] dark:text-[#C5D0E0] dark:hover:bg-[#172652]"
+      className="flex h-9 w-full min-w-0 items-center gap-2 rounded-xl border border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-surface)_75%,transparent)] px-3 text-xs text-(--pw-muted) transition-colors hover:text-(--pw-text) focus-visible:outline-2 focus-visible:outline-(--pw-accent)"
     >
-      <Search className="h-3.5 w-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-start">{t.shell.searchPlaceholder}</span>
-      <kbd className="hidden shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600 xl:inline dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+      <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate text-start">{copy.searchPlaceholder}</span>
+      <kbd className="hidden shrink-0 rounded-md border border-(--pw-border) px-1.5 py-0.5 font-mono text-[10px] text-(--pw-muted) xl:inline">
         {t.shell.commandPaletteShortcut}
       </kbd>
     </button>
   );
 
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#060B13] text-slate-900 dark:text-[#F4F7FB] flex flex-col font-sans transition-colors duration-200">
-      {/* Universal Topbar */}
-      <header ref={headerRef} data-testid="app-header" className="sticky top-0 z-40 w-full min-w-0 border-b border-slate-200/80 bg-white/90 shadow-xs backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B132B]/90">
-        <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 py-2 sm:px-4 lg:grid-cols-[minmax(0,auto)_minmax(8rem,1fr)_auto] lg:px-6">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          {/* Mobile menu toggle */}
-          <button
-            onClick={() => setIsSidebarOpen((prev) => !prev)}
-            aria-label={isSidebarOpen ? t.shell.collapseSidebar : t.shell.expandSidebar}
-            aria-expanded={isSidebarOpen}
-            aria-controls="app-sidebar"
-            className="lg:hidden shrink-0 p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-[#94A3B8] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
-          >
-            {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
+  const navLinkClass = "pw-nav-link";
+  const renderNavGroup = (items: NavItem[], withModes: boolean, label?: string) => (
+    <nav className="space-y-0.5" aria-label={label}>
+      {items.map((item) => {
+        const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const Icon = item.icon;
+        const modeLinks = withModes ? dataModeLinks(item.href) : [];
+        return (
+          <React.Fragment key={item.href}>
+            <Link
+              href={item.href}
+              aria-current={isActive && !modeLinks.some((link) => link.current) ? "page" : undefined}
+              onClick={() => {
+                closeSidebar();
+                if (item.href === "/voice") setIsCopilotOpen(false);
+                if (item.href === "/dashboard") window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
+              }}
+              className={navLinkClass}
+            >
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              <span className="block min-w-0 truncate">{item.label}</span>
+            </Link>
+            {modeLinks.length > 0 && (
+              <ul data-testid={`data-mode-links-${item.href.slice(1)}`} aria-label={`${item.label} · ${globalV3Text(locale, "Modes de données", "Data modes")}`} className="ms-4 space-y-0.5 border-s border-(--pw-border-soft) ps-2">
+                {modeLinks.map((link) => (
+                  <li key={link.mode}>
+                    <Link
+                      href={link.href}
+                      data-mode={link.mode}
+                      aria-current={link.current ? "page" : undefined}
+                      onClick={closeSidebar}
+                      className={`flex min-h-7 items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-semibold leading-tight transition-colors ${link.current ? "bg-(--pw-chip) text-(--pw-accent)" : "text-(--pw-muted) hover:bg-(--pw-chip) hover:text-(--pw-text)"}`}
+                    >
+                      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${link.mode === "live" ? "bg-(--pw-positive)" : link.mode === "history" ? "bg-(--pw-primary)" : "bg-(--pw-accent)"}`} />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </nav>
+  );
 
-          {/* Official Avenqo brand logo or custom tenant logo for mobile/topbar */}
+  return (
+    <div className="pw-root pw-backdrop relative flex min-h-dvh text-(--pw-text) font-sans transition-colors duration-200">
+      {/* Left sidebar: full height on desktop, drawer under the top bar on mobile */}
+      <div
+        id="app-sidebar"
+        data-testid="app-sidebar"
+        className={`pw-sidebar fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,17rem)] flex-col transition-transform duration-200 lg:sticky lg:bottom-auto lg:top-0 lg:z-20 lg:h-dvh lg:w-[11.75rem] lg:shrink-0 lg:self-start lg:translate-x-0 min-[1500px]:w-[13.2rem] ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
+        }`}
+      >
+        <div className="px-3.5 pb-2 pt-3.5">
           <Link
             href="/dashboard"
-            onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))}
-            className="flex shrink-0 items-center gap-2 group"
+            onClick={() => {
+              closeSidebar();
+              window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
+            }}
+            className="flex items-center gap-2.5"
           >
-            {showHeaderLogo ? (
-              <img
-                src={brandMark}
-                alt={activeTenant || t.brand.name}
-                className="w-8 h-8 rounded-xl object-contain border border-slate-200/80 dark:border-white/10 group-hover:scale-105 transition-transform"
-              />
+            {showSidebarLogo ? (
+              <img src={brandMark} alt={activeTenant || t.brand.name} className="size-8 rounded-lg border border-(--pw-border-soft) object-contain" />
             ) : (
-              <Image
-                src="/brand/avenqo-icon.png"
-                alt="Avenqo"
-                width={32}
-                height={32}
-                className="rounded-xl object-contain shadow-xs shadow-blue-500/20 group-hover:scale-105 transition-transform"
-              />
+              <Image src="/brand/avenqo-icon.png" alt="Avenqo" width={32} height={32} className="rounded-lg object-contain shadow-[0_0_18px_-4px_var(--pw-primary)]" />
             )}
-            <span className="hidden min-w-0 max-w-[8rem] truncate text-base font-extrabold tracking-tight text-slate-900 xl:inline-block dark:text-[#F4F7FB]">
-              {showHeaderLogo ? activeTenant : t.brand.name}
+            <span className="min-w-0 leading-none">
+              <span className="block max-w-32 truncate text-[17px] font-extrabold uppercase tracking-[0.12em] text-(--pw-text)">{showSidebarLogo ? activeTenant : t.brand.name}</span>
+              <span className="mt-1 block text-[7.5px] font-semibold uppercase tracking-[0.16em] text-(--pw-muted)">
+                {showSidebarLogo ? `${chrome.whiteLabel} · Business Workspace` : copy.brandTagline}
+              </span>
             </span>
           </Link>
+        </div>
 
-          {/* Tenant Indicator / Switcher Pill */}
-          {organizations.length > 1 ? (
-            <div className="relative min-w-0">
-              <button
-                onClick={() => setIsTenantMenuOpen((prev) => !prev)}
-                className="flex h-9 min-w-0 items-center gap-1 rounded-xl border border-slate-200/60 bg-slate-100 px-1.5 text-xs font-semibold text-slate-700 sm:gap-2 sm:px-2 dark:border-white/[0.08] dark:bg-[#111D3D] dark:text-[#F4F7FB]"
-              >
-                <Building2 className="h-3.5 w-3.5 shrink-0 text-[#0076FF]" />
-                <span className="max-w-[5.5rem] truncate sm:max-w-[8rem] lg:max-w-[11rem] xl:max-w-[14rem]" title={activeTenant}>{activeTenant}</span>
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </button>
-
-              {isTenantMenuOpen && (
-                <div
-                  className="absolute start-0 z-20 mt-2 w-[min(16rem,calc(100vw-1rem))] rounded-2xl border border-slate-200/80 bg-white p-1.5 text-xs shadow-xl dark:border-white/[0.12] dark:bg-[#0B132B]"
-                  onMouseLeave={() => setIsTenantMenuOpen(false)}
-                >
-                  <div className="px-2.5 py-1.5 text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">
-                    {t.shell.switchTenant}
-                  </div>
-                  {organizations.map((org) => {
-                    const isSelected = org.name === activeTenant;
-                    return (
-                      <button
-                        key={org.id}
-                        onClick={() => handleSwitchTenant(org)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors ${
-                          isSelected
-                            ? "bg-blue-50 text-[#0076FF] dark:bg-[#172652] dark:text-[#00D4FF] font-semibold"
-                            : "text-slate-700 dark:text-[#94A3B8] hover:bg-slate-50 dark:hover:bg-white/[0.04]"
-                        }`}
-                      >
-                        <div className="truncate">
-                          <div className="truncate font-medium">{org.name}</div>
-                          {org.role && (
-                            <div className="text-[10px] text-slate-400 dark:text-slate-500">
-                              {org.role}
-                            </div>
-                          )}
-                        </div>
-                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0 ml-2" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex h-9 min-w-0 items-center gap-1 rounded-xl border border-slate-200/60 bg-slate-100 px-1.5 text-xs font-semibold text-slate-700 sm:px-2 dark:border-white/[0.08] dark:bg-[#111D3D] dark:text-[#F4F7FB]">
-              <Building2 className="h-3.5 w-3.5 shrink-0 text-[#0076FF]" />
-              <span className="max-w-[5.5rem] truncate sm:max-w-[8rem] lg:max-w-[11rem] xl:max-w-[14rem]" title={activeTenant}>{activeTenant || catalog.company.connectionsLoading}</span>
+        <div className="pw-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2.5 py-1.5">
+          {entitlementsStatus === "error" && (
+            <div className="mx-0.5 mb-1 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-300">
+              <span>{chrome.modulesOutOfSync}</span>
+              <button onClick={() => void loadModuleEntitlements()} className="font-bold underline">{chrome.retry}</button>
             </div>
           )}
-
-          <div data-testid="header-dataset-desktop" className="hidden min-w-0 md:block md:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[16rem]">
-            {showHistoricalSource ? <GlobalSourceSelector /> : headerModeLabel ? modeBadge(headerModeLabel) : null}
-          </div>
-        </div>
-
-        <div data-testid="header-search-desktop" className="hidden min-w-0 lg:block">
-          {searchField("header-search-field")}
-        </div>
-
-        <div className="flex shrink-0 items-center justify-end gap-1">
-          <button
-            type="button"
-            data-testid="header-search-mobile"
-            onClick={openSearch}
-            aria-label={t.shell.quickSearch}
-            className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0076FF] md:hidden dark:text-[#C5D0E0] dark:hover:bg-white/[0.06]"
-          >
-            <Search size={18} />
-          </button>
-
-          <RegionLanguageSelector appearance="app" />
-
-          {/* Theme Toggle (Dark / Light) */}
-          <ThemeToggle />
-
-          {/* Notification Center */}
-          <div className="relative">
-            <button
-              onClick={() => setIsNotifMenuOpen((prev) => !prev)}
-              aria-label={t.shell.notifications}
-              className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-[#94A3B8] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
-            >
-              <Bell size={18} />
-              {unreadNotifsCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0076FF] opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0076FF]" />
-                </span>
-              )}
-            </button>
-
-            {isNotifMenuOpen && (
-              <div
-                className="absolute end-0 z-20 mt-2 w-[min(20rem,calc(100vw-1rem))] rounded-2xl border border-slate-200/80 bg-white p-3 text-xs shadow-xl dark:border-white/[0.12] dark:bg-[#0B132B]"
-                onMouseLeave={() => setIsNotifMenuOpen(false)}
-              >
-                <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-white/[0.06]">
-                  <span className="font-bold text-slate-900 dark:text-[#F4F7FB]">
-                    {t.shell.notifications}
-                  </span>
-                  <button
-                    onClick={() => setUnreadNotifsCount(0)}
-                    className="text-[10px] text-[#0076FF] hover:underline"
-                  >
-                    {t.shell.markAllRead}
-                  </button>
-                </div>
-                <div className="p-3 text-center text-slate-500 dark:text-slate-400">
-                  {t.shell.noNotifications}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {showCopilot && (
-          <button
-            type="button"
-            aria-label={t.shell.copilotButton}
-            aria-expanded={isCopilotOpen}
-            aria-controls="avenqo-central-dialog"
-            onClick={() => setIsCopilotOpen(true)}
-            className="flex h-9 max-w-[9rem] items-center gap-1.5 rounded-xl bg-[#0076FF] px-2 text-xs font-semibold text-white hover:bg-[#158bff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D4FF] xl:max-w-[12rem] xl:px-3"
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#00D4FF]" />
-            <span className="hidden min-w-0 truncate xl:inline">{t.shell.copilotButton}</span>
-          </button>
+          <h2 className="sr-only">{t.shell.mainOperations}</h2>
+          {renderNavGroup(mainModules, true, t.shell.mainOperations)}
+          {aiModules.length > 0 && (
+            <>
+              <h2 className="sr-only">{t.shell.artificialIntelligence}</h2>
+              {renderNavGroup(aiModules, false, t.shell.artificialIntelligence)}
+            </>
           )}
+          <h2 className="sr-only">{t.shell.platformData}</h2>
+          <div className="mx-2 border-t border-(--pw-border-soft)" aria-hidden="true" />
+          {renderNavGroup(platformModules, false, t.shell.platformData)}
         </div>
-        </div>
-        {allows(["data:read", "data:manage", "retail:read"]) && (
-          <div data-testid="header-dataset-mobile" className="min-w-0 px-2 pb-2 md:hidden sm:px-4">
-            {showHistoricalSource ? <GlobalSourceSelector wide /> : headerModeLabel ? modeBadge(headerModeLabel) : null}
-          </div>
-        )}
-        <div data-testid="header-search-tablet" className="hidden min-w-0 px-2 pb-2 md:block lg:hidden sm:px-4">
-          {searchField("header-search-tablet-field")}
-        </div>
-      </header>
 
-      {/* Main Container */}
-      <div data-testid="app-body" className="flex min-w-0 flex-1 overflow-x-clip">
-        {/* Left Sidebar */}
-        <aside
-          id="app-sidebar"
-          data-testid="app-sidebar"
-          className={`fixed bottom-[var(--app-bottom-nav-h,0px)] start-0 top-[var(--app-header-h,0px)] z-30 flex w-[min(100vw,18rem)] flex-col justify-between border-e border-slate-200/80 bg-white transition-transform duration-200 dark:border-white/[0.08] dark:bg-[#0B132B] lg:sticky lg:bottom-auto lg:top-[var(--app-header-h,0px)] lg:z-20 lg:h-[calc(100dvh-var(--app-header-h,0px))] lg:shrink-0 lg:self-start lg:translate-x-0 ${
-            isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
-          }`}
-        >
-          {/* Top of Sidebar: Brand + Tagline (Mobile drawer only) */}
-          <div className={`p-5 border-b border-slate-200/80 dark:border-white/[0.08] ${showSidebarLogo ? "" : "lg:hidden"}`}>
-            <Link
-              href="/dashboard"
-              onClick={() => {
-                setIsSidebarOpen(false);
-                window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
-              }}
-              className="flex items-center gap-3 group"
-            >
-              {showSidebarLogo ? (
-                <img
-                  src={brandMark}
-                  alt={activeTenant || t.brand.name}
-                  className="w-9 h-9 rounded-xl object-contain border border-slate-200/80 dark:border-white/10 group-hover:scale-105 transition-transform"
-                />
-              ) : (
-                <Image
-                  src="/brand/avenqo-icon.png"
-                  alt="Avenqo"
-                  width={38}
-                  height={38}
-                  className="rounded-xl object-contain shadow-sm shadow-blue-500/25 group-hover:scale-105 transition-transform"
-                />
-              )}
-              <div>
-                <div className="font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB] text-base leading-none truncate max-w-[150px]">
-                  {showSidebarLogo ? activeTenant : t.brand.name}
-                </div>
-                <div className="text-[9px] font-bold text-slate-400 dark:text-[#94A3B8] tracking-widest uppercase mt-1">
-                  {showSidebarLogo ? `${chrome.whiteLabel} · Business Workspace` : "Business Workspace"}
-                </div>
-              </div>
+        <div className="space-y-2 border-t border-(--pw-border-soft) p-2.5">
+          {canAdmin && (
+            <Link href="/settings" onClick={closeSidebar} className="flex h-8 items-center justify-between rounded-lg border border-(--pw-border) px-2.5 text-[11px] font-semibold text-(--pw-text) hover:bg-(--pw-chip)">
+              <span className="flex items-center gap-2"><Settings className="size-3.5 text-(--pw-muted)" aria-hidden="true" />{copy.adminSpace}</span>
+              <ChevronRight className="size-3.5 text-(--pw-muted) rtl:rotate-180" aria-hidden="true" />
             </Link>
-          </div>
-
-          {/* Navigation Links Scroll Area */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-6">
-            {/* Core Modules */}
-            <div>
-              <div className="px-3 mb-2 text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500">
-                {t.shell.mainOperations}
-              </div>
-              {entitlementsStatus === "error" && (
-                <div className="px-3 py-1.5 mb-2 mx-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-400 flex items-center justify-between">
-                  <span>{chrome.modulesOutOfSync}</span>
-                  <button
-                    onClick={() => void loadModuleEntitlements()}
-                    className="text-[10px] underline font-bold hover:text-amber-800 dark:hover:text-amber-300"
-                  >
-                    {chrome.retry}
-                  </button>
-                </div>
-              )}
-              <nav className="space-y-1">
-                {mainModules.map((item) => {
-                  const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                  const Icon = item.icon;
-                  const modeLinks = dataModeLinks(item.href);
-                  return (
-                    <React.Fragment key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={isActive && !modeLinks.some((link) => link.current) ? "page" : undefined}
-                      onClick={() => {
-                        setIsSidebarOpen(false);
-                        if (item.href === "/voice") setIsCopilotOpen(false);
-                        if (item.href === "/dashboard") {
-                          window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"));
-                        }
-                      }}
-                      className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        isActive
-                          ? "bg-blue-50 text-blue-600 dark:bg-[#172652] dark:text-white shadow-2xs"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#94A3B8] dark:hover:text-[#F4F7FB] dark:hover:bg-[#111D3D]"
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-blue-600 dark:text-white" : "text-slate-400 dark:text-slate-500"}`} />
-                        <span className="block min-w-0 truncate">{item.label}</span>
-                      </div>
-                    </Link>
-                    {modeLinks.length > 0 && (
-                      <ul data-testid={`data-mode-links-${item.href.slice(1)}`} aria-label={`${item.label} · ${globalV3Text(locale, "Modes de données", "Data modes")}`} className="ms-5 mt-0.5 space-y-0.5 border-s border-slate-200 ps-2 dark:border-white/10">
-                        {modeLinks.map((link) => (
-                          <li key={link.mode}>
-                            <Link
-                              href={link.href}
-                              data-mode={link.mode}
-                              aria-current={link.current ? "page" : undefined}
-                              onClick={() => setIsSidebarOpen(false)}
-                              className={`flex min-h-8 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-colors ${
-                                link.current
-                                  ? "bg-blue-50 text-blue-700 dark:bg-[#172652] dark:text-[#00D4FF]"
-                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#111D3D] dark:hover:text-[#F4F7FB]"
-                              }`}
-                            >
-                              <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${link.mode === "live" ? "bg-emerald-500" : link.mode === "history" ? "bg-blue-500" : "bg-cyan-500"}`} />
-                              <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    </React.Fragment>
-                  );
-                })}
-              </nav>
-            </div>
-
-            {aiModules.length > 0 && (
-            <div>
-              <div className="px-3 mb-2 text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500">
-                {t.shell.artificialIntelligence}
-              </div>
-              <nav className="space-y-1">
-                {aiModules.map((item) => {
-                  const isActive = pathname === item.href;
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => setIsSidebarOpen(false)}
-                      className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        isActive
-                          ? "bg-blue-50 text-blue-600 dark:bg-[#172652] dark:text-white"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#94A3B8] dark:hover:text-[#F4F7FB] dark:hover:bg-[#111D3D]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-                        <span>{item.label}</span>
-                      </div>
-                      {item.badge && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-700 dark:bg-[#0076FF]/20 dark:text-[#00D4FF]">
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </nav>
-            </div>
-            )}
-
-            {/* Platform & Integrations */}
-            <div>
-              <div className="px-3 mb-2 text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500">
-                {t.shell.platformData}
-              </div>
-              <nav className="space-y-1">
-                {platformModules.map((item) => {
-                  const isActive = pathname === item.href;
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => setIsSidebarOpen(false)}
-                      className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        isActive
-                          ? "bg-blue-50 text-blue-600 dark:bg-[#172652] dark:text-white"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-[#94A3B8] dark:hover:text-[#F4F7FB] dark:hover:bg-[#111D3D]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-                        <span>{item.label}</span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </nav>
-            </div>
-          </div>
-
-          {/* Bottom of Sidebar: AI Credits Gauge + User Profile */}
-          <div className="p-3 border-t border-slate-200/80 dark:border-white/[0.08] space-y-3 bg-slate-50/50 dark:bg-[#060B13]/40">
-            <CreditMeter
-              remaining={aiCreditsRemaining}
-              limit={aiCreditsLimit}
-              monthlyAllocation={session.credits.monthlyAllocation}
-              monthlyRemaining={session.credits.monthlyRemaining}
-              purchasedRemaining={session.credits.purchasedRemaining}
-              label={t.shell.aiCredits}
-              upgradeLabel={t.shell.upgradePlan}
-              error={session.creditError ? session.creditError.publicMessage ?? catalog.auth.genericError : undefined}
-              loadingLabel={catalog.company.connectionsLoading}
-              onRetry={() => { void session.reload(); }}
-              retryLabel={t.common.retry}
-            />
-
-            {/* User Profile */}
-            <div className="flex items-center justify-between px-2 py-1.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-200 dark:bg-white/[0.1] text-slate-800 dark:text-white font-bold text-xs">
-                  {currentUser
-                    ? `${(currentUser.first_name || "")[0] || ""}${(currentUser.last_name || "")[0] || ""}`.toUpperCase() || "U"
-                    : "U"}
-                </div>
-                <div className="leading-tight min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-[#F4F7FB] truncate">
-                    {currentUser ? `${currentUser.first_name} ${currentUser.last_name}` : chrome.userFallback}
-                  </div>
-                  <div className="text-[10px] text-slate-400 dark:text-[#94A3B8] truncate flex items-center gap-1">
-                    <span>{currentUser?.job_title || currentUser?.role || chrome.memberFallback}</span>
-                    {currentUser?.is_platform_admin && (
-                      <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-500 font-bold text-[8px]">
-                        {t.shell.role}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={handleSignOut}
-                aria-label={t.shell.signOut}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
-                title={t.shell.signOut}
-              >
-                <LogOut size={16} />
-              </button>
-            </div>
-          </div>
-        </aside>
-
-        {/* Backdrop for mobile sidebar */}
-        {isSidebarOpen && (
-          <div
-            className="fixed inset-0 z-20 bg-black/50 backdrop-blur-xs lg:hidden"
-            onClick={() => setIsSidebarOpen(false)}
+          )}
+          <SidebarCredits
+            locale={locale}
+            remaining={aiCreditsRemaining}
+            limit={aiCreditsLimit}
+            planName={planName}
+            title={t.shell.aiCredits}
+            loadingLabel={catalog.company.connectionsLoading}
+            error={session.creditError ? session.creditError.publicMessage ?? catalog.auth.genericError : undefined}
+            onRetry={() => { void session.reload(); }}
+            retryLabel={t.common.retry}
+            canOpenBilling={allows(["billing:manage"])}
           />
-        )}
+          {!isEnterprise && <EnterpriseCta locale={locale} onNavigate={closeSidebar} />}
+        </div>
+      </div>
 
-        {/* Page Main Content Area */}
-        <main data-testid="app-main" className="min-w-0 flex-1 p-3 pb-[calc(var(--app-bottom-nav-h,0px)+1.5rem)] focus:outline-none sm:p-6 sm:pb-[calc(var(--app-bottom-nav-h,0px)+1.5rem)] lg:p-8">
-          {session.error ? <RequestFailure error={session.error} retry={() => { void session.reload(); }} />
-            : session.identity ? <>
-              {session.sourceError && <RequestFailure error={session.sourceError} retry={() => { void session.reload(); }} />}
-              <WorkspaceReadinessGate>{children}</WorkspaceReadinessGate>
-            </> : <div role="status">{catalog.company.connectionsLoading}</div>}
-        </main>
+      {isSidebarOpen && (
+        <div className="fixed inset-0 z-20 bg-black/55 backdrop-blur-xs lg:hidden" onClick={closeSidebar} />
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top bar */}
+        <div ref={headerRef} role="banner" data-testid="app-header" className="pw-topbar sticky top-0 z-40 w-full min-w-0">
+          <div className="flex w-full min-w-0 items-center gap-2 px-2 py-2 sm:px-4 lg:px-5">
+            <button
+              onClick={() => setIsSidebarOpen((prev) => !prev)}
+              aria-label={isSidebarOpen ? t.shell.collapseSidebar : t.shell.expandSidebar}
+              aria-expanded={isSidebarOpen}
+              aria-controls="app-sidebar"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-(--pw-muted) hover:text-(--pw-text) lg:hidden"
+            >
+              {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            <Link href="/dashboard" onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))} className="flex shrink-0 items-center lg:hidden" aria-label={t.brand.name}>
+              {showHeaderLogo ? (
+                <img src={brandMark} alt={activeTenant || t.brand.name} className="size-7 rounded-lg object-contain" />
+              ) : (
+                <Image src="/brand/avenqo-icon.png" alt="Avenqo" width={28} height={28} className="rounded-lg object-contain" />
+              )}
+            </Link>
+
+            <div data-testid="header-search-desktop" className="hidden min-w-0 flex-1 md:block md:max-w-md">
+              {searchField("header-search-field")}
+            </div>
+
+            {organizations.length > 1 ? (
+              <div className="relative min-w-0">
+                <button
+                  onClick={() => setIsTenantMenuOpen((prev) => !prev)}
+                  aria-expanded={isTenantMenuOpen}
+                  className="pw-pill min-w-0"
+                >
+                  <Building2 className="size-3.5 shrink-0 text-(--pw-accent)" aria-hidden="true" />
+                  <span className="max-w-[6rem] truncate sm:max-w-[9rem] xl:max-w-[12rem]" title={activeTenant}>{activeTenant}</span>
+                  <ChevronDown className="size-3 text-(--pw-muted)" aria-hidden="true" />
+                </button>
+                {isTenantMenuOpen && (
+                  <div className="absolute start-0 z-50 mt-2 w-[min(16rem,calc(100vw-1rem))] rounded-xl border border-(--pw-border) bg-(--pw-card-solid) p-1.5 text-xs shadow-2xl" onMouseLeave={() => setIsTenantMenuOpen(false)}>
+                    <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-(--pw-muted)">{t.shell.switchTenant}</div>
+                    {organizations.map((org) => {
+                      const isSelected = org.name === activeTenant;
+                      return (
+                        <button
+                          key={org.id}
+                          onClick={() => handleSwitchTenant(org)}
+                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-start transition-colors ${isSelected ? "bg-(--pw-chip) font-semibold text-(--pw-accent)" : "text-(--pw-text) hover:bg-(--pw-chip)"}`}
+                        >
+                          <div className="min-w-0 truncate">
+                            <div className="truncate font-medium">{org.name}</div>
+                            {org.role && <div className="text-[10px] text-(--pw-muted)">{org.role}</div>}
+                          </div>
+                          {isSelected && <Check className="ms-2 size-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            <div data-testid="header-dataset-desktop" className="hidden min-w-0 md:block md:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[16rem]">
+              {showHistoricalSource ? <GlobalSourceSelector /> : headerModeLabel ? modeBadge(headerModeLabel) : null}
+            </div>
+
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="header-search-mobile"
+                onClick={openSearch}
+                aria-label={t.shell.quickSearch}
+                className="flex size-8 items-center justify-center rounded-lg border border-(--pw-border) text-(--pw-muted) md:hidden"
+              >
+                <Search size={16} />
+              </button>
+              <RegionLanguageSelector appearance="app" />
+              <ThemeToggle />
+              <NotificationBell locale={locale} label={t.shell.notifications} markAllRead={t.shell.markAllRead} notifications={notifications} />
+              {showCopilot && (
+                <button
+                  type="button"
+                  aria-label={t.shell.copilotButton}
+                  aria-expanded={showAssistantPanel || isCopilotOpen}
+                  aria-controls={showAssistantPanel ? "assistant-dock" : "avenqo-central-dialog"}
+                  onClick={onAssistantButton}
+                  className="flex h-8 items-center gap-1.5 rounded-lg bg-(--pw-primary) px-2.5 text-xs font-semibold text-white shadow-[0_0_16px_-4px_var(--pw-primary)] focus-visible:outline-2 focus-visible:outline-(--pw-accent)"
+                >
+                  <Sparkles className="size-3.5 text-white" aria-hidden="true" />
+                  <span className="hidden min-w-0 truncate 2xl:inline">{t.shell.copilotButton}</span>
+                </button>
+              )}
+              <ProfileMenu
+                locale={locale}
+                name={displayName}
+                subtitle={currentUser?.job_title || currentUser?.role || chrome.memberFallback}
+                initials={initials}
+                canSettings={canAdmin}
+                settingsLabel={t.navigation.settings}
+                signOutLabel={t.shell.signOut}
+                onSignOut={handleSignOut}
+              />
+            </div>
+          </div>
+          {allows(["data:read", "data:manage", "retail:read"]) && (
+            <div data-testid="header-dataset-mobile" className="min-w-0 px-2 pb-2 sm:px-4 md:hidden">
+              {showHistoricalSource ? <GlobalSourceSelector wide /> : headerModeLabel ? modeBadge(headerModeLabel) : null}
+            </div>
+          )}
+          <div data-testid="header-search-tablet" className="hidden" aria-hidden="true" />
+        </div>
+
+        <div data-testid="app-body" className="flex min-w-0 flex-1 gap-3 overflow-x-clip px-2 pt-3 sm:px-4 lg:px-5">
+          <main data-testid="app-main" className="min-w-0 flex-1 pb-[calc(var(--app-bottom-nav-h,0px)+1rem)] focus:outline-none">
+            {session.error ? <RequestFailure error={session.error} retry={() => { void session.reload(); }} />
+              : session.identity ? <>
+                {session.sourceError && <RequestFailure error={session.sourceError} retry={() => { void session.reload(); }} />}
+                <WorkspaceReadinessGate>{children}</WorkspaceReadinessGate>
+              </> : <div role="status">{catalog.company.connectionsLoading}</div>}
+          </main>
+          {showAssistantPanel && (
+            <div id="assistant-dock" data-testid="assistant-dock" className="sticky top-[calc(var(--app-header-h,0px)+0.75rem)] hidden h-[calc(100dvh-var(--app-header-h,0px)-1.5rem)] w-[14.5rem] shrink-0 self-start xl:block min-[1500px]:w-[16rem]">
+              <AssistantPanel
+                locale={locale}
+                firstName={currentUser?.first_name ?? ""}
+                activeRoute={pathname}
+                errorText={t.copilot.errorPrompt}
+                onOpenFull={() => setIsCopilotOpen(true)}
+                onCollapse={() => setAssistantPanel(true)}
+              />
+            </div>
+          )}
+        </div>
+
+        <WorkspaceFooter locale={locale} canSecurity={allows(["company:manage"])} />
+        <div aria-hidden="true" className="h-[var(--app-bottom-nav-h,0px)] md:hidden" />
       </div>
 
       {/* Mobile Bottom Navigation Bar (< 768px) */}
@@ -806,7 +665,7 @@ function AppShellContent({ children }: AppShellProps) {
         ref={bottomNavRef}
         data-testid="mobile-bottom-nav"
         aria-label={globalV3Text(locale, "Navigation mobile", "Mobile navigation")}
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid auto-cols-fr grid-flow-col items-stretch gap-0.5 border-t border-slate-200 bg-white/95 px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#0B132B]/95"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid auto-cols-fr grid-flow-col items-stretch gap-0.5 border-t border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-canvas)_92%,transparent)] px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md"
       >
         {allows(["data:read"]) && (
           <BottomNavLink
@@ -827,9 +686,9 @@ function AppShellContent({ children }: AppShellProps) {
             type="button"
             onClick={() => setIsCopilotOpen(true)}
             aria-haspopup="dialog"
-            className={`${BOTTOM_NAV_ITEM} text-[#0076FF] dark:text-[#00D4FF]`}
+            className={`${BOTTOM_NAV_ITEM} text-(--pw-accent)`}
           >
-            <span aria-hidden className="rounded-full bg-blue-50 p-1 shadow-2xs dark:bg-[#172652]">
+            <span aria-hidden className="rounded-full bg-(--pw-chip) p-1">
               <Sparkles size={16} />
             </span>
             <span className={BOTTOM_NAV_LABEL}>{t.shell.copilotButton}</span>
@@ -843,7 +702,7 @@ function AppShellContent({ children }: AppShellProps) {
           onClick={() => setIsSidebarOpen(true)}
           aria-expanded={isSidebarOpen}
           aria-controls="app-sidebar"
-          className={`${BOTTOM_NAV_ITEM} text-slate-500 dark:text-[#94A3B8]`}
+          className={`${BOTTOM_NAV_ITEM} text-(--pw-muted)`}
         >
           <Menu aria-hidden size={18} />
           <span className={BOTTOM_NAV_LABEL}>{t.shell.workspace}</span>
@@ -872,6 +731,19 @@ function AppShellContent({ children }: AppShellProps) {
       />
     </div>
   );
+}
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
 }
 
 const BOTTOM_NAV_ITEM = "flex min-h-12 min-w-0 flex-col items-center justify-start gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0076FF]";

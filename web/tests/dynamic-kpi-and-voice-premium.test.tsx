@@ -126,7 +126,7 @@ describe("Dynamic KPI Visibility Engine & Voice Premium UX", () => {
     );
 
     await screen.findByText("Profit total");
-    expect(screen.getByText("5 009 commandes sur la période")).toBeInTheDocument();
+    expect(await screen.findByText("5 009 commandes sur la période")).toBeInTheDocument();
     expect(dashboardUrls[0]).toContain("period=all");
 
     // Non-calculable KPIs and forbidden placeholder labels NEVER appear on the main dashboard grid
