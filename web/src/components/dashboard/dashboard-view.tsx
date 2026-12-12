@@ -478,7 +478,7 @@ export function DashboardView({
     }
     return undefined;
   };
-  const accents = ["var(--pw-positive)", "var(--pw-primary)", "var(--pw-accent)", "var(--pw-violet)", "var(--pw-warning)"];
+  const accents = ["var(--pw-kpi-1)", "var(--pw-kpi-2)", "var(--pw-kpi-3)", "var(--pw-kpi-4)", "var(--pw-kpi-5)"];
 
   if (error) return <RequestFailure error={error} retry={() => { void fetchDashboardData(); }} />;
 
@@ -673,7 +673,6 @@ export function DashboardView({
               <TrendPanel
                 copy={premium}
                 title={premium.chartTitle}
-                subtitle={trendSubtitle}
                 points={trendPoints}
                 currency={currency}
                 intlLocale={intlLocale}

@@ -118,8 +118,8 @@ export function DualAreaChart({
                 <stop offset="100%" stopColor="var(--pw-primary)" stopOpacity="0" />
               </linearGradient>
               <linearGradient id={`s-${id}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--pw-violet)" stopOpacity="0.38" />
-                <stop offset="100%" stopColor="var(--pw-violet)" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--pw-series-2)" stopOpacity="0.38" />
+                <stop offset="100%" stopColor="var(--pw-series-2)" stopOpacity="0" />
               </linearGradient>
             </defs>
             {ticks.map((tick) => (
@@ -127,7 +127,7 @@ export function DualAreaChart({
             ))}
             <path d={`${secondaryLine} L${width},${height} L0,${height} Z`} fill={`url(#s-${id})`} />
             <path d={`${primaryLine} L${width},${height} L0,${height} Z`} fill={`url(#p-${id})`} />
-            <path d={secondaryLine} fill="none" stroke="var(--pw-violet)" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={secondaryLine} fill="none" stroke="var(--pw-series-2)" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             <path d={primaryLine} fill="none" stroke="var(--pw-primary)" strokeWidth="2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ filter: "drop-shadow(0 0 6px var(--pw-primary))" }} />
           </svg>
           {active !== null && activePoint && (

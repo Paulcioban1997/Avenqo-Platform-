@@ -86,7 +86,6 @@ const money = (intlLocale: string, value: number, currency: string) =>
 export function TrendPanel({
   copy,
   title,
-  subtitle,
   points,
   currency,
   intlLocale,
@@ -100,7 +99,6 @@ export function TrendPanel({
 }: {
   copy: PremiumCopy;
   title: string;
-  subtitle: string;
   points: TrendPoint[];
   currency: string;
   intlLocale: string;
@@ -476,10 +474,10 @@ export function ActivityPanel({ copy, entries, intlLocale, loading }: { copy: Pr
 }
 
 const STATE_COLOR: Record<SignalState, string> = {
-  ok: "var(--pw-positive)",
-  degraded: "var(--pw-warning)",
-  down: "var(--pw-negative)",
-  unknown: "var(--pw-muted)",
+  ok: "var(--pw-status-ok)",
+  degraded: "var(--pw-status-degraded)",
+  down: "var(--pw-status-down)",
+  unknown: "var(--pw-status-unknown)",
 };
 
 export function StatusPanel({ copy, status }: { copy: PremiumCopy; status: SystemStatus }) {

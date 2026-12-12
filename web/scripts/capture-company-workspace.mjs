@@ -3,6 +3,7 @@
 // Every /api/v1 request is answered by scripts/visual/company-fixtures.mjs (clearly identified test data).
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { apiResponse, USER_ID, json } from "./visual/company-fixtures.mjs";
 
@@ -62,6 +63,73 @@ const SCENES = [
   { name: "desktop-1440-history-full", width: 1440, height: 810, path: "/dashboard?mode=history", full: true },
 ];
 
+// THEME_AUDIT=1: one capture per catalog theme (30) plus WCAG contrast checks of the key text pairs.
+const AUDIT = process.env.THEME_AUDIT === "1";
+if (AUDIT) {
+  const catalog = readFileSync(new URL("../src/lib/themes/theme-catalog.ts", import.meta.url), "utf8");
+  const themes = {};
+  for (const block of catalog.split(/\n  \{\n/).slice(1)) {
+    const field = (key) => block.match(new RegExp(`${key}: "([^"]+)"`))?.[1];
+    const id = field("id");
+    if (id && field("primary_color")) themes[id] = { primary_color: field("primary_color"), secondary_color: field("secondary_color"), accent_color: field("accent_color"), mode: field("mode") };
+  }
+  globalThis.__VISUAL_THEMES__ = themes;
+  SCENES.length = 0;
+  for (const [id, value] of Object.entries(themes)) {
+    SCENES.push({ name: `theme-${id}`, width: 1440, height: 810, path: "/dashboard?mode=history", theme: id, mode: value.mode, audit: true });
+  }
+}
+const auditRows = [];
+
+async function contrastAudit(page) {
+  return page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const parse = (value) => {
+      if (!value || value === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return { r, g, b, a: a / 255 };
+    };
+    const lum = ({ r, g, b }) => {
+      const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const backgroundOf = (el) => {
+      for (let node = el; node; node = node.parentElement) {
+        const c = parse(getComputedStyle(node).backgroundColor);
+        if (c && c.a > 0.85) return c;
+      }
+      return parse(getComputedStyle(document.body).backgroundColor) ?? { r: 0, g: 0, b: 0, a: 1 };
+    };
+    const probes = [
+      ["greeting", "h1"],
+      ["kpi-value", "[data-testid=dashboard-kpi-grid] .pw-card"],
+      ["panel-title", "[data-testid=trend-panel] h2, [data-testid=trend-panel] .pw-card-title"],
+      ["status-ok", "[data-testid=status-panel] li span:nth-child(2)"],
+    ];
+    const results = {};
+    for (const [name, selector] of probes) {
+      const el = document.querySelector(selector);
+      if (!el) { results[name] = null; continue; }
+      const fg = parse(getComputedStyle(el).color);
+      const bg = backgroundOf(el);
+      const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+      results[name] = Number(((hi + 0.05) / (lo + 0.05)).toFixed(2));
+    }
+    const muted = document.querySelector(".pw-root [class*='text-(--pw-muted)']");
+    if (muted) {
+      const fg = parse(getComputedStyle(muted).color);
+      const bg = backgroundOf(muted);
+      const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+      results.muted = Number(((hi + 0.05) / (lo + 0.05)).toFixed(2));
+    }
+    return results;
+  });
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
 for (const scene of SCENES) {
   if (ONLY && !ONLY.includes(scene.name)) continue;
@@ -72,7 +140,12 @@ for (const scene of SCENES) {
   await page.addStyleTag({ content: "nextjs-portal{display:none !important}" });
   await page.waitForTimeout(3500);
   await page.screenshot({ path: `${OUT_DIR}/${scene.name}.png`, fullPage: Boolean(scene.full) });
+  if (scene.audit) auditRows.push({ theme: scene.theme, mode: scene.mode, ...(await contrastAudit(page)) });
   console.log("captured", scene.name);
   await context.close();
 }
 await browser.close();
+if (AUDIT) {
+  writeFileSync(`${OUT_DIR}/theme-audit.json`, JSON.stringify(auditRows, null, 2));
+  for (const row of auditRows) console.log(row.theme.padEnd(24), row.mode.padEnd(6), JSON.stringify({ ...row, theme: undefined, mode: undefined }));
+}

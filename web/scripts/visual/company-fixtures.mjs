@@ -146,7 +146,7 @@ export function apiResponse(path, options = {}) {
     });
   }
   if (path === "/api/v1/modules/entitlements") return json({ active_modules: ["retail", "crm", "accounting", "marketing", "voice", "ocr", "chatbots", "workflow"] });
-  if (path === "/api/v1/onboarding/branding") return json({ ...(THEMES[theme] ?? THEMES.avenqo_obsidian) });
+  if (path === "/api/v1/onboarding/branding") return json({ ...((globalThis.__VISUAL_THEMES__ ?? {})[theme] ?? THEMES[theme] ?? THEMES.avenqo_obsidian) });
   if (path === "/api/v1/theme-preferences") return json({ theme_id: theme, favorite_theme_ids: [], has_explicit_theme: false });
   if (path === "/api/v1/onboarding/workspace-access") return json({ workspace_open: true });
   if (path === "/api/v1/billing/ai-credits") return json({ monthly_included: 8500, monthly_remaining: 6500, monthly_used: 2000, total_remaining: 6500, purchased_remaining: 0 });
