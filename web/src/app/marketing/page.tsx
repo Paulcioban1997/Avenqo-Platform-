@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { AppShell } from "@/components/shell/app-shell";
+import { ModuleGuard } from "@/components/common/module-guard";
 import { MarketingView } from "@/components/marketing/marketing-view";
 
 export const metadata: Metadata = {
@@ -10,7 +11,9 @@ export const metadata: Metadata = {
 export default function MarketingPage() {
   return (
     <AppShell>
-      <MarketingView />
+      <ModuleGuard module="marketing" probe="/api/v1/ads/status">
+        <MarketingView />
+      </ModuleGuard>
     </AppShell>
   );
 }

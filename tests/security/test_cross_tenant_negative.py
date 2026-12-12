@@ -20,7 +20,7 @@ from backend.app.dependencies.auth import get_account_notifier
 from backend.app.models import AuthSession, Base, Company, CompanyMembership, User, UserRole
 from backend.app.models.crm import CRMClient
 from backend.main import create_application
-from tests.subscription_helpers import add_active_subscription
+from tests.subscription_helpers import activate_modules, add_active_subscription
 
 
 class _NullNotifier:
@@ -128,6 +128,8 @@ def test_x_company_id_header_cannot_switch_tenant(db_session, client: TestClient
 def test_crm_client_idor_cross_tenant_returns_not_found(db_session, client: TestClient) -> None:
     company_a = _company(db_session, slug="neg-crm-a")
     company_b = _company(db_session, slug="neg-crm-b")
+    activate_modules(db_session, company_a, "crm")
+    activate_modules(db_session, company_b, "crm")
     user_a = _user(db_session, company_a)
     user_b = _user(db_session, company_b)
     foreign = CRMClient(

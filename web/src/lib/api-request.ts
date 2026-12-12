@@ -3,9 +3,21 @@ import { getAuthHeaders } from "./api-headers";
 export type ApiFailure = "session_expired" | "unauthorized" | "tenant_unresolved" | "subscription_error" | "backend_error" | "timeout";
 
 export class ApiRequestError extends Error {
-  constructor(public category: ApiFailure, public status?: number, public publicMessage?: string) {
+  constructor(
+    public category: ApiFailure,
+    public status?: number,
+    public publicMessage?: string,
+    public code?: string,
+    public module?: string,
+  ) {
     super(publicMessage ?? category);
   }
+}
+
+export function isModuleInactiveError(error: unknown, module?: string): boolean {
+  if (!(error instanceof ApiRequestError) || error.status !== 403) return false;
+  if (error.code !== "module_inactive" && error.code !== "MODULE_NOT_ENTITLED") return false;
+  return module === undefined || error.module === module;
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -79,7 +91,15 @@ export async function apiFetch(input: string, init: RequestInit = {}, allowRefre
       } else if (typeof payload?.message === "string") {
         message = payload.message;
       }
-      throw new ApiRequestError(category, response.status, message);
+      const code = typeof payload?.error?.code === "string" ? payload.error.code : undefined;
+      const detailModule = payload?.error?.details?.module ?? payload?.detail?.module;
+      throw new ApiRequestError(
+        category,
+        response.status,
+        message,
+        code,
+        typeof detailModule === "string" ? detailModule : undefined,
+      );
     }
     return response;
   } catch (error) {

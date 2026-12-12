@@ -39,6 +39,13 @@ from backend.app.services.ads_service import AdsService
 from backend.app.services.fx_service import BankOfCanadaFXService
 
 
+def _recent_fx_date() -> str:
+    from datetime import date, timedelta
+
+    return (date.today() - timedelta(days=1)).isoformat()
+
+
+
 class DummyCipher(ConnectorSecretCipher):
     def __init__(self) -> None:
         pass
@@ -65,9 +72,9 @@ def db_session(tmp_path):
 def fx_service():
     service = BankOfCanadaFXService(cache_ttl_hours=24)
     # Certified reference rates
-    service.set_cached_rate("USD", "CAD", Decimal("1.3978"), "2026-11-02", "Banque du Canada - API Valet (FXUSDCAD)")
-    service.set_cached_rate("EUR", "CAD", Decimal("1.4850"), "2026-11-02", "Banque du Canada - API Valet (FXEURCAD)")
-    service.set_cached_rate("GBP", "CAD", Decimal("1.7520"), "2026-11-02", "Banque du Canada - API Valet (FXGBPCAD)")
+    service.set_cached_rate("USD", "CAD", Decimal("1.3978"), _recent_fx_date(), "Banque du Canada - API Valet (FXUSDCAD)")
+    service.set_cached_rate("EUR", "CAD", Decimal("1.4850"), _recent_fx_date(), "Banque du Canada - API Valet (FXEURCAD)")
+    service.set_cached_rate("GBP", "CAD", Decimal("1.7520"), _recent_fx_date(), "Banque du Canada - API Valet (FXGBPCAD)")
     return service
 
 

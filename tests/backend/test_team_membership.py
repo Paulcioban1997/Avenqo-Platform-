@@ -31,7 +31,7 @@ from backend.app.schemas.employees import EmployeeUpdateRequest
 from backend.app.services.employee_service import EmployeeService
 from backend.app.services.workspace_service import WorkspaceError, WorkspaceService
 from backend.main import create_application
-from tests.subscription_helpers import add_active_subscription
+from tests.subscription_helpers import activate_modules, add_active_subscription
 
 
 class _Mail:
@@ -256,6 +256,7 @@ def test_title_cannot_grant_more_access_than_the_inviter(db_session) -> None:
 
 def test_expired_revoked_and_removed_access_stop_at_the_server(db_session, client: TestClient) -> None:
     company = _company(db_session, f"guard-{uuid4().hex[:8]}")
+    activate_modules(db_session, company, "crm")
     owner = _owner(db_session, company)
     invitation, raw, _mail = _invite(
         db_session, owner, f"desk-{uuid4()}@example.com", UserRole.USER, "Réceptionniste"
