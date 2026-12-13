@@ -48,6 +48,7 @@ TARGET_REVISIONS = (
     "0105_user_ui_preferences",
     "0106_platform_self_ui_preferences",
     "0107_users_platform_self_row_rls",
+    "0113_scheduler_opt_in_retry",
 )
 ALLOWED_APPLY_ENVIRONMENTS = {"sandbox", "test", "development", "dev"}
 FORBIDDEN_ENVIRONMENTS = {"production", "prod", "live"}
@@ -192,6 +193,15 @@ def check_schema(connection: Connection, applied: set[str], report: Report) -> N
             continue
         present = inspector.has_table(table) and column in {c["name"] for c in inspector.get_columns(table)}
         report.add(name, "pass" if present else "fail", "present" if present else "MISSING")
+    if "0113_scheduler_opt_in_retry" in applied:
+        has_column = inspector.has_table("commerce_connections") and "reconcile_failure_count" in {
+            c["name"] for c in inspector.get_columns("commerce_connections")
+        }
+        report.add("schema.commerce_connections.reconcile_failure_count", "pass" if has_column else "fail",
+                   "present" if has_column else "MISSING")
+        has_table = inspector.has_table("company_scheduler_opt_ins")
+        report.add("schema.company_scheduler_opt_ins", "pass" if has_table else "fail",
+                   "present" if has_table else "MISSING")
     if "0104_company_sector_profile" in applied:
         present = inspector.has_table("company_sector_evidence")
         report.add("schema.company_sector_evidence", "pass" if present else "fail", "present" if present else "MISSING")
@@ -221,6 +231,25 @@ def check_grants(connection: Connection, applied: set[str], report: Report) -> N
             ).scalar())
             report.add(f"grants.avenqo_platform.{privilege.lower()}.company_sector_evidence", "pass" if not actual else "fail",
                        "denied" if not actual else "PLATFORM CAN ACCESS TENANT TABLE")
+
+
+def check_opt_in_grants(connection: Connection, applied: set[str], report: Report) -> None:
+    if connection.dialect.name != "postgresql" or "0113_scheduler_opt_in_retry" not in applied:
+        return
+    table = "public.company_scheduler_opt_ins"
+    if not connection.execute(text("SELECT to_regclass(:t)"), {"t": table}).scalar():
+        return
+    expected = {"avenqo_app": {"SELECT": True, "INSERT": False, "UPDATE": False, "DELETE": False},
+                "avenqo_platform": {"SELECT": False, "INSERT": False, "UPDATE": False, "DELETE": False}}
+    for role, privileges in expected.items():
+        if not connection.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).scalar():
+            continue
+        for privilege, want in privileges.items():
+            actual = bool(connection.execute(
+                text("SELECT has_table_privilege(:r, :t, :p)"), {"r": role, "t": table, "p": privilege}
+            ).scalar())
+            report.add(f"grants.{role}.{privilege.lower()}.company_scheduler_opt_ins",
+                       "pass" if actual == want else "fail", f"has={actual} expected={want}")
 
 
 def check_rls(connection: Connection, applied: set[str], report: Report) -> None:
@@ -393,6 +422,7 @@ def run_checks(engine: Engine, config: Config, *, read_only: bool = True) -> Rep
             return report
         check_schema(connection, applied, report)
         check_grants(connection, applied, report)
+        check_opt_in_grants(connection, applied, report)
         check_rls(connection, applied, report)
         check_roles(connection, report)
         check_data(connection, applied, report)

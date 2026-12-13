@@ -958,3 +958,50 @@ def _connection_state_0112(pg, connection_id):
         return connection.execute(
             text("SELECT status FROM commerce_connections WHERE id = :i"), {"i": connection_id}
         ).scalar_one()
+
+
+def _verify_report(database) -> dict:
+    from scripts import sandbox_db_verify as verify
+
+    engine = create_engine(database.url)
+    try:
+        return verify.run_checks(engine, database.config).as_dict()
+    finally:
+        engine.dispose()
+
+
+def _structural_failures(report: dict) -> list[dict]:
+    return [c for c in report["checks"] if c["status"] == "fail" and not c["name"].startswith("data.")]
+
+
+def _check(report: dict, name: str) -> dict:
+    matches = [item for item in report["checks"] if item["name"] == name]
+    assert matches, f"{name} missing from {[item['name'] for item in report['checks']]}"
+    return matches[0]
+
+
+def test_sandbox_db_verify_reports_0113_pending_as_warning_not_failure():
+    database = Database()
+    try:
+        command.upgrade(database.config, REVISION_0112)
+        report = _verify_report(database)
+    finally:
+        database.close()
+    assert not _structural_failures(report), _structural_failures(report)
+    assert _check(report, "alembic.applied.0113_scheduler_opt_in_retry")["status"] == "warn"
+    assert not [c for c in report["checks"] if "company_scheduler_opt_ins" in c["name"] and c["status"] == "fail"]
+
+
+def test_sandbox_db_verify_confirms_0113_objects_and_grants(pg):
+    report = _verify_report(pg)
+    assert not _structural_failures(report), _structural_failures(report)
+    for name in (
+        "alembic.applied.0113_scheduler_opt_in_retry",
+        "schema.commerce_connections.reconcile_failure_count",
+        "schema.company_scheduler_opt_ins",
+        "rls.company_scheduler_opt_ins",
+        "grants.avenqo_app.select.company_scheduler_opt_ins",
+        "grants.avenqo_app.insert.company_scheduler_opt_ins",
+        "grants.avenqo_platform.select.company_scheduler_opt_ins",
+    ):
+        assert _check(report, name)["status"] == "pass", name
