@@ -376,6 +376,8 @@ class StripeGateway:
 
     def construct_event(self, payload: bytes, signature: str, secret: str) -> dict[str, Any]:
         try:
-            return cast(dict[str, Any], stripe.Webhook.construct_event(payload, signature, secret))
+            event = stripe.Webhook.construct_event(payload, signature, secret)
         except (stripe.SignatureVerificationError, ValueError) as exc:
             raise StripeWebhookSignatureError("Signature ou payload webhook Stripe invalide") from exc
+        # stripe-python >= 15 no longer exposes StripeObject as a dict (no .get()).
+        return _stripe_obj_to_dict(event, recursive=True)
