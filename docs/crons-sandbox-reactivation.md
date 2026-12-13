@@ -110,7 +110,7 @@ Nouveautés anti-doublon / anti-tempête : retry borné avec backoff exponentiel
 | Migration `0113_scheduler_opt_in_retry` | additive, idempotente, SQLite/PG ; table `company_scheduler_opt_ins` (FORCE RLS + `platform_business_deny`, `avenqo_app` en SELECT seul) ; colonne `commerce_connections.reconcile_failure_count` (défaut 0) ; **downgrade = no-op** (ne supprime rien, n'affaiblit ni RLS ni grants) |
 | Sortie cron enrichie | `AVENQO_CRON_RESULT` ajoute (liste blanche, jamais de corps ni d'URL) `api_status`, `candidates`, `companies`, `skipped`, `failed`, `dead_lettered`, `dry_run` |
 
-Tests (voir fin de document pour les résultats) : `tests/security/test_cron_schedulers_rls_postgres.py` (PG, rôles réels, 24 tests), `tests/backend/test_migration_0113_sqlite.py`, `test_internal_connector_ai.py`, `test_internal_commerce.py`, mises à jour des tests de tête de migration.
+Tests (voir fin de document pour les résultats) : `tests/security/test_cron_schedulers_rls_postgres.py` (PG, rôles réels, 33 tests dont 8 avec la base à `0112` et le code au dernier commit : lectures/écritures ORM commerce, service commerce, `migration_pending` (runner, route HTTP, dry-run), Connector AI sans 0113, passage à 0113 sans redéploiement), `tests/backend/test_migration_0113_sqlite.py`, `test_internal_connector_ai.py`, `test_internal_commerce.py`, mises à jour des tests de tête de migration.
 
 ---
 
@@ -122,6 +122,7 @@ Toutes les étapes ci-dessous sont **à exécuter par le propriétaire** (aucune
 
 1. La PR est **fusionnée par le propriétaire** dans `integration/avenqo-sandbox-latest-20261113` (non fusionnée par l'agent) et la CI est verte.
 2. Le service API Sandbox est redéployé sur ce commit. Les deux services cron (Dockerfile stdlib-only) sont redéployés sur ce commit aussi (nouveau `scheduler_http.py` : kill switch, extras).
+3. **L'ordre de déploiement est libre** : ce code tourne correctement sur une base restée à `0112` (0113 non appliquée). La colonne `reconcile_failure_count` n'est volontairement **pas** un attribut mappé de `CommerceConnection` : aucun `select/insert/update` ORDINAIRE (routes commerce, services, outils Central AI commerce/plateforme/voix, ceo_command_center) ne la mentionne, y compris dans les `RETURNING`. Seul le runner de réconciliation la lit/écrit (instructions Core), après avoir vérifié sa présence. Tant que 0113 manque, la réconciliation répond **HTTP 200 `status=migration_pending`** (tous les compteurs à 0, rien n'est traité, y compris en dry-run) au lieu d'un 500, et les lectures de `company_scheduler_opt_ins` ne sont jamais tentées (table absente = aucune entreprise traitée). Connector AI ne dépend pas de 0113. La vérification est refaite à chaque run : dès que le propriétaire applique 0113, la réconciliation fonctionne **sans redéploiement**.
 
 ### C1. Migration 0113 sur Sandbox (avant toute variable)
 
@@ -140,7 +141,7 @@ SELECT has_table_privilege('avenqo_app','company_scheduler_opt_ins','SELECT') AS
        has_table_privilege('avenqo_app','company_scheduler_opt_ins','INSERT') AS app_insert;           -- attendu : t | f
 ```
 
-**Ordre impératif** : migration 0113 **avant** de déployer/activer le code commerce corrigé côté API (la requête lit `reconcile_failure_count`). Si l'API est déjà redéployée avant la migration, ne pas lancer de run : la route échouerait en 500 (colonne absente) ; Connector AI n'est pas concerné par 0113.
+**Ordre** : libre pour le déploiement (voir C0.3). La migration 0113 reste **obligatoire avant d'activer** la réconciliation (opt-in, variables C2, runs réels) : sans elle, la route répond `migration_pending` et ne traite rien. Si l'API est déployée avant 0113, la ligne du cron affichera `api_status=migration_pending` : c'est le signal « appliquer 0113 », pas une panne. Connector AI n'est pas concerné par 0113.
 
 ### C2. Variables (valeurs non secrètes ; ne jamais afficher le token)
 
@@ -219,6 +220,7 @@ SELECT count(*) AS syncing FROM commerce_connections WHERE status = 'SYNCING';
 |---|---|
 | `status=ok … claimed=N` | L'API a répondu 200 ; `N` = connexions réservées. Preuve réelle seulement avec `http_status=200` |
 | `status=ok … api_status=disabled` | Kill switch API actif : rien traité (`claimed=0`) |
+| `api_status=migration_pending` | Migration 0113 pas encore appliquée à la base : rien n'est traité (HTTP 200). Appliquer C1 ; aucun redéploiement nécessaire |
 | `api_status=sandbox_guard` | `SANDBOX_COMMERCE_SYNC_ENABLED` pas à `true` **côté API** |
 | `status=disabled reason=kill_switch` | Kill switch côté cron |
 | `status=disabled reason=audit_disabled` | Sentinelle dans le token ou l'URL du cron (encore parqué) |

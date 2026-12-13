@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, false, func
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, false, func
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -80,9 +80,17 @@ class CommerceConnection(Base, TimestampMixin):
     )
     disconnected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
-    reconcile_failure_count: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
+
+
+# Added by migration 0113 but deliberately NOT a mapped attribute. ORM statements on this model
+# (select/insert/update, including the RETURNING of server defaults) never mention the column, so the
+# deployed code keeps working on a database still at 0112. The table object carries it so that
+# ``create_all`` (SQLite tests, fresh databases) creates it; only the reconciliation runner uses it,
+# through Core statements, after checking that the column exists.
+RECONCILE_FAILURE_COUNT = Column(
+    "reconcile_failure_count", Integer, nullable=False, server_default="0"
+)
+CommerceConnection.__table__.append_column(RECONCILE_FAILURE_COUNT)
 
 
 class CommerceOAuthState(Base):

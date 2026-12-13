@@ -10,7 +10,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, inspect as sa_inspect, or_, select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.models import (
@@ -21,6 +22,7 @@ from backend.app.models import (
     CompanySchedulerOptIn,
     CompanyStatus,
 )
+from backend.app.models.commerce_connection import RECONCILE_FAILURE_COUNT
 from backend.app.models.company_scheduler_opt_in import COMMERCE_RECONCILIATION_JOB
 from backend.app.services.commerce_sync_service import (
     CommerceSyncAlreadyRunning,
@@ -32,6 +34,8 @@ from shared.ai_engine.contracts import TenantContext
 logger = logging.getLogger(__name__)
 
 _BACKOFF_CAP_SECONDS = 6 * 3600
+_CONNECTIONS = CommerceConnection.__table__
+_OPT_IN_TABLE = CompanySchedulerOptIn.__tablename__
 
 
 @dataclass
@@ -211,19 +215,31 @@ class CommerceSyncRunner:
             return report
 
         opt_in_required = settings.commerce_reconciliation_requires_company_opt_in
+        if not self._scheduler_schema_ready(opt_in_required):
+            logger.warning(
+                "Commerce reconciliation skipped: migration 0113_scheduler_opt_in_retry is not applied yet."
+            )
+            report.status = "migration_pending"
+            return report
         budget = settings.commerce_reconciliation_batch_size
         for company_id in self._active_company_ids():
             remaining = budget - report.claimed - (report.candidates if dry_run else 0)
             if remaining <= 0:
                 break
-            candidates = self._company_candidates(
-                company_id,
-                opt_in_required=opt_in_required,
-                limit=remaining,
-                max_attempts=settings.commerce_reconciliation_max_attempts,
-                backoff_seconds=settings.commerce_reconciliation_backoff_seconds,
-                report=report,
-            )
+            try:
+                candidates = self._company_candidates(
+                    company_id,
+                    opt_in_required=opt_in_required,
+                    limit=remaining,
+                    max_attempts=settings.commerce_reconciliation_max_attempts,
+                    backoff_seconds=settings.commerce_reconciliation_backoff_seconds,
+                    report=report,
+                )
+            except DBAPIError:
+                # The schema changed under us (column or opt-in table vanished): nothing is processed.
+                logger.exception("Commerce reconciliation candidate query failed; treating as migration_pending")
+                report.status = "migration_pending"
+                return report
             if candidates is None:
                 continue
             report.companies += 1
@@ -253,6 +269,19 @@ class CommerceSyncRunner:
                 if not self._record_outcome(company_id, connection_id):
                     report.failed += 1
         return report
+
+    def _scheduler_schema_ready(self, opt_in_required: bool) -> bool:
+        """True when migration 0113 is applied. Checked on every run (a positive answer is cheap and a
+        negative one must flip as soon as the owner applies the migration, without a redeploy)."""
+
+        with self._session_factory() as session:
+            inspector = sa_inspect(session.get_bind())
+            if not inspector.has_table(_CONNECTIONS.name):
+                return False
+            columns = {column["name"] for column in inspector.get_columns(_CONNECTIONS.name)}
+            if RECONCILE_FAILURE_COUNT.name not in columns:
+                return False
+            return not opt_in_required or inspector.has_table(_OPT_IN_TABLE)
 
     def _active_company_ids(self) -> list[UUID]:
         with self._session_factory() as session:
@@ -286,35 +315,31 @@ class CommerceSyncRunner:
                 )
                 if opted_in is None:
                     return None
+            c = _CONNECTIONS.c
             rows = session.execute(
-                select(
-                    CommerceConnection.id,
-                    CommerceConnection.status,
-                    CommerceConnection.reconcile_failure_count,
-                    CommerceConnection.sync_failed_at,
-                )
+                select(c.id, c.status, c.reconcile_failure_count, c.sync_failed_at)
                 .where(
-                    CommerceConnection.company_id == company_id,
-                    CommerceConnection.provider.in_(("shopify", "woocommerce")),
-                    CommerceConnection.encrypted_credentials.is_not(None),
+                    c.company_id == company_id,
+                    c.provider.in_(("shopify", "woocommerce")),
+                    c.encrypted_credentials.is_not(None),
                     or_(
                         and_(
-                            CommerceConnection.status.in_(self._RECONCILABLE_STATUSES),
+                            c.status.in_(self._RECONCILABLE_STATUSES),
                             or_(
-                                CommerceConnection.error_category.is_(None),
-                                CommerceConnection.error_category.notin_(self._NON_RETRYABLE_ERRORS),
+                                c.error_category.is_(None),
+                                c.error_category.notin_(self._NON_RETRYABLE_ERRORS),
                             ),
                         ),
                         and_(
-                            CommerceConnection.status == CommerceConnectionStatus.FAILED.value,
+                            c.status == CommerceConnectionStatus.FAILED.value,
                             or_(
-                                CommerceConnection.error_category.is_(None),
-                                CommerceConnection.error_category.in_(self._TRANSIENT_FAILURES),
+                                c.error_category.is_(None),
+                                c.error_category.in_(self._TRANSIENT_FAILURES),
                             ),
                         ),
                     ),
                 )
-                .order_by(CommerceConnection.id)
+                .order_by(c.id)
             ).all()
         due: list[UUID] = []
         for connection_id, status, failure_count, failed_at in rows:
@@ -333,25 +358,25 @@ class CommerceSyncRunner:
     def _record_outcome(self, company_id: UUID, connection_id: UUID) -> bool:
         """Update the consecutive-failure counter after a run. Returns False when it failed."""
 
+        c = _CONNECTIONS.c
+        scope = (c.id == connection_id, c.company_id == company_id)
         with self._session_factory() as session:
             apply_tenant_rls(session, company_id)
-            connection = session.scalar(
-                select(CommerceConnection).where(
-                    CommerceConnection.id == connection_id,
-                    CommerceConnection.company_id == company_id,
-                )
-            )
-            if connection is None:
+            row = session.execute(select(c.status, c.reconcile_failure_count).where(*scope)).first()
+            if row is None:
                 return True
-            if connection.status == CommerceConnectionStatus.FAILED.value:
-                connection.reconcile_failure_count = (connection.reconcile_failure_count or 0) + 1
+            status, failures = row
+            if status == CommerceConnectionStatus.FAILED.value:
+                session.execute(
+                    update(_CONNECTIONS).where(*scope).values(reconcile_failure_count=(failures or 0) + 1)
+                )
                 session.commit()
                 return False
-            if connection.status in {
+            if failures and status in {
                 CommerceConnectionStatus.READY.value,
                 CommerceConnectionStatus.COMPLETED.value,
-            } and connection.reconcile_failure_count:
-                connection.reconcile_failure_count = 0
+            }:
+                session.execute(update(_CONNECTIONS).where(*scope).values(reconcile_failure_count=0))
                 session.commit()
             return True
 

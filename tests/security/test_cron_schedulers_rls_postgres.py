@@ -761,3 +761,200 @@ def test_commerce_cron_module_dry_run_reports_candidates_through_the_result_line
     assert "dry_run=true" in lines[0] and "http_status=200" in lines[0], lines[0]
     assert "dry_run=true" not in lines[0].split("target_path=")[1].split()[0]
     assert _ReserveOnlyService.synchronized == []
+
+
+# ---------------------------------------------------------------------------------------------------
+# Deploy-order safety: the code at tip must run on a database still at 0112 (0113 NOT applied)
+# ---------------------------------------------------------------------------------------------------
+
+REVISION_0112 = "0112_crm_reservation_tables"
+
+
+@pytest.fixture(scope="module")
+def pg0112():
+    database = Database()
+    try:
+        command.upgrade(database.config, REVISION_0112)
+        yield database
+    finally:
+        database.close()
+
+
+@pytest.fixture(scope="module")
+def app0112(pg0112):
+    engine = pg0112.app_engine()
+    yield sessionmaker(bind=engine, expire_on_commit=False)
+    engine.dispose()
+
+
+@pytest.fixture()
+def clean_work0112(pg0112):
+    with pg0112.engine.begin() as connection:
+        connection.execute(text("DELETE FROM connector_dataset_evaluations"))
+        connection.execute(text("DELETE FROM normalized_commerce_records"))
+        connection.execute(text("DELETE FROM commerce_connections"))
+        connection.execute(text("DELETE FROM datasets"))
+        connection.execute(text("DELETE FROM companies"))
+    yield
+
+
+def _no_0113_objects(pg) -> None:
+    with pg.engine.connect() as connection:
+        assert connection.execute(
+            text(
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_name = 'commerce_connections' AND column_name = 'reconcile_failure_count'"
+            )
+        ).scalar_one() == 0
+        assert connection.execute(text("SELECT to_regclass('public.company_scheduler_opt_ins')")).scalar_one() is None
+
+
+def test_0112_database_really_lacks_the_0113_objects(pg0112):
+    _no_0113_objects(pg0112)
+
+
+def test_0112_commerce_orm_reads_and_writes_never_mention_the_0113_column(pg0112, app0112, clean_work0112):
+    """Every ordinary ORM statement on CommerceConnection (select/insert/update/refresh) keeps working."""
+
+    from backend.app.models import CommerceConnection
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    a = _seed_company(pg0112, "a")
+    _seed_company(pg0112, "b")
+    statements: list[str] = []
+    engine = app0112.kw["bind"]
+    listener = lambda conn, cursor, statement, params, context, many: statements.append(statement)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        with app0112() as session:
+            apply_tenant_rls(session, a.company_id)
+            rows = session.scalars(select(CommerceConnection)).all()
+            assert [row.id for row in rows] == [a.connection_id], "tenant scoping must still hold"
+            rows[0].status = "SYNCING"
+            session.commit()
+            session.refresh(rows[0])
+            created = CommerceConnection(
+                company_id=a.company_id,
+                provider="woocommerce",
+                external_account_id=f"added-{uuid4().hex[:6]}.example.test",
+                encrypted_credentials="encrypted",
+                status="READY",
+            )
+            session.add(created)
+            session.commit()
+            assert created.created_at is not None and created.updated_at is not None
+            assert len(session.scalars(select(CommerceConnection)).all()) == 2
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    assert statements and not [s for s in statements if "reconcile_failure_count" in s]
+
+
+def test_0112_commerce_service_and_central_ai_reads_work(pg0112, app0112, clean_work0112):
+    from backend.app.services.commerce_connection_service import CommerceConnectionService
+    from backend.app.services.tenant_rls import apply_tenant_rls
+    from shared.ai_engine.contracts import TenantContext
+
+    a = _seed_company(pg0112, "a")
+    with app0112() as session:
+        apply_tenant_rls(session, a.company_id)
+        service = CommerceConnectionService(session, None, None, audit=SimpleNamespace())
+        tenant = TenantContext(company_id=a.company_id)
+        assert [row.id for row in service.list_connections(tenant)] == [a.connection_id]
+        assert service.get_connection(tenant, a.connection_id).company_id == a.company_id
+    from backend.app.models import CommerceConnection
+
+    with app0112() as session:
+        apply_tenant_rls(session, a.company_id)
+        # Same statement shape as the Central AI commerce/platform/voice tools.
+        found = session.scalars(select(CommerceConnection).where(CommerceConnection.id.in_({a.connection_id}))).all()
+        assert [row.id for row in found] == [a.connection_id]
+
+
+def test_0112_reconcile_reports_migration_pending_and_touches_nothing(pg0112, app0112, clean_work0112, monkeypatch):
+    a = _seed_company(pg0112, "a")
+    _sandbox_commerce(monkeypatch)
+
+    for dry_run in (False, True):
+        report = asyncio.run(_runner(app0112).reconcile_report(dry_run=dry_run))
+        assert report.status == "migration_pending"
+        assert (report.companies, report.candidates, report.claimed, report.failed) == (0, 0, 0, 0)
+    assert _ReserveOnlyService.synchronized == []
+    assert _connection_state_0112(pg0112, a.connection_id) == "READY"
+    _no_0113_objects(pg0112)
+
+
+def test_0112_reconcile_is_migration_pending_even_without_company_opt_in_requirement(
+    pg0112, app0112, clean_work0112, monkeypatch
+):
+    _seed_company(pg0112, "a")
+    _sandbox_commerce(monkeypatch, COMMERCE_RECONCILIATION_COMPANY_OPT_IN="false")
+
+    report = asyncio.run(_runner(app0112).reconcile_report())
+
+    assert report.status == "migration_pending" and report.claimed == 0
+
+
+def test_0112_reconcile_route_answers_200_migration_pending(pg0112, app0112, clean_work0112, monkeypatch):
+    from backend.app.dependencies.commerce import get_commerce_sync_runner
+
+    _seed_company(pg0112, "a")
+    settings = _sandbox_commerce(monkeypatch)
+    app = _build_app(app0112, _Dispatcher(app0112), monkeypatch, settings)
+    app.dependency_overrides[get_commerce_sync_runner] = lambda: _runner(app0112)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post("/internal/commerce/reconcile", headers={"X-Avenqo-Scheduler-Token": SCHEDULER_TOKEN})
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "migration_pending" and response.json()["claimed"] == 0
+
+
+def test_0112_connector_ai_cron_does_not_depend_on_0113(pg0112, app0112, clean_work0112, monkeypatch, capsys):
+    seeded = [_seed_company(pg0112, label) for label in ("a", "b")]
+    dispatcher = _Dispatcher(app0112)
+    app = _build_app(app0112, dispatcher, monkeypatch, _settings())
+    with _Server(app) as server:
+        line = _run_connector_cron(monkeypatch, capsys, server.port)
+    assert "status=ok" in line and "claimed=2" in line, line
+    with pg0112.engine.connect() as connection:
+        states = connection.execute(text("SELECT company_id, status::text FROM connector_dataset_evaluations")).all()
+    assert {row[0] for row in states} == {item.company_id for item in seeded}
+    assert {row[1] for row in states} == {"COMPLETED"}
+
+
+def test_0112_missing_opt_in_table_mid_run_degrades_to_nothing_processed(pg0112, app0112, clean_work0112, monkeypatch):
+    """Even if the readiness check were bypassed (schema changed under the run), the candidate query's
+    failure is contained: nothing is processed and the report says migration_pending."""
+
+    from backend.app.services.commerce_sync_runner import CommerceSyncRunner
+
+    _seed_company(pg0112, "a")
+    _sandbox_commerce(monkeypatch)
+    runner = _runner(app0112)
+    monkeypatch.setattr(CommerceSyncRunner, "_scheduler_schema_ready", lambda self, required: True)
+
+    report = asyncio.run(runner.reconcile_report())
+
+    assert report.status == "migration_pending" and report.claimed == 0
+    assert _ReserveOnlyService.synchronized == []
+
+
+def test_0112_applying_0113_afterwards_enables_reconciliation_without_redeploy(
+    pg0112, app0112, clean_work0112, monkeypatch
+):
+    a = _seed_company(pg0112, "a")
+    _sandbox_commerce(monkeypatch)
+    runner = _runner(app0112)
+    assert asyncio.run(runner.reconcile_report()).status == "migration_pending"
+
+    command.upgrade(pg0112.config, "head")
+    _opt_in(pg0112, a.company_id)
+    report = asyncio.run(runner.reconcile_report())
+
+    assert report.status == "ok" and report.claimed == 1
+    assert _ReserveOnlyService.synchronized == [(a.company_id, a.connection_id)]
+
+
+def _connection_state_0112(pg, connection_id):
+    with pg.engine.connect() as connection:
+        return connection.execute(
+            text("SELECT status FROM commerce_connections WHERE id = :i"), {"i": connection_id}
+        ).scalar_one()

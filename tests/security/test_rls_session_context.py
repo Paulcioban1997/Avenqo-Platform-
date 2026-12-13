@@ -226,9 +226,10 @@ def test_commerce_reconcile_binds_each_tenant_and_never_scans_across_tenants() -
     assert "bypass=True" not in source, "FORCE RLS policies have no bypass door: bypass must not be used"
     candidates = inspect.getsource(runner_mod.CommerceSyncRunner._company_candidates)
     assert candidates.index("apply_tenant_rls(session, company_id)") < candidates.index("select(")
-    assert "CommerceConnection.company_id == company_id" in candidates
+    assert "c.company_id == company_id" in candidates
     outcome = inspect.getsource(runner_mod.CommerceSyncRunner._record_outcome)
-    assert outcome.index("apply_tenant_rls(session, company_id)") < outcome.index("select(CommerceConnection)")
+    assert outcome.index("apply_tenant_rls(session, company_id)") < outcome.index("select(c.status")
+    assert "c.company_id == company_id" in outcome
     enumeration = inspect.getsource(runner_mod.CommerceSyncRunner._active_company_ids)
     assert "select(Company.id)" in enumeration and "CommerceConnection" not in enumeration
 
