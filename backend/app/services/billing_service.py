@@ -599,6 +599,8 @@ class BillingService:
             signature,
             self._settings.stripe_webhook_secret,
         )
+        if not isinstance(event, dict):
+            event = self._resource_dict(event)
         event_id = str(event["id"])
         event_type = str(event["type"])
         self._session.add(StripeWebhookEvent(
@@ -1147,7 +1149,7 @@ class BillingService:
 
     def _invoice_company_id(self, invoice: dict[str, Any]) -> UUID:
         parent = invoice.get("parent") or {}
-        subscription_details = parent.get("subscription_details") or {}
+        subscription_details = parent.get("subscription_details") or invoice.get("subscription_details") or {}
         metadata = subscription_details.get("metadata") or invoice.get("metadata") or {}
         return self._resolve_stripe_company_id(
             metadata_company_id=metadata.get("avenqo_company_id"),
