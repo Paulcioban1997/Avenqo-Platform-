@@ -4,9 +4,23 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+from typing import cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, false, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -90,7 +104,7 @@ class CommerceConnection(Base, TimestampMixin):
 RECONCILE_FAILURE_COUNT = Column(
     "reconcile_failure_count", Integer, nullable=False, server_default="0"
 )
-CommerceConnection.__table__.append_column(RECONCILE_FAILURE_COUNT)
+cast(Table, CommerceConnection.__table__).append_column(RECONCILE_FAILURE_COUNT)
 
 
 class CommerceOAuthState(Base):

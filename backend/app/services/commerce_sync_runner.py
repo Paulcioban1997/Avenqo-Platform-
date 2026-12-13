@@ -8,9 +8,11 @@ import random
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
+from typing import cast
 from uuid import UUID
 
-from sqlalchemy import and_, inspect as sa_inspect, or_, select, update
+from sqlalchemy import Table, and_, or_, select, update
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -34,7 +36,7 @@ from shared.ai_engine.contracts import TenantContext
 logger = logging.getLogger(__name__)
 
 _BACKOFF_CAP_SECONDS = 6 * 3600
-_CONNECTIONS = CommerceConnection.__table__
+_CONNECTIONS = cast(Table, CommerceConnection.__table__)
 _OPT_IN_TABLE = CompanySchedulerOptIn.__tablename__
 
 
