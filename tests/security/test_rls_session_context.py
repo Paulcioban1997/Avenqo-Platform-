@@ -217,15 +217,20 @@ def test_admin_router_enables_rls_bypass_after_platform_admin_gate() -> None:
     assert gate_at < bypass_at
 
 
-def test_commerce_reconcile_bypasses_rls_before_cross_tenant_scan() -> None:
-    from pathlib import Path
+def test_commerce_reconcile_binds_each_tenant_and_never_scans_across_tenants() -> None:
+    import inspect
 
     from backend.app.services import commerce_sync_runner as runner_mod
 
-    source = Path(runner_mod.__file__).read_text(encoding="utf-8")
-    bypass_at = source.index("apply_tenant_rls(session, UUID(int=0), bypass=True)")
-    scan_at = source.index("select(CommerceConnection.id, CommerceConnection.company_id)")
-    assert bypass_at < scan_at
+    source = inspect.getsource(runner_mod)
+    assert "bypass=True" not in source, "FORCE RLS policies have no bypass door: bypass must not be used"
+    candidates = inspect.getsource(runner_mod.CommerceSyncRunner._company_candidates)
+    assert candidates.index("apply_tenant_rls(session, company_id)") < candidates.index("select(")
+    assert "CommerceConnection.company_id == company_id" in candidates
+    outcome = inspect.getsource(runner_mod.CommerceSyncRunner._record_outcome)
+    assert outcome.index("apply_tenant_rls(session, company_id)") < outcome.index("select(CommerceConnection)")
+    enumeration = inspect.getsource(runner_mod.CommerceSyncRunner._active_company_ids)
+    assert "select(Company.id)" in enumeration and "CommerceConnection" not in enumeration
 
 
 def test_voice_sweeper_and_cost_receipt_bind_rls_before_voice_call_lookup() -> None:
