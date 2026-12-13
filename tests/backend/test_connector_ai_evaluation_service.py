@@ -10,6 +10,7 @@ import pytest
 
 from backend.app.models import (
     Base,
+    Company,
     ConnectorDatasetEvaluation,
     Dataset,
     DatasetEvaluationStatus,
@@ -54,6 +55,24 @@ def _session_factory():
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
+def _seed_companies(factory, *company_ids) -> None:
+    with factory() as session:
+        for company_id in company_ids:
+            session.add(
+                Company(
+                    id=company_id,
+                    name=f"Company {company_id.hex[:6]}",
+                    slug=f"company-{company_id.hex[:12]}",
+                    email=f"{company_id.hex[:8]}@example.test",
+                    country="Canada",
+                    timezone="America/Toronto",
+                    industry="Retail",
+                    subscription_plan="professional",
+                )
+            )
+        session.commit()
+
+
 def _evaluation(*, company_id, connection_id, dataset_id, generation, status=DatasetEvaluationStatus.PENDING, lease_expires_at=None):
     return ConnectorDatasetEvaluation(
         company_id=company_id,
@@ -72,6 +91,7 @@ def test_due_evaluations_coalesce_per_source_and_keep_tenants_isolated() -> None
     factory = _session_factory()
     dispatcher = _Dispatcher()
     company_a, company_b = uuid4(), uuid4()
+    _seed_companies(factory, company_a, company_b)
     connection_a, connection_b = uuid4(), uuid4()
     dataset_a, dataset_b = uuid4(), uuid4()
     with factory() as session:
@@ -106,6 +126,7 @@ def test_expired_lease_is_retried_but_active_lease_is_not_reclaimed() -> None:
     factory = _session_factory()
     dispatcher = _Dispatcher()
     company_id = uuid4()
+    _seed_companies(factory, company_id)
     with factory() as session:
         session.add_all(
             [
@@ -139,6 +160,7 @@ def test_missing_source_artifact_is_blocked_once_and_not_reclaimed() -> None:
     factory = _session_factory()
     dispatcher = _MissingArtifactDispatcher()
     company_id, connection_id, dataset_id = uuid4(), uuid4(), uuid4()
+    _seed_companies(factory, company_id)
     with factory() as session:
         session.add(_evaluation(
             company_id=company_id,
@@ -164,6 +186,7 @@ def test_transient_evaluation_error_remains_retryable() -> None:
     factory = _session_factory()
     dispatcher = _TransientFailureDispatcher()
     company_id, connection_id, dataset_id = uuid4(), uuid4(), uuid4()
+    _seed_companies(factory, company_id)
     with factory() as session:
         session.add(_evaluation(
             company_id=company_id,

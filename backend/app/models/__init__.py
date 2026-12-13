@@ -59,6 +59,7 @@ from backend.app.models.user_source_selection import UserSourceSelection
 from backend.app.models.company_membership import CompanyMembership
 from backend.app.models.company_module import CompanyModule
 from backend.app.models.company_onboarding import CompanyOnboarding
+from backend.app.models.company_scheduler_opt_in import CompanySchedulerOptIn
 from backend.app.models.commerce_connection import (
     CommerceConnection,
     CommerceRawSnapshot,
@@ -170,6 +171,7 @@ __all__ = [
     "CompanyOnboarding",
     "CompanyStatus",
     "CommerceConnection",
+    "CompanySchedulerOptIn",
     "CommerceRawSnapshot",
     "CommerceConnectionStatus",
     "CommerceOAuthState",

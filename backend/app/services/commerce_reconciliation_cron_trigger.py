@@ -22,6 +22,7 @@ JOB = CronJob(
     disabled_message="Commerce reconciliation trigger is disabled in Sandbox. Exiting cleanly (exit 0).",
     unconfigured_message="Commerce reconciliation URL or scheduler token not configured. Exiting cleanly (exit 0).",
     sandbox_flag="SANDBOX_COMMERCE_SYNC_ENABLED",
+    kill_switch="COMMERCE_RECONCILIATION_ENABLED",
 )
 
 

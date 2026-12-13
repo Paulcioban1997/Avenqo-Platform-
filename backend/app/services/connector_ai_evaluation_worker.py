@@ -30,6 +30,9 @@ class _SubprocessScheduler:
 
 def run_once() -> int:
     settings = get_settings()
+    if not settings.connector_ai_scheduler_enabled:
+        logger.warning("Connector AI evaluation cycle skipped: kill switch CONNECTOR_AI_SCHEDULER_ENABLED=false")
+        return 0
     dispatcher = _build_dispatcher()
     dispatcher.attach_scheduler(_SubprocessScheduler())
     service = ConnectorAIEvaluationService(
@@ -37,6 +40,8 @@ def run_once() -> int:
         dispatcher,
         lease_seconds=settings.connector_ai_evaluation_lease_seconds,
         batch_size=settings.connector_ai_evaluation_batch_size,
+        max_attempts=settings.connector_ai_evaluation_max_attempts,
+        backoff_seconds=settings.connector_ai_evaluation_backoff_seconds,
     )
     processed = service.run_due()
     logger.info("Connector AI evaluation cycle completed claimed=%s", processed)

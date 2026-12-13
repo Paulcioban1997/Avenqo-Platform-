@@ -93,6 +93,24 @@ class Settings(BaseSettings):
         le=200,
         alias="CONNECTOR_AI_EVALUATION_BATCH_SIZE",
     )
+    connector_ai_evaluation_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        alias="CONNECTOR_AI_EVALUATION_MAX_ATTEMPTS",
+        description="Claims allowed per evaluation before it is parked as dead_letter.",
+    )
+    connector_ai_evaluation_backoff_seconds: int = Field(
+        default=300,
+        ge=0,
+        alias="CONNECTOR_AI_EVALUATION_BACKOFF_SECONDS",
+        description="Base delay after a failed evaluation; doubles per attempt (capped at 6 hours).",
+    )
+    connector_ai_scheduler_enabled: bool = Field(
+        default=True,
+        alias="CONNECTOR_AI_SCHEDULER_ENABLED",
+        description="Kill switch of the Connector AI cron. false: the route claims nothing.",
+    )
     connector_ai_scheduler_token: str = Field(
         default="",
         alias="CONNECTOR_AI_SCHEDULER_TOKEN",
@@ -100,6 +118,39 @@ class Settings(BaseSettings):
     connector_ai_scheduler_url: str = Field(
         default="",
         alias="CONNECTOR_AI_SCHEDULER_URL",
+    )
+    commerce_reconciliation_enabled: bool = Field(
+        default=True,
+        alias="COMMERCE_RECONCILIATION_ENABLED",
+        description="Kill switch of the commerce reconciliation cron. false: the route claims nothing.",
+    )
+    commerce_reconciliation_company_opt_in: bool | None = Field(
+        default=None,
+        alias="COMMERCE_RECONCILIATION_COMPANY_OPT_IN",
+        description=(
+            "true: only companies listed in company_scheduler_opt_ins are reconciled. "
+            "Unset: required in sandbox/staging, not required elsewhere."
+        ),
+    )
+    commerce_reconciliation_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        alias="COMMERCE_RECONCILIATION_MAX_ATTEMPTS",
+        description="Consecutive failed reconciliations before a connection is parked.",
+    )
+    commerce_reconciliation_backoff_seconds: int = Field(
+        default=900,
+        ge=0,
+        alias="COMMERCE_RECONCILIATION_BACKOFF_SECONDS",
+        description="Base delay after a failed reconciliation; doubles per failure (capped at 6 hours).",
+    )
+    commerce_reconciliation_batch_size: int = Field(
+        default=25,
+        ge=1,
+        le=500,
+        alias="COMMERCE_RECONCILIATION_BATCH_SIZE",
+        description="Maximum connections reconciled by one cron run.",
     )
     commerce_reconciliation_scheduler_url: str = Field(
         default="",
@@ -740,6 +791,12 @@ class Settings(BaseSettings):
         if self.auth_cookie_secure is not None:
             return self.auth_cookie_secure
         return self.environment.lower() in {"production", "prod", "staging", "sandbox"}
+
+    @property
+    def commerce_reconciliation_requires_company_opt_in(self) -> bool:
+        if self.commerce_reconciliation_company_opt_in is not None:
+            return self.commerce_reconciliation_company_opt_in
+        return self.environment.lower() in {"sandbox", "staging"}
 
     @property
     def is_commerce_sync_allowed(self) -> bool:

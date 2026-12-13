@@ -260,6 +260,10 @@ RLS_EXPANSION_0092 = (
 
 RLS_EXPANSION_0104 = ("company_sector_evidence",)
 
+# Not part of TENANT_SCOPED_TABLES: that tuple also drives runtime posture counts, which must not
+# change for a database that has not applied 0113 yet. 0113 applies these policies itself.
+RLS_EXPANSION_0113 = ("company_scheduler_opt_ins",)
+
 TENANT_SCOPED_TABLES = (
     TENANT_SCOPED_TABLES
     + RLS_EXPANSION_0060

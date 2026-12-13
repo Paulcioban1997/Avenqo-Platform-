@@ -259,6 +259,19 @@ def check_rls(connection: Connection, applied: set[str], report: Report) -> None
         report.add("rls.company_sector_evidence.platform_deny", "pass", "restrictive policy present")
     elif "company_sector_evidence" in flags:
         report.add("rls.company_sector_evidence.platform_deny", "fail", "restrictive platform_business_deny policy missing")
+    opt_in = "company_scheduler_opt_ins"
+    if "0113_scheduler_opt_in_retry" not in applied:
+        report.add("rls.company_scheduler_opt_ins", "warn",
+                   "0113 pending: commerce reconciliation reports migration_pending until it is applied")
+    elif opt_in not in flags:
+        report.add("rls.company_scheduler_opt_ins", "fail", "table missing although 0113 is recorded as applied")
+    else:
+        enabled, forced = flags[opt_in]
+        ok = enabled and forced and all(
+            (opt_in, name) in policies for name in (f"{opt_in}_tenant_isolation", "platform_business_deny")
+        )
+        report.add("rls.company_scheduler_opt_ins", "pass" if ok else "fail",
+                   "enabled+forced+tenant policy+platform deny" if ok else f"rls={enabled} forced={forced} policies incomplete")
     if "users" in flags:
         users_rls = flags["users"][0]
         users_policy = ("users", "users_non_platform_access") in policies

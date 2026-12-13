@@ -30,7 +30,10 @@ CHECK_PREFIX = "AVENQO_CRON_CHECK"
 
 _RETRYABLE_STATUS = {502, 503, 504}
 _TRUE_VALUES = {"1", "true", "yes", "on", "y", "t"}
-_DISABLED_TOKENS = {"DISABLED_BY_AUDIT", "disabled"}
+_FALSE_VALUES = {"0", "false", "no", "off", "n", "f", "disabled"}
+DISABLED_TOKENS = frozenset({"disabled_by_audit", "disabled"})
+_DISABLED_TOKENS = DISABLED_TOKENS
+_SAFE_EXTRA_FIELDS = ("status", "candidates", "companies", "skipped", "failed", "dead_lettered", "dry_run")
 _ISOLATED_ENVIRONMENTS = {"sandbox", "staging"}
 _HEALTH_PATH = "/api/v1/health"
 
@@ -47,7 +50,7 @@ class SchedulerTarget:
 
     @property
     def is_disabled(self) -> bool:
-        return self.token in _DISABLED_TOKENS or "disabled" in self.url.lower()
+        return is_disabled_marker(self.token) or "disabled" in self.url.lower()
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,10 +66,23 @@ class CronJob:
     unconfigured_message: str
     sandbox_flag: str | None = None
     require_http_url: bool = False
+    kill_switch: str | None = None
+
+
+def is_disabled_marker(value: str | None) -> bool:
+    """True for the ``DISABLED_BY_AUDIT`` / ``disabled`` sentinels used to park a cron. Never a valid secret."""
+
+    return (value or "").strip().lower() in DISABLED_TOKENS
 
 
 def env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in _TRUE_VALUES
+
+
+def env_flag_off(name: str) -> bool:
+    """True only when the variable is set to an explicit false value (unset keeps the default: on)."""
+
+    return os.environ.get(name, "").strip().lower() in _FALSE_VALUES
 
 
 def read_scheduler_target(url_variable: str) -> SchedulerTarget:
@@ -214,6 +230,11 @@ def run_trigger(
                 body=body_factory(),
             )
         claimed = int(payload.get(count_key, 0))
+        extras = {
+            key: str(payload[key]).lower()
+            for key in _SAFE_EXTRA_FIELDS
+            if key != count_key and isinstance(payload.get(key), (bool, int, str)) and len(str(payload[key])) <= 32
+        }
     except HTTPError as exc:
         print(f"{name} trigger failed http_status={exc.code}", flush=True)
         emit_result(
@@ -250,6 +271,7 @@ def run_trigger(
         attempts=stats.get("attempts", 1),
         duration_ms=duration_ms(),
         target_path=path,
+        **{f"api_{key}" if key == "status" else key: value for key, value in extras.items()},
     )
     return 0
 
@@ -272,6 +294,8 @@ def run_check(spec: CronJob, target: SchedulerTarget) -> int:
     }
     if spec.sandbox_flag:
         fields["sandbox_flag_enabled"] = env_flag(spec.sandbox_flag)
+    if spec.kill_switch:
+        fields["kill_switch_off"] = env_flag_off(spec.kill_switch)
     if not target.url or not target.token or not target.url.startswith(("http://", "https://")):
         print(f"{CHECK_PREFIX} {_format_fields(fields)} status=not_configured", flush=True)
         return 1
@@ -327,11 +351,14 @@ def run_cron_job(
         spec.sandbox_flag and target.is_isolated_environment and not env_flag(spec.sandbox_flag)
     )
     no_http_target = spec.require_http_url and target.is_isolated_environment and not target.url.startswith("http")
-    if target.is_disabled or sandbox_flag_off or no_http_target:
+    kill_switch_off = bool(spec.kill_switch and env_flag_off(spec.kill_switch))
+    if target.is_disabled or kill_switch_off or sandbox_flag_off or no_http_target:
         print(spec.disabled_message, flush=True)
         reason = (
             "audit_disabled"
             if target.is_disabled
+            else "kill_switch"
+            if kill_switch_off
             else "sandbox_flag_off"
             if sandbox_flag_off
             else "no_http_target"
