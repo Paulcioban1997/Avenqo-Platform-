@@ -226,9 +226,16 @@ def test_railway_cron_config_matches_its_image(name) -> None:
 
     assert config["build"]["builder"] == "DOCKERFILE"
     assert config["build"]["dockerfilePath"] == cron["dockerfile"]
-    for pattern in config["build"]["watchPatterns"]:
-        assert (ROOT / pattern).is_file(), pattern
-    assert set(_dockerfile_copies(ROOT / cron["dockerfile"])) <= set(config["build"]["watchPatterns"])
+    patterns = config["build"]["watchPatterns"]
+    for pattern in patterns:
+        if "*" in pattern:
+            assert (ROOT / pattern.split("*", 1)[0]).is_dir(), pattern
+        else:
+            assert (ROOT / pattern).is_file(), pattern
+    assert set(_dockerfile_copies(ROOT / cron["dockerfile"])) <= set(patterns)
+    # A commit touching the shared services or the verification scripts must rebuild the cron image
+    # (an API-only commit that changes neither must not matter, but docs-only commits stay excluded).
+    assert "backend/app/services/**" in patterns and "scripts/**" in patterns
 
     deploy = config["deploy"]
     assert deploy["startCommand"] == f"python -m {cron['module']}"
@@ -430,3 +437,17 @@ def test_offline_verification_script_passes_on_the_repository() -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "FAIL" not in result.stdout
+
+
+def test_result_line_carries_the_railway_build_commit_without_secrets(monkeypatch, capsys) -> None:
+    from backend.app.services import scheduler_http
+
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "4FA0C8E7DEADBEEF0123456789abcdef01234567")
+    scheduler_http.emit_result("commerce_reconciliation", "disabled", "sandbox", reason="sandbox_flag_off")
+    line = capsys.readouterr().out.strip()
+    assert re.match(r"^AVENQO_CRON_RESULT job=commerce_reconciliation status=disabled environment=sandbox ts=\S+ build=4fa0c8e7 reason=sandbox_flag_off$", line), line
+
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "not a sha; token=abc")
+    assert scheduler_http.build_sha() == "unknown"
+    monkeypatch.delenv("RAILWAY_GIT_COMMIT_SHA")
+    assert scheduler_http.build_sha() == "unknown"

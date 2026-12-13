@@ -79,7 +79,11 @@ def audit_repository(results: Results) -> None:
             problems.append("healthcheckPath")
         if "requirements.txt" in dockerfile or "USER 65532" not in dockerfile:
             problems.append("dockerfile")
-        missing = [p for p in config["build"]["watchPatterns"] if not (ROOT / p).is_file()]
+        missing = [
+            p
+            for p in config["build"]["watchPatterns"]
+            if not ((ROOT / p.split("*", 1)[0]).is_dir() if "*" in p else (ROOT / p).is_file())
+        ]
         if missing:
             problems.append(f"watchPatterns missing {missing}")
         _record(results, f"{service} config-as-code", not problems, ", ".join(problems) or f"{cron['schedule']} NEVER-restart")

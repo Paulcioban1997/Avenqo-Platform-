@@ -42,6 +42,8 @@ export default defineRailway((ctx) => {
         "backend/railway.connector-ai-cron.json",
         "backend/app/services/connector_ai_cron_trigger.py",
         "backend/app/services/scheduler_http.py",
+        "backend/app/services/**",
+        "scripts/**",
       ],
     },
     deploy: {
@@ -61,6 +63,8 @@ export default defineRailway((ctx) => {
         "backend/railway.commerce-cron.json",
         "backend/app/services/commerce_reconciliation_cron_trigger.py",
         "backend/app/services/scheduler_http.py",
+        "backend/app/services/**",
+        "scripts/**",
       ],
     },
     deploy: {
