@@ -97,6 +97,16 @@ Settings tab, in this order:
    - `RAILWAY_DOCKERFILE_PATH`: if present, `backend/Dockerfile.commerce-cron` (or delete).
 7. Click **Deploy**.
 
+## Kill switches, dry run and per-company opt-in
+
+Added with migration `0113_scheduler_opt_in_retry` (see `crons-sandbox-reactivation.md` for the full procedure):
+
+- `CONNECTOR_AI_SCHEDULER_ENABLED=false` (cron **and** API): the cron prints `status=disabled reason=kill_switch` and the API answers `{"claimed":0,"status":"disabled"}`.
+- `COMMERCE_RECONCILIATION_ENABLED=false` (cron **and** API): same for the commerce cron/route.
+- A token variable equal to a sentinel (`DISABLED_BY_AUDIT`, `disabled`) is never a valid token: the cron prints `status=disabled reason=audit_disabled`, the API refuses it with 503.
+- Commerce in Sandbox/Staging only touches companies that have a row in `company_scheduler_opt_ins` (job `commerce_reconciliation`). `COMMERCE_RECONCILIATION_COMPANY_OPT_IN=true|false` overrides the default.
+- Dry run: append `?dry_run=true` to `COMMERCE_RECONCILIATION_SCHEDULER_URL`; the result line shows `dry_run=true candidates=N claimed=0` and nothing is reserved or synchronized.
+
 ## How to verify (no manual runs needed)
 
 A Railway deployment `SUCCESS` only proves the image built. A cron is proven by its **run logs**.

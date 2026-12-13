@@ -22,6 +22,7 @@ JOB = CronJob(
     disabled_message="Connector AI evaluation trigger is disabled. Exiting cleanly (exit 0).",
     unconfigured_message="Connector AI scheduler URL or token not configured. Exiting cleanly (exit 0).",
     require_http_url=True,
+    kill_switch="CONNECTOR_AI_SCHEDULER_ENABLED",
 )
 
 

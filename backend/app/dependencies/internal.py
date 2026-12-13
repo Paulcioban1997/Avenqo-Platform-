@@ -13,20 +13,30 @@ from backend.app.core.request_context import request_id_var
 from backend.app.core.tenant_execution import TenantExecutionContext, bind_tenant_execution
 from backend.app.database import get_db
 from backend.app.models import Company
+from backend.app.services.scheduler_http import is_disabled_marker
 from backend.app.services.tenant_rls import apply_tenant_rls
 from shared.ai_engine.contracts import TenantContext
 
 
 def require_internal_service_token(x_avenqo_scheduler_token: str = Header(default="")) -> None:
-    """User JWTs are never accepted here: only the infrastructure scheduler token."""
+    """User JWTs are never accepted here: only the infrastructure scheduler token.
 
-    configured_token = get_settings().connector_ai_scheduler_token
-    if not configured_token:
+    The ``DISABLED_BY_AUDIT`` / ``disabled`` cron sentinels are never a valid API token: configured
+    as the API token they would become a public, well-known secret, so the route is treated as
+    unconfigured (503) instead.
+    """
+
+    configured_token = (get_settings().connector_ai_scheduler_token or "").strip()
+    if not configured_token or is_disabled_marker(configured_token):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Internal scheduler is not configured",
         )
-    if not secrets.compare_digest(x_avenqo_scheduler_token.encode(), configured_token.encode()):
+    # Bytes on both sides: a non-ASCII header must be a 401, never a TypeError/500.
+    if not secrets.compare_digest(
+        x_avenqo_scheduler_token.encode("utf-8", errors="replace"),
+        configured_token.encode("utf-8", errors="replace"),
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid scheduler credentials",

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 R0110 = "0110_platform_health_probes"
 R0111 = "0111_platform_notifications_rls"
 R0112 = "0112_crm_reservation_tables"
+R_HEAD = "0113_scheduler_opt_in_retry"
 CRM_TABLES = ("crm_leads", "crm_contacts", "crm_opportunities", "crm_activities", "product_reservations")
 DENIED = (ProgrammingError, DBAPIError)
 
@@ -315,7 +316,7 @@ def test_0111_and_0112_downgrade_keep_isolation_and_data_and_reupgrade_is_idempo
         assert connection.execute(text("SELECT count(*) FROM crm_leads")).scalar_one() == 1
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == R0112
+    assert pg.version() == R_HEAD
     with pg.engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM crm_leads")).scalar_one() == 1
         assert _privileges(connection, "platform_notifications", "avenqo_app") == {"INSERT"}
@@ -338,7 +339,7 @@ def test_0112_secures_tables_that_historic_create_all_already_made():
                 "SELECT relforcerowsecurity FROM pg_class WHERE relname = 'crm_leads'"
             )).scalar_one() is False
         command.upgrade(database.config, "head")
-        assert database.version() == R0112
+        assert database.version() == R_HEAD
         with database.engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM crm_leads")).scalar_one() == 1
             for table in CRM_TABLES:
