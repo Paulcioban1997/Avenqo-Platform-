@@ -14,34 +14,81 @@ arrêté ou réécrit. Le script par défaut ne change **rien** (aperçu seuleme
 | L'installation existante (`C:\Users\paulm\PMC-AI-Engineering`) n'est jamais écrite | V4 s'installe dans `C:\Users\paulm\PMC-AI-Engineering-V4`. Une racine qui chevauche l'existant est refusée (FAIL critique). Empreinte avant/après comparée (étapes `Z01` à `Z04` après installation, `R90` après retour arrière). |
 | Le checkout Sandbox (`C:\Users\paulm\Avenqo-Platform-`) et les changements locaux non publiés d'Antigravity sont préservés | Jamais écrit. Branche, HEAD et nombre de fichiers modifiés comparés avant/après. Les verrous git (`index.lock`) sont signalés, jamais supprimés. Chaque appel git a un délai maximal (pas de blocage sur une référence figée). |
 | Secrets et DPAPI | Aucun secret lu, affiché ou copié. Les fichiers `.dpapi`, `.env`, jetons sont seulement empreintés (haché salé en mémoire) pour prouver qu'ils n'ont pas bougé. Ils ne sont **pas** copiés dans les sauvegardes. |
-| Ports | 8772 (MCP V4 par défaut) : s'il est occupé par un autre service, l'installation est bloquée avec un port libre proposé. 8768-8771 sont seulement surveillés, jamais ouverts. |
+| Ports | 8772 (MCP V4 par défaut) : s'il est occupé par un autre service, ce service n'est **jamais** arrêté ni modifié ; son propriétaire est identifié et V4 prend automatiquement un port libre (config écrite, réversible). 8768-8771 sont seulement surveillés, jamais ouverts. |
 | Tâches planifiées | Préfixe dédié `PMC-V4` (`PMC-V4-MCP`, `PMC-V4-Watchdog`). Les tâches `PMC-AI-*` existantes ne sont jamais touchées. Une tâche existante n'est jamais remplacée sans demande explicite. |
 | Docker / réseaux isolés | Inventaire en lecture seule. Aucun conteneur ni réseau n'est créé, arrêté ou supprimé. |
 | n8n | Workflows importés **sans écrasement** : seuls les noms inconnus sont importés, toujours **inactifs**. |
 | Aucun téléchargement | Pas d'URL acceptée. Le paquet est un zip local vérifié par SHA-256 (épinglé). Les installeurs de prérequis (optionnels) doivent aussi être des fichiers locaux épinglés. |
 | Réversible | Journal `backups\install-<horodatage>\journal.json`, restauration avec `-Rollback` (voir `ROLLBACK.md`). |
 
-## La commande à lancer (PowerShell 5.1 ou 7)
+## Les trois commandes (PowerShell 5.1 ou 7)
+
+Préparation (une fois) :
 
 1. Télécharger l'artefact `pmc-ai-engineering-bundle` du dernier run vert du workflow
    « PMC AI Engineering » (onglet Actions de la PR), le dézipper une fois (GitHub ajoute une enveloppe) pour
-   obtenir `pmc-ai-engineering-4.0.0.zip`, et le placer dans `C:\Users\paulm\Downloads`.
-2. Relever le SHA-256 affiché dans le résumé du job (« PMC AI Engineering bundle »).
-3. **Aperçu (ne change rien)**, une seule ligne :
+   obtenir `pmc-ai-engineering-4.0.0.zip` et le fichier `pmc-ai-engineering-4.0.0.zip.sha256`, et placer le zip
+   dans `C:\Users\paulm\Downloads`.
+2. Relever le SHA-256 (64 caractères hexadécimaux) affiché dans le **résumé du job** (« PMC AI Engineering
+   bundle ») et le remplacer à la place de `<SHA256_DU_RESUME_CI>` ci-dessous. Le fichier `.sha256` livré avec le
+   zip doit afficher la même valeur ; le résumé du job reste la référence, car un fichier posé à côté du zip ne
+   prouve rien si le zip lui-même a été remplacé.
+
+Chaque commande tient sur **une seule ligne** (à copier-coller telle quelle) et fait, dans cet ordre :
+
+1. calcule le SHA-256 du zip (`Get-FileHash`) et le compare à la valeur attendue ;
+2. **si la valeur diffère, ou si le zip est absent : arrêt immédiat.** Rien n'est extrait, rien n'est exécuté
+   (le reste de la ligne est dans la branche `else`) ;
+3. sinon, `Unblock-File` retire la marque « Mark of the Web » du zip vérifié, le zip est extrait dans un dossier
+   **neuf et unique** `%TEMP%\pmc-v4-<guid>` (aucun dossier fixe n'est vidé ou supprimé) ;
+4. lance l'installateur extrait, qui revérifie lui-même le zip (`-Bundle` + `-ExpectedSha256`, étape `B01`) et
+   que chaque `windows\*.ps1` voisin est identique à la copie du paquet (étape `B02`).
+
+**1. DryRun (aperçu, ne change rien)**
 
 ```powershell
-$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; $s="$env:TEMP\pmc-v4-installer"; Remove-Item $s -Recurse -Force -ErrorAction SilentlyContinue; Expand-Archive -LiteralPath $z -DestinationPath $s; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h }
 ```
 
-4. Lire le rapport. S'il n'y a aucun `FAIL`, relancer la **même** commande avec `-Apply` à la fin :
+Lire le rapport. S'il n'y a aucun `FAIL`, passer à l'étape suivante.
+
+**2. Apply (installe V4 à côté de l'existant)**
 
 ```powershell
-... -Bundle $z -ExpectedSha256 $h -Apply
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h -Apply }
 ```
 
-`-ExecutionPolicy Bypass` ne vaut que pour ce processus ; la politique de la machine n'est pas modifiée.
-Les scripts sont extraits du zip vérifié ; le script contrôle de plus que chaque `windows\*.ps1` voisin est
-identique à la copie du paquet (étape `B02`).
+**3. Rollback (annule ce que cette installation a créé ; voir `ROLLBACK.md`)**
+
+```powershell
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Rollback -Apply }
+```
+
+(Sans `-Apply`, `-Rollback` n'affiche que le plan.)
+
+### Pourquoi `-ExecutionPolicy Bypass`, et ce que cela ne fait pas
+
+Les scripts du paquet ne sont pas signés Authenticode : sur une machine en `AllSigned`/`RemoteSigned`, PowerShell
+refuserait de les lancer. Leur authenticité est donc garantie par le **SHA-256 épinglé**, vérifié **avant**
+l'extraction. L'option est passée sur la ligne de commande du seul processus `powershell` enfant : elle
+disparaît à la fin de ce processus et ne modifie ni la politique de la machine, ni celle de l'utilisateur
+(`Get-ExecutionPolicy -List` est identique avant/après). Elle ne désactive pas Windows Defender, SmartScreen,
+AMSI, le contrôle de compte d'utilisateur ni la marque « Mark of the Web » des autres fichiers téléchargés : le
+seul `Unblock-File` est appliqué au zip que **vous** venez de vérifier. Aucune commande ne contient
+`Set-ExecutionPolicy`, ni exclusion Defender, ni `Remove-Item -Recurse -Force`.
+
+Le dossier `%TEMP%\pmc-v4-<guid>` (quelques centaines de Ko) reste après l'exécution ; l'application installée vit
+dans `C:\Users\paulm\PMC-AI-Engineering-V4`, pas dans ce dossier. Pour le supprimer, dans la **même** fenêtre
+(la variable `$s` est celle de la commande, le chemin est vérifié avant de supprimer exactement ce dossier) :
+
+```powershell
+if ((Split-Path -Parent $s) -eq $env:TEMP -and (Split-Path -Leaf $s) -match '^pmc-v4-[0-9a-f]{32}$') { Remove-Item -LiteralPath $s -Recurse }
+```
+
+Les commandes ci-dessus sont testées dans le cloud par `tests/test_windows_bootstrap.py` (pwsh 7 réel, zip réel,
+zip altéré refusé sans aucune extraction). Elles n'ont **jamais** été lancées dans Windows PowerShell 5.1 sur le
+PC de Paul (voir NOT_RUN) ; la syntaxe est vérifiée compatible 5.1 par PSScriptAnalyzer (`PSUseCompatibleSyntax`,
+`PSUseCompatibleCommands`, profil Windows PowerShell 5.1) et par un test d'opérateurs réservés à PowerShell 7.
 
 ## Ce que fait `-Apply`, dans l'ordre
 
@@ -65,15 +112,36 @@ La validation fait tourner une mission réelle de bout en bout, mais sur un **d�
 (création d'une branche et d'un worktree dans son `.git`, jamais de modification de l'arbre de travail) il faut
 passer `-ValidateOnSandbox` explicitement.
 
-## Conflits de port
+## Conflits de port (8772)
+
+Si le port MCP par défaut (8772) est occupé, l'installateur **ne l'arrête, ne le désactive et ne le modifie
+jamais**. Il identifie d'abord le propriétaire, sans rien changer :
+
+- PID, nom du processus et ligne de commande (les valeurs après `--token`, `--key`, `--password`, `--secret`,
+  `--auth`... et les chaînes qui ressemblent à un secret sont remplacées par `[REDACTED]`) ;
+- signature de santé (`/healthz`) : MCP V4 déjà actif (conservé, pas de second démarrage), autre service PMC/AVENQO
+  (champ `service` du JSON), service HTTP non PMC, ou écouteur TCP non identifié.
 
 ```text
-[FAIL] P-MCP MCP port 8772 - CONFLICT: port is used by another service (...). Nothing was replaced. Re-run with -McpPort 8773
+[PASS] P-MCP MCP port 8772 -> 8773 - CONFLICT on port 8772: used by an HTTP service that is not PMC ...; owner: pid 4242, process python, command line: ... --token=[REDACTED]. The old service is left running and untouched. V4 will use free port 8773 instead; ...
 ```
 
-Rien n'est arrêté ni remplacé. Choisir le port proposé : `-McpPort 8773`. Le choix est écrit dans la
-configuration ; une configuration existante garde son port sauf `-McpPort` explicite. Un MCP V4 déjà actif sur
-le port est reconnu (`/healthz`, service `pmc-ai-engineering`) et n'est pas redémarré.
+Puis, **sans** `-McpPort` explicite, V4 choisit le premier port libre au-dessus (jamais 8768-8771) :
+
+| Où le port est exposé | Détail |
+|---|---|
+| `config\pmc-ai.json` | `ports.mcp` et l'URL `/healthz` du service `mcp` (le MCP, le watchdog et `Test-PmcHealth.ps1` lisent ce fichier). Config déjà existante : seuls ces deux champs changent, l'ancienne copie est sauvegardée. |
+| `config\port-resolution.json` | Enregistrement lisible : port demandé, port choisi, propriétaire (ligne de commande masquée), URL MCP et URL n8n. |
+| Workflows n8n importés | `host.docker.internal:8772` est remplacé par le port choisi dans les copies importées (inactives). Les workflows déjà présents dans n8n ne sont jamais réécrits : s'ils visent V4, changer leur URL à la main. |
+| `install-state.json`, journal, rapport | `mcp_port` = port choisi ; le rapport contient `port_resolution` (ligne `P-MCP`, étapes `X04a`, `X04d`, `X05b`). |
+
+Tout est annulé par `-Rollback -Apply` (config précédente restaurée depuis la sauvegarde, enregistrement déplacé
+à côté, MCP arrêté seulement s'il a été lancé par l'installateur). Les missions et services existants ne sont pas
+concernés : les missions vivent dans `data\`, les anciens services 8768-8771 ne sont que surveillés.
+
+Un `-McpPort` **explicite** occupé n'est jamais remplacé automatiquement : `FAIL` critique, rien n'est écrit, avec
+le port libre proposé (`Re-run with -McpPort 8773`). Une configuration V4 existante garde son port sauf conflit,
+et un MCP V4 déjà actif sur le port est reconnu (`/healthz`, service `pmc-ai-engineering`) et n'est pas redémarré.
 
 ## Adaptateurs (`config\adapters.json`)
 
@@ -115,8 +183,12 @@ démarrage), transmis par variable d'environnement au processus de validation se
 
 - Inscription réelle au Planificateur de tâches Windows et redémarrage automatique.
 - DPAPI (protection/lecture des secrets) : seulement empreinte des fichiers, aucun déchiffrement.
-- Compatibilité PowerShell 5.1 (les scripts sont ASCII, sans syntaxe PowerShell 7 exclusive, parsés avec
-  PowerShell 7 dans le cloud ; l'exécution réelle sous 5.1 reste à confirmer).
+- Compatibilité PowerShell 5.1 : les scripts sont ASCII, vérifiés avec PSScriptAnalyzer (profil Windows PowerShell
+  5.1) et un test d'opérateurs PowerShell 7, mais exécutés seulement avec pwsh 7 dans le cloud ; l'exécution réelle
+  sous 5.1 (dont les trois commandes ci-dessus) reste à confirmer.
+- Recherche du propriétaire d'un port sous Windows (`Get-NetTCPConnection` + `Win32_Process`, nécessite parfois
+  les droits administrateur pour lire la ligne de commande d'un autre compte) : testée seulement avec la lecture
+  `/proc` de Linux.
 - Docker, n8n, Ollama, OpenCode, Aider, Codex CLI réels (le cloud utilise des exécutables simulés, étiquetés).
   Le format réel de sortie de `n8n list:workflow` n'a été testé que sur une simulation.
 - Connecteur ChatGPT, mission pilotée par un modèle local, relance après redémarrage du PC.

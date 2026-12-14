@@ -4,13 +4,23 @@
 #>
 param(
     [int[]]$ServicePorts = @(8768, 8769, 8770, 8771),
-    [int]$McpPort = 8772,
+    [int]$McpPort = 0,
+    [string]$Root = (Join-Path $env:USERPROFILE 'PMC-AI-Engineering-V4'),
     [int]$OllamaPort = 11434,
     [int]$N8nPort = 5678,
     [switch]$SkipDocker
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Initialize-PmcEncoding
+
+# The installer may have chosen another MCP port after a conflict: the single source of truth is config\pmc-ai.json.
+if ($McpPort -eq 0) {
+    $McpPort = 8772
+    $cfgFile = Join-Path $Root 'config\pmc-ai.json'
+    if (Test-Path -LiteralPath $cfgFile) {
+        try { $cfgPort = [int]((Read-TextTolerant -Path $cfgFile) | ConvertFrom-Json).ports.mcp; if ($cfgPort -gt 0) { $McpPort = $cfgPort } } catch { }
+    }
+}
 
 $checks = @()
 foreach ($p in $ServicePorts) {
