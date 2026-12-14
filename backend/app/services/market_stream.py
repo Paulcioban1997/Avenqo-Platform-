@@ -392,7 +392,7 @@ def _safe_text(value: object, limit: int = 120) -> str:
 
 
 def _expected_accept(key: str) -> str:
-    return base64.b64encode(hashlib.sha1(key.encode() + _WS_GUID).digest()).decode()
+    return base64.b64encode(hashlib.sha1(key.encode() + _WS_GUID, usedforsecurity=False).digest()).decode()
 
 
 def _is_timeout(exc: BaseException) -> bool:
