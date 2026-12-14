@@ -244,7 +244,7 @@ def run_trigger(
             if key != count_key and isinstance(payload.get(key), (bool, int, str)) and len(str(payload[key])) <= 32
         }
     except HTTPError as exc:
-        print(f"{name} trigger failed http_status={exc.code}", flush=True)
+        print(f"{name} trigger failed http_status={exc.code}", file=sys.stderr, flush=True)
         emit_result(
             job_id,
             "failed",
@@ -257,7 +257,7 @@ def run_trigger(
         )
         return 1
     except Exception as exc:
-        print(f"{name} trigger failed error_class={type(exc).__name__}", flush=True)
+        print(f"{name} trigger failed error_class={type(exc).__name__}", file=sys.stderr, flush=True)
         emit_result(
             job_id,
             "failed",

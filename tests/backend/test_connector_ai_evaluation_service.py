@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from sqlalchemy import create_engine, select
@@ -11,6 +12,7 @@ import pytest
 from backend.app.models import (
     Base,
     Company,
+    CompanyStatus,
     ConnectorDatasetEvaluation,
     Dataset,
     DatasetEvaluationStatus,
@@ -258,3 +260,106 @@ def test_connector_snapshot_queues_one_evaluation_per_generation(provider) -> No
         assert evaluations[0].dataset_generation == 2
         assert evaluations[0].changed_records == 3
         assert evaluations[0].connection_id == connection_id
+
+
+class _ForbiddenDispatcher:
+    """Any call means a model/drift evaluation was started: forbidden when nothing is eligible."""
+
+    def evaluate_connector_dataset(self, *args, **kwargs):
+        raise AssertionError("no evaluation (model/AI work) may start when nothing is eligible")
+
+    def __getattr__(self, name):
+        raise AssertionError(f"dispatcher.{name} must not be touched when nothing is eligible")
+
+
+def test_no_company_and_no_work_means_zero_claims_and_no_ai_call() -> None:
+    factory = _session_factory()
+
+    assert ConnectorAIEvaluationService(factory, _ForbiddenDispatcher()).run_due() == 0
+
+    _seed_companies(factory, uuid4())
+    assert ConnectorAIEvaluationService(factory, _ForbiddenDispatcher()).run_due() == 0
+
+
+def test_nothing_eligible_never_reaches_the_dispatcher_and_changes_no_row() -> None:
+    factory = _session_factory()
+    active, suspended = uuid4(), uuid4()
+    _seed_companies(factory, active, suspended)
+    with factory() as session:
+        session.get(Company, suspended).status = CompanyStatus.SUSPENDED
+        future = _evaluation(company_id=active, connection_id=uuid4(), dataset_id=uuid4(), generation=1)
+        future.due_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        live_lease = _evaluation(
+            company_id=active,
+            connection_id=uuid4(),
+            dataset_id=uuid4(),
+            generation=1,
+            status=DatasetEvaluationStatus.CLAIMED,
+            lease_expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        )
+        parked = _evaluation(
+            company_id=active,
+            connection_id=uuid4(),
+            dataset_id=uuid4(),
+            generation=1,
+            status=DatasetEvaluationStatus.FAILED,
+        )
+        parked.decision = "dead_letter"
+        done = _evaluation(
+            company_id=active,
+            connection_id=uuid4(),
+            dataset_id=uuid4(),
+            generation=1,
+            status=DatasetEvaluationStatus.COMPLETED,
+        )
+        inactive_company = _evaluation(company_id=suspended, connection_id=uuid4(), dataset_id=uuid4(), generation=1)
+        session.add_all([future, live_lease, parked, done, inactive_company])
+        session.commit()
+        before = {row.id: (row.status, row.attempt_count, row.decision) for row in session.scalars(select(ConnectorDatasetEvaluation))}
+
+    assert ConnectorAIEvaluationService(factory, _ForbiddenDispatcher()).run_due() == 0
+
+    with factory() as session:
+        after = {row.id: (row.status, row.attempt_count, row.decision) for row in session.scalars(select(ConnectorDatasetEvaluation))}
+    assert after == before
+
+
+def test_route_answers_200_claimed_zero_and_builds_no_model_work_when_nothing_is_due(monkeypatch) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.app.database.session import get_session_factory
+    from backend.app.dependencies import internal
+    from backend.app.dependencies.training import get_training_dispatcher
+    from backend.app.routers import internal_connector_ai
+
+    settings = SimpleNamespace(
+        connector_ai_scheduler_token="expected",
+        connector_ai_scheduler_enabled=True,
+        connector_ai_evaluation_lease_seconds=60,
+        connector_ai_evaluation_batch_size=5,
+        connector_ai_evaluation_max_attempts=3,
+        connector_ai_evaluation_backoff_seconds=10,
+    )
+    monkeypatch.setattr(internal, "get_settings", lambda: settings)
+    monkeypatch.setattr(internal_connector_ai, "get_settings", lambda: settings)
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    _seed_companies(factory, uuid4(), uuid4())
+    app = FastAPI()
+    app.include_router(internal_connector_ai.router, prefix="/internal")
+    app.dependency_overrides[get_session_factory] = lambda: factory
+    app.dependency_overrides[get_training_dispatcher] = lambda: _ForbiddenDispatcher()
+
+    with TestClient(app) as client:
+        unauthorized = client.post("/internal/connector-ai/evaluate")
+        response = client.post("/internal/connector-ai/evaluate", headers={"X-Avenqo-Scheduler-Token": "expected"})
+
+    assert unauthorized.status_code == 401
+    assert response.status_code == 200
+    assert response.json() == {"claimed": 0, "status": "ok"}
