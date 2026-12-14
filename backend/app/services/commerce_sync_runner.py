@@ -13,7 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import Table, and_, or_, select, update
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.models import (
@@ -237,11 +237,16 @@ class CommerceSyncRunner:
                     backoff_seconds=settings.commerce_reconciliation_backoff_seconds,
                     report=report,
                 )
-            except DBAPIError:
+            except ProgrammingError:
                 # The schema changed under us (column or opt-in table vanished): nothing is processed.
                 logger.exception("Commerce reconciliation candidate query failed; treating as migration_pending")
                 report.status = "migration_pending"
                 return report
+            except DBAPIError:
+                # Timeout / connection error on one company: never let it stop the other companies.
+                logger.exception("Commerce reconciliation candidate query failed company=%s", company_id)
+                report.failed += 1
+                continue
             if candidates is None:
                 continue
             report.companies += 1

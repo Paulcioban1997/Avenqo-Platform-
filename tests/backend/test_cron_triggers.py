@@ -148,9 +148,13 @@ def test_cron_failure_exits_nonzero_without_leaking_url_or_token(cron_env, monke
     monkeypatch.setattr("backend.app.services.scheduler_http.post_scheduler_json", unauthorized)
 
     assert connector_cron.main() == 1
-    output = capsys.readouterr().out
+    captured = capsys.readouterr()
+    output = captured.out
     assert "http_status=401" in output
     assert TOKEN not in output and "sandbox-api.test" not in output and "pw@" not in output
+    assert "Connector AI evaluation trigger failed http_status=401" in captured.err
+    assert "trigger failed" not in output
+    assert TOKEN not in captured.err and "sandbox-api.test" not in captured.err and "pw@" not in captured.err
 
 
 class _SchedulerHandler(BaseHTTPRequestHandler):

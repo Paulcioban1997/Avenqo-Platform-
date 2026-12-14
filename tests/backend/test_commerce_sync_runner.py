@@ -304,3 +304,101 @@ def test_failed_connection_can_be_reserved_again(tmp_path) -> None:
         assert connection.status == CommerceConnectionStatus.SYNCING.value
         with pytest.raises(Exception, match="already running"):
             service.reserve(TenantContext(company_id=company.id), connection.id)
+
+
+def _company(session, slug: str) -> Company:
+    company = Company(
+        name=slug,
+        slug=slug,
+        email=f"{slug}@example.com",
+        country="Canada",
+        timezone="America/Toronto",
+        industry="Retail",
+        subscription_plan="professional",
+    )
+    session.add(company)
+    session.flush()
+    return company
+
+
+def _forbidden_factory(_session):
+    raise AssertionError("no commerce service (provider call) may be built when nothing is eligible")
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_with_nothing_eligible_builds_no_service_and_reports_zero(tmp_path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'commerce-nothing.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    runner = CommerceSyncRunner(factory, _forbidden_factory)
+
+    empty = await runner.reconcile_report()
+    assert (empty.status, empty.claimed, empty.candidates) == ("ok", 0, 0)
+
+    with factory() as session:
+        company = _company(session, "idle")
+        session.add_all(
+            [
+                CommerceConnection(
+                    company_id=company.id,
+                    provider="shopify",
+                    external_account_id="disconnected.myshopify.com",
+                    encrypted_credentials="encrypted",
+                    status=CommerceConnectionStatus.DISCONNECTED.value,
+                ),
+                CommerceConnection(
+                    company_id=company.id,
+                    provider="woocommerce",
+                    external_account_id="https://auth.example.com",
+                    encrypted_credentials="encrypted",
+                    status=CommerceConnectionStatus.ERROR.value,
+                    error_category="reauthorization_required",
+                ),
+            ]
+        )
+        session.commit()
+
+    report = await runner.reconcile_report()
+    assert (report.claimed, report.candidates, report.failed) == (0, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_one_company_query_failure_does_not_stop_the_other_companies(tmp_path, monkeypatch) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'commerce-isolated-failure.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        broken, healthy = _company(session, "broken"), _company(session, "healthy")
+        for company in (broken, healthy):
+            session.add(
+                CommerceConnection(
+                    company_id=company.id,
+                    provider="shopify",
+                    external_account_id=f"{company.slug}.myshopify.com",
+                    encrypted_credentials="encrypted",
+                    status=CommerceConnectionStatus.READY.value,
+                )
+            )
+        session.commit()
+        broken_id, healthy_id = broken.id, healthy.id
+
+    service = _ReconciliationService()
+    runner = CommerceSyncRunner(factory, lambda _: service)
+    monkeypatch.setattr(runner, "_active_company_ids", lambda: [broken_id, healthy_id])
+    real_candidates = runner._company_candidates
+
+    def flaky(company_id, **kwargs):
+        if company_id == broken_id:
+            raise OperationalError("SELECT 1", {}, Exception("statement timeout"))
+        return real_candidates(company_id, **kwargs)
+
+    monkeypatch.setattr(runner, "_company_candidates", flaky)
+
+    report = await runner.reconcile_report()
+
+    assert report.status == "ok"
+    assert report.failed == 1 and report.claimed == 1
+    assert service.synchronized == [(healthy_id, service.synchronized[0][1])]
+    assert service.synchronized[0][0] == healthy_id
