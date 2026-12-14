@@ -1027,3 +1027,47 @@ def test_worker_thread_with_real_event_stops_during_cooldown_wait():
     thread.join(timeout=2)
     assert not thread.is_alive()
     assert len(script.calls) == 1
+
+
+def test_stream_logs_follow_the_railway_rule_info_and_warning_on_stdout_errors_on_stderr():
+    import os
+    import subprocess
+    import sys
+    import textwrap
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    script = textwrap.dedent(
+        """
+        import logging
+        from backend.app.core.logging import configure_logging
+        configure_logging("INFO")
+        from backend.app.services import market_stream as ms
+
+        class Refused:
+            def __call__(self, *args, **kwargs):
+                raise ms.StreamFailure("handshake", "http_451", http_status=451)
+
+        worker = ms.ProviderWorker("binance", "stream.example.invalid", 443, "/ws", lambda m: None, connector=Refused())
+        worker.run_once()
+        ms.logger.warning("Market stream stop incomplete threads=x")
+        ms.build_workers = lambda: (_ for _ in ()).throw(RuntimeError("boom"))
+        ms.start_market_stream()
+        """
+    )
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("RAILWAY_") and key not in {"PYTEST_CURRENT_TEST", "LOG_FORMAT", "AVENQO_MARKET_STREAM"}
+    }
+    environment.update({"PYTHONPATH": str(root), "ENVIRONMENT": "test"})
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, env=environment, cwd=root, timeout=60, check=True
+    )
+    assert "Market stream failure provider=binance phase=handshake" in result.stdout
+    assert "http_status=451" in result.stdout
+    assert "Market stream stop incomplete" in result.stdout
+    assert "Market stream failure" not in result.stderr
+    assert "Market stream could not start" in result.stderr
+    assert "RuntimeError" in result.stderr
+    assert "Market stream could not start" not in result.stdout
