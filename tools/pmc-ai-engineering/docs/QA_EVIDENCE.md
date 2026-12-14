@@ -13,39 +13,45 @@ Périmètre : AVENQO Sandbox uniquement. Aucun accès à Production ni FISQORA, 
 | #235 | `cursor/pmc-engine-adapters` | Moteurs interchangeables : structuré, Aider, OpenCode, Codex (désactivé par défaut) + superviseur, failover, budgets |
 | #236 | `cursor/pmc-windows-install-12b7` | `windows/Install-PMC-V4.ps1` (aperçu par défaut, `-Apply`, `-Rollback`), docs WINDOWS_INSTALL / ROLLBACK |
 | #237 | `cursor/pmc-mcp-publish` | MCP streamable-HTTP conforme (client `mcp` officiel), anciens noms conservés en alias, PR GitHub par mission |
+| #239 | `cursor/pmc-windows-hardening-585d` | Installateur : SHA-256 vérifié avant extraction, résolution sûre du conflit du port 8772, sidecar `.sha256` et revérification de l'artefact en CI |
+| #241 | `cursor/pmc-mcp-oauth-clean-049f` | Couche OAuth 2.1 du serveur MCP (découverte, DCR limité à ChatGPT, code + PKCE S256, refresh rotatif), désactivée par défaut |
+| #242 | `cursor/pmc-resume-proof-5c21` | Preuve de reprise au niveau processus, fencing des baux, libération du verrou lourd à la récupération, V13 kill/reprise |
+| #238 | `cursor/pmc-v4-final` | Consolidation de tout ce qui précède, base = branche d'intégration Sandbox |
 
-Un seul conflit lors des fusions : le bloc d'imports de `pmc_ai/pipeline.py` (les deux jeux d'imports ont été conservés).
-`pyproject.toml`, workflow et README ont fusionné sans conflit.
+Fusions #235-#237 : un seul conflit (bloc d'imports de `pmc_ai/pipeline.py`, les deux jeux conservés). Fusions #239, #241, #242 : aucun conflit.
 
-## 2. Résultats mesurés (cette branche, cloud Linux)
+## 2. Résultats mesurés (branche finale, cloud Linux)
 
 Commande : `python3 -m pytest -p no:cacheprovider -o addopts="" -q -rs` dans `tools/pmc-ai-engineering`, avec
 `PMC_AIDER_BIN`, `PMC_OPENCODE_BIN` (vrais binaires), `pwsh` 7 réel, `PMC_E2E_SOURCE_REPO` (clone du dépôt Sandbox) et
 les dépendances backend pour l'étape QA réelle.
 
-**333 tests passés, 0 échec, 0 ignoré** (durée 8 min 45 s). Sans les binaires aider/opencode (cas de la CI), les 14 tests
-`stub_backed` sont ignorés (voulu). `pyflakes` : aucune alerte dans `pmc_ai/`.
+**526 tests collectés : 525 passés + 1 ignoré lors de la passe complète (14 min 28 s), 0 échec.** Le test ignoré
+(`test_psscriptanalyzer_windows_powershell_5_1_profile_is_clean`) exige PSScriptAnalyzer : après installation du module
+(`Install-Module PSScriptAnalyzer`), `tests/test_windows_bootstrap.py` complet repasse (29 passés) ; soit **526 passés**,
+0 échec. Sans les binaires aider/opencode (cas de la CI), les 14 tests `stub_backed` de `test_engines_real_stub.py` sont ignorés
+(voulu). `pyflakes` : aucune alerte dans `pmc_ai/`.
 
-**Ajout OAuth 2.1 (branche `cursor/pmc-mcp-oauth-049f`)** : 129 tests nouveaux (462 collectés au total), tous exécutés sans aucune
-modification des 333 précédents : `test_oauth.py` 76 (noyau, horloge simulée), `test_oauth_http.py` 45 (vrai serveur sur socket réel + client
-HTTP brut : DCR, code + PKCE, refresh rotatif, tests négatifs : mauvais verifier, code rejoué, jeton expiré/révoqué, mauvaise audience,
-élévation de portée, redirection invalide, Host/Origin/X-Forwarded-Proto, surface de routes fermée, CLI) et `test_mcp_oauth_conformance.py` 8
-(client MCP officiel avec jetons OAuth, **et** `OAuthClientProvider` du SDK qui réalise seul découverte, DCR, PKCE, échange et refresh). Aucun
-secret littéral : PIN et jetons sont générés à l'exécution. Ce qui n'est pas prouvé : le vrai ChatGPT (voir `CHATGPT_CONNECTION.md`, section 9).
+Apport des PR #239 (durcissement Windows : hash vérifié avant extraction, port 8772), #241 (OAuth 2.1 : `test_oauth.py` 76,
+`test_oauth_http.py` 45 sur vrai socket, `test_mcp_oauth_conformance.py` 8 avec client MCP officiel et `OAuthClientProvider`
+du SDK) et #242 (preuve de reprise au niveau processus : `test_resume_proof.py` 10, `test_engines_proc.py` 7,
+`test_ollama_routing_proc.py` 7, kill -9 réel de workers et du superviseur MCP). Aucun secret littéral : PIN, jetons et vecteurs
+sont générés ou assemblés à l'exécution.
 
 | Étiquette | Tests | Signification |
 |---|---|---|
-| `real_git` | 68 | dépôts git réels (remote bare), `git` réel |
-| `simulated` | 66 | faux exécutables / faux fournisseurs : la gestion de processus, timeouts, argv sont réels, le moteur ou le service distant est simulé |
-| `stub_backed` | 14 | VRAIS `aider` 0.86.2 et `opencode` 1.19.6 contre un serveur compatible OpenAI **scripté** : aucun vrai modèle |
+| `real_git` | 92 | dépôts git réels (remote bare), `git` réel |
+| `simulated` | 80 | faux exécutables / faux fournisseurs : processus, timeouts, argv réels, moteur ou service distant simulé |
+| `stub_backed` | 21 | VRAIS `aider` 0.86.2 et `opencode` 1.19.6 contre un serveur compatible OpenAI **scripté** : aucun vrai modèle |
 | `e2e` | 1 | mission complète sur un clone du dépôt Sandbox |
-| sans étiquette | 236 | unitaires (état, contexte, routeur, MCP, n8n, scripts PowerShell parsés/exécutés avec `pwsh`) |
+| sans étiquette | 405 | unitaires, OAuth sur socket réel, MCP, n8n, scripts PowerShell parsés/exécutés avec `pwsh` |
 
-Les étiquettes peuvent se cumuler (un test peut être `real_git` et `simulated`), d'où un total différent de 333.
+Les étiquettes peuvent se cumuler, d'où un total différent de 526.
 
-Réparti par fichier : publish_security 49, engines_supervisor 30, engines_adapters_sim 28, bundle_windows 26, edit_engine 22,
-scrub_memory 20, engines_validation 16, windows_install 15, state 15, pipeline 15, engines_real_stub 14, mcp 13,
-context_router 13, recovery_deploy 11, mcp_security 11, n8n_config 9, mcp_http 9, mcp_conformance 8, oauth 76, oauth_http 45, mcp_oauth_conformance 8, engines_pipeline 8, e2e 1.
+Réparti par fichier : oauth 76, publish_security 49, oauth_http 45, engines_supervisor 30, windows_bootstrap 29, engines_adapters_sim 28,
+bundle_windows 26, edit_engine 22, scrub_memory 20, state 18, engines_validation 16, windows_install 15, pipeline 15, engines_real_stub 14,
+mcp 13, context_router 13, recovery_deploy 11, mcp_security 11, resume_proof 10, n8n_config 9, mcp_http 9, windows_port_conflict 8,
+mcp_oauth_conformance 8, mcp_conformance 8, engines_pipeline 8, engines_proc 7, ollama_routing_proc 7, e2e 1.
 
 ## 3. Ce qui est réel vs simulé
 
