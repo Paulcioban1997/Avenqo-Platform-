@@ -16,6 +16,7 @@ Scope: AVENQO Sandbox only. It structurally refuses production hosts, `main`/`ma
 | `pmc_ai/pipeline.py` | workspace -> edit -> QA -> review -> preview -> (owner approval) publish -> deploy |
 | `pmc_ai/review.py`, `qa.py`, `git_ops.py` | review gate, config-only QA profiles, non-force git |
 | `pmc_ai/mcp_server.py` | MCP JSON-RPC server, strict allowlist, scopes, audit, owner PIN + challenge approvals |
+| `pmc_ai/engines/` | interchangeable editing engines (OpenCode, Aider, Codex CLI, V4 structured) with supervisor, failover, validation, isolated worktrees; opt-in, see `docs/ADAPTERS.md` |
 | `pmc_ai/memory.py`, `scrub.py`, `audit.py` | secret/tenant-free memory, scrubbing, hash-chained audit |
 | `pmc_ai/recovery.py` | watchdog with backoff, attempt limits, circuit breaker, single-instance lock |
 | `n8n/` | 3 importable workflows (intake, tick, health watch) |
