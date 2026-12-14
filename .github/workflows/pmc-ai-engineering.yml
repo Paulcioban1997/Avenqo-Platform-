@@ -22,6 +22,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      bundle_sha256: ${{ steps.bundle.outputs.sha256 }}
     defaults:
       run:
         working-directory: tools/pmc-ai-engineering
@@ -56,20 +58,62 @@ jobs:
           python scripts/make_bundle.py --out "$RUNNER_TEMP/dist2" | grep '^sha256:' | awk '{print $2}' > "$RUNNER_TEMP/second.txt"
           test "$(cat "$RUNNER_TEMP/second.txt")" = "$(grep '^sha256:' "$RUNNER_TEMP/bundle.txt" | awk '{print $2}')"
 
+      - name: Write the SHA-256 sidecar next to the bundle
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          test "$(ls -- *.zip | wc -l)" = 1
+          sha256sum -- *.zip > "$(ls -- *.zip).sha256"
+          cat -- *.sha256
+          sha256sum -c -- *.sha256
+
       - name: Publish bundle hash in the job summary
         run: |
           {
             echo "### PMC AI Engineering bundle"
             echo "sha256: \`${{ steps.bundle.outputs.sha256 }}\`"
             echo "commit: \`${{ github.sha }}\`"
+            echo "sidecar (inside the artifact): \`$(cd "$RUNNER_TEMP/dist" && ls -- *.sha256)\`"
             echo "Compare this hash with the one printed by \`python scripts/make_bundle.py\` on your machine before running Update-PmcAi.ps1."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: pmc-ai-engineering-bundle
-          path: ${{ runner.temp }}/dist/*.zip
+          path: |
+            ${{ runner.temp }}/dist/*.zip
+            ${{ runner.temp }}/dist/*.zip.sha256
           if-no-files-found: error
+
+  verify-bundle-artifact:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pmc-ai-engineering-bundle
+          path: ${{ runner.temp }}/downloaded
+
+      - name: Re-hash the downloaded artifact and compare
+        env:
+          EXPECTED_SHA256: ${{ needs.test.outputs.bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/downloaded"
+          ls -l
+          test "$(ls -- *.zip | wc -l)" = 1
+          zip="$(ls -- *.zip)"
+          actual="$(sha256sum -- "$zip" | awk '{print $1}')"
+          sidecar="$(awk '{print $1}' "$zip.sha256")"
+          test -n "$EXPECTED_SHA256"
+          test "$actual" = "$EXPECTED_SHA256"
+          test "$actual" = "$sidecar"
+          sha256sum -c -- "$zip.sha256"
+          python3 -m zipfile -t "$zip"
+          {
+            echo "### PMC AI Engineering bundle - artifact re-verified"
+            echo "Downloaded artifact re-hashed to \`$actual\` (equal to the build step and to the \`$zip.sha256\` sidecar)."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   e2e-real-sandbox-repo:
     runs-on: ubuntu-latest

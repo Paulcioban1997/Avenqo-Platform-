@@ -197,7 +197,7 @@ class Env:
                     (d / name).symlink_to(src)
         return d
 
-    def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None):
+    def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None, port=True):
         env = {**os.environ, "FAKE_STATE": str(self.state)}
         if with_path:
             env["PATH"] = str(self.bin) + os.pathsep + os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
@@ -208,8 +208,9 @@ class Env:
         (self.tmp / "home").mkdir(exist_ok=True)
         if extra_env:
             env.update(extra_env)
+        port_args = ["-McpPort", str(self.port)] if port else []
         cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
-               "-SandboxRepoPath", str(self.sandbox), "-McpPort", str(self.port), "-ReportPath", str(self.report), *args]
+               "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *args]
         return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout, stdin=subprocess.DEVNULL)
 
     def steps(self) -> dict:

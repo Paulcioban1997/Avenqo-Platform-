@@ -15,7 +15,9 @@
   Hard rules enforced by code:
    - The existing install (-LegacyRoot), the Sandbox checkout (-SandboxRepoPath), DPAPI/secret files, Docker
      containers/networks and existing scheduled tasks/n8n workflows are NEVER written. Fingerprints before/after are compared.
-   - A busy MCP port (8772 by default; 8768-8771 are only watched) blocks the install: no service is replaced.
+   - A busy MCP port (8772 by default; 8768-8771 are only watched) never stops or replaces the old service: the owner
+     (pid, name, redacted command line, healthz signature) is reported, and V4 uses a free alternative port that is
+     written to config\pmc-ai.json (+ port-resolution.json, n8n URLs) and undone by -Rollback. An explicit -McpPort is never changed.
    - Nothing is downloaded. The app comes from a local bundle pinned by SHA-256. Optional prerequisite installers must
      be local files pinned by SHA-256 and are only run with -Apply -InstallPrereqs.
    - No secret is read, printed or written. DPAPI files are only fingerprinted, never decrypted.
@@ -66,6 +68,8 @@ $script:Stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
 $script:Started = (Get-Date).ToString('o')
 $script:Applying = [bool]$Apply
 $script:ProtectedRoots = New-Object System.Collections.ArrayList
+$script:PortResolution = $null
+$script:ConfigPortUpdate = $false
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Generic helpers
@@ -313,34 +317,113 @@ function Test-PortBusy {
     return (Test-TcpPort -Port $Port -TimeoutMs 800)
 }
 
-function Get-PortOwner {
+function Format-SafeCommandLine {
+    # Command lines of foreign processes may carry secrets: values after secret-like flags and long token-like strings are masked.
+    param([string]$Text)
+    if (-not $Text) { return '' }
+    $t = $Text
+    $t = [regex]::Replace($t, '(?i)(--?[a-z0-9_.-]*(?:token|secret|passw(?:or)?d|pwd|key|auth|bearer|credential)[a-z0-9_.-]*)(\s+|=|:)("[^"]*"|''[^'']*''|\S+)', '$1$2[REDACTED]')
+    $t = [regex]::Replace($t, '(?i)\b([a-z0-9_]*(?:token|secret|passw(?:or)?d|pwd|apikey|api_key|key)[a-z0-9_]*)=(\S+)', '$1=[REDACTED]')
+    $t = [regex]::Replace($t, '\b[0-9a-fA-F]{32,}\b', '[REDACTED]')
+    $t = [regex]::Replace($t, '(?=[A-Za-z0-9+/_\-]*[A-Z])(?=[A-Za-z0-9+/_\-]*[a-z])(?=[A-Za-z0-9+/_\-]*[0-9])[A-Za-z0-9+/_\-]{32,}={0,2}', '[REDACTED]')
+    if ($t.Length -gt 240) { $t = $t.Substring(0, 240) + '...' }
+    return $t
+}
+
+function Get-ProcListenerInode {
+    # Non-Windows (cloud test host) only: socket inode of the first TCP listener on $Port, from /proc/net/tcp{,6}.
     param([int]$Port)
-    if (-not (Test-IsWindows)) { return '' }
-    try {
-        $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
-        if ($c) {
-            $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
-            if ($pr) { return ('{0} (pid {1})' -f $pr.ProcessName, $pr.Id) }
+    $hex = '{0:X4}' -f $Port
+    foreach ($f in @('/proc/net/tcp', '/proc/net/tcp6')) {
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        foreach ($line in @(Get-Content -LiteralPath $f | Select-Object -Skip 1)) {
+            $c = @($line.Trim() -split '\s+')
+            if ($c.Count -lt 10 -or $c[3] -ne '0A') { continue }
+            $local = [string]$c[1]
+            if ($local.Substring($local.LastIndexOf(':') + 1) -eq $hex) { return [string]$c[9] }
         }
-    } catch { }
+    }
     return ''
 }
 
-function Get-HealthIdentity {
-    # Returns 'pmc-v4-mcp', 'http-other', or 'tcp-unknown'. Only an exact V4 healthz signature counts as V4.
+function Get-PortOwnerInfo {
+    # Read-only. Who listens on $Port: pid, process name, (redacted) command line. Never stops or signals anything.
     param([int]$Port)
+    $o = [pscustomobject]@{ found = $false; pid = 0; name = ''; command_line = ''; note = '' }
+    try {
+        if (Test-IsWindows) {
+            $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
+            if ($c) {
+                $o.pid = [int]$c.OwningProcess
+                $o.found = $true
+                $pr = Get-Process -Id $o.pid -ErrorAction SilentlyContinue
+                if ($pr) { $o.name = $pr.ProcessName }
+                try { $w = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId=' + $o.pid) -ErrorAction Stop; if ($w) { $o.command_line = Format-SafeCommandLine ([string]$w.CommandLine) } } catch { $o.note = 'command line not readable (run as administrator to see it)' }
+            }
+        } else {
+            $inode = Get-ProcListenerInode -Port $Port
+            if ($inode) {
+                $needle = 'socket:[' + $inode + ']'
+                foreach ($d in @(Get-ChildItem -LiteralPath '/proc' -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+$' })) {
+                    $hit = $false
+                    try {
+                        foreach ($l in @(Get-ChildItem -LiteralPath (Join-Path $d.FullName 'fd') -Force -ErrorAction Stop)) {
+                            if ([string]$l.Target -eq $needle) { $hit = $true; break }
+                        }
+                    } catch { continue }
+                    if (-not $hit) { continue }
+                    $o.found = $true
+                    $o.pid = [int]$d.Name
+                    try { $o.name = ([System.IO.File]::ReadAllText((Join-Path $d.FullName 'comm'))).Trim() } catch { }
+                    try { $o.command_line = Format-SafeCommandLine (([System.IO.File]::ReadAllText((Join-Path $d.FullName 'cmdline'))).Replace([string][char]0, ' ').Trim()) } catch { }
+                    break
+                }
+            }
+        }
+    } catch { $o.note = 'owner lookup failed: ' + (Get-FirstLine $_.Exception.Message) }
+    if (-not $o.found -and -not $o.note) { $o.note = 'owner process not identifiable (insufficient rights, or the socket belongs to another user/container)' }
+    return $o
+}
+
+function Format-PortOwner {
+    param($Owner)
+    if ($Owner.found) { return ('pid {0}, process {1}, command line: {2}' -f $Owner.pid, $(if ($Owner.name) { $Owner.name } else { '?' }), $(if ($Owner.command_line) { $Owner.command_line } else { '(unavailable)' })) }
+    return $Owner.note
+}
+
+function Get-PortOwner {
+    param([int]$Port)
+    $o = Get-PortOwnerInfo -Port $Port
+    if ($o.found -and $o.name) { return ('{0} (pid {1})' -f $o.name, $o.pid) }
+    return ''
+}
+
+function Get-HealthProbe {
+    # identity: 'pmc-v4-mcp' (exact V4 healthz signature), 'pmc-service' (another PMC/AVENQO service answering a
+    # healthz JSON with its own name), 'http-other', 'tcp-unknown'.
+    param([int]$Port)
+    $res = [pscustomobject]@{ identity = 'tcp-unknown'; service = '' }
     try {
         $r = Invoke-WebRequest -Uri ("http://127.0.0.1:{0}/healthz" -f $Port) -UseBasicParsing -TimeoutSec 3
         $j = $null
         $body = $r.Content
         if ($body -is [byte[]]) { $body = [System.Text.Encoding]::UTF8.GetString($body) }
         try { $j = $body | ConvertFrom-Json } catch { }
-        if ($j -and (Get-Prop $j 'service') -eq 'pmc-ai-engineering') { return 'pmc-v4-mcp' }
-        return 'http-other'
+        $svc = ''
+        if ($j) { $svc = [string](Get-Prop $j 'service' '') }
+        $res.service = $svc
+        if ($svc -eq 'pmc-ai-engineering') { $res.identity = 'pmc-v4-mcp' }
+        elseif ($svc -match '(?i)^(pmc|avenqo)') { $res.identity = 'pmc-service' }
+        else { $res.identity = 'http-other' }
     } catch {
-        if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { return 'http-other' }
-        return 'tcp-unknown'
+        if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { $res.identity = 'http-other' }
     }
+    return $res
+}
+
+function Get-HealthIdentity {
+    param([int]$Port)
+    return (Get-HealthProbe -Port $Port).identity
 }
 
 function Find-FreePort {
@@ -623,6 +706,7 @@ function Write-FinalReport {
         legacy_root = $script:LegacyDir
         sandbox_repo = $script:SandboxDir
         mcp_port = $script:EffectiveMcpPort
+        port_resolution = $script:PortResolution
         overall = $overall
         counts = $counts
         journal = $script:JournalPath
@@ -939,12 +1023,34 @@ foreach ($p in $reserved) {
     else { Add-Step ("P$p") "Port $p (existing PMC service)" 'PASS' 'free now (V4 only watches this port, it never binds it)' }
 }
 if (Test-PortBusy -Port $mcpPortEff) {
-    $mcpIdentity = Get-HealthIdentity -Port $mcpPortEff
-    if ($mcpIdentity -eq 'pmc-v4-mcp') { Add-Step 'P-MCP' "MCP port $mcpPortEff" 'PASS' 'already served by a PMC V4 MCP (kept; no second instance will be started)' }
+    $probe = Get-HealthProbe -Port $mcpPortEff
+    $mcpIdentity = $probe.identity
+    $ownerInfo = Get-PortOwnerInfo -Port $mcpPortEff
+    $ownerTxt = Format-PortOwner $ownerInfo
+    if ($mcpIdentity -eq 'pmc-v4-mcp') { Add-Step 'P-MCP' "MCP port $mcpPortEff" 'PASS' ("already served by a PMC V4 MCP (kept; no second instance will be started); owner: {0}" -f $ownerTxt) }
     else {
+        $kindTxt = switch ($mcpIdentity) {
+            'pmc-service' { 'an existing PMC/AVENQO service (healthz service=' + $probe.service + ')' }
+            'http-other' { 'an HTTP service that is not PMC (no PMC healthz signature)' }
+            default { 'an unidentified TCP listener (no HTTP answer)' }
+        }
         $alt = Find-FreePort -From ($mcpPortEff + 1) -Avoid $reserved
-        $owner = Get-PortOwner $mcpPortEff
-        Add-Step 'P-MCP' "MCP port $mcpPortEff" 'FAIL' ("CONFLICT: port is used by another service ({0}) {1}. Nothing was replaced. Re-run with -McpPort {2}" -f $mcpIdentity, $owner, $alt) -Critical
+        $explicit = $PSBoundParameters.ContainsKey('McpPort')
+        if ($explicit -or $alt -eq 0) {
+            $why = 'an explicit -McpPort is never replaced automatically'
+            if ($alt -eq 0) { $why = 'no free alternative port found in the next 60 ports' }
+            Add-Step 'P-MCP' "MCP port $mcpPortEff" 'FAIL' ("CONFLICT: port {0} is used by {1}; owner: {2}. The old service was NOT stopped, disabled or modified, and V4 did not take its port ({3}). Re-run with -McpPort {4}" -f $mcpPortEff, $kindTxt, $ownerTxt, $why, $alt) -Critical
+        } else {
+            $script:PortResolution = [ordered]@{
+                requested_port = $mcpPortEff; chosen_port = $alt; reason = 'requested MCP port is used by another service'
+                occupant = [ordered]@{ identity = $mcpIdentity; service = $probe.service; pid = $ownerInfo.pid; process = $ownerInfo.name; command_line = $ownerInfo.command_line; note = $ownerInfo.note }
+                old_service_touched = $false
+            }
+            $script:EffectiveMcpPort = $alt
+            $script:ConfigPortUpdate = [bool]$existingCfg
+            $mcpPortEff = $alt
+            Add-Step 'P-MCP' "MCP port $($script:PortResolution.requested_port) -> $alt" 'PASS' ("CONFLICT on port {0}: used by {1}; owner: {2}. The old service is left running and untouched. V4 will use free port {3} instead; it is written to config\pmc-ai.json (and config\port-resolution.json, n8n workflow URLs) with -Apply, and undone by -Rollback." -f $script:PortResolution.requested_port, $kindTxt, $ownerTxt, $alt)
+        }
     }
 } else { Add-Step 'P-MCP' "MCP port $mcpPortEff" 'PASS' 'free' }
 
@@ -1046,6 +1152,17 @@ else {
 }
 
 # --- Config plan ----------------------------------------------------------------------------------------------------------
+function Set-ConfigMcpPort {
+    # Changes only ports.mcp and the mcp service url of an existing config (same shape, same other values).
+    param([string]$Text, [int]$Port)
+    $cfg = $Text | ConvertFrom-Json
+    $cfg.ports.mcp = $Port
+    foreach ($s in @($cfg.services)) {
+        if ($s.name -eq 'mcp') { $s.url = ('http://127.0.0.1:{0}/healthz' -f $Port) }
+    }
+    return ($cfg | ConvertTo-Json -Depth 20)
+}
+
 function New-V4ConfigText {
     param([string]$ExampleText)
     $cfg = $ExampleText | ConvertFrom-Json
@@ -1236,7 +1353,12 @@ try {
 
     # X04 config + adapters + state -------------------------------------------------------------------------------------------
     $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
-    if (Test-Path -LiteralPath $cfgPath) { Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte' }
+    if ((Test-Path -LiteralPath $cfgPath) -and $script:ConfigPortUpdate) {
+        $cfgText = Set-ConfigMcpPort -Text (Read-TextTolerant -Path $cfgPath) -Port $script:EffectiveMcpPort
+        Update-FileSafe -Path $cfgPath -Text $cfgText
+        Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' ("exists: only ports.mcp and the mcp service url changed to {0} (port conflict, see P-MCP); previous copy backed up, restored by -Rollback" -f $script:EffectiveMcpPort)
+    }
+    elseif (Test-Path -LiteralPath $cfgPath) { Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte' }
     else {
         $ex = ''
         foreach ($ep in $examplePathsTried) { if (-not $ex -and (Test-Path -LiteralPath $ep)) { $ex = Read-TextTolerant -Path $ep } }
@@ -1258,6 +1380,17 @@ try {
         $chk = Invoke-Native -File $appPy -ArgList @('-c', 'from pmc_ai.config import load_config; c=load_config(); print(len(c["models"]), c["ports"]["mcp"])') -TimeoutSec 60 -WorkDir $appDir -EnvVars @{ PMC_AI_CONFIG = $cfgPath; PYTHONPATH = $appDir }
         if ($chk.ExitCode -eq 0) { Add-Step 'X04b' 'Config validates (pmc_ai.config.load_config)' 'PASS' ('models/port: ' + $chk.Out.Trim()) }
         else { Add-Step 'X04b' 'Config validates (pmc_ai.config.load_config)' 'FAIL' (Get-FirstLine ($chk.Err + $chk.Out)) }
+    }
+
+    if ($script:PortResolution) {
+        $prDoc = [ordered]@{ schema = 1; written_by = 'Install-PMC-V4.ps1'; written_at = (Get-Date).ToString('o') }
+        foreach ($k in $script:PortResolution.Keys) { $prDoc[$k] = $script:PortResolution[$k] }
+        $prDoc['mcp_url'] = ('http://127.0.0.1:{0}/mcp' -f $script:EffectiveMcpPort)
+        $prDoc['n8n_url'] = ('http://host.docker.internal:{0}/mcp' -f $script:EffectiveMcpPort)
+        $prDoc['revert'] = 'Install-PMC-V4.ps1 -Rollback -Apply restores the previous config from the install backup and moves this file aside. The old service on the requested port was never stopped or changed.'
+        $prPath = Join-PathParts $script:RootDir 'config' 'port-resolution.json'
+        if (Test-Path -LiteralPath $prPath) { Update-FileSafe -Path $prPath -Text ($prDoc | ConvertTo-Json -Depth 6) } else { Write-FileSafe -Path $prPath -Text ($prDoc | ConvertTo-Json -Depth 6) }
+        Add-Step 'X04d' 'MCP port resolution record' 'PASS' ("port {0} -> {1} recorded in config\port-resolution.json (reversible)" -f $script:PortResolution.requested_port, $script:EffectiveMcpPort)
     }
 
     $adPath = Join-PathParts $script:RootDir 'config' 'adapters.json'
@@ -1298,7 +1431,9 @@ try {
             $obj.active = $false
             $fileName = ((Get-Sha256Text $w.name).Substring(0, 12) + '.json')
             $local = Join-Path $tmp $fileName
-            Write-Utf8NoBom -Path $local -Text ($obj | ConvertTo-Json -Depth 30)
+            $wfText = $obj | ConvertTo-Json -Depth 30
+            if ($script:EffectiveMcpPort -ne 8772) { $wfText = $wfText -replace 'host\.docker\.internal:8772', ('host.docker.internal:' + $script:EffectiveMcpPort) }
+            Write-Utf8NoBom -Path $local -Text $wfText
             if ($n8nAccess.mode -eq 'docker') {
                 $remote = '/tmp/pmc-v4-' + $fileName
                 $cp = Invoke-Native -File $docker -ArgList @('cp', $local, ($N8nContainer + ':' + $remote)) -TimeoutSec 60
@@ -1319,6 +1454,7 @@ try {
         if ($lost.Count -gt 0) { Add-Step 'X05' 'Import n8n workflows' 'FAIL' ('a pre-existing workflow is missing after import: ' + (($lost | ForEach-Object { $_.name }) -join ', ')) }
         elseif ($failed.Count -gt 0) { Add-Step 'X05' 'Import n8n workflows' 'FAIL' ("imported {0}; FAILED: {1}; existing workflows intact" -f $imported.Count, ($failed -join '; ')) }
         else { Add-Step 'X05' 'Import n8n workflows' 'PASS' ("imported {0} new inactive workflow(s): {1}; all {2} pre-existing workflow(s) still present. Credentials must be created in the n8n UI." -f $imported.Count, ($imported -join '; '), $n8nBefore.items.Count) }
+        if ($script:PortResolution -and $imported.Count -gt 0) { Add-Step 'X05b' 'n8n workflows use the resolved MCP port' 'PASS' ("imported workflows call host.docker.internal:{0}; pre-existing workflows keep their own URL (never rewritten)" -f $script:EffectiveMcpPort) }
     }
 
     # X06 tasks ---------------------------------------------------------------------------------------------------------------
