@@ -26,6 +26,13 @@ les dépendances backend pour l'étape QA réelle.
 **333 tests passés, 0 échec, 0 ignoré** (durée 8 min 45 s). Sans les binaires aider/opencode (cas de la CI), les 14 tests
 `stub_backed` sont ignorés (voulu). `pyflakes` : aucune alerte dans `pmc_ai/`.
 
+**Ajout OAuth 2.1 (branche `cursor/pmc-mcp-oauth-049f`)** : 129 tests nouveaux (462 collectés au total), tous exécutés sans aucune
+modification des 333 précédents : `test_oauth.py` 76 (noyau, horloge simulée), `test_oauth_http.py` 45 (vrai serveur sur socket réel + client
+HTTP brut : DCR, code + PKCE, refresh rotatif, tests négatifs : mauvais verifier, code rejoué, jeton expiré/révoqué, mauvaise audience,
+élévation de portée, redirection invalide, Host/Origin/X-Forwarded-Proto, surface de routes fermée, CLI) et `test_mcp_oauth_conformance.py` 8
+(client MCP officiel avec jetons OAuth, **et** `OAuthClientProvider` du SDK qui réalise seul découverte, DCR, PKCE, échange et refresh). Aucun
+secret littéral : PIN et jetons sont générés à l'exécution. Ce qui n'est pas prouvé : le vrai ChatGPT (voir `CHATGPT_CONNECTION.md`, section 9).
+
 | Étiquette | Tests | Signification |
 |---|---|---|
 | `real_git` | 68 | dépôts git réels (remote bare), `git` réel |
@@ -38,7 +45,7 @@ Les étiquettes peuvent se cumuler (un test peut être `real_git` et `simulated`
 
 Réparti par fichier : publish_security 49, engines_supervisor 30, engines_adapters_sim 28, bundle_windows 26, edit_engine 22,
 scrub_memory 20, engines_validation 16, windows_install 15, state 15, pipeline 15, engines_real_stub 14, mcp 13,
-context_router 13, recovery_deploy 11, mcp_security 11, n8n_config 9, mcp_http 9, mcp_conformance 8, engines_pipeline 8, e2e 1.
+context_router 13, recovery_deploy 11, mcp_security 11, n8n_config 9, mcp_http 9, mcp_conformance 8, oauth 76, oauth_http 45, mcp_oauth_conformance 8, engines_pipeline 8, e2e 1.
 
 ## 3. Ce qui est réel vs simulé
 
@@ -46,7 +53,7 @@ context_router 13, recovery_deploy 11, mcp_security 11, n8n_config 9, mcp_http 9
 |---|---|---|
 | Git, worktrees, push non-force | git réel, remote bare local | GitHub réel non touché |
 | QA d'une mission | sous-processus `pytest` et `git diff --check` réels, y compris un test backend réel du dépôt Sandbox | - |
-| MCP | client officiel `mcp` 2.3.0 sur HTTP local réel : initialize, liste des outils, appels, Origin, limites de débit | connecteur ChatGPT réel, tunnel HTTPS, OAuth (non implémenté) |
+| MCP | client officiel `mcp` 2.3.0 sur HTTP local réel : initialize, liste des outils, appels, Origin, limites de débit | connecteur ChatGPT réel, tunnel HTTPS (la couche OAuth 2.1 est testée en HTTP réel local, y compris avec le client OAuth du SDK `mcp`, mais jamais avec le vrai ChatGPT) |
 | PR par mission | logique complète (branche `pmc-ai/<mission>`, 1 PR, fusion liée au SHA approuvé) | contre une fausse API GitHub locale (`tests/fake_github.py`) ; création/fusion réelle de PR non testée |
 | Moteurs Aider / OpenCode | binaires réels (versions ci-dessus) | modèle = stub scripté ; qualité, latence et VRAM d'un vrai modèle non mesurées |
 | Moteur Codex | adaptateur testé avec faux exécutable | Codex CLI absent, `argv` par défaut non vérifié |

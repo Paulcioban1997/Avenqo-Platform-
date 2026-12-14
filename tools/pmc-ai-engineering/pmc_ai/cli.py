@@ -23,7 +23,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int)
     s.add_argument("--embedded-worker", action="store_true", help="also tick the queue every 5s (no n8n needed)")
-    s.add_argument("--url-secret-path", action="store_true", help="accept token as /mcp/<token> for clients that cannot send headers")
+    s.add_argument("--url-secret-path", action="store_true", help="accept token as /mcp/<token> for clients that cannot send headers "
+                   "(the URL is a bearer token, NOT sufficient protection by itself; refused with --oauth-only)")
+    s.add_argument("--oauth-only", action="store_true", help="accept only OAuth access tokens (overrides mcp.auth_mode; needs mcp.oauth.enabled)")
     sub.add_parser("drain", help="run queued missions until none are runnable")
     sub.add_parser("tick", help="run at most one mission (blocking)")
     w = sub.add_parser("watchdog", help="probe services once and restart per config")
@@ -31,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("token-create", help="create an API token (printed once)")
     t.add_argument("--name", required=True)
     t.add_argument("--scopes", default="read,write", help="comma list of read,write,approve,orchestrate")
+    sub.add_parser("oauth-grants", help="list OAuth grants (ChatGPT connections) with status; no secrets are shown")
+    r = sub.add_parser("oauth-revoke", help="revoke OAuth grants immediately (all their access and refresh tokens)")
+    r.add_argument("--grant", help="grant id from oauth-grants")
+    r.add_argument("--all", action="store_true", help="revoke every active grant")
     sub.add_parser("set-owner-pin", help="set the owner PIN used by authorize_* tools")
     sub.add_parser("audit-verify", help="verify the audit hash chain")
     sub.add_parser("selftest", help="offline self-check used by the updater (no network, no config needed)")
@@ -48,6 +54,14 @@ def main(argv: list[str] | None = None) -> int:
         from .selftest import run
         return run()
     cfg = load_config(a.config)
+    if a.cmd == "serve" and a.oauth_only:
+        from .config import ConfigError, validate
+        cfg.setdefault("mcp", {})["auth_mode"] = "oauth_only"
+        try:
+            validate(cfg)
+        except ConfigError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     data = Path(cfg["data_dir"])
 
     if a.cmd == "token-create":
@@ -61,6 +75,22 @@ def main(argv: list[str] | None = None) -> int:
         OwnerPin(data / "owner_pin.json").set(p1)
         print("owner PIN set")
         return 0
+    if a.cmd in ("oauth-grants", "oauth-revoke"):
+        from .audit import AuditLog
+        from .oauth import OAuthServer
+        srv = OAuthServer(cfg, data, AuditLog(data / "audit.jsonl"), OwnerPin(data / "owner_pin.json"))
+        if a.cmd == "oauth-grants":
+            print(json.dumps(srv.list_grants(), indent=1))
+            return 0
+        if bool(a.grant) == bool(a.all):
+            print("give exactly one of --grant <id> or --all", file=sys.stderr)
+            return 2
+        if a.all:
+            print(json.dumps({"revoked": srv.revoke_all()}))
+            return 0
+        ok = srv.revoke_grant(a.grant)
+        print(json.dumps({"revoked": ok}))
+        return 0 if ok else 1
     if a.cmd == "watchdog":
         try:
             rep = Watchdog(watch_specs(cfg), data / "watchdog.json").run_once(dry_run=a.dry_run)
@@ -89,7 +119,17 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "serve":
         if a.host not in ("127.0.0.1", "localhost", "::1"):
             print(f"WARNING: binding to {a.host}; put TLS and an authenticating tunnel in front.", file=sys.stderr)
-        srv = make_server(app, a.host, a.port or cfg["ports"]["mcp"], url_secret_path=a.url_secret_path)
+        if a.url_secret_path:
+            print("WARNING: --url-secret-path puts a bearer token in the URL (tunnel logs, history, Referer). It is an extra layer, "
+                  "never sufficient protection; prefer mcp.oauth.", file=sys.stderr)
+        if app.oauth_on is False and app.auth_mode == "oauth_only":
+            print("error: oauth_only without OAuth", file=sys.stderr)
+            return 2
+        try:
+            srv = make_server(app, a.host, a.port or cfg["ports"]["mcp"], url_secret_path=a.url_secret_path)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         if a.embedded_worker:
             def loop() -> None:
                 while True:

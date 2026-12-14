@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from . import publish_guard
+from . import oauth, publish_guard
 from .util import load_json_file
 
 DEFAULTS: dict[str, Any] = {
@@ -74,6 +74,10 @@ def validate(cfg: dict[str, Any]) -> dict[str, Any]:
         publish_guard.validate_config(cfg)
     except publish_guard.PublishRefused as exc:
         raise ConfigError(f"publish policy: {exc}") from exc
+    try:
+        oauth.validate_config(cfg)
+    except ValueError as exc:
+        raise ConfigError(f"mcp auth: {exc}") from exc
     return cfg
 
 
