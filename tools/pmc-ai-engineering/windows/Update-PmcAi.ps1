@@ -16,10 +16,12 @@ param(
     [string]$Root = (Join-Path $env:USERPROFILE 'PMC-AI-Engineering-V4'),
     [string]$Approve = '',
     [switch]$SkipSelfTest,
-    [switch]$SkipTasks
+    [switch]$SkipTasks,
+    [string]$TaskPrefix = ''
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Initialize-PmcEncoding
+$TaskPrefix = Get-PmcTaskPrefix -Root $Root -Explicit $TaskPrefix
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $expected = $ExpectedSha256.ToLowerInvariant()
@@ -87,7 +89,7 @@ if ($Approve -ne $phrase) {
 
 $tasks = @()
 if (-not $SkipTasks -and (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) {
-    foreach ($t in @('PMC-AI-MCP', 'PMC-AI-Watchdog')) {
+    foreach ($t in @(($TaskPrefix + '-MCP'), ($TaskPrefix + '-Watchdog'))) {
         $st = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
         if ($st) { $tasks += $t; Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue; Disable-ScheduledTask -TaskName $t | Out-Null }
     }
