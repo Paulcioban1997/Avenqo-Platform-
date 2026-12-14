@@ -195,7 +195,54 @@ if ($mid) {
 if (-not $N8nWebhook) { Add-Result 'V12' 'n8n webhook -> MCP intake' 'NOT_RUN' 'pass -N8nWebhook <url> after importing n8n\pmc-01-mission-intake.json' }
 else { Add-Result 'V12' 'n8n webhook -> MCP intake' 'NOT_RUN' 'manual: POST a mission to the webhook with your secret header, then check list_missions (secret header must not be typed here)' }
 
-Add-Result 'V13' 'Mission resumes after PC reboot / MCP crash' 'NOT_RUN' 'manual: submit a mission, kill python (MCP) mid-run or reboot, wait for PMC-AI-MCP task and the next tick; mission must continue from its checkpoint'
+# V13 crash resume: kill the MCP/worker python process mid-mission (like a crash or a reboot), restart it through the
+# scheduled task and check that the SAME mission resumes from its persisted checkpoint (one commit, no duplicate, bounded attempts).
+# Opt-in (-AllowDisruptive) because it kills the MCP process; needs an installed Ollama model so the mission runs long enough.
+if (-not $AllowDisruptive) { Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'NOT_RUN' 'pass -AllowDisruptive to run (kills the MCP python process, the scheduled task restarts it)' }
+elseif ($SkipModel -or $installed.Count -eq 0) { Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'NOT_RUN' 'needs an installed local model (see V04) so the mission is still running when it is killed' }
+else {
+    try {
+        $lease = 900
+        try { $cfgJson = Get-Content -LiteralPath (Join-Path $Root 'config\pmc-ai.json') -Raw | ConvertFrom-Json; if ($cfgJson.limits.lease_seconds) { $lease = [int]$cfgJson.limits.lease_seconds } } catch { }
+        $port = ([Uri]$BaseUrl).Port
+        $r13 = Invoke-Tool 'submit_mission' @{ title = "resume probe $stamp"; goal = "Create the new file docs/pmc-resume-probe-$stamp.md with exactly one line: 'PMC resume probe OK'."; repo = $Repo; qa_profile = $QaProfile; size = 'M'; files_hint = @('README.md') }
+        $rid = $r13.mission_id
+        $end = (Get-Date).AddSeconds(120); $p = $null
+        while ((Get-Date) -lt $end) {
+            try { [void](Invoke-Tool 'orchestrator_tick') } catch { }
+            $p = Invoke-Tool 'mission_progress' @{ mission_id = $rid }
+            if ($p.status -ne 'QUEUED') { break }
+            Start-Sleep -Seconds 1
+        }
+        $owners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess } | Sort-Object -Unique)
+        if ($p.status -ne 'RUNNING') { Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'NOT_RUN' "mission was $($p.status) when the kill window opened (nothing to interrupt)" }
+        elseif ($owners.Count -eq 0) { Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'NOT_RUN' "no process is listening on port $port" }
+        else {
+            foreach ($procId in $owners) { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 2
+            $wasDown = -not (Test-TcpPort -Port $port)
+            $taskName = (Get-PmcTaskPrefix -Root $Root) + '-MCP'
+            try { Start-ScheduledTask -TaskName $taskName -ErrorAction Stop }
+            catch { try { & (Join-Path $PSScriptRoot 'Invoke-PmcWatchdog.ps1') -Root $Root | Out-Null } catch { } }
+            $end = (Get-Date).AddSeconds(120); $up = $false
+            while ((Get-Date) -lt $end -and -not $up) { Start-Sleep -Seconds 3; $up = Test-HttpOk -Url "$BaseUrl/healthz" }
+            if (-not $up) { Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'FAIL' "MCP did not come back after kill ($taskName); killed pids: $($owners -join ',')" }
+            else {
+                # the lease (default 900 s) must expire before the dead worker's mission is taken over, then the first backoff (30 s) applies
+                $p = Wait-Mission $rid @('READY_FOR_REVIEW', 'FAILED', 'CANCELLED') ([Math]::Max($MissionTimeoutSec, $lease + 240))
+                $commits = -1
+                if ($p.status -eq 'READY_FOR_REVIEW') { $pv13 = Invoke-Tool 'github_publish_preview' @{ mission_id = $rid }; $commits = @($pv13.commits).Count }
+                if ($p.status -eq 'READY_FOR_REVIEW' -and $wasDown -and $p.attempts -ge 1 -and $p.attempts -lt $p.max_attempts -and $commits -eq 1) {
+                    Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'PASS' "killed pid(s) $($owners -join ',') mid-run; mission $rid resumed after restart: attempts=$($p.attempts)/$($p.max_attempts), commits=$commits"
+                } elseif ($p.status -eq 'READY_FOR_REVIEW' -and $p.attempts -lt 1) {
+                    Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'NOT_RUN' "mission finished before the kill took effect (attempts=0); run again"
+                } else {
+                    Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'FAIL' "status=$($p.status) attempts=$($p.attempts)/$($p.max_attempts) commits=$commits downAfterKill=$wasDown error=$($p.last_error)"
+                }
+            }
+        }
+    } catch { Add-Result 'V13' 'Mission resumes after MCP/worker crash (kill + restart)' 'FAIL' $_.Exception.Message }
+}
 Add-Result 'V14' 'ChatGPT connector -> MCP' 'NOT_RUN' 'manual: add the connector in ChatGPT (developer mode) and ask it to call health; cannot be tested from this script'
 
 $outDir = Join-Path $Root 'data\validation'

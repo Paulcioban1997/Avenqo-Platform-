@@ -227,6 +227,7 @@ class Store:
                 (RUNNING, t),
             ).fetchall()
             for r in rows:
+                c.execute("DELETE FROM locks WHERE owner=?", (r["id"],))   # a dead worker must not keep the heavy-model lock for its TTL
                 attempts = r["attempts"] + 1
                 if attempts >= r["max_attempts"]:
                     self._transition(c, r["id"], FAILED, attempts=attempts, lease_owner=None, lease_expires=None,
@@ -321,6 +322,10 @@ class Store:
 
     def cancel(self, mission_id: str) -> None:
         self.transition(mission_id, CANCELLED, lease_owner=None, lease_expires=None)
+
+    def holds_lease(self, mission_id: str, worker: str) -> bool:
+        r = self._raw().execute("SELECT status, lease_owner FROM missions WHERE id=?", (mission_id,)).fetchone()
+        return r is not None and r["status"] == RUNNING and r["lease_owner"] == worker
 
     def is_interrupted(self, mission_id: str) -> bool:
         """Workers poll this between stages: operator suspended/cancelled a running mission."""

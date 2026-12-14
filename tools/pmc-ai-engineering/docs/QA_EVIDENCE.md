@@ -96,3 +96,69 @@ Voir `WINDOWS_INSTALL.md` pour la commande exacte, puis `windows\Run-Validation.
 V01 ports 8768-8771, V02 MCP + authentification, V03 aucun outil d'exécution, V04 modèles Ollama, V05 mission déterministe,
 V06 mission avec modèle local, V07 bascule sans Codex, V08 reprise après arrêt (`-AllowDisruptive`), V09/V10 publication
 GitHub (`-RealPublish`), V11 Sandbox, V12 n8n, V13 reprise après redémarrage, V14 connecteur ChatGPT.
+
+## 8. Preuve d'autonomie au niveau processus (reprise après `kill -9`, bascule de moteurs, routage Ollama)
+
+Objectif : prouver, **sans aucun client MCP attaché** (« ChatGPT fermé »), qu'une mission continue, survit à un `kill -9`,
+reprend depuis l'état persisté, ne duplique aucun effet de bord et ne boucle jamais. Les tests lancent de vrais processus
+`python -m pmc_ai` (`tests/proc_harness.py`), les tuent avec `SIGKILL` / figent avec `SIGSTOP`, les relancent sur le même
+répertoire de données et inspectent la file SQLite et les dépôts git.
+
+Étiquettes : **réel-processus** = vrais processus OS, vrai `SIGKILL`, vraie file SQLite, vrai git, vrais sous-processus QA ;
+**stub** = vrais binaires `aider` / `opencode` face au stub OpenAI scripté (aucun modèle) ; **simulé** = double HTTP local
+(`FakeOllama`, `FakeGitHub`), exécutable factice (`codex`) ou saut d'horloge (`next_run_at` ramené à « maintenant » en SQL au
+lieu d'attendre 30 s / 60 s ; les valeurs de backoff sont vérifiées avant le saut).
+
+| Exigence | Test | Étiquettes |
+|---|---|---|
+| (1) mission soumise puis exécutée sans client attaché ; état persisté | `test_resume_proof.py::test_mission_runs_detached_with_no_mcp_client_attached_and_state_is_persisted` (un seul appel `submit_mission`, le journal d'audit ne montre aucun autre appel pendant l'exécution, le QA tourne sous le PID du serveur) ; `test_detached_cli_worker_runs_queued_mission_without_any_server` (worker `drain` sans serveur) | réel-processus |
+| (2) `kill -9` du worker en plein QA | `test_kill9_worker_mid_qa_resumes_after_lease_expiry_and_backoff_without_duplicates` : bail respecté (aucun vol avant expiration), tentative comptée, **backoff réel de 30 s attendu**, reprise depuis le checkpoint, 1 commit, 1 branche, 1 événement `edits_applied` | réel-processus (temps réel) |
+| (2) `kill -9` du superviseur MCP | `test_kill9_of_the_mcp_supervisor_process_mid_run_resumes_after_restart` : même jeton valide après redémarrage, état visible, reprise par le worker embarqué du nouveau processus | réel-processus + saut d'horloge |
+| (2) `kill -9` pendant la création de PR | `test_kill9_during_publication_never_duplicates_branch_or_pull_request` : cas A (GitHub a traité la requête) et cas B (requête perdue) ; au final 1 PR, 1 branche distante au SHA approuvé, 1 événement `published`, push non forcé | réel-processus, git réel, **GitHub simulé** (`FakeGitHub` sur socket réel) |
+| (2) mission « poison » | `test_poison_mission_that_kills_its_worker_every_time_ends_failed_not_in_a_loop` : le QA tue son propre worker à chaque exécution ; 3 morts puis `FAILED` « lease expired too many times », backoffs 30 s puis 60 s vérifiés, plus aucune exécution ensuite ; `test_mission_failing_with_a_retryable_error_stops_after_max_attempts_with_exponential_backoff` | réel-processus + saut d'horloge |
+| (2) worker figé (veille du PC / `SIGSTOP`) | `test_stalled_worker_waking_after_takeover_cannot_fail_the_new_owners_run` | réel-processus |
+| (2) `kill -9` pendant qu'Aider tourne | `test_engines_proc.py::test_kill9_worker_while_real_aider_runs_resumes_without_duplicates_or_leftovers` : worktree d'essai orphelin nettoyé (`engine_orphans_removed`), budget du moteur consommé avant l'exécution (le moteur interrompu compte), reprise par le moteur suivant, 1 commit, aucun répertoire `attempts/` restant | réel-processus + **stub** (aider réel) |
+| (3) bascule de moteurs | `test_failover_opencode_fails_then_aider_applies` (OpenCode réel sans édition -> Aider réel) ; `test_failover_aider_fails_then_v4_structured_engine_applies` (Aider réel, SEARCH ne correspond pas -> moteur V4 structuré via Ollama simulé) ; `test_full_chain_codex_quota_then_opencode_then_aider_then_structured_and_quota_is_remembered` ; `test_codex_enabled_but_binary_absent_is_skipped_and_local_engine_is_used` | réel-processus + **stub** ; Codex = exécutable factice « usage limit reached » (**simulé**) ; Ollama simulé |
+| (4) routage Ollama d'abord | `test_ollama_routing_proc.py` : modèle annoncé par `/api/tags` appelé en premier ; modèle absent jamais appelé ; seul un modèle plus faible installé -> marqué `degraded` ; modèle listé mais 404 au chat -> repli dans la même mission ; Ollama éteint -> `RETRY_WAIT` et non `FAILED` ; deux processus worker et deux modèles lourds -> jamais plus d'une génération lourde en vol (`max_heavy_inflight == 1`), le second est différé (« heavy model busy ») puis termine | réel-processus + **Ollama simulé** (`FakeOllama`, ce n'est pas Ollama) |
+| (5) budget par mission | `test_engine_run_budget_exhaustion_ends_failed_with_report_and_is_recoverable` (`max_runs: 1` : `FAILED` « budget_exceeded », événement `engine_failed`, rapport `mission_report` avec `next_step`, plus aucune exécution automatique, après relèvement du budget + `retry` -> `READY_FOR_REVIEW`) ; `test_engine_time_budget_exhaustion_kills_the_engine_and_ends_the_mission` (`max_seconds`) | réel-processus + stub |
+| (6) échec QA / conflit git | `test_qa_failure_ends_failed_with_report_and_is_recoverable_by_retry` ; `test_git_conflict_on_publication_is_never_forced_and_is_recoverable` (branche de mission déjà poussée par un tiers : push rejeté, jamais forcé, `RETRY_WAIT` puis `FAILED`, travail tiers intact, après suppression de la branche étrangère + `retry` -> `PUBLISHED`) | réel-processus, git réel, GitHub simulé |
+
+### Bugs réels trouvés par ces preuves (corrigés, avec tests de non-régression)
+
+1. **Verrou `heavy-model` conservé après la mort du worker.** Après `kill -9` pendant une génération lourde, le verrou (TTL 30 min)
+   restait posé : toutes les autres missions lourdes étaient différées (« heavy model busy ») alors que rien ne tournait.
+   Correctif : `Store.recover_expired` libère les verrous dont le propriétaire est la mission récupérée.
+   Tests : `test_heavy_model_lock_of_a_killed_worker_is_released_on_recovery` (processus), `test_state.py::test_recovery_releases_locks_held_by_the_dead_mission_only`,
+   `test_last_crash_that_ends_in_failed_also_releases_locks`.
+2. **Worker figé (veille / `SIGSTOP`) qui se réveille après la reprise de sa mission.** Il pouvait marquer `FAILED` le run sain du nouveau
+   propriétaire (et écrire son résultat QA périmé dans le checkpoint). Cause : identifiant de worker fixe (`worker-1`) partagé par tous les
+   processus et aucune vérification du bail avant d'écrire. Correctif : identifiant unique par processus, `Store.holds_lease`, vérification du bail
+   aux frontières d'étapes (`_check`, y compris juste avant d'écrire les résultats QA et revue) et pour tous les échecs (`_safe_fail`).
+   Tests : `test_stalled_worker_waking_after_takeover_cannot_fail_the_new_owners_run`, `test_state.py::test_holds_lease_is_true_only_for_the_current_owner_of_a_running_mission`.
+   Deux tests existants (`test_crash_mid_mission_resumes_from_checkpoint_without_redoing_work`, `test_service_restart_mid_engine_run_resumes_and_completes`)
+   réclamaient la mission sous un autre nom que celui de l'orchestrateur ; ils réclament maintenant sous `orch.worker_id` (assertions inchangées).
+
+### Comportements constatés (non modifiés)
+
+* Une erreur de format d'édition (`ambiguous_edit`, `search_replace_mismatch`) fait passer le moteur V4 structuré en tête (c'est voulu) : « OpenCode échoue puis Aider »
+  n'est donc observé qu'avec une panne non liée au format (ici « aucune modification »).
+* Le run de moteur interrompu par un crash compte dans le budget : à la reprise on passe au moteur suivant au lieu de relancer le même.
+* Après un échec `budget_exceeded`, `retry` ne suffit pas : il faut relever `engines.limits` (le total de runs reste plafonné).
+
+### Windows : V13 (reprise après crash sur le PC de Paul)
+
+`windows\Run-Validation.ps1`, étape V13, remplace l'ancien « NOT_RUN manuel » : avec `-AllowDisruptive` et un modèle Ollama installé,
+elle soumet une mission pilotée par le modèle, attend `RUNNING`, tue le processus Python qui écoute sur le port MCP, relance la tâche
+planifiée `<préfixe>-MCP` (à défaut le watchdog), attend `/healthz`, puis attend la reprise (bail `limits.lease_seconds`, 900 s par défaut, + 240 s).
+**PASS** si la même mission atteint `READY_FOR_REVIEW`, avec `attempts` entre 1 et `max_attempts - 1` et exactement 1 commit ;
+**FAIL** sinon ; **NOT_RUN** sans `-AllowDisruptive`, sans modèle installé, ou si la mission n'était plus `RUNNING` au moment du kill.
+Le script est analysé sans erreur par `pwsh` 7 (Linux) mais **n'a jamais été exécuté sur Windows** (cmdlets `Get-NetTCPConnection` / `Start-ScheduledTask`).
+
+### Limites (honnêtes)
+
+* Aucun vrai Ollama, aucun vrai modèle, aucun vrai GitHub : tout ce qui est « Ollama » ci-dessus est un double HTTP ; la qualité des modèles et la VRAM ne sont pas mesurées.
+* Le `kill -9` laisse des processus enfants orphelins (étape QA, aider) : les tests les tuent à la fin ; sur le PC, la tâche planifiée « Arrêter » tue l'arbre, un `kill -9` isolé non.
+* Le fencing de bail agit aux frontières d'étapes : une étape déjà en cours chez un worker figé (ex. commit d'édition, push) va jusqu'à sa fin ; les étapes de publication restent idempotentes (branche attendue au SHA approuvé, recherche de PR avant création).
+* Plusieurs backoffs sont franchis par saut d'horloge SQL (indiqué dans chaque test) ; un seul test attend réellement les 30 s.
+* Non couverts : `.git/index.lock` périmé laissé par un `kill -9` en plein `git commit`, kill pendant la fusion de PR du déploiement, coupure de courant (WAL SQLite non testé hors `kill -9`).
+* Lancer : `PMC_AIDER_BIN=... PMC_OPENCODE_BIN=... python -m pytest -m "real_process"` (les tests avec moteurs réels sont ignorés si les binaires sont absents).
