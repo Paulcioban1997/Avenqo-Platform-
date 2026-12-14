@@ -461,6 +461,7 @@ export function TradingView() {
             onSelectSymbol={(sym) => addWatchSymbol(sym)}
             locale={locale}
             displayCurrency={displayCurrency}
+            quotes={quotesList}
           />
 
           {/* Cartes Modèles Quantitatifs & Strategy Lab Backtest */}

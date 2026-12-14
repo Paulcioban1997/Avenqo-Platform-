@@ -14,6 +14,15 @@ export interface TradingStreamCopy {
   lastSnapshot: string;
   breakerOpen: string;
   noTimestamp: string;
+  portfolioNoPositions: string;
+  portfolioNoPositionsHint: string;
+  fxRateLabel: string;
+  fxRateUnavailable: string;
+  integrityLabel: string;
+  integrityValue: string;
+  opportunitiesHint: string;
+  opportunitiesEmpty: string;
+  opportunitiesRanking: string;
 }
 
 export type TradingStreamState = "LIVE" | "DELAYED" | "STALE" | "UNAVAILABLE" | "DEGRADED";
@@ -33,6 +42,15 @@ export const TRADING_STREAM_COPY: Record<LocaleCode, TradingStreamCopy> = comple
     lastSnapshot: "Dernière cotation reçue, non temps réel",
     breakerOpen: "Reconnexion suspendue",
     noTimestamp: "aucune donnée reçue",
+    portfolioNoPositions: "Aucune position simulée enregistrée",
+    portfolioNoPositionsHint: "Aucune valeur de portefeuille n'est affichée tant qu'aucune position réelle n'est enregistrée.",
+    fxRateLabel: "Taux de conversion",
+    fxRateUnavailable: "Taux indisponible",
+    integrityLabel: "Règle d'intégrité",
+    integrityValue: "Aucun faux ordre passé",
+    opportunitiesHint: "Cliquez pour afficher",
+    opportunitiesEmpty: "Aucune cotation reçue : classement indisponible",
+    opportunitiesRanking: "Classées par variation 24 h des cotations reçues (aucune recommandation)",
   },
   en: {
     stateLive: "Live",
@@ -47,6 +65,15 @@ export const TRADING_STREAM_COPY: Record<LocaleCode, TradingStreamCopy> = comple
     lastSnapshot: "Last received quote, not real time",
     breakerOpen: "Reconnection paused",
     noTimestamp: "no data received",
+    portfolioNoPositions: "No simulated position recorded",
+    portfolioNoPositionsHint: "No portfolio value is shown until a real position is recorded.",
+    fxRateLabel: "Conversion rate",
+    fxRateUnavailable: "Rate unavailable",
+    integrityLabel: "Integrity rule",
+    integrityValue: "No fake order placed",
+    opportunitiesHint: "Click to display",
+    opportunitiesEmpty: "No quote received: ranking unavailable",
+    opportunitiesRanking: "Ranked by 24h change of received quotes (not a recommendation)",
   },
   es: {
     stateLive: "En vivo",
@@ -61,6 +88,15 @@ export const TRADING_STREAM_COPY: Record<LocaleCode, TradingStreamCopy> = comple
     lastSnapshot: "Última cotización recibida, no en tiempo real",
     breakerOpen: "Reconexión en pausa",
     noTimestamp: "sin datos recibidos",
+    portfolioNoPositions: "Ninguna posición simulada registrada",
+    portfolioNoPositionsHint: "No se muestra ningún valor de cartera hasta que se registre una posición real.",
+    fxRateLabel: "Tasa de conversión",
+    fxRateUnavailable: "Tasa no disponible",
+    integrityLabel: "Regla de integridad",
+    integrityValue: "Ninguna orden falsa enviada",
+    opportunitiesHint: "Haga clic para mostrar",
+    opportunitiesEmpty: "Ninguna cotización recibida: clasificación no disponible",
+    opportunitiesRanking: "Ordenadas por variación de 24 h de las cotizaciones recibidas (no es una recomendación)",
   },
   ro: {
     stateLive: "În direct",
@@ -75,6 +111,15 @@ export const TRADING_STREAM_COPY: Record<LocaleCode, TradingStreamCopy> = comple
     lastSnapshot: "Ultima cotație primită, nu în timp real",
     breakerOpen: "Reconectare suspendată",
     noTimestamp: "nicio dată primită",
+    portfolioNoPositions: "Nicio poziție simulată înregistrată",
+    portfolioNoPositionsHint: "Nu se afișează nicio valoare de portofoliu până la înregistrarea unei poziții reale.",
+    fxRateLabel: "Curs de conversie",
+    fxRateUnavailable: "Curs indisponibil",
+    integrityLabel: "Regulă de integritate",
+    integrityValue: "Niciun ordin fals plasat",
+    opportunitiesHint: "Faceți clic pentru afișare",
+    opportunitiesEmpty: "Nicio cotație primită: clasament indisponibil",
+    opportunitiesRanking: "Ordonate după variația pe 24 h a cotațiilor primite (nu este o recomandare)",
   },
   ar: {
     stateLive: "مباشر",
@@ -89,6 +134,15 @@ export const TRADING_STREAM_COPY: Record<LocaleCode, TradingStreamCopy> = comple
     lastSnapshot: "آخر سعر مستلم، ليس في الوقت الفعلي",
     breakerOpen: "إعادة الاتصال متوقفة مؤقتًا",
     noTimestamp: "لم تُستلم أي بيانات",
+    portfolioNoPositions: "لا توجد مراكز محاكاة مسجلة",
+    portfolioNoPositionsHint: "لا تُعرض أي قيمة للمحفظة قبل تسجيل مركز حقيقي.",
+    fxRateLabel: "سعر التحويل",
+    fxRateUnavailable: "سعر التحويل غير متاح",
+    integrityLabel: "قاعدة النزاهة",
+    integrityValue: "لم يتم تنفيذ أي أمر وهمي",
+    opportunitiesHint: "انقر للعرض",
+    opportunitiesEmpty: "لم تُستلم أي أسعار: الترتيب غير متاح",
+    opportunitiesRanking: "مرتبة حسب تغير 24 ساعة للأسعار المستلمة (ليست توصية)",
   },
 });
 

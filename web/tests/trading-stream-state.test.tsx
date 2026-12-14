@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import {
@@ -8,6 +8,7 @@ import {
   providerStateFromHealth,
   streamStateLabel,
 } from "@/lib/i18n/trading-stream-copy";
+import { TradingPortfolioCard } from "@/components/trading/trading-portfolio-card";
 import { TradingView } from "@/components/trading/trading-view";
 
 const apiFetch = vi.fn();
@@ -126,7 +127,10 @@ describe("TradingView real-time provenance", () => {
     expect(binance.textContent).toContain("Fournisseur non autorisé dans cette région");
     expect(screen.getByTestId("provider-chip-coinbase").getAttribute("data-state")).toBe("LIVE");
 
-    const provenance = await screen.findByText(/Source: coinbase-public/);
+    const provenance = (await screen.findAllByText(/Source: coinbase-public/)).find((node) =>
+      node.textContent?.includes("Source de secours"),
+    ) as HTMLElement;
+    expect(provenance).toBeDefined();
     expect(provenance.textContent).toContain("Dernière mise à jour");
     expect(provenance.textContent).toContain("Source de secours");
     expect(provenance.textContent).not.toContain("86421");
@@ -152,5 +156,70 @@ describe("TradingView real-time provenance", () => {
       expect(button?.textContent, label).toContain("Indisponible");
       expect(button?.textContent, label).not.toMatch(/\d{2,}/);
     }
+    expect(screen.getByTestId("portfolio-empty-state").textContent).toContain("Aucune position simulée enregistrée");
+    expect(screen.getByTestId("opportunities-empty-state")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/86[\s\u202f]?421|3[\s\u202f]?128|214,5|139[\s\u202f]?244|1\.3920/);
+    expect(screen.getByTestId("portfolio-fx-rate").textContent).toBe("Taux indisponible");
+  });
+});
+
+describe("TradingPortfolioCard", () => {
+  const baseProps = { symbol: "BTCUSDT", onSelectSymbol: vi.fn(), locale: "fr" as const, displayCurrency: "CAD" };
+  const now = Date.UTC(2026, 11, 14, 2, 19, 31);
+
+  it("shows an explicit empty state, never a portfolio total, when there are no quotes", () => {
+    render(<TradingPortfolioCard {...baseProps} quotes={[]} />);
+    expect(screen.getByTestId("opportunities-empty-state").textContent).toContain("classement indisponible");
+    expect(screen.getByTestId("portfolio-empty-state").textContent).toContain("—");
+    expect(screen.queryAllByTestId("opportunity-row")).toHaveLength(0);
+  });
+
+  it("ranks only received quotes, with their real source, state and last update", () => {
+    const onSelect = vi.fn();
+    render(
+      <TradingPortfolioCard
+        {...baseProps}
+        onSelectSymbol={onSelect}
+        quotes={[
+          { symbol: "ETHUSDT", price: 3000.5, change_percent: -1, updated_at: now, currency: "USDT", state: "STALE", source: "coinbase-public" },
+          { symbol: "BTCUSDT", price: 61990.5, change_percent: 2.5, updated_at: now, currency: "USDT", state: "LIVE", source: "coinbase-public" },
+          { symbol: "SOLUSDT", price: 0, change_percent: 9, updated_at: 0, currency: "USDT", state: "UNAVAILABLE" },
+        ]}
+      />,
+    );
+    const rows = screen.getAllByTestId("opportunity-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("BTCUSDT");
+    expect(rows[0].textContent).toContain("Source: coinbase-public");
+    expect(rows[0].textContent).toContain("Dernière mise à jour");
+    expect(rows[1].textContent).toContain("ETHUSDT");
+    expect(screen.getAllByTestId("opportunity-state").map((node) => node.getAttribute("data-state"))).toEqual(["LIVE", "STALE"]);
+    expect(document.body.textContent).not.toContain("SOLUSDT");
+    fireEvent.click(rows[1]);
+    expect(onSelect).toHaveBeenCalledWith("ETHUSDT");
+  });
+
+  it("shows the conversion rate only when a received quote carries one, and localizes the copy", () => {
+    render(
+      <TradingPortfolioCard
+        {...baseProps}
+        locale="en"
+        quotes={[
+          {
+            symbol: "BTCUSDT",
+            price: 61990.5,
+            change_percent: 1,
+            updated_at: now,
+            currency: "CAD",
+            state: "LIVE",
+            source: "coinbase-public",
+            display: { converted: true, rate: 1.37, rate_date: "2026-12-12", source: "BoC", original_currency: "USD", currency: "CAD" },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("portfolio-fx-rate").textContent).toContain("1 USD = 1.37 CAD");
+    expect(screen.getByTestId("portfolio-fx-rate").textContent).toContain("BoC");
+    expect(screen.getByTestId("portfolio-empty-state").textContent).toContain("No simulated position recorded");
   });
 });
