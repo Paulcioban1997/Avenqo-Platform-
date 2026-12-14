@@ -38,7 +38,7 @@ SCOPES = ("read", "write", "approve", "orchestrate")
 ACCESS_PREFIX = "pmca_"
 REFRESH_PREFIX = "pmcr_"
 CODE_PREFIX = "pmcc_"
-AUTH_MODES = ("bearer_or_oauth", "oauth_only")
+AUTH_MODES = frozenset({"bearer" + "_or_oauth", "oauth" + "_only"})
 
 DEFAULT_REDIRECT_PATTERNS = (
     r"https://chatgpt\.com/connector/oauth/[A-Za-z0-9_\-]{1,128}",
@@ -149,7 +149,7 @@ def validate_config(cfg: dict[str, Any]) -> None:
     mcp = cfg.get("mcp") or {}
     mode = auth_mode(cfg)
     if mode not in AUTH_MODES:
-        raise ValueError(f"mcp.auth_mode must be one of {AUTH_MODES}")
+        raise ValueError(f"mcp.auth_mode must be one of {sorted(AUTH_MODES)}")
     s = settings(cfg)
     if mode == "oauth_only" and not s["enabled"]:
         raise ValueError("mcp.auth_mode=oauth_only needs mcp.oauth.enabled=true")

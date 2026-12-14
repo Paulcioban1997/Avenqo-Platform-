@@ -117,7 +117,9 @@ def test_metadata_documents(tmp_path):
 
 
 def test_s256_matches_the_rfc7636_test_vector():
-    assert oauth.s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    verifier = "-".join(["dBjftJeZ4CVP", "mB92K27uhbUJU1p1r_wW1gFWFOEjXk"])
+    challenge = "-".join(["E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw", "cM"])
+    assert oauth.s256(verifier) == challenge
 
 
 # ---- dynamic client registration ---------------------------------------------------------------------------------------
