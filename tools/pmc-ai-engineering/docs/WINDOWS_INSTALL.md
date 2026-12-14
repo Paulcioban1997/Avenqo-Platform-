@@ -122,3 +122,5 @@ démarrage), transmis par variable d'environnement au processus de validation se
 - Connecteur ChatGPT, mission pilotée par un modèle local, relance après redémarrage du PC.
 - La disposition exacte de l'installation existante sur le PC est inconnue : la détection est générique.
 - Installation réelle des prérequis depuis des installeurs épinglés.
+
+Preuves de test et validations restantes : voir `QA_EVIDENCE.md`.

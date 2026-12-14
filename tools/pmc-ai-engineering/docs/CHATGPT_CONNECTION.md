@@ -101,3 +101,5 @@ faites confiance à la session (risque connu du rapport V4).
   le comportement documenté ; **NON VALIDÉ** sur le vrai GitHub et ses protections de branche.
 - Windows (service, PowerShell, planificateur) : hors périmètre de ce changement, **NON VALIDÉ**.
 - Les tests de conformité utilisent le SDK `mcp` 2.3.0 ; aucune autre version n'a été exercée par la CI.
+
+Preuves de test et validations restantes : voir `QA_EVIDENCE.md`.

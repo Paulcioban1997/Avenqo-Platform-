@@ -20,9 +20,9 @@ Scope: AVENQO Sandbox only. It structurally refuses production hosts, `main`/`ma
 | `pmc_ai/memory.py`, `scrub.py`, `audit.py` | secret/tenant-free memory, scrubbing, hash-chained audit |
 | `pmc_ai/recovery.py` | watchdog with backoff, attempt limits, circuit breaker, single-instance lock |
 | `n8n/` | 3 importable workflows (intake, tick, health watch) |
-| `windows/` | PowerShell: install, update (hash-verified, human-approved), tasks, watchdog, DPAPI secrets, `Run-Validation.ps1` |
+| `windows/` | PowerShell: `Install-PMC-V4.ps1` (non-destructive, preview by default; see `docs/WINDOWS_INSTALL.md`, `docs/ROLLBACK.md`), update (hash-verified, human-approved), tasks, watchdog, DPAPI secrets, `Run-Validation.ps1` |
 | `scripts/make_bundle.py` | deterministic release zip + MANIFEST |
-| `tests/` | pytest suite (see CI `PMC AI Engineering`) |
+| `tests/` | pytest suite (see CI `PMC AI Engineering`); results and simulated-vs-real split in `docs/QA_EVIDENCE.md` |
 
 ## Run the tests
 
@@ -41,6 +41,8 @@ orchestrate: `orchestrator_tick` (n8n)
 
 Legacy aliases still work: `list_agents list_models mission_progress mission_diff retry_mission github_publish_preview deploy_preview`.
 Publication opens one PR per mission from `pmc-ai/<mission_id>` and deploys by merging that PR; see `docs/CHATGPT_CONNECTION.md` (French).
+
+Documentation: `docs/ADAPTERS.md` (engines), `docs/WINDOWS_INSTALL.md` and `docs/ROLLBACK.md` (Windows, French), `docs/CHATGPT_CONNECTION.md` (connector, publication, French), `docs/QA_EVIDENCE.md` (test evidence and what is still NOT VALIDATED).
 
 There is no tool that runs a command, reads a path, or fetches a URL. Missions choose only a configured repo alias and QA profile name.
 

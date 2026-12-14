@@ -62,3 +62,5 @@ supprimez le dossier `-V4.retire` pour les effacer.
 Désinscription réelle des tâches planifiées, arrêt du MCP sous Windows, comportement avec des fichiers
 verrouillés par un antivirus. Le retour arrière complet (journal, déplacement, conservation des fichiers
 modifiés, arrêt du MCP, empreintes inchangées) est testé dans le cloud avec un vrai PowerShell 7.
+
+Preuves de test et validations restantes : voir `QA_EVIDENCE.md`.

@@ -153,3 +153,5 @@ Operator view (no side effects): `python -m pmc_ai.engines status [--size L] [--
 * The default `aider`/`opencode` model lists are examples; make them match `ollama list` on the Windows PC.
 * Windows: process-tree kill uses `taskkill /T /F`; this path was written but could not be executed in this Linux VM.
 * `python -m pmc_ai.engines status` creates the default `data_dir` if the config does not set one.
+
+Test evidence for this branch (counts, simulated vs real): see `QA_EVIDENCE.md` (French).
