@@ -1,0 +1,103 @@
+name: PMC AI Engineering
+
+on:
+  pull_request:
+    paths:
+      - "tools/pmc-ai-engineering/**"
+      - ".github/workflows/pmc-ai-engineering.yml"
+  push:
+    branches:
+      - "integration/avenqo-sandbox-latest-20261113"
+    paths:
+      - "tools/pmc-ai-engineering/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pmc-ai-engineering-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/pmc-ai-engineering
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test tooling
+        run: python -m pip install "pytest>=8,<10"
+
+      - name: Unit and integration tests
+        run: python -m pytest -q -p no:cacheprovider
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.invalid
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.invalid
+
+      - name: Offline self-test
+        run: python -m pmc_ai selftest
+
+      - name: Build release bundle
+        id: bundle
+        run: |
+          python scripts/make_bundle.py --out "$RUNNER_TEMP/dist" | tee "$RUNNER_TEMP/bundle.txt"
+          echo "sha256=$(grep '^sha256:' "$RUNNER_TEMP/bundle.txt" | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          python scripts/make_bundle.py --out "$RUNNER_TEMP/dist2" | grep '^sha256:' | awk '{print $2}' > "$RUNNER_TEMP/second.txt"
+          test "$(cat "$RUNNER_TEMP/second.txt")" = "$(grep '^sha256:' "$RUNNER_TEMP/bundle.txt" | awk '{print $2}')"
+
+      - name: Publish bundle hash in the job summary
+        run: |
+          {
+            echo "### PMC AI Engineering bundle"
+            echo "sha256: \`${{ steps.bundle.outputs.sha256 }}\`"
+            echo "commit: \`${{ github.sha }}\`"
+            echo "Compare this hash with the one printed by \`python scripts/make_bundle.py\` on your machine before running Update-PmcAi.ps1."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pmc-ai-engineering-bundle
+          path: ${{ runner.temp }}/dist/*.zip
+          if-no-files-found: error
+
+  e2e-real-sandbox-repo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: tools/pmc-ai-engineering
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install "pytest>=8,<10"
+
+      - name: Fetch the Sandbox integration branch
+        working-directory: .
+        run: git fetch --no-tags origin "+refs/heads/integration/avenqo-sandbox-latest-20261113:refs/remotes/origin/integration/avenqo-sandbox-latest-20261113"
+
+      - name: Real non-destructive mission (local bare remote) and live read-only Sandbox probe
+        run: python -m pytest -q -m e2e -s -p no:cacheprovider tests/test_e2e_real_repo.py
+        env:
+          PMC_E2E_SOURCE_REPO: ${{ github.workspace }}
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.invalid
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.invalid

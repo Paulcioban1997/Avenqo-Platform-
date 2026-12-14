@@ -1,0 +1,46 @@
+{
+  "_comment": "Copy to <Root>\\config\\pmc-ai.json and edit. Paths and model names below are PLACEHOLDERS: nothing here was verified on your PC. Run 'ollama list' and fix models[]. No secrets belong in this file.",
+  "data_dir": "../data",
+  "repos": {
+    "avenqo-sandbox": {
+      "path": "C:\\Users\\paulm\\Avenqo-Platform-",
+      "base_ref": "origin/integration/avenqo-sandbox-latest-20261113",
+      "integration_branch": "integration/avenqo-sandbox-latest-20261113",
+      "github_repo": "Paulcioban1997/Avenqo-Platform-"
+    }
+  },
+  "qa_profiles": {
+    "backend-fast": [
+      {
+        "name": "pytest-fast-gate",
+        "argv": ["python", "-m", "pytest", "tests/backend/test_ai_credit_economics.py", "tests/backend/test_data_source_isolation.py", "tests/backend/test_cron_triggers.py", "-q", "--timeout=120"],
+        "timeout_s": 900,
+        "env": {"PYTHONPATH": ".", "ENVIRONMENT": "test", "DATABASE_URL": "sqlite:///:memory:"},
+        "env_random": ["AUTH_JWT_SECRET"]
+      }
+    ],
+    "docs-only": [
+      {"name": "diff-check", "argv": ["git", "diff", "--check", "HEAD~1", "HEAD"], "timeout_s": 60}
+    ]
+  },
+  "models": [
+    {"name": "qwen2.5-coder:7b", "provider": "ollama", "tier": "S", "ctx": 8192},
+    {"name": "qwen2.5-coder:14b", "provider": "ollama", "tier": "M", "ctx": 8192},
+    {"name": "qwen2.5-coder:32b", "provider": "ollama", "tier": "L", "heavy": true, "ctx": 16384},
+    {"name": "codex", "provider": "codex", "tier": "XL", "external": true}
+  ],
+  "providers": {
+    "ollama": {"base_url": "http://127.0.0.1:11434", "timeout_s": 600, "num_ctx": 8192, "keep_alive": "5m"},
+    "external": {
+      "codex": {"argv": ["codex", "exec", "--skip-git-repo-check", "-"], "timeout_s": 900}
+    }
+  },
+  "routing": {"external_min_size": "L"},
+  "ports": {"mcp": 8772, "watch": [8768, 8769, 8770, 8771]},
+  "services": [
+    {"name": "ollama", "kind": "http", "url": "http://127.0.0.1:11434/api/tags", "restart": ["ollama", "serve"], "detached": true, "max_attempts": 3},
+    {"name": "mcp", "kind": "http", "url": "http://127.0.0.1:8772/healthz", "restart": ["schtasks", "/Run", "/TN", "PMC-AI-MCP"], "detached": false, "max_attempts": 3},
+    {"name": "n8n", "kind": "http", "url": "http://127.0.0.1:5678/healthz", "restart": ["docker", "start", "n8n"], "detached": false, "max_attempts": 3}
+  ],
+  "limits": {"max_diff_lines": 1500, "edit_repair_rounds": 2, "lease_seconds": 900, "max_attempts": 3}
+}

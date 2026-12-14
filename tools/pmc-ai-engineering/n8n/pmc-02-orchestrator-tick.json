@@ -1,0 +1,103 @@
+{
+  "name": "PMC 02 - Orchestrator tick (every minute, resumes interrupted missions)",
+  "nodes": [
+    {
+      "id": "cron",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "build-tick-rpc",
+      "name": "Build tick RPC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { rpc: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'orchestrator_tick', arguments: {} } } } }];"
+      }
+    },
+    {
+      "id": "mcp-orchestrator_tick",
+      "name": "MCP orchestrator_tick",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8772/mcp",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rpc) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_IN_N8N_UI",
+          "name": "PMC MCP bearer"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Build tick RPC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build tick RPC": {
+      "main": [
+        [
+          {
+            "node": "MCP orchestrator_tick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "note": "Credential needs a token with scope 'orchestrate'. The queue lives in the MCP server SQLite DB, so missions resume after any reboot as soon as a tick arrives; n8n is not a single point of state."
+  }
+}
