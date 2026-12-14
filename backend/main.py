@@ -71,13 +71,19 @@ async def lifespan(app: FastAPI):
     market_stream_enabled = settings.environment.lower() in {"sandbox", "development", "dev"}
     if market_stream_enabled:
         from backend.app.services.market_stream import start_market_stream
-        start_market_stream()
+        try:
+            start_market_stream()
+        except Exception:
+            logging.getLogger(__name__).exception("Market stream could not start; backend continues without it")
     try:
         yield
     finally:
         if market_stream_enabled:
             from backend.app.services.market_stream import stop_market_stream
-            stop_market_stream()
+            try:
+                await asyncio.to_thread(stop_market_stream)
+            except Exception:
+                logging.getLogger(__name__).exception("Market stream stop failed")
         stop.set()
         if task:
             try:await asyncio.wait_for(task,timeout=20)

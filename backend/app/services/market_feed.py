@@ -11,12 +11,13 @@ import urllib.request
 from typing import Any, Callable
 
 from backend.app.services.crypto_market import normalize_kline, normalize_ticker
-from backend.app.services.market_stream import latest_quote, stream_health
+from backend.app.services.market_stream import latest_quote, normalize_key, stream_health
 
 _QUOTES = ("USDT", "USDC", "USD", "EUR")
 _INTERVALS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
 _COINBASE_GRANULARITY = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
 _CACHE: dict[str, tuple[float, Any]] = {}
+_SNAPSHOT_MAX_AGE_MS = 900_000
 _POPULAR = ("BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "BNB", "AVAX", "LINK")
 
 
@@ -98,8 +99,8 @@ def live_quote(symbol: str, provider: str = "auto", now_ms: int | None = None) -
     base, quote = split_symbol(symbol)
     now = int(time.time() * 1000) if now_ms is None else now_ms
     order = _provider_order(provider, quote)
-    stream_hit = _stream_hit(base, quote, now)
-    if stream_hit is not None and (provider == "auto" or stream_hit["source"].startswith(provider)):
+    stream_hit = _stream_hit(base, quote, now, order)
+    if stream_hit is not None:
         return stream_hit
     last_error: Exception | None = None
     for name in order:
@@ -110,9 +111,19 @@ def live_quote(symbol: str, provider: str = "auto", now_ms: int | None = None) -
             continue
         row = dict(row)
         row["freshness"] = classify_freshness(row["transport"], int(row["updated_at"]), now)
+        row["state"] = state_for_freshness(row["freshness"])
         row["prediction"] = None
+        if name != order[0]:
+            row["fallback_from"] = order[0]
         return row
+    snapshot = _last_stream_snapshot(base, quote, now, order)
+    if snapshot is not None:
+        return snapshot
     raise MarketUnavailable("Cours indisponible") from last_error
+
+
+def state_for_freshness(freshness: str) -> str:
+    return {"live": "LIVE", "delayed": "DELAYED", "stale": "STALE"}.get(freshness, "UNAVAILABLE")
 
 
 def candles(symbol: str, interval: str = "1m", limit: int = 120, provider: str = "auto") -> dict:
@@ -144,6 +155,9 @@ def candles(symbol: str, interval: str = "1m", limit: int = 120, provider: str =
             "source": f"{name}-public",
             "transport": "rest",
             "freshness": freshness,
+            "state": state_for_freshness(freshness),
+            "last_update_at": int(last["time"]),
+            "fallback_from": order[0] if name != order[0] else None,
             "data_mode": freshness,
             "realtime": False,
             "candles": rows,
@@ -642,19 +656,47 @@ def _provider_order(provider: str, quote: str) -> tuple[str, ...]:
     return ("binance", "coinbase")
 
 
-def _stream_hit(base: str, quote: str, now_ms: int) -> dict | None:
+def _stream_hit(base: str, quote: str, now_ms: int, order: tuple[str, ...] | None = None) -> dict | None:
     key = f"{base}-{quote}"
-    row = latest_quote(key) or latest_quote(f"{base}{quote}")
-    if row is None:
+    providers = order if order is not None else _provider_order("auto", quote)
+    for name in providers:
+        row = latest_quote(key, name)
+        if row is None:
+            continue
+        freshness = classify_freshness(str(row.get("transport", "")), int(row["updated_at"]), now_ms)
+        if freshness != "live":
+            continue
+        hit = dict(row)
+        hit["freshness"] = freshness
+        hit["state"] = state_for_freshness(freshness)
+        hit["base"] = base
+        hit["prediction"] = None
+        if name != providers[0]:
+            hit["fallback_from"] = providers[0]
+        return hit
+    return None
+
+
+def _last_stream_snapshot(base: str, quote: str, now_ms: int, order: tuple[str, ...]) -> dict | None:
+    """Last real streamed quote, labeled by its true age. Never labeled live."""
+    key = normalize_key(f"{base}-{quote}")
+    rows = [row for row in (latest_quote(key, name) for name in order) if row is not None]
+    if not rows:
+        return None
+    row = dict(max(rows, key=lambda item: int(item["updated_at"])))
+    if now_ms - int(row["updated_at"]) > _SNAPSHOT_MAX_AGE_MS:
         return None
     freshness = classify_freshness(str(row.get("transport", "")), int(row["updated_at"]), now_ms)
-    if freshness != "live":
-        return None
-    hit = dict(row)
-    hit["freshness"] = freshness
-    hit["base"] = base
-    hit["prediction"] = None
-    return hit
+    if freshness == "live":
+        freshness = "delayed"
+    row["freshness"] = freshness
+    row["state"] = state_for_freshness(freshness)
+    row["base"] = base
+    row["prediction"] = None
+    row["snapshot"] = True
+    if row.get("provider") != order[0]:
+        row["fallback_from"] = order[0]
+    return row
 
 
 def _rest_quote(provider: str, base: str, quote: str) -> dict:
@@ -912,7 +954,14 @@ def _cached(key: str, ttl: float, load: Callable[[], Any]) -> Any:
         raise
 
 
+_REFUSED_UNTIL: dict[str, float] = {}
+_REFUSAL_COOLDOWN_SECONDS = 600.0
+
+
 def _get(url: str, query: dict | None = None) -> Any:
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if _REFUSED_UNTIL.get(host, 0.0) > time.monotonic():
+        raise MarketUnavailable("region-restricted")
     if query:
         url = f"{url}?{urllib.parse.urlencode(query)}"
     request = urllib.request.Request(url, headers={"User-Agent": "AvenqoTrading/1.0"})
@@ -920,6 +969,8 @@ def _get(url: str, query: dict | None = None) -> Any:
         with urllib.request.urlopen(request, timeout=6) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
+        if exc.code in (451, 403):
+            _REFUSED_UNTIL[host] = time.monotonic() + _REFUSAL_COOLDOWN_SECONDS
         raise MarketUnavailable(f"http-{exc.code}") from exc
     except Exception as exc:
         raise MarketUnavailable("provider") from exc
