@@ -9,7 +9,7 @@ FAKE = {
     "openai": "sk-" + "b" * 40,
     "stripe": "sk_live_" + "c" * 24,
     "aws": "AKIA" + "D" * 16,
-    "jwt": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
+    "jwt": ".".join(["eyJ" + "h" * 17, "eyJ" + "s" * 25, "z" * 16]),
 }
 
 
@@ -20,7 +20,8 @@ def test_known_token_shapes_are_redacted(name):
 
 
 def test_db_url_password_and_assignments():
-    out = scrub_secrets("DATABASE_URL=postgresql://user:hunter2xyz@db.host:5432/x and api_key = abcdef123456")
+    url = "postgresql://" + "user:" + "hunter2xyz" + "@db.host:5432/x"
+    out = scrub_secrets("DATABASE_URL=" + url + " and api_key = " + "abcdef" + "123456")
     assert "hunter2xyz" not in out and "abcdef123456" not in out
 
 
