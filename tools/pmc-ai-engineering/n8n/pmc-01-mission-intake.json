@@ -1,0 +1,131 @@
+{
+  "name": "PMC 01 - Mission intake (webhook -> MCP submit_mission)",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook submit",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "pmc-submit",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pmc/submit",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_IN_N8N_UI",
+          "name": "PMC webhook secret"
+        }
+      }
+    },
+    {
+      "id": "validate-and-build-rpc",
+      "name": "Validate and build RPC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst need = ['title', 'goal', 'repo'];\nfor (const k of need) { if (typeof b[k] !== 'string' || !b[k]) { throw new Error('missing field: ' + k); } }\nconst allowed = ['title','goal','repo','qa_profile','files_hint','size','role','base_ref','est_lines','priority','commit_message','edits'];\nconst args = {};\nfor (const k of allowed) { if (b[k] !== undefined) { args[k] = b[k]; } }\nreturn [{ json: { rpc: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'submit_mission', arguments: args } } } }];"
+      }
+    },
+    {
+      "id": "mcp-submit_mission",
+      "name": "MCP submit_mission",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8772/mcp",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rpc) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_IN_N8N_UI",
+          "name": "PMC MCP bearer"
+        }
+      }
+    },
+    {
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook submit": {
+      "main": [
+        [
+          {
+            "node": "Validate and build RPC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and build RPC": {
+      "main": [
+        [
+          {
+            "node": "MCP submit_mission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP submit_mission": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "note": "Import, set the two credentials (Header Auth: Authorization = 'Bearer <token with read,write>' for MCP; a separate secret header for the webhook). Never paste tokens into nodes."
+  }
+}

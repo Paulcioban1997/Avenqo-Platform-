@@ -1,0 +1,47 @@
+# PMC AI Engineering V4
+
+Control plane that lets the owner develop, fix, test and publish **AVENQO Sandbox** from ChatGPT (via an MCP
+connector) without depending on Cursor, VS Code or a single model vendor. Stdlib-only Python 3.10+, no third-party runtime deps.
+
+Scope: AVENQO Sandbox only. It structurally refuses production hosts, `main`/`master`, force pushes and arbitrary command execution.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `pmc_ai/state.py` | persistent mission queue + state machine (SQLite WAL): leases, checkpoints, backoff, locks, quota |
+| `pmc_ai/edit_engine.py` | structured edits with unique-match enforcement, atomic, BOM/CRLF safe, secret-path blocked |
+| `pmc_ai/context_engine.py` | bounded, scrubbed, time-budgeted repo context |
+| `pmc_ai/router.py`, `providers.py` | size-based model routing, one heavy model at a time, Ollama + external CLI, quota failover |
+| `pmc_ai/pipeline.py` | workspace -> edit -> QA -> review -> preview -> (owner approval) publish -> deploy |
+| `pmc_ai/review.py`, `qa.py`, `git_ops.py` | review gate, config-only QA profiles, non-force git |
+| `pmc_ai/mcp_server.py` | MCP JSON-RPC server, strict allowlist, scopes, audit, owner PIN + challenge approvals |
+| `pmc_ai/memory.py`, `scrub.py`, `audit.py` | secret/tenant-free memory, scrubbing, hash-chained audit |
+| `pmc_ai/recovery.py` | watchdog with backoff, attempt limits, circuit breaker, single-instance lock |
+| `n8n/` | 3 importable workflows (intake, tick, health watch) |
+| `windows/` | PowerShell: install, update (hash-verified, human-approved), tasks, watchdog, DPAPI secrets, `Run-Validation.ps1` |
+| `scripts/make_bundle.py` | deterministic release zip + MANIFEST |
+| `tests/` | pytest suite (see CI `PMC AI Engineering`) |
+
+## Run the tests
+
+```bash
+cd tools/pmc-ai-engineering
+python -m pytest            # needs git; PowerShell tests are skipped without pwsh
+PMC_E2E_SOURCE_REPO=/path/to/Avenqo-Platform- python -m pytest -m e2e
+```
+
+## MCP tools (allowlist)
+
+read: `health list_agents list_models mission_progress list_missions mission_logs mission_diff qa_results mission_errors github_publish_preview deploy_preview memory_search`
+write: `submit_mission retry_mission suspend_mission resume_mission cancel_mission memory_add`
+approve: `authorize_publish authorize_deploy` (token scope + owner PIN + per-commit challenge)
+orchestrate: `orchestrator_tick` (n8n)
+
+There is no tool that runs a command, reads a path, or fetches a URL. Missions choose only a configured repo alias and QA profile name.
+
+## Honesty note
+
+Everything here was unit/integration-tested in a Linux cloud sandbox. Nothing was run on the owner's Windows PC, with his Ollama,
+Docker, n8n, scheduled tasks or ChatGPT. `windows/Run-Validation.ps1` is the procedure that proves each of those; until it reports PASS
+for a step, treat that step as NOT VALIDATED.
