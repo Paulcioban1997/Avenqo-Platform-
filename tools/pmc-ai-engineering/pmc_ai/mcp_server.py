@@ -12,19 +12,22 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
-from . import __version__, git_ops, publish_guard, state, untrusted
+from . import __version__, git_ops, oauth, oauth_http, publish_guard, state, untrusted
 from .agents import ROLES
 from .audit import AuditLog
 from .deploy_check import HostNotAllowed, check_sandbox
 from .edit_engine import EditError, validate_edits
 from .memory import Memory
+from .oauth import OAuthServer, TokenRejected
 from .owner_pin import OwnerPin
 from .pipeline import Orchestrator
 from .recovery import Watchdog
@@ -111,8 +114,9 @@ class Tool:
 class McpApp:
     def __init__(self, cfg: dict[str, Any], store: Store, orch: Orchestrator, memory: Memory, audit: AuditLog,
                  owner_pin: OwnerPin, tokens: list[dict[str, Any]], watchdog: Watchdog | None = None,
-                 installed_models: Callable[[], set[str] | None] | None = None) -> None:
+                 installed_models: Callable[[], set[str] | None] | None = None, oauth_server: OAuthServer | None = None) -> None:
         self.cfg, self.store, self.orch, self.memory, self.audit = cfg, store, orch, memory, audit
+        self.oauth = oauth_server
         self.owner_pin, self.tokens, self.watchdog = owner_pin, tokens, watchdog
         self.installed_models = installed_models or (lambda: None)
         self.started = time.time()
@@ -122,6 +126,15 @@ class McpApp:
         mcp_cfg = cfg.get("mcp", {})
         self.allowed_origins = {o.lower().rstrip("/") for o in mcp_cfg.get("allowed_origins", DEFAULT_ALLOWED_ORIGINS)}
         self.rate_limits = {**DEFAULT_RATE_LIMITS, **mcp_cfg.get("rate_limits", {})}
+        self.auth_mode = oauth.auth_mode(cfg)
+        self.client_ip_header = str(mcp_cfg.get("client_ip_header", "")).strip()
+        self.require_forwarded_https = bool(mcp_cfg.get("require_forwarded_https", False))
+        hosts = {h.lower() for h in mcp_cfg.get("allowed_hosts", [])}
+        if oauth_server is not None and oauth_server.enabled and oauth_server.issuer:
+            hosts.add((urlsplit(oauth_server.issuer).hostname or "").lower())
+        self.allowed_hosts = hosts
+        self._host_check = bool(hosts)
+        self._throttle: dict[str, float] = {}
         self.tools = {t.name: t for t in self._build_tools()}
 
     # ---- auth ----------------------------------------------------------------------
@@ -132,6 +145,64 @@ class McpApp:
             if hmac.compare_digest(t["sha256"], digest):
                 found = t
         return found
+
+    @property
+    def oauth_on(self) -> bool:
+        return self.oauth is not None and self.oauth.enabled
+
+    def authenticate_bearer(self, raw: str) -> tuple[dict[str, Any] | None, str]:
+        """Authenticate an ``Authorization: Bearer`` value. Returns (token, reason); reason is internal (audit only)."""
+        if not raw:
+            return None, "missing"
+        if self.oauth_on and raw.startswith(oauth.ACCESS_PREFIX):
+            try:
+                return self.oauth.verify_access(raw), "ok"  # type: ignore[union-attr]
+            except TokenRejected as exc:
+                return None, f"oauth_{exc.reason}"
+        if self.auth_mode == "oauth_only":
+            return None, "legacy_token_refused"
+        tok = self.authenticate(raw)
+        return (tok, "ok") if tok else (None, "unknown_token")
+
+    def host_allowed(self, host_header: str | None) -> bool:
+        """Host-header allow-list (DNS rebinding / wrong-vhost guard). Loopback names are always accepted for local callers (n8n)."""
+        if not self._host_check:
+            return True
+        raw = (host_header or "").strip().lower()
+        if raw.startswith("["):
+            name = raw[1:raw.find("]")] if "]" in raw else raw
+        else:
+            name = raw.rsplit(":", 1)[0] if raw.count(":") == 1 else raw
+        if name in ("localhost", "127.0.0.1", "::1"):
+            return True
+        return name in self.allowed_hosts
+
+    def client_ip(self, handler: Any) -> str:
+        """TCP peer, or the configured proxy header (e.g. CF-Connecting-IP) but only when the peer is loopback (the local tunnel agent)."""
+        peer = handler.client_address[0]
+        if self.client_ip_header and peer in ("127.0.0.1", "::1"):
+            v = (handler.headers.get(self.client_ip_header) or "").split(",")[0].strip()
+            try:
+                return str(ipaddress.ip_address(v))
+            except ValueError:
+                pass
+        return peer
+
+    def audit_throttled(self, key: str, actor: str, action: str, outcome: str, detail: dict[str, Any] | None = None, every_s: int = 60) -> None:
+        t = time.time()
+        with self._calls_lock:
+            if t - self._throttle.get(key, 0) < every_s:
+                return
+            self._throttle[key] = t
+        self.audit.record(actor, action, outcome, detail)
+
+    def auth_posture(self) -> dict[str, Any]:
+        posture: dict[str, Any] = {"mode": self.auth_mode, "oauth_enabled": self.oauth_on, "static_tokens_configured": len(self.tokens),
+                                   "static_tokens_accepted": self.auth_mode != "oauth_only", "host_check": self._host_check,
+                                   "require_forwarded_https": self.require_forwarded_https}
+        if self.oauth_on:
+            posture["oauth_active_grants"] = self.oauth.active_grant_count()  # type: ignore[union-attr]
+        return posture
 
     def rate_limited(self, ip: str) -> bool:
         now_t = time.time()
@@ -175,7 +246,7 @@ class McpApp:
         return {"version": __version__, "uptime_s": round(time.time() - self.started), "missions_by_status": counts,
                 "heavy_model_holder": self.store.lock_holder("heavy-model"), "quota": self.store.quota_snapshot(),
                 "audit_chain": {"ok": ok, "records": n, "message": msg}, "memory_entries": self.memory.count(),
-                "services": self.watchdog.status() if self.watchdog else {}}
+                "services": self.watchdog.status() if self.watchdog else {}, "auth": self.auth_posture()}
 
     def _t_list_agents(self) -> list[dict[str, Any]]:
         return [{"name": r.name, "mission": r.mission, "can_write": r.can_write, "paths": list(r.path_prefixes)} for r in ROLES.values()]
@@ -496,6 +567,9 @@ class McpApp:
 
 
 def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False) -> ThreadingHTTPServer:
+    if url_secret_path and app.auth_mode == "oauth_only":
+        raise ValueError("--url-secret-path cannot be combined with mcp.auth_mode=oauth_only: a secret URL is never accepted in that mode")
+
     class H(BaseHTTPRequestHandler):
         server_version = "pmc-ai/4"
         protocol_version = "HTTP/1.1"
@@ -531,10 +605,37 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
                 return "path"
             return None
 
+        def _edge_ok(self) -> bool:
+            """Host-header allow-list and optional 'the tunnel says it terminated TLS' check, before anything else is served."""
+            if self.path.split("?")[0] == "/healthz":
+                return True
+            if not app.host_allowed(self.headers.get("Host")):
+                app.audit_throttled("host", "-", "host", "denied", {"host": (self.headers.get("Host") or "")[:80]})
+                self._send(403, {"error": "host not allowed"})
+                return False
+            if app.require_forwarded_https and (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower() != "https":
+                app.audit_throttled("proto", "-", "transport", "denied", {"reason": "not_https"})
+                self._send(403, {"error": "https required"})
+                return False
+            return True
+
+        def _unauthorized(self, ip: str, reason: str, presented: bool) -> None:
+            app.note_failure(ip)
+            app.audit.record("-", "auth", "denied", {"ip": ip, "reason": reason})
+            if app.oauth_on:
+                challenge = app.oauth.www_authenticate("invalid_token" if presented else None)  # type: ignore[union-attr]
+            else:
+                challenge = 'Bearer realm="pmc-ai"'
+            self._send(401, {"error": "unauthorized"}, {"WWW-Authenticate": challenge})
+
         def do_GET(self) -> None:  # noqa: N802
+            if not self._edge_ok():
+                return
             path = self.path.split("?")[0]
             if path == "/healthz":
                 self._send(200, {"ok": True, "service": "pmc-ai-engineering", "version": __version__})
+            elif oauth_http.handle(self, "GET"):
+                return
             elif self._endpoint():
                 # Streamable HTTP: the server offers no server-initiated SSE stream, so GET is "405 Method Not Allowed".
                 self._send(405, {"error": "this server does not open SSE streams; use POST"}, {"Allow": "POST"})
@@ -542,6 +643,8 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
                 self._send(404, {"error": "not found"})
 
         def do_DELETE(self) -> None:  # noqa: N802
+            if not self._edge_ok():
+                return
             if self._endpoint():
                 self._send(405, {"error": "stateless server: there is no session to terminate"}, {"Allow": "POST"})
             else:
@@ -551,24 +654,27 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
             self._send(405, {"error": "CORS preflight is not supported; browser clients are not served"}, {"Allow": "POST"})
 
         def do_POST(self) -> None:  # noqa: N802
-            ip = self.client_address[0]
+            if not self._edge_ok():
+                return
+            if oauth_http.handle(self, "POST"):
+                return
+            ip = app.client_ip(self)
             if app.rate_limited(ip):
                 app.audit.record("-", "auth", "rate_limited", {"ip": ip})
                 return self._send(429, {"error": "too many failed attempts"}, {"Retry-After": "300"})
             mode = self._endpoint()
             if mode is None:
                 return self._send(404, {"error": "not found"})
-            token = ""
             if mode == "header":
                 h = self.headers.get("Authorization", "")
                 token = h[7:].strip() if h.lower().startswith("bearer ") else ""
+                tok, why = app.authenticate_bearer(token)
             else:
                 token = self.path.split("?")[0][5:]
-            tok = app.authenticate(token) if token else None
+                tok = app.authenticate(token) if token else None
+                why = "ok" if tok else "unknown_token"
             if tok is None:
-                app.note_failure(ip)
-                app.audit.record("-", "auth", "denied", {"ip": ip})
-                return self._send(401, {"error": "unauthorized"}, {"WWW-Authenticate": 'Bearer realm="pmc-ai"'})
+                return self._unauthorized(ip, why, presented=bool(token))
             origin = self.headers.get("Origin")
             if not app.origin_allowed(origin):
                 app.audit.record(tok["name"], "origin", "denied", {"origin": (origin or "")[:80]})
@@ -598,4 +704,5 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
             code = 429 if resp.get("error", {}).get("code") == RATE_LIMITED_CODE else 200
             self._send(code, resp, {"Retry-After": str(resp["error"]["data"]["retry_after_s"])} if code == 429 else None)
 
+    H.app = app  # type: ignore[attr-defined]
     return ThreadingHTTPServer((host, port), H)

@@ -10,6 +10,7 @@ import hashlib
 from .approvals import ApprovalKey
 from .audit import AuditLog
 from .mcp_server import McpApp
+from .oauth import OAuthServer
 from .memory import Memory
 from .owner_pin import OwnerPin
 from .pipeline import Orchestrator
@@ -58,8 +59,10 @@ def build(cfg: dict[str, Any]) -> tuple[Store, Orchestrator, McpApp]:
     orch = Orchestrator(cfg, store, router, providers, memory, ApprovalKey(d / "approval.key"), engines=supervisor)
     tokens_path = d / "tokens.json"
     tokens = load_json_file(tokens_path) if tokens_path.exists() else []
-    app = McpApp(cfg, store, orch, memory, AuditLog(d / "audit.jsonl"), OwnerPin(d / "owner_pin.json"), tokens,
-                 Watchdog(watch_specs(cfg), d / "watchdog.json"), installed)
+    audit, owner_pin = AuditLog(d / "audit.jsonl"), OwnerPin(d / "owner_pin.json")
+    oauth_server = OAuthServer(cfg, d, audit, owner_pin)
+    app = McpApp(cfg, store, orch, memory, audit, owner_pin, tokens, Watchdog(watch_specs(cfg), d / "watchdog.json"), installed,
+                 oauth_server=oauth_server)
     return store, orch, app
 
 
