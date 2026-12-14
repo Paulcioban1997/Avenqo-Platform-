@@ -1,0 +1,27 @@
+[project]
+name = "pmc-ai-engineering"
+version = "4.0.0"
+description = "PMC AI Engineering V4 - autonomous engineering control plane for AVENQO Sandbox"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+pmc-ai = "pmc_ai.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "e2e: real end-to-end run against a clone of the Sandbox repository (needs git)",
+  "real_git: uses real git repositories and worktrees, no engine binary",
+  "real_process: real `python -m pmc_ai` OS processes killed with SIGKILL and restarted over the same data directory",
+  "simulated: engines are fake executables or in-process fakes (NOT the real tools)",
+  "stub_backed: REAL engine binary driven by a scripted local OpenAI-compatible stub (no real model)",
+]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["pmc_ai", "pmc_ai.engines"]
