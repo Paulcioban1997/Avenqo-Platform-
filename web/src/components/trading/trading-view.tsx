@@ -6,6 +6,13 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import type { LocaleCode } from "@/lib/i18n/types";
 import { formatMoney } from "@/lib/money";
 import { TRADING_COPY } from "@/lib/i18n/trading-copy";
+import {
+  TRADING_STREAM_COPY,
+  normalizeStreamState,
+  providerStateFromHealth,
+  streamStateLabel,
+  type TradingStreamState,
+} from "@/lib/i18n/trading-stream-copy";
 
 import {
   InteractiveChart,
@@ -42,8 +49,22 @@ interface Quote {
   updated_at: number;
   currency: string;
   freshness?: string;
+  state?: string;
   source?: string;
+  fallback_from?: string | null;
+  snapshot?: boolean;
   display?: DisplayAmount;
+}
+
+interface StreamHealth {
+  connected?: boolean;
+  state?: string;
+  breaker?: string;
+  restricted?: boolean;
+  reason?: string | null;
+  last_received_at?: number;
+  last_http_status?: number | null;
+  next_retry_at?: number;
 }
 
 interface Instrument {
@@ -55,9 +76,10 @@ interface Instrument {
 export function TradingView() {
   const { locale } = useLocale();
   const copy = TRADING_COPY[locale] || TRADING_COPY.fr;
+  const streamCopy = TRADING_STREAM_COPY[locale] || TRADING_STREAM_COPY.fr;
 
   const [notice, setNotice] = useState("");
-  const [streams, setStreams] = useState<Record<string, { connected?: boolean }>>({});
+  const [streams, setStreams] = useState<Record<string, StreamHealth>>({});
   const [query, setQuery] = useState("");
   const [quoteCurrency] = useState("USDT");
   const [provider] = useState("auto");
@@ -212,11 +234,15 @@ export function TradingView() {
         const response = await apiFetch(
           `/api/v1/trading/quotes?symbols=${encodeURIComponent(watch.join(","))}&provider=${provider}&display=${encodeURIComponent(displayCurrency)}`
         );
-        if (!response.ok || cancelled) return;
+        if (cancelled) return;
+        if (!response.ok) {
+          setQuotes((previous) => previous.map(degradeByAge));
+          return;
+        }
         const body = await response.json();
         setQuotes(Array.isArray(body?.quotes) ? body.quotes : []);
       } catch {
-        // Ignorer
+        if (!cancelled) setQuotes((previous) => previous.map(degradeByAge));
       }
     };
     void loadQuotes();
@@ -234,65 +260,51 @@ export function TradingView() {
   const selectedQuote = quotesList.find((item) => compact(item.symbol) === compact(symbol));
   const activePrice = selectedQuote?.price ?? (candles.length ? candles[candles.length - 1].close : 0);
   const activeChange = selectedQuote?.change_percent ?? 0;
-  const currentFreshness = selectedQuote?.freshness || candleFreshness;
+  const currentFreshness = selectedQuote?.state || selectedQuote?.freshness || candleFreshness;
 
   // Préparation des tickers pour le bandeau supérieur
   const tickerItems = useMemo<TickerItem[]>(() => {
     const list: TickerItem[] = [];
 
-    // Cotations crypto suivies
-    const btc = quotesList.find((q) => q.symbol.includes("BTC"));
-    list.push({
-      symbol: "BTCUSDT",
-      label: "BTC/USDT",
-      price: btc?.price ?? 86421.5,
-      changePercent: btc?.change_percent ?? 2.34,
-      currency: "USDT",
-      assetClass: "crypto",
-      status: (btc?.freshness as any) || "delayed",
-    });
+    // Cotations crypto suivies : uniquement des cours reçus, jamais de valeur de remplacement
+    const tracked = (base: string) => quotesList.find((q) => compact(q.symbol) === `${base}USDT`);
+    const crypto: Array<[string, string]> = [
+      ["BTC", "BTC/USDT"],
+      ["ETH", "ETH/USDT"],
+      ["SOL", "SOL/USDT"],
+    ];
+    for (const [base, label] of crypto) {
+      const found = tracked(base);
+      list.push({
+        symbol: `${base}USDT`,
+        label,
+        price: found?.price ?? null,
+        changePercent: found?.change_percent ?? null,
+        currency: "USDT",
+        assetClass: "crypto",
+        status: found ? tickerStatus(found) : "unavailable",
+      });
+    }
 
-    const eth = quotesList.find((q) => q.symbol.includes("ETH"));
-    list.push({
-      symbol: "ETHUSDT",
-      label: "ETH/USDT",
-      price: eth?.price ?? 3128.4,
-      changePercent: eth?.change_percent ?? 1.87,
-      currency: "USDT",
-      assetClass: "crypto",
-      status: (eth?.freshness as any) || "delayed",
-    });
-
-    const sol = quotesList.find((q) => q.symbol.includes("SOL"));
-    list.push({
-      symbol: "SOLUSDT",
-      label: "SOL/USDT",
-      price: sol?.price ?? 214.5,
-      changePercent: sol?.change_percent ?? 4.31,
-      currency: "USDT",
-      assetClass: "crypto",
-      status: (sol?.freshness as any) || "delayed",
-    });
-
-    // Actifs financiers avec transparence rigoureuse
+    // Métaux et devises : aucun flux autorisé, donc indisponible (aucune valeur inventée)
     list.push({
       symbol: "XAUUSD",
       label: "XAU/USD (Or)",
-      price: 2604.3,
-      changePercent: 0.45,
+      price: null,
+      changePercent: null,
       currency: "USD",
       assetClass: "metal",
-      status: "delayed",
+      status: "unavailable",
     });
 
     list.push({
       symbol: "EURUSD",
       label: "EUR/USD",
-      price: 1.0844,
-      changePercent: 0.21,
+      price: null,
+      changePercent: null,
       currency: "USD",
       assetClass: "forex",
-      status: "delayed",
+      status: "unavailable",
     });
 
     // Actions & ETF : statut honnête non disponible
@@ -361,10 +373,23 @@ export function TradingView() {
               <h1 className="text-2xl font-black text-white">{symbol}</h1>
               <FreshnessBadge value={currentFreshness} locale={locale} />
             </div>
-            <p className="text-xs text-slate-400">
-              {candleSource ? `${candleSource} · ` : ""}
-              Binance {streams.binance?.connected ? "🟢 Connecté" : "🟡 Reconnexion"} · Coinbase{" "}
-              {streams.coinbase?.connected ? "🟢 Connecté" : "🟡 Reconnexion"}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+              {(["binance", "coinbase"] as const).map((name) => (
+                <ProviderChip
+                  key={name}
+                  name={name === "binance" ? "Binance" : "Coinbase"}
+                  health={streams[name]}
+                  copy={streamCopy}
+                  locale={locale}
+                />
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-slate-400" data-testid="quote-provenance">
+              {streamCopy.sourceLabel}: {selectedQuote?.source || candleSource || "—"}
+              {" · "}
+              {streamCopy.lastUpdateLabel}: {formatUpdatedAt(selectedQuote?.updated_at, locale, streamCopy.noTimestamp)}
+              {selectedQuote?.fallback_from ? ` · ${streamCopy.fallbackFrom}` : ""}
+              {selectedQuote?.snapshot ? ` · ${streamCopy.lastSnapshot}` : ""}
             </p>
           </div>
         </div>
@@ -436,6 +461,7 @@ export function TradingView() {
             onSelectSymbol={(sym) => addWatchSymbol(sym)}
             locale={locale}
             displayCurrency={displayCurrency}
+            quotes={quotesList}
           />
 
           {/* Cartes Modèles Quantitatifs & Strategy Lab Backtest */}
@@ -480,36 +506,77 @@ export function TradingView() {
   );
 }
 
+const STATE_COLORS: Record<TradingStreamState, string> = {
+  LIVE: "bg-emerald-950/80 text-emerald-400 border border-emerald-800/60",
+  DELAYED: "bg-amber-950/80 text-amber-400 border border-amber-800/60",
+  DEGRADED: "bg-orange-950/80 text-orange-300 border border-orange-800/60",
+  STALE: "bg-rose-950/80 text-rose-400 border border-rose-800/60",
+  UNAVAILABLE: "bg-slate-800 text-slate-400 border border-slate-700",
+};
+
+/** When a refresh fails, a previously received quote keeps its price but never keeps a "live" label. */
+function degradeByAge(quote: Quote): Quote {
+  const age = Date.now() - (Number(quote.updated_at) || 0);
+  const state: TradingStreamState = age <= 20_000 ? "LIVE" : age <= 120_000 ? "DELAYED" : "STALE";
+  return { ...quote, state, freshness: state.toLowerCase() };
+}
+
+function tickerStatus(quote: Quote): TickerItem["status"] {
+  const state = normalizeStreamState(quote.state ?? quote.freshness);
+  if (state === "LIVE") return "live";
+  if (state === "STALE") return "stale";
+  if (state === "UNAVAILABLE") return "unavailable";
+  return "delayed";
+}
+
+function formatUpdatedAt(value: number | undefined, locale: LocaleCode, empty: string): string {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return empty;
+  try {
+    return new Date(value).toLocaleTimeString(locale);
+  } catch {
+    return new Date(value).toLocaleTimeString();
+  }
+}
+
 function FreshnessBadge({ value, locale }: { value: string; locale: LocaleCode }) {
-  const isFrench = locale.startsWith("fr");
-  const labels: Record<string, string> = isFrench
-    ? {
-        live: "En direct",
-        delayed: "Différé",
-        stale: "Périmé",
-        unavailable: "Indisponible",
-      }
-    : {
-        live: "Live",
-        delayed: "Delayed",
-        stale: "Stale",
-        unavailable: "Unavailable",
-      };
-
-  const colors: Record<string, string> = {
-    live: "bg-emerald-950/80 text-emerald-400 border border-emerald-800/60",
-    delayed: "bg-amber-950/80 text-amber-400 border border-amber-800/60",
-    stale: "bg-rose-950/80 text-rose-400 border border-rose-800/60",
-    unavailable: "bg-slate-800 text-slate-400 border border-slate-700",
-  };
-
+  const copy = TRADING_STREAM_COPY[locale] || TRADING_STREAM_COPY.fr;
+  const state = normalizeStreamState(value);
   return (
     <span
-      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-        colors[value] || colors.unavailable
-      }`}
+      data-testid="freshness-badge"
+      data-state={state}
+      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${STATE_COLORS[state]}`}
     >
-      ● {labels[value] || labels.unavailable}
+      ● {streamStateLabel(copy, state)}
+    </span>
+  );
+}
+
+function ProviderChip({
+  name,
+  health,
+  copy,
+  locale,
+}: {
+  name: string;
+  health?: StreamHealth;
+  copy: (typeof TRADING_STREAM_COPY)[LocaleCode];
+  locale: LocaleCode;
+}) {
+  const state = providerStateFromHealth(health);
+  const hints: string[] = [];
+  if (health?.restricted) hints.push(copy.regionRestricted);
+  else if (health?.breaker === "open") hints.push(copy.breakerOpen);
+  hints.push(`${copy.lastUpdateLabel}: ${formatUpdatedAt(health?.last_received_at, locale, copy.noTimestamp)}`);
+  return (
+    <span
+      data-testid={`provider-chip-${name.toLowerCase()}`}
+      data-state={state}
+      title={hints.join(" · ")}
+      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATE_COLORS[state]}`}
+    >
+      {name} · {streamStateLabel(copy, state)}
+      {health?.restricted ? ` · ${copy.regionRestricted}` : ""}
     </span>
   );
 }
@@ -535,6 +602,7 @@ function WatchlistCard({
   found: Array<{ symbol: string; base: string; quote: string }>;
   onAddSymbol: (symbol: string) => void;
 }) {
+  const streamCopy = TRADING_STREAM_COPY[locale] || TRADING_STREAM_COPY.fr;
   const popularShortcuts = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "AVAXUSDT", "LINKUSDT", "XRPUSDT"];
 
   return (
@@ -690,8 +758,11 @@ function WatchlistCard({
                       : "—"}
                   </td>
                   <td className="py-2.5 text-center">
-                    <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-800 font-sans">
-                      {item.freshness === "live" ? "🟢 Direct" : "🟡 Différé"}
+                    <span
+                      title={`${streamCopy.sourceLabel}: ${item.source ?? "—"} · ${streamCopy.lastUpdateLabel}: ${formatUpdatedAt(item.updated_at, locale, streamCopy.noTimestamp)}`}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-sans ${STATE_COLORS[normalizeStreamState(item.state ?? item.freshness)]}`}
+                    >
+                      {streamStateLabel(streamCopy, item.state ?? item.freshness)}
                     </span>
                   </td>
                   <td className="py-2.5 text-right font-sans">
