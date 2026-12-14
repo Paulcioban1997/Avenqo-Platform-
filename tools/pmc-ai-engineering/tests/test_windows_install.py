@@ -186,9 +186,23 @@ class Env:
         git(self.sandbox, "checkout", "-q", "integration/avenqo-sandbox-latest-20261113")
         (self.sandbox / "unpublished_local_work.txt").write_text("Antigravity unpublished change\n")
 
+    def minimal_bin(self) -> Path:
+        """A PATH holding only git, python and coreutils: hides any real docker/ollama/n8n of the host (CI runners ship docker)."""
+        d = self.tmp / "minimal-bin"
+        if not d.exists():
+            d.mkdir()
+            for name in ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps"):
+                src = shutil.which(name)
+                if src:
+                    (d / name).symlink_to(src)
+        return d
+
     def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None):
         env = {**os.environ, "FAKE_STATE": str(self.state)}
-        env["PATH"] = (str(self.bin) + os.pathsep if with_path else "") + os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
+        if with_path:
+            env["PATH"] = str(self.bin) + os.pathsep + os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
+        else:
+            env["PATH"] = str(self.minimal_bin())
         env["HOME"] = str(self.tmp / "home")
         env.pop("USERPROFILE", None)
         (self.tmp / "home").mkdir(exist_ok=True)
