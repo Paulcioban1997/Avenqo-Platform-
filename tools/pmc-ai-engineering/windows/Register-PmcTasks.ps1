@@ -3,19 +3,25 @@
   Registers Windows scheduled tasks (current user, least privilege, no admin needed):
     PMC-AI-MCP       at logon, restarts on failure (3 times, 1 min apart)
     PMC-AI-Watchdog  every 2 minutes
-  Use -WhatIf to preview. Use -Unregister to remove.
+  Use -WhatIf to preview. Use -Unregister to remove. Never replaces an existing task unless -ReplaceExisting is given.
+  -TaskPrefix defaults to the value in config\install-state.json (Install-PMC-V4.ps1) or PMC-AI.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$Root = (Join-Path $env:USERPROFILE 'PMC-AI-Engineering-V4'),
     [switch]$EmbeddedWorker,
-    [switch]$Unregister
+    [switch]$Unregister,
+    [switch]$ReplaceExisting,
+    [string]$TaskPrefix = ''
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
+$TaskPrefix = Get-PmcTaskPrefix -Root $Root -Explicit $TaskPrefix
+$mcpName = $TaskPrefix + '-MCP'
+$wdName = $TaskPrefix + '-Watchdog'
 $scriptDir = Join-Path $Root 'app\windows'
 $ps = (Get-Command powershell.exe -ErrorAction SilentlyContinue)
 $exe = if ($ps) { $ps.Source } else { 'powershell.exe' }
-$names = @('PMC-AI-MCP', 'PMC-AI-Watchdog')
+$names = @($mcpName, $wdName)
 
 if ($Unregister) {
     foreach ($n in $names) {
@@ -41,10 +47,15 @@ $wdTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -Repeti
 $wdSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
 
-if ($PSCmdlet.ShouldProcess('PMC-AI-MCP', 'Register-ScheduledTask')) {
-    Register-ScheduledTask -TaskName 'PMC-AI-MCP' -Action $mcpAction -Trigger $mcpTrigger -Settings $mcpSettings -Principal $principal -Force | Out-Null
+foreach ($n in $names) {
+    if ((Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) -and -not $ReplaceExisting) {
+        throw "Scheduled task '$n' already exists and was NOT touched. Pick another -TaskPrefix, or pass -ReplaceExisting if you really own it."
+    }
 }
-if ($PSCmdlet.ShouldProcess('PMC-AI-Watchdog', 'Register-ScheduledTask')) {
-    Register-ScheduledTask -TaskName 'PMC-AI-Watchdog' -Action $wdAction -Trigger $wdTrigger -Settings $wdSettings -Principal $principal -Force | Out-Null
+if ($PSCmdlet.ShouldProcess($mcpName, 'Register-ScheduledTask')) {
+    Register-ScheduledTask -TaskName $mcpName -Action $mcpAction -Trigger $mcpTrigger -Settings $mcpSettings -Principal $principal -Force | Out-Null
 }
-Write-Host 'Registered. Start now with: Start-ScheduledTask -TaskName PMC-AI-MCP'
+if ($PSCmdlet.ShouldProcess($wdName, 'Register-ScheduledTask')) {
+    Register-ScheduledTask -TaskName $wdName -Action $wdAction -Trigger $wdTrigger -Settings $wdSettings -Principal $principal -Force | Out-Null
+}
+Write-Host ('Registered. Start now with: Start-ScheduledTask -TaskName ' + $mcpName)

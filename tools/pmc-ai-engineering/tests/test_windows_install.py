@@ -1,0 +1,562 @@
+"""Tests of windows/Install-PMC-V4.ps1 driven by a REAL pwsh in the cloud.
+
+Real: pwsh, the installer, the bundle + hash verification, git repos, the V4 MCP server started by the installer,
+Run-Validation.ps1, port listeners, the file system, backups/journal/rollback.
+Simulated (labelled): `docker`, `ollama`, `opencode`, `aider`, `codex` are small shim executables, because the cloud has
+none of them. Windows-only features (Task Scheduler, DPAPI, PowerShell 5.1) are NOT exercised here.
+Fake credential fixtures are generated at runtime, never written as literals.
+"""
+import hashlib
+import time
+import http.server
+import json
+import os
+import secrets
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import make_bundle  # noqa: E402
+
+PWSH = shutil.which("pwsh") or ("/opt/pwsh/pwsh" if Path("/opt/pwsh/pwsh").exists() else None)
+pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) not available")
+INSTALLER = ROOT / "windows" / "Install-PMC-V4.ps1"
+REAL_GIT = shutil.which("git")
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# helpers
+# ----------------------------------------------------------------------------------------------------------------------
+def free_port() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def tree_state(path: Path) -> dict:
+    out = {}
+    if not path.exists():
+        return out
+    for p in sorted(path.rglob("*")):
+        if p.is_file():
+            out[str(p.relative_to(path))] = hashlib.sha256(p.read_bytes()).hexdigest()
+        else:
+            out[str(p.relative_to(path)) + "/"] = ""
+    return out
+
+
+def git(cwd, *args):
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, env=env).stdout
+
+
+DOCKER_SHIM = r'''#!/usr/bin/env python3
+import json, os, pathlib, shutil, sys
+st = pathlib.Path(os.environ["FAKE_STATE"])
+a = sys.argv[1:]
+with open(st / "calls.log", "a") as f:
+    f.write(" ".join(a) + "\n")
+wf = st / "workflows"
+if a[:1] == ["info"]:
+    print("24.0.0")
+elif a[:1] == ["ps"]:
+    if "--filter" in a:
+        print("n8n")
+    else:
+        sys.stdout.write((st / "containers").read_text())
+elif a[:2] == ["network", "ls"]:
+    sys.stdout.write((st / "networks").read_text())
+elif a[:1] == ["cp"]:
+    (st / "cp").mkdir(exist_ok=True)
+    shutil.copy(a[1], st / "cp" / os.path.basename(a[2].split(":", 1)[1]))
+elif a[:1] == ["exec"]:
+    rest = a[2:]
+    if rest[:2] == ["n8n", "list:workflow"]:
+        if (st / "list_fails").exists():
+            sys.stderr.write("boom\n"); sys.exit(1)
+        sys.stdout.write(wf.read_text())
+    elif rest[:2] == ["n8n", "import:workflow"]:
+        src = st / "cp" / os.path.basename(rest[2].split("=", 1)[1])
+        doc = json.loads(src.read_text())
+        names = [l.split("|", 1)[1] for l in wf.read_text().splitlines() if "|" in l]
+        if doc["name"] in names or "id" in doc:
+            (st / "OVERWRITE_ATTEMPT").write_text(doc["name"])
+            sys.exit(3)
+        n = len(names) + 1
+        with open(wf, "a") as f:
+            f.write("wf%d|%s\n" % (n, doc["name"]))
+        (st / ("imported-%d.json" % n)).write_text(json.dumps(doc))
+    elif rest[:1] == ["rm"]:
+        pass
+elif a[:1] == ["start"]:
+    pass
+else:
+    sys.exit(0)
+'''
+
+OLLAMA_SHIM = r'''#!/usr/bin/env python3
+import os, pathlib, sys
+st = pathlib.Path(os.environ["FAKE_STATE"])
+if sys.argv[1:2] == ["list"]:
+    sys.stdout.write((st / "ollama_list").read_text())
+'''
+
+TOOL_SHIM = '#!/bin/sh\necho "{name} 9.9.9-shim"\n'
+
+
+def write_exec(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+@pytest.fixture(scope="module")
+def bundle(tmp_path_factory):
+    d = tmp_path_factory.mktemp("bundle")
+    z, h = make_bundle.build(d, "4.0.0")
+    return z, h
+
+
+class Env:
+    def __init__(self, tmp: Path, with_tools: bool = True):
+        self.tmp = tmp
+        self.root = tmp / "v4"
+        self.legacy = tmp / "legacy"
+        self.sandbox = tmp / "sandbox"
+        self.state = tmp / "fake-state"
+        self.bin = tmp / "bin"
+        self.state.mkdir()
+        self.bin.mkdir()
+        self.report = tmp / "report.json"
+        self.port = free_port()
+        self.secret = secrets.token_hex(24)
+        if with_tools:
+            self.install_shims()
+
+    def install_shims(self):
+        write_exec(self.bin / "docker", DOCKER_SHIM)
+        write_exec(self.bin / "ollama", OLLAMA_SHIM)
+        write_exec(self.bin / "opencode", TOOL_SHIM.format(name="opencode"))
+        write_exec(self.bin / "aider", TOOL_SHIM.format(name="aider"))
+        (self.state / "containers").write_text("n8n|n8nio/n8n\npmc-legacy-api|pmc/legacy\n")
+        (self.state / "networks").write_text("pmc-isolated|bridge\nbridge|bridge\n")
+        (self.state / "workflows").write_text("a1|Existing business workflow\nb2|PMC 01 - Mission intake (webhook -> MCP submit_mission)\n")
+        (self.state / "ollama_list").write_text(
+            "NAME                    ID            SIZE     MODIFIED\n"
+            "qwen2.5-coder:7b        aaaaaaaaaaaa  4.7 GB   2 days ago\n"
+            "qwen2.5-coder:32b       bbbbbbbbbbbb  19 GB    2 days ago\n"
+            "nomic-embed-text:latest cccccccccccc  274 MB   2 days ago\n")
+
+    def make_legacy(self):
+        lg = self.legacy
+        (lg / "services").mkdir(parents=True)
+        (lg / "services" / "mission_005_notes.md").write_text("mission 005 notes\n")
+        (lg / "services" / "mission_015_runner.py").write_text("print('legacy 015')\n")
+        (lg / "services" / "mission_016_watch.ps1").write_text("Write-Host legacy016\n")
+        (lg / "config.json").write_text('{"legacy": true, "port": 8771}\n')
+        (lg / "secrets").mkdir()
+        (lg / "secrets" / "legacy_token.dpapi").write_bytes(secrets.token_bytes(64))
+        (lg / ".env").write_text("LEGACY_API=" + self.secret + "\n")
+        (lg / "docker-compose.yml").write_text("services: {}\n")
+
+    def make_sandbox_repo(self):
+        bare = self.tmp / "remote.git"
+        git(self.tmp, "init", "-q", "--bare", "-b", "integration/avenqo-sandbox-latest-20261113", str(bare))
+        seed = self.tmp / "seed"
+        git(self.tmp, "clone", "-q", str(bare), str(seed))
+        git(seed, "checkout", "-q", "-b", "integration/avenqo-sandbox-latest-20261113")
+        (seed / "README.md").write_text("# sandbox\n")
+        git(seed, "add", "-A")
+        git(seed, "commit", "-q", "-m", "one")
+        (seed / "docs.md").write_text("two\n")
+        git(seed, "add", "-A")
+        git(seed, "commit", "-q", "-m", "two")
+        git(seed, "push", "-q", "origin", "integration/avenqo-sandbox-latest-20261113")
+        git(self.tmp, "clone", "-q", str(bare), str(self.sandbox))
+        git(self.sandbox, "checkout", "-q", "integration/avenqo-sandbox-latest-20261113")
+        (self.sandbox / "unpublished_local_work.txt").write_text("Antigravity unpublished change\n")
+
+    def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None):
+        env = {**os.environ, "FAKE_STATE": str(self.state)}
+        env["PATH"] = (str(self.bin) + os.pathsep if with_path else "") + os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
+        env["HOME"] = str(self.tmp / "home")
+        env.pop("USERPROFILE", None)
+        (self.tmp / "home").mkdir(exist_ok=True)
+        if extra_env:
+            env.update(extra_env)
+        cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
+               "-SandboxRepoPath", str(self.sandbox), "-McpPort", str(self.port), "-ReportPath", str(self.report), *args]
+        return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout, stdin=subprocess.DEVNULL)
+
+    def steps(self) -> dict:
+        data = json.loads(self.report.read_text(encoding="utf-8"))
+        return {s["id"]: s for s in data["steps"]}
+
+    def bundle_args(self, bundle):
+        z, h = bundle
+        return ["-Bundle", str(z), "-ExpectedSha256", h]
+
+
+@pytest.fixture
+def env(tmp_path):
+    e = Env(tmp_path)
+    yield e
+    # never leave an MCP behind
+    j = list((e.root / "backups").glob("install-*/journal.json")) if e.root.exists() else []
+    for jp in j:
+        try:
+            for a in json.loads(jp.read_text())["actions"]:
+                if a.get("type") == "process":
+                    os.kill(int(a["pid"]), 9)
+        except Exception:
+            pass
+
+
+def serve(handler_cls, port):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler_cls)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    return srv
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# dry-run
+# ----------------------------------------------------------------------------------------------------------------------
+def test_dry_run_is_default_and_changes_nothing(env, bundle):
+    env.make_legacy()
+    env.make_sandbox_repo()
+    before = {p: tree_state(getattr(env, p)) for p in ("legacy", "sandbox", "state")}
+    r = env.run(*env.bundle_args(bundle))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "DRY-RUN: nothing was changed" in r.stdout
+    assert not env.root.exists(), "dry-run must not create the install root"
+    assert {p: tree_state(getattr(env, p)) for p in ("legacy", "sandbox")} == {p: before[p] for p in ("legacy", "sandbox")}
+    calls = (env.state / "calls.log").read_text() if (env.state / "calls.log").exists() else ""
+    for forbidden in ("cp ", "import:workflow", "network rm", " rm ", "stop", "kill", "prune"):
+        assert forbidden not in calls
+    s = env.steps()
+    assert s["B01"]["status"] == "PASS" and s["B02"]["status"] == "PASS"
+    assert s["M01"]["status"] == "PASS" and "qwen2.5-coder:7b" in s["M01"]["detail"]
+    assert s["S01"]["status"] == "PASS" and "uncommitted=1" in s["S01"]["detail"]
+    assert s["N01"]["status"] == "PASS" and "would import 2 new" in s["N01"]["detail"]
+    assert all(s[k]["status"] == "NOT_RUN" and "DryRun" in s[k]["detail"] for k in ("X01", "X03", "X05", "X08"))
+    assert s["AD-opencode"]["status"] == "PASS" and s["AD-codex"]["status"] == "NOT_RUN"
+
+
+def test_dry_run_rejects_wrong_hash_and_urls(env, bundle):
+    z, h = bundle
+    r = env.run("-Bundle", str(z), "-ExpectedSha256", "0" * 64)
+    assert r.returncode == 1 and "HASH MISMATCH" in r.stdout
+    r = env.run("-Bundle", "https://example.invalid/pmc.zip", "-ExpectedSha256", h)
+    assert r.returncode == 1 and "URLs are refused" in r.stdout
+    r = env.run("-Bundle", str(z))
+    assert r.returncode == 1 and "-ExpectedSha256" in r.stdout
+    assert not env.root.exists()
+
+
+def test_installer_scripts_must_match_the_verified_bundle(env, tmp_path):
+    other_src = tmp_path / "other"
+    shutil.copytree(ROOT, other_src, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "tests", "dist"))
+    z, h = make_bundle.build(tmp_path / "dist", "4.0.0")
+    p = other_src / "windows" / "Register-PmcTasks.ps1"
+    p.write_text(p.read_text() + "\n# tampered\n")
+    cmd = [PWSH, "-NoProfile", "-File", str(other_src / "windows" / "Install-PMC-V4.ps1"), "-Root", str(env.root), "-LegacyRoot", str(env.legacy),
+           "-SandboxRepoPath", str(env.sandbox), "-McpPort", str(env.port), "-Bundle", str(z), "-ExpectedSha256", h, "-ReportPath", str(env.report)]
+    r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env={**os.environ, "PATH": f"{env.bin}:{os.path.dirname(PWSH)}:/usr/bin:/bin", "FAKE_STATE": str(env.state), "HOME": str(tmp_path)})
+    assert r.returncode == 1
+    assert env.steps()["B02"]["status"] == "FAIL" and "Register-PmcTasks.ps1" in env.steps()["B02"]["detail"]
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# conflicts
+# ----------------------------------------------------------------------------------------------------------------------
+class Foreign(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"service": "legacy-infra"}')
+
+    def log_message(self, *a):
+        pass
+
+
+class V4Like(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b'{"ok": true, "service": "pmc-ai-engineering", "version": "4.0.0"}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def test_busy_mcp_port_is_a_conflict_and_apply_changes_nothing(env, bundle):
+    env.make_legacy()
+    srv = serve(Foreign, env.port)
+    try:
+        r = env.run(*env.bundle_args(bundle))
+        assert r.returncode == 1
+        s = env.steps()
+        assert s["P-MCP"]["status"] == "FAIL" and "CONFLICT" in s["P-MCP"]["detail"] and "-McpPort" in s["P-MCP"]["detail"]
+        legacy_before = tree_state(env.legacy)
+        r = env.run(*env.bundle_args(bundle), "-Apply")
+        assert r.returncode == 1 and "nothing was changed" in r.stdout
+        assert not env.root.exists()
+        assert tree_state(env.legacy) == legacy_before
+    finally:
+        srv.shutdown()
+
+
+def test_existing_v4_mcp_on_port_is_not_a_conflict(env, bundle):
+    srv = serve(V4Like, env.port)
+    try:
+        r = env.run(*env.bundle_args(bundle))
+        assert r.returncode == 0, r.stdout
+        assert env.steps()["P-MCP"]["status"] == "PASS" and "already served by a PMC V4 MCP" in env.steps()["P-MCP"]["detail"]
+    finally:
+        srv.shutdown()
+
+
+def test_reserved_legacy_ports_are_preserved_not_bound(env, bundle):
+    srv = serve(Foreign, 8771) if not _port_busy(8771) else None
+    r = env.run(*env.bundle_args(bundle))
+    try:
+        s = env.steps()
+        assert s["P8771"]["status"] == "PASS"
+        if srv:
+            assert "in use by an existing service" in s["P8771"]["detail"]
+    finally:
+        if srv:
+            srv.shutdown()
+
+
+def _port_busy(p):
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", p)) == 0
+
+
+def test_root_inside_existing_install_is_refused(env, bundle):
+    env.make_legacy()
+    before = tree_state(env.legacy)
+    r = env.run(*env.bundle_args(bundle), "-Apply", root=env.legacy / "v4-inside")
+    assert r.returncode == 1
+    assert env.steps()["I01"]["status"] == "FAIL"
+    assert tree_state(env.legacy) == before
+
+
+def test_frozen_git_is_reported_not_hung_and_locks_are_never_deleted(env, bundle):
+    env.make_sandbox_repo()
+    lock = env.sandbox / ".git" / "index.lock"
+    lock.write_text("")
+    write_exec(env.bin / "git", '#!/bin/sh\ncase "$*" in *--version*) exec %s "$@";; *) sleep 40;; esac\n' % REAL_GIT)
+    r = env.run(*env.bundle_args(bundle), "-CommandTimeoutSec", "2", timeout=120)
+    s = env.steps()
+    assert s["S01"]["status"] == "FAIL" and "did not answer" in s["S01"]["detail"]
+    assert lock.exists(), "a stale lock must never be deleted by the installer"
+    assert r.returncode == 1
+
+
+def test_stale_lock_files_are_reported(env, bundle):
+    env.make_sandbox_repo()
+    (env.sandbox / ".git" / "index.lock").write_text("")
+    r = env.run(*env.bundle_args(bundle))
+    s = env.steps()
+    assert s["S01"]["status"] == "FAIL" and "LOCK FILES PRESENT" in s["S01"]["detail"] and "index.lock" in s["S01"]["detail"]
+    assert (env.sandbox / ".git" / "index.lock").exists()
+
+
+def test_missing_prereq_tools_are_reported_not_installed(env, bundle):
+    env.bin_only = True
+    r = env.run(*env.bundle_args(bundle), with_path=False)
+    s = env.steps()
+    assert s["G03"]["status"] == "NOT_RUN" and s["G04"]["status"] == "NOT_RUN"
+    assert s["G05"]["status"] == "NOT_RUN" and s["N01"]["status"] == "NOT_RUN"
+    assert all(s[k]["status"] == "NOT_RUN" for k in ("AD-opencode", "AD-aider", "AD-codex"))
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# prerequisite artifacts: local + hash pinned only
+# ----------------------------------------------------------------------------------------------------------------------
+def test_prereq_installer_is_hash_pinned_and_dry_run_never_executes(env, bundle, tmp_path):
+    marker = tmp_path / "ran.marker"
+    art = tmp_path / "fake-docker-installer.sh"
+    write_exec(art, f"#!/bin/sh\ntouch {marker}\n")
+    good = hashlib.sha256(art.read_bytes()).hexdigest()
+    manifest = tmp_path / "artifacts.json"
+
+    manifest.write_text(json.dumps({"docker": {"file": str(art), "sha256": "1" * 64}}))
+    env.run(*env.bundle_args(bundle), "-PrereqArtifacts", str(manifest), "-InstallPrereqs", with_path=False)
+    assert env.steps()["A-docker"]["status"] == "FAIL" and "mismatch" in env.steps()["A-docker"]["detail"]
+    assert not marker.exists()
+
+    manifest.write_text(json.dumps({"docker": {"file": "https://example.invalid/docker.exe", "sha256": good}}))
+    env.run(*env.bundle_args(bundle), "-PrereqArtifacts", str(manifest), with_path=False)
+    assert env.steps()["A-docker"]["status"] == "FAIL"
+
+    manifest.write_text(json.dumps({"docker": {"file": str(art), "sha256": good}}))
+    env.run(*env.bundle_args(bundle), "-PrereqArtifacts", str(manifest), "-InstallPrereqs", with_path=False)
+    assert env.steps()["A-docker"]["status"] == "PASS"
+    assert not marker.exists(), "dry-run must never execute an installer"
+
+    r = env.run(*env.bundle_args(bundle), "-PrereqArtifacts", str(manifest), "-InstallPrereqs", "-Apply", "-SkipValidation", "-Start", "none", with_path=False)
+    assert marker.exists(), r.stdout
+    assert env.steps()["X02-docker"]["status"] == "PASS"
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# full apply + idempotence + rollback (real MCP, real validation; docker/ollama/tools are shims)
+# ----------------------------------------------------------------------------------------------------------------------
+def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
+    env.make_legacy()
+    env.make_sandbox_repo()
+    legacy_before = tree_state(env.legacy)
+    sandbox_before = tree_state(env.sandbox)
+    wf_before = (env.state / "workflows").read_text()
+    containers_before = (env.state / "containers").read_text()
+
+    r = env.run(*env.bundle_args(bundle), "-Apply")
+    out = r.stdout + r.stderr
+    s = env.steps()
+    assert s["X00"]["status"] == "PASS", out
+    assert s["X01"]["status"] == "PASS" and s["X03b"]["status"] == "PASS", out
+    assert s["X04a"]["status"] == "PASS" and s["X04b"]["status"] == "PASS", out
+    assert s["X05"]["status"] == "PASS", out
+    assert s["X07-mcp"]["status"] == "PASS", out
+    assert s["X06"]["status"] == "NOT_RUN" and "Windows" in s["X06"]["detail"]
+    for z in ("Z01", "Z02", "Z03", "Z04"):
+        assert s[z]["status"] == "PASS", (z, s[z], out)
+    # validation really ran against the real MCP started by the installer
+    assert s["X08-V02"]["status"] == "PASS" and s["X08-V03"]["status"] == "PASS", out
+    assert s["X08-V05"]["status"] == "PASS", s["X08-V05"]
+    assert "pmc-validation-scratch" in (env.root / "config" / "pmc-ai.json").read_text()
+    assert s["X08-V01"]["status"] == "FAIL", "legacy services 8768-8771 do not run in the cloud: reported honestly as FAIL"
+    assert s["X08-V13"]["status"] == "NOT_RUN" and s["X08-V14"]["status"] == "NOT_RUN"
+
+    # existing things are byte-identical
+    assert tree_state(env.legacy) == legacy_before
+    assert tree_state(env.sandbox) == sandbox_before
+    assert (env.sandbox / "unpublished_local_work.txt").read_text() == "Antigravity unpublished change\n"
+
+    # n8n: the existing workflow was not overwritten; only the 2 new ones were imported, inactive, without ids
+    assert not (env.state / "OVERWRITE_ATTEMPT").exists()
+    wf_after = (env.state / "workflow" if False else env.state / "workflows").read_text()
+    assert wf_after.startswith(wf_before) and wf_after.count("|") == wf_before.count("|") + 2
+    for f in env.state.glob("imported-*.json"):
+        d = json.loads(f.read_text())
+        assert d["active"] is False and "id" not in d and d["name"].startswith("PMC 0")
+    assert (env.state / "containers").read_text() == containers_before
+    calls = (env.state / "calls.log").read_text()
+    for forbidden in ("network rm", "network create", "stop", "kill", "rm -f /", "prune", "volume"):
+        assert forbidden not in calls.replace("rm -f /tmp/pmc-v4-", "")
+
+    # installed layout, config built from the REAL `ollama list`, adapters through the interface file
+    cfg = json.loads((env.root / "config" / "pmc-ai.json").read_text(encoding="utf-8"))
+    names = {m["name"] for m in cfg["models"]}
+    assert names == {"qwen2.5-coder:7b", "qwen2.5-coder:32b"}, "embedding model skipped, placeholders (14b, codex) absent"
+    tiers = {m["name"]: m["tier"] for m in cfg["models"]}
+    assert tiers == {"qwen2.5-coder:7b": "S", "qwen2.5-coder:32b": "L"}
+    assert cfg["ports"]["mcp"] == env.port and cfg["repos"]["avenqo-sandbox"]["path"] == str(env.sandbox)
+    assert "codex" not in cfg["providers"]["external"]
+    mcp_svc = next(x for x in cfg["services"] if x["name"] == "mcp")
+    assert mcp_svc["restart"][-1] == "PMC-V4-MCP" and str(env.port) in mcp_svc["url"]
+    ad = json.loads((env.root / "config" / "adapters.json").read_text(encoding="utf-8"))
+    assert ad["adapters"]["v4-engine"]["enabled"] is True
+    assert ad["adapters"]["opencode"]["detected"]["available"] is True and ad["adapters"]["opencode"]["enabled"] is True
+    assert ad["adapters"]["codex"]["detected"]["available"] is False and ad["adapters"]["codex"]["enabled"] is False
+    assert (env.root / "app" / "windows" / "Install-PMC-V4.ps1").exists()
+    state = json.loads((env.root / "config" / "install-state.json").read_text())
+    assert state["task_prefix"] == "PMC-V4"
+
+    # no secret was copied into backups, reports, journals or logs
+    for p in env.root.rglob("*"):
+        if p.is_file() and p.stat().st_size < 5_000_000:
+            assert env.secret.encode() not in p.read_bytes(), p
+    assert not list((env.root / "backups").rglob("*.dpapi")) and not list((env.root / "backups").rglob(".env"))
+    backup_dirs = list((env.root / "backups").glob("install-*"))
+    assert len(backup_dirs) == 1
+    assert any(p.name.startswith("config.json") for p in (backup_dirs[0] / "files").iterdir()), "legacy config was backed up"
+    assert (env.root / "data" / "install-reports").exists()
+
+    # idempotent re-run: existing config/adapters/workflows are preserved, running MCP is not restarted
+    (env.root / "config" / "pmc-ai.json").write_text(json.dumps({**cfg, "_comment": "edited by Paul"}), encoding="utf-8")
+    adp = json.loads((env.root / "config" / "adapters.json").read_text())
+    adp["adapters"]["opencode"]["enabled"] = False
+    (env.root / "config" / "adapters.json").write_text(json.dumps(adp), encoding="utf-8")
+    kept = (env.root / "config" / "pmc-ai.json").read_bytes()
+    wf_mid = (env.state / "workflows").read_text()
+    r2 = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation")
+    s2 = env.steps()
+    assert s2["X04a"]["status"] == "PASS" and "preserved" in s2["X04a"]["detail"], r2.stdout
+    assert (env.root / "config" / "pmc-ai.json").read_bytes() == kept
+    assert json.loads((env.root / "config" / "adapters.json").read_text())["adapters"]["opencode"]["enabled"] is False
+    assert (env.state / "workflows").read_text() == wf_mid, "second run imports nothing new"
+    assert s2["X05"]["status"] == "PASS" and "nothing to import" in s2["X05"]["detail"]
+    assert s2["X07-mcp"]["detail"].startswith("already running")
+    assert tree_state(env.legacy) == legacy_before
+
+    # rollback: dry-run first (changes nothing), then apply
+    snap = tree_state(env.root)
+    rr = env.run("-Rollback", "-Journal", str(sorted((env.root / "backups").glob("install-*/journal.json"))[0]))
+    assert rr.returncode == 0, rr.stdout
+    assert tree_state(env.root) == snap, "rollback dry-run must not change anything"
+    assert "DRY-RUN: nothing was changed" in rr.stdout
+    journals = sorted((env.root / "backups").glob("install-*/journal.json"))
+    first_journal = journals[0]
+    ra = env.run("-Rollback", "-Apply", "-Journal", str(first_journal))
+    assert ra.returncode == 0, ra.stdout + ra.stderr
+    rs = env.steps()
+    assert rs["R90"]["status"] == "PASS", ra.stdout
+    assert not (env.root / "app").exists() and not (env.root / "venv").exists()
+    assert any("n8n workflow" in v["name"] and v["status"] == "NOT_RUN" and "INACTIVE" in v["detail"] for v in rs.values())
+    assert tree_state(env.legacy) == legacy_before and tree_state(env.sandbox) == sandbox_before
+    for _ in range(50):
+        if not _port_busy(env.port):
+            break
+        time.sleep(0.2)
+    assert not _port_busy(env.port), ra.stdout
+    assert (env.root / "data").exists(), "mission data is never deleted by rollback"
+    assert (env.root / "backups").exists()
+
+
+def test_apply_without_n8n_listing_imports_nothing(env, bundle):
+    (env.state / "list_fails").write_text("")
+    r = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation", "-Start", "none")
+    s = env.steps()
+    assert s["N01"]["status"] == "FAIL" and "nothing will be imported" in s["N01"]["detail"]
+    assert s["X05"]["status"] == "NOT_RUN"
+    assert "import:workflow" not in (env.state / "calls.log").read_text()
+
+
+def test_task_prefix_default_comes_from_install_state(tmp_path):
+    root = tmp_path / "r"
+    (root / "config").mkdir(parents=True)
+    script = (f". '{ROOT / 'windows' / 'Common.ps1'}'; "
+              f"Get-PmcTaskPrefix -Root '{root}'; (Get-PmcTaskPrefix -Root '{root}' -Explicit 'X')")
+    r = subprocess.run([PWSH, "-NoProfile", "-Command", script], capture_output=True, text=True)
+    assert r.stdout.split() == ["PMC-AI", "X"], r.stdout + r.stderr
+    (root / "config" / "install-state.json").write_text('{"task_prefix": "PMC-V4"}')
+    r = subprocess.run([PWSH, "-NoProfile", "-Command", script], capture_output=True, text=True)
+    assert r.stdout.split() == ["PMC-V4", "X"]
+
+
+def test_report_contains_no_secret_and_has_only_three_statuses(env, bundle):
+    env.make_legacy()
+    env.run(*env.bundle_args(bundle))
+    text = env.report.read_text(encoding="utf-8")
+    assert env.secret not in text
+    data = json.loads(text)
+    assert {s["status"] for s in data["steps"]} <= {"PASS", "FAIL", "NOT_RUN"}
+    assert data["overall"] in {"PASS", "FAIL", "NOT_RUN"} and data["mode"] == "dry-run"

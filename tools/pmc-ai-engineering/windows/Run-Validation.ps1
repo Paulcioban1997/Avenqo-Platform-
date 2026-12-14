@@ -90,7 +90,7 @@ try {
     $tools = (Invoke-Mcp -Method 'tools/list').result.tools
     $names = @($tools | ForEach-Object { $_.name })
     $bad = @($names | Where-Object { $_ -match 'exec|shell|command|cmd|powershell|bash|eval' })
-    $props = @($tools | ForEach-Object { $_.inputSchema.properties.PSObject.Properties.Name } | Where-Object { $_ -match 'command|argv|cmd|shell|script' })
+    $props = @($tools | ForEach-Object { @($_.inputSchema.properties.PSObject.Properties | ForEach-Object { $_.Name }) } | Where-Object { $_ -match 'command|argv|cmd|shell|script' })
     if ($bad.Count -eq 0 -and $props.Count -eq 0) { Add-Result 'V03' 'No arbitrary-exec tool exposed' 'PASS' ("{0} tools visible to this token" -f $names.Count) }
     else { Add-Result 'V03' 'No arbitrary-exec tool exposed' 'FAIL' (($bad + $props) -join ',') }
 } catch { Add-Result 'V03' 'No arbitrary-exec tool exposed' 'FAIL' $_.Exception.Message }

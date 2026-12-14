@@ -93,3 +93,20 @@ function Get-PmcFileHash256 {
     try { return ([System.BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '')).ToLowerInvariant() }
     finally { $fs.Close(); $sha.Dispose() }
 }
+
+function Get-PmcTaskPrefix {
+    # Scheduled-task name prefix. An explicit value wins, then <Root>\config\install-state.json (written by
+    # Install-PMC-V4.ps1), then the historical default. Never returns an empty string.
+    param([string]$Root, [string]$Explicit = '')
+    if ($Explicit) { return $Explicit }
+    if ($Root) {
+        $state = Join-Path (Join-Path $Root 'config') 'install-state.json'
+        if (Test-Path -LiteralPath $state) {
+            try {
+                $s = (Read-TextTolerant -Path $state) | ConvertFrom-Json
+                if ($s.PSObject.Properties.Name -contains 'task_prefix' -and $s.task_prefix) { return [string]$s.task_prefix }
+            } catch { }
+        }
+    }
+    return 'PMC-AI'
+}
