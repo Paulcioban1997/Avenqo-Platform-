@@ -5,7 +5,9 @@ at the first incomplete stage instead of starting over.
 """
 from __future__ import annotations
 
+import os
 import threading
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
@@ -42,13 +44,14 @@ class Interrupted(Exception):
 
 class Orchestrator:
     def __init__(self, cfg: dict[str, Any], store: Store, router: Router, providers: dict[str, Any], memory: Memory,
-                 approvals: ApprovalKey, *, worker_id: str = "worker-1", engines: EngineSupervisor | None = None,
+                 approvals: ApprovalKey, *, worker_id: str | None = None, engines: EngineSupervisor | None = None,
                  ci_provider: Callable[[str, str], dict[str, Any]] | None = None,
                  sandbox_checker: Callable[[dict[str, Any], str | None], dict[str, Any]] | None = None,
                  github: GitHubApi | None = None) -> None:
         self.github = github or GitHubApi.from_cfg(cfg)
         self.cfg, self.store, self.router, self.providers = cfg, store, router, providers
-        self.memory, self.approvals, self.worker_id = memory, approvals, worker_id
+        self.memory, self.approvals = memory, approvals
+        self.worker_id = worker_id or f"worker-{os.getpid()}-{uuid.uuid4().hex[:6]}"   # unique per process: lease ownership is fenced on it
         self.engines = engines
         self.data_dir = Path(cfg["data_dir"])
         self.ci_provider = ci_provider or (lambda repo, sha: ci_state(repo, sha, cfg["ci"]["ignore_check_patterns"]))
@@ -67,7 +70,7 @@ class Orchestrator:
         return self.cfg["publish"]["branch_prefix"] + m["id"]
 
     def _check(self, mid: str) -> None:
-        if self.store.is_interrupted(mid):
+        if self.store.is_interrupted(mid) or not self.store.holds_lease(mid, self.worker_id):
             raise Interrupted()
 
     def _log(self, mid: str, kind: str, **data: Any) -> None:
@@ -133,7 +136,7 @@ class Orchestrator:
 
     def _safe_fail(self, mid: str, error: str, retryable: bool) -> None:
         try:
-            if self.store.get(mid)["status"] == state.RUNNING:
+            if self.store.holds_lease(mid, self.worker_id):      # a worker that lost its lease must not fail the new owner's run
                 self.store.fail_attempt(mid, error, retryable=retryable)
         except state.InvalidTransition:
             pass
@@ -171,10 +174,11 @@ class Orchestrator:
                 qa = run_profile(self.cfg["qa_profiles"][profile], workdir, output_chars=self.cfg["limits"]["qa_output_chars"])
             else:
                 qa = {"passed": True, "steps": [], "note": "no qa_profile requested"}
+            self._check(mid)        # a worker that lost its lease during QA must not write its result into the new owner's checkpoint
             self.store.set_stage(mid, "qa", {"qa": qa})
             self._log(mid, "qa", passed=qa["passed"], steps=[{"name": s["name"], "passed": s["passed"]} for s in qa["steps"]])
             if not qa["passed"]:
-                self.store.fail_attempt(mid, "QA failed: " + ", ".join(s["name"] for s in qa["steps"] if not s["passed"]), retryable=False)
+                self._safe_fail(mid, "QA failed: " + ", ".join(s["name"] for s in qa["steps"] if not s["passed"]), retryable=False)
                 return
             cp = self.store.get(mid)["checkpoint"]
         self._check(mid)
@@ -183,10 +187,11 @@ class Orchestrator:
             self.store.set_stage(mid, "review")
             rv = review_diff(workdir, cp["base"], cp["edit_head"], max_diff_lines=self.cfg["limits"]["max_diff_lines"],
                              protected_paths=self.cfg["protected_paths"])
+            self._check(mid)
             self.store.set_stage(mid, "review", {"review": rv})
             self._log(mid, "review", passed=rv["passed"], findings=rv["findings"][:10])
             if not rv["passed"]:
-                self.store.fail_attempt(mid, "review gate failed: " + "; ".join(f["rule"] for f in rv["findings"] if f["level"] == "error"), retryable=False)
+                self._safe_fail(mid, "review gate failed: " + "; ".join(f["rule"] for f in rv["findings"] if f["level"] == "error"), retryable=False)
                 return
             cp = self.store.get(mid)["checkpoint"]
         self._check(mid)
@@ -430,7 +435,7 @@ class Orchestrator:
             self._wait(mid, "deploy-wait-ci", 120)
             return "wait"
         if ci.get("state") != "success":
-            self.store.fail_attempt(mid, f"CI gate not green for {head[:8]}: {ci.get('state')} {ci.get('reason') or ci.get('failing')}", retryable=False)
+            self._safe_fail(mid, f"CI gate not green for {head[:8]}: {ci.get('state')} {ci.get('reason') or ci.get('failing')}", retryable=False)
             return "failed"
         return "ok"
 
@@ -443,14 +448,14 @@ class Orchestrator:
         if cp.get("merged_sha"):
             return cp["merged_sha"]
         if not self.github.configured():
-            self.store.fail_attempt(mid, f"deploy needs the mission pull request: {self.github.token_env} is not set", retryable=False)
+            self._safe_fail(mid, f"deploy needs the mission pull request: {self.github.token_env} is not set", retryable=False)
             return None
         try:
             pr = self.github.find_pr(repo["github_repo"], branch)
             if pr is None:
                 pr_rec = self._ensure_pr(m, head)
                 if pr_rec.get("number") is None:
-                    self.store.fail_attempt(mid, f"no pull request for mission branch and creation failed: {pr_rec.get('reason')}", retryable=False)
+                    self._safe_fail(mid, f"no pull request for mission branch and creation failed: {pr_rec.get('reason')}", retryable=False)
                     return None
                 pr = self.github.get_pr(repo["github_repo"], pr_rec["number"])
             if pr["base_ref"] != repo["integration_branch"]:
@@ -460,7 +465,7 @@ class Orchestrator:
                     f"approval invalidated: pull request head is {str(pr['head_sha'])[:12]}, approved commit is {head[:12]}")
             if not pr["merged"]:
                 if pr["state"] != "open":
-                    self.store.fail_attempt(mid, f"pull request #{pr['number']} was closed without merging", retryable=False)
+                    self._safe_fail(mid, f"pull request #{pr['number']} was closed without merging", retryable=False)
                     return None
                 gate = self._ci_gate(m, head)
                 if gate != "ok":
@@ -472,7 +477,7 @@ class Orchestrator:
                         polls = cp.get("merge_polls", 0)
                         self._log(mid, "merge_blocked", status=exc.status, reason=exc.message)
                         if exc.status == 409 or polls >= int(cfg_pub["max_merge_polls"]):
-                            self.store.fail_attempt(mid, f"pull request #{pr['number']} not merged: {exc.message}", retryable=False)
+                            self._safe_fail(mid, f"pull request #{pr['number']} not merged: {exc.message}", retryable=False)
                             return None
                         self._wait(mid, "deploy-wait-merge", 120, {"merge_polls": polls + 1})
                         return None
@@ -480,13 +485,13 @@ class Orchestrator:
                 pr = {**pr, "merged": True, "merge_commit_sha": res["sha"]}
             sha = pr.get("merge_commit_sha")
             if not sha or not publish_guard.SHA_RE.match(sha):
-                self.store.fail_attempt(mid, "merged pull request did not report a merge commit sha", retryable=False)
+                self._safe_fail(mid, "merged pull request did not report a merge commit sha", retryable=False)
                 return None
             self.store.set_stage(mid, "deploy-merge", {"merged_sha": sha, "deploy_polls": 0})
             self._log(mid, "merged", pr_number=pr["number"], sha=sha)
             return sha
         except (GitHubApiError, NotConfigured) as exc:
-            self.store.fail_attempt(mid, f"GitHub error during merge: {scrub_secrets(str(exc))[:200]}", retryable=True)
+            self._safe_fail(mid, f"GitHub error during merge: {scrub_secrets(str(exc))[:200]}", retryable=True)
             return None
 
     def _stage_deploy(self, m: dict[str, Any]) -> None:
@@ -523,7 +528,7 @@ class Orchestrator:
             self.store.finish(mid, state.DONE)
             return
         if polls >= 30:
-            self.store.fail_attempt(mid, "Sandbox did not report the deployed commit within the polling window "
+            self._safe_fail(mid, "Sandbox did not report the deployed commit within the polling window "
                                     "(auto-deploy may be disabled; check Railway/Render)", retryable=False)
             return
         self.store.set_stage(mid, "deploy-verify", {"deploy_polls": polls + 1})

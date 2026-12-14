@@ -96,7 +96,7 @@ def test_service_restart_mid_engine_run_resumes_and_completes(tmp_path, git_orig
     engines = {"aider": crashing, "structured": FakeEngine("structured", [("edit", FIX_CALC)])}
     cfg, store, orch, _ = build(tmp_path, git_origin, engines, clock=clock)
     mid = submit(store)
-    m = store.claim("w1", lease_seconds=60)
+    m = store.claim(orch.worker_id, lease_seconds=60)
     with pytest.raises(Crash):                                 # the worker process dies inside the engine run
         orch.run_claimed(m)
     assert store.get(mid)["status"] == state.RUNNING and store.get(mid)["checkpoint"]["engine_state"]["runs"] == 1

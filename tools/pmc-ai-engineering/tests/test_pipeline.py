@@ -146,7 +146,7 @@ def test_crash_mid_mission_resumes_from_checkpoint_without_redoing_work(tmp_path
     import pmc_ai.pipeline as pl
     real = pl.run_profile
     monkeypatch.setattr(pl, "run_profile", lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt()))
-    m = store.claim("w", lease_seconds=60)
+    m = store.claim(orch.worker_id, lease_seconds=60)
     with pytest.raises(KeyboardInterrupt):  # simulated process death during QA (BaseException bypasses handlers)
         orch.run_claimed(m)
     assert store.get(mid)["status"] == state.RUNNING

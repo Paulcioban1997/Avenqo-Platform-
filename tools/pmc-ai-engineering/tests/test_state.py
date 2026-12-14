@@ -64,6 +64,40 @@ def test_crash_recovery_expired_lease_resumes_with_checkpoint(store, clock):
     assert again["id"] == mid and again["checkpoint"]["base"] == "abc123"
 
 
+def test_recovery_releases_locks_held_by_the_dead_mission_only(store, clock):
+    dead = store.submit(title="a", goal="g", repo="r")
+    other = store.submit(title="b", goal="g", repo="r", priority=9)
+    store.claim("w1", lease_seconds=60)                       # claims `dead` (lower priority number first)
+    assert store.acquire_lock("heavy-model", dead, 1800) and store.acquire_lock("someone-else", other, 1800)
+    clock.advance(61)
+    assert store.recover_expired() == [dead]
+    assert store.lock_holder("heavy-model") is None           # not kept for the 30 minute TTL
+    assert store.lock_holder("someone-else") == other         # unrelated owners keep their locks
+    assert store.acquire_lock("heavy-model", other, 1800)
+
+
+def test_last_crash_that_ends_in_failed_also_releases_locks(store, clock):
+    mid = store.submit(title="a", goal="g", repo="r", max_attempts=1)
+    store.claim("w1", lease_seconds=10)
+    assert store.acquire_lock("heavy-model", mid, 1800)
+    clock.advance(11)
+    store.recover_expired()
+    assert store.get(mid)["status"] == state.FAILED and store.lock_holder("heavy-model") is None
+
+
+def test_holds_lease_is_true_only_for_the_current_owner_of_a_running_mission(store, clock):
+    mid = store.submit(title="a", goal="g", repo="r")
+    assert not store.holds_lease(mid, "w1")
+    store.claim("w1", lease_seconds=60)
+    assert store.holds_lease(mid, "w1") and not store.holds_lease(mid, "w2")
+    clock.advance(61)
+    store.recover_expired()                                   # taken away from the (frozen) worker
+    assert not store.holds_lease(mid, "w1")
+    clock.advance(backoff_seconds(1) + 1)
+    store.claim("w2", lease_seconds=60)
+    assert store.holds_lease(mid, "w2") and not store.holds_lease(mid, "w1")
+
+
 def test_repeated_crashes_end_in_failed(store, clock):
     mid = store.submit(title="a", goal="g", repo="r")
     for _ in range(3):
