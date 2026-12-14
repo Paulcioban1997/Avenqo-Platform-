@@ -7,7 +7,9 @@
       "backend/Dockerfile.connector-ai-cron",
       "backend/railway.connector-ai-cron.json",
       "backend/app/services/connector_ai_cron_trigger.py",
-      "backend/app/services/scheduler_http.py"
+      "backend/app/services/scheduler_http.py",
+      "backend/app/services/**",
+      "scripts/**"
     ]
   },
   "deploy": {

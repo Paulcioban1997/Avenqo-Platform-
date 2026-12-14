@@ -6,7 +6,7 @@ dependencies, settings, database client or ML packages.
 Every run prints exactly one machine-readable line, so a Railway "SUCCESS"
 deployment can be told apart from a run that really reached the API::
 
-    AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=... claimed=0 http_status=200 ...
+    AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=... build=<commit8> claimed=0 http_status=200 ...
 
 ``status`` is one of ``ok``, ``disabled``, ``not_configured`` or ``failed``.
 Only ``ok`` proves that the Sandbox API accepted the scheduler token and ran.
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -95,6 +96,13 @@ def read_scheduler_target(url_variable: str) -> SchedulerTarget:
     )
 
 
+def build_sha() -> str:
+    """Commit Railway built this image from (non-secret), so a log line proves which code runs."""
+
+    sha = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "").strip().lower()
+    return sha[:8] if re.fullmatch(r"[0-9a-f]{7,40}", sha) else "unknown"
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -106,7 +114,7 @@ def _format_fields(fields: Mapping[str, object]) -> str:
 def emit_result(job: str, status: str, environment: str, **fields: object) -> None:
     """Print the single result line of a run (no URL host, no token, no response body)."""
 
-    head = {"job": job, "status": status, "environment": environment or "unset", "ts": _utc_now()}
+    head = {"job": job, "status": status, "environment": environment or "unset", "ts": _utc_now(), "build": build_sha()}
     print(f"{RESULT_PREFIX} {_format_fields(head)} {_format_fields(fields)}".rstrip(), flush=True)
 
 
@@ -290,6 +298,7 @@ def run_check(spec: CronJob, target: SchedulerTarget) -> int:
         "environment": target.environment or "unset",
         "url_set": bool(target.url),
         "token_set": bool(target.token),
+        "build": build_sha(),
         "target_path": _target_path(target.url) if target.url else "unset",
     }
     if spec.sandbox_flag:

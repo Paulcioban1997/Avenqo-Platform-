@@ -54,7 +54,7 @@ Settings tab, in this order:
 4. **Config-as-code → Railway Config File**: `/backend/railway.connector-ai-cron.json`.
    This file sets, and therefore overrides the dashboard for:
    - Builder: `Dockerfile`, Dockerfile path `backend/Dockerfile.connector-ai-cron`
-   - Watch paths: only the cron files (other commits don't rebuild the cron)
+   - Watch paths: the cron files plus `backend/app/services/**` and `scripts/**` (docs/tests-only commits don't rebuild the cron; a commit with no changed file, such as an empty commit, never does)
    - Custom start command: `python -m backend.app.services.connector_ai_cron_trigger`
    - Cron schedule: `*/5 * * * *`
    - Restart policy: `Never`
@@ -79,7 +79,7 @@ Settings tab, in this order:
 3. **Source → Root Directory**: empty.
 4. **Config-as-code → Railway Config File**: `/backend/railway.commerce-cron.json`, which sets:
    - Builder: `Dockerfile`, Dockerfile path `backend/Dockerfile.commerce-cron`
-   - Watch paths: only the cron files
+   - Watch paths: the cron files plus `backend/app/services/**` and `scripts/**`
    - Custom start command: `python -m backend.app.services.commerce_reconciliation_cron_trigger`
    - Cron schedule: `*/15 * * * *`
    - Restart policy: `Never`
