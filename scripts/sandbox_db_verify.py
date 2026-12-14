@@ -116,6 +116,8 @@ def assert_apply_allowed(environment: str, confirmed: bool) -> None:
 def _alembic_config(url: str) -> Config:
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
+    # This command prints one JSON document on stdout: Alembic's INFO lines must stay on stderr (alembic.ini).
+    config.attributes["avenqo_keep_ini_logging"] = True
     os.environ["ALEMBIC_DATABASE_URL"] = url
     return config
 

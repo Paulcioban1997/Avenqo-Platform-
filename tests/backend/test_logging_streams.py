@@ -251,3 +251,24 @@ def test_voice_worker_failure_is_logged_once_per_window(monkeypatch, caplog) -> 
     assert len(attempts) == 5
     assert len(records) == 1
     assert "error_class=RuntimeError" in records[0].getMessage()
+
+
+def test_alembic_info_lines_go_to_stdout_and_not_stderr(tmp_path) -> None:
+    database = f"sqlite:///{tmp_path / 'alembic.db'}"
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "0001_baseline_schema"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        timeout=120,
+        check=True,
+        env={
+            **{key: value for key, value in os.environ.items() if not key.startswith("RAILWAY_")},
+            "PYTHONPATH": str(ROOT),
+            "ALEMBIC_DATABASE_URL": database,
+            "DATABASE_URL": database,
+            "ENVIRONMENT": "test",
+        },
+    )
+    assert "Running upgrade" in result.stdout
+    assert result.stderr == ""

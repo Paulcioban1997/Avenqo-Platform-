@@ -34,7 +34,8 @@ config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
-    route_logging_streams()
+    if not config.attributes.get("avenqo_keep_ini_logging"):
+        route_logging_streams()
 
 target_metadata = Base.metadata
 
