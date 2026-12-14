@@ -140,6 +140,9 @@ class Orchestrator:
         if "base" not in cp:
             self.store.set_stage(mid, "workspace")
             base_ref = payload.get("base_ref") or repo["base_ref"]
+            refreshed = git_ops.refresh_base(Path(repo["path"]), base_ref)
+            if not refreshed:
+                self._log(mid, "base_not_refreshed", base_ref=base_ref, note="remote fetch unavailable; using the local ref")
             base = git_ops.ensure_worktree(Path(repo["path"]), workdir, branch, base_ref)
             self.store.set_stage(mid, "workspace", {"base": base, "base_ref": base_ref})
             cp = self.store.get(mid)["checkpoint"]

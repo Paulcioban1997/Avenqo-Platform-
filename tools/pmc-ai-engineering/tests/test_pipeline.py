@@ -243,3 +243,19 @@ def test_authorize_requires_ready_state(tmp_path, git_origin):
         orch.authorize(mid, "publish", pv["head_sha"], pv["publish_challenge"])
     with pytest.raises(state.InvalidTransition):
         orch.authorize(mid, "deploy", pv["head_sha"], pv["deploy_challenge"])
+
+
+def test_base_ref_is_refreshed_from_remote_so_missions_never_start_from_a_frozen_ref(tmp_path, git_origin):
+    cfg, store, orch = build(tmp_path, git_origin)
+    other = tmp_path / "other"
+    run_git(tmp_path, "clone", "-q", "-b", "integration/test", str(git_origin["bare"]), str(other))
+    (other / "NOTES.md").write_text("new upstream commit\n", encoding="utf-8")
+    run_git(other, "add", "-A")
+    run_git(other, "commit", "-q", "-m", "upstream moves on")
+    run_git(other, "push", "-q", "origin", "integration/test")
+    upstream = run_git(other, "rev-parse", "HEAD").strip()
+    assert run_git(git_origin["seed"], "rev-parse", "origin/integration/test").strip() != upstream  # local ref is frozen
+
+    mid = submit(store, edits=FIX)
+    orch.drain()
+    assert store.get(mid)["checkpoint"]["base"] == upstream

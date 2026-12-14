@@ -46,6 +46,20 @@ def head_sha(cwd: Path | str, ref: str = "HEAD") -> str:
     return git(cwd, "rev-parse", ref).strip()
 
 
+def refresh_base(repo: Path, base_ref: str) -> bool:
+    """Fetch the one branch behind a remote-tracking base_ref so missions never start from a frozen ref."""
+    check_ref(base_ref)
+    remotes = git(repo, "remote", check=False).split()
+    remote, _, rest = base_ref.partition("/")
+    if remote not in remotes or not rest:
+        return False
+    try:
+        git(repo, "fetch", "--quiet", remote, f"+refs/heads/{rest}:refs/remotes/{remote}/{rest}", timeout=300)
+    except GitError:
+        return False
+    return True
+
+
 def ensure_worktree(repo: Path, workdir: Path, branch: str, base_ref: str) -> str:
     """Create (or reuse after a crash) an isolated worktree on a fresh branch. Returns the base sha."""
     check_ref(branch)
