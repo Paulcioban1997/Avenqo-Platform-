@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
                "context_tokens": 6000, "context_time_s": 10, "qa_output_chars": 6000},
     "protected_paths": [".github/workflows/*", ".env*", "alembic/versions/*", "tools/pmc-ai-engineering/*"],
     "ci": {"ignore_check_patterns": ["vercel"]},
+    "engines": {"enabled": False},
 }
 
 FORBIDDEN_HOSTS = ("avenqo.ca", "api.avenqo.ca", "www.avenqo.ca", "fisqora")

@@ -15,6 +15,7 @@ from .approvals import ApprovalKey
 from .context_engine import build_context
 from .deploy_check import check_sandbox
 from .edit_engine import EditError, apply_edits, parse_model_edits
+from .engines import EngineSupervisor, EngineTask
 from .github_status import ci_state
 from .memory import Memory, MemoryRejected
 from .providers import ProviderUnavailable, call_with_failover
@@ -40,11 +41,12 @@ class Interrupted(Exception):
 
 class Orchestrator:
     def __init__(self, cfg: dict[str, Any], store: Store, router: Router, providers: dict[str, Any], memory: Memory,
-                 approvals: ApprovalKey, *, worker_id: str = "worker-1",
+                 approvals: ApprovalKey, *, worker_id: str = "worker-1", engines: EngineSupervisor | None = None,
                  ci_provider: Callable[[str, str], dict[str, Any]] | None = None,
                  sandbox_checker: Callable[[dict[str, Any], str | None], dict[str, Any]] | None = None) -> None:
         self.cfg, self.store, self.router, self.providers = cfg, store, router, providers
         self.memory, self.approvals, self.worker_id = memory, approvals, worker_id
+        self.engines = engines
         self.data_dir = Path(cfg["data_dir"])
         self.ci_provider = ci_provider or (lambda repo, sha: ci_state(repo, sha, cfg["ci"]["ignore_check_patterns"]))
         self.sandbox_checker = sandbox_checker or (lambda c, sha: check_sandbox(c, sha))
@@ -202,7 +204,8 @@ class Orchestrator:
             res = apply_edits(workdir, edits)
             self._log(mid, "edits_applied", files=res.files_changed, fuzzy=[a.path for a in res.applied if a.fuzzy])
         else:
-            if self._llm_edit(m, workdir) == "deferred":
+            step = self._engine_edit(m, workdir) if self.engines is not None else self._llm_edit(m, workdir)
+            if step == "deferred":
                 return "deferred"
             model_used = self.store.get(mid)["checkpoint"].get("model")
         msg = payload.get("commit_message") or f"pmc-ai: {m['title']}"
@@ -210,6 +213,35 @@ class Orchestrator:
         if sha is None:
             raise EditError("no_change", "edits produced no change to the repository")
         self.store.set_stage(mid, "edit", {"edit_head": sha, **({"model": model_used} if model_used else {})})
+        return "ok"
+
+    def _engine_edit(self, m: dict[str, Any], workdir: Path) -> str:
+        """Interchangeable engines (OpenCode / Aider / Codex CLI / V4 structured) chosen and failed over by the supervisor."""
+        assert self.engines is not None
+        mid, payload, lim = m["id"], m["payload"], self.cfg["limits"]
+        files_hint = payload.get("files_hint", [])
+        size = classify_size(files=len(files_hint), est_lines=int(payload.get("est_lines", 0)), goal_chars=len(m["goal"]), explicit=payload.get("size"))
+        pack = build_context(workdir, query=m["goal"], files_hint=files_hint, token_budget=lim["context_tokens"], time_budget_s=lim["context_time_s"])
+        lessons = "\n".join(f"- {e['text']}" for e in self.memory.search(m["goal"], 3))
+        task = EngineTask(mission_id=mid, goal=m["goal"], workdir=workdir, size=size, files_hint=files_hint,
+                          allowed_paths=list(payload.get("allowed_paths") or self.cfg.get("engines", {}).get("allowed_paths") or []),
+                          protected_paths=list(self.cfg["protected_paths"]), max_diff_lines=lim["max_diff_lines"],
+                          context=pack.render(), lessons=lessons)
+        out = self.engines.run(task)
+        self._log(mid, "engine_outcome", status=out.status, engine=out.engine, failure=out.kind, attempts=out.attempts)
+        if out.status == "deferred":
+            self.store.defer(mid, out.defer_s, out.message)
+            return "deferred"
+        if out.status == "failed":
+            try:
+                self.memory.add("error_pattern", f"Engines failed ({out.kind}): {scrub_secrets(out.message)[:200]}", tags=["engines"])
+            except MemoryRejected:
+                pass
+            if out.retryable:
+                raise ProviderUnavailable(f"engines failed: {out.message}")
+            raise EditError("engines_failed", f"{out.kind}: {out.message}")
+        self.store.set_stage(mid, "edit", {"engine": out.engine, **({"model": out.model} if out.model else {})})
+        self._log(mid, "edits_applied", files=out.files, engine=out.engine)
         return "ok"
 
     def _llm_edit(self, m: dict[str, Any], workdir: Path) -> str:

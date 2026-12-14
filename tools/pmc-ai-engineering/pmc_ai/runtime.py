@@ -51,7 +51,11 @@ def build(cfg: dict[str, Any]) -> tuple[Store, Orchestrator, McpApp]:
     models = [ModelSpec.from_dict(m) for m in cfg["models"]]
     router = Router(models, store, installed=installed, external_min_size=cfg["routing"]["external_min_size"])
     memory = Memory(d / "memory.jsonl")
-    orch = Orchestrator(cfg, store, router, providers, memory, ApprovalKey(d / "approval.key"))
+    supervisor = None
+    if cfg.get("engines", {}).get("enabled"):
+        from .engines import build_supervisor
+        supervisor = build_supervisor(cfg, store, router=router, providers=providers, installed=installed)
+    orch = Orchestrator(cfg, store, router, providers, memory, ApprovalKey(d / "approval.key"), engines=supervisor)
     tokens_path = d / "tokens.json"
     tokens = load_json_file(tokens_path) if tokens_path.exists() else []
     app = McpApp(cfg, store, orch, memory, AuditLog(d / "audit.jsonl"), OwnerPin(d / "owner_pin.json"), tokens,

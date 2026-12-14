@@ -1,0 +1,45 @@
+{
+  "_comment": "Optional `engines` section. Merge it into your pmc-ai.json. Disabled by default: with engines.enabled=false the V4 single-model edit path is used. No secret here: API keys are read from the environment variables named in `api_key_env` / `env_pass`.",
+  "engines": {
+    "enabled": true,
+    "local_only": false,
+    "external_min_size": "L",
+    "preference": {
+      "S": ["structured", "aider", "opencode"],
+      "M": ["aider", "opencode", "structured"],
+      "L": ["codex", "opencode", "aider", "structured"],
+      "XL": ["codex", "opencode", "aider", "structured"]
+    },
+    "limits": {
+      "max_runs": 4,
+      "per_engine_runs": 2,
+      "max_seconds": 1800,
+      "max_external_runs": 1,
+      "max_defers": 20,
+      "backoff_base_s": 5,
+      "cooldown_after": 3,
+      "cooldown_s": 600
+    },
+    "allowed_paths": [],
+    "aider": {
+      "enabled": true,
+      "timeout_s": 600,
+      "models": ["qwen2.5-coder:14b", "qwen2.5-coder:7b"],
+      "endpoint": {"kind": "ollama", "base_url": "http://127.0.0.1:11434"}
+    },
+    "opencode": {
+      "enabled": true,
+      "timeout_s": 900,
+      "models": ["qwen2.5-coder:14b", "qwen2.5-coder:7b"],
+      "endpoint": {"kind": "ollama", "base_url": "http://127.0.0.1:11434"}
+    },
+    "codex": {
+      "enabled": false,
+      "timeout_s": 900,
+      "quota_retry_after_s": 18000,
+      "env_pass": []
+    },
+    "structured": {"enabled": true},
+    "custom": {}
+  }
+}
