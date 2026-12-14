@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from . import publish_guard
 from .util import load_json_file
 
 DEFAULTS: dict[str, Any] = {
@@ -24,7 +25,9 @@ DEFAULTS: dict[str, Any] = {
         "frontend_url": "https://avenqo-sandbox-web.onrender.com",
         "allowed_hosts": ["avenqo-platform-sandbox.up.railway.app", "avenqo-sandbox-web.onrender.com"],
     },
-    "publish": {"remote": "origin", "branch_prefix": "pmc-ai/"},
+    "publish": {"remote": "origin", "branch_prefix": "pmc-ai/", "environment": "sandbox", "deploy_mode": "pr_merge",
+                "allow_direct_integration_push": False, "merge_method": "squash", "approval_ttl_s": 3600, "max_merge_polls": 30,
+                "pr_draft": False, "github_api_base": "https://api.github.com", "github_token_env": "PMC_GITHUB_TOKEN"},
     "limits": {"max_diff_lines": 1500, "edit_repair_rounds": 2, "lease_seconds": 900, "max_attempts": 3,
                "context_tokens": 6000, "context_time_s": 10, "qa_output_chars": 6000},
     "protected_paths": [".github/workflows/*", ".env*", "alembic/versions/*", "tools/pmc-ai-engineering/*"],
@@ -67,6 +70,10 @@ def validate(cfg: dict[str, Any]) -> dict[str, Any]:
     for h in cfg["sandbox"]["allowed_hosts"]:
         if any(f in h.lower() for f in FORBIDDEN_HOSTS) and "sandbox" not in h.lower():
             raise ConfigError(f"production host not allowed: {h}")
+    try:
+        publish_guard.validate_config(cfg)
+    except publish_guard.PublishRefused as exc:
+        raise ConfigError(f"publish policy: {exc}") from exc
     return cfg
 
 
