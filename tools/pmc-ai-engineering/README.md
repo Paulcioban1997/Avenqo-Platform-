@@ -44,6 +44,10 @@ Publication opens one PR per mission from `pmc-ai/<mission_id>` and deploys by m
 
 Documentation: `docs/ADAPTERS.md` (engines), `docs/WINDOWS_INSTALL.md` and `docs/ROLLBACK.md` (Windows, French), `docs/CHATGPT_CONNECTION.md` (connector, publication, French), `docs/QA_EVIDENCE.md` (test evidence and what is still NOT VALIDATED).
 
+ChatGPT cannot send custom headers, so the MCP server also ships an OAuth 2.1 authorization layer (off by default; DCR + authorization code + PKCE S256,
+short-lived audience-bound tokens, rotating refresh tokens, owner-PIN consent page, revocation CLI `oauth-grants` / `oauth-revoke`, `serve --oauth-only`).
+A secret URL is never sufficient protection. Setup, tunnel hardening and the NOT VALIDATED list are in `docs/CHATGPT_CONNECTION.md` (French).
+
 There is no tool that runs a command, reads a path, or fetches a URL. Missions choose only a configured repo alias and QA profile name.
 
 ## Honesty note
