@@ -60,6 +60,7 @@ def git_origin(tmp_path):
 def make_cfg(tmp_path, repo_path, extra=None):
     from pmc_ai.config import DEFAULTS, _merge, validate
     cfg = _merge(DEFAULTS, {
+        **LOCAL_BARE_DEPLOY,
         "data_dir": str(tmp_path / "data"),
         "repos": {"proj": {"path": str(repo_path), "base_ref": "origin/integration/test", "integration_branch": "integration/test",
                            "github_repo": "owner/proj"}},
@@ -75,3 +76,12 @@ def make_cfg(tmp_path, repo_path, extra=None):
     if extra:
         cfg = _merge(cfg, extra)
     return validate(cfg)
+
+
+LOCAL_BARE_DEPLOY = {"publish": {"deploy_mode": "fast_forward", "allow_direct_integration_push": True}}
+
+
+@pytest.fixture(autouse=True)
+def _no_real_github_token(monkeypatch):
+    """Unit tests must never be able to reach the real GitHub API, even on a developer machine that has a token."""
+    monkeypatch.delenv("PMC_GITHUB_TOKEN", raising=False)

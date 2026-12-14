@@ -27,16 +27,19 @@ Scope: AVENQO Sandbox only. It structurally refuses production hosts, `main`/`ma
 
 ```bash
 cd tools/pmc-ai-engineering
-python -m pytest            # needs git; PowerShell tests are skipped without pwsh
+python -m pytest            # needs git; MCP SDK conformance tests need `pip install mcp` (skipped otherwise); PowerShell tests are skipped without pwsh
 PMC_E2E_SOURCE_REPO=/path/to/Avenqo-Platform- python -m pytest -m e2e
 ```
 
 ## MCP tools (allowlist)
 
-read: `health list_agents list_models mission_progress list_missions mission_logs mission_diff qa_results mission_errors github_publish_preview deploy_preview memory_search`
-write: `submit_mission retry_mission suspend_mission resume_mission cancel_mission memory_add`
-approve: `authorize_publish authorize_deploy` (token scope + owner PIN + per-commit challenge)
+read: `health agents models mission_status mission_report list_missions mission_logs diff_preview qa_results mission_errors publication_preview deployment_preview memory_search`
+write: `submit_mission retry suspend_mission resume_mission cancel_mission memory_add`
+approve: `authorize_publish authorize_deploy` (token scope + owner PIN + per-commit, per-mission, Sandbox-only challenge)
 orchestrate: `orchestrator_tick` (n8n)
+
+Legacy aliases still work: `list_agents list_models mission_progress mission_diff retry_mission github_publish_preview deploy_preview`.
+Publication opens one PR per mission from `pmc-ai/<mission_id>` and deploys by merging that PR; see `docs/CHATGPT_CONNECTION.md` (French).
 
 There is no tool that runs a command, reads a path, or fetches a URL. Missions choose only a configured repo alias and QA profile name.
 

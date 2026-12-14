@@ -116,12 +116,21 @@ def is_protected(branch: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(branch, p) for p in patterns)
 
 
-def push_branch(workdir: Path, remote: str, branch: str, protected: list[str]) -> None:
-    """Plain (non-force) push of a mission branch. Protected/integration refs are refused."""
+def push_branch(workdir: Path, remote: str, branch: str, protected: list[str], expected_sha: str | None = None) -> None:
+    """Plain (non-force) push of a mission branch. Protected/integration refs are refused.
+
+    With expected_sha the branch tip must be exactly that commit and that exact commit is what gets pushed, so a branch
+    that moved after the owner approved a preview can never be published."""
     check_ref(branch)
     if is_protected(branch, protected):
         raise GitError(f"refusing to push protected branch {branch}")
-    git(workdir, "push", "--no-verify", remote, f"refs/heads/{branch}:refs/heads/{branch}", timeout=300)
+    if expected_sha is None:
+        git(workdir, "push", "--no-verify", remote, f"refs/heads/{branch}:refs/heads/{branch}", timeout=300)
+        return
+    tip = head_sha(workdir, f"refs/heads/{branch}")
+    if tip != expected_sha:
+        raise GitError(f"branch {branch} is at {tip[:12]}, not the approved {expected_sha[:12]}; refusing to push")
+    git(workdir, "push", "--no-verify", remote, f"{expected_sha}:refs/heads/{branch}", timeout=300)
 
 
 def fast_forward_push(workdir: Path, remote: str, local_sha: str, target_branch: str) -> None:
@@ -135,3 +144,7 @@ def fast_forward_push(workdir: Path, remote: str, local_sha: str, target_branch:
     if cp.returncode != 0:
         raise GitError(f"not a fast-forward of {target_branch} (remote moved); rebase the mission first")
     git(workdir, "push", "--no-verify", remote, f"{local_sha}:refs/heads/{target_branch}", timeout=300)
+
+
+def remote_url(workdir: Path, remote: str) -> str:
+    return git(workdir, "remote", "get-url", remote, check=False).strip()
