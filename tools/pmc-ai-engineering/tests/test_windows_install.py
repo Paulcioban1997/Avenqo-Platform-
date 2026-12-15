@@ -185,6 +185,12 @@ def installer_path(*leading, mode="full"):
     return os.pathsep.join(_dedupe_path_parts(parts))
 
 
+_DOCKER_ENV_DENY = (
+    "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY",
+    "DOCKER_CONFIG", "COMPOSE_FILE", "COMPOSE_PROJECT_NAME",
+)
+
+
 def child_env(path_value: str, **extra) -> dict:
     """Build a subprocess env with a single canonical PATH.
 
@@ -193,14 +199,15 @@ def child_env(path_value: str, **extra) -> dict:
     so Find-Executable still sees docker and G03 becomes FAIL instead of NOT_RUN / shim PASS.
 
     Use the conventional Windows key ``Path`` only (never both). Also publish
-    ``PMC_V4_PATH_OVERRIDE`` so Install-PMC-V4 can re-apply the harness PATH inside pwsh if the
-    process block was normalized oddly by the host.
+    ``PMC_V4_PATH_OVERRIDE`` so Install-PMC-V4 Find-Executable searches only that list (ignoring
+    any contaminated process Path). Strip DOCKER_* so Invoke-Native cannot talk to a host engine
+    via DOCKER_HOST without a binary on the override Path.
     """
     env = {}
+    deny = {k.upper() for k in _DOCKER_ENV_DENY}
+    deny.update({"PATH", "PMC_V4_PATH_OVERRIDE"})
     for k, v in os.environ.items():
-        if k.upper() == "PATH":
-            continue
-        if k.upper() == "PMC_V4_PATH_OVERRIDE":
+        if k.upper() in deny:
             continue
         env[k] = v
     path_key = "Path" if os.name == "nt" else "PATH"
@@ -213,6 +220,8 @@ def child_env(path_value: str, **extra) -> dict:
             continue
         if k.upper() == "PMC_V4_PATH_OVERRIDE":
             env["PMC_V4_PATH_OVERRIDE"] = v
+            continue
+        if k.upper() in {d.upper() for d in _DOCKER_ENV_DENY}:
             continue
         env[k] = v
     return env
@@ -329,7 +338,23 @@ class Env:
         run_args = list(args)
         if "-SkipTasks" not in run_args:
             run_args.append("-SkipTasks")
-        cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
+        # Bootstrap forces Path inside pwsh before Install runs (CreateProcess Path can still leak
+        # Machine Docker entries on Windows even when child_env scrubbed the block).
+        boot = self.tmp / ("boot-install-" + secrets.token_hex(4) + ".ps1")
+        install_lit = str(INSTALLER).replace("'", "''")
+        path_lit = path_value.replace("'", "''")
+        boot.write_text(
+            "$env:Path = '%s'\n"
+            "$env:PATH = $env:Path\n"
+            "$env:PMC_V4_PATH_OVERRIDE = $env:Path\n"
+            "foreach ($k in @('DOCKER_HOST','DOCKER_CONTEXT','DOCKER_CERT_PATH','DOCKER_TLS_VERIFY','DOCKER_CONFIG')) {\n"
+            "  Remove-Item -LiteralPath ('Env:' + $k) -ErrorAction SilentlyContinue\n"
+            "}\n"
+            "& '%s' @args\n"
+            "exit $LASTEXITCODE\n" % (path_lit, install_lit),
+            encoding="ascii",
+        )
+        cmd = [PWSH, "-NoProfile", "-File", str(boot), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
                "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *run_args]
         target = root or self.root
         return _run_captured(
@@ -619,6 +644,8 @@ def test_find_executable_prefers_earlier_path_cmd_over_later_exe(tmp_path):
         + "\n"
         + _fn_block("Test-UsableExecutableCandidate")
         + "\n"
+        + _fn_block("Get-FindExecutablePathEntries")
+        + "\n"
         + _fn_block("Find-Executable")
     )
     probe = tmp_path / "probe.ps1"
@@ -672,6 +699,58 @@ def test_missing_prereq_tools_are_reported_not_installed(env, bundle):
     assert not (env.state / "calls.log").exists()
     assert s["G05"]["status"] == "NOT_RUN" and s["N01"]["status"] == "NOT_RUN"
     assert all(s[k]["status"] == "NOT_RUN" for k in ("AD-opencode", "AD-aider", "AD-codex"))
+
+
+def test_hermetic_path_override_cannot_discover_host_docker(tmp_path):
+    """Regression: empty hermetic Path + PMC_V4_PATH_OVERRIDE must not yield G03 PASS/FAIL.
+
+    Proves Find-Executable does not consult Machine Path, Program Files, App Paths, or
+    DOCKER_HOST when the override list has no docker binary.
+    """
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    src = (ROOT / "windows" / "Install-PMC-V4.ps1").read_text(encoding="utf-8")
+
+    def _fn_block(name: str) -> str:
+        needle = "function %s {" % name
+        i = src.index(needle)
+        j = src.index("\nfunction ", i + len(needle))
+        return src[i:j]
+
+    funcs = "\n".join([
+        _fn_block("Get-FullPath"),
+        _fn_block("Test-UsableExecutableCandidate"),
+        _fn_block("Get-FindExecutablePathEntries"),
+        _fn_block("Find-Executable"),
+    ])
+    # Contaminate process Path with a fake host docker.exe; override must ignore it.
+    hostish = tmp_path / "host-docker-dir"
+    hostish.mkdir()
+    (hostish / "docker.exe").write_bytes(b"MZ-should-not-be-found")
+    override = str(empty)
+    if os.name == "nt":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        override = os.pathsep.join([str(empty), os.path.join(root, "System32")])
+    probe = tmp_path / "hermetic-docker.ps1"
+    probe.write_text(
+        funcs
+        + "\n$env:PATHEXT = '.COM;.EXE;.BAT;.CMD'\n"
+        + ("$env:PATH = '%s'\n" % (os.pathsep.join([str(hostish), override]).replace("'", "''")))
+        + ("$env:PMC_V4_PATH_OVERRIDE = '%s'\n" % override.replace("'", "''"))
+        + "$env:DOCKER_HOST = 'npipe:////./pipe/docker_engine'\n"
+        + "$got = Find-Executable 'docker'\n"
+        + "if ($got) { Write-Output ('FOUND=' + $got); exit 2 } else { Write-Output 'FOUND='; exit 0 }\n",
+        encoding="utf-8",
+    )
+    r = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(probe)],
+        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        env=child_env(override),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    found_line = next((ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("FOUND=")), "")
+    assert found_line == "FOUND=", "hermetic override must not resolve docker, got %r (stdout=%r)" % (found_line, r.stdout)
+    assert "host-docker-dir" not in (r.stdout + r.stderr).lower()
 
 
 # ----------------------------------------------------------------------------------------------------------------------

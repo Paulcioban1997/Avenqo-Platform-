@@ -78,6 +78,7 @@ $script:Applying = [bool]$Apply
 $script:ProtectedRoots = New-Object System.Collections.ArrayList
 $script:PortResolution = $null
 $script:ConfigPortUpdate = $false
+$script:X04aRecorded = $false
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Generic helpers
@@ -333,6 +334,17 @@ function Test-UsableExecutableCandidate {
     return $true
 }
 
+function Get-FindExecutablePathEntries {
+    # Prefer PMC_V4_PATH_OVERRIDE exclusively when set: on Windows the process $env:PATH can still
+    # carry Machine/User Docker Desktop entries even after a harness intended a scrubbed Path.
+    # Override is the single source of truth for hermetic CI and never searches Program Files,
+    # registry App Paths, or DOCKER_HOST by itself.
+    if ($env:PMC_V4_PATH_OVERRIDE) {
+        return @($env:PMC_V4_PATH_OVERRIDE -split [IO.Path]::PathSeparator | Where-Object { $_ })
+    }
+    return @($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ })
+}
+
 function Find-Executable {
     param([Parameter(Mandatory)][string]$Name)
     # Walk PATH in order (per-directory PATHEXT). Avoid Get-Command: on Windows it can prefer a
@@ -342,7 +354,7 @@ function Find-Executable {
     $exts = @()
     if ($env:PATHEXT) { $exts = @($env:PATHEXT -split ';' | Where-Object { $_ }) }
     if ($exts.Count -eq 0) { $exts = @('.COM', '.EXE', '.BAT', '.CMD') }
-    foreach ($dir in @($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ })) {
+    foreach ($dir in @(Get-FindExecutablePathEntries)) {
         foreach ($ext in $exts) {
             $variants = @($ext, $ext.ToLowerInvariant(), $ext.ToUpperInvariant()) | Select-Object -Unique
             foreach ($variant in $variants) {
@@ -1041,9 +1053,9 @@ $docker = Find-Executable 'docker'
 $dockerOk = $false
 if ($docker) {
     $r = Invoke-Native -File $docker -ArgList @('info', '--format', '{{.ServerVersion}}') -TimeoutSec $CommandTimeoutSec
-    if ($r.ExitCode -eq 0) { $dockerOk = $true; Add-Step 'G03' 'Docker engine' 'PASS' ("server " + (Get-FirstLine $r.Out)) }
-    elseif ($r.TimedOut) { Add-Step 'G03' 'Docker engine' 'FAIL' "docker info timed out after ${CommandTimeoutSec}s (Docker Desktop frozen?)" }
-    else { Add-Step 'G03' 'Docker engine' 'FAIL' 'docker found but the engine does not answer (start Docker Desktop)' }
+    if ($r.ExitCode -eq 0) { $dockerOk = $true; Add-Step 'G03' 'Docker engine' 'PASS' ("server " + (Get-FirstLine $r.Out) + " via " + $docker) }
+    elseif ($r.TimedOut) { Add-Step 'G03' 'Docker engine' 'FAIL' ("docker info timed out after ${CommandTimeoutSec}s via " + $docker + " (Docker Desktop frozen?)") }
+    else { Add-Step 'G03' 'Docker engine' 'FAIL' ('docker found but the engine does not answer via ' + $docker + ' (start Docker Desktop)') }
 } else { Add-Step 'G03' 'Docker engine' 'NOT_RUN' 'docker not found: n8n-in-Docker steps are skipped' }
 
 $ollama = Find-Executable 'ollama'
@@ -1409,6 +1421,13 @@ try {
     } else { Add-Step 'X03a' 'Python virtual environment' 'PASS' 'already exists: kept' }
 
     $appDir = Join-Path $script:RootDir 'app'
+    # Idempotent re-apply: record X04a before app swap so a failed Update still reports config preserved.
+    $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
+    $script:X04aRecorded = $false
+    if ((Test-Path -LiteralPath $cfgPath) -and -not $script:ConfigPortUpdate) {
+        Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte'
+        $script:X04aRecorded = $true
+    }
     if ($script:BundleVerified) {
         $taskStopped = @()
         if ($tasksAvailable) {
@@ -1431,6 +1450,8 @@ try {
                 '-Bundle', $Bundle, '-ExpectedSha256', $ExpectedSha256,
                 '-Root', $script:RootDir, '-Approve', $phrase, '-SkipTasks', '-TaskPrefix', $TaskPrefix
             )
+            # Idempotent re-apply with -SkipValidation: skip Update selftest (Install validation is the gate).
+            if ($SkipValidation) { $updArgs += '-SkipSelfTest' }
             $updRun = Invoke-Native -File $updHost -ArgList $updArgs -TimeoutSec 120
             $out = [string]($updRun.Out + $updRun.Err)
             if ($updRun.TimedOut) {
@@ -1459,14 +1480,17 @@ try {
     } else { Add-Step 'X03b' 'Install app from verified bundle' 'NOT_RUN' 'no -Bundle: existing V4 app kept' }
 
     # X04 config + adapters + state -------------------------------------------------------------------------------------------
-    $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
     if ((Test-Path -LiteralPath $cfgPath) -and $script:ConfigPortUpdate) {
         $cfgText = Set-ConfigMcpPort -Text (Read-TextTolerant -Path $cfgPath) -Port $script:EffectiveMcpPort
         Update-FileSafe -Path $cfgPath -Text $cfgText
         Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' ("exists: only ports.mcp and the mcp service url changed to {0} (port conflict, see P-MCP); previous copy backed up, restored by -Rollback" -f $script:EffectiveMcpPort)
+        $script:X04aRecorded = $true
     }
-    elseif (Test-Path -LiteralPath $cfgPath) { Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte' }
-    else {
+    elseif ((Test-Path -LiteralPath $cfgPath) -and -not $script:X04aRecorded) {
+        Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte'
+        $script:X04aRecorded = $true
+    }
+    elseif (-not (Test-Path -LiteralPath $cfgPath)) {
         $ex = ''
         foreach ($ep in $examplePathsTried) { if (-not $ex -and (Test-Path -LiteralPath $ep)) { $ex = Read-TextTolerant -Path $ep } }
         if (-not $ex) { throw 'example config not found' }
