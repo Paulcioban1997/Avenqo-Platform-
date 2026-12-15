@@ -17,7 +17,7 @@ import pytest
 
 from pmc_ai import __version__ as PMC_VERSION
 from test_windows_install import (  # noqa: F401  (fixture: bundle)
-    PWSH, ROOT, Env, bundle, installer_path, _kill_pid_tree, _port_busy, _run_captured,
+    PWSH, ROOT, Env, bundle, installer_path, child_env, _kill_pid_tree, _port_busy, _run_captured,
 )
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) not available")
@@ -88,10 +88,14 @@ class Boot:
         self._shim_env = Env(shim_root, with_tools=True)
 
     def env(self):
-        e = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "TEMP": str(self.temp), "TMPDIR": str(self.temp)}
-        e["PATH"] = installer_path(self._shim_env.bin, mode="full")
-        e["FAKE_STATE"] = str(self._shim_env.state)
-        return e
+        return child_env(
+            installer_path(self._shim_env.bin, mode="full"),
+            USERPROFILE=str(self.home),
+            HOME=str(self.home),
+            TEMP=str(self.temp),
+            TMPDIR=str(self.temp),
+            FAKE_STATE=str(self._shim_env.state),
+        )
 
     def run(self, cmd, sha=None, timeout=420):
         # Stand-ins: Windows-only Unblock-File; swap Windows PowerShell 5.1 exe name for cloud pwsh.

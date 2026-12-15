@@ -185,6 +185,23 @@ def installer_path(*leading, mode="full"):
     return os.pathsep.join(_dedupe_path_parts(parts))
 
 
+def child_env(path_value: str, **extra) -> dict:
+    """Build a subprocess env with a single canonical PATH.
+
+    On Windows, ``os.environ`` stores ``Path``; ``{**os.environ}; env['PATH']=...`` leaves *both*
+    keys in a regular dict. CreateProcess then keeps the host ``Path`` (Docker Desktop, etc.),
+    so Find-Executable still sees docker and G03 becomes FAIL instead of NOT_RUN / shim PASS.
+    """
+    env = {}
+    for k, v in os.environ.items():
+        if k.upper() == "PATH":
+            continue
+        env[k] = v
+    env["PATH"] = path_value
+    env.update(extra)
+    return env
+
+
 @pytest.fixture(scope="module")
 def bundle(tmp_path_factory):
     from pmc_ai import __version__ as pmc_version
@@ -275,17 +292,20 @@ class Env:
         return d
 
     def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None, port=True):
-        env = {**os.environ, "FAKE_STATE": str(self.state)}
         if with_path:
-            env["PATH"] = installer_path(self.bin, mode="full")
+            path_value = installer_path(self.bin, mode="full")
         else:
             # Hide host docker/ollama; keep Windows System32 so child processes can start.
-            env["PATH"] = installer_path(self.minimal_bin(), mode="minimal")
+            path_value = installer_path(self.minimal_bin(), mode="minimal")
         home = self.tmp / "home"
         home.mkdir(exist_ok=True)
         # Keep USERPROFILE set on Windows (popping it made child pwsh/MCP inherit a broken profile).
-        env["HOME"] = str(home)
-        env["USERPROFILE"] = str(home)
+        env = child_env(
+            path_value,
+            FAKE_STATE=str(self.state),
+            HOME=str(home),
+            USERPROFILE=str(home),
+        )
         if extra_env:
             env.update(extra_env)
         port_args = ["-McpPort", str(self.port)] if port else []
@@ -442,7 +462,7 @@ def test_installer_scripts_must_match_the_verified_bundle(env, tmp_path):
     cmd = [PWSH, "-NoProfile", "-File", str(other_src / "windows" / "Install-PMC-V4.ps1"), "-Root", str(env.root), "-LegacyRoot", str(env.legacy),
            "-SandboxRepoPath", str(env.sandbox), "-McpPort", str(env.port), "-Bundle", str(z), "-ExpectedSha256", h, "-ReportPath", str(env.report), "-SkipTasks"]
     r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                       env={**os.environ, "PATH": installer_path(env.bin, mode="full"), "FAKE_STATE": str(env.state), "HOME": str(tmp_path)})
+                       env=child_env(installer_path(env.bin, mode="full"), FAKE_STATE=str(env.state), HOME=str(tmp_path)))
     assert r.returncode == 1
     assert env.steps()["B02"]["status"] == "FAIL" and "Register-PmcTasks.ps1" in env.steps()["B02"]["detail"]
 
