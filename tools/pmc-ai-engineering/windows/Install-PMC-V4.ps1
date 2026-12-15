@@ -312,15 +312,19 @@ function Find-Executable {
     param([Parameter(Mandatory)][string]$Name)
     # Walk PATH in order (per-directory PATHEXT). Avoid Get-Command: on Windows it can prefer a
     # later docker.exe (Docker Desktop) over an earlier docker.cmd harness shim, and can also
-    # resolve App Execution Aliases outside the harness PATH → G03 FAIL / no A-docker / Z04 NOT_RUN.
+    # resolve App Execution Aliases outside the harness PATH -> G03 FAIL / no A-docker / Z04 NOT_RUN.
+    # Try each PATHEXT form in upper/lower case: Linux CI is case-sensitive (.CMD != .cmd).
     $exts = @()
     if ($env:PATHEXT) { $exts = @($env:PATHEXT -split ';' | Where-Object { $_ }) }
     if ($exts.Count -eq 0) { $exts = @('.COM', '.EXE', '.BAT', '.CMD') }
     foreach ($dir in @($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ })) {
         foreach ($ext in $exts) {
-            $candidate = Join-Path $dir ($Name + $ext)
-            if (Test-Path -LiteralPath $candidate) {
-                try { return (Get-FullPath $candidate) } catch { return $candidate }
+            $variants = @($ext, $ext.ToLowerInvariant(), $ext.ToUpperInvariant()) | Select-Object -Unique
+            foreach ($variant in $variants) {
+                $candidate = Join-Path $dir ($Name + $variant)
+                if (Test-Path -LiteralPath $candidate) {
+                    try { return (Get-FullPath $candidate) } catch { return $candidate }
+                }
             }
         }
         $exact = Join-Path $dir $Name
