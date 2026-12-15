@@ -17,7 +17,7 @@ import pytest
 
 from pmc_ai import __version__ as PMC_VERSION
 from test_windows_install import (  # noqa: F401  (fixture: bundle)
-    PWSH, ROOT, bundle, installer_path, _port_busy,
+    PWSH, ROOT, Env, bundle, installer_path, _kill_pid_tree, _port_busy,
 )
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) not available")
@@ -80,10 +80,14 @@ class Boot:
         z, self.sha = bundle_
         self.zip = self.downloads / BUNDLE_ZIP
         shutil.copy(z, self.zip)
+        # Same docker/ollama/tool shims as Install harness — without them Windows Apply hangs on
+        # real Docker Desktop / missing Ollama during validation (CI job timeout / pytest-timeout).
+        self._shim_env = Env(tmp / "boot-shims", with_tools=True)
 
     def env(self):
         e = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "TEMP": str(self.temp), "TMPDIR": str(self.temp)}
-        e["PATH"] = installer_path(mode="full")
+        e["PATH"] = installer_path(self._shim_env.bin, mode="full")
+        e["FAKE_STATE"] = str(self._shim_env.state)
         return e
 
     def run(self, cmd, sha=None, timeout=420):
@@ -99,8 +103,13 @@ class Boot:
             if " -Rollback" not in line:
                 line = line.replace(" -Apply }", " -Apply -SkipTasks }")
         line = "function Unblock-File { param([string]$LiteralPath) }; " + line
-        return subprocess.run([PWSH, "-NoProfile", "-Command", "& { " + line + " }"], capture_output=True, text=True,
-                              env=self.env(), timeout=timeout, stdin=subprocess.DEVNULL)
+        try:
+            return subprocess.run([PWSH, "-NoProfile", "-Command", "& { " + line + " }"], capture_output=True, text=True,
+                                  env=self.env(), timeout=timeout, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired as exc:
+            if exc.process is not None:
+                _kill_pid_tree(exc.process.pid)
+            raise
 
     def extracted(self):
         return [p for p in self.temp.iterdir() if p.name.startswith("pmc-v4-")]
@@ -118,7 +127,7 @@ def boot(tmp_path, bundle):
         try:
             for a in json.loads(jp.read_text())["actions"]:
                 if a.get("type") == "process":
-                    os.kill(int(a["pid"]), 9)
+                    _kill_pid_tree(int(a["pid"]))
         except Exception:
             pass
 
@@ -166,20 +175,29 @@ def test_dry_run_command_extracts_to_a_fresh_unique_dir_and_changes_nothing(boot
 def test_apply_then_rollback_commands_end_to_end(boot):
     if _port_busy(8772):
         pytest.skip("8772 busy on this host")
-    r = boot.run(COMMANDS[1])
+    # Apply+validation can exceed 7 minutes on Windows runners; keep under pytest-timeout 480s.
+    r = boot.run(COMMANDS[1], timeout=400)
     out = r.stdout + r.stderr
     assert "mode: apply" in out, out
     assert (boot.root / "app" / "MANIFEST.json").exists() and (boot.root / "config" / "pmc-ai.json").exists(), out
     assert list((boot.root / "backups").glob("install-*/journal.json"))
-    rb = boot.run(COMMANDS[2])
+    # Prefer the resolved MCP port from install config when 8772 was remapped.
+    cfg_path = boot.root / "config" / "pmc-ai.json"
+    mcp_port = 8772
+    try:
+        ports = json.loads(cfg_path.read_text(encoding="utf-8")).get("ports") or {}
+        mcp_port = int(ports.get("mcp") or 8772)
+    except Exception:
+        pass
+    rb = boot.run(COMMANDS[2], timeout=180)
     assert "mode: rollback-apply" in rb.stdout, rb.stdout + rb.stderr
     assert not (boot.root / "app").exists() and not (boot.root / "venv").exists()
     assert (boot.root / "data").exists(), "data (missions, logs) is never deleted"
     for _ in range(50):
-        if not _port_busy(8772):
+        if not _port_busy(mcp_port):
             break
         time.sleep(0.2)
-    assert not _port_busy(8772)
+    assert not _port_busy(mcp_port)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
