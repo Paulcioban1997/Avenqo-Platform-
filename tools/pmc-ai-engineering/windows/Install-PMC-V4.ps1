@@ -294,8 +294,11 @@ function Invoke-Native {
                 $p.Kill()
             }
         } catch { try { $p.Kill() } catch { } }
-        try { $res.Out = $so.Result } catch { }
-        try { $res.Err = $se.Result } catch { }
+        try { [void]$p.WaitForExit(10000) } catch { }
+        # Never block on Task.Result after a kill: orphan writers (inherited stdout) make .Result hang forever
+        # and freeze Install-PMC-V4 mid-Apply on Windows CI.
+        if ($so.Wait(3000)) { try { $res.Out = $so.Result } catch { } }
+        if ($se.Wait(3000)) { try { $res.Err = $se.Result } catch { } }
         return $res
     }
     $p.WaitForExit()
@@ -1383,11 +1386,11 @@ try {
                 '-Bundle', $Bundle, '-ExpectedSha256', $ExpectedSha256,
                 '-Root', $script:RootDir, '-Approve', $phrase, '-SkipTasks', '-TaskPrefix', $TaskPrefix
             )
-            $updRun = Invoke-Native -File $updHost -ArgList $updArgs -TimeoutSec 240
+            $updRun = Invoke-Native -File $updHost -ArgList $updArgs -TimeoutSec 120
             $out = [string]($updRun.Out + $updRun.Err)
             if ($updRun.TimedOut) {
                 $upd = 1
-                $out = 'Update-PmcAi.ps1 timed out after 240s (killed): ' + $out
+                $out = 'Update-PmcAi.ps1 timed out after 120s (killed): ' + $out
             } elseif (-not $updRun.Started) {
                 $upd = 1
                 $out = 'Update-PmcAi.ps1 failed to start: ' + $updRun.Error
@@ -1566,8 +1569,10 @@ try {
             if (-not $started) {
                 $hostExe = (Get-Process -Id $PID).Path
                 $logDir = Join-PathParts $script:RootDir 'data' 'logs'
+                if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
                 $so = Join-Path $logDir 'mcp-start.out.log'; $se = Join-Path $logDir 'mcp-start.err.log'
-                $sa = @('-NoProfile', '-File', (Join-PathParts $appDir 'windows' 'Start-PmcAi.ps1'), '-Root', $script:RootDir) | ForEach-Object { ConvertTo-QuotedArg $_ }
+                # -EmbeddedWorker: tick the queue in-process so Run-Validation missions complete without n8n.
+                $sa = @('-NoProfile', '-File', (Join-PathParts $appDir 'windows' 'Start-PmcAi.ps1'), '-Root', $script:RootDir, '-EmbeddedWorker') | ForEach-Object { ConvertTo-QuotedArg $_ }
                 $sp = @{ FilePath = $hostExe; ArgumentList = $sa; PassThru = $true; RedirectStandardOutput = $so; RedirectStandardError = $se }
                 if (Test-IsWindows) { $sp['WindowStyle'] = 'Hidden' }
                 $proc = Start-Process @sp
@@ -1610,15 +1615,15 @@ try {
                 '-NoProfile', '-File', (Join-Path $PSScriptRoot 'Run-Validation.ps1'),
                 '-Root', $script:RootDir,
                 '-BaseUrl', ('http://127.0.0.1:{0}' -f $mcpPortEff),
-                '-MissionTimeoutSec', '180'
+                '-MissionTimeoutSec', '120'
             )
             if (-not $ValidateOnSandbox) { $valArgs += @('-Repo', 'pmc-validation-scratch') }
             if ($ollamaModels.Count -eq 0 -or -not $ollamaHttp) { $valArgs += '-SkipModel' }
             $valOut = ''
             try {
-                $valRun = Invoke-Native -File $valHost -ArgList $valArgs -TimeoutSec 360 -EnvVars @{ PMC_VALIDATION_TOKEN = [string]$env:PMC_VALIDATION_TOKEN }
+                $valRun = Invoke-Native -File $valHost -ArgList $valArgs -TimeoutSec 240 -EnvVars @{ PMC_VALIDATION_TOKEN = [string]$env:PMC_VALIDATION_TOKEN }
                 $valOut = [string]($valRun.Out + $valRun.Err)
-                if ($valRun.TimedOut) { $valOut = 'Run-Validation.ps1 timed out after 360s (killed): ' + $valOut }
+                if ($valRun.TimedOut) { $valOut = 'Run-Validation.ps1 timed out after 240s (killed): ' + $valOut }
                 elseif (-not $valRun.Started) { $valOut = 'Run-Validation.ps1 failed to start: ' + $valRun.Error }
             } catch { $valOut = 'ERROR: ' + $_.Exception.Message }
             finally { Remove-Item Env:PMC_VALIDATION_TOKEN -ErrorAction SilentlyContinue }

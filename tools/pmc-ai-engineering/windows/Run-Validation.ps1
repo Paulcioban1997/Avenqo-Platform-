@@ -39,7 +39,8 @@ function Invoke-Mcp {
     $headers = @{}
     if ($Tok) { $headers['Authorization'] = "Bearer $Tok" }
     try {
-        $r = Invoke-WebRequest -Uri "$BaseUrl/mcp" -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -Headers $headers -UseBasicParsing -TimeoutSec 120
+        # Local MCP should answer quickly; 120s hid wedged workers and burned Install's Apply budget on Windows CI.
+        $r = Invoke-WebRequest -Uri "$BaseUrl/mcp" -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -Headers $headers -UseBasicParsing -TimeoutSec 30
         if ($ReturnStatus) { return [int]$r.StatusCode }
         return ($r.Content | ConvertFrom-Json)
     } catch {

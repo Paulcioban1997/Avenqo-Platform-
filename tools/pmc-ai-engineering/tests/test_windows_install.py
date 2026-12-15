@@ -295,7 +295,11 @@ class Env:
             run_args.append("-SkipTasks")
         cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
                "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *run_args]
-        return _run_captured(cmd, env=env, timeout=timeout)
+        target = root or self.root
+        return _run_captured(
+            cmd, env=env, timeout=timeout,
+            on_timeout=lambda: _kill_journal_processes(target),
+        )
 
     def steps(self) -> dict:
         data = json.loads(self.report.read_text(encoding="utf-8"))
@@ -321,37 +325,61 @@ def _kill_pid_tree(pid: int) -> None:
         pass
 
 
-def _run_captured(cmd, *, env, timeout, stdin=subprocess.DEVNULL):
-    """subprocess.run with timeout, but kill the whole process tree before draining pipes.
+def _run_captured(cmd, *, env, timeout, stdin=subprocess.DEVNULL, on_timeout=None):
+    """Run cmd with a timeout; capture output via temp files (never OS pipes).
 
-    On Windows, subprocess.run's TimeoutExpired path only kills the parent pwsh; MCP/python
-    children keep stdout/stderr open so communicate() blocks until pytest-timeout aborts the job.
+    Windows: PIPE + reader threads wedge pytest when MCP/python children inherit or hold the
+    write end — communicate()/stdout.close() block past pytest-timeout. File redirects avoid
+    that; after taskkill we just read the files. on_timeout kills Start-Process MCP trees
+    recorded in the install journal (not always descendants of the parent pwsh).
     """
-    proc = subprocess.Popen(
-        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        env=env, stdin=stdin,
-    )
+    import tempfile
+    out_path = err_path = None
     try:
-        stdout, stderr = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        _kill_pid_tree(proc.pid)
+        with tempfile.NamedTemporaryFile(delete=False) as out_f, tempfile.NamedTemporaryFile(delete=False) as err_f:
+            out_path, err_path = out_f.name, err_f.name
+        timed_out = False
+        with open(out_path, "wb") as out_bin, open(err_path, "wb") as err_bin:
+            proc = subprocess.Popen(cmd, stdout=out_bin, stderr=err_bin, env=env, stdin=stdin)
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                _kill_pid_tree(proc.pid)
+                if on_timeout:
+                    try:
+                        on_timeout()
+                    except Exception:
+                        pass
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    pass
+        stdout = Path(out_path).read_text(encoding="utf-8", errors="replace")
+        stderr = Path(err_path).read_text(encoding="utf-8", errors="replace")
+        if timed_out:
+            raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr)
+        return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+    finally:
+        for p in (out_path, err_path):
+            if not p:
+                continue
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+
+
+def _kill_journal_processes(root: Path) -> None:
+    if not root.exists():
+        return
+    for jp in (root / "backups").glob("install-*/journal.json"):
         try:
-            stdout, stderr = proc.communicate(timeout=15)
-        except subprocess.TimeoutExpired:
-            try:
-                if proc.stdout:
-                    proc.stdout.close()
-                if proc.stderr:
-                    proc.stderr.close()
-            except Exception:
-                pass
-            try:
-                proc.wait(timeout=5)
-            except Exception:
-                pass
-            stdout, stderr = exc.stdout or "", exc.stderr or ""
-        raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr) from None
-    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+            for a in json.loads(jp.read_text(encoding="utf-8")).get("actions") or []:
+                if a.get("type") == "process":
+                    _kill_pid_tree(int(a["pid"]))
+        except Exception:
+            pass
 
 
 @pytest.fixture
@@ -359,14 +387,7 @@ def env(tmp_path):
     e = Env(tmp_path)
     yield e
     # never leave an MCP behind (Windows: kill process tree — venv launcher ≠ leaf python)
-    j = list((e.root / "backups").glob("install-*/journal.json")) if e.root.exists() else []
-    for jp in j:
-        try:
-            for a in json.loads(jp.read_text())["actions"]:
-                if a.get("type") == "process":
-                    _kill_pid_tree(int(a["pid"]))
-        except Exception:
-            pass
+    _kill_journal_processes(e.root)
 
 
 def serve(handler_cls, port):
@@ -589,7 +610,8 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     wf_before = (env.state / "workflows").read_text()
     containers_before = (env.state / "containers").read_text()
 
-    r = env.run(*env.bundle_args(bundle), "-Apply")
+    # Windows runners are slower (nested pwsh Update + MCP + validation); stay under pytest-timeout 480.
+    r = env.run(*env.bundle_args(bundle), "-Apply", timeout=450)
     out = r.stdout + r.stderr
     s = env.steps()
     assert s["X00"]["status"] == "PASS", out
