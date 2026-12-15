@@ -156,12 +156,13 @@ def installer_path(*leading, mode="full"):
 
     mode='full': normal installer tests (shims first, then host git/python, then OS bins).
     mode='minimal': only ``leading`` (+ Windows System32). Used to hide host docker/ollama;
-    must not re-introduce ``/usr/bin`` on Linux (CI ships docker there).
+    must not re-introduce ``/usr/bin`` on Linux (CI ships docker there). Also must not append
+    ``dirname(pwsh)`` when pwsh itself lives under ``/usr/bin`` (GitHub ubuntu runners).
     """
     parts = [str(p) for p in leading if p]
-    if PWSH:
-        parts.append(os.path.dirname(PWSH))
     if mode == "full":
+        if PWSH:
+            parts.append(os.path.dirname(PWSH))
         for name in ("git", "python", "python3", "py"):
             found = shutil.which(name)
             if found:
@@ -177,8 +178,10 @@ def installer_path(*leading, mode="full"):
         else:
             parts.extend(["/usr/bin", "/bin"])
     elif os.name == "nt":
+        # Parent already launches pwsh by absolute path; System32 is enough for cmd.exe children.
         root = os.environ.get("SystemRoot", r"C:\Windows")
         parts.extend([os.path.join(root, "System32"), root])
+    # Linux minimal: leading only (git/python/coreutils symlinks). Never append /usr/bin or pwsh's dir.
     return os.pathsep.join(_dedupe_path_parts(parts))
 
 
