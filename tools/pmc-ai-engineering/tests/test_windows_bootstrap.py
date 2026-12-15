@@ -88,8 +88,11 @@ class Boot:
         self._shim_env = Env(shim_root, with_tools=True)
 
     def env(self):
+        proc = installer_path(self._shim_env.bin, mode="full", for_discovery=False)
+        discovery = installer_path(self._shim_env.bin, mode="full", for_discovery=True)
         return child_env(
-            installer_path(self._shim_env.bin, mode="full"),
+            proc,
+            PMC_V4_PATH_OVERRIDE=discovery,
             USERPROFILE=str(self.home),
             HOME=str(self.home),
             TEMP=str(self.temp),
