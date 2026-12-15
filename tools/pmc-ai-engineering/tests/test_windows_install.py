@@ -201,8 +201,9 @@ class Env:
         self.sandbox = tmp / "sandbox"
         self.state = tmp / "fake-state"
         self.bin = tmp / "bin"
-        self.state.mkdir()
-        self.bin.mkdir()
+        # parents=True: callers may pass a fresh subdir (e.g. Boot's boot-shims/) that does not exist yet.
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.bin.mkdir(parents=True, exist_ok=True)
         self.report = tmp / "report.json"
         self.port = free_port()
         self.secret = secrets.token_hex(24)
@@ -280,9 +281,11 @@ class Env:
         else:
             # Hide host docker/ollama; keep Windows System32 so child processes can start.
             env["PATH"] = installer_path(self.minimal_bin(), mode="minimal")
-        env["HOME"] = str(self.tmp / "home")
-        env.pop("USERPROFILE", None)
-        (self.tmp / "home").mkdir(exist_ok=True)
+        home = self.tmp / "home"
+        home.mkdir(exist_ok=True)
+        # Keep USERPROFILE set on Windows (popping it made child pwsh/MCP inherit a broken profile).
+        env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
         if extra_env:
             env.update(extra_env)
         port_args = ["-McpPort", str(self.port)] if port else []
@@ -292,7 +295,7 @@ class Env:
             run_args.append("-SkipTasks")
         cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
                "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *run_args]
-        return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout, stdin=subprocess.DEVNULL)
+        return _run_captured(cmd, env=env, timeout=timeout)
 
     def steps(self) -> dict:
         data = json.loads(self.report.read_text(encoding="utf-8"))
@@ -316,6 +319,39 @@ def _kill_pid_tree(pid: int) -> None:
             os.kill(pid, 9)
     except Exception:
         pass
+
+
+def _run_captured(cmd, *, env, timeout, stdin=subprocess.DEVNULL):
+    """subprocess.run with timeout, but kill the whole process tree before draining pipes.
+
+    On Windows, subprocess.run's TimeoutExpired path only kills the parent pwsh; MCP/python
+    children keep stdout/stderr open so communicate() blocks until pytest-timeout aborts the job.
+    """
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        env=env, stdin=stdin,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        _kill_pid_tree(proc.pid)
+        try:
+            stdout, stderr = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            try:
+                if proc.stdout:
+                    proc.stdout.close()
+                if proc.stderr:
+                    proc.stderr.close()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+            stdout, stderr = exc.stdout or "", exc.stderr or ""
+        raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr) from None
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 @pytest.fixture

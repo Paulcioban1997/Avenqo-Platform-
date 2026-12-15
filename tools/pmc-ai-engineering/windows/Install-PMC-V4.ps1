@@ -1097,7 +1097,11 @@ $taskNames = @(($TaskPrefix + '-MCP'), ($TaskPrefix + '-Watchdog'))
 $tasksAvailable = (Test-IsWindows) -and [bool](Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)
 $existingTasks = @()
 $taskRegisterPlan = @()
-if ($tasksAvailable) {
+if ($SkipTasks) {
+    # Get-ScheduledTask (full enumeration) can stall for minutes on shared Windows runners; skip when unused.
+    foreach ($tn in $taskNames) { $taskRegisterPlan += $tn; Add-Step ("T-$tn") "Scheduled task $tn" 'NOT_RUN' '-SkipTasks given' }
+    Add-Step 'T00' 'Scheduled tasks' 'NOT_RUN' '-SkipTasks given (enumeration skipped)'
+} elseif ($tasksAvailable) {
     $allTasks = @()
     try { $allTasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -match '(?i)^(PMC|AVENQO|Antigravity)' }) } catch { }
     $existingTasks = @($allTasks | ForEach-Object { $_.TaskName })
@@ -1371,8 +1375,25 @@ try {
         $out = ''
         $upd = $null
         try {
-            $out = & (Join-Path $PSScriptRoot 'Update-PmcAi.ps1') -Bundle $Bundle -ExpectedSha256 $ExpectedSha256 -Root $script:RootDir -Approve $phrase -SkipTasks -TaskPrefix $TaskPrefix 6>&1 | Out-String
-            $upd = $LASTEXITCODE
+            # Run Update in a child pwsh with a hard timeout. A bare `& script | Out-String` has no
+            # timeout; a hung selftest on Windows held the whole Install-PMC-V4 Apply for 420s+.
+            $updHost = (Get-Process -Id $PID).Path
+            $updArgs = @(
+                '-NoProfile', '-File', (Join-Path $PSScriptRoot 'Update-PmcAi.ps1'),
+                '-Bundle', $Bundle, '-ExpectedSha256', $ExpectedSha256,
+                '-Root', $script:RootDir, '-Approve', $phrase, '-SkipTasks', '-TaskPrefix', $TaskPrefix
+            )
+            $updRun = Invoke-Native -File $updHost -ArgList $updArgs -TimeoutSec 240
+            $out = [string]($updRun.Out + $updRun.Err)
+            if ($updRun.TimedOut) {
+                $upd = 1
+                $out = 'Update-PmcAi.ps1 timed out after 240s (killed): ' + $out
+            } elseif (-not $updRun.Started) {
+                $upd = 1
+                $out = 'Update-PmcAi.ps1 failed to start: ' + $updRun.Error
+            } else {
+                $upd = $updRun.ExitCode
+            }
         } catch { $upd = 1; $out = $_.Exception.Message }
         foreach ($tn in $taskStopped) { Start-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue }
         $newBackup = ''
@@ -1581,11 +1602,25 @@ try {
         else {
             $env:PMC_VALIDATION_TOKEN = $validationToken
             $validationToken = $null
-            $vArgs = @{ Root = $script:RootDir; BaseUrl = ('http://127.0.0.1:{0}' -f $mcpPortEff) }
-            if (-not $ValidateOnSandbox) { $vArgs['Repo'] = 'pmc-validation-scratch' }
-            if ($ollamaModels.Count -eq 0) { $vArgs['SkipModel'] = $true }
+            # Child pwsh + hard timeout: a bare `& script | Out-String` has no cap (MissionTimeoutSec
+            # defaults to 900s). CLI `ollama list` shims can report models while HTTP :11434 is down.
+            $ollamaHttp = Test-HttpOk -Url ("http://127.0.0.1:{0}/api/tags" -f $OllamaPort)
+            $valHost = (Get-Process -Id $PID).Path
+            $valArgs = @(
+                '-NoProfile', '-File', (Join-Path $PSScriptRoot 'Run-Validation.ps1'),
+                '-Root', $script:RootDir,
+                '-BaseUrl', ('http://127.0.0.1:{0}' -f $mcpPortEff),
+                '-MissionTimeoutSec', '180'
+            )
+            if (-not $ValidateOnSandbox) { $valArgs += @('-Repo', 'pmc-validation-scratch') }
+            if ($ollamaModels.Count -eq 0 -or -not $ollamaHttp) { $valArgs += '-SkipModel' }
             $valOut = ''
-            try { $valOut = & (Join-Path $PSScriptRoot 'Run-Validation.ps1') @vArgs 6>&1 | Out-String } catch { $valOut = 'ERROR: ' + $_.Exception.Message }
+            try {
+                $valRun = Invoke-Native -File $valHost -ArgList $valArgs -TimeoutSec 360 -EnvVars @{ PMC_VALIDATION_TOKEN = [string]$env:PMC_VALIDATION_TOKEN }
+                $valOut = [string]($valRun.Out + $valRun.Err)
+                if ($valRun.TimedOut) { $valOut = 'Run-Validation.ps1 timed out after 360s (killed): ' + $valOut }
+                elseif (-not $valRun.Started) { $valOut = 'Run-Validation.ps1 failed to start: ' + $valRun.Error }
+            } catch { $valOut = 'ERROR: ' + $_.Exception.Message }
             finally { Remove-Item Env:PMC_VALIDATION_TOKEN -ErrorAction SilentlyContinue }
             $vdir = Join-PathParts $script:RootDir 'data' 'validation'
             $vfile = $null

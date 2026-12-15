@@ -17,7 +17,7 @@ import pytest
 
 from pmc_ai import __version__ as PMC_VERSION
 from test_windows_install import (  # noqa: F401  (fixture: bundle)
-    PWSH, ROOT, Env, bundle, installer_path, _kill_pid_tree, _port_busy,
+    PWSH, ROOT, Env, bundle, installer_path, _kill_pid_tree, _port_busy, _run_captured,
 )
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) not available")
@@ -82,7 +82,10 @@ class Boot:
         shutil.copy(z, self.zip)
         # Same docker/ollama/tool shims as Install harness — without them Windows Apply hangs on
         # real Docker Desktop / missing Ollama during validation (CI job timeout / pytest-timeout).
-        self._shim_env = Env(tmp / "boot-shims", with_tools=True)
+        # Env mkdir(parents=True) creates boot-shims/; explicit mkdir keeps the intent obvious.
+        shim_root = tmp / "boot-shims"
+        shim_root.mkdir(parents=True, exist_ok=True)
+        self._shim_env = Env(shim_root, with_tools=True)
 
     def env(self):
         e = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "TEMP": str(self.temp), "TMPDIR": str(self.temp)}
@@ -98,18 +101,18 @@ class Boot:
         line = line.replace("powershell -NoProfile", '& "%s" -NoProfile' % PWSH)
         if os.name != "nt":
             line = line.replace("\\Downloads\\", "/Downloads/").replace("$s\\windows\\", "$s/windows/")
-        else:
-            # Shared CI runners must not register PMC scheduled tasks; production docs omit -SkipTasks.
-            if " -Rollback" not in line:
-                line = line.replace(" -Apply }", " -Apply -SkipTasks }")
+        # Harness-only flags (docs stay clean): no Task Scheduler, no 15m validation, no leftover MCP.
+        if " -Rollback" not in line and " -Apply }" in line:
+            line = line.replace(
+                " -Apply }",
+                " -Apply -SkipTasks -SkipValidation -Start none }",
+            )
         line = "function Unblock-File { param([string]$LiteralPath) }; " + line
-        try:
-            return subprocess.run([PWSH, "-NoProfile", "-Command", "& { " + line + " }"], capture_output=True, text=True,
-                                  env=self.env(), timeout=timeout, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired as exc:
-            if exc.process is not None:
-                _kill_pid_tree(exc.process.pid)
-            raise
+        return _run_captured(
+            [PWSH, "-NoProfile", "-Command", "& { " + line + " }"],
+            env=self.env(),
+            timeout=timeout,
+        )
 
     def extracted(self):
         return [p for p in self.temp.iterdir() if p.name.startswith("pmc-v4-")]
