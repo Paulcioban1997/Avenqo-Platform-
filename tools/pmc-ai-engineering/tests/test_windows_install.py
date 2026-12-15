@@ -151,13 +151,16 @@ def _dedupe_path_parts(parts):
     return out
 
 
-def installer_path(*leading, mode="full"):
+def installer_path(*leading, mode="full", *, for_discovery=False):
     """Build a PATH where optional shims win, but real git/python and OS basics remain visible.
 
     mode='full': normal installer tests (shims first, then host git/python, then OS bins).
-    mode='minimal': only ``leading`` (+ Windows System32). Used to hide host docker/ollama;
-    must not re-introduce ``/usr/bin`` on Linux (CI ships docker there). Also must not append
-    ``dirname(pwsh)`` when pwsh itself lives under ``/usr/bin`` (GitHub ubuntu runners).
+    mode='minimal': only ``leading`` for Find-Executable discovery. Process Path may still add
+    System32 for cmd.exe children, but GHA windows-latest ships ``System32\\docker.EXE`` — that
+    must NEVER be on PMC_V4_PATH_OVERRIDE or hermetic G03 becomes PASS via host Docker.
+
+    for_discovery=True: omit Windows System32/Windows roots (and Linux /usr/bin) so override
+    lists cannot resolve host docker/ollama. Invoke-Native already uses absolute SystemRoot\\cmd.exe.
     """
     parts = [str(p) for p in leading if p]
     if mode == "full":
@@ -167,7 +170,7 @@ def installer_path(*leading, mode="full"):
             found = shutil.which(name)
             if found:
                 parts.append(os.path.dirname(found))
-        if os.name == "nt":
+        if os.name == "nt" and not for_discovery:
             root = os.environ.get("SystemRoot", r"C:\Windows")
             parts.extend([
                 os.path.join(root, "System32"),
@@ -175,13 +178,13 @@ def installer_path(*leading, mode="full"):
                 os.path.join(root, "System32", "Wbem"),
                 os.path.join(root, "System32", "WindowsPowerShell", "v1.0"),
             ])
-        else:
+        elif os.name != "nt":
             parts.extend(["/usr/bin", "/bin"])
-    elif os.name == "nt":
-        # Parent already launches pwsh by absolute path; System32 is enough for cmd.exe children.
+    elif os.name == "nt" and not for_discovery:
+        # Process Path only: cmd.exe / where.exe for children. Never use this list as override.
         root = os.environ.get("SystemRoot", r"C:\Windows")
         parts.extend([os.path.join(root, "System32"), root])
-    # Linux minimal: leading only (git/python/coreutils symlinks). Never append /usr/bin or pwsh's dir.
+    # Linux minimal / Windows discovery: leading only.
     return os.pathsep.join(_dedupe_path_parts(parts))
 
 
@@ -317,11 +320,12 @@ class Env:
         return d
 
     def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None, port=True):
-        if with_path:
-            path_value = installer_path(self.bin, mode="full")
-        else:
-            # Hide host docker/ollama; keep Windows System32 so child processes can start.
-            path_value = installer_path(self.minimal_bin(), mode="minimal")
+        mode = "full" if with_path else "minimal"
+        lead = self.bin if with_path else self.minimal_bin()
+        # Process Path may include System32 (cmd.exe). Discovery override must not — GHA ships
+        # C:\\Windows\\System32\\docker.EXE which would make hermetic G03 PASS.
+        path_value = installer_path(lead, mode=mode, for_discovery=False)
+        discovery = installer_path(lead, mode=mode, for_discovery=True)
         home = self.tmp / "home"
         home.mkdir(exist_ok=True)
         # Keep USERPROFILE set on Windows (popping it made child pwsh/MCP inherit a broken profile).
@@ -330,28 +334,31 @@ class Env:
             FAKE_STATE=str(self.state),
             HOME=str(home),
             USERPROFILE=str(home),
+            PMC_V4_PATH_OVERRIDE=discovery,
         )
         if extra_env:
             env.update(extra_env)
+            if "PMC_V4_PATH_OVERRIDE" not in {k.upper() for k in extra_env}:
+                env["PMC_V4_PATH_OVERRIDE"] = discovery
         port_args = ["-McpPort", str(self.port)] if port else []
         # Task Scheduler / DPAPI are out of scope for this harness (see module docstring).
         run_args = list(args)
         if "-SkipTasks" not in run_args:
             run_args.append("-SkipTasks")
-        # Bootstrap forces Path inside pwsh before Install runs (CreateProcess Path can still leak
-        # Machine Docker entries on Windows even when child_env scrubbed the block).
+        # Bootstrap forces Path inside pwsh; OVERRIDE stays discovery-only (no System32 docker).
         boot = self.tmp / ("boot-install-" + secrets.token_hex(4) + ".ps1")
         install_lit = str(INSTALLER).replace("'", "''")
         path_lit = path_value.replace("'", "''")
+        disc_lit = discovery.replace("'", "''")
         boot.write_text(
             "$env:Path = '%s'\n"
             "$env:PATH = $env:Path\n"
-            "$env:PMC_V4_PATH_OVERRIDE = $env:Path\n"
+            "$env:PMC_V4_PATH_OVERRIDE = '%s'\n"
             "foreach ($k in @('DOCKER_HOST','DOCKER_CONTEXT','DOCKER_CERT_PATH','DOCKER_TLS_VERIFY','DOCKER_CONFIG')) {\n"
             "  Remove-Item -LiteralPath ('Env:' + $k) -ErrorAction SilentlyContinue\n"
             "}\n"
             "& '%s' @args\n"
-            "exit $LASTEXITCODE\n" % (path_lit, install_lit),
+            "exit $LASTEXITCODE\n" % (path_lit, disc_lit, install_lit),
             encoding="ascii",
         )
         cmd = [PWSH, "-NoProfile", "-File", str(boot), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
@@ -723,19 +730,21 @@ def test_hermetic_path_override_cannot_discover_host_docker(tmp_path):
         _fn_block("Get-FindExecutablePathEntries"),
         _fn_block("Find-Executable"),
     ])
-    # Contaminate process Path with a fake host docker.exe; override must ignore it.
+    # Contaminate process Path with hostish docker + real System32 (GHA has System32\\docker.EXE).
+    # Override is empty-bin only — must not search Path or System32 unless listed.
     hostish = tmp_path / "host-docker-dir"
     hostish.mkdir()
     (hostish / "docker.exe").write_bytes(b"MZ-should-not-be-found")
     override = str(empty)
+    proc_path = str(hostish)
     if os.name == "nt":
         root = os.environ.get("SystemRoot", r"C:\Windows")
-        override = os.pathsep.join([str(empty), os.path.join(root, "System32")])
+        proc_path = os.pathsep.join([str(hostish), os.path.join(root, "System32")])
     probe = tmp_path / "hermetic-docker.ps1"
     probe.write_text(
         funcs
         + "\n$env:PATHEXT = '.COM;.EXE;.BAT;.CMD'\n"
-        + ("$env:PATH = '%s'\n" % (os.pathsep.join([str(hostish), override]).replace("'", "''")))
+        + ("$env:PATH = '%s'\n" % proc_path.replace("'", "''"))
         + ("$env:PMC_V4_PATH_OVERRIDE = '%s'\n" % override.replace("'", "''"))
         + "$env:DOCKER_HOST = 'npipe:////./pipe/docker_engine'\n"
         + "$got = Find-Executable 'docker'\n"
@@ -745,7 +754,7 @@ def test_hermetic_path_override_cannot_discover_host_docker(tmp_path):
     r = subprocess.run(
         [PWSH, "-NoProfile", "-File", str(probe)],
         capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
-        env=child_env(override),
+        env=child_env(proc_path, PMC_V4_PATH_OVERRIDE=override),
     )
     assert r.returncode == 0, r.stdout + r.stderr
     found_line = next((ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("FOUND=")), "")

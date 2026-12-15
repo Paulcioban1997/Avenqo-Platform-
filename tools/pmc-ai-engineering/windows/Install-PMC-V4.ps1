@@ -79,6 +79,7 @@ $script:ProtectedRoots = New-Object System.Collections.ArrayList
 $script:PortResolution = $null
 $script:ConfigPortUpdate = $false
 $script:X04aRecorded = $false
+$script:X05Recorded = $false
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Generic helpers
@@ -1421,12 +1422,17 @@ try {
     } else { Add-Step 'X03a' 'Python virtual environment' 'PASS' 'already exists: kept' }
 
     $appDir = Join-Path $script:RootDir 'app'
-    # Idempotent re-apply: record X04a before app swap so a failed Update still reports config preserved.
+    # Idempotent re-apply: record X04a/X05 before app swap so a failed Update still reports them.
     $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
     $script:X04aRecorded = $false
+    $script:X05Recorded = $false
     if ((Test-Path -LiteralPath $cfgPath) -and -not $script:ConfigPortUpdate) {
         Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte'
         $script:X04aRecorded = $true
+    }
+    if (-not $SkipN8n -and $n8nAccess.mode -ne 'none' -and $n8nBefore -and $n8nBefore.ok -and $workflowPlan.Count -eq 0) {
+        Add-Step 'X05' 'Import n8n workflows' 'PASS' 'nothing to import: all workflow names already exist (left untouched)'
+        $script:X05Recorded = $true
     }
     if ($script:BundleVerified) {
         $taskStopped = @()
@@ -1550,6 +1556,7 @@ try {
     if (Test-Path -LiteralPath $statePath) { Update-FileSafe -Path $statePath -Text ($stateDoc | ConvertTo-Json -Depth 4) } else { Write-FileSafe -Path $statePath -Text ($stateDoc | ConvertTo-Json -Depth 4) }
 
     # X05 n8n import (never overwrite) -------------------------------------------------------------------------------------------
+    if (-not $script:X05Recorded) {
     if ($SkipN8n -or $n8nAccess.mode -eq 'none' -or -not $n8nBefore -or -not $n8nBefore.ok) { Add-Step 'X05' 'Import n8n workflows' 'NOT_RUN' 'n8n unavailable or skipped (see N01)' }
     elseif ($workflowPlan.Count -eq 0) { Add-Step 'X05' 'Import n8n workflows' 'PASS' 'nothing to import: all workflow names already exist (left untouched)' }
     else {
@@ -1586,6 +1593,7 @@ try {
         elseif ($failed.Count -gt 0) { Add-Step 'X05' 'Import n8n workflows' 'FAIL' ("imported {0}; FAILED: {1}; existing workflows intact" -f $imported.Count, ($failed -join '; ')) }
         else { Add-Step 'X05' 'Import n8n workflows' 'PASS' ("imported {0} new inactive workflow(s): {1}; all {2} pre-existing workflow(s) still present. Credentials must be created in the n8n UI." -f $imported.Count, ($imported -join '; '), $n8nBefore.items.Count) }
         if ($script:PortResolution -and $imported.Count -gt 0) { Add-Step 'X05b' 'n8n workflows use the resolved MCP port' 'PASS' ("imported workflows call host.docker.internal:{0}; pre-existing workflows keep their own URL (never rewritten)" -f $script:EffectiveMcpPort) }
+    }
     }
 
     # X06 tasks ---------------------------------------------------------------------------------------------------------------
