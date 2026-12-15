@@ -15,13 +15,17 @@ from pathlib import Path
 
 import pytest
 
-from test_windows_install import PWSH, ROOT, bundle, _port_busy  # noqa: F401  (fixture: bundle)
+from pmc_ai import __version__ as PMC_VERSION
+from test_windows_install import (  # noqa: F401  (fixture: bundle)
+    PWSH, ROOT, bundle, installer_path, _port_busy,
+)
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) not available")
 DOC = (ROOT / "docs" / "WINDOWS_INSTALL.md").read_text(encoding="utf-8")
 ROLLBACK_DOC = (ROOT / "docs" / "ROLLBACK.md").read_text(encoding="utf-8")
 COMMANDS = [l for l in DOC.splitlines() if l.startswith("$z=")]
 PLACEHOLDER = "<SHA256_DU_RESUME_CI>"
+BUNDLE_ZIP = "pmc-ai-engineering-%s.zip" % PMC_VERSION
 
 
 def test_docs_give_exactly_three_one_line_commands():
@@ -33,6 +37,7 @@ def test_docs_give_exactly_three_one_line_commands():
     assert rollback in ROLLBACK_DOC, "ROLLBACK.md must carry the same Rollback command"
     for c in COMMANDS:
         assert c.count(PLACEHOLDER) == 1
+        assert BUNDLE_ZIP in c, "docs must name the current package zip (%s)" % BUNDLE_ZIP
 
 
 @pytest.mark.parametrize("cmd", COMMANDS)
@@ -73,18 +78,24 @@ class Boot:
         self.downloads.mkdir(parents=True)
         self.temp.mkdir()
         z, self.sha = bundle_
-        self.zip = self.downloads / "pmc-ai-engineering-4.0.0.zip"
+        self.zip = self.downloads / BUNDLE_ZIP
         shutil.copy(z, self.zip)
 
     def env(self):
         e = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "TEMP": str(self.temp), "TMPDIR": str(self.temp)}
-        e["PATH"] = os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
+        e["PATH"] = installer_path(mode="full")
         return e
 
     def run(self, cmd, sha=None, timeout=420):
-        # Linux stand-ins only: path separators, the Windows-only Unblock-File cmdlet, the 5.1 `powershell` executable.
+        # Stand-ins: Windows-only Unblock-File; swap Windows PowerShell 5.1 exe name for cloud pwsh.
+        # On non-Windows hosts, also normalize path separators so Expand-Archive can open the zip.
         line = cmd.replace(PLACEHOLDER, sha or self.sha).replace("powershell -NoProfile", f"{PWSH} -NoProfile")
-        line = line.replace("\\Downloads\\", "/Downloads/").replace("$s\\windows\\", "$s/windows/")
+        if os.name != "nt":
+            line = line.replace("\\Downloads\\", "/Downloads/").replace("$s\\windows\\", "$s/windows/")
+        else:
+            # Shared CI runners must not register PMC scheduled tasks; production docs omit -SkipTasks.
+            if " -Rollback" not in line:
+                line = line.replace(" -Apply }", " -Apply -SkipTasks }")
         line = "function Unblock-File { param([string]$LiteralPath) }; " + line
         return subprocess.run([PWSH, "-NoProfile", "-Command", "& { " + line + " }"], capture_output=True, text=True,
                               env=self.env(), timeout=timeout, stdin=subprocess.DEVNULL)

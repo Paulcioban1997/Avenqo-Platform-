@@ -24,7 +24,7 @@
 
 .EXAMPLE
   # 1. Preview (changes nothing)
-  .\Install-PMC-V4.ps1 -Bundle C:\Users\paulm\Downloads\pmc-ai-engineering-4.0.0.zip -ExpectedSha256 <64 hex from the CI job summary>
+  .\Install-PMC-V4.ps1 -Bundle C:\Users\paulm\Downloads\pmc-ai-engineering-4.0.1.zip -ExpectedSha256 <64 hex from the CI job summary>
   # 2. Apply
   .\Install-PMC-V4.ps1 -Bundle ... -ExpectedSha256 ... -Apply
   # 3. Undo the last install (preview, then add -Apply)
@@ -253,8 +253,17 @@ function Invoke-Native {
         [hashtable]$EnvVars = @{}
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $File
-    $psi.Arguments = (($ArgList | ForEach-Object { ConvertTo-QuotedArg $_ }) -join ' ')
+    # ProcessStartInfo with UseShellExecute=false cannot launch .cmd/.bat directly on Windows.
+    $argParts = @($ArgList | ForEach-Object { ConvertTo-QuotedArg $_ })
+    if ($File -match '(?i)\.(cmd|bat)$') {
+        $cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        if (-not (Test-Path -LiteralPath $cmdExe)) { $cmdExe = 'cmd.exe' }
+        $psi.FileName = $cmdExe
+        $psi.Arguments = ((@('/d', '/c', (ConvertTo-QuotedArg $File)) + $argParts) -join ' ')
+    } else {
+        $psi.FileName = $File
+        $psi.Arguments = ($argParts -join ' ')
+    }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true

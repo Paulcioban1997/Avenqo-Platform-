@@ -112,7 +112,9 @@ if sys.argv[1:2] == ["list"]:
     sys.stdout.write((st / "ollama_list").read_text())
 '''
 
-TOOL_SHIM = '#!/bin/sh\necho "{name} 9.9.9-shim"\n'
+TOOL_SHIM = '''#!/usr/bin/env python3
+print("{name} 9.9.9-shim")
+'''
 
 
 def write_exec(path: Path, text: str) -> None:
@@ -120,10 +122,71 @@ def write_exec(path: Path, text: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
+def write_tool_shim(bin_dir: Path, name: str, body: str) -> None:
+    """PATH-visible shim: Unix shebang script, or Windows .cmd wrapping the same Python body."""
+    if os.name == "nt":
+        script = bin_dir / ("_%s.py" % name)
+        lines = body.splitlines(True)
+        if lines and lines[0].startswith("#!"):
+            lines = lines[1:]
+        script.write_text("".join(lines), encoding="utf-8")
+        (bin_dir / ("%s.cmd" % name)).write_text(
+            '@echo off\r\n"%s" "%%~dp0_%s.py" %%*\r\n' % (sys.executable, name),
+            encoding="utf-8",
+        )
+    else:
+        write_exec(bin_dir / name, body)
+
+
+def _dedupe_path_parts(parts):
+    seen, out = set(), []
+    for p in parts:
+        if not p:
+            continue
+        key = os.path.normcase(os.path.abspath(p)) if os.path.isabs(p) else p
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
+
+def installer_path(*leading, mode="full"):
+    """Build a PATH where optional shims win, but real git/python and OS basics remain visible.
+
+    mode='full': normal installer tests (shims first, then host git/python, then OS bins).
+    mode='minimal': only ``leading`` (+ Windows System32). Used to hide host docker/ollama;
+    must not re-introduce ``/usr/bin`` on Linux (CI ships docker there).
+    """
+    parts = [str(p) for p in leading if p]
+    if PWSH:
+        parts.append(os.path.dirname(PWSH))
+    if mode == "full":
+        for name in ("git", "python", "python3", "py"):
+            found = shutil.which(name)
+            if found:
+                parts.append(os.path.dirname(found))
+        if os.name == "nt":
+            root = os.environ.get("SystemRoot", r"C:\Windows")
+            parts.extend([
+                os.path.join(root, "System32"),
+                root,
+                os.path.join(root, "System32", "Wbem"),
+                os.path.join(root, "System32", "WindowsPowerShell", "v1.0"),
+            ])
+        else:
+            parts.extend(["/usr/bin", "/bin"])
+    elif os.name == "nt":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        parts.extend([os.path.join(root, "System32"), root])
+    return os.pathsep.join(_dedupe_path_parts(parts))
+
+
 @pytest.fixture(scope="module")
 def bundle(tmp_path_factory):
+    from pmc_ai import __version__ as pmc_version
     d = tmp_path_factory.mktemp("bundle")
-    z, h = make_bundle.build(d, "4.0.0")
+    z, h = make_bundle.build(d, pmc_version)
     return z, h
 
 
@@ -144,10 +207,10 @@ class Env:
             self.install_shims()
 
     def install_shims(self):
-        write_exec(self.bin / "docker", DOCKER_SHIM)
-        write_exec(self.bin / "ollama", OLLAMA_SHIM)
-        write_exec(self.bin / "opencode", TOOL_SHIM.format(name="opencode"))
-        write_exec(self.bin / "aider", TOOL_SHIM.format(name="aider"))
+        write_tool_shim(self.bin, "docker", DOCKER_SHIM)
+        write_tool_shim(self.bin, "ollama", OLLAMA_SHIM)
+        write_tool_shim(self.bin, "opencode", TOOL_SHIM.format(name="opencode"))
+        write_tool_shim(self.bin, "aider", TOOL_SHIM.format(name="aider"))
         (self.state / "containers").write_text("n8n|n8nio/n8n\npmc-legacy-api|pmc/legacy\n")
         (self.state / "networks").write_text("pmc-isolated|bridge\nbridge|bridge\n")
         (self.state / "workflows").write_text("a1|Existing business workflow\nb2|PMC 01 - Mission intake (webhook -> MCP submit_mission)\n")
@@ -187,30 +250,45 @@ class Env:
         (self.sandbox / "unpublished_local_work.txt").write_text("Antigravity unpublished change\n")
 
     def minimal_bin(self) -> Path:
-        """A PATH holding only git, python and coreutils: hides any real docker/ollama/n8n of the host (CI runners ship docker)."""
+        """A directory holding only git, python and coreutils: hides host docker/ollama/n8n."""
         d = self.tmp / "minimal-bin"
         if not d.exists():
             d.mkdir()
-            for name in ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps"):
+            names = ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps")
+            for name in names:
                 src = shutil.which(name)
-                if src:
+                if not src:
+                    continue
+                if os.name == "nt":
+                    dest = d / os.path.basename(src)
+                    if not dest.exists():
+                        try:
+                            os.link(src, dest)
+                        except OSError:
+                            shutil.copy2(src, dest)
+                else:
                     (d / name).symlink_to(src)
         return d
 
     def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None, port=True):
         env = {**os.environ, "FAKE_STATE": str(self.state)}
         if with_path:
-            env["PATH"] = str(self.bin) + os.pathsep + os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
+            env["PATH"] = installer_path(self.bin, mode="full")
         else:
-            env["PATH"] = str(self.minimal_bin())
+            # Hide host docker/ollama; keep Windows System32 so child processes can start.
+            env["PATH"] = installer_path(self.minimal_bin(), mode="minimal")
         env["HOME"] = str(self.tmp / "home")
         env.pop("USERPROFILE", None)
         (self.tmp / "home").mkdir(exist_ok=True)
         if extra_env:
             env.update(extra_env)
         port_args = ["-McpPort", str(self.port)] if port else []
+        # Task Scheduler / DPAPI are out of scope for this harness (see module docstring).
+        run_args = list(args)
+        if "-SkipTasks" not in run_args:
+            run_args.append("-SkipTasks")
         cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
-               "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *args]
+               "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *run_args]
         return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout, stdin=subprocess.DEVNULL)
 
     def steps(self) -> dict:
@@ -280,15 +358,16 @@ def test_dry_run_rejects_wrong_hash_and_urls(env, bundle):
 
 
 def test_installer_scripts_must_match_the_verified_bundle(env, tmp_path):
+    from pmc_ai import __version__ as pmc_version
     other_src = tmp_path / "other"
     shutil.copytree(ROOT, other_src, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "tests", "dist"))
-    z, h = make_bundle.build(tmp_path / "dist", "4.0.0")
+    z, h = make_bundle.build(tmp_path / "dist", pmc_version)
     p = other_src / "windows" / "Register-PmcTasks.ps1"
     p.write_text(p.read_text() + "\n# tampered\n")
     cmd = [PWSH, "-NoProfile", "-File", str(other_src / "windows" / "Install-PMC-V4.ps1"), "-Root", str(env.root), "-LegacyRoot", str(env.legacy),
-           "-SandboxRepoPath", str(env.sandbox), "-McpPort", str(env.port), "-Bundle", str(z), "-ExpectedSha256", h, "-ReportPath", str(env.report)]
+           "-SandboxRepoPath", str(env.sandbox), "-McpPort", str(env.port), "-Bundle", str(z), "-ExpectedSha256", h, "-ReportPath", str(env.report), "-SkipTasks"]
     r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                       env={**os.environ, "PATH": f"{env.bin}:{os.path.dirname(PWSH)}:/usr/bin:/bin", "FAKE_STATE": str(env.state), "HOME": str(tmp_path)})
+                       env={**os.environ, "PATH": installer_path(env.bin, mode="full"), "FAKE_STATE": str(env.state), "HOME": str(tmp_path)})
     assert r.returncode == 1
     assert env.steps()["B02"]["status"] == "FAIL" and "Register-PmcTasks.ps1" in env.steps()["B02"]["detail"]
 
@@ -376,7 +455,17 @@ def test_frozen_git_is_reported_not_hung_and_locks_are_never_deleted(env, bundle
     env.make_sandbox_repo()
     lock = env.sandbox / ".git" / "index.lock"
     lock.write_text("")
-    write_exec(env.bin / "git", '#!/bin/sh\ncase "$*" in *--version*) exec %s "$@";; *) sleep 40;; esac\n' % REAL_GIT)
+    assert REAL_GIT, "git must be available to build the frozen shim"
+    write_tool_shim(
+        env.bin,
+        "git",
+        "#!/usr/bin/env python3\n"
+        "import subprocess, sys, time\n"
+        "args = sys.argv[1:]\n"
+        "if any(a == '--version' or a.startswith('--version') for a in args):\n"
+        "    raise SystemExit(subprocess.call(%r + args))\n"
+        "time.sleep(40)\n" % [REAL_GIT],
+    )
     r = env.run(*env.bundle_args(bundle), "-CommandTimeoutSec", "2", timeout=120)
     s = env.steps()
     assert s["S01"]["status"] == "FAIL" and "did not answer" in s["S01"]["detail"]
@@ -407,8 +496,12 @@ def test_missing_prereq_tools_are_reported_not_installed(env, bundle):
 # ----------------------------------------------------------------------------------------------------------------------
 def test_prereq_installer_is_hash_pinned_and_dry_run_never_executes(env, bundle, tmp_path):
     marker = tmp_path / "ran.marker"
-    art = tmp_path / "fake-docker-installer.sh"
-    write_exec(art, f"#!/bin/sh\ntouch {marker}\n")
+    if os.name == "nt":
+        art = tmp_path / "fake-docker-installer.cmd"
+        art.write_text('@echo off\r\necho. > "%s"\r\n' % marker, encoding="utf-8")
+    else:
+        art = tmp_path / "fake-docker-installer.sh"
+        write_exec(art, "#!/bin/sh\ntouch %s\n" % marker)
     good = hashlib.sha256(art.read_bytes()).hexdigest()
     manifest = tmp_path / "artifacts.json"
 
@@ -450,7 +543,8 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     assert s["X04a"]["status"] == "PASS" and s["X04b"]["status"] == "PASS", out
     assert s["X05"]["status"] == "PASS", out
     assert s["X07-mcp"]["status"] == "PASS", out
-    assert s["X06"]["status"] == "NOT_RUN" and "Windows" in s["X06"]["detail"]
+    assert s["X06"]["status"] == "NOT_RUN"
+    assert any(tok in s["X06"]["detail"] for tok in ("Windows", "SkipTasks")), s["X06"]["detail"]
     for z in ("Z01", "Z02", "Z03", "Z04"):
         assert s[z]["status"] == "PASS", (z, s[z], out)
     # validation really ran against the real MCP started by the installer
