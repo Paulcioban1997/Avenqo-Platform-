@@ -4,42 +4,47 @@ Updated: 2026-12-15. Perimeter: AVENQO Sandbox only.
 
 ## Verified this session
 - Fix worktree: `C:\Users\paulm\PMC-V4-Windows-Fix` on `fix/pmc-v4-windows-sqlite` (base `29d3ea10` / PR #238).
-- Version bumped to **4.0.1**.
-- Selftest: `{"selftest":"ok","version":"4.0.1"}` with `Store.close()` finally-cleanup (WinError 32).
-- Critical Windows modules re-run green (MCP / OAuth HTTP / OpenCode stubs / engines_proc / context_router / recovery / resume_proof with justified Windows skips).
-- Aider installed in isolated venv `PMC-AI-Engineering-V4\venv-aider` (App Control blocks `aider.exe`; wrapper `aider-wrap.cmd` via `python -m aider`).
-- OpenCode 2.4.5: stub/tool schema uses `path` (not `filePath`); process runner normalizes `.cmd`/`.py`.
-- CI workflow: Windows+Linux × Python 3.11/3.12 matrix; bundle build job separated.
-- Port 8773 free; `pmc-n8n` + `pmc-ollama-relay` up; V3.1 ports untouched.
+- Version **4.0.1**. Selftest OK with `Store.close()` (WinError 32).
+- Apply install to `C:\Users\paulm\PMC-AI-Engineering-V4`: **PASS 51 / FAIL 0** (report `install-20261215-121428`).
+  - MCP healthz `127.0.0.1:8773` → `pmc-ai-engineering` **4.0.1**
+  - Tasks `PMC-V4-MCP` + `PMC-V4-Watchdog` registered (distinct from legacy)
+  - n8n: 3 PMC workflows imported inactive into `pmc-n8n`; 17 pre-existing untouched
+  - Validation: 9 passed / 0 failed / 5 not_run (mission e2e + local model mimo-v2.6:9b)
+  - V3.1 fingerprint unchanged (Z01–Z04 PASS)
+- Aider: isolated `venv-aider` + `aider-wrap.cmd` wired in local `adapters.json`
+- OpenCode 2.4.5 path schema + WinError 193 argv normalization
+- Bundle (docs included rebuild): SHA256 `33b9b5a91635f83ae3293e8728ac52a62d46353ddbbf173453cab39a8c80b720`
+  - Prior applied install used `95455d127943…` (pre-docs); re-apply optional after CI green
+- PR #243: https://github.com/Paulcioban1997/Avenqo-Platform-/pull/243
 
 ## Root causes fixed
-1. SQLite WinError 32 — missing `Store.close()` / selftest finally.
-2. MCP WinError 10054 — unread POST body before 4xx; drain + Connection: close.
-3. OAuth HTML 403 — same unread-body drain for `_html` / authorize Origin reject.
-4. OpenCode 2.4.5 — `filePath` → `path`; ambiguous-edit regex for “Found N matches”.
-5. WinError 193 — catch invalid Win32 image; normalize `.cmd`/`.bat`/`.py` argv.
-6. Ollama “unreachable” on Windows — filtered ports time out; tests use `.invalid` NXDOMAIN.
-7. MCP SDK ReadTimeout — httpx default 5s; conformance client now 60s + aclose.
-8. Attempt worktree leftovers — `git_ops` blocks `--force`; internal `git worktree remove --force` + rmtree retries; empty-dir rmdir.
-9. FileLock Windows `_alive` — `os.kill(pid,0)` false-positives; use `OpenProcess`.
-10. Installer X03b — `Get-FailDetail` prefers real failure over “Bundle hash OK”.
+1. SQLite WinError 32 — `Store.close()` / selftest finally
+2. MCP WinError 10054 — drain unread POST bodies
+3. OAuth HTML 403 — same drain
+4. OpenCode 2.4.5 — `filePath` → `path`
+5. WinError 193 — normalize `.cmd`/`.bat`/`.py`; installer `Invoke-Native` routes `.cmd` via `cmd.exe`
+6. Ollama unreachable vs timeout — `.invalid` NXDOMAIN in tests
+7. MCP SDK ReadTimeout — httpx 60s + aclose
+8. Worktree leftovers — internal `git worktree remove --force`
+9. FileLock Windows `_alive` — `OpenProcess`
+10. Installer X03b detail — `Get-FailDetail`
+11. CI Windows matrix — PATH assumed `/usr/bin`; shims extensionless; bootstrap zip still `4.0.0` while docs say `4.0.1`
+12. Bundle omitted `docs/` — `make_bundle.py` now includes `docs`
 
-## Windows-justified skips (not fake)
-- `test_engines_adapters_sim` — shebang fakes (pre-existing).
-- `test_watchdog_restarts_dead_service_for_real` — child server flaky under this host’s job/console control; Linux CI covers.
-- `test_stalled_worker_waking_after_takeover_*` — SIGSTOP/SIGCONT Unix-only.
-- `test_poison_mission_that_kills_its_worker_*` — Unix SIGKILL-of-parent; crash/resume covered by kill9 mid-QA tests.
-- Windows install/bootstrap PowerShell suites may skip without admin/elevated PS.
+## CI status (must be green before merge)
+- First push (`8ce940b1`): all 4 matrix jobs **failed** (bootstrap 4.0.1 zip mismatch + Windows PATH/shim).
+- Follow-up commit: cross-platform install fixtures + Invoke-Native `.cmd` + docs in bundle.
+- Vercel checks: **external unpaid / account blocked** — document only; do not pay or disable.
+- Merge into Sandbox **only** when PMC Win/Linux matrix + other required non-Vercel checks pass.
 
-## Not fully certified yet (manual / blocked)
-- Full single-process 526-test run can be KeyboardInterrupted by host console policy; chunked + critical modules validated instead. Linux CI matrix is the authoritative full run.
-- Live ChatGPT OAuth reconnect + owner PIN consent (human).
-- V4.0.1 install into `PMC-AI-Engineering-V4` with `-N8nContainer pmc-n8n` + tasks (after PR/CI).
-- First autonomous Sandbox mission publish — requires Paul’s explicit approval.
+## ChatGPT / OAuth (human)
+- OAuth **not** enabled in installed `pmc-ai.json` yet (needs public HTTPS issuer + owner PIN).
+- `cloudflared` / `tailscale` not installed on this host.
+- Docs at `PMC-AI-Engineering-V4\app\docs\CHATGPT_CONNECTION.md` (and in new bundle).
+- Stop for Paul: set owner PIN, HTTPS tunnel to 8773 only, enable `mcp.oauth`, ChatGPT connector DCR.
 
 ## Next
-1. Push `fix/pmc-v4-windows-sqlite`, open PR → Sandbox integration branch.
-2. Wait required checks (Win/Linux matrix).
-3. Merge only if required checks pass.
-4. Install V4.0.1 bundle; register PMC-V4-MCP / PMC-V4-Watchdog.
-5. Human: ChatGPT connector OAuth.
+1. Push CI fixture fixes; wait for matrix green.
+2. Merge PR #243 only if required checks pass (ignore Vercel unpaid).
+3. Optional re-apply with new SHA `33b9b5a9…` (docs in bundle).
+4. Human: ChatGPT OAuth + PIN; no autonomous publish without explicit approval.
