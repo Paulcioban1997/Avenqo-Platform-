@@ -191,14 +191,30 @@ def child_env(path_value: str, **extra) -> dict:
     On Windows, ``os.environ`` stores ``Path``; ``{**os.environ}; env['PATH']=...`` leaves *both*
     keys in a regular dict. CreateProcess then keeps the host ``Path`` (Docker Desktop, etc.),
     so Find-Executable still sees docker and G03 becomes FAIL instead of NOT_RUN / shim PASS.
+
+    Use the conventional Windows key ``Path`` only (never both). Also publish
+    ``PMC_V4_PATH_OVERRIDE`` so Install-PMC-V4 can re-apply the harness PATH inside pwsh if the
+    process block was normalized oddly by the host.
     """
     env = {}
     for k, v in os.environ.items():
         if k.upper() == "PATH":
             continue
+        if k.upper() == "PMC_V4_PATH_OVERRIDE":
+            continue
         env[k] = v
-    env["PATH"] = path_value
-    env.update(extra)
+    path_key = "Path" if os.name == "nt" else "PATH"
+    env[path_key] = path_value
+    env["PMC_V4_PATH_OVERRIDE"] = path_value
+    for k, v in extra.items():
+        if k.upper() == "PATH":
+            env[path_key] = v
+            env["PMC_V4_PATH_OVERRIDE"] = v
+            continue
+        if k.upper() == "PMC_V4_PATH_OVERRIDE":
+            env["PMC_V4_PATH_OVERRIDE"] = v
+            continue
+        env[k] = v
     return env
 
 
@@ -598,13 +614,20 @@ def test_find_executable_prefers_earlier_path_cmd_over_later_exe(tmp_path):
         j = src.index("\nfunction ", i + len(needle))
         return src[i:j]
 
-    funcs = _fn_block("Get-FullPath") + "\n" + _fn_block("Find-Executable")
+    funcs = (
+        _fn_block("Get-FullPath")
+        + "\n"
+        + _fn_block("Test-UsableExecutableCandidate")
+        + "\n"
+        + _fn_block("Find-Executable")
+    )
     probe = tmp_path / "probe.ps1"
     path_value = os.pathsep.join([str(early), str(late)])
     probe.write_text(
         funcs
         + "\n$env:PATHEXT = '.COM;.EXE;.BAT;.CMD'\n"
         + ("$env:PATH = '%s'\n" % path_value.replace("'", "''"))
+        + ("$env:PMC_V4_PATH_OVERRIDE = '%s'\n" % path_value.replace("'", "''"))
         + "$got = Find-Executable 'docker'\n"
         + "Write-Output $got\n"
         + "$gc = Get-Command docker -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\n"
@@ -623,11 +646,17 @@ def test_find_executable_prefers_earlier_path_cmd_over_later_exe(tmp_path):
     assert os.path.normcase(got) == os.path.normcase(str(early / "docker.cmd")), (
         "Find-Executable must return earlier docker.cmd, got %r (stdout=%r)" % (got, r.stdout)
     )
-    # Instrumentation (non-secret): prove Get-Command would have picked the later .exe when present.
+    # Instrumentation only: Get-Command is NOT used for production discovery. On some hosts it
+    # prefers late .exe; on GHA PS7 it often returns the same early .cmd. Either way it must stay
+    # inside this fixture PATH (never a host Docker outside early/late).
     gc_line = next((ln for ln in lines if ln.startswith("GETCOMMAND=")), "GETCOMMAND=")
     gc_path = gc_line.split("=", 1)[1]
-    if gc_path and os.name == "nt":
-        assert os.path.normcase(gc_path) == os.path.normcase(str(late / "docker.exe")), gc_line
+    if gc_path:
+        allowed = {
+            os.path.normcase(str(early / "docker.cmd")),
+            os.path.normcase(str(late / "docker.exe")),
+        }
+        assert os.path.normcase(gc_path) in allowed, gc_line
 
 
 def test_missing_prereq_tools_are_reported_not_installed(env, bundle):

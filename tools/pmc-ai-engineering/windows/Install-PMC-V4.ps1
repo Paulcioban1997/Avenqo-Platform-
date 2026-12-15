@@ -61,6 +61,14 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Initialize-PmcEncoding
 
+# Optional harness / CI override: pin process PATH before any Find-Executable call.
+# On Windows, CreateProcess env blocks can retain a host Path alongside PATH=; without this,
+# dry-run hermetic tests resolve Docker Desktop (G03 PASS server X.Y) instead of NOT_RUN.
+if ($env:PMC_V4_PATH_OVERRIDE) {
+    $env:PATH = $env:PMC_V4_PATH_OVERRIDE
+    $env:Path = $env:PMC_V4_PATH_OVERRIDE
+}
+
 $script:Steps = New-Object System.Collections.ArrayList
 $script:Actions = New-Object System.Collections.ArrayList
 $script:JournalPath = ''
@@ -228,7 +236,9 @@ function Save-Journal {
 function ConvertTo-QuotedArg {
     param([string]$Arg)
     if ($Arg -eq '') { return '""' }
-    if ($Arg -notmatch '[\s"]') { return $Arg }
+    # Quote cmd metacharacters too: .cmd/.bat are launched via cmd.exe /c, and an unquoted
+    # "{{.Names}}|{{.Image}}" is parsed as a pipe (breaks Get-DockerInventory -> Z04 NOT_RUN).
+    if ($Arg -notmatch '[\s"|&<>^%()]') { return $Arg }
     $s = $Arg -replace '(\\*)"', '$1$1\"'
     $s = $s -replace '(\\+)$', '$1$1'
     return '"' + $s + '"'
@@ -308,6 +318,21 @@ function Invoke-Native {
     return $res
 }
 
+function Test-UsableExecutableCandidate {
+    param([Parameter(Mandatory)][string]$Candidate)
+    if (-not (Test-Path -LiteralPath $Candidate)) { return $false }
+    # Windows App Execution Aliases under WindowsApps are zero-byte reparse stubs; Test-Path is
+    # true but they are not a real docker/ollama binary (and can sit on a host PATH leak).
+    try {
+        $full = Get-FullPath $Candidate
+        if ($full -match '(?i)[\\/]WindowsApps[\\/]') { return $false }
+        $item = Get-Item -LiteralPath $Candidate -Force -ErrorAction Stop
+        if ($item.PSIsContainer) { return $false }
+        if ($item.Length -eq 0) { return $false }
+    } catch { return $false }
+    return $true
+}
+
 function Find-Executable {
     param([Parameter(Mandatory)][string]$Name)
     # Walk PATH in order (per-directory PATHEXT). Avoid Get-Command: on Windows it can prefer a
@@ -322,13 +347,13 @@ function Find-Executable {
             $variants = @($ext, $ext.ToLowerInvariant(), $ext.ToUpperInvariant()) | Select-Object -Unique
             foreach ($variant in $variants) {
                 $candidate = Join-Path $dir ($Name + $variant)
-                if (Test-Path -LiteralPath $candidate) {
+                if (Test-UsableExecutableCandidate $candidate) {
                     try { return (Get-FullPath $candidate) } catch { return $candidate }
                 }
             }
         }
         $exact = Join-Path $dir $Name
-        if (Test-Path -LiteralPath $exact) {
+        if (Test-UsableExecutableCandidate $exact) {
             try { return (Get-FullPath $exact) } catch { return $exact }
         }
     }
