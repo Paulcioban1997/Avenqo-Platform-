@@ -301,6 +301,23 @@ function Get-FirstLine {
     return $l
 }
 
+function Get-FailDetail {
+    <# Prefer the real failure line over a successful preamble such as "Bundle hash OK". #>
+    param([string]$Text, [int]$MaxLen = 320)
+    if (-not $Text) { return '' }
+    $lines = @($Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($lines.Count -eq 0) { return '' }
+    $hit = $lines | Where-Object {
+        $_ -match '(?i)UPDATE FAILED|selftest failed|HASH MISMATCH|File hash mismatch|MANIFEST|Unsafe path|rolling back|Traceback|Error:|Exception|WinError|exit \d+'
+    } | Select-Object -Last 1
+    if (-not $hit) {
+        $hit = ($lines | Where-Object { $_ -notmatch '(?i)^Bundle hash OK' } | Select-Object -Last 1)
+    }
+    if (-not $hit) { $hit = $lines[-1] }
+    if ($hit.Length -gt $MaxLen) { $hit = $hit.Substring(0, $MaxLen) }
+    return $hit
+}
+
 # --- Network ---------------------------------------------------------------------------------------------------------
 function Get-ListeningPorts {
     $set = @{}
@@ -1342,7 +1359,7 @@ try {
             foreach ($d in @(Get-ChildItem -LiteralPath (Join-Path $script:RootDir 'backups') -Directory -Filter 'app-*')) { if ($beforeBackups -notcontains $d.Name) { $newBackup = $d.FullName } }
         }
         if ($upd -ne 0) {
-            Add-Step 'X03b' 'Install app from verified bundle' 'FAIL' ('Update-PmcAi.ps1 exit ' + $upd + ' (it rolled itself back): ' + (Get-FirstLine ($out -replace 'UPDATE FAILED', 'FAILED'))) -Critical
+            Add-Step 'X03b' 'Install app from verified bundle' 'FAIL' ('Update-PmcAi.ps1 exit ' + $upd + ' (it rolled itself back): ' + (Get-FailDetail ($out -replace 'UPDATE FAILED', 'FAILED'))) -Critical
             throw 'app install failed'
         }
         $stg = Join-Path $script:RootDir 'staging'

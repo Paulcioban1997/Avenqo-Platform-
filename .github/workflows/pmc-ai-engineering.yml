@@ -20,13 +20,17 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    outputs:
-      bundle_sha256: ${{ steps.bundle.outputs.sha256 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: tools/pmc-ai-engineering
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,14 +38,17 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install test tooling
         run: python -m pip install "pytest>=8,<10" "mcp>=2,<3"
 
-      - name: Unit and integration tests
-        run: python -m pytest -q -p no:cacheprovider
+      - name: Unit and integration tests (full suite, no fail-limit)
+        # Do not pipe pytest through shells that treat stderr as failure (Windows PowerShell).
+        run: python -m pytest -q -p no:cacheprovider --tb=short
         env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
           GIT_AUTHOR_NAME: ci
           GIT_AUTHOR_EMAIL: ci@example.invalid
           GIT_COMMITTER_NAME: ci
@@ -49,6 +56,22 @@ jobs:
 
       - name: Offline self-test
         run: python -m pmc_ai selftest
+
+  build-bundle:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      bundle_sha256: ${{ steps.bundle.outputs.sha256 }}
+    defaults:
+      run:
+        working-directory: tools/pmc-ai-engineering
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Build release bundle
         id: bundle
@@ -85,7 +108,7 @@ jobs:
           if-no-files-found: error
 
   verify-bundle-artifact:
-    needs: test
+    needs: build-bundle
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -96,7 +119,7 @@ jobs:
 
       - name: Re-hash the downloaded artifact and compare
         env:
-          EXPECTED_SHA256: ${{ needs.test.outputs.bundle_sha256 }}
+          EXPECTED_SHA256: ${{ needs.build-bundle.outputs.bundle_sha256 }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/downloaded"

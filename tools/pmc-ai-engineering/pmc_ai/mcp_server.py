@@ -577,7 +577,36 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
         def log_message(self, *a: Any) -> None:  # silence default access log (may contain URL secrets)
             return
 
+        def _drain_body(self) -> None:
+            """Consume an unread request body before error responses.
+
+            On Windows, closing with unread POST bytes often RSTs the socket (WinError 10054)
+            before the client can read the status line / WWW-Authenticate header.
+            Oversized bodies (413) must still be drained up to a safety cap so the client
+            sees the JSON error instead of a connection reset.
+            """
+            if getattr(self, "_body_consumed", False):
+                return
+            try:
+                n = int(self.headers.get("Content-Length", "0") or "0")
+            except ValueError:
+                n = 0
+            # Cap prevents unbounded reads from a malicious Content-Length; 1 MiB covers
+            # legitimate oversize probes (tests use ~300 KiB) without hanging the worker.
+            remaining = min(max(n, 0), max(MAX_BODY * 4, 1_048_576))
+            try:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, 65_536))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except (ConnectionError, TimeoutError, OSError):
+                pass
+            self._body_consumed = True
+
         def _send(self, code: int, body: dict[str, Any] | list[Any] | None = None, extra: dict[str, str] | None = None) -> None:
+            if code >= 400:
+                self._drain_body()
             raw = json.dumps({} if body is None else body).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -590,7 +619,12 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
                 self.send_header("Connection", "close")
                 self.close_connection = True
             self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.wfile.write(raw)
+            except (ConnectionError, BrokenPipeError, TimeoutError, OSError):
+                # Client already went away (common on Windows after 4xx); never crash the worker thread.
+                self.close_connection = True
+                return
 
         def _accepted(self) -> None:
             self.send_response(202)
@@ -690,9 +724,13 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
             if n <= 0 or n > MAX_BODY:
                 return self._send(413, {"error": "body size not allowed"})
             try:
-                req = json.loads(self.rfile.read(n).decode("utf-8-sig"))
+                raw_body = self.rfile.read(n)
+                self._body_consumed = True
+                req = json.loads(raw_body.decode("utf-8-sig"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 return self._send(400, app._err(None, -32700, "parse error"))
+            except (ConnectionError, TimeoutError, OSError):
+                return self._send(400, {"error": "body read failed"})
             if isinstance(req, list):
                 if not req or len(req) > MAX_BATCH:
                     return self._send(400, app._err(None, -32600, f"batch must hold 1..{MAX_BATCH} messages"))

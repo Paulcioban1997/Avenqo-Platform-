@@ -42,7 +42,9 @@ EDIT_FORMAT_KINDS = {AMBIGUOUS_EDIT, SEARCH_REPLACE_MISMATCH, JSON_ERROR}
 
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (AMBIGUOUS_EDIT, re.compile(r"(?i)invalid or ambiguous edit|found multiple matches for oldstring|multiple matches|"
-                                r"oldstring not found|could not find the string to replace|string to replace not found")),
+                                r"found \d+ matches for oldstring|expected exactly one|replaceAll|"
+                                r"oldstring not found|could not find the string to replace|string to replace not found|"
+                                r"invalid arguments for tool\s*[\"']?edit|missing key")),
     (SEARCH_REPLACE_MISMATCH, re.compile(r"(?i)SearchReplaceNoExactMatch|SEARCH/REPLACE block[s]? failed|did not conform to the edit format|"
                                          r"failed to (?:exactly )?match|UnifiedDiffNoMatch|The SEARCH block")),
     (QUOTA, re.compile(r"(?i)rate.?limit|quota|usage limit|too many requests|(?:http|status|error)[ :]*429\b|\b429 too many|credits? (?:exhausted|depleted)|limit reached|insufficient_quota")),
@@ -168,10 +170,25 @@ def _kill_tree(proc: subprocess.Popen[str]) -> None:
             pass
 
 
+def _normalize_argv(argv: list[str]) -> list[str]:
+    """Make argv CreateProcess-safe on Windows (.cmd/.bat/.py cannot be the image name)."""
+    if sys.platform != "win32" or not argv:
+        return argv
+    first = Path(argv[0])
+    suf = first.suffix.lower()
+    if suf in (".cmd", ".bat"):
+        comspec = os.environ.get("COMSPEC") or "cmd.exe"
+        return [comspec, "/c", str(first), *argv[1:]]
+    if suf == ".py":
+        return [sys.executable, str(first), *argv[1:]]
+    return argv
+
+
 def run_process(argv: list[str], *, cwd: Path, env: dict[str, str], stdin_text: str | None = None, timeout_s: float,
                 max_chars: int = 400_000) -> ProcResult:
     """Run argv (never a shell string) with a hard timeout that kills the whole process tree."""
     t0 = time.monotonic()
+    argv = _normalize_argv(argv)
     kwargs: dict[str, Any] = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -183,6 +200,11 @@ def run_process(argv: list[str], *, cwd: Path, env: dict[str, str], stdin_text: 
                                 shell=False, **kwargs)
     except (FileNotFoundError, PermissionError, NotADirectoryError):
         return ProcResult(None, "", "", False, time.monotonic() - t0, not_found=True)
+    except OSError as exc:
+        # WinError 193: not a valid Win32 application (shebang script, wrong arch, etc.)
+        if sys.platform == "win32" and getattr(exc, "winerror", None) == 193:
+            return ProcResult(None, "", "", False, time.monotonic() - t0, not_found=True)
+        raise
     timed_out = False
     try:
         out, err = proc.communicate(stdin_text, timeout=timeout_s)
@@ -214,17 +236,31 @@ def version_at_least(found: str, minimum: str) -> bool:
     return f is not None and f >= m
 
 
+def _prefer_win_exe(path: str) -> str:
+    """Prefer a real .exe next to a .cmd/.bat shim (npm/scoop) so CreateProcess does not need cmd.exe."""
+    if sys.platform != "win32":
+        return path
+    p = Path(path)
+    if p.suffix.lower() not in (".cmd", ".bat"):
+        return path
+    exe = p.with_suffix(".exe")
+    if exe.is_file():
+        return str(exe)
+    return path
+
+
 def resolve_binary(configured: str | None, env_var: str, default_names: tuple[str, ...]) -> str | None:
     cand = os.environ.get(env_var) or configured
     if cand:
         p = Path(cand)
         if p.is_file():
-            return str(p)
-        return shutil.which(cand)
+            return _prefer_win_exe(str(p))
+        w = shutil.which(cand)
+        return _prefer_win_exe(w) if w else None
     for n in default_names:
         w = shutil.which(n)
         if w:
-            return w
+            return _prefer_win_exe(w)
     return None
 
 

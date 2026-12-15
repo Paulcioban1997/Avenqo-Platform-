@@ -1,4 +1,4 @@
-# Installation de PMC AI Engineering V4 sur Windows
+﻿# Installation de PMC AI Engineering V4 sur Windows
 
 Ce guide installe V4 **à côté** de l'installation PMC existante. Rien de ce qui existe n'est remplacé,
 arrêté ou réécrit. Le script par défaut ne change **rien** (aperçu seulement) : il faut ajouter `-Apply`.
@@ -27,7 +27,7 @@ Préparation (une fois) :
 
 1. Télécharger l'artefact `pmc-ai-engineering-bundle` du dernier run vert du workflow
    « PMC AI Engineering » (onglet Actions de la PR), le dézipper une fois (GitHub ajoute une enveloppe) pour
-   obtenir `pmc-ai-engineering-4.0.0.zip` et le fichier `pmc-ai-engineering-4.0.0.zip.sha256`, et placer le zip
+   obtenir `pmc-ai-engineering-4.0.1.zip` et le fichier `pmc-ai-engineering-4.0.1.zip.sha256`, et placer le zip
    dans `C:\Users\paulm\Downloads`.
 2. Relever le SHA-256 (64 caractères hexadécimaux) affiché dans le **résumé du job** (« PMC AI Engineering
    bundle ») et le remplacer à la place de `<SHA256_DU_RESUME_CI>` ci-dessous. Le fichier `.sha256` livré avec le
@@ -47,7 +47,7 @@ Chaque commande tient sur **une seule ligne** (à copier-coller telle quelle) et
 **1. DryRun (aperçu, ne change rien)**
 
 ```powershell
-$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h }
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.1.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h }
 ```
 
 Lire le rapport. S'il n'y a aucun `FAIL`, passer à l'étape suivante.
@@ -55,13 +55,13 @@ Lire le rapport. S'il n'y a aucun `FAIL`, passer à l'étape suivante.
 **2. Apply (installe V4 à côté de l'existant)**
 
 ```powershell
-$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h -Apply }
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.1.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h -Apply }
 ```
 
 **3. Rollback (annule ce que cette installation a créé ; voir `ROLLBACK.md`)**
 
 ```powershell
-$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Rollback -Apply }
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.1.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Rollback -Apply }
 ```
 
 (Sans `-Apply`, `-Rollback` n'affiche que le plan.)

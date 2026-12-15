@@ -21,8 +21,9 @@ pytestmark = [pytest.mark.stub_backed, pytest.mark.real_git]
 
 GOOD_AIDER = {"text": "app/calc.py\n```python\n<<<<<<< SEARCH\n    return a - b\n=======\n    return a + b\n>>>>>>> REPLACE\n```\n"}
 BAD_AIDER = {"text": "app/calc.py\n```python\n<<<<<<< SEARCH\n    return a * b\n=======\n    return a + b\n>>>>>>> REPLACE\n```\n"}
-GOOD_OC = {"tool_calls": [{"name": "edit", "arguments": {"filePath": "app/calc.py", "oldString": "return a - b", "newString": "return a + b"}}]}
-AMBIGUOUS_OC = {"tool_calls": [{"name": "edit", "arguments": {"filePath": "app/calc.py", "oldString": "a", "newString": "b"}}]}
+# OpenCode 2.4.x edit tool schema uses path (not legacy filePath).
+GOOD_OC = {"tool_calls": [{"name": "edit", "arguments": {"path": "app/calc.py", "oldString": "return a - b", "newString": "return a + b"}}]}
+AMBIGUOUS_OC = {"tool_calls": [{"name": "edit", "arguments": {"path": "app/calc.py", "oldString": "a", "newString": "b"}}]}
 GIVE_UP = {"text": "I could not apply the edit."}
 
 
@@ -115,7 +116,7 @@ def test_real_opencode_ambiguous_edit_is_classified(wt):
 def test_real_opencode_cannot_leave_the_worktree_or_use_the_shell(wt, tmp_path):
     outside = tmp_path / "outside.txt"
     outside.write_text("keep\n")
-    escape = {"tool_calls": [{"name": "write", "arguments": {"filePath": str(outside), "content": "pwned\n"}}]}
+    escape = {"tool_calls": [{"name": "write", "arguments": {"path": str(outside), "content": "pwned\n"}}]}
     shell = {"tool_calls": [{"name": "bash", "arguments": {"command": f"echo pwned > {outside}", "description": "x"}}]}
     with StubLlm([escape, shell, GIVE_UP], tools_only=True) as stub:
         res = OpenCodeEngine(oc_cfg(stub)).run(task(wt))
@@ -179,6 +180,7 @@ def test_real_ollama_unreachable_closed_port_and_model_missing(tmp_path):
     """REAL network behaviour (closed port / tiny fake /api/tags server); needs no engine binary."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import json
+    import sys
     import threading
 
     from pmc_ai.providers import OllamaProvider, ProviderUnavailable
@@ -191,9 +193,14 @@ def test_real_ollama_unreachable_closed_port_and_model_missing(tmp_path):
                 return None
         return installed
 
-    exe = tmp_path / "aider"
-    exe.write_text("#!/bin/sh\necho 'aider 0.86.2'\n")
-    exe.chmod(0o755)
+    # Windows cannot CreateProcess a shebang script; use a .py shim (run_process normalizes it).
+    if sys.platform == "win32":
+        exe = tmp_path / "aider.py"
+        exe.write_text("import sys\nprint('aider 0.86.2')\n", encoding="utf-8")
+    else:
+        exe = tmp_path / "aider"
+        exe.write_text("#!/bin/sh\necho 'aider 0.86.2'\n")
+        exe.chmod(0o755)
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):

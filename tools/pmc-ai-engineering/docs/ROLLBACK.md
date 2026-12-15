@@ -1,4 +1,4 @@
-# Retour arrière de PMC AI Engineering V4
+﻿# Retour arrière de PMC AI Engineering V4
 
 Le retour arrière annule ce que **cette** installation a créé, en s'appuyant sur le journal écrit par
 `Install-PMC-V4.ps1 -Apply`. Il ne supprime jamais de données : les fichiers retirés sont **déplacés** dans
@@ -9,7 +9,7 @@ Il ne touche jamais : l'installation PMC existante, le dépôt Sandbox, les secr
 
 ## Commande
 
-Il faut le zip d'origine (`pmc-ai-engineering-4.0.0.zip` dans `C:\Users\paulm\Downloads`) et son SHA-256 (résumé du
+Il faut le zip d'origine (`pmc-ai-engineering-4.0.1.zip` dans `C:\Users\paulm\Downloads`) et son SHA-256 (résumé du
 job CI, voir `WINDOWS_INSTALL.md`). La commande, sur **une seule ligne**, vérifie d'abord le SHA-256 du zip
 (`Get-FileHash`) : si la valeur diffère ou si le zip est absent, elle s'arrête avant toute extraction et toute
 exécution. Sinon elle extrait le zip dans un dossier temporaire neuf et unique (aucune suppression récursive d'un
@@ -20,7 +20,7 @@ chemin fixe), retire la marque « Mark of the Web » du zip vérifié (`Unblock-
 **Rollback** (remplacer `<SHA256_DU_RESUME_CI>`) :
 
 ```powershell
-$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.0.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Rollback -Apply }
+$z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.1.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Rollback -Apply }
 ```
 
 Pour **voir le plan sans rien changer**, retirer `-Apply` à la fin (dernier argument de la ligne). Les commandes
