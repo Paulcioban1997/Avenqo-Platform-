@@ -303,17 +303,32 @@ class Env:
         return ["-Bundle", str(z), "-ExpectedSha256", h]
 
 
+def _kill_pid_tree(pid: int) -> None:
+    if pid <= 0:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+        else:
+            os.kill(pid, 9)
+    except Exception:
+        pass
+
+
 @pytest.fixture
 def env(tmp_path):
     e = Env(tmp_path)
     yield e
-    # never leave an MCP behind
+    # never leave an MCP behind (Windows: kill process tree — venv launcher ≠ leaf python)
     j = list((e.root / "backups").glob("install-*/journal.json")) if e.root.exists() else []
     for jp in j:
         try:
             for a in json.loads(jp.read_text())["actions"]:
                 if a.get("type") == "process":
-                    os.kill(int(a["pid"]), 9)
+                    _kill_pid_tree(int(a["pid"]))
         except Exception:
             pass
 

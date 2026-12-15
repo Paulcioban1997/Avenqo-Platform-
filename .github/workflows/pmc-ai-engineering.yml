@@ -26,7 +26,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Windows install/pwsh suite is slower; 45m cancelled mid-run after ~95%.
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: tools/pmc-ai-engineering
@@ -41,11 +42,12 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install test tooling
-        run: python -m pip install "pytest>=8,<10" "mcp>=2,<3"
+        run: python -m pip install "pytest>=8,<10" "pytest-timeout>=2,<3" "mcp>=2,<3"
 
       - name: Unit and integration tests (full suite, no fail-limit)
         # Do not pipe pytest through shells that treat stderr as failure (Windows PowerShell).
-        run: python -m pytest -q -p no:cacheprovider --tb=short
+        # Per-test timeout prevents a single hung pwsh/MCP child from burning the whole job.
+        run: python -m pytest -q -p no:cacheprovider --tb=short --timeout=480 --timeout-method=thread
         env:
           PYTHONIOENCODING: utf-8
           PYTHONUTF8: "1"
