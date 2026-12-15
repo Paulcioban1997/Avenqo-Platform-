@@ -88,8 +88,10 @@ class Boot:
 
     def run(self, cmd, sha=None, timeout=420):
         # Stand-ins: Windows-only Unblock-File; swap Windows PowerShell 5.1 exe name for cloud pwsh.
-        # On non-Windows hosts, also normalize path separators so Expand-Archive can open the zip.
-        line = cmd.replace(PLACEHOLDER, sha or self.sha).replace("powershell -NoProfile", f"{PWSH} -NoProfile")
+        # Quote pwsh: Windows runners install it under "C:\Program Files\..." — an unquoted path
+        # becomes `C:\Program` + args and the documented one-liner never reaches Install-PMC-V4.
+        line = cmd.replace(PLACEHOLDER, sha or self.sha)
+        line = line.replace("powershell -NoProfile", '& "%s" -NoProfile' % PWSH)
         if os.name != "nt":
             line = line.replace("\\Downloads\\", "/Downloads/").replace("$s\\windows\\", "$s/windows/")
         else:

@@ -283,7 +283,19 @@ function Invoke-Native {
     $se = $p.StandardError.ReadToEndAsync()
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
         $res.TimedOut = $true
-        try { $p.Kill() } catch { }
+        # Kill the whole tree: .cmd/.bat shims are launched via cmd.exe, and Kill() on cmd alone
+        # leaves the Python child running (Windows CI hung for ~35m then job-timeout cancelled).
+        try {
+            if (Test-IsWindows) {
+                $kill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+                if (-not (Test-Path -LiteralPath $kill)) { $kill = 'taskkill.exe' }
+                Start-Process -FilePath $kill -ArgumentList @('/PID', [string]$p.Id, '/T', '/F') -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue | Out-Null
+            } else {
+                $p.Kill()
+            }
+        } catch { try { $p.Kill() } catch { } }
+        try { $res.Out = $so.Result } catch { }
+        try { $res.Err = $se.Result } catch { }
         return $res
     }
     $p.WaitForExit()
