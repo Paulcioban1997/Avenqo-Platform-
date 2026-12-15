@@ -151,7 +151,7 @@ def _dedupe_path_parts(parts):
     return out
 
 
-def installer_path(*leading, mode="full", *, for_discovery=False):
+def installer_path(*leading, mode="full", for_discovery=False):
     """Build a PATH where optional shims win, but real git/python and OS basics remain visible.
 
     mode='full': normal installer tests (shims first, then host git/python, then OS bins).
