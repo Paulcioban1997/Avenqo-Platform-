@@ -577,11 +577,70 @@ def test_stale_lock_files_are_reported(env, bundle):
     assert (env.sandbox / ".git" / "index.lock").exists()
 
 
+def test_find_executable_prefers_earlier_path_cmd_over_later_exe(tmp_path):
+    """Regression (Windows CI): Get-Command prefers a later docker.exe over an earlier docker.cmd.
+
+    Install-PMC-V4 Find-Executable must walk PATH directory-order + PATHEXT so harness shims win
+    and with_path=False cannot resolve host Docker / App Execution Aliases.
+    """
+    early, late = tmp_path / "early", tmp_path / "late"
+    early.mkdir()
+    late.mkdir()
+    (early / "docker.cmd").write_text("@echo off\r\necho SHIM-DOCKER\r\n", encoding="utf-8")
+    # Host-like image later on PATH (content irrelevant; Test-Path + Get-Command would prefer .exe).
+    (late / "docker.exe").write_bytes(b"MZ-host-docker-placeholder")
+    # Pull the real Find-Executable (+ Get-FullPath helper) from the installer — no forked copy.
+    src = (ROOT / "windows" / "Install-PMC-V4.ps1").read_text(encoding="utf-8")
+
+    def _fn_block(name: str) -> str:
+        needle = "function %s {" % name
+        i = src.index(needle)
+        j = src.index("\nfunction ", i + len(needle))
+        return src[i:j]
+
+    funcs = _fn_block("Get-FullPath") + "\n" + _fn_block("Find-Executable")
+    probe = tmp_path / "probe.ps1"
+    path_value = os.pathsep.join([str(early), str(late)])
+    probe.write_text(
+        funcs
+        + "\n$env:PATHEXT = '.COM;.EXE;.BAT;.CMD'\n"
+        + ("$env:PATH = '%s'\n" % path_value.replace("'", "''"))
+        + "$got = Find-Executable 'docker'\n"
+        + "Write-Output $got\n"
+        + "$gc = Get-Command docker -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\n"
+        + "if ($gc) { Write-Output ('GETCOMMAND=' + $gc.Source) } else { Write-Output 'GETCOMMAND=' }\n",
+        encoding="utf-8",
+    )
+    r = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(probe)],
+        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        env=child_env(os.pathsep.join([str(early), str(late), os.environ.get("SystemRoot", r"C:\Windows") + r"\System32"])),
+    )
+    lines = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip()]
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert lines, r.stdout + r.stderr
+    got = lines[0]
+    assert os.path.normcase(got) == os.path.normcase(str(early / "docker.cmd")), (
+        "Find-Executable must return earlier docker.cmd, got %r (stdout=%r)" % (got, r.stdout)
+    )
+    # Instrumentation (non-secret): prove Get-Command would have picked the later .exe when present.
+    gc_line = next((ln for ln in lines if ln.startswith("GETCOMMAND=")), "GETCOMMAND=")
+    gc_path = gc_line.split("=", 1)[1]
+    if gc_path and os.name == "nt":
+        assert os.path.normcase(gc_path) == os.path.normcase(str(late / "docker.exe")), gc_line
+
+
 def test_missing_prereq_tools_are_reported_not_installed(env, bundle):
     env.bin_only = True
     r = env.run(*env.bundle_args(bundle), with_path=False)
     s = env.steps()
-    assert s["G03"]["status"] == "NOT_RUN" and s["G04"]["status"] == "NOT_RUN"
+    assert s["G03"]["status"] == "NOT_RUN" and s["G04"]["status"] == "NOT_RUN", (
+        "hermetic PATH must hide host docker/ollama; G03=%r G04=%r out=%s"
+        % (s["G03"], s["G04"], (r.stdout + r.stderr)[-2000:])
+    )
+    assert "not found" in s["G03"]["detail"].lower()
+    # Shim never ran (FAKE_STATE calls.log only written by harness docker shim).
+    assert not (env.state / "calls.log").exists()
     assert s["G05"]["status"] == "NOT_RUN" and s["N01"]["status"] == "NOT_RUN"
     assert all(s[k]["status"] == "NOT_RUN" for k in ("AD-opencode", "AD-aider", "AD-codex"))
 
@@ -641,6 +700,12 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     assert s["X07-mcp"]["status"] == "PASS", out
     assert s["X06"]["status"] == "NOT_RUN"
     assert any(tok in s["X06"]["detail"] for tok in ("Windows", "SkipTasks")), s["X06"]["detail"]
+    # Hermetic docker: G03 must use the FAKE_STATE shim, never host Docker Desktop.
+    assert s["G03"]["status"] == "PASS", (s["G03"], out[-2000:])
+    assert "program files" not in s["G03"]["detail"].lower()
+    assert "docker desktop" not in out.lower()
+    docker_calls = (env.state / "calls.log").read_text(encoding="utf-8")
+    assert "info" in docker_calls and "ps" in docker_calls, docker_calls
     for z in ("Z01", "Z02", "Z03", "Z04"):
         assert s[z]["status"] == "PASS", (z, s[z], out)
     # validation really ran against the real MCP started by the installer
