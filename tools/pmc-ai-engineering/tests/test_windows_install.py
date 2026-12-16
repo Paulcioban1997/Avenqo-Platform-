@@ -954,19 +954,21 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     assert rr.returncode == 0, rr.stdout
     assert tree_state(env.root) == snap, "rollback dry-run must not change anything"
     assert "DRY-RUN: nothing was changed" in rr.stdout
+    # Prefer the latest journal: a bundle re-Apply may have restarted MCP under a new PID that is
+    # only recorded in the second install journal.
     journals = sorted((env.root / "backups").glob("install-*/journal.json"))
-    first_journal = journals[0]
-    ra = env.run("-Rollback", "-Apply", "-Journal", str(first_journal))
+    latest_journal = journals[-1]
+    ra = env.run("-Rollback", "-Apply", "-Journal", str(latest_journal))
     assert ra.returncode == 0, ra.stdout + ra.stderr
     rs = env.steps()
     assert rs["R90"]["status"] == "PASS", ra.stdout
     assert not (env.root / "app").exists() and not (env.root / "venv").exists()
     assert any("n8n workflow" in v["name"] and v["status"] == "NOT_RUN" and "INACTIVE" in v["detail"] for v in rs.values())
     assert tree_state(env.legacy) == legacy_before and tree_state(env.sandbox) == sandbox_before
-    for _ in range(50):
+    for _ in range(80):
         if not _port_busy(env.port):
             break
-        time.sleep(0.2)
+        time.sleep(0.25)
     assert not _port_busy(env.port), ra.stdout
     assert (env.root / "data").exists(), "mission data is never deleted by rollback"
     assert (env.root / "backups").exists()

@@ -1452,16 +1452,21 @@ try {
         # X07 will restart it (or report already-running if a task still owns it).
         # IMPORTANT: use Get-PortOwnerInfo (object with .found/.pid/.command_line), NOT Get-PortOwner
         # (returns a display string). StrictMode throws XERR "property 'found' missing" on the string.
+        # CommandLine is often unreadable without admin on Windows — healthz identity pmc-v4-mcp is
+        # enough after scheduled tasks were paused above; still stop the owning PID.
         if ((Get-HealthIdentity -Port $mcpPortEff) -eq 'pmc-v4-mcp') {
             $mcpOwner = Get-PortOwnerInfo -Port $mcpPortEff
-            $cmdLine = [string](Get-Prop $mcpOwner 'command_line' '')
-            if ([bool](Get-Prop $mcpOwner 'found' $false) -and [int](Get-Prop $mcpOwner 'pid' 0) -and $cmdLine -and $cmdLine.IndexOf($script:RootDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-                foreach ($cid in @(Get-ChildProcessIds -ParentId ([int]$mcpOwner.pid))) {
+            $pidN = [int](Get-Prop $mcpOwner 'pid' 0)
+            if ([bool](Get-Prop $mcpOwner 'found' $false) -and $pidN -gt 0) {
+                foreach ($cid in @(Get-ChildProcessIds -ParentId $pidN)) {
                     try { Stop-Process -Id $cid -Force -ErrorAction SilentlyContinue } catch { }
                 }
-                try { Stop-Process -Id ([int]$mcpOwner.pid) -Force -ErrorAction SilentlyContinue } catch { }
-                Start-Sleep -Milliseconds 800
-                $mcpIdentity = Get-HealthIdentity -Port $mcpPortEff
+                try { Stop-Process -Id $pidN -Force -ErrorAction SilentlyContinue } catch { }
+                $deadline = (Get-Date).AddSeconds(8)
+                do {
+                    Start-Sleep -Milliseconds 400
+                    $mcpIdentity = Get-HealthIdentity -Port $mcpPortEff
+                } while (($mcpIdentity -eq 'pmc-v4-mcp') -and ((Get-Date) -lt $deadline))
             }
         }
         # Idempotent re-apply: emit X07-mcp before Update so a failed/aborted Update still reports it.
