@@ -1,0 +1,59 @@
+{
+  "allowed_contains": {
+    "validate": true,
+    "validate_mission": true,
+    "prevalidate": true
+  },
+  "code_node_gate_validate_mission": {
+    "ok": true,
+    "op": "validate_mission"
+  },
+  "code_node_aliases": {
+    "validate": {
+      "ok": true,
+      "op": "validate"
+    },
+    "prevalidate": {
+      "ok": true,
+      "op": "prevalidate"
+    },
+    "submit_mission": {
+      "ok": true,
+      "op": "submit_mission"
+    },
+    "bogus": {
+      "ok": false,
+      "error": "Operation interdite",
+      "op": "delete_production"
+    }
+  },
+  "bridge_http": 200,
+  "bridge_ok": true,
+  "verdict": "PASS",
+  "mission_created": false,
+  "missions_before": 11,
+  "missions_after": 11,
+  "missions_unchanged": true,
+  "repo": "pmc-validation-scratch",
+  "avenqo_not_used": true,
+  "webhook_probe": {
+    "attempts": [
+      {
+        "url": "http://127.0.0.1:5678/form/pmc-autonomous-015",
+        "status": 415,
+        "body": "{\"code\":415,\"message\":\"Expected multipart/form-data\"}"
+      },
+      {
+        "url": "http://127.0.0.1:5678/webhook/pmc-autonomous-015",
+        "status": 404,
+        "body": "{\"code\":404,\"message\":\"This webhook is not registered for POST requests. Did you mean to make a GET or POST request?\"}"
+      },
+      {
+        "url": "http://127.0.0.1:5678/form-waiting/pmc-autonomous-015",
+        "status": 404,
+        "body": "<!DOCTYPE html>\n<html lang='en'>\n\n<head>\n  <meta charset='UTF-8' />\n  <meta name='viewport' content='width=device-width, initial-scale=1.0' />\n  <link rel='icon' type='image/png' href='https://n8n.io/"
+      }
+    ]
+  },
+  "ok": true
+}

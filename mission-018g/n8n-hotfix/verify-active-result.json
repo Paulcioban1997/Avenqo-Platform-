@@ -1,0 +1,19 @@
+{
+  "active": true,
+  "versionId": "ab01ec98-eba0-4a84-8c1c-f68a81451346",
+  "activeVersionId": "ab01ec98-eba0-4a84-8c1c-f68a81451346",
+  "publishedVersionId": "ab01ec98-eba0-4a84-8c1c-f68a81451346",
+  "aligned": true,
+  "entity_ops": {
+    "validate": false,
+    "validate_mission": true,
+    "prevalidate": true
+  },
+  "active_history_ops": {
+    "validate": false,
+    "validate_mission": true,
+    "prevalidate": true
+  },
+  "allowed_snippet": "allowed=[\"health\", \"system_health\", \"agents\", \"agent_status\", \"models\", \"model_status\", \"submit\", \"submit_mission\", \"validate\", \"validate_mission\", \"prevalidate\", \"status\", \"mission_status\", \"progress\", \"mission_progress\", \"list\", \"list_missions\", \"logs\", \"mission_logs\", \"errors\", \"mission_errors\", \"diff\", \"diff_preview\", \"mission_diff\", \"qa\", \"qa_results\", \"resume\", \"resume_mission\", \"cancel\", \"c",
+  "ok": true
+}

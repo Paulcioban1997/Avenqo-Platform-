@@ -1,0 +1,47 @@
+{
+  "mission": "018-G-N8N-HOTFIX",
+  "status": "READY_FOR_CHATGPT_REVALIDATION",
+  "when": "2026-12-16T10:30:00-05:00",
+  "timezone": "America/Toronto",
+  "agent": "bc-58526829-80a9-533b-91f2-a1711ac48a74",
+  "symptom": "Exec #192 Operation interdite on validate_mission",
+  "root_cause": "Active published Code-node allowlist lacked validate/validate_mission/prevalidate",
+  "before": {
+    "versionId": "dd024eb3-b413-405f-ae8d-0863791fa1df",
+    "activeVersionId": "dd024eb3-b413-405f-ae8d-0863791fa1df",
+    "publishedVersionId": "dd024eb3-b413-405f-ae8d-0863791fa1df",
+    "had_validate_mission": false
+  },
+  "after": {
+    "versionId": "ab01ec98-eba0-4a84-8c1c-f68a81451346",
+    "activeVersionId": "ab01ec98-eba0-4a84-8c1c-f68a81451346",
+    "publishedVersionId": "ab01ec98-eba0-4a84-8c1c-f68a81451346",
+    "versionCounter": 4,
+    "ops_added": ["validate", "validate_mission", "prevalidate"],
+    "had_validate_mission": true
+  },
+  "e2e": {
+    "repo": "pmc-validation-scratch",
+    "code_gate_validate_mission": true,
+    "bogus_still_refused": true,
+    "bridge_verdict": "PASS",
+    "mission_created": false,
+    "missions_before": 11,
+    "missions_after": 11
+  },
+  "mcp_bridge_untouched": {
+    "reinstalled": false,
+    "version": "4.0.3"
+  },
+  "chatgpt_payload": {
+    "op": "validate_mission",
+    "args": {
+      "title": "018G hotfix ChatGPT revalidate",
+      "goal": "Read-only findings only. Do not modify files. Do not commit. Do not push.",
+      "repo": "avenqo-sandbox",
+      "mode": "AUDIT_READ_ONLY",
+      "no_modify": true
+    }
+  },
+  "stop": "READY_FOR_CHATGPT_REVALIDATION"
+}
