@@ -1,0 +1,335 @@
+{
+  "mission_id": "m-3fa585abd249",
+  "status": "FAILED",
+  "stage": "edit",
+  "attempts": 1,
+  "max_attempts": 3,
+  "lease_owner": null,
+  "lease_expires": null,
+  "last_error": "EditError: no_change: all engines failed: structured:engine_error; opencode:no_change. skipped: structured=already_tried_this_mission; opencode=already_tried_this_mission; aider=unavailable: binary_not_found",
+  "prev_status": "QUEUED",
+  "workdir": "C:\\Users\\paulm\\PMC-AI-Engineering-V4\\data\\work\\m-3fa585abd249",
+  "workdir_exists": true,
+  "git": {
+    "head": {
+      "rc": 0,
+      "out": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7\n",
+      "err": ""
+    },
+    "branch": {
+      "rc": 0,
+      "out": "pmc-ai/m-3fa585abd249\n",
+      "err": ""
+    },
+    "status_sb": {
+      "rc": 0,
+      "out": "## pmc-ai/m-3fa585abd249\n",
+      "err": ""
+    },
+    "ls_files_n": 2917,
+    "others_rc": 0
+  },
+  "locks": [],
+  "events": [
+    {
+      "ts": 1797439501.6386359,
+      "kind": "submitted",
+      "data": {
+        "priority": 5,
+        "repo": "avenqo-sandbox",
+        "title": "Mission 020 \u2014 Enterprise Intelligence frontend cibl\u00e9"
+      }
+    },
+    {
+      "ts": 1797439503.8741183,
+      "kind": "transition",
+      "data": {
+        "from": "QUEUED",
+        "to": "RUNNING"
+      }
+    },
+    {
+      "ts": 1797439503.87712,
+      "kind": "stage",
+      "data": {
+        "stage": "route"
+      }
+    },
+    {
+      "ts": 1797439503.878121,
+      "kind": "mission_routed",
+      "data": {
+        "capabilities": [
+          "commit",
+          "deploy",
+          "edit",
+          "publish",
+          "qa",
+          "read"
+        ],
+        "mode": "DEVELOP",
+        "reason": "explicit payload.mode=DEVELOP",
+        "source": "explicit_payload"
+      }
+    },
+    {
+      "ts": 1797439503.8791206,
+      "kind": "notify",
+      "data": {
+        "channel": "route",
+        "message": "mission m-3fa585abd249 routed to DEVELOP"
+      }
+    },
+    {
+      "ts": 1797439503.88012,
+      "kind": "stage",
+      "data": {
+        "stage": "workspace"
+      }
+    },
+    {
+      "ts": 1797439506.8919508,
+      "kind": "integrity_preexisting",
+      "data": {
+        "has_local_mods": false,
+        "head_sha": "13fb133d07803e0bff92d2f73f21f2568e0543da",
+        "modified_count": 0,
+        "untracked_count": 0
+      }
+    },
+    {
+      "ts": 1797439514.9002209,
+      "kind": "stage",
+      "data": {
+        "stage": "workspace"
+      }
+    },
+    {
+      "ts": 1797439514.902738,
+      "kind": "stage",
+      "data": {
+        "stage": "edit"
+      }
+    },
+    {
+      "ts": 1797439524.0856442,
+      "kind": "engine_selection",
+      "data": {
+        "candidates": [
+          "structured",
+          "opencode"
+        ],
+        "size": "M",
+        "skipped": [
+          {
+            "engine": "aider",
+            "reason": "unavailable: binary_not_found"
+          }
+        ]
+      }
+    },
+    {
+      "ts": 1797439524.0881612,
+      "kind": "stage",
+      "data": {
+        "stage": "edit"
+      }
+    },
+    {
+      "ts": 1797439821.4878006,
+      "kind": "engine_attempt",
+      "data": {
+        "duration_s": 0.0,
+        "engine": "structured",
+        "kind": "engine_error",
+        "message": "GitError: git ls-files --others failed: ",
+        "model": "",
+        "ok": false,
+        "version": ""
+      }
+    },
+    {
+      "ts": 1797439821.5068426,
+      "kind": "stage",
+      "data": {
+        "stage": "edit"
+      }
+    },
+    {
+      "ts": 1797439823.2630851,
+      "kind": "engine_selection",
+      "data": {
+        "candidates": [
+          "opencode"
+        ],
+        "size": "M",
+        "skipped": [
+          {
+            "engine": "structured",
+            "reason": "already_tried_this_mission"
+          },
+          {
+            "engine": "aider",
+            "reason": "unavailable: binary_not_found"
+          }
+        ]
+      }
+    },
+    {
+      "ts": 1797439823.266085,
+      "kind": "stage",
+      "data": {
+        "stage": "edit"
+      }
+    },
+    {
+      "ts": 1797439912.8822374,
+      "kind": "engine_attempt",
+      "data": {
+        "duration_s": 78.94,
+        "engine": "opencode",
+        "kind": "no_change",
+        "message": "File not found: frontend/web/enterprise-intelligence-dashboard.tsx",
+        "model": "",
+        "ok": false,
+        "version": "opencode v2.4.5"
+      }
+    },
+    {
+      "ts": 1797439912.8852365,
+      "kind": "stage",
+      "data": {
+        "stage": "edit"
+      }
+    },
+    {
+      "ts": 1797439912.912912,
+      "kind": "engine_selection",
+      "data": {
+        "candidates": [],
+        "size": "M",
+        "skipped": [
+          {
+            "engine": "structured",
+            "reason": "already_tried_this_mission"
+          },
+          {
+            "engine": "opencode",
+            "reason": "already_tried_this_mission"
+          },
+          {
+            "engine": "aider",
+            "reason": "unavailable: binary_not_found"
+          }
+        ]
+      }
+    },
+    {
+      "ts": 1797439912.9159107,
+      "kind": "stage",
+      "data": {
+        "stage": "edit"
+      }
+    },
+    {
+      "ts": 1797439912.9169133,
+      "kind": "engine_failed",
+      "data": {
+        "kind": "no_change",
+        "message": "all engines failed: structured:engine_error; opencode:no_change. skipped: structured=already_tried_this_mission; opencode=already_tried_this_mission; aider=unavailable: binary_not_found"
+      }
+    },
+    {
+      "ts": 1797439912.917908,
+      "kind": "engine_outcome",
+      "data": {
+        "attempts": [
+          {
+            "duration_s": 0.0,
+            "engine": "structured",
+            "kind": "engine_error",
+            "message": "GitError: git ls-files --others failed: ",
+            "model": "",
+            "ok": false,
+            "version": ""
+          },
+          {
+            "duration_s": 78.94,
+            "engine": "opencode",
+            "kind": "no_change",
+            "message": "File not found: frontend/web/enterprise-intelligence-dashboard.tsx",
+            "model": "",
+            "ok": false,
+            "version": "opencode v2.4.5"
+          }
+        ],
+        "engine": "",
+        "failure": "no_change",
+        "status": "failed"
+      }
+    },
+    {
+      "ts": 1797439912.921424,
+      "kind": "transition",
+      "data": {
+        "from": "RUNNING",
+        "last_error": "EditError: no_change: all engines failed: structured:engine_error; opencode:no_change. skipped: structured=already_tried_this_mission; opencode=already_tried_this_mission; aider=unavailable: binary_not_found",
+        "to": "FAILED"
+      }
+    }
+  ],
+  "checkpoint_keys": [
+    "base",
+    "base_ref",
+    "capabilities",
+    "engine_state",
+    "integrity_before",
+    "mission_mode",
+    "mission_mode_reason",
+    "mission_mode_source",
+    "no_modify",
+    "preexisting_mods"
+  ],
+  "safe_ro": true,
+  "cp_engine_state": {
+    "runs": 2,
+    "seconds": 78.93800000000192,
+    "external_runs": 0,
+    "by_engine": {
+      "structured": 1,
+      "opencode": 1
+    },
+    "round": {
+      "structured": 1,
+      "opencode": 1
+    },
+    "failures": [
+      {
+        "engine": "structured",
+        "kind": "engine_error",
+        "msg": "GitError: git ls-files --others failed: "
+      },
+      {
+        "engine": "opencode",
+        "kind": "no_change",
+        "msg": "File not found: frontend/web/enterprise-intelligence-dashboard.tsx"
+      }
+    ],
+    "defers": 0,
+    "marker": 0,
+    "last_status": "failed"
+  },
+  "cp_base": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7",
+  "cp_integrity_before": {
+    "root": "C:\\Users\\paulm\\PMC-AI-Engineering-V4\\data\\work\\m-3fa585abd249",
+    "kind": "git_status",
+    "git_available": true,
+    "head_sha": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7",
+    "dirty": false,
+    "porcelain": [],
+    "untracked": [],
+    "modified": [],
+    "file_count": 0,
+    "tree_hash": "cca3b5531d26299c83d97bc652f24e33c326b8116395274095380d870b831744"
+  }
+}

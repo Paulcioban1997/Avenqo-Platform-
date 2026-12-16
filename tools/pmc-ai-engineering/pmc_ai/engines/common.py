@@ -81,10 +81,15 @@ class Availability:
     version_ok: bool = True
     model: str = ""
     models_checked: list[str] = field(default_factory=list)
+    # When set (e.g. ["python", "-m", "aider"]), run/build must use this argv prefix instead of [path].
+    argv_prefix: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
-        return {"available": self.available, "reason": self.reason, "path": self.path, "version": self.version,
-                "version_ok": self.version_ok, "model": self.model}
+        d = {"available": self.available, "reason": self.reason, "path": self.path, "version": self.version,
+             "version_ok": self.version_ok, "model": self.model}
+        if self.argv_prefix:
+            d["argv_prefix"] = list(self.argv_prefix)
+        return d
 
 
 @dataclass
@@ -191,7 +196,10 @@ def run_process(argv: list[str], *, cwd: Path, env: dict[str, str], stdin_text: 
     argv = _normalize_argv(argv)
     kwargs: dict[str, Any] = {}
     if sys.platform == "win32":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        # 018-H2: CREATE_NO_WINDOW stops cmd.exe/.CMD (opencode/aider) from flashing Windows Terminal.
+        # Keep CREATE_NEW_PROCESS_GROUP so timeout kill-tree still works.
+        create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | create_no_window
     else:
         kwargs["start_new_session"] = True
     try:
@@ -265,10 +273,107 @@ def resolve_binary(configured: str | None, env_var: str, default_names: tuple[st
 
 
 def probe_version(binary: str, args: tuple[str, ...] = ("--version",), timeout_s: float = 30.0) -> str:
-    r = run_process([binary, *args], cwd=Path.cwd(), env=build_env(Path.cwd()), timeout_s=timeout_s)
+    return probe_version_argv([binary], args=args, timeout_s=timeout_s)
+
+
+def probe_version_argv(argv: list[str], args: tuple[str, ...] = ("--version",), timeout_s: float = 30.0) -> str:
+    """Probe `--version` for a full argv prefix (supports `python -m aider`)."""
+    if not argv:
+        return ""
+    r = run_process([*argv, *args], cwd=Path.cwd(), env=build_env(Path.cwd()), timeout_s=timeout_s)
     if r.not_found or r.timed_out or r.returncode not in (0, None):
         return ""
     return (r.stdout or r.stderr).strip().splitlines()[0][:120] if (r.stdout or r.stderr).strip() else ""
+
+
+def _unique_paths(paths: list[Path]) -> list[Path]:
+    seen: set[str] = set()
+    out: list[Path] = []
+    for p in paths:
+        key = str(p)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
+
+def _aider_python_candidates(cfg: dict[str, Any] | None = None) -> list[Path]:
+    """Python interpreters that may host `python -m aider` (AppLocker often blocks aider.exe)."""
+    home = Path(os.environ.get("USERPROFILE") or os.environ.get("HOME") or "")
+    cands: list[Path] = []
+    env_py = os.environ.get("PMC_AIDER_PYTHON")
+    if env_py:
+        cands.append(Path(env_py))
+    if cfg and cfg.get("python"):
+        cands.append(Path(str(cfg["python"])))
+    cands.extend([
+        home / "PMC-AI-Engineering" / "aider-env" / "Scripts" / "python.exe",
+        home / "PMC-AI-Engineering-V4" / "venv-aider" / "Scripts" / "python.exe",
+        home / "PMC-AI-Engineering" / "aider-env" / "bin" / "python",
+        home / "PMC-AI-Engineering-V4" / "venv-aider" / "bin" / "python",
+    ])
+    for name in ("python", "python3"):
+        w = shutil.which(name)
+        if w:
+            cands.append(Path(w))
+    return _unique_paths(cands)
+
+
+def resolve_aider_argv(configured: str | None, env_var: str = "PMC_AIDER_BIN",
+                       cfg: dict[str, Any] | None = None) -> list[str] | None:
+    """Return an argv prefix that can run Aider, preferring a live probe over PATH presence.
+
+    Windows AppLocker/WDAC often blocks `Scripts\\aider.exe` while `python -m aider` still works.
+    Discovery order: env/config bin → PATH → known install dirs → `python -m aider` candidates.
+    """
+    home = Path(os.environ.get("USERPROFILE") or os.environ.get("HOME") or "")
+    exe_candidates: list[str] = []
+    cand = os.environ.get(env_var) or configured
+    if cand:
+        exe_candidates.append(cand)
+    which_aider = shutil.which("aider")
+    if which_aider:
+        exe_candidates.append(which_aider)
+    for p in (
+        home / "PMC-AI-Engineering-V4" / "venv-aider" / "Scripts" / "aider.exe",
+        home / "PMC-AI-Engineering" / "aider-env" / "Scripts" / "aider.exe",
+        home / "PMC-AI-Engineering-V4" / "venv-aider" / "bin" / "aider",
+        home / "PMC-AI-Engineering" / "aider-env" / "bin" / "aider",
+    ):
+        if p.is_file():
+            exe_candidates.append(str(p))
+
+    tried: set[str] = set()
+    for raw in exe_candidates:
+        if raw in tried:
+            continue
+        tried.add(raw)
+        path = Path(raw)
+        resolved: str | None
+        if path.is_file():
+            resolved = _prefer_win_exe(str(path.resolve()))
+        else:
+            w = shutil.which(raw)
+            resolved = _prefer_win_exe(w) if w else None
+        if not resolved:
+            continue
+        if probe_version_argv([resolved]):
+            return [resolved]
+        # Exe present but not runnable (AppLocker): try sibling interpreter -m aider.
+        sibling = Path(resolved).parent / ("python.exe" if sys.platform == "win32" else "python")
+        if sibling.is_file():
+            launch = [str(sibling.resolve()), "-m", "aider"]
+            if probe_version_argv(launch):
+                return launch
+
+    for py in _aider_python_candidates(cfg):
+        if not py.is_file():
+            continue
+        launch = [str(py.resolve()), "-m", "aider"]
+        if probe_version_argv(launch):
+            return launch
+    return None
 
 
 def is_local_endpoint(url: str) -> bool:

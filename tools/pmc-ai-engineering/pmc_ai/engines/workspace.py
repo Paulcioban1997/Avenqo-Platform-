@@ -59,7 +59,10 @@ def _git_bytes(cwd: Path, *args: str, check: bool = True, timeout: float = 120.0
     cp = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, timeout=timeout, shell=False,
                         env={**os.environ, **git_ops.IDENT, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
     if check and cp.returncode != 0:
-        raise git_ops.GitError(f"git {' '.join(args[:2])} failed: {cp.stderr.decode('utf-8', 'replace')[-300:]}")
+        err = cp.stderr.decode("utf-8", "replace")[-300:] if cp.stderr else ""
+        out = cp.stdout.decode("utf-8", "replace")[-200:] if cp.stdout else ""
+        detail = err or out or "(no stderr/stdout)"
+        raise git_ops.GitError(f"git {' '.join(args[:2])} failed rc={cp.returncode}: {detail}")
     return cp.stdout
 
 
@@ -156,8 +159,15 @@ def _only_tool_patterns(path: Path) -> bool:
 
 
 def strip_artifacts(workdir: Path) -> list[str]:
-    """Delete tool droppings (.aider*, .opencode, ...) so they never become part of a change."""
-    out = _git_bytes(workdir, "ls-files", "--others", "--exclude-standard", "-z").decode("utf-8", "replace")
+    """Delete tool droppings (.aider*, .opencode, ...) so they never become part of a change.
+
+    Best-effort: a transient `git ls-files --others` failure must not abort a successful engine edit
+    (Mission 020/021: empty-stderr GitError was classified as structured engine_error).
+    """
+    try:
+        out = _git_bytes(workdir, "ls-files", "--others", "--exclude-standard", "-z").decode("utf-8", "replace")
+    except git_ops.GitError:
+        return []
     removed: list[str] = []
     for rel in filter(None, out.split("\0")):
         if rel == ".gitignore" and _only_tool_patterns(Path(workdir) / rel):

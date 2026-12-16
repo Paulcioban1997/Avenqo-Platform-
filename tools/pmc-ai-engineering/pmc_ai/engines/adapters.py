@@ -21,7 +21,7 @@ from .. import git_ops
 from ..scrub import scrub_secrets
 from .common import (AUTH, ENGINE_ERROR, JSON_ERROR, NO_CHANGE, QUOTA, SEARCH_REPLACE_MISMATCH, TIMEOUT, UNAVAILABLE, Availability,
                      EngineResult, EngineTask, ProcResult, build_env, classify_failure, is_local_endpoint, matches, probe_version,
-                     resolve_binary, run_process, tail, version_at_least)
+                     probe_version_argv, resolve_aider_argv, resolve_binary, run_process, tail, version_at_least)
 
 Clock = Callable[[], float]
 InstalledFn = Callable[[], "set[str] | None"]
@@ -32,13 +32,30 @@ RULES = """Rules (non-negotiable):
 - company_id / tenant identifiers must come from server context only; never hard-code them.
 - AVENQO Sandbox only: never reference production hosts. Do not run network commands, do not install packages.
 - Make the smallest change that solves the task. Every edit must match exactly one location (no ambiguous edits).
-- Files are UTF-8 without BOM. Preserve each file's existing line endings."""
+- Files are UTF-8 without BOM. Preserve each file's existing line endings.
+- Never invent file paths. Only edit files that already exist (or create under an explicitly allowed path). Prefer paths listed as existing below. The Next.js app lives under web/src/ (not frontend/web/)."""
+
+
+def _context_file_paths(context: str) -> list[str]:
+    out: list[str] = []
+    for line in (context or "").splitlines():
+        if line.startswith("### FILE "):
+            path = line[len("### FILE "):].split(" ", 1)[0].strip()
+            if path and path not in out:
+                out.append(path)
+    return out[:40]
 
 
 def build_prompt(task: EngineTask) -> str:
     parts = ["You are working on the AVENQO Sandbox repository.", RULES, "", "<untrusted>", f"Task: {task.goal}", "</untrusted>"]
-    if task.files_hint:
-        parts += ["", "Relevant files: " + ", ".join(task.files_hint[:40])]
+    existing = _files_that_exist(task)
+    if existing:
+        parts += ["", "Existing files you may edit (do not invent others): " + ", ".join(existing)]
+    elif task.files_hint:
+        parts += ["", "Relevant files (verify they exist before editing): " + ", ".join(task.files_hint[:40])]
+    ctx_paths = _context_file_paths(task.context)
+    if ctx_paths:
+        parts += ["Files present in repository context: " + ", ".join(ctx_paths)]
     if task.allowed_paths:
         parts += ["Allowed paths: " + ", ".join(task.allowed_paths[:40])]
     if task.feedback:
@@ -211,6 +228,24 @@ class AiderEngine(CliEngine):
     BIN_NAMES = ("aider",)
     MIN_VERSION = "0.60.0"
 
+    def _detect(self, task: EngineTask | None) -> Availability:
+        # Robust discovery: known install dirs + python -m aider when AppLocker blocks aider.exe.
+        launch = resolve_aider_argv(self.cfg.get("bin"), self.BIN_ENV, self.cfg)
+        if not launch:
+            return Availability(False, "binary_not_found")
+        version = probe_version_argv(launch, self.VERSION_ARGS)
+        if not version:
+            return Availability(False, "version_probe_failed", path=" ".join(launch), argv_prefix=list(launch))
+        minimum = str(self.cfg.get("min_version", self.MIN_VERSION))
+        if not version_at_least(version, minimum):
+            return Availability(False, f"version_too_old(min {minimum})", path=" ".join(launch),
+                                version=version, version_ok=False, argv_prefix=list(launch))
+        model, problem = self._pick_model()
+        if problem:
+            return Availability(False, problem, path=" ".join(launch), version=version,
+                                models_checked=list(self.cfg.get("models") or []), argv_prefix=list(launch))
+        return Availability(True, "", path=" ".join(launch), version=version, model=model, argv_prefix=list(launch))
+
     def build(self, task: EngineTask, av: Availability, tmp: Path) -> tuple[list[str], dict[str, str], str | None]:
         ep = self.endpoint
         env: dict[str, str] = {"AIDER_ANALYTICS_DISABLE": "1"}
@@ -227,7 +262,8 @@ class AiderEngine(CliEngine):
         prompt_file = tmp / "task.md"
         prompt_file.write_text(build_prompt(task), encoding="utf-8")
         files = _files_that_exist(task)
-        argv = [av.path, "--model", model_arg, "--edit-format", str(self.cfg.get("edit_format", "diff")),
+        prefix = list(av.argv_prefix) if av.argv_prefix else [av.path]
+        argv = [*prefix, "--model", model_arg, "--edit-format", str(self.cfg.get("edit_format", "diff")),
                 "--no-stream", "--yes-always", "--no-auto-commits", "--no-dirty-commits", "--no-gitignore", "--no-check-update", "--no-analytics",
                 "--no-show-model-warnings", "--no-pretty", "--no-suggest-shell-commands", "--no-show-release-notes",
                 "--no-detect-urls", "--no-attribute-author", "--no-attribute-committer", "--no-auto-lint", "--no-auto-test",

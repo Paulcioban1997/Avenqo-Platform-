@@ -1,0 +1,41 @@
+{
+  "proofs": [
+    {
+      "name": "adapter_temp_repo_ollama",
+      "ok": true,
+      "kind": "",
+      "message": "",
+      "duration_s": 40.5,
+      "model": "qwen2.5-coder:7b",
+      "head_unchanged": true,
+      "dirty": true,
+      "content_snippet": "def greet(name):\n    return f\"Hello {name}!\"\n",
+      "log_tail": ": .git with 1 files\nRepo-map: disabled\nAdded hello.py to the chat.\n\nTo change the `greet()` function to return \"Hello {name}!\" with an exclamation \nmark, we need to modify `hello.py`.\n\nHere is the *SEARCH/REPLACE* block:\n\nhello.py\n```python\n<<<<<<< SEARCH\ndef greet(name):\n    return f\"hi {name}\"\n=======\ndef greet(name):\n    return f\"Hello {name}!\"\n>>>>>>> REPLACE\n```\n\nThis will update the `greet()` function to return the desired string.\n\nTokens: 2.1k sent, 97 received.\nApplied edit to hello.py\n\n",
+      "repo": "C:\\Users\\paulm\\AppData\\Local\\Temp\\pmc-aider-adapter-4evta6ml",
+      "no_auto_commit": true
+    },
+    {
+      "name": "cli_python_m_aider_temp_repo",
+      "returncode": 0,
+      "head_unchanged": true,
+      "dirty": true,
+      "content_snippet": "def greet(name):\n    return f\"Hello {name}!\"\n",
+      "stdout_tail": "RY.html#release-notes\n\nTo make this change we need to modify `hello.py`:\n\n1. Update the greet() function to return \"Hello {name}!\" instead of \"hi \n{name}\".\n\nHere is the *SEARCH/REPLACE* block:\n\nhello.py\n```python\n<<<<<<< SEARCH\ndef greet(name):\n    return f\"hi {name}\"\n=======\ndef greet(name):\n    return f\"Hello {name}!\"\n>>>>>>> REPLACE\n```\n\nTokens: 2.0k sent, 87 received.\nApplied edit to hello.py\n",
+      "stderr_tail": "",
+      "repo": "C:\\Users\\paulm\\AppData\\Local\\Temp\\pmc-aider-cli-lev32lla",
+      "ok": true
+    }
+  ],
+  "ok": true,
+  "detect": {
+    "available": true,
+    "reason": "",
+    "path": "C:\\Users\\paulm\\PMC-AI-Engineering-V4\\venv-aider\\Scripts\\aider.exe",
+    "version": "aider 0.86.2",
+    "version_ok": true,
+    "model": "qwen2.5-coder:7b",
+    "argv_prefix": [
+      "C:\\Users\\paulm\\PMC-AI-Engineering-V4\\venv-aider\\Scripts\\aider.exe"
+    ]
+  }
+}

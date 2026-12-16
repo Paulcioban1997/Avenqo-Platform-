@@ -37,8 +37,10 @@ class ContextPack:
 
 
 def _keywords(query: str) -> list[str]:
-    words = re.findall(r"[A-Za-z_][A-Za-z0-9_]{3,}", query.lower())
-    stop = {"that", "this", "with", "from", "have", "should", "will", "into", "when", "make", "need", "fix", "add"}
+    # Allow 3-letter tokens (e.g. web/) so Next.js paths are not dropped.
+    words = re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", query.lower())
+    stop = {"that", "this", "with", "from", "have", "should", "will", "into", "when", "make", "need", "fix",
+            "add", "the", "and", "for", "are", "not", "use", "via"}
     return [w for w in dict.fromkeys(words) if w not in stop][:12]
 
 
@@ -63,6 +65,8 @@ def build_context(root: Path, *, query: str = "", files_hint: list[str] | None =
     kws = _keywords(query)
     scored: list[tuple[int, str]] = []
     if kws:
+        # Pass 1 (fast): path-only scoring so web/src/enterprise-intelligence hits before a full content walk times out.
+        path_hits: list[tuple[int, str]] = []
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
             for fn in filenames:
@@ -70,22 +74,41 @@ def build_context(root: Path, *, query: str = "", files_hint: list[str] | None =
                     pack.truncated_by_time = True
                     break
                 full = Path(dirpath) / fn
+                if full.suffix.lower() not in TEXT_EXT:
+                    continue
                 rel = full.relative_to(root).as_posix()
-                if rel in hinted or full.suffix.lower() not in TEXT_EXT or is_secret_path(rel):
+                if rel in hinted or is_secret_path(rel):
                     continue
-                try:
-                    if full.stat().st_size > MAX_FILE_BYTES:
-                        continue
-                    low = full.read_text("utf-8", errors="ignore").lower()
-                except OSError:
-                    continue
-                score = sum(low.count(k) for k in kws) + 5 * sum(k in rel.lower() for k in kws)
-                if score:
-                    scored.append((score, rel))
+                path_score = 8 * sum(k in rel.lower() for k in kws)
+                if path_score:
+                    path_hits.append((path_score, rel))
             if pack.truncated_by_time:
                 break
+        path_hits.sort(key=lambda x: (-x[0], x[1]))
+        # Pass 2: content score for the strongest path hits (bounded), then keep remaining path hits.
+        content_budget = min(80, max(20, len(path_hits)))
+        for path_score, rel in path_hits[:content_budget]:
+            if time.monotonic() > deadline:
+                pack.truncated_by_time = True
+                break
+            full = root / rel
+            try:
+                if full.stat().st_size > MAX_FILE_BYTES:
+                    scored.append((path_score, rel))
+                    continue
+                low = full.read_text("utf-8", errors="ignore").lower()
+            except OSError:
+                continue
+            # Path match dominates; content frequency is capped so one huge dart/i18n file cannot drown web/src hits.
+            content_hits = min(40, sum(low.count(k) for k in kws))
+            scored.append((path_score * 20 + content_hits, rel))
+        seen = {r for _, r in scored}
+        for path_score, rel in path_hits[content_budget:]:
+            if rel not in seen:
+                scored.append((path_score * 20, rel))
     ordered = hinted + [r for _, r in sorted(scored, key=lambda x: (-x[0], x[1]))]
 
+    per_file_token_cap = max(400, min(1500, token_budget // 3))
     for rel in ordered:
         if len(pack.files) >= max_files or pack.tokens >= token_budget:
             pack.omitted.append({"path": rel, "reason": "budget"})
@@ -103,7 +126,7 @@ def build_context(root: Path, *, query: str = "", files_hint: list[str] | None =
             pack.omitted.append({"path": rel, "reason": "binary_or_huge"})
             continue
         text = scrub_secrets(raw.decode("utf-8-sig", errors="replace"))
-        remaining = token_budget - pack.tokens
+        remaining = min(per_file_token_cap, token_budget - pack.tokens)
         truncated = False
         if estimate_tokens(text) > remaining:
             text = text[: max(0, remaining * 4)] + "\n...[truncated to fit token budget]"

@@ -114,7 +114,9 @@ class Orchestrator:
         hb_stop = threading.Event()
 
         def beat() -> None:
-            while not hb_stop.wait(max(5.0, self.cfg["limits"]["lease_seconds"] / 3)):
+            # Beat at least every 60s so long engine runs (aider/opencode) cannot outlive a short lease window.
+            interval = max(5.0, min(60.0, float(self.cfg["limits"]["lease_seconds"]) / 3))
+            while not hb_stop.wait(interval):
                 self.store.heartbeat(mid, self.worker_id, self.cfg["limits"]["lease_seconds"])
 
         threading.Thread(target=beat, daemon=True).start()
@@ -305,11 +307,36 @@ class Orchestrator:
             base_ref = payload.get("base_ref") or repo["base_ref"]
             git_ops.refresh_base(Path(repo["path"]), base_ref)
             preexisting = integrity_guard.detect_preexisting_mods(Path(repo["path"]))
-            base = git_ops.ensure_worktree(Path(repo["path"]), workdir, branch, base_ref)
+            try:
+                base = git_ops.ensure_worktree(Path(repo["path"]), workdir, branch, base_ref)
+            except git_ops.GitError as exc:
+                self._log(mid, "worktree_prep_failed", error=scrub_secrets(str(exc))[:1500])
+                raise
+            ready = git_ops.worktree_readiness(workdir)
+            self._log(mid, "worktree_ready", **{k: ready.get(k) for k in (
+                "ready", "tracked_count", "porcelain_count", "staged_deletes", "index_exists", "head_sha")})
+            if not ready.get("ready"):
+                # Never start AUDIT on an incomplete worktree (018-I).
+                self.store.set_stage(mid, "workspace-incomplete", {"worktree_ready": ready})
+                self._safe_fail(
+                    mid,
+                    "AUDIT refused: incomplete worktree: " + ",".join(ready.get("reasons") or ["unknown"]),
+                    retryable=True,
+                )
+                return
             before = integrity_guard.snapshot(workdir)
+            # Second gate: refuse dirty incomplete trees even if readiness heuristics miss them.
+            if before.dirty and before.porcelain and sum(1 for ln in before.porcelain if ln.startswith("D ")) >= 50:
+                self.store.set_stage(mid, "workspace-incomplete", {
+                    "worktree_ready": ready, "integrity_before": before.to_dict(),
+                    "note": "mass deletions at integrity_before",
+                })
+                self._safe_fail(mid, "AUDIT refused: worktree not clean/complete at integrity_before", retryable=True)
+                return
             self.store.set_stage(mid, "workspace", {
                 "base": base, "base_ref": base_ref, "integrity_before": before.to_dict(),
                 "preexisting_mods": preexisting, "mission_mode": plan.mode,
+                "worktree_ready": ready,
             })
             cp = self.store.get(mid)["checkpoint"]
             self._log(mid, "integrity_before", tree_hash=before.tree_hash, dirty=before.dirty,
@@ -325,66 +352,72 @@ class Orchestrator:
             self.store.set_stage(mid, "audit")
             findings_doc = self._stage_audit_findings(m, workdir)
             self._check(mid)
+            exploit = integrity_guard.audit_report_exploitable(
+                findings_doc.get("findings"), findings_doc.get("summary"),
+            )
+            role = infer_role((m.get("payload") or {}).get("files_hint"), m.get("goal") or "")
             self.store.set_stage(mid, "audit", {
                 "findings": findings_doc.get("findings") or [],
                 "audit_summary": findings_doc.get("summary") or "",
                 "blockers": findings_doc.get("blockers") or [],
                 "timeouts": findings_doc.get("timeouts") or [],
+                "audit_exploitable": exploit,
+                "agent_role": role,
                 **({"model": findings_doc["model"]} if findings_doc.get("model") else {}),
             })
             self._log(mid, "audit_findings", count=len(findings_doc.get("findings") or []),
-                      model=findings_doc.get("model"), summary=scrub_secrets(str(findings_doc.get("summary") or ""))[:200])
+                      model=findings_doc.get("model"), summary=scrub_secrets(str(findings_doc.get("summary") or ""))[:200],
+                      exploitable=exploit.get("ok"), agent_role=role)
+            if not exploit.get("ok"):
+                self.store.set_stage(mid, "audit-empty", {"audit_exploitable": exploit})
+                self._safe_fail(mid, "AUDIT produced empty non-exploitable report", retryable=True)
+                return
             cp = self.store.get(mid)["checkpoint"]
         self._check(mid)
 
         after = integrity_guard.snapshot(workdir)
-        before_full = cp.get("integrity_before") or {}
-        before = integrity_guard.IntegritySnapshot(
-            root=str(workdir),
-            kind=str(before_full.get("kind") or "checkpoint"),
-            git_available=bool(before_full.get("git_available")),
-            head_sha=before_full.get("head_sha"),
-            dirty=bool(before_full.get("dirty")),
-            porcelain=list(before_full.get("porcelain") or []),
-            untracked=list(before_full.get("untracked") or []),
-            modified=list(before_full.get("modified") or []),
-            tree_hash=str(before_full.get("tree_hash") or ""),
-        )
-        changed_paths: list[str] = []
-        if before.tree_hash != after.tree_hash:
-            changed_paths.append("(tree_hash)")
-        if after.dirty:
-            changed_paths.extend(list(after.modified or [])[:50])
-            changed_paths.extend(list(after.untracked or [])[:50])
-        unchanged = (before.tree_hash == after.tree_hash) and not after.dirty
-        cmp = integrity_guard.IntegrityCompare(
-            before=before,
-            after=after,
-            unchanged=unchanged,
-            changed_paths=changed_paths,
-            blocker=None if unchanged else "AUDIT_READ_ONLY integrity violation: tree changed",
-        )
+        before = integrity_guard.snapshot_from_checkpoint(cp.get("integrity_before") or {}, root=str(workdir))
+        # Real integrity compare (018-I): identical fingerprints ⇒ unchanged; do not fail solely on dirty.
+        cmp = integrity_guard.compare(before, after, require_clean_after=False)
         self._log(mid, "integrity_after", tree_hash=after.tree_hash, unchanged=cmp.unchanged, blocker=cmp.blocker)
         if not cmp.unchanged:
             self.store.set_stage(mid, "integrity-failed", {"integrity": cmp.to_dict()})
             self._safe_fail(mid, cmp.blocker or "integrity changed during AUDIT_READ_ONLY", retryable=False)
             return
 
-        report = mission_report.build_report(
-            mission=self.store.get(mid), mode=plan.mode, mode_reason=plan.reason,
-            integrity=cmp.to_dict(), findings=cp.get("findings") or [],
-            evidence=[{"kind": "workdir", "path": str(workdir)}, {"kind": "base_sha", "sha": cp.get("base")}],
-            blockers=cp.get("blockers") or [], timeouts=cp.get("timeouts") or [],
-            events_tail=self.store.events(mid, limit=30),
-        )
-        report_path = self.data_dir / "reports" / f"{mid}.json"
-        mission_report.write_report(report_path, report)
+        # Persist integrity before finish so the final status snapshot is coherent.
         self.store.set_stage(mid, "report", {
-            "integrity": cmp.to_dict(), "report_path": str(report_path), "structured_report": report,
+            "integrity": cmp.to_dict(),
             "qa": {"passed": True, "steps": [], "note": "AUDIT_READ_ONLY skipped edit/QA mutate path"},
             "review": {"passed": True, "findings": cp.get("findings") or [], "note": "audit findings only"},
         })
         self.store.finish(mid, state.READY_FOR_REVIEW)
+        final = self.store.get(mid)
+        report = mission_report.build_report(
+            mission=final, mode=plan.mode, mode_reason=plan.reason,
+            integrity=cmp.to_dict(), findings=final["checkpoint"].get("findings") or [],
+            evidence=[
+                {"kind": "workdir", "path": str(workdir)},
+                {"kind": "base_sha", "sha": final["checkpoint"].get("base")},
+                {"kind": "agent_role", "role": final["checkpoint"].get("agent_role")},
+                {"kind": "model", "name": final["checkpoint"].get("model")},
+            ],
+            blockers=final["checkpoint"].get("blockers") or [],
+            timeouts=final["checkpoint"].get("timeouts") or [],
+            events_tail=self.store.events(mid, limit=30),
+            extra={
+                "agent_role": final["checkpoint"].get("agent_role"),
+                "model": final["checkpoint"].get("model"),
+                "audit_summary": final["checkpoint"].get("audit_summary") or "",
+                "worktree_ready": final["checkpoint"].get("worktree_ready"),
+            },
+        )
+        report_path = self.data_dir / "reports" / f"{mid}.json"
+        mission_report.write_report(report_path, report)
+        # Update checkpoint with final report path without regressing status.
+        self.store.set_stage(mid, final.get("stage") or "report", {
+            "report_path": str(report_path), "structured_report": report,
+        })
         try:
             self.memory.add("mission_summary", f"AUDIT '{m['title'][:60]}' complete; no files modified.", tags=[m["repo"], "audit"], source=mid)
         except MemoryRejected:
