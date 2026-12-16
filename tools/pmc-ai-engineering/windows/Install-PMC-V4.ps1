@@ -1452,7 +1452,7 @@ try {
         # X07 will restart it (or report already-running if a task still owns it).
         # IMPORTANT: use Get-PortOwnerInfo (object with .found/.pid/.command_line), NOT Get-PortOwner
         # (returns a display string). StrictMode throws XERR "property 'found' missing" on the string.
-        # CommandLine is often unreadable without admin on Windows — healthz identity pmc-v4-mcp is
+        # CommandLine is often unreadable without admin on Windows - healthz identity pmc-v4-mcp is
         # enough after scheduled tasks were paused above; still stop the owning PID.
         if ((Get-HealthIdentity -Port $mcpPortEff) -eq 'pmc-v4-mcp') {
             $mcpOwner = Get-PortOwnerInfo -Port $mcpPortEff
