@@ -118,3 +118,17 @@ No Production, no FISQORA, no Vercel payment, no paid cloud AI auto-fallback, no
 - PR #243 — waiting full Win/Linux pytest (no merge until required PMC checks green)
 - Local install remains operational; ChatGPT MCP connect not completed
 
+## CI gate (P0 follow-up)
+
+- Date (UTC): 2026-12-16 00:46
+- Branch tip: `02d0a322` on `fix/pmc-v4-windows-sqlite`
+- PR: https://github.com/Paulcioban1997/Avenqo-Platform-/pull/243
+- PMC AI Engineering run `49681785334`: **SUCCESS**
+  - test (ubuntu-latest, 3.11/3.12): PASS
+  - test (windows-latest, 3.11/3.12): PASS
+  - e2e-real-sandbox-repo / build-bundle / verify-bundle-artifact: PASS
+- Other required non-Vercel checks: PASS
+- Vercel: FAIL (account blocked) — ignored per mission
+- Rebase conflict: resolved; conflict markers never shipped; mkdir already on remote ancestors; Windows PATH + MCP-stop + soft X07 pushed as `ea67c174` (+ follow-ups `c4cf6b11`, docs `02d0a322`)
+- **Fully operational:** NOT declared — ChatGPT OAuth / public HTTPS issuer / owner PIN still human-gated; no publish without Paul.
+

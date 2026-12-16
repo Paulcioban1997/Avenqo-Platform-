@@ -13,7 +13,7 @@
 - Vercel unpaid/external — ignored for merge gate
 
 
-Updated: 2026-12-15. Perimeter: AVENQO Sandbox only.
+Updated: 2026-12-15 (PMC matrix green). Perimeter: AVENQO Sandbox only.
 
 ## Verified this session
 - Fix worktree: `C:\Users\paulm\PMC-V4-Windows-Fix` on `fix/pmc-v4-windows-sqlite` (base `29d3ea10` / PR #238).
@@ -45,10 +45,12 @@ Updated: 2026-12-15. Perimeter: AVENQO Sandbox only.
 12. Bundle omitted `docs/` — `make_bundle.py` now includes `docs`
 
 ## CI status (must be green before merge)
-- First push (`8ce940b1`): all 4 matrix jobs **failed** (bootstrap 4.0.1 zip mismatch + Windows PATH/shim).
-- Follow-up commit: cross-platform install fixtures + Invoke-Native `.cmd` + docs in bundle.
-- Vercel checks: **external unpaid / account blocked** — document only; do not pay or disable.
-- Merge into Sandbox **only** when PMC Win/Linux matrix + other required non-Vercel checks pass.
+- Tip `02d0a322` / PR #243: **PMC AI Engineering matrix ALL GREEN** (Ubuntu 3.11/3.12 + Windows 3.11/3.12 + e2e + bundle).
+- Run: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/49681785334
+- Includes: boot-shims mkdir, discovery Path override, host tool dirs (no orphan PE), stop MCP before Update, early X07, skip Bundle on re-Apply.
+- Vercel: unpaid/account blocked — **ignored** per mission.
+- Non-Vercel CI / Falcon / GitGuardian: pass.
+
 
 ## ChatGPT / OAuth (human)
 - OAuth **not** enabled in installed `pmc-ai.json` yet (needs public HTTPS issuer + owner PIN).
@@ -57,7 +59,6 @@ Updated: 2026-12-15. Perimeter: AVENQO Sandbox only.
 - Stop for Paul: set owner PIN, HTTPS tunnel to 8773 only, enable `mcp.oauth`, ChatGPT connector DCR.
 
 ## Next
-1. Push CI fixture fixes; wait for matrix green.
-2. Merge PR #243 only if required checks pass (ignore Vercel unpaid).
-3. Optional re-apply with new SHA `33b9b5a9…` (docs in bundle).
-4. Human: ChatGPT OAuth + PIN; no autonomous publish without explicit approval.
+1. Merge PR #243 into Sandbox integration (PMC gates green; ignore Vercel) — awaiting explicit merge confirmation if policy requires.
+2. Optional re-apply with bundle SHA `33b9b5a9…` (docs in bundle).
+3. Human: ChatGPT OAuth + PIN; no autonomous publish without explicit approval.
