@@ -111,3 +111,10 @@ Full procedure: `docs/CHATGPT_CONNECTION.md`.
 ## Restrictions respected
 
 No Production, no FISQORA, no Vercel payment, no paid cloud AI auto-fallback, no secrets committed, no V3.1 destructive changes, no fake test passes, no merge with failing required PMC checks.
+
+### CI follow-up (2026-12-16T00:15Z)
+- Pushed `c4cf6b11` — skip Bundle on idempotent re-Apply + sys.executable on minimal PATH
+- Prior: `ea67c174` stop MCP before re-apply Update; `3bb18c47` early X07 + keep exec Path
+- PR #243 — waiting full Win/Linux pytest (no merge until required PMC checks green)
+- Local install remains operational; ChatGPT MCP connect not completed
+

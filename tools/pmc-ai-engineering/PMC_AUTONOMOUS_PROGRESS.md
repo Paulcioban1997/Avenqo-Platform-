@@ -1,5 +1,18 @@
 # PMC Autonomous Progress — Mission 017 (V4.0.1 Windows native)
 
+## Mission 017 checkpoint — 2026-12-16T00:15Z
+
+- Local MCP `http://127.0.0.1:8773/healthz` → ok, version **4.0.1**
+- Branch `fix/pmc-v4-windows-sqlite` @ `c4cf6b11` pushed
+- Fixes for remaining Windows CI failures:
+  - minimal discovery PATH prepends real Git/Python dirs (no orphaned git.exe / WinError PE)
+  - Installer stops SkipTasks-owned MCP before Update (PE file lock)
+  - Idempotent re-Apply test no longer passes `-Bundle` (avoids Update abort before X07)
+- Awaiting PMC AI Engineering matrix (Win+Ubuntu 3.11/3.12) on PR #243
+- ChatGPT OAuth / publish still blocked on human steps (PIN, tunnel, Paul approval)
+- Vercel unpaid/external — ignored for merge gate
+
+
 Updated: 2026-12-15. Perimeter: AVENQO Sandbox only.
 
 ## Verified this session
