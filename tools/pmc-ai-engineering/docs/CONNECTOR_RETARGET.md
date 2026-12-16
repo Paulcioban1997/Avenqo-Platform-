@@ -1,36 +1,57 @@
-# Retarget an existing ChatGPT MCP connector to PMC V4.0.1
+# Keep existing ChatGPT→n8n connector; bridge to PMC V4.0.1
 
-**Sandbox only.** Goal: keep ChatGPT Plus; reuse the **existing** PMC AI Engineering connector; make it talk to local V4.0.1. Cursor/MSI are for proof — ChatGPT remains the pilot UI.
+**Sandbox only.** Goal: pilot V4 from **ChatGPT Plus** (phone later) with **no new subscription**.  
+Cursor/MSI = proof + local bridge. ChatGPT remains the pilot UI.
 
-Honest: real ChatGPT session = **NOT_RUN** until the owner pastes proof. Do not treat Help Center plan text alone as FAIL for an already-created connector.
+**MSI proof (2026-12-15):** `pmc-n8n` + V4 MCP healthy on **127.0.0.1 only**; **no tunnel**. Existing path:
 
-## Existing connector vs new custom MCP server
+`ChatGPT (OAuth client ChatGPT) → n8n /mcp-server/http → workflow PMCAutonomous015 → host.docker.internal:8772/mission015`
 
-| | Existing connector (preferred) | New “Add custom MCP server” |
+V4: `127.0.0.1:8773` (`4.0.1`, `POST /mcp` → 401 Bearer). V4 OAuth well-known → **404**.  
+Historical `openai-mcp` **259/259 success** Dec 6–9 → **not** a proven Plus entitlement failure.
+
+## Existing connector vs new custom MCP
+
+| | Existing (this PC) | New “Add custom MCP server” |
 |---|---|---|
-| Action | Keep ChatGPT entry; retarget tunnel/backend; **Refresh** tools | Plugins → + → Add custom MCP server |
-| Docs | [Connect and test](https://developers.openai.com/plugins/deploy/connect-chatgpt) Refresh | [Add custom MCP server](https://developers.openai.com/api/docs/guides/custom-mcp-server); create path emphasized for Business/Ent/Edu in [Help Center](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
-| URL / origin | Prefer **same hostname / same `tunnel_id`**; move private target to `127.0.0.1:<ports.mcp>` | New URL or Tunnel |
-| Origin change | OpenAI Support: new plugin for hostname/scheme/port change ([thread](https://community.openai.com/t/migrating-mcp-servers-for-an-existing-app/1390167)) | Creates a new connection |
+| ChatGPT entry | Connector OAuth against **n8n** (`/mcp-server/http`) | Point ChatGPT at V4 HTTPS `/mcp` |
+| Backend | `PMCAutonomous015` → `:8772/mission015` | V4 `:8773/mcp` (+ OAuth when enabled) |
+| Proven on Plus (local logs) | Yes historically (`openai-mcp`) | NOT_RUN; V4 OAuth metadata absent |
+| Preferred | **Keep** + local bridge | Only if n8n path abandoned |
 
-## Same-origin retarget procedure
+Do **not** “edit connector URL to V4” today: that is the **new custom MCP** surface, needs public HTTPS + V4 OAuth.
 
-1. ChatGPT **web**: open existing connector → note URL host or Tunnel id + auth mode (redact secrets).
-2. PC: `GET http://127.0.0.1:<ports.mcp>/healthz` → `service=pmc-ai-engineering`, `version=4.0.1` (often port **8773** after Windows Apply).
-3. Point Cloudflare / Tailscale / Secure MCP Tunnel client ([docs](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)) at `http://127.0.0.1:<ports.mcp>` only — never Ollama/n8n.
-4. Match auth the connector already uses. For OAuth, merge `config/pmc-ai.chatgpt-oauth.example.json` keys into `pmc-ai.json`, set `issuer` to the **exact** public origin, `set-owner-pin`, restart `--oauth-only`.
-5. Optional harden for first scan: `mcp.chatgpt_tool_profile` = `plus_readonly` or `command_center`.
-6. ChatGPT → Refresh tools → `@` plugin → `system_health`.
-7. Phone: use the **installed** plugin only. Help Center: cannot **connect** custom MCP on mobile (web only). Phone success = NOT_RUN until proven.
+## Preferred engineering — mission015 bridge
 
-## n8n (local) — separate from the ChatGPT connector
+```text
+n8n  --POST /mission015-->  127.0.0.1:8772  (bridge-mission015)
+                              |
+                              +-- tools/call --> 127.0.0.1:8773/mcp  (V4, local bearer)
+```
 
-Bundled workflows call `http://host.docker.internal:8772/mcp`. If V4 listens on **8773**, update the n8n HTTP Request node URL (and bearer) to match. n8n is not ChatGPT unless diagnostics show ChatGPT hit n8n webhooks.
+```powershell
+# Terminal A — V4 MCP already running on 8773 (Apply / scheduled task)
+# Terminal B — bridge (loopback only). Tokens stay on the PC; never paste into ChatGPT.
+$env:PMC_MISSION015_TOKEN = "<local shared bearer matching n8n HTTP auth to :8772>"
+$env:PMC_V4_MCP_BEARER    = "<local pmc_… token with needed scopes>"   # or same as above if one token
+$env:PMC_V4_MCP_URL       = "http://127.0.0.1:8773"
+python -m pmc_ai bridge-mission015 --port 8772
+# GET http://127.0.0.1:8772/healthz  → service=pmc-mission015-bridge
+# POST /mission015 {"op":"health"} with Bearer → system_health via V4
+```
 
-## Custom GPT Published (PMCAutonomous015)
+Envelope (Sandbox): `{"op":"health"}` or `{"op":"submit_mission","args":{…}}` or flat submit fields. Ops map to Command Center tools (`system_health`, `submit_mission`, …). If the live `PMCAutonomous015` body differs, adjust the workflow JSON **or** extend `parse_mission015` — do not invent ChatGPT-side secrets.
 
-Different product surface from Plugins connectors. Diagnose Published “internal error” with ChatGPT timestamps + MCP audit correlation — do not assume plan limit without that proof. See `CHATGPT_CONNECTION.md` §0b.
+## Reachability (phone / cloud)
+
+| Hop | MSI status |
+|---|---|
+| localhost / docker→host | PASS |
+| ChatGPT cloud → n8n MCP | **FAIL** (bind 127.0.0.1; no tunnel) |
+| Phone tool call | **NOT_RUN** until public HTTPS to **n8n** MCP + Paul pastebacks |
+
+Tunnel **only** after Paul confirms intent; target historically **n8n** `:5678` MCP URL first (same connector origin), not a new V4 custom MCP, unless V4 OAuth is enabled on purpose.
 
 ## Status keywords
 
-Use only **PASS / FAIL / NOT_RUN**. Store owner-facing matrix: project `docs/pmc-chatgpt-mcp-gateway.md`.
+PASS / FAIL / NOT_RUN only. Owner guide: project store `docs/pmc-chatgpt-mcp-gateway.md`. Free mobile Command Center remains **GATED**.

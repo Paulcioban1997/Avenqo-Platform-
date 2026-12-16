@@ -1,9 +1,8 @@
 # Connexion de ChatGPT au serveur MCP de PMC AI Engineering
 
-Statut global : **NON VALIDÉ avec le vrai connecteur ChatGPT.** Le serveur (dont la couche OAuth 2.1, section 3) a été vérifié dans un bac à
-sable cloud Linux avec le SDK MCP officiel (client Python `mcp` 2.3.0, y compris son client OAuth complet) et avec des tests HTTP bruts.
-Personne n'a encore connecté un vrai ChatGPT à un vrai tunnel. Voir la section 9 « Ce qui n'est PAS validé » avant d'annoncer quoi que ce
-soit comme disponible.
+Statut global : **NON VALIDÉ avec une session ChatGPT live aujourd'hui.** Preuve MSI (2026-12-15) : connecteur **n8n** historique OK
+(`openai-mcp` 259/259) ; V4 `:8773` OK ; **pas de tunnel** → cloud/téléphone injoignables. OAuth V4 well-known **404**. Voir
+`CONNECTOR_RETARGET.md` (bridge `:8772`→V4) et section 9.
 
 ## 0. Install locale Windows V4 (Mission 017) vs bundle officiel
 
@@ -13,43 +12,45 @@ soit comme disponible.
 | Version MCP | 4.0.1 sur `127.0.0.1:8773` | même code source après Apply |
 | SHA Apply locale | `95455d127943…` (pré-inclusion docs dans zip) | CI run `49681785334` → SHA256 `d5d0513c05af055a9166008f829335b1bef31b06227188e24ba83e61723d4a3e` (docs inclus) |
 | Rebuild local antérieur | — | SHA `33b9b5a91635…` (docs inclus, **≠** artefact CI final) |
-| OAuth / PIN / tunnel | **Non configurés** — STOP humain | N/A jusqu'à Apply + config Paul |
+| OAuth V4 / PIN / tunnel | OAuth well-known **404** ; tunnel **absent** (MSI 2026-12-15) | N/A jusqu'à config Paul |
+| Connecteur ChatGPT réel | **n8n** `/mcp-server/http` (OAuth client `ChatGPT`) → `PMCAutonomous015` → `:8772/mission015` | — |
 
 Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans le zip CI. Un re-Apply optionnel avec le SHA CI aligne le tree app sur le bundle officiel ; ce n'est **pas** requis pour garder MCP/n8n locaux verts.
 
-## 0b. Diagnostic — connecteur existant, Published GPT, ChatGPT Plus (pas de verdict « plan » sans preuve)
+## 0b. Preuve MSI + diagnostic (pas de verdict « plan Plus » sans preuve)
 
-**Objectif propriétaire :** piloter V4.0.1 depuis **ChatGPT Plus** (surtout téléphone), **sans nouvel abonnement**. Cursor / MSI = preuve et retarget, **pas** le moteur d'exécution final.
+**Objectif :** piloter V4.0.1 depuis **ChatGPT Plus** (téléphone ensuite), **sans nouvel abonnement**. Cursor / MSI = preuve + bridge local, **pas** le moteur d'exécution final.
 
-**Rétractation :** un brouillon antérieur concluait trop vite à une limite de plan Plus + « utiliser Cursor Local à la place ». Le Help Center [Connecting custom MCP servers](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) **nomme** Business / Enterprise / Edu pour la **création** de connexions MCP custom ; il ne documente pas le sort d'un **connecteur déjà créé** sur Plus. Sans diagnostics HTTP/UI = **NOT_RUN**, pas FAIL plan.
+**Rétractation :** ne pas conclure à une limite de plan Plus. MSI : `openai-mcp` **259/259 success** Dec 6–9 ; panne actuelle = **reachability** (127.0.0.1 only, pas de tunnel), pas un code d'entitlement capturé.
 
-### Surfaces distinctes
+### Chemin réel (MSI PASS)
+
+`ChatGPT → n8n /mcp-server/http → workflow PMCAutonomous015 → host.docker.internal:8772/mission015`  
+V4 séparé : `127.0.0.1:8773` (`4.0.1`, `POST /mcp` 401 Bearer ; OAuth `/.well-known/*` **404**).
 
 | Surface | Rôle |
 |---|---|
-| **Connecteur / plugin MCP existant** (Paul : déjà présent, a parlé à PMCAutonomous015) | **Chemin primaire** : retarget same-origin vers V4 — voir `CONNECTOR_RETARGET.md` |
-| **Custom GPT / workflow Published** (PMCAutonomous015, Enable MCP) | Produit séparé ; « internal error » au fetch = **NOT_RUN** jusqu'à corrélation audit + UI |
-| **n8n local** | Client MCP (`8772` dans les JSON dépôt ; souvent `8773` après Apply) — pas le connecteur ChatGPT sauf preuve contraire |
+| **Connecteur existant (n8n MCP)** | **Primaire** — garder ; bridge local `:8772`→V4 (`python -m pmc_ai bridge-mission015`) |
+| **Custom GPT / Published 015** | Produit séparé ; « internal error » = NOT_RUN jusqu'à texte UI Paul |
+| **Nouveau custom MCP → V4 `:8773`** | Différent ; exige HTTPS + OAuth V4 ; **ne pas** confondre avec retarget n8n |
 
-### Hypothèses techniques (à prouver, rang = priorité d'investigation)
+### Priorités techniques (MSI)
 
-| Rang | Hypothèse | Preuve attendue | Action |
+| Rang | Fait / hypothèse | Statut | Action |
 |---|---|---|---|
-| 1 | Tunnel / URL du **connecteur existant** pointe encore vers ancien process / mauvais port | MSI : host pattern + codes HTTP ; `healthz` V4 | Same-origin : pointer le tunnel vers `127.0.0.1:<ports.mcp>` ; **Refresh** outils ([Connect and test](https://developers.openai.com/plugins/deploy/connect-chatgpt)) |
-| 2 | Auth mismatch (OAuth vs bearer vs none) | 401 + `WWW-Authenticate` / journal audit | Aligner `mcp.auth_mode` / OAuth (`pmc-ai.chatgpt-oauth.example.json`) sur ce que le connecteur attend |
-| 3 | Transport : client exige SSE legacy ; serveur = streamable HTTP only (`GET /mcp` → 405) | Capture client vs logs MCP | Confirmer côté ChatGPT ; SSE dual-endpoint **non** implémenté |
-| 4 | Trop d'outils write/approve au scan | Liste tools après Refresh | `chatgpt_tool_profile=plus_readonly` ou `command_center` |
-| 5 | Schéma / snapshot figé après changement V4 | Erreurs d'appel post-Refresh | Refresh + nouvelle conversation |
-| 6 | Published GPT (015) cassé indépendamment du connecteur Plugins | Erreur GPT sans trace MCP | Ne pas confondre avec le plugin ; diagnostiquer GPT à part |
-| 7 | **Création** d'un *nouveau* MCP refusée sur Plus | Capture UI « Add custom MCP server » absent/erreur | Documenter ; **ne pas** en déduire la mort du connecteur existant |
-| 8 | Mobile : FAQ OpenAI = pas de *connexion* MCP custom (web only) | [Help Center FAQ](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) | Téléphone : tester le plugin **déjà installé** ; succès = NOT_RUN jusqu'à preuve Paul |
+| 1 | Pas de tunnel ; bind 127.0.0.1 | FAIL cloud/phone | Tunnel HTTPS vers **n8n MCP** d'abord (même connecteur), après pastebacks Paul |
+| 2 | 015 → `:8772/mission015` pas V4 | PASS mesuré | `bridge-mission015` → `:8773` Command Center |
+| 3 | V4 OAuth absent | PASS (404) | OK pour chemin n8n ; requis seulement pour custom MCP direct |
+| 4 | Limite plan Plus | NOT_RUN | Exiger erreur UI OpenAI avant tout FAIL plan |
+| 5 | Mobile add MCP | FAQ web only | Tester plugin **déjà installé** après tunnel ; NOT_RUN |
 
 ### Chemin recommandé (garder Plus)
 
-1. Vérifier / retarget le **connecteur existant** vers V4.0.1 (`CONNECTOR_RETARGET.md`) — priorité absolue.
-2. MSI remplit la matrice dans le store `internal/pmc-chatgpt-connector-proof.md`.
-3. ChatGPT **web** : Refresh → `@` plugin → `system_health`. Puis **téléphone** avec le même plugin installé.
-4. Seulement si la preuve technique montre que Plus + connecteur existant **ne peut pas** piloter V4 : alternative mobile gratuite Command Center (hors ChatGPT comme moteur obligatoire) — spécifiée dans le guide store §5, **GATED**.
+1. `bridge-mission015` sur `:8772` + bearers **locaux** (`CONNECTOR_RETARGET.md`).
+2. Aligner le nœud HTTP de `PMCAutonomous015` si le body diffère de `{"op":…}`.
+3. Pastebacks Paul (hostname connecteur, texte d'erreur, intention tunnel) — **séparés**.
+4. Tunnel public vers n8n MCP → web puis téléphone. Téléphone = **NOT_RUN** tant que non prouvé.
+5. Free mobile Command Center : **GATED** (guide store §5).
 
 ## 1. Ce que le serveur expose
 

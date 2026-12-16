@@ -142,8 +142,10 @@ Procédure OAuth + tunnel : `CHATGPT_CONNECTION.md` §3–5. Accès téléphone 
 | Outils + alias + schémas (CI / SDK MCP) | PASS (tests `test_mcp*`) |
 | Profils `chatgpt_tool_profile` | PASS (tests `test_mcp_chatgpt_profile.py`) |
 | OAuth 2.1 local (bac à sable cloud) | PASS (tests `test_oauth*` / conformité) |
-| Vrai ChatGPT web via connecteur existant retargeté V4 | NOT_RUN — preuve MSI + Paul |
-| ChatGPT téléphone (plugin déjà installé) | NOT_RUN — FAQ : pas d'ajout MCP mobile ; usage installé non prouvé |
-| Workflow Published (ex. PMCAutonomous015) | NOT_RUN — ne pas conclure « limite Plus » sans preuve |
-| Création *nouveau* custom MCP sur Plus | NOT_RUN — UI à capturer ; distinct du connecteur existant |
+| Connecteur n8n existant (MSI : openai-mcp historique) | PASS local / NOT_RUN live session |
+| Bridge `:8772/mission015` → V4 `:8773` | PASS (code + tests) ; déploiement PC NOT_RUN |
+| Reachability ChatGPT cloud/phone | FAIL (127.0.0.1 only, no tunnel) |
+| ChatGPT téléphone | NOT_RUN jusqu'à tunnel + pastebacks |
+| Limite plan Plus | NOT_RUN (259/259 historiques ≠ entitlement fail) |
+| Free mobile Command Center | GATED |
 | Annonce « remote phone opérationnel » | INTERDITE sans preuve Paul |
