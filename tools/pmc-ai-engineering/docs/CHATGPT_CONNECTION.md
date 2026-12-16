@@ -5,6 +5,18 @@ sable cloud Linux avec le SDK MCP officiel (client Python `mcp` 2.3.0, y compris
 Personne n'a encore connecté un vrai ChatGPT à un vrai tunnel. Voir la section 9 « Ce qui n'est PAS validé » avant d'annoncer quoi que ce
 soit comme disponible.
 
+## 0. Install locale Windows V4 (Mission 017) vs bundle officiel
+
+| Élément | Install locale (opérationnelle) | Bundle officiel CI (Sandbox merge #243) |
+|---|---|---|
+| Racine | `C:\Users\paulm\PMC-AI-Engineering-V4` | zip `pmc-ai-engineering-4.0.1.zip` |
+| Version MCP | 4.0.1 sur `127.0.0.1:8773` | même code source après Apply |
+| SHA Apply locale | `95455d127943…` (pré-inclusion docs dans zip) | CI run `49681785334` → SHA256 `d5d0513c05af055a9166008f829335b1bef31b06227188e24ba83e61723d4a3e` (docs inclus) |
+| Rebuild local antérieur | — | SHA `33b9b5a91635…` (docs inclus, **≠** artefact CI final) |
+| OAuth / PIN / tunnel | **Non configurés** — STOP humain | N/A jusqu'à Apply + config Paul |
+
+Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans le zip CI. Un re-Apply optionnel avec le SHA CI aligne le tree app sur le bundle officiel ; ce n'est **pas** requis pour garder MCP/n8n locaux verts.
+
 ## 1. Ce que le serveur expose
 
 - Transport : MCP « streamable HTTP » (POST `/mcp`, réponse JSON unique, versions de protocole `2025-11-25`, `2025-06-18`,
@@ -159,10 +171,11 @@ Inchangés : `python -m pmc_ai token-create --name <n> --scopes read,write` (aff
 
 Rien n'a été exposé à Internet pendant ces travaux. Le serveur reste lié à `127.0.0.1` ; seul l'agent de tunnel local l'atteint.
 
-- **Cloudflare Tunnel** : `cloudflared tunnel --url http://127.0.0.1:8772` (tunnel nommé + domaine à vous pour une URL stable, indispensable car
-  `issuer` figure dans les métadonnées et dans chaque `iss`). Ajouter `"client_ip_header": "CF-Connecting-IP"` (en-tête documenté par Cloudflare) et,
+- **Cloudflare Tunnel** : `cloudflared tunnel --url http://127.0.0.1:<mcp_port>` (tunnel nommé + domaine à vous pour une URL stable, indispensable car
+  `issuer` figure dans les métadonnées et dans chaque `iss`). Sur l'install Windows V4 Apply Mission 017, `<mcp_port>` = **8773**
+  (`config/pmc-ai.json` → `ports.mcp`). Ajouter `"client_ip_header": "CF-Connecting-IP"` (en-tête documenté par Cloudflare) et,
   si possible, une règle Cloudflare Access / WAF limitée aux chemins `/mcp`, `/oauth/*` et `/.well-known/*`.
-- **Tailscale Funnel** : `tailscale funnel 8772` (HTTPS géré). L'en-tête d'IP cliente à utiliser n'a **pas** été vérifié ici ; en cas de doute,
+- **Tailscale Funnel** : `tailscale funnel <mcp_port>` (HTTPS géré ; ex. `8773`). L'en-tête d'IP cliente à utiliser n'a **pas** été vérifié ici ; en cas de doute,
   ne pas régler `client_ip_header` et accepter que les limites par IP soient globales.
 - **ngrok** : possible, URL instable sur l'offre gratuite ; ne rien acheter sans autorisation.
 
@@ -175,11 +188,13 @@ nom (un test garantit que la surface HTTP est une liste fermée), et ne pas réu
 
 Prérequis : un nom public HTTPS stable (tunnel nommé), AVENQO **Sandbox** seulement, aucun achat requis.
 
-1. `config.json` : activer OAuth comme en 3.4 (`issuer` = l'URL publique exacte, sans `/` final ni chemin).
-2. `python -m pmc_ai set-owner-pin` (saisie masquée, 8 caractères minimum). Sans PIN, aucune autorisation n'est possible.
-3. Lancer : `python -m pmc_ai serve --oauth-only` (ajouter `--embedded-worker` au besoin). Vérifier `health`
-   (bloc `auth` : `mode`, `oauth_enabled`, `oauth_active_grants`). Ne **pas** utiliser `--url-secret-path`.
-4. Ouvrir le tunnel (section 4) vers `http://127.0.0.1:8772`.
+1. Éditer `config/pmc-ai.json` (install Windows : `C:\Users\paulm\PMC-AI-Engineering-V4\config\pmc-ai.json`) : activer OAuth comme en 3.4
+   (`issuer` = l'URL publique exacte, sans `/` final ni chemin). Ne pas confondre avec un éventuel `config.json` générique des docs historiques.
+2. Depuis le venv de l'app : `python -m pmc_ai set-owner-pin` (saisie masquée, 8 caractères minimum). Sans PIN, aucune autorisation n'est possible.
+   **STOP agent** : seul Paul saisit le PIN — jamais dans le chat, jamais dans un log, jamais commit.
+3. Redémarrer le MCP en posture oauth-only (tâche planifiée `PMC-V4-MCP` ou `python -m pmc_ai serve --oauth-only`). Vérifier `GET /healthz` et le bloc `auth`.
+   Ne **pas** utiliser `--url-secret-path` pour ChatGPT.
+4. Ouvrir le tunnel (section 4) vers `http://127.0.0.1:<mcp_port>` (**8773** sur l'install V4 Windows Mission 017).
 5. Vérifier depuis une autre machine : `curl -s https://<hôte>/.well-known/oauth-protected-resource` renvoie `resource` = `https://<hôte>/mcp` et
    `curl -s https://<hôte>/.well-known/oauth-authorization-server` renvoie `issuer` = `https://<hôte>` (identiques caractère pour caractère aux valeurs de la
    config : ChatGPT compare `iss` sans normalisation). `curl -i -X POST https://<hôte>/mcp` doit renvoyer `401` avec `WWW-Authenticate: Bearer … resource_metadata=…`.
