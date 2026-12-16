@@ -47,11 +47,18 @@ Envelope (Sandbox): `{"op":"health"}` or `{"op":"submit_mission","args":{…}}` 
 | Hop | MSI status |
 |---|---|
 | localhost / docker→host | PASS |
-| ChatGPT cloud → n8n MCP | **FAIL** (bind 127.0.0.1; no tunnel) |
-| Phone tool call | **NOT_RUN** until public HTTPS to **n8n** MCP + Paul pastebacks |
+| ChatGPT cloud → n8n MCP | **FAIL** (bind 127.0.0.1; no tunnel; MSI recovering Dec 6–9 hostname) |
+| Phone tool call | **NOT_RUN** until public HTTPS to **n8n MCP paths only** + live proof |
 
-Tunnel **only** after Paul confirms intent; target historically **n8n** `:5678` MCP URL first (same connector origin), not a new V4 custom MCP, unless V4 OAuth is enabled on purpose.
+### Public ingress policy (Paul 2026-12-16)
+
+- **Public:** n8n `:5678` — `/mcp-server/*`, `/.well-known/*`, `/mcp-oauth/*` only (auth required).
+- **Never public:** n8n editor (`/`), `:8772`, `:8773`, `:11434`.
+- Example: `config/cloudflared.n8n-mcp-only.example.yml` · `docs/N8N_MCP_PUBLIC_INGRESS.md`.
+- Doctor: `python -m pmc_ai doctor-chatgpt-gateway`.
+
+**Pasteback:** ChatGPT `get_workflow_details` → exact string `Script error: The tool failed internally.` (Published + MCP on). Prefer `execute_workflow` once tunnel + bridge are green.
 
 ## Status keywords
 
-PASS / FAIL / NOT_RUN only. Owner guide: project store `docs/pmc-chatgpt-mcp-gateway.md`. Free mobile Command Center remains **GATED**.
+PASS / FAIL / NOT_RUN only. Owner guide: project store `docs/pmc-chatgpt-mcp-gateway.md`. Free mobile Command Center remains **GATED**. Cursor Local is **not** the mandatory engine.

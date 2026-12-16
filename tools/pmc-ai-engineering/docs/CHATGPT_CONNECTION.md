@@ -48,9 +48,9 @@ V4 séparé : `127.0.0.1:8773` (`4.0.1`, `POST /mcp` 401 Bearer ; OAuth `/.well-
 
 1. `bridge-mission015` sur `:8772` + bearers **locaux** (`CONNECTOR_RETARGET.md`).
 2. Aligner le nœud HTTP de `PMCAutonomous015` si le body diffère de `{"op":…}`.
-3. Pastebacks Paul (hostname connecteur, texte d'erreur, intention tunnel) — **séparés**.
-4. Tunnel public vers n8n MCP → web puis téléphone. Téléphone = **NOT_RUN** tant que non prouvé.
-5. Free mobile Command Center : **GATED** (guide store §5).
+3. Pastebacks Paul — **confirmés 2026-12-16** : `get_workflow_details` → `Script error: The tool failed internally.` (Published + MCP on).
+4. Tunnel HTTPS **MCP-only** vers n8n `:5678` (`/mcp-server/*`, `/.well-known/*`, `/mcp-oauth/*` ; jamais l'éditeur ; 8772/8773/11434 privés). MSI récupère d'abord le hostname Dec 6–9. Doctor : `python -m pmc_ai doctor-chatgpt-gateway`.
+5. Free mobile Command Center : **GATED** (guide store §5). Cursor Local n'est **pas** le moteur obligatoire.
 
 ## 1. Ce que le serveur expose
 
@@ -255,8 +255,7 @@ Prérequis : un nom public HTTPS stable (tunnel nommé), AVENQO **Sandbox** seul
 6. Dans ChatGPT (web) : Plugins > « + » > **Add custom MCP server** ; nom ; Server URL `https://<hôte>/mcp` ; Authentication = **OAuth** ;
    méthode d'enregistrement = **DCR** (dynamic client registration) ; ne fournir aucun identifiant statique. Lire l'avertissement de risque,
    « I understand and want to continue », puis **Create**. (Les libellés ont pu changer ; ils proviennent de la documentation du 2026-12-14.)
-   **Ne pas** utiliser un Custom GPT / workflow Published (ex. PMCAutonomous015) pour brancher le MCP — voir §0b. Préférer `chatgpt_tool_profile=plus_readonly`
-   (ou `command_center` sur Business) avant le premier scan.
+   **Chemin alternatif seulement** : cette section 5 = custom MCP **direct** vers V4. Le chemin **primaire** reste le connecteur n8n existant + `PMCAutonomous015` + `bridge-mission015` (§0b / `CONNECTOR_RETARGET.md`). Si vous êtes ici, préférer `chatgpt_tool_profile=plus_readonly` (ou `command_center` sur Business) avant le premier scan.
 7. Installer le plugin, puis lui demander d'appeler `system_health` (profil Plus) ou `health` (profil `full`). ChatGPT ouvre la page d'autorisation de **votre** serveur : vérifier l'hôte de retour
    (`chatgpt.com`), le nom du client et les portées, **saisir le PIN propriétaire dans cette page** (jamais dans le chat), puis « Autoriser ».
 8. Si la redirection est refusée (`invalid_redirect_uri`), lire l'URI exacte affichée dans la page de gestion du serveur de ChatGPT et l'ajouter à

@@ -1,0 +1,28 @@
+# EXAMPLE — Cloudflare Tunnel ingress for PMC ChatGPT connector (Sandbox).
+# Public: n8n MCP + OAuth discovery ONLY. Never the editor UI.
+# Private forever: 8772 (mission015 bridge), 8773 (V4 MCP), 11434 (Ollama).
+#
+# Replace YOUR_PUBLIC_HOSTNAME with the restored Dec 6–9 hostname (MSI recovers first)
+# or a new named tunnel hostname. Do NOT commit real credentials.
+#
+# cloudflared tunnel --config this-file.yml run
+
+tunnel: YOUR_TUNNEL_UUID
+credentials-file: /path/to/YOUR_TUNNEL_UUID.json
+
+ingress:
+  # MCP resource (ChatGPT connector Server URL ends with /mcp-server/http)
+  - hostname: YOUR_PUBLIC_HOSTNAME
+    path: /mcp-server/*
+    service: http://127.0.0.1:5678
+  # OAuth discovery + authorize/token/register used by the existing ChatGPT OAuth client
+  - hostname: YOUR_PUBLIC_HOSTNAME
+    path: /.well-known/*
+    service: http://127.0.0.1:5678
+  - hostname: YOUR_PUBLIC_HOSTNAME
+    path: /mcp-oauth/*
+    service: http://127.0.0.1:5678
+  # Explicit deny for everything else on this hostname (editor, webhooks UI, etc.)
+  - hostname: YOUR_PUBLIC_HOSTNAME
+    service: http_status:404
+  - service: http_status:404
