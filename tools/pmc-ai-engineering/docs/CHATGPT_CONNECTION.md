@@ -34,8 +34,11 @@ Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans l
 | `approve` | `authorize_publish`, `authorize_deploy` (jeton + PIN propriétaire + défi lié au commit) |
 | `orchestrate` | `orchestrator_tick` (n8n) |
 
-Alias historiques conservés : `list_agents`, `list_models`, `mission_progress`, `mission_diff`, `retry_mission`,
-`github_publish_preview`, `deploy_preview`.
+Alias (même schéma / même handler) :
+- historiques V4.0 : `list_agents`, `list_models`, `mission_progress`, `mission_diff`, `retry_mission`, `github_publish_preview`, `deploy_preview`
+- Command Center (brief Phase 3) : `system_health` → `health`, `agent_status` → `agents`, `model_status` → `models`
+
+Schémas d'entrée détaillés : `MCP_COMMAND_CENTER.md`.
 
 Chaque outil porte des annotations MCP (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
 
@@ -167,7 +170,21 @@ Inchangés : `python -m pmc_ai token-create --name <n> --scopes read,write` (aff
 60 s (`read` 120, `write` 30, `approve` 6, `orchestrate` 20), réglables via `mcp.rate_limits`. Contrôle d'`Origin` par défaut : `chatgpt.com`,
 `chat.openai.com`, `platform.openai.com` (`mcp.allowed_origins`) ; un appel sans `Origin` est accepté. Chaque appel est audité.
 
-## 4. Exposition par tunnel (durcie)
+## 4. Accès téléphone distant (sécurisé) — pas d'exposition nue
+
+But : piloter le Command Center depuis ChatGPT sur téléphone **sans** ouvrir Docker, Ollama, n8n, SQLite ni le dépôt en clair sur Internet.
+
+| Règle | Détail |
+|---|---|
+| Surface unique | Seul le MCP (`/mcp` + OAuth + `/.well-known/*`) traverse le tunnel HTTPS |
+| Auth | `oauth_only` + PIN propriétaire sur la page de consentement hôte ; scopes `read`/`write` par défaut (pas `approve` sauf décision explicite) |
+| Least privilege | Jeton OAuth lié à l'audience `<issuer>/mcp` ; `authorize_*` exige encore PIN + challenge commit même avec scope `approve` |
+| Interdit | `--host 0.0.0.0`, URL secrète seule, exposer `:11434` / `:5678` / ports legacy, tunnel vers autre service sur le même hostname |
+| Statut | Procédure documentée ; **NON VALIDÉ** avec vrai ChatGPT mobile tant que Paul n'a pas Apply + OAuth + tunnel sur son PC |
+
+Voir aussi §5 (brancher ChatGPT) et `MCP_COMMAND_CENTER.md` (outils). Ne **jamais** annoncer « téléphone distant opérationnel » sans rapport Apply + preuve OAuth locale.
+
+## 4b. Exposition par tunnel (durcie)
 
 Rien n'a été exposé à Internet pendant ces travaux. Le serveur reste lié à `127.0.0.1` ; seul l'agent de tunnel local l'atteint.
 

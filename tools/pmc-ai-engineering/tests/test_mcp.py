@@ -77,7 +77,8 @@ def test_tools_list_respects_scopes_and_has_no_exec_surface(server):
         assert not any(f in p.lower() for p in t["inputSchema"]["properties"] for f in ("command", "argv", "cmd", "shell", "path", "url", "script"))
     required = {"health", "list_agents", "list_models", "submit_mission", "mission_progress", "mission_logs", "mission_diff", "qa_results",
                 "mission_errors", "retry_mission", "suspend_mission", "cancel_mission", "github_publish_preview", "deploy_preview",
-                "authorize_publish", "authorize_deploy"}
+                "authorize_publish", "authorize_deploy", "system_health", "agent_status", "model_status",
+                "list_missions", "resume_mission", "mission_status", "diff_preview", "publication_preview"}
     assert required <= {t["name"] for t in tools}
 
 

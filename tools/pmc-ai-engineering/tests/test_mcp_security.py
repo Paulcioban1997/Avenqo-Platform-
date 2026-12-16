@@ -108,12 +108,19 @@ def test_authorize_with_wrong_scope_pin_or_sha_does_not_approve(server):
 
 def test_legacy_and_new_names_return_the_same_data(server):
     mid = make_ready(server, "same\n")
-    for new, old, args in (("agents", "list_agents", {}), ("models", "list_models", {}), ("mission_status", "mission_progress", {"mission_id": mid}),
-                           ("diff_preview", "mission_diff", {"mission_id": mid}), ("publication_preview", "github_publish_preview", {"mission_id": mid})):
+    pairs = (("agents", "list_agents", {}), ("models", "list_models", {}), ("mission_status", "mission_progress", {"mission_id": mid}),
+             ("diff_preview", "mission_diff", {"mission_id": mid}), ("publication_preview", "github_publish_preview", {"mission_id": mid}),
+             ("agents", "agent_status", {}), ("models", "model_status", {}))
+    for new, old, args in pairs:
         a, b = call(server, "admin", new, args), call(server, "admin", old, args)
         assert a["isError"] is False and b["isError"] is False
         norm = lambda d: re.sub(r'source=\\"[^\\"]*\\"', "source", json.dumps(d, sort_keys=True))  # noqa: E731
         assert norm(a["data"]) == norm(b["data"]), new
+    # health mutates audit_chain.records between calls; compare stable fields + shared handler.
+    h1, h2 = call(server, "admin", "health", {}), call(server, "admin", "system_health", {})
+    assert h1["isError"] is False and h2["isError"] is False
+    assert h1["data"]["version"] == h2["data"]["version"]
+    assert server["app"].tools["system_health"].fn is server["app"].tools["health"].fn
 
 
 def test_no_tool_accepts_commands_paths_or_urls(server):

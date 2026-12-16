@@ -481,13 +481,20 @@ class McpApp:
                 query={"type": "string", "maxLength": 200, "_req": True}, limit={"type": "integer", "minimum": 1, "maximum": 20}), self._t_memory_search, untrusted=True),
             T("orchestrator_tick", "orchestrate", "Run the next runnable mission in the background (used by n8n).", _s(), lambda a: self._t_tick()),
         ]
-        # Backward-compatible names from V4.0: same behaviour, same schema, still callable and listed.
-        legacy = {"list_agents": "agents", "list_models": "models", "mission_progress": "mission_status", "mission_diff": "diff_preview",
-                  "retry_mission": "retry", "github_publish_preview": "publication_preview", "deploy_preview": "deployment_preview"}
+        # Aliases: V4.0 legacy names + Phase 3 ChatGPT Command Center brief names (same fn/schema).
+        aliases = {
+            "list_agents": "agents", "list_models": "models",
+            "mission_progress": "mission_status", "mission_diff": "diff_preview",
+            "retry_mission": "retry", "github_publish_preview": "publication_preview",
+            "deploy_preview": "deployment_preview",
+            # Brief / phone Command Center vocabulary (canonical tools remain health/agents/models).
+            "system_health": "health", "agent_status": "agents", "model_status": "models",
+        }
         by = {t.name: t for t in tools}
-        for old, new in legacy.items():
+        for old, new in aliases.items():
             t = by[new]
-            tools.append(T(old, t.scope, f"[Deprecated alias of `{new}`] {t.desc}", {**t.schema, "properties": dict(t.schema["properties"])}, t.fn,
+            label = "Alias of" if old in ("system_health", "agent_status", "model_status") else "Deprecated alias of"
+            tools.append(T(old, t.scope, f"[{label} `{new}`] {t.desc}", {**t.schema, "properties": dict(t.schema["properties"])}, t.fn,
                            untrusted=t.untrusted, destructive=t.destructive, open_world=t.open_world))
         return tools
 
