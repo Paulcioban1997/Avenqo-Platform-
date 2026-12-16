@@ -168,14 +168,62 @@ def make_bridge_server(*, host: str, port: int, expected_token: str, upstream: s
         def log_message(self, *a: Any) -> None:
             return
 
+        def _drain_body(self) -> None:
+            """Consume unread POST bytes before error responses.
+
+            On Windows, closing with unread request body RSTs the socket (WinError 10053/10054)
+            before the client can read the 401 status — Bearer check must still fail, but the
+            body must be drained so urllib sees the JSON unauthorized response.
+            """
+            if getattr(self, "_body_consumed", False):
+                return
+            try:
+                n = int(self.headers.get("Content-Length", "0") or "0")
+            except ValueError:
+                n = 0
+            remaining = min(max(n, 0), max(MAX_BODY * 4, 1_048_576))
+            try:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, 65_536))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except (ConnectionError, TimeoutError, OSError):
+                pass
+            self._body_consumed = True
+
+        def _read_body(self) -> bytes:
+            try:
+                n = int(self.headers.get("Content-Length", "0") or "0")
+            except ValueError:
+                raise BridgeError(400, "bad length") from None
+            if n <= 0 or n > MAX_BODY:
+                raise BridgeError(413, "body size not allowed")
+            try:
+                raw = self.rfile.read(n)
+            except (ConnectionError, TimeoutError, OSError) as exc:
+                raise BridgeError(400, "body read failed") from exc
+            self._body_consumed = True
+            if len(raw) != n:
+                raise BridgeError(400, "incomplete body")
+            return raw
+
         def _send(self, code: int, body: dict[str, Any]) -> None:
+            if code >= 400:
+                self._drain_body()
             raw = json.dumps(body, ensure_ascii=False).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
+            if code >= 400:
+                self.send_header("Connection", "close")
+                self.close_connection = True
             self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.wfile.write(raw)
+            except (ConnectionError, BrokenPipeError, TimeoutError, OSError):
+                self.close_connection = True
 
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?")[0]
@@ -188,16 +236,14 @@ def make_bridge_server(*, host: str, port: int, expected_token: str, upstream: s
             path = self.path.split("?")[0]
             if path != "/mission015":
                 return self._send(404, {"error": "not found; POST /mission015"})
+            # Auth first (Bearer still required) — drain happens inside _send(401) on Windows.
             if not _token_ok(_bearer(self), expected_token):
                 return self._send(401, {"error": "unauthorized"})
             try:
-                n = int(self.headers.get("Content-Length", "0") or "0")
-            except ValueError:
-                return self._send(400, {"error": "bad length"})
-            if n <= 0 or n > MAX_BODY:
-                return self._send(413, {"error": "body size not allowed"})
-            try:
-                body = json.loads(self.rfile.read(n).decode("utf-8-sig"))
+                raw = self._read_body()
+                body = json.loads(raw.decode("utf-8-sig"))
+            except BridgeError as exc:
+                return self._send(exc.code, {"error": exc.message})
             except (UnicodeDecodeError, json.JSONDecodeError):
                 return self._send(400, {"error": "invalid JSON"})
             try:

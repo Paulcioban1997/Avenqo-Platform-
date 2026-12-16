@@ -38,13 +38,19 @@ class _FakeV4(threading.Thread):
                 return
 
             def do_POST(self):  # noqa: N802
-                n = int(self.headers.get("Content-Length", "0"))
-                body = json.loads(self.rfile.read(n))
+                n = int(self.headers.get("Content-Length", "0") or "0")
+                raw_in = self.rfile.read(n) if n > 0 else b"{}"
+                body = json.loads(raw_in.decode() or "{}")
                 parent.last = body
                 auth = self.headers.get("Authorization", "")
                 if auth != "Bearer v4-secret":
+                    raw = b'{"error":"unauthorized"}'
                     self.send_response(401)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Connection", "close")
                     self.end_headers()
+                    self.wfile.write(raw)
                     return
                 name = body["params"]["name"]
                 out = {"jsonrpc": "2.0", "id": 1,
@@ -92,7 +98,9 @@ def test_bridge_forwards_health_and_requires_bearer():
                                 upstream=fake.url, upstream_bearer="v4-secret")
     threading.Thread(target=bridge.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{bridge.server_address[1]}"
-    assert _post(base + "/mission015", "wrong", {"op": "health"})[0] == 401
+    # Unauth POST with body: must return 401 JSON (not WinError 10053 from unread body RST).
+    unauth_code, unauth_body = _post(base + "/mission015", "wrong", {"op": "health"})
+    assert unauth_code == 401 and unauth_body.get("error") == "unauthorized"
     code, body = _post(base + "/mission015", "local-secret", {"op": "health"})
     assert code == 200 and body["ok"] is True and body["tool"] == "system_health"
     assert body["data"]["tool"] == "system_health"
