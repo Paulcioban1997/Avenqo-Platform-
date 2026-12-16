@@ -10,7 +10,9 @@ Il ne touche jamais : l'installation PMC existante, le dépôt Sandbox, les secr
 ## Commande
 
 Il faut le zip d'origine (`pmc-ai-engineering-4.0.1.zip` dans `C:\Users\paulm\Downloads`) et son SHA-256 (résumé du
-job CI, voir `WINDOWS_INSTALL.md`). La commande, sur **une seule ligne**, vérifie d'abord le SHA-256 du zip
+job CI, voir `WINDOWS_INSTALL.md`). Après Mission 017 / PR #243, le SHA-256 du run vert `49681785334` est
+`d5d0513c05af055a9166008f829335b1bef31b06227188e24ba83e61723d4a3e` (à recopier dans `<SHA256_DU_RESUME_CI>`
+uniquement après contrôle du résumé de job). La commande, sur **une seule ligne**, vérifie d'abord le SHA-256 du zip
 (`Get-FileHash`) : si la valeur diffère ou si le zip est absent, elle s'arrête avant toute extraction et toute
 exécution. Sinon elle extrait le zip dans un dossier temporaire neuf et unique (aucune suppression récursive d'un
 chemin fixe), retire la marque « Mark of the Web » du zip vérifié (`Unblock-File`) et lance l'installateur avec

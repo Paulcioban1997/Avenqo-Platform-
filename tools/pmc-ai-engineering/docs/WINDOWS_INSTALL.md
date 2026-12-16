@@ -3,9 +3,17 @@
 Ce guide installe V4 **à côté** de l'installation PMC existante. Rien de ce qui existe n'est remplacé,
 arrêté ou réécrit. Le script par défaut ne change **rien** (aperçu seulement) : il faut ajouter `-Apply`.
 
-> Statut honnête : ce script a été testé dans le cloud avec un vrai PowerShell 7 (Linux) et des
-> exécutables simulés pour `docker`, `ollama`, `opencode`, `aider`. Il n'a **jamais** été exécuté sur
-> le PC de Paul. Voir la section « Ce qui reste NOT_RUN ».
+> **Mission 017 / PR #243** est fusionné dans `integration/avenqo-sandbox-latest-20261113`
+> (merge `f6da43b7`). Bundle CI vert (run `49681785334`) :
+> `pmc-ai-engineering-4.0.1.zip` · SHA-256
+> `d5d0513c05af055a9166008f829335b1bef31b06227188e24ba83e61723d4a3e`.
+> Remplacez `<SHA256_DU_RESUME_CI>` ci-dessous par cette valeur **après** avoir vérifié le résumé
+> du job (ne vous fiez pas seulement au fichier `.sha256` posé à côté du zip).
+
+> Statut honnête : la matrice CI (ubuntu+windows × 3.11/3.12) et le bootstrap documenté sont **PASS**.
+> Les trois commandes n'ont **pas** été relancées depuis le cloud sur le bureau Windows de Paul
+> (Docker Desktop / n8n / Ollama / Planificateur réels). Voir « Ce qui reste NOT_RUN » et la
+> checklist de vérification locale après `-Apply`.
 
 ## Ce que le script garantit (et vérifie lui-même)
 
@@ -52,11 +60,23 @@ $z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.1.zip"; $h="<SHA256_DU_RES
 
 Lire le rapport. S'il n'y a aucun `FAIL`, passer à l'étape suivante.
 
-**2. Apply (installe V4 à côté de l'existant)**
+**2. Apply (installe V4 à côté de l'existant, ou met à jour de façon idempotente)**
 
 ```powershell
 $z="$env:USERPROFILE\Downloads\pmc-ai-engineering-4.0.1.zip"; $h="<SHA256_DU_RESUME_CI>"; if ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne $h) { Write-Error "SHA-256 different: arret, rien n'a ete extrait ni execute." } else { Unblock-File -LiteralPath $z; $s=Join-Path $env:TEMP ("pmc-v4-"+[guid]::NewGuid().ToString("N")); Expand-Archive -LiteralPath $z -DestinationPath $s -ErrorAction Stop; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\windows\Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h -Apply }
 ```
+
+Sur le PC de Paul, le conteneur n8n s'appelle **`pmc-n8n`**. Après un DryRun OK, relancer **Apply**
+en ajoutant `-N8nContainer pmc-n8n` juste avant la fermeture `}` (même ligne, mêmes gardes SHA) :
+
+```text
+... Install-PMC-V4.ps1" -Bundle $z -ExpectedSha256 $h -Apply -N8nContainer pmc-n8n }
+```
+
+Re-Apply sur une V4 déjà présente : conserve `config\pmc-ai.json` et `adapters.json` (flags `enabled`),
+n'écrase pas les workflows n8n existants, ne redémarre pas un MCP V4 déjà actif (`X07-mcp` =
+`already running`), et ne touche pas Docker/legacy/Sandbox. Un second Apply avec le **même** zip
+met à jour `app\` via `Update-PmcAi.ps1` (sauvegarde `app-*` dans `backups\`).
 
 **3. Rollback (annule ce que cette installation a créé ; voir `ROLLBACK.md`)**
 
@@ -179,20 +199,38 @@ démarrage), transmis par variable d'environnement au processus de validation se
 écrit dans un rapport. Si un MCP V4 tourne déjà, la validation est `NOT_RUN` avec l'instruction de définir
 `$env:PMC_VALIDATION_TOKEN` ou de redémarrer le MCP.
 
-## Ce qui reste NOT_RUN (non testé sur le PC de Paul)
+## Checklist locale après `-Apply` (PASS / FAIL / NOT_RUN)
 
+À remplir depuis le rapport `data\install-reports\install-<horodatage>.md` **sur le PC** (le cloud
+ne peut pas cocher ces lignes pour vous) :
+
+| Composant | Étapes typiques | Attendu |
+|---|---|---|
+| Git / dépôt Sandbox | G01, Z02, S01 | PASS ; Sandbox non modifié |
+| Python 3.10+ / venv / SQLite | G02, X03a | PASS |
+| Docker (inventaire seul) | G03, Z04 | PASS ; aucun stop/rm réseau |
+| n8n (`-N8nContainer pmc-n8n`) | X05 | PASS ; workflows existants intacts ; nouveaux inactifs |
+| Ollama / modèles | G04, config models | PASS ou NOT_RUN si absent |
+| Aider / OpenCode | AD-* | PASS si détectés ; sinon NOT_RUN |
+| MCP + healthz | X07-mcp, X08-V02 | PASS (`pmc-ai-engineering` 4.0.1) |
+| OAuth / ChatGPT | — | NOT_RUN tant que tunnel + PIN non faits |
+| Mission manager / workers | — | NOT_RUN tant que MCP OAuth non branché |
+| Watchdog / tâches `PMC-V4-*` | X06 | PASS sur Windows ; reprise après reboot = NOT_RUN jusqu'au test manuel |
+| Rollback | R90 | PASS si vous testez `-Rollback -Apply` |
+
+## Ce qui reste NOT_RUN (non testé depuis le cloud sur le PC de Paul)
+
+- Relance des **trois commandes** ci-dessus dans Windows PowerShell 5.1 sur le bureau de Paul
+  (CI = pwsh 7 + shims ; un Apply local antérieur a réussi, mais le SHA CI actuel doit être rejoué).
 - Inscription réelle au Planificateur de tâches Windows et redémarrage automatique.
 - DPAPI (protection/lecture des secrets) : seulement empreinte des fichiers, aucun déchiffrement.
-- Compatibilité PowerShell 5.1 : les scripts sont ASCII, vérifiés avec PSScriptAnalyzer (profil Windows PowerShell
-  5.1) et un test d'opérateurs PowerShell 7, mais exécutés seulement avec pwsh 7 dans le cloud ; l'exécution réelle
-  sous 5.1 (dont les trois commandes ci-dessus) reste à confirmer.
 - Recherche du propriétaire d'un port sous Windows (`Get-NetTCPConnection` + `Win32_Process`, nécessite parfois
   les droits administrateur pour lire la ligne de commande d'un autre compte) : testée seulement avec la lecture
-  `/proc` de Linux.
-- Docker, n8n, Ollama, OpenCode, Aider, Codex CLI réels (le cloud utilise des exécutables simulés, étiquetés).
-  Le format réel de sortie de `n8n list:workflow` n'a été testé que sur une simulation.
-- Connecteur ChatGPT, mission pilotée par un modèle local, relance après redémarrage du PC.
-- La disposition exacte de l'installation existante sur le PC est inconnue : la détection est générique.
-- Installation réelle des prérequis depuis des installeurs épinglés.
+  `/proc` de Linux dans le harness cloud.
+- Docker Desktop, n8n, Ollama, OpenCode, Aider, Codex CLI **réels** dans *cette* session cloud
+  (la matrice utilise des exécutables simulés). Un Apply local Mission 017 a déjà vu les vrais outils —
+  revalider après mise à jour du zip `d5d0513c…`.
+- Connecteur ChatGPT, mission pilotée par un modèle local via OAuth distant.
+- Installation réelle des prérequis depuis des installeurs épinglés (`-InstallPrereqs`).
 
 Preuves de test et validations restantes : voir `QA_EVIDENCE.md`.
