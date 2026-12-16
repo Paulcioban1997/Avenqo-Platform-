@@ -60,8 +60,17 @@ class BridgeError(Exception):
 
 
 def _bearer(handler: BaseHTTPRequestHandler) -> str:
-    h = handler.headers.get("Authorization", "")
-    return h[7:].strip() if h.lower().startswith("bearer ") else ""
+    """Extract shared secret from Authorization or X-PMC-Mission015-Token.
+
+    n8n Header Auth may send ``Authorization: Bearer <token>`` or the raw token.
+    """
+    custom = (handler.headers.get("X-PMC-Mission015-Token") or "").strip()
+    if custom:
+        return custom
+    h = (handler.headers.get("Authorization") or "").strip()
+    if h.lower().startswith("bearer "):
+        return h[7:].strip()
+    return h
 
 
 def _token_ok(presented: str, expected: str) -> bool:
@@ -72,6 +81,30 @@ def _token_ok(presented: str, expected: str) -> bool:
     return hmac.compare_digest(a, b)
 
 
+def _unwrap_body(body: Any) -> dict[str, Any]:
+    """Normalize n8n HTTP node wrappers to a flat op dict."""
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise BridgeError(400, "invalid JSON string body") from exc
+    if not isinstance(body, dict):
+        raise BridgeError(422, "body must be a JSON object")
+    # Common n8n / webhook envelopes
+    for key in ("body", "json", "data", "payload"):
+        inner = body.get(key)
+        if isinstance(inner, str):
+            try:
+                inner = json.loads(inner)
+            except json.JSONDecodeError:
+                continue
+        if isinstance(inner, dict) and (
+            "op" in inner or "operation" in inner or "tool" in inner or "args" in inner
+        ):
+            return inner
+    return body
+
+
 def parse_mission015(body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Map mission015 JSON to (tool_name, arguments).
 
@@ -79,9 +112,9 @@ def parse_mission015(body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     - ``{\"op\": \"health\"}``
     - ``{\"op\": \"submit_mission\", \"args\": {...}}``
     - ``{\"op\": \"submit\", \"title\": \"...\", \"goal\": \"...\", \"repo\": \"...\"}`` (flat args)
+    - n8n wrappers: ``{\"body\": {...}}`` / ``{\"json\": {...}}``
     """
-    if not isinstance(body, dict):
-        raise BridgeError(422, "body must be a JSON object")
+    body = _unwrap_body(body)
     op = body.get("op") or body.get("operation") or body.get("tool")
     if not isinstance(op, str) or not op.strip():
         raise BridgeError(422, "missing op (use health, submit_mission, mission_status, …)")

@@ -16,6 +16,8 @@ def test_parse_ops_map_to_command_center_tools():
     assert parse_mission015({"op": "submit", "title": "t", "goal": "g", "repo": "proj"})[0] == "submit_mission"
     tool, args = parse_mission015({"op": "mission_status", "args": {"mission_id": "m-0123456789ab"}})
     assert tool == "mission_status" and args == {"mission_id": "m-0123456789ab"}
+    assert parse_mission015({"body": {"op": "health"}}) == ("system_health", {})
+    assert parse_mission015({"json": '{"op":"agents"}'})[0] == "agent_status"
     with pytest.raises(Exception):
         parse_mission015({})
     assert "system_health" in OP_TO_TOOL.values()
@@ -63,10 +65,16 @@ class _FakeV4(threading.Thread):
         return f"http://127.0.0.1:{self.srv.server_address[1]}"
 
 
-def _post(url: str, token: str, body: dict) -> tuple[int, dict]:
+def _post(url: str, token: str, body: dict, *, header: str = "bearer") -> tuple[int, dict]:
     raw = json.dumps(body).encode()
-    req = urllib.request.Request(url, data=raw, method="POST",
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+    headers = {"Content-Type": "application/json"}
+    if header == "bearer":
+        headers["Authorization"] = f"Bearer {token}"
+    elif header == "raw_auth":
+        headers["Authorization"] = token
+    elif header == "x_pmc":
+        headers["X-PMC-Mission015-Token"] = token
+    req = urllib.request.Request(url, data=raw, method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             return r.status, json.loads(r.read())
@@ -86,6 +94,8 @@ def test_bridge_forwards_health_and_requires_bearer():
     assert code == 200 and body["ok"] is True and body["tool"] == "system_health"
     assert body["data"]["tool"] == "system_health"
     assert fake.last["params"]["name"] == "system_health"
+    assert _post(base + "/mission015", "local-secret", {"body": {"op": "health"}}, header="raw_auth")[0] == 200
+    assert _post(base + "/mission015", "local-secret", {"op": "health"}, header="x_pmc")[0] == 200
     hz = urllib.request.urlopen(base + "/healthz", timeout=5)
     assert json.loads(hz.read())["service"] == "pmc-mission015-bridge"
     bridge.shutdown()

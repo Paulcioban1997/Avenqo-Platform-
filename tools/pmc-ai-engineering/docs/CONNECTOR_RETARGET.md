@@ -30,17 +30,21 @@ n8n  --POST /mission015-->  127.0.0.1:8772  (bridge-mission015)
 ```
 
 ```powershell
-# Terminal A — V4 MCP already running on 8773 (Apply / scheduled task)
-# Terminal B — bridge (loopback only). Tokens stay on the PC; never paste into ChatGPT.
+# V4 MCP already on 8773 (Apply / PMC-*-MCP task). Bridge is PRIVATE — no Cursor required.
+# Prefer DPAPI secrets (Set-PmcSecret) + scheduled task:
+.\windows\Register-Mission015Bridge.ps1
+Start-ScheduledTask -TaskName '<prefix>-Mission015-Bridge'
+# Or one-shot:
+.\windows\Start-Mission015Bridge.ps1
+# CLI equivalent:
 $env:PMC_MISSION015_TOKEN = "<local shared bearer matching n8n HTTP auth to :8772>"
-$env:PMC_V4_MCP_BEARER    = "<local pmc_… token with needed scopes>"   # or same as above if one token
+$env:PMC_V4_MCP_BEARER    = "<local pmc_… token with needed scopes>"
 $env:PMC_V4_MCP_URL       = "http://127.0.0.1:8773"
 python -m pmc_ai bridge-mission015 --port 8772
-# GET http://127.0.0.1:8772/healthz  → service=pmc-mission015-bridge
-# POST /mission015 {"op":"health"} with Bearer → system_health via V4
+python -m pmc_ai doctor-chatgpt-gateway
 ```
 
-Envelope (Sandbox): `{"op":"health"}` or `{"op":"submit_mission","args":{…}}` or flat submit fields. Ops map to Command Center tools (`system_health`, `submit_mission`, …). If the live `PMCAutonomous015` body differs, adjust the workflow JSON **or** extend `parse_mission015` — do not invent ChatGPT-side secrets.
+Envelope (Sandbox): `{"op":"health"}`, n8n wrappers `{"body":{…}}` / `{"json":{…}}`, or flat submit fields. Auth: `Authorization: Bearer …`, raw Authorization token, or `X-PMC-Mission015-Token`. Ops map to Command Center tools. Never paste bearers into ChatGPT.
 
 ## Reachability (phone / cloud)
 
