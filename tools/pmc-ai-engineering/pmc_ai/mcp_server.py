@@ -279,6 +279,9 @@ class McpApp:
         return {"id": m["id"], "title": m["title"], "repo": m["repo"], "status": m["status"], "stage": m["stage"],
                 "attempts": m["attempts"], "max_attempts": m["max_attempts"], "last_error": m["last_error"],
                 "next_run_at": m["next_run_at"], "head_sha": cp.get("edit_head"), "model": cp.get("model"),
+                "mode": cp.get("mission_mode") or (m.get("payload") or {}).get("mode"),
+                "no_modify": cp.get("no_modify"),
+                "report_path": cp.get("report_path"),
                 "qa_passed": cp.get("qa", {}).get("passed"), "review_passed": cp.get("review", {}).get("passed")}
 
     def _t_health(self) -> dict[str, Any]:
@@ -313,6 +316,10 @@ class McpApp:
         for k in ("base_ref", "size", "role", "commit_message"):
             if k in a:
                 payload[k] = a[k]
+        if "mode" in a:
+            payload["mode"] = a["mode"]
+        if a.get("no_modify"):
+            payload["no_modify"] = True
         if "files_hint" in a:
             payload["files_hint"] = a["files_hint"]
         if "est_lines" in a:
@@ -322,11 +329,23 @@ class McpApp:
                 payload["edits"] = validate_edits(a["edits"])
             except EditError as exc:
                 raise ToolError(f"invalid edits: {exc}") from exc
+            # Structured edits imply DEVELOP; refuse conflicting AUDIT/MONITOR modes.
+            if payload.get("mode") in ("AUDIT_READ_ONLY", "MONITOR"):
+                raise ToolError("edits cannot be combined with AUDIT_READ_ONLY or MONITOR")
         title = scrub_secrets(a["title"])[:200]
         goal = scrub_secrets(a["goal"])[:8000]
+        # Route early so clients see the mode in the submit response (deterministic).
+        from .mission_mode import classify_mission
+        try:
+            plan = classify_mission(title=title, goal=goal, payload=payload)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        if plan.no_modify and payload.get("edits"):
+            raise ToolError(f"mode {plan.mode} forbids edits")
         mid = self.store.submit(title=title, goal=goal, repo=a["repo"], payload=payload, priority=a.get("priority", 5),
                                 max_attempts=self.cfg["limits"]["max_attempts"])
-        return {"mission_id": mid, "status": state.QUEUED}
+        return {"mission_id": mid, "status": state.QUEUED, "mode": plan.mode, "mode_reason": plan.reason,
+                "capabilities": sorted(plan.capabilities), "no_modify": plan.no_modify}
 
     def _get(self, mid: str) -> dict[str, Any]:
         try:
@@ -450,6 +469,14 @@ class McpApp:
                state.FAILED: "Read mission_errors, then retry if appropriate.", state.DONE: "Deployed and verified on the Sandbox."}.get(st, "In progress.")
         return {
             "mission": self._mission_summary(m), "environment": publish_guard.ENVIRONMENT,
+            "mode": cp.get("mission_mode"), "mode_reason": cp.get("mission_mode_reason"),
+            "no_modify": cp.get("no_modify"),
+            "integrity": cp.get("integrity"),
+            "findings": (cp.get("findings") or [])[:50],
+            "blockers": cp.get("blockers") or [],
+            "timeouts": cp.get("timeouts") or [],
+            "report_path": cp.get("report_path"),
+            "structured_report": cp.get("structured_report"),
             "timeline": timeline,
             "qa": {"passed": qa.get("passed"), "steps": [{"name": x.get("name"), "passed": x.get("passed"), "exit_code": x.get("exit_code"),
                                                           "seconds": x.get("seconds"), "timed_out": x.get("timed_out")} for x in qa.get("steps", [])]},
@@ -489,7 +516,10 @@ class McpApp:
             files_hint={"type": "array", "items": {"type": "string"}, "maxItems": 30}, size={"type": "string", "enum": ["S", "M", "L", "XL"]},
             role={"type": "string", "enum": sorted(ROLES)}, base_ref={"type": "string", "pattern": REF, "maxLength": 120},
             est_lines={"type": "integer", "minimum": 0, "maximum": 100000}, priority={"type": "integer", "minimum": 1, "maximum": 9},
-            commit_message={"type": "string", "maxLength": 200}, edits={"type": "object"})
+            commit_message={"type": "string", "maxLength": 200}, edits={"type": "object"},
+            mode={"type": "string", "enum": ["AUDIT_READ_ONLY", "DEVELOP", "MONITOR"],
+                  "description": "V4.0.2 intelligent mission mode. AUDIT_READ_ONLY/MONITOR never enter edit."},
+            no_modify={"type": "boolean", "description": "Force AUDIT_READ_ONLY when true."})
         diff_schema = lambda: _s(**mid, max_chars={"type": "integer", "minimum": 1000, "maximum": 60000})  # noqa: E731
         tools = [
             T("health", "read", "System health: queue counts, quota, heavy-model holder, services, audit chain.", _s(), lambda a: self._t_health()),

@@ -21,7 +21,8 @@ STRUCTURAL_KEYS = frozenset({
     "id", "mission_id", "status", "stage", "repo", "kind", "name", "model", "provider", "tier", "role", "phase", "level", "rule", "action",
     "environment", "state", "to", "from", "ts", "created_at", "updated_at", "next_run_at", "head_sha", "base_sha", "sha", "branch",
     "target_branch", "compare_url", "pr_url", "version", "scope", "outcome", "tool", "mode", "base", "publish_challenge", "deploy_challenge",
-    "published_sha", "merged_sha", "published_branch",
+    "published_sha", "merged_sha", "published_branch", "mission_mode", "no_modify", "capabilities", "mode_reason", "tree_hash",
+    "unchanged", "schema",
 })
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _OPEN = re.compile(r"<\s*(/?)\s*untrusted", re.I)

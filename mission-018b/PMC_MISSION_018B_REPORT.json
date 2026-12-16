@@ -1,0 +1,213 @@
+{
+  "mission": "018-B",
+  "status": "READY_FOR_REVIEW",
+  "america_toronto": "2026-12-16",
+  "agent_id": "bc-58526829-80a9-533b-91f2-a1711ac48a74",
+  "live_root": "C:\\Users\\paulm\\PMC-AI-Engineering-V4",
+  "live_version_still": "4.0.1",
+  "dev_root": "C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV",
+  "dev_branch": "cursor/pmc-v402-mission-018b-8a74",
+  "git_source": {
+    "clone": "C:\\Users\\paulm\\AVENQO-Sandbox-V4",
+    "remote": "https://github.com/Paulcioban1997/Avenqo-Platform-.git",
+    "baseline": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7"
+  },
+  "modified_and_new_files": [
+    "tools/pmc-ai-engineering/pmc_ai/__init__.py",
+    "tools/pmc-ai-engineering/pmc_ai/mcp_server.py",
+    "tools/pmc-ai-engineering/pmc_ai/pipeline.py",
+    "tools/pmc-ai-engineering/pmc_ai/untrusted.py",
+    "tools/pmc-ai-engineering/pyproject.toml",
+    "tools/pmc-ai-engineering/pmc_ai/integrity_guard.py",
+    "tools/pmc-ai-engineering/pmc_ai/mission_mode.py",
+    "tools/pmc-ai-engineering/pmc_ai/mission_report.py",
+    "tools/pmc-ai-engineering/pmc_ai/notify_dedupe.py",
+    "tools/pmc-ai-engineering/tests/test_integrity_guard_v402.py",
+    "tools/pmc-ai-engineering/tests/test_mission_mode_v402.py",
+    "tools/pmc-ai-engineering/tests/test_notify_dedupe_v402.py",
+    "tools/pmc-ai-engineering/tests/test_pipeline_modes_v402.py"
+  ],
+  "t01_t16": {
+    "mission": "018-B",
+    "controls": [
+      {
+        "id": "T01",
+        "title": "Git source of installed V4.0.1 identified (#248 2d476a07)",
+        "status": "PASS",
+        "evidence": {
+          "dev_head": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7",
+          "merge_base_248": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7",
+          "remote": "https://github.com/Paulcioban1997/Avenqo-Platform-.git",
+          "local_clone": "C:\\Users\\paulm\\AVENQO-Sandbox-V4"
+        }
+      },
+      {
+        "id": "T02",
+        "title": "Independent DEV worktree isolated from live Apply root",
+        "status": "PASS",
+        "evidence": {
+          "dev": "C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV",
+          "live": "C:\\Users\\paulm\\PMC-AI-Engineering-V4",
+          "dev_version_line": [
+            "__version__ = \"4.0.2\""
+          ],
+          "live_version_line": [
+            "__version__ = \"4.0.1\""
+          ]
+        }
+      },
+      {
+        "id": "T03",
+        "title": "Live V4.0.1 still serving; not replaced/restarted by this mission",
+        "status": "PASS",
+        "evidence": {
+          "8773": {
+            "ok": true,
+            "service": "pmc-ai-engineering",
+            "version": "4.0.1",
+            "auth_mode": "bearer_or_oauth",
+            "oauth_enabled": false,
+            "chatgpt_tool_profile": "full",
+            "tools_listed": 32
+          },
+          "8772": {
+            "ok": true,
+            "service": "pmc-mission015-bridge",
+            "version": "4.0.1",
+            "upstream": "http://127.0.0.1:8773",
+            "path": "/mission015"
+          }
+        }
+      },
+      {
+        "id": "T04",
+        "title": "DEV package version is 4.0.2",
+        "status": "PASS",
+        "evidence": {
+          "version": "4.0.2"
+        }
+      },
+      {
+        "id": "T05",
+        "title": "Intelligent Mission Router classifies AUDIT/DEVELOP/MONITOR",
+        "status": "PASS",
+        "evidence": {
+          "pytest_ok": true,
+          "tail": ".................                                                        [100%]\n"
+        }
+      },
+      {
+        "id": "T06",
+        "title": "AUDIT_READ_ONLY never enters edit stage",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_audit_skips_edit_and_keeps_tree"
+        }
+      },
+      {
+        "id": "T07",
+        "title": "MONITOR completes without edit (DONE)",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_monitor_completes_without_edit"
+        }
+      },
+      {
+        "id": "T08",
+        "title": "DEVELOP path still edits (015/016/017 compat)",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_develop_still_edits"
+        }
+      },
+      {
+        "id": "T09",
+        "title": "Integrity Guard before/after audit (unchanged tree)",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_audit_skips_edit_and_keeps_tree + integrity tests"
+        }
+      },
+      {
+        "id": "T10",
+        "title": "Uncommitted/untracked local mod detection",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_detect_preexisting_mods_git"
+        }
+      },
+      {
+        "id": "T11",
+        "title": "Structured JSON mission reports with evidence paths",
+        "status": "PASS",
+        "evidence": {
+          "module": "pmc_ai/mission_report.py"
+        }
+      },
+      {
+        "id": "T12",
+        "title": "Deny-by-default: authorize_publish denied for AUDIT",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_authorize_denied_for_audit"
+        }
+      },
+      {
+        "id": "T13",
+        "title": "Instruction-injection scan on audit model output",
+        "status": "PASS",
+        "evidence": {
+          "evidence": "pipeline._stage_audit_findings calls untrusted.scan"
+        }
+      },
+      {
+        "id": "T14",
+        "title": "Deduped terminal/log notifications",
+        "status": "PASS",
+        "evidence": {
+          "covered_by": "test_notify_dedupe_v402"
+        }
+      },
+      {
+        "id": "T15",
+        "title": "MCP mode param + Mission015 bridge CLI preserved",
+        "status": "PASS",
+        "evidence": {
+          "bridge_module": true,
+          "cli_bridge": true,
+          "mcp_mode_enum": true
+        }
+      },
+      {
+        "id": "T16",
+        "title": "Non-regression suite (pipeline/edit/state/mcp/publish/router)",
+        "status": "PASS",
+        "evidence": {
+          "pytest_ok": true,
+          "tail": "........................................................................ [ 56%]\n........................................................                 [100%]\n"
+        }
+      }
+    ],
+    "summary": {
+      "PASS": 16,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT_RUN": 0
+    },
+    "status": "READY_FOR_REVIEW"
+  },
+  "models_used": [
+    "scripted providers in unit tests",
+    "Ollama preferred at runtime (unchanged)"
+  ],
+  "forbidden_actions_not_taken": [
+    "live replace",
+    "live restart",
+    "secret changes",
+    "push",
+    "merge",
+    "deploy",
+    "AVENQO/FISQORA/payments"
+  ],
+  "install": "NOT_DONE_AWAITING_PAUL"
+}

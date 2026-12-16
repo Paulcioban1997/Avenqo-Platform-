@@ -1,0 +1,77 @@
+{
+    "docker_ok":  true,
+    "live_checked_files":  40,
+    "manifest_mismatches":  [
+                                {
+                                    "live":  "53b1b5258d1ef33fbcadff0853718abc448d0b3e8c974389a92b61d2ca01c163",
+                                    "src":  "53b1b5258d1ef33fbcadff0853718abc448d0b3e8c974389a92b61d2ca01c163",
+                                    "manifest":  "cddebde9c7520c2dae08b55c7d067845c8389f4c2cdd90116ed6908c3cb60117",
+                                    "rel":  "pmc_ai/cli.py"
+                                },
+                                {
+                                    "live":  "206bce4b4235ac29af7111719f22b3ffe996aac6abd66685bd9fd63121567181",
+                                    "src":  "206bce4b4235ac29af7111719f22b3ffe996aac6abd66685bd9fd63121567181",
+                                    "manifest":  "97e4e23f48d1cdb96c27e9bdd3c343ae8502f338790a97eb98da4bab05bf2e91",
+                                    "rel":  "pmc_ai/mcp_server.py"
+                                },
+                                {
+                                    "live":  "abf524c5bc33994a1642c8f4d31b99ddd604826ea0990588d0f2b0a0a78b4b36",
+                                    "src":  "abf524c5bc33994a1642c8f4d31b99ddd604826ea0990588d0f2b0a0a78b4b36",
+                                    "manifest":  "ca005be86633b8936bca6ba3e12a31a99959757680d518bf3bc6ead2311e29e0",
+                                    "rel":  "pmc_ai/oauth.py"
+                                },
+                                {
+                                    "live":  "670873af3bb76139e398bbf91413b72bb85d6a979333c7f888205f3f68fe5d8a",
+                                    "src":  "9a7e18ba606cb8a3f0bd1f43d4974e0570bb24ebc8e801d9bbca94c1149ed2e1",
+                                    "manifest":  "9a7e18ba606cb8a3f0bd1f43d4974e0570bb24ebc8e801d9bbca94c1149ed2e1",
+                                    "rel":  "pmc_ai/providers.py"
+                                },
+                                {
+                                    "live":  "bfe95718451ade8e6b98135c86eb784e6276aa10eabcafad710e165b219f30d4",
+                                    "src":  "a6425fc47aeda5ac41c177cebea55b467df1ef2eaf7943e65ff482a13659c224",
+                                    "manifest":  "a6425fc47aeda5ac41c177cebea55b467df1ef2eaf7943e65ff482a13659c224",
+                                    "rel":  "pmc_ai/recovery.py"
+                                },
+                                {
+                                    "live":  "1e5e22a4e7138396efb1754c80cb2df0ad0bae7939e91dc668603e4eee4a0336",
+                                    "src":  "b35bcc0bf23c20a602c466dfcfbdb130c1484791dbf5c6726265de188293e4c9",
+                                    "manifest":  "b35bcc0bf23c20a602c466dfcfbdb130c1484791dbf5c6726265de188293e4c9",
+                                    "rel":  "pmc_ai/runtime.py"
+                                }
+                            ],
+    "live_only_or_unmanifested":  [
+                                      "pmc_ai/gateway_doctor.py",
+                                      "pmc_ai/mission015_bridge.py"
+                                  ],
+    "live_vs_git_248_diffs":  [
+                                  {
+                                      "git":  "c52756914b598f9eef7c44b124a40859b7661994bf81cef3654b2c53d08bed6b",
+                                      "status":  "differ",
+                                      "live":  "859346b3506792b1ecfcb258d91f6ceb373efeb149ef7b236e1dd2477ece623c",
+                                      "rel":  "pmc_ai/mission015_bridge.py"
+                                  },
+                                  {
+                                      "git":  "9a7e18ba606cb8a3f0bd1f43d4974e0570bb24ebc8e801d9bbca94c1149ed2e1",
+                                      "status":  "differ",
+                                      "live":  "670873af3bb76139e398bbf91413b72bb85d6a979333c7f888205f3f68fe5d8a",
+                                      "rel":  "pmc_ai/providers.py"
+                                  },
+                                  {
+                                      "git":  "a6425fc47aeda5ac41c177cebea55b467df1ef2eaf7943e65ff482a13659c224",
+                                      "status":  "differ",
+                                      "live":  "bfe95718451ade8e6b98135c86eb784e6276aa10eabcafad710e165b219f30d4",
+                                      "rel":  "pmc_ai/recovery.py"
+                                  },
+                                  {
+                                      "git":  "b35bcc0bf23c20a602c466dfcfbdb130c1484791dbf5c6726265de188293e4c9",
+                                      "status":  "differ",
+                                      "live":  "1e5e22a4e7138396efb1754c80cb2df0ad0bae7939e91dc668603e4eee4a0336",
+                                      "rel":  "pmc_ai/runtime.py"
+                                  }
+                              ],
+    "source_repo":  "C:\\Users\\paulm\\AVENQO-Sandbox-V4",
+    "source_remote":  "https://github.com/Paulcioban1997/Avenqo-Platform-.git",
+    "baseline_commit":  "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7",
+    "dev_worktree":  "C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV",
+    "branch":  "cursor/pmc-v402-mission-018b-8a74"
+}

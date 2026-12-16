@@ -46,3 +46,20 @@ Status: prompt **PASS** prepared · execution **NOT_RUN** · publish **GATED** (
 2. Paul: ChatGPT prompt (web) → health → reversible submit → status/diff/QA — **no** authorize_publish.
 3. Phone pilot matrix in operational report.
 4. Optional: clear V07 Codex failover on official Apply report (separate MSI track).
+
+---
+
+## Mission 018-B — V4.0.2 DEV (2026-12-16 America/Toronto)
+
+**Status: READY_FOR_REVIEW** — waiting for Paul's explicit authorization before any V4.0.2 install.
+
+| Item | Result |
+|---|---|
+| Live engine `C:\Users\paulm\PMC-AI-Engineering-V4` | **PRESERVED** (still healthz 4.0.1; no restart) |
+| Git source | `AVENQO-Sandbox-V4` → `Avenqo-Platform-` @ `#248` `2d476a07` |
+| DEV worktree | `C:\Users\paulm\PMC-AI-Engineering-V4.0.2-DEV` branch `cursor/pmc-v402-mission-018b-8a74` |
+| Features | Mission modes AUDIT_READ_ONLY / DEVELOP / MONITOR; integrity guard; structured reports; deny-by-default; injection scan; notify dedupe |
+| T01–T16 | **16 PASS / 0 FAIL** |
+| Install / replace live | **NOT DONE** (gated) |
+
+Reports: `C:\Users\paulm\PMC-AI-Engineering-V4.0.2-DEV\mission-018b\PMC_MISSION_018B_REPORT.md`
