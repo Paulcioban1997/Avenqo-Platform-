@@ -63,12 +63,23 @@ if n == 0:
     time.sleep(float(sys.argv[2]))
 '''
 
-POISON_QA = '''"""A poison QA step: it kills the worker process that launched it (SIGKILL) every single time."""
-import os, pathlib, signal, sys
+POISON_QA = '''"""A poison QA step: it hard-kills the worker process that launched it every single time."""
+import os, pathlib, signal, subprocess, sys, time
 d = pathlib.Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True)
 n = len(list(d.glob("run-*")))
 (d / f"run-{n}").write_text(str(os.getppid()))
-os.kill(os.getppid(), signal.SIGKILL)
+ppid = os.getppid()
+if sys.platform == "win32":
+    # SIGTERM maps to TerminateProcess on Windows (Python 3.8+); also taskkill the tree as belt-and-braces.
+    try:
+        os.kill(ppid, signal.SIGTERM)
+    except OSError:
+        pass
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(ppid)], capture_output=True, timeout=30)
+    time.sleep(0.3)
+    os._exit(99)
+else:
+    os.kill(ppid, signal.SIGKILL)
 '''
 
 GATED_QA = '''"""QA step held open by the test: run n records its parent (the worker), then waits for gate-n whose content is the exit code."""
@@ -100,9 +111,20 @@ class Proc:
         return self.p.poll() is None
 
     def kill9(self) -> None:
-        """kill -9 of THIS process only (children are orphaned, exactly like a real crash / OOM kill)."""
-        os.kill(self.p.pid, signal.SIGKILL)
-        self.p.wait(timeout=10)
+        """Hard-kill this worker.
+
+        On Unix this is SIGKILL of the process only (children may be orphaned — matches OOM/crash).
+        On Windows, taskkill without /T often leaves cmd.exe/.cmd children (aider/opencode) holding
+        worktree locks, so we kill the tree; tests that need an orphaned child assert leftovers explicitly.
+        """
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.p.pid)], capture_output=True, timeout=15)
+        else:
+            os.kill(self.p.pid, signal.SIGKILL)
+        try:
+            self.p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
 
     def wait(self, timeout: float = 120.0) -> int:
         return self.p.wait(timeout=timeout)
@@ -361,8 +383,11 @@ class Rig:
     def cleanup(self) -> None:
         for pr in self.procs:
             try:
-                os.killpg(pr.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
+                if sys.platform == "win32":
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(pr.pid)], capture_output=True, timeout=15)
+                else:
+                    os.killpg(pr.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError, subprocess.SubprocessError):
                 pass
             try:
                 pr.p.wait(timeout=5)

@@ -64,6 +64,10 @@ def _git_bytes(cwd: Path, *args: str, check: bool = True, timeout: float = 120.0
 
 
 def _rmtree(path: Path) -> None:
+    """Best-effort recursive delete. Retries on Windows where hard-killed engines leave locked files briefly."""
+    import sys
+    import time
+
     def onerror(func: Any, p: str, _exc: Any) -> None:
         try:
             Path(p).chmod(stat.S_IWRITE)
@@ -71,7 +75,18 @@ def _rmtree(path: Path) -> None:
         except OSError:
             pass
 
-    shutil.rmtree(path, onerror=onerror)
+    attempts = 6 if sys.platform == "win32" else 1
+    for i in range(attempts):
+        if not path.exists():
+            return
+        try:
+            shutil.rmtree(path, onerror=onerror)
+        except OSError:
+            pass
+        if not path.exists():
+            return
+        if sys.platform == "win32":
+            time.sleep(0.15 * (i + 1))
 
 
 # ---- attempt workspaces ---------------------------------------------------------------------------
@@ -98,7 +113,21 @@ def remove_attempt(mission_wt: Path, root: Path, path: Path) -> None:
     if p.parent != r:
         raise git_ops.GitError(f"refusing to remove a path outside the attempts root: {path}")
     if p.exists():
-        _rmtree(p)
+        # git_ops.git blocks --force by design (mission safety). Attempt cleanup is internal-only,
+        # so call git directly here; fall back to rmtree if the worktree is already deregistered/locked.
+        subprocess.run(
+            ["git", "worktree", "remove", "--force", str(p)],
+            cwd=str(mission_wt), capture_output=True, timeout=60, shell=False,
+            env={**os.environ, **git_ops.IDENT, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"},
+        )
+        if p.exists():
+            _rmtree(p)
+        # Windows may leave an empty shell directory after worktree remove / hard-kill.
+        if p.exists():
+            try:
+                p.rmdir()
+            except OSError:
+                _rmtree(p)
     git_ops.git(mission_wt, "worktree", "prune", check=False)
 
 
@@ -109,8 +138,10 @@ def cleanup_orphans(mission_wt: Path, root: Path, mission_id: str) -> list[str]:
     if r.exists():
         for p in sorted(r.glob(f"{mission_id}-a*")):
             if p.is_dir():
+                name = p.name
                 remove_attempt(mission_wt, r, p)
-                removed.append(p.name)
+                if not p.exists():
+                    removed.append(name)
     if Path(mission_wt).exists():
         git_ops.git(mission_wt, "worktree", "prune", check=False)
     return removed

@@ -113,6 +113,13 @@ class Store:
         with self._conn() as c:
             c.executescript(SCHEMA)
 
+    def close(self) -> None:
+        """Close the SQLite connection owned by the current thread."""
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            conn.close()
+            del self._local.conn
+
     def _raw(self) -> sqlite3.Connection:
         conn = getattr(self._local, "conn", None)
         if conn is None:

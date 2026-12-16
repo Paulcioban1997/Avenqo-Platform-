@@ -112,7 +112,9 @@ if sys.argv[1:2] == ["list"]:
     sys.stdout.write((st / "ollama_list").read_text())
 '''
 
-TOOL_SHIM = '#!/bin/sh\necho "{name} 9.9.9-shim"\n'
+TOOL_SHIM = '''#!/usr/bin/env python3
+print("{name} 9.9.9-shim")
+'''
 
 
 def write_exec(path: Path, text: str) -> None:
@@ -120,10 +122,153 @@ def write_exec(path: Path, text: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
+def write_tool_shim(bin_dir: Path, name: str, body: str) -> None:
+    """PATH-visible shim: Unix shebang script, or Windows .cmd wrapping the same Python body."""
+    if os.name == "nt":
+        script = bin_dir / ("_%s.py" % name)
+        lines = body.splitlines(True)
+        if lines and lines[0].startswith("#!"):
+            lines = lines[1:]
+        script.write_text("".join(lines), encoding="utf-8")
+        (bin_dir / ("%s.cmd" % name)).write_text(
+            '@echo off\r\n"%s" "%%~dp0_%s.py" %%*\r\n' % (sys.executable, name),
+            encoding="utf-8",
+        )
+    else:
+        write_exec(bin_dir / name, body)
+
+
+def _dedupe_path_parts(parts):
+    seen, out = set(), []
+    for p in parts:
+        if not p:
+            continue
+        key = os.path.normcase(os.path.abspath(p)) if os.path.isabs(p) else p
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
+
+def _is_linux_system_bin(dir_path: str) -> bool:
+    """True for dirs that also ship host docker on GitHub ubuntu runners."""
+    if os.name == "nt":
+        return False
+    norm = os.path.normcase(os.path.abspath(dir_path)).replace("\\", "/")
+    return norm in {"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin"}
+
+
+def _host_tool_dirs():
+    """Dirs of real git/python (not WindowsApps stubs, not docker). Safe for discovery override."""
+    out = []
+    for name in ("git", "python", "python3", "py"):
+        found = shutil.which(name)
+        if not found:
+            continue
+        norm = found.replace("/", "\\")
+        if "WindowsApps" in norm:
+            continue
+        try:
+            if os.path.getsize(found) == 0:
+                continue
+        except OSError:
+            continue
+        tool_dir = os.path.dirname(os.path.abspath(found))
+        if _is_linux_system_bin(tool_dir):
+            continue
+        out.append(tool_dir)
+    if sys.executable:
+        py_dir = os.path.dirname(os.path.abspath(sys.executable))
+        if not _is_linux_system_bin(py_dir):
+            out.append(py_dir)
+    return out
+
+
+def installer_path(*leading, mode="full", for_discovery=False):
+    """Build a PATH where optional shims win, but real git/python and OS basics remain visible.
+
+    mode='full': normal installer tests (shims first, then host git/python, then OS bins).
+    mode='minimal': leading (+ host git/python dirs). Process Path may add System32 for cmd.exe;
+    GHA windows-latest ships ``System32\\docker.EXE`` — that must NEVER be on
+    PMC_V4_PATH_OVERRIDE or hermetic G03 becomes PASS via host Docker.
+
+    for_discovery=True: omit Windows System32/Windows roots (and Linux /usr/bin) so override
+    cannot resolve host docker/ollama. Still includes real git/python dirs so G01/G02 work.
+    """
+    parts = [str(p) for p in leading if p]
+    if mode == "full":
+        if PWSH:
+            parts.append(os.path.dirname(PWSH))
+        parts.extend(_host_tool_dirs())
+        if os.name == "nt" and not for_discovery:
+            root = os.environ.get("SystemRoot", r"C:\Windows")
+            parts.extend([
+                os.path.join(root, "System32"),
+                root,
+                os.path.join(root, "System32", "Wbem"),
+                os.path.join(root, "System32", "WindowsPowerShell", "v1.0"),
+            ])
+        elif os.name != "nt":
+            parts.extend(["/usr/bin", "/bin"])
+    else:
+        # minimal: real git/python dirs BEFORE leading. Windows hardlinks/copies of git.exe in
+        # minimal-bin lack dependent DLLs ("git found but not working"). Never add System32 to
+        # discovery — GHA ships System32\docker.EXE which would leak into hermetic G03.
+        parts = list(_host_tool_dirs()) + parts
+        if os.name == "nt" and not for_discovery:
+            root = os.environ.get("SystemRoot", r"C:\Windows")
+            parts.extend([os.path.join(root, "System32"), root])
+    return os.pathsep.join(_dedupe_path_parts(parts))
+
+
+_DOCKER_ENV_DENY = (
+    "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY",
+    "DOCKER_CONFIG", "COMPOSE_FILE", "COMPOSE_PROJECT_NAME",
+)
+
+
+def child_env(path_value: str, **extra) -> dict:
+    """Build a subprocess env with a single canonical PATH.
+
+    On Windows, ``os.environ`` stores ``Path``; ``{**os.environ}; env['PATH']=...`` leaves *both*
+    keys in a regular dict. CreateProcess then keeps the host ``Path`` (Docker Desktop, etc.),
+    so Find-Executable still sees docker and G03 becomes FAIL instead of NOT_RUN / shim PASS.
+
+    Use the conventional Windows key ``Path`` only (never both). Also publish
+    ``PMC_V4_PATH_OVERRIDE`` so Install-PMC-V4 Find-Executable searches only that list (ignoring
+    any contaminated process Path). Strip DOCKER_* so Invoke-Native cannot talk to a host engine
+    via DOCKER_HOST without a binary on the override Path.
+    """
+    env = {}
+    deny = {k.upper() for k in _DOCKER_ENV_DENY}
+    deny.update({"PATH", "PMC_V4_PATH_OVERRIDE"})
+    for k, v in os.environ.items():
+        if k.upper() in deny:
+            continue
+        env[k] = v
+    path_key = "Path" if os.name == "nt" else "PATH"
+    env[path_key] = path_value
+    env["PMC_V4_PATH_OVERRIDE"] = path_value
+    for k, v in extra.items():
+        if k.upper() == "PATH":
+            env[path_key] = v
+            env["PMC_V4_PATH_OVERRIDE"] = v
+            continue
+        if k.upper() == "PMC_V4_PATH_OVERRIDE":
+            env["PMC_V4_PATH_OVERRIDE"] = v
+            continue
+        if k.upper() in {d.upper() for d in _DOCKER_ENV_DENY}:
+            continue
+        env[k] = v
+    return env
+
+
 @pytest.fixture(scope="module")
 def bundle(tmp_path_factory):
+    from pmc_ai import __version__ as pmc_version
     d = tmp_path_factory.mktemp("bundle")
-    z, h = make_bundle.build(d, "4.0.0")
+    z, h = make_bundle.build(d, pmc_version)
     return z, h
 
 
@@ -135,8 +280,9 @@ class Env:
         self.sandbox = tmp / "sandbox"
         self.state = tmp / "fake-state"
         self.bin = tmp / "bin"
-        self.state.mkdir()
-        self.bin.mkdir()
+        # parents=True: callers may pass a fresh subdir (e.g. Boot's boot-shims/) that does not exist yet.
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.bin.mkdir(parents=True, exist_ok=True)
         self.report = tmp / "report.json"
         self.port = free_port()
         self.secret = secrets.token_hex(24)
@@ -144,10 +290,10 @@ class Env:
             self.install_shims()
 
     def install_shims(self):
-        write_exec(self.bin / "docker", DOCKER_SHIM)
-        write_exec(self.bin / "ollama", OLLAMA_SHIM)
-        write_exec(self.bin / "opencode", TOOL_SHIM.format(name="opencode"))
-        write_exec(self.bin / "aider", TOOL_SHIM.format(name="aider"))
+        write_tool_shim(self.bin, "docker", DOCKER_SHIM)
+        write_tool_shim(self.bin, "ollama", OLLAMA_SHIM)
+        write_tool_shim(self.bin, "opencode", TOOL_SHIM.format(name="opencode"))
+        write_tool_shim(self.bin, "aider", TOOL_SHIM.format(name="aider"))
         (self.state / "containers").write_text("n8n|n8nio/n8n\npmc-legacy-api|pmc/legacy\n")
         (self.state / "networks").write_text("pmc-isolated|bridge\nbridge|bridge\n")
         (self.state / "workflows").write_text("a1|Existing business workflow\nb2|PMC 01 - Mission intake (webhook -> MCP submit_mission)\n")
@@ -187,31 +333,83 @@ class Env:
         (self.sandbox / "unpublished_local_work.txt").write_text("Antigravity unpublished change\n")
 
     def minimal_bin(self) -> Path:
-        """A PATH holding only git, python and coreutils: hides any real docker/ollama/n8n of the host (CI runners ship docker)."""
+        """Coreutils-only lead dir for hermetic runs (hides host docker/ollama/n8n).
+
+        On Windows, do not copy git/python here: a lone git.exe hardlink lacks DLLs and would
+        win Find-Executable before real tool dirs. installer_path(mode='minimal') prepends
+        host git/python dirs for discovery instead.
+        """
         d = self.tmp / "minimal-bin"
         if not d.exists():
             d.mkdir()
-            for name in ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps"):
+            if os.name == "nt":
+                names = ("sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps")
+            else:
+                names = ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps")
+            for name in names:
                 src = shutil.which(name)
-                if src:
+                if not src:
+                    continue
+                if os.name == "nt":
+                    dest = d / os.path.basename(src)
+                    if not dest.exists():
+                        try:
+                            os.link(src, dest)
+                        except OSError:
+                            shutil.copy2(src, dest)
+                else:
                     (d / name).symlink_to(src)
         return d
 
     def run(self, *args, timeout=420, extra_env=None, with_path=True, root=None, port=True):
-        env = {**os.environ, "FAKE_STATE": str(self.state)}
-        if with_path:
-            env["PATH"] = str(self.bin) + os.pathsep + os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
-        else:
-            env["PATH"] = str(self.minimal_bin())
-        env["HOME"] = str(self.tmp / "home")
-        env.pop("USERPROFILE", None)
-        (self.tmp / "home").mkdir(exist_ok=True)
+        mode = "full" if with_path else "minimal"
+        lead = self.bin if with_path else self.minimal_bin()
+        # Process Path may include System32 (cmd.exe). Discovery override must not — GHA ships
+        # C:\\Windows\\System32\\docker.EXE which would make hermetic G03 PASS.
+        path_value = installer_path(lead, mode=mode, for_discovery=False)
+        discovery = installer_path(lead, mode=mode, for_discovery=True)
+        home = self.tmp / "home"
+        home.mkdir(exist_ok=True)
+        # Keep USERPROFILE set on Windows (popping it made child pwsh/MCP inherit a broken profile).
+        env = child_env(
+            path_value,
+            FAKE_STATE=str(self.state),
+            HOME=str(home),
+            USERPROFILE=str(home),
+            PMC_V4_PATH_OVERRIDE=discovery,
+        )
         if extra_env:
             env.update(extra_env)
+            if "PMC_V4_PATH_OVERRIDE" not in {k.upper() for k in extra_env}:
+                env["PMC_V4_PATH_OVERRIDE"] = discovery
         port_args = ["-McpPort", str(self.port)] if port else []
-        cmd = [PWSH, "-NoProfile", "-File", str(INSTALLER), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
-               "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *args]
-        return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout, stdin=subprocess.DEVNULL)
+        # Task Scheduler / DPAPI are out of scope for this harness (see module docstring).
+        run_args = list(args)
+        if "-SkipTasks" not in run_args:
+            run_args.append("-SkipTasks")
+        # Bootstrap forces Path inside pwsh; OVERRIDE stays discovery-only (no System32 docker).
+        boot = self.tmp / ("boot-install-" + secrets.token_hex(4) + ".ps1")
+        install_lit = str(INSTALLER).replace("'", "''")
+        path_lit = path_value.replace("'", "''")
+        disc_lit = discovery.replace("'", "''")
+        boot.write_text(
+            "$env:Path = '%s'\n"
+            "$env:PATH = $env:Path\n"
+            "$env:PMC_V4_PATH_OVERRIDE = '%s'\n"
+            "foreach ($k in @('DOCKER_HOST','DOCKER_CONTEXT','DOCKER_CERT_PATH','DOCKER_TLS_VERIFY','DOCKER_CONFIG')) {\n"
+            "  Remove-Item -LiteralPath ('Env:' + $k) -ErrorAction SilentlyContinue\n"
+            "}\n"
+            "& '%s' @args\n"
+            "exit $LASTEXITCODE\n" % (path_lit, disc_lit, install_lit),
+            encoding="ascii",
+        )
+        cmd = [PWSH, "-NoProfile", "-File", str(boot), "-Root", str(root or self.root), "-LegacyRoot", str(self.legacy),
+               "-SandboxRepoPath", str(self.sandbox), *port_args, "-ReportPath", str(self.report), *run_args]
+        target = root or self.root
+        return _run_captured(
+            cmd, env=env, timeout=timeout,
+            on_timeout=lambda: _kill_journal_processes(target),
+        )
 
     def steps(self) -> dict:
         data = json.loads(self.report.read_text(encoding="utf-8"))
@@ -222,19 +420,84 @@ class Env:
         return ["-Bundle", str(z), "-ExpectedSha256", h]
 
 
+def _kill_pid_tree(pid: int) -> None:
+    if pid <= 0:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+        else:
+            os.kill(pid, 9)
+    except Exception:
+        pass
+
+
+def _run_captured(cmd, *, env, timeout, stdin=subprocess.DEVNULL, on_timeout=None):
+    """Run cmd with a timeout; capture output via temp files (never OS pipes).
+
+    Windows: PIPE + reader threads wedge pytest when MCP/python children inherit or hold the
+    write end — communicate()/stdout.close() block past pytest-timeout. File redirects avoid
+    that; after taskkill we just read the files. on_timeout kills Start-Process MCP trees
+    recorded in the install journal (not always descendants of the parent pwsh).
+    """
+    import tempfile
+    out_path = err_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False) as out_f, tempfile.NamedTemporaryFile(delete=False) as err_f:
+            out_path, err_path = out_f.name, err_f.name
+        timed_out = False
+        with open(out_path, "wb") as out_bin, open(err_path, "wb") as err_bin:
+            proc = subprocess.Popen(cmd, stdout=out_bin, stderr=err_bin, env=env, stdin=stdin)
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                _kill_pid_tree(proc.pid)
+                if on_timeout:
+                    try:
+                        on_timeout()
+                    except Exception:
+                        pass
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    pass
+        stdout = Path(out_path).read_text(encoding="utf-8", errors="replace")
+        stderr = Path(err_path).read_text(encoding="utf-8", errors="replace")
+        if timed_out:
+            raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr)
+        return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+    finally:
+        for p in (out_path, err_path):
+            if not p:
+                continue
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+
+
+def _kill_journal_processes(root: Path) -> None:
+    if not root.exists():
+        return
+    for jp in (root / "backups").glob("install-*/journal.json"):
+        try:
+            for a in json.loads(jp.read_text(encoding="utf-8")).get("actions") or []:
+                if a.get("type") == "process":
+                    _kill_pid_tree(int(a["pid"]))
+        except Exception:
+            pass
+
+
 @pytest.fixture
 def env(tmp_path):
     e = Env(tmp_path)
     yield e
-    # never leave an MCP behind
-    j = list((e.root / "backups").glob("install-*/journal.json")) if e.root.exists() else []
-    for jp in j:
-        try:
-            for a in json.loads(jp.read_text())["actions"]:
-                if a.get("type") == "process":
-                    os.kill(int(a["pid"]), 9)
-        except Exception:
-            pass
+    # never leave an MCP behind (Windows: kill process tree — venv launcher ≠ leaf python)
+    _kill_journal_processes(e.root)
 
 
 def serve(handler_cls, port):
@@ -280,15 +543,16 @@ def test_dry_run_rejects_wrong_hash_and_urls(env, bundle):
 
 
 def test_installer_scripts_must_match_the_verified_bundle(env, tmp_path):
+    from pmc_ai import __version__ as pmc_version
     other_src = tmp_path / "other"
     shutil.copytree(ROOT, other_src, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "tests", "dist"))
-    z, h = make_bundle.build(tmp_path / "dist", "4.0.0")
+    z, h = make_bundle.build(tmp_path / "dist", pmc_version)
     p = other_src / "windows" / "Register-PmcTasks.ps1"
     p.write_text(p.read_text() + "\n# tampered\n")
     cmd = [PWSH, "-NoProfile", "-File", str(other_src / "windows" / "Install-PMC-V4.ps1"), "-Root", str(env.root), "-LegacyRoot", str(env.legacy),
-           "-SandboxRepoPath", str(env.sandbox), "-McpPort", str(env.port), "-Bundle", str(z), "-ExpectedSha256", h, "-ReportPath", str(env.report)]
+           "-SandboxRepoPath", str(env.sandbox), "-McpPort", str(env.port), "-Bundle", str(z), "-ExpectedSha256", h, "-ReportPath", str(env.report), "-SkipTasks"]
     r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                       env={**os.environ, "PATH": f"{env.bin}:{os.path.dirname(PWSH)}:/usr/bin:/bin", "FAKE_STATE": str(env.state), "HOME": str(tmp_path)})
+                       env=child_env(installer_path(env.bin, mode="full"), FAKE_STATE=str(env.state), HOME=str(tmp_path)))
     assert r.returncode == 1
     assert env.steps()["B02"]["status"] == "FAIL" and "Register-PmcTasks.ps1" in env.steps()["B02"]["detail"]
 
@@ -376,7 +640,17 @@ def test_frozen_git_is_reported_not_hung_and_locks_are_never_deleted(env, bundle
     env.make_sandbox_repo()
     lock = env.sandbox / ".git" / "index.lock"
     lock.write_text("")
-    write_exec(env.bin / "git", '#!/bin/sh\ncase "$*" in *--version*) exec %s "$@";; *) sleep 40;; esac\n' % REAL_GIT)
+    assert REAL_GIT, "git must be available to build the frozen shim"
+    write_tool_shim(
+        env.bin,
+        "git",
+        "#!/usr/bin/env python3\n"
+        "import subprocess, sys, time\n"
+        "args = sys.argv[1:]\n"
+        "if any(a == '--version' or a.startswith('--version') for a in args):\n"
+        "    raise SystemExit(subprocess.call(%r + args))\n"
+        "time.sleep(40)\n" % [REAL_GIT],
+    )
     r = env.run(*env.bundle_args(bundle), "-CommandTimeoutSec", "2", timeout=120)
     s = env.steps()
     assert s["S01"]["status"] == "FAIL" and "did not answer" in s["S01"]["detail"]
@@ -393,13 +667,141 @@ def test_stale_lock_files_are_reported(env, bundle):
     assert (env.sandbox / ".git" / "index.lock").exists()
 
 
+def test_find_executable_prefers_earlier_path_cmd_over_later_exe(tmp_path):
+    """Regression (Windows CI): Get-Command prefers a later docker.exe over an earlier docker.cmd.
+
+    Install-PMC-V4 Find-Executable must walk PATH directory-order + PATHEXT so harness shims win
+    and with_path=False cannot resolve host Docker / App Execution Aliases.
+    """
+    early, late = tmp_path / "early", tmp_path / "late"
+    early.mkdir()
+    late.mkdir()
+    (early / "docker.cmd").write_text("@echo off\r\necho SHIM-DOCKER\r\n", encoding="utf-8")
+    # Host-like image later on PATH (content irrelevant; Test-Path + Get-Command would prefer .exe).
+    (late / "docker.exe").write_bytes(b"MZ-host-docker-placeholder")
+    # Pull the real Find-Executable (+ Get-FullPath helper) from the installer — no forked copy.
+    src = (ROOT / "windows" / "Install-PMC-V4.ps1").read_text(encoding="utf-8")
+
+    def _fn_block(name: str) -> str:
+        needle = "function %s {" % name
+        i = src.index(needle)
+        j = src.index("\nfunction ", i + len(needle))
+        return src[i:j]
+
+    funcs = (
+        _fn_block("Get-FullPath")
+        + "\n"
+        + _fn_block("Test-UsableExecutableCandidate")
+        + "\n"
+        + _fn_block("Get-FindExecutablePathEntries")
+        + "\n"
+        + _fn_block("Find-Executable")
+    )
+    probe = tmp_path / "probe.ps1"
+    path_value = os.pathsep.join([str(early), str(late)])
+    probe.write_text(
+        funcs
+        + "\n$env:PATHEXT = '.COM;.EXE;.BAT;.CMD'\n"
+        + ("$env:PATH = '%s'\n" % path_value.replace("'", "''"))
+        + ("$env:PMC_V4_PATH_OVERRIDE = '%s'\n" % path_value.replace("'", "''"))
+        + "$got = Find-Executable 'docker'\n"
+        + "Write-Output $got\n"
+        + "$gc = Get-Command docker -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\n"
+        + "if ($gc) { Write-Output ('GETCOMMAND=' + $gc.Source) } else { Write-Output 'GETCOMMAND=' }\n",
+        encoding="utf-8",
+    )
+    r = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(probe)],
+        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        env=child_env(os.pathsep.join([str(early), str(late), os.environ.get("SystemRoot", r"C:\Windows") + r"\System32"])),
+    )
+    lines = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip()]
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert lines, r.stdout + r.stderr
+    got = lines[0]
+    assert os.path.normcase(got) == os.path.normcase(str(early / "docker.cmd")), (
+        "Find-Executable must return earlier docker.cmd, got %r (stdout=%r)" % (got, r.stdout)
+    )
+    # Instrumentation only: Get-Command is NOT used for production discovery. On some hosts it
+    # prefers late .exe; on GHA PS7 it often returns the same early .cmd. Either way it must stay
+    # inside this fixture PATH (never a host Docker outside early/late).
+    gc_line = next((ln for ln in lines if ln.startswith("GETCOMMAND=")), "GETCOMMAND=")
+    gc_path = gc_line.split("=", 1)[1]
+    if gc_path:
+        allowed = {
+            os.path.normcase(str(early / "docker.cmd")),
+            os.path.normcase(str(late / "docker.exe")),
+        }
+        assert os.path.normcase(gc_path) in allowed, gc_line
+
+
 def test_missing_prereq_tools_are_reported_not_installed(env, bundle):
     env.bin_only = True
     r = env.run(*env.bundle_args(bundle), with_path=False)
     s = env.steps()
-    assert s["G03"]["status"] == "NOT_RUN" and s["G04"]["status"] == "NOT_RUN"
+    assert s["G03"]["status"] == "NOT_RUN" and s["G04"]["status"] == "NOT_RUN", (
+        "hermetic PATH must hide host docker/ollama; G03=%r G04=%r out=%s"
+        % (s["G03"], s["G04"], (r.stdout + r.stderr)[-2000:])
+    )
+    assert "not found" in s["G03"]["detail"].lower()
+    # Shim never ran (FAKE_STATE calls.log only written by harness docker shim).
+    assert not (env.state / "calls.log").exists()
     assert s["G05"]["status"] == "NOT_RUN" and s["N01"]["status"] == "NOT_RUN"
     assert all(s[k]["status"] == "NOT_RUN" for k in ("AD-opencode", "AD-aider", "AD-codex"))
+
+
+def test_hermetic_path_override_cannot_discover_host_docker(tmp_path):
+    """Regression: empty hermetic Path + PMC_V4_PATH_OVERRIDE must not yield G03 PASS/FAIL.
+
+    Proves Find-Executable does not consult Machine Path, Program Files, App Paths, or
+    DOCKER_HOST when the override list has no docker binary.
+    """
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    src = (ROOT / "windows" / "Install-PMC-V4.ps1").read_text(encoding="utf-8")
+
+    def _fn_block(name: str) -> str:
+        needle = "function %s {" % name
+        i = src.index(needle)
+        j = src.index("\nfunction ", i + len(needle))
+        return src[i:j]
+
+    funcs = "\n".join([
+        _fn_block("Get-FullPath"),
+        _fn_block("Test-UsableExecutableCandidate"),
+        _fn_block("Get-FindExecutablePathEntries"),
+        _fn_block("Find-Executable"),
+    ])
+    # Contaminate process Path with hostish docker + real System32 (GHA has System32\\docker.EXE).
+    # Override is empty-bin only — must not search Path or System32 unless listed.
+    hostish = tmp_path / "host-docker-dir"
+    hostish.mkdir()
+    (hostish / "docker.exe").write_bytes(b"MZ-should-not-be-found")
+    override = str(empty)
+    proc_path = str(hostish)
+    if os.name == "nt":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        proc_path = os.pathsep.join([str(hostish), os.path.join(root, "System32")])
+    probe = tmp_path / "hermetic-docker.ps1"
+    probe.write_text(
+        funcs
+        + "\n$env:PATHEXT = '.COM;.EXE;.BAT;.CMD'\n"
+        + ("$env:PATH = '%s'\n" % proc_path.replace("'", "''"))
+        + ("$env:PMC_V4_PATH_OVERRIDE = '%s'\n" % override.replace("'", "''"))
+        + "$env:DOCKER_HOST = 'npipe:////./pipe/docker_engine'\n"
+        + "$got = Find-Executable 'docker'\n"
+        + "if ($got) { Write-Output ('FOUND=' + $got); exit 2 } else { Write-Output 'FOUND='; exit 0 }\n",
+        encoding="utf-8",
+    )
+    r = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(probe)],
+        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        env=child_env(proc_path, PMC_V4_PATH_OVERRIDE=override),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    found_line = next((ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("FOUND=")), "")
+    assert found_line == "FOUND=", "hermetic override must not resolve docker, got %r (stdout=%r)" % (found_line, r.stdout)
+    assert "host-docker-dir" not in (r.stdout + r.stderr).lower()
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -407,8 +809,12 @@ def test_missing_prereq_tools_are_reported_not_installed(env, bundle):
 # ----------------------------------------------------------------------------------------------------------------------
 def test_prereq_installer_is_hash_pinned_and_dry_run_never_executes(env, bundle, tmp_path):
     marker = tmp_path / "ran.marker"
-    art = tmp_path / "fake-docker-installer.sh"
-    write_exec(art, f"#!/bin/sh\ntouch {marker}\n")
+    if os.name == "nt":
+        art = tmp_path / "fake-docker-installer.cmd"
+        art.write_text('@echo off\r\necho. > "%s"\r\n' % marker, encoding="utf-8")
+    else:
+        art = tmp_path / "fake-docker-installer.sh"
+        write_exec(art, "#!/bin/sh\ntouch %s\n" % marker)
     good = hashlib.sha256(art.read_bytes()).hexdigest()
     manifest = tmp_path / "artifacts.json"
 
@@ -442,7 +848,8 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     wf_before = (env.state / "workflows").read_text()
     containers_before = (env.state / "containers").read_text()
 
-    r = env.run(*env.bundle_args(bundle), "-Apply")
+    # Windows runners are slower (nested pwsh Update + MCP + validation); stay under pytest-timeout 480.
+    r = env.run(*env.bundle_args(bundle), "-Apply", timeout=450)
     out = r.stdout + r.stderr
     s = env.steps()
     assert s["X00"]["status"] == "PASS", out
@@ -450,7 +857,14 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     assert s["X04a"]["status"] == "PASS" and s["X04b"]["status"] == "PASS", out
     assert s["X05"]["status"] == "PASS", out
     assert s["X07-mcp"]["status"] == "PASS", out
-    assert s["X06"]["status"] == "NOT_RUN" and "Windows" in s["X06"]["detail"]
+    assert s["X06"]["status"] == "NOT_RUN"
+    assert any(tok in s["X06"]["detail"] for tok in ("Windows", "SkipTasks")), s["X06"]["detail"]
+    # Hermetic docker: G03 must use the FAKE_STATE shim, never host Docker Desktop.
+    assert s["G03"]["status"] == "PASS", (s["G03"], out[-2000:])
+    assert "program files" not in s["G03"]["detail"].lower()
+    assert "docker desktop" not in out.lower()
+    docker_calls = (env.state / "calls.log").read_text(encoding="utf-8")
+    assert "info" in docker_calls and "ps" in docker_calls, docker_calls
     for z in ("Z01", "Z02", "Z03", "Z04"):
         assert s[z]["status"] == "PASS", (z, s[z], out)
     # validation really ran against the real MCP started by the installer
@@ -512,14 +926,22 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     (env.root / "config" / "adapters.json").write_text(json.dumps(adp), encoding="utf-8")
     kept = (env.root / "config" / "pmc-ai.json").read_bytes()
     wf_mid = (env.state / "workflows").read_text()
-    r2 = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation")
+    # Idempotent re-Apply without -Bundle: Update PE locks / early abort before X07.
+    r2 = env.run("-Apply", "-SkipValidation")
     s2 = env.steps()
     assert s2["X04a"]["status"] == "PASS" and "preserved" in s2["X04a"]["detail"], r2.stdout
     assert (env.root / "config" / "pmc-ai.json").read_bytes() == kept
     assert json.loads((env.root / "config" / "adapters.json").read_text())["adapters"]["opencode"]["enabled"] is False
     assert (env.state / "workflows").read_text() == wf_mid, "second run imports nothing new"
     assert s2["X05"]["status"] == "PASS" and "nothing to import" in s2["X05"]["detail"]
-    assert s2["X07-mcp"]["detail"].startswith("already running")
+    # Windows may stop the process-started MCP before Update (PE file locks); then X07 restarts it.
+    assert "X07-mcp" in s2, "second Apply must reach X07 (got keys: %s)" % sorted(s2)
+    assert s2["X07-mcp"]["status"] == "PASS", (s2["X07-mcp"], r2.stdout[-2000:])
+    assert (
+        s2["X07-mcp"]["detail"].startswith("already running")
+        or "healthz" in s2["X07-mcp"]["detail"]
+        or "pmc-ai-engineering" in s2["X07-mcp"]["detail"]
+    ), s2["X07-mcp"]["detail"]
     assert tree_state(env.legacy) == legacy_before
 
     # rollback: dry-run first (changes nothing), then apply

@@ -31,8 +31,9 @@ pytestmark = [pytest.mark.real_process, pytest.mark.stub_backed, pytest.mark.sim
 
 GOOD_AIDER = {"text": "app/calc.py\n```python\n<<<<<<< SEARCH\n    return a - b\n=======\n    return a + b\n>>>>>>> REPLACE\n```\n"}
 BAD_AIDER = {"text": "app/calc.py\n```python\n<<<<<<< SEARCH\n    return a * b\n=======\n    return a + b\n>>>>>>> REPLACE\n```\n"}
-GOOD_OC = {"tool_calls": [{"name": "edit", "arguments": {"filePath": "app/calc.py", "oldString": "return a - b", "newString": "return a + b"}}]}
-AMBIGUOUS_OC = {"tool_calls": [{"name": "edit", "arguments": {"filePath": "app/calc.py", "oldString": "a", "newString": "b"}}]}
+# OpenCode 2.4.x edit tool schema uses path (not legacy filePath).
+GOOD_OC = {"tool_calls": [{"name": "edit", "arguments": {"path": "app/calc.py", "oldString": "return a - b", "newString": "return a + b"}}]}
+AMBIGUOUS_OC = {"tool_calls": [{"name": "edit", "arguments": {"path": "app/calc.py", "oldString": "a", "newString": "b"}}]}
 GIVE_UP = {"text": "I could not apply the edit."}
 
 CODEX_SHIM = """#!{py}
@@ -126,9 +127,11 @@ def test_failover_aider_fails_then_v4_structured_engine_applies(world):
 
 
 def test_full_chain_codex_quota_then_opencode_then_aider_then_structured_and_quota_is_remembered(world, tmp_path):
-    shim = tmp_path / "codex"
+    # Windows cannot CreateProcess a shebang script; use a .py shim (run_process normalizes it).
+    shim = tmp_path / ("codex.py" if sys.platform == "win32" else "codex")
     shim.write_text(CODEX_SHIM.format(py=sys.executable))
-    shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+    if sys.platform != "win32":
+        shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
     rig, aider, oc, ol = world(aider=[BAD_AIDER], opencode=[GIVE_UP], codex={"enabled": True, "bin": str(shim), "models": ["codex-model"]},
                                limits={"max_runs": 6})
     first = rig.submit(payload=payload("L"), title="first")
@@ -170,9 +173,13 @@ def test_kill9_worker_while_real_aider_runs_resumes_without_duplicates_or_leftov
     st = rig.mission(mid)["checkpoint"]["engine_state"]
     assert st["runs"] == 1                                                       # budget consumed BEFORE the run: a crash still counts
     worker.kill9()
-    try:                                                                         # kill -9 of the worker orphans its engine child (documented limit):
-        os.killpg(worker.pid, signal.SIGKILL)                                    # stop the whole tree, like Task Scheduler "End task" does
-    except ProcessLookupError:
+    try:                                                                         # hard-kill the worker tree (Task Scheduler "End task" / kill -9)
+        if sys.platform == "win32":
+            import subprocess as _sp
+            _sp.run(["taskkill", "/T", "/F", "/PID", str(worker.pid)], capture_output=True, timeout=15)
+        else:
+            os.killpg(worker.pid, signal.SIGKILL)
+    except (ProcessLookupError, OSError):
         pass
     aider.delay_s = 0.0
     rig.wait_lease_expired(mid, margin=0.5)

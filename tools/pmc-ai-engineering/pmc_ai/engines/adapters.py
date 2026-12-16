@@ -254,7 +254,9 @@ class OpenCodeEngine(CliEngine):
     name = "opencode"
     BIN_ENV = "PMC_OPENCODE_BIN"
     BIN_NAMES = ("opencode",)
+    # 2.4.x edit/write tools require `path` (legacy `filePath` is rejected as Invalid arguments).
     MIN_VERSION = "0.5.0"
+    PATH_SCHEMA_MIN = "2.4.0"
 
     def _config(self, av: Availability) -> dict[str, Any]:
         ep = self.endpoint
@@ -278,7 +280,12 @@ class OpenCodeEngine(CliEngine):
         conf = tmp / "opencode.json"
         conf.write_text(json.dumps(self._config(av)), encoding="utf-8")
         prompt_file = tmp / "task.md"
-        prompt_file.write_text(build_prompt(task), encoding="utf-8")
+        prompt = build_prompt(task)
+        # OpenCode >=2.4 rejects legacy filePath; remind local models of the live schema.
+        if version_at_least(av.version or "0", self.PATH_SCHEMA_MIN):
+            prompt += ("\nWhen calling the edit/write tools, use argument name `path` (not filePath), "
+                       "plus oldString/newString for edit. Never use bash or leave the worktree.\n")
+        prompt_file.write_text(prompt, encoding="utf-8")
         env = {"OPENCODE_CONFIG": str(conf), "OPENCODE_DISABLE_AUTOUPDATE": "1"}
         argv = [av.path, "run", "--format", "json", "-f", str(prompt_file), "--",
                 "Carry out the task described in the attached file. Edit files directly; do not run shell commands."]

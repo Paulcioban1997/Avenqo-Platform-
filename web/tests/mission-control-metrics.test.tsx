@@ -140,7 +140,8 @@ describe("PMC metrics API: payloads serialised by the real backend", () => {
     render(<PlatformConsole />);
     await waitFor(() => expect(screen.getByTestId("footer-availability")).toHaveTextContent("Couverture 0,2 %"));
     expect(screen.getByTestId("footer-availability")).not.toHaveTextContent("(30 jours)");
-    const health = screen.getByTestId("mission-health");
+    // Health panel can commit one tick after the footer strip under load (CI flake).
+    const health = await screen.findByTestId("mission-health");
     expect(within(health).getByTestId("mission-availability")).toHaveTextContent("90,91 %");
     expect(within(health).getByTestId("mission-availability-coverage")).toHaveTextContent("Couverture partielle");
   });

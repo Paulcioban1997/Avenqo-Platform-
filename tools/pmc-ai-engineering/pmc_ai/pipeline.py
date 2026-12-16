@@ -112,9 +112,11 @@ class Orchestrator:
         threading.Thread(target=beat, daemon=True).start()
         try:
             phase = m["checkpoint"].get("phase", "")
-            if phase == "publish":
+            # "published" means checkpoint was written before finish/_log; resume must complete publish
+            # (not fall through to _run_build, which would wipe the PR checkpoint path).
+            if phase in ("publish", "published") or m["status"] == state.PUBLISH_APPROVED:
                 self._stage_publish(m)
-            elif phase == "deploy":
+            elif phase == "deploy" or m["status"] == state.DEPLOY_APPROVED:
                 self._stage_deploy(m)
             else:
                 self._run_build(m)
@@ -409,18 +411,37 @@ class Orchestrator:
 
     def _stage_publish(self, m: dict[str, Any]) -> None:
         mid = m["id"]
+        if m["status"] == state.PUBLISHED:
+            # Crash window after finish() but before the published event: repair the event only.
+            if not any(e["kind"] == "published" for e in self.store.events(mid, limit=1000)):
+                cp = m["checkpoint"]
+                self._log(mid, "published", branch=cp.get("published_branch") or self._branch(m),
+                          sha=cp.get("published_sha") or "", compare_url=(cp.get("preview") or {}).get("compare_url"),
+                          pr_state=(cp.get("pull_request") or {}).get("state"),
+                          pr_number=(cp.get("pull_request") or {}).get("number"))
+            return
         repo = self._check_target(m)
         workdir, branch = self._workdir(m), self._branch(m)
         remote = publish_guard.settings(self.cfg)["remote"]
         publish_guard.check_remote_url(git_ops.remote_url(workdir, remote))
         tip = git_ops.head_sha(workdir, f"refs/heads/{branch}")
         self._verify_approval(m, "publish", tip)
-        git_ops.push_branch(workdir, remote, branch, publish_guard.protected_patterns(repo), expected_sha=tip)
-        pr = self._ensure_pr(m, tip)
+        cp = self.store.get(mid)["checkpoint"]
+        pr = cp.get("pull_request")
+        if not (isinstance(pr, dict) and pr.get("number") and cp.get("published_sha") == tip):
+            git_ops.push_branch(workdir, remote, branch, publish_guard.protected_patterns(repo), expected_sha=tip)
+            pr = self._ensure_pr(m, tip)
+            # Keep phase=publish until the published event is written so a mid-crash resumes here.
+            self.store.set_stage(mid, "publish", {"published_branch": branch, "published_sha": tip, "pull_request": pr})
+            m = self.store.get(mid)
+        else:
+            tip = cp["published_sha"]
+            branch = cp.get("published_branch") or branch
         pv = m["checkpoint"]["preview"]
-        self.store.set_stage(mid, "publish", {"published_branch": branch, "published_sha": tip, "pull_request": pr, "phase": "published"})
+        if not any(e["kind"] == "published" for e in self.store.events(mid, limit=1000)):
+            self._log(mid, "published", branch=branch, sha=tip, compare_url=pv["compare_url"], pr_state=pr["state"], pr_number=pr.get("number"))
+        self.store.set_stage(mid, "publish", {"phase": "published"})
         self.store.finish(mid, state.PUBLISHED)
-        self._log(mid, "published", branch=branch, sha=tip, compare_url=pv["compare_url"], pr_state=pr["state"], pr_number=pr.get("number"))
 
     def _wait(self, mid: str, stage: str, seconds: float, extra: dict[str, Any] | None = None) -> None:
         self.store.set_stage(mid, stage, extra)

@@ -15,13 +15,17 @@ from pathlib import Path
 
 import pytest
 
-from test_windows_install import PWSH, ROOT, bundle, _port_busy  # noqa: F401  (fixture: bundle)
+from pmc_ai import __version__ as PMC_VERSION
+from test_windows_install import (  # noqa: F401  (fixture: bundle)
+    PWSH, ROOT, Env, bundle, installer_path, child_env, _kill_pid_tree, _port_busy, _run_captured,
+)
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) not available")
 DOC = (ROOT / "docs" / "WINDOWS_INSTALL.md").read_text(encoding="utf-8")
 ROLLBACK_DOC = (ROOT / "docs" / "ROLLBACK.md").read_text(encoding="utf-8")
 COMMANDS = [l for l in DOC.splitlines() if l.startswith("$z=")]
 PLACEHOLDER = "<SHA256_DU_RESUME_CI>"
+BUNDLE_ZIP = "pmc-ai-engineering-%s.zip" % PMC_VERSION
 
 
 def test_docs_give_exactly_three_one_line_commands():
@@ -33,6 +37,7 @@ def test_docs_give_exactly_three_one_line_commands():
     assert rollback in ROLLBACK_DOC, "ROLLBACK.md must carry the same Rollback command"
     for c in COMMANDS:
         assert c.count(PLACEHOLDER) == 1
+        assert BUNDLE_ZIP in c, "docs must name the current package zip (%s)" % BUNDLE_ZIP
 
 
 @pytest.mark.parametrize("cmd", COMMANDS)
@@ -73,21 +78,48 @@ class Boot:
         self.downloads.mkdir(parents=True)
         self.temp.mkdir()
         z, self.sha = bundle_
-        self.zip = self.downloads / "pmc-ai-engineering-4.0.0.zip"
+        self.zip = self.downloads / BUNDLE_ZIP
         shutil.copy(z, self.zip)
+        # Same docker/ollama/tool shims as Install harness — without them Windows Apply hangs on
+        # real Docker Desktop / missing Ollama during validation (CI job timeout / pytest-timeout).
+        # Env mkdir(parents=True) creates boot-shims/; explicit mkdir keeps the intent obvious.
+        shim_root = tmp / "boot-shims"
+        shim_root.mkdir(parents=True, exist_ok=True)
+        self._shim_env = Env(shim_root, with_tools=True)
 
     def env(self):
-        e = {**os.environ, "USERPROFILE": str(self.home), "HOME": str(self.home), "TEMP": str(self.temp), "TMPDIR": str(self.temp)}
-        e["PATH"] = os.path.dirname(PWSH) + os.pathsep + "/usr/bin:/bin"
-        return e
+        proc = installer_path(self._shim_env.bin, mode="full", for_discovery=False)
+        discovery = installer_path(self._shim_env.bin, mode="full", for_discovery=True)
+        return child_env(
+            proc,
+            PMC_V4_PATH_OVERRIDE=discovery,
+            USERPROFILE=str(self.home),
+            HOME=str(self.home),
+            TEMP=str(self.temp),
+            TMPDIR=str(self.temp),
+            FAKE_STATE=str(self._shim_env.state),
+        )
 
     def run(self, cmd, sha=None, timeout=420):
-        # Linux stand-ins only: path separators, the Windows-only Unblock-File cmdlet, the 5.1 `powershell` executable.
-        line = cmd.replace(PLACEHOLDER, sha or self.sha).replace("powershell -NoProfile", f"{PWSH} -NoProfile")
-        line = line.replace("\\Downloads\\", "/Downloads/").replace("$s\\windows\\", "$s/windows/")
+        # Stand-ins: Windows-only Unblock-File; swap Windows PowerShell 5.1 exe name for cloud pwsh.
+        # Quote pwsh: Windows runners install it under "C:\Program Files\..." — an unquoted path
+        # becomes `C:\Program` + args and the documented one-liner never reaches Install-PMC-V4.
+        line = cmd.replace(PLACEHOLDER, sha or self.sha)
+        line = line.replace("powershell -NoProfile", '& "%s" -NoProfile' % PWSH)
+        if os.name != "nt":
+            line = line.replace("\\Downloads\\", "/Downloads/").replace("$s\\windows\\", "$s/windows/")
+        # Harness-only flags (docs stay clean): no Task Scheduler, no 15m validation, no leftover MCP.
+        if " -Rollback" not in line and " -Apply }" in line:
+            line = line.replace(
+                " -Apply }",
+                " -Apply -SkipTasks -SkipValidation -Start none }",
+            )
         line = "function Unblock-File { param([string]$LiteralPath) }; " + line
-        return subprocess.run([PWSH, "-NoProfile", "-Command", "& { " + line + " }"], capture_output=True, text=True,
-                              env=self.env(), timeout=timeout, stdin=subprocess.DEVNULL)
+        return _run_captured(
+            [PWSH, "-NoProfile", "-Command", "& { " + line + " }"],
+            env=self.env(),
+            timeout=timeout,
+        )
 
     def extracted(self):
         return [p for p in self.temp.iterdir() if p.name.startswith("pmc-v4-")]
@@ -105,7 +137,7 @@ def boot(tmp_path, bundle):
         try:
             for a in json.loads(jp.read_text())["actions"]:
                 if a.get("type") == "process":
-                    os.kill(int(a["pid"]), 9)
+                    _kill_pid_tree(int(a["pid"]))
         except Exception:
             pass
 
@@ -153,20 +185,29 @@ def test_dry_run_command_extracts_to_a_fresh_unique_dir_and_changes_nothing(boot
 def test_apply_then_rollback_commands_end_to_end(boot):
     if _port_busy(8772):
         pytest.skip("8772 busy on this host")
-    r = boot.run(COMMANDS[1])
+    # Apply+validation can exceed 7 minutes on Windows runners; keep under pytest-timeout 480s.
+    r = boot.run(COMMANDS[1], timeout=400)
     out = r.stdout + r.stderr
     assert "mode: apply" in out, out
     assert (boot.root / "app" / "MANIFEST.json").exists() and (boot.root / "config" / "pmc-ai.json").exists(), out
     assert list((boot.root / "backups").glob("install-*/journal.json"))
-    rb = boot.run(COMMANDS[2])
+    # Prefer the resolved MCP port from install config when 8772 was remapped.
+    cfg_path = boot.root / "config" / "pmc-ai.json"
+    mcp_port = 8772
+    try:
+        ports = json.loads(cfg_path.read_text(encoding="utf-8")).get("ports") or {}
+        mcp_port = int(ports.get("mcp") or 8772)
+    except Exception:
+        pass
+    rb = boot.run(COMMANDS[2], timeout=180)
     assert "mode: rollback-apply" in rb.stdout, rb.stdout + rb.stderr
     assert not (boot.root / "app").exists() and not (boot.root / "venv").exists()
     assert (boot.root / "data").exists(), "data (missions, logs) is never deleted"
     for _ in range(50):
-        if not _port_busy(8772):
+        if not _port_busy(mcp_port):
             break
         time.sleep(0.2)
-    assert not _port_busy(8772)
+    assert not _port_busy(mcp_port)
 
 
 # ----------------------------------------------------------------------------------------------------------------------

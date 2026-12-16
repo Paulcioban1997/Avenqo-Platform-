@@ -39,7 +39,10 @@ def _read_body(h: Any) -> bytes:
         raise OAuthError("invalid_request", "bad Content-Length") from None
     if n < 0 or n > MAX_FORM:
         raise OAuthError("invalid_request", "body too large", 413)
-    return h.rfile.read(n) if n else b""
+    raw = h.rfile.read(n) if n else b""
+    # Tell mcp_server._drain_body the POST body is already consumed (avoids hanging re-reads on Windows).
+    h._body_consumed = True
+    return raw
 
 
 def _origin_of(url: str) -> str:
@@ -48,6 +51,9 @@ def _origin_of(url: str) -> str:
 
 
 def _html(h: Any, status: int, body: str, form_action: str = "") -> None:
+    if status >= 400 and hasattr(h, "_drain_body"):
+        # Same Windows rule as mcp_server._send: unread POST bodies → WinError 10054.
+        h._drain_body()
     raw = body.encode()
     h.send_response(status)
     h.send_header("Content-Type", "text/html; charset=utf-8")
@@ -62,7 +68,10 @@ def _html(h: Any, status: int, body: str, form_action: str = "") -> None:
         h.send_header("Connection", "close")
         h.close_connection = True
     h.end_headers()
-    h.wfile.write(raw)
+    try:
+        h.wfile.write(raw)
+    except (ConnectionError, BrokenPipeError, TimeoutError, OSError):
+        h.close_connection = True
 
 
 def _redirect(h: Any, location: str) -> None:

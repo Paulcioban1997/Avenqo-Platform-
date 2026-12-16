@@ -7,7 +7,7 @@
   3. You see what changes and must type APPROVAL (APPLY-<first 8 hex of the hash>) - or pass it via -Approve.
   4. The current app\ is backed up, swapped, self-tested; on any failure it is rolled back automatically.
 .EXAMPLE
-  .\Update-PmcAi.ps1 -Bundle .\pmc-ai-engineering-4.0.0.zip -ExpectedSha256 <64 hex>
+  .\Update-PmcAi.ps1 -Bundle .\pmc-ai-engineering-4.0.1.zip -ExpectedSha256 <64 hex>
 #>
 [CmdletBinding()]
 param(

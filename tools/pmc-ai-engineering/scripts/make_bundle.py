@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INCLUDE_DIRS = ["pmc_ai", "windows", "n8n", "config", "scripts"]
+INCLUDE_DIRS = ["pmc_ai", "windows", "n8n", "config", "scripts", "docs"]
 INCLUDE_FILES = ["pyproject.toml", "README.md"]
 TEXT_EXT = {".py", ".ps1", ".json", ".md", ".toml", ".txt", ".yml"}
 EXCLUDE_PARTS = {"__pycache__", ".pytest_cache"}

@@ -125,8 +125,10 @@ def test_ollama_client_protocol(ollama_server):
 
 
 def test_ollama_unreachable_and_timeout():
+    # Windows often blackholes unused ports (SYN drop → timeout), so use a guaranteed NXDOMAIN
+    # (.invalid) for "unreachable" and a listening-but-silent socket for read/connect timeout.
     with pytest.raises(ProviderUnavailable):
-        OllamaProvider("http://127.0.0.1:9", timeout_s=2).chat(ModelSpec("m", "ollama", "S"), [{"role": "user", "content": "x"}])
+        OllamaProvider("http://ollama.invalid.", timeout_s=2).chat(ModelSpec("m", "ollama", "S"), [{"role": "user", "content": "x"}])
     import socket
     s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1)  # accepts TCP, never answers
     with pytest.raises(ProviderTimeout):

@@ -68,6 +68,15 @@ class FileLock:
     def _alive(pid: int) -> bool:
         if pid <= 0:
             return False
+        if sys.platform == "win32":
+            # os.kill(pid, 0) is unreliable on Windows (nonexistent PIDs can look alive).
+            import ctypes
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if handle:
+                ctypes.windll.kernel32.CloseHandle(handle)
+                return True
+            return False
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -75,7 +84,7 @@ class FileLock:
         except PermissionError:
             return True
         except OSError:
-            return sys.platform == "win32"
+            return False
         return True
 
     def __enter__(self) -> "FileLock":

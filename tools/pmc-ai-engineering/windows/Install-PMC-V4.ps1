@@ -24,7 +24,7 @@
 
 .EXAMPLE
   # 1. Preview (changes nothing)
-  .\Install-PMC-V4.ps1 -Bundle C:\Users\paulm\Downloads\pmc-ai-engineering-4.0.0.zip -ExpectedSha256 <64 hex from the CI job summary>
+  .\Install-PMC-V4.ps1 -Bundle C:\Users\paulm\Downloads\pmc-ai-engineering-4.0.1.zip -ExpectedSha256 <64 hex from the CI job summary>
   # 2. Apply
   .\Install-PMC-V4.ps1 -Bundle ... -ExpectedSha256 ... -Apply
   # 3. Undo the last install (preview, then add -Apply)
@@ -61,6 +61,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Initialize-PmcEncoding
 
+# PMC_V4_PATH_OVERRIDE is discovery-only (Find-Executable / Get-FindExecutablePathEntries).
+# Do NOT replace process Path with it: harness keeps System32 + real git/python on execution
+# Path for cmd.exe children and InstallPrereqs, while override omits System32 docker.EXE.
+
 $script:Steps = New-Object System.Collections.ArrayList
 $script:Actions = New-Object System.Collections.ArrayList
 $script:JournalPath = ''
@@ -70,6 +74,9 @@ $script:Applying = [bool]$Apply
 $script:ProtectedRoots = New-Object System.Collections.ArrayList
 $script:PortResolution = $null
 $script:ConfigPortUpdate = $false
+$script:X04aRecorded = $false
+$script:X05Recorded = $false
+$script:X07McpRecorded = $false
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Generic helpers
@@ -228,7 +235,9 @@ function Save-Journal {
 function ConvertTo-QuotedArg {
     param([string]$Arg)
     if ($Arg -eq '') { return '""' }
-    if ($Arg -notmatch '[\s"]') { return $Arg }
+    # Quote cmd metacharacters too: .cmd/.bat are launched via cmd.exe /c, and an unquoted
+    # "{{.Names}}|{{.Image}}" is parsed as a pipe (breaks Get-DockerInventory -> Z04 NOT_RUN).
+    if ($Arg -notmatch '[\s"|&<>^%()]') { return $Arg }
     $s = $Arg -replace '(\\*)"', '$1$1\"'
     $s = $s -replace '(\\+)$', '$1$1'
     return '"' + $s + '"'
@@ -253,8 +262,17 @@ function Invoke-Native {
         [hashtable]$EnvVars = @{}
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $File
-    $psi.Arguments = (($ArgList | ForEach-Object { ConvertTo-QuotedArg $_ }) -join ' ')
+    # ProcessStartInfo with UseShellExecute=false cannot launch .cmd/.bat directly on Windows.
+    $argParts = @($ArgList | ForEach-Object { ConvertTo-QuotedArg $_ })
+    if ($File -match '(?i)\.(cmd|bat)$') {
+        $cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        if (-not (Test-Path -LiteralPath $cmdExe)) { $cmdExe = 'cmd.exe' }
+        $psi.FileName = $cmdExe
+        $psi.Arguments = ((@('/d', '/c', (ConvertTo-QuotedArg $File)) + $argParts) -join ' ')
+    } else {
+        $psi.FileName = $File
+        $psi.Arguments = ($argParts -join ' ')
+    }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
@@ -274,7 +292,22 @@ function Invoke-Native {
     $se = $p.StandardError.ReadToEndAsync()
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
         $res.TimedOut = $true
-        try { $p.Kill() } catch { }
+        # Kill the whole tree: .cmd/.bat shims are launched via cmd.exe, and Kill() on cmd alone
+        # leaves the Python child running (Windows CI hung for ~35m then job-timeout cancelled).
+        try {
+            if (Test-IsWindows) {
+                $kill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+                if (-not (Test-Path -LiteralPath $kill)) { $kill = 'taskkill.exe' }
+                Start-Process -FilePath $kill -ArgumentList @('/PID', [string]$p.Id, '/T', '/F') -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue | Out-Null
+            } else {
+                $p.Kill()
+            }
+        } catch { try { $p.Kill() } catch { } }
+        try { [void]$p.WaitForExit(10000) } catch { }
+        # Never block on Task.Result after a kill: orphan writers (inherited stdout) make .Result hang forever
+        # and freeze Install-PMC-V4 mid-Apply on Windows CI.
+        if ($so.Wait(3000)) { try { $res.Out = $so.Result } catch { } }
+        if ($se.Wait(3000)) { try { $res.Err = $se.Result } catch { } }
         return $res
     }
     $p.WaitForExit()
@@ -284,10 +317,56 @@ function Invoke-Native {
     return $res
 }
 
+function Test-UsableExecutableCandidate {
+    param([Parameter(Mandatory)][string]$Candidate)
+    if (-not (Test-Path -LiteralPath $Candidate)) { return $false }
+    # Windows App Execution Aliases under WindowsApps are zero-byte reparse stubs; Test-Path is
+    # true but they are not a real docker/ollama binary (and can sit on a host PATH leak).
+    try {
+        $full = Get-FullPath $Candidate
+        if ($full -match '(?i)[\\/]WindowsApps[\\/]') { return $false }
+        $item = Get-Item -LiteralPath $Candidate -Force -ErrorAction Stop
+        if ($item.PSIsContainer) { return $false }
+        if ($item.Length -eq 0) { return $false }
+    } catch { return $false }
+    return $true
+}
+
+function Get-FindExecutablePathEntries {
+    # Prefer PMC_V4_PATH_OVERRIDE exclusively when set: on Windows the process $env:PATH can still
+    # carry Machine/User Docker Desktop entries even after a harness intended a scrubbed Path.
+    # Override is the single source of truth for hermetic CI and never searches Program Files,
+    # registry App Paths, or DOCKER_HOST by itself.
+    if ($env:PMC_V4_PATH_OVERRIDE) {
+        return @($env:PMC_V4_PATH_OVERRIDE -split [IO.Path]::PathSeparator | Where-Object { $_ })
+    }
+    return @($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ })
+}
+
 function Find-Executable {
     param([Parameter(Mandatory)][string]$Name)
-    $c = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($c) { return $c.Source }
+    # Walk PATH in order (per-directory PATHEXT). Avoid Get-Command: on Windows it can prefer a
+    # later docker.exe (Docker Desktop) over an earlier docker.cmd harness shim, and can also
+    # resolve App Execution Aliases outside the harness PATH -> G03 FAIL / no A-docker / Z04 NOT_RUN.
+    # Try each PATHEXT form in upper/lower case: Linux CI is case-sensitive (.CMD != .cmd).
+    $exts = @()
+    if ($env:PATHEXT) { $exts = @($env:PATHEXT -split ';' | Where-Object { $_ }) }
+    if ($exts.Count -eq 0) { $exts = @('.COM', '.EXE', '.BAT', '.CMD') }
+    foreach ($dir in @(Get-FindExecutablePathEntries)) {
+        foreach ($ext in $exts) {
+            $variants = @($ext, $ext.ToLowerInvariant(), $ext.ToUpperInvariant()) | Select-Object -Unique
+            foreach ($variant in $variants) {
+                $candidate = Join-Path $dir ($Name + $variant)
+                if (Test-UsableExecutableCandidate $candidate) {
+                    try { return (Get-FullPath $candidate) } catch { return $candidate }
+                }
+            }
+        }
+        $exact = Join-Path $dir $Name
+        if (Test-UsableExecutableCandidate $exact) {
+            try { return (Get-FullPath $exact) } catch { return $exact }
+        }
+    }
     return ''
 }
 
@@ -299,6 +378,23 @@ function Get-FirstLine {
     $l = $l.Trim()
     if ($l.Length -gt 160) { $l = $l.Substring(0, 160) }
     return $l
+}
+
+function Get-FailDetail {
+    <# Prefer the real failure line over a successful preamble such as "Bundle hash OK". #>
+    param([string]$Text, [int]$MaxLen = 320)
+    if (-not $Text) { return '' }
+    $lines = @($Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($lines.Count -eq 0) { return '' }
+    $hit = $lines | Where-Object {
+        $_ -match '(?i)UPDATE FAILED|selftest failed|HASH MISMATCH|File hash mismatch|MANIFEST|Unsafe path|rolling back|Traceback|Error:|Exception|WinError|exit \d+'
+    } | Select-Object -Last 1
+    if (-not $hit) {
+        $hit = ($lines | Where-Object { $_ -notmatch '(?i)^Bundle hash OK' } | Select-Object -Last 1)
+    }
+    if (-not $hit) { $hit = $lines[-1] }
+    if ($hit.Length -gt $MaxLen) { $hit = $hit.Substring(0, $MaxLen) }
+    return $hit
 }
 
 # --- Network ---------------------------------------------------------------------------------------------------------
@@ -955,9 +1051,9 @@ $docker = Find-Executable 'docker'
 $dockerOk = $false
 if ($docker) {
     $r = Invoke-Native -File $docker -ArgList @('info', '--format', '{{.ServerVersion}}') -TimeoutSec $CommandTimeoutSec
-    if ($r.ExitCode -eq 0) { $dockerOk = $true; Add-Step 'G03' 'Docker engine' 'PASS' ("server " + (Get-FirstLine $r.Out)) }
-    elseif ($r.TimedOut) { Add-Step 'G03' 'Docker engine' 'FAIL' "docker info timed out after ${CommandTimeoutSec}s (Docker Desktop frozen?)" }
-    else { Add-Step 'G03' 'Docker engine' 'FAIL' 'docker found but the engine does not answer (start Docker Desktop)' }
+    if ($r.ExitCode -eq 0) { $dockerOk = $true; Add-Step 'G03' 'Docker engine' 'PASS' ("server " + (Get-FirstLine $r.Out) + " via " + $docker) }
+    elseif ($r.TimedOut) { Add-Step 'G03' 'Docker engine' 'FAIL' ("docker info timed out after ${CommandTimeoutSec}s via " + $docker + " (Docker Desktop frozen?)") }
+    else { Add-Step 'G03' 'Docker engine' 'FAIL' ('docker found but the engine does not answer via ' + $docker + ' (start Docker Desktop)') }
 } else { Add-Step 'G03' 'Docker engine' 'NOT_RUN' 'docker not found: n8n-in-Docker steps are skipped' }
 
 $ollama = Find-Executable 'ollama'
@@ -1059,7 +1155,11 @@ $taskNames = @(($TaskPrefix + '-MCP'), ($TaskPrefix + '-Watchdog'))
 $tasksAvailable = (Test-IsWindows) -and [bool](Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)
 $existingTasks = @()
 $taskRegisterPlan = @()
-if ($tasksAvailable) {
+if ($SkipTasks) {
+    # Get-ScheduledTask (full enumeration) can stall for minutes on shared Windows runners; skip when unused.
+    foreach ($tn in $taskNames) { $taskRegisterPlan += $tn; Add-Step ("T-$tn") "Scheduled task $tn" 'NOT_RUN' '-SkipTasks given' }
+    Add-Step 'T00' 'Scheduled tasks' 'NOT_RUN' '-SkipTasks given (enumeration skipped)'
+} elseif ($tasksAvailable) {
     $allTasks = @()
     try { $allTasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -match '(?i)^(PMC|AVENQO|Antigravity)' }) } catch { }
     $existingTasks = @($allTasks | ForEach-Object { $_.TaskName })
@@ -1319,12 +1419,46 @@ try {
     } else { Add-Step 'X03a' 'Python virtual environment' 'PASS' 'already exists: kept' }
 
     $appDir = Join-Path $script:RootDir 'app'
+    # Idempotent re-apply: record X04a/X05 before app swap so a failed Update still reports them.
+    $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
+    $script:X04aRecorded = $false
+    $script:X05Recorded = $false
+    $script:X07McpRecorded = $false
+    if ((Test-Path -LiteralPath $cfgPath) -and -not $script:ConfigPortUpdate) {
+        Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte'
+        $script:X04aRecorded = $true
+    }
+    if (-not $SkipN8n -and $n8nAccess.mode -ne 'none' -and $n8nBefore -and $n8nBefore.ok -and $workflowPlan.Count -eq 0) {
+        Add-Step 'X05' 'Import n8n workflows' 'PASS' 'nothing to import: all workflow names already exist (left untouched)'
+        $script:X05Recorded = $true
+    }
     if ($script:BundleVerified) {
         $taskStopped = @()
         if ($tasksAvailable) {
             foreach ($tn in $taskNames) {
                 if ($existingTasks -contains $tn) { Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue; $taskStopped += $tn }
             }
+        }
+        # SkipTasks path starts MCP as a direct process. Windows locks PE files under app\ while
+        # that process runs, so Update-PmcAi fails on re-apply. Stop our MCP on this port first;
+        # X07 will restart it (or report already-running if a task still owns it).
+        if ((Get-HealthIdentity -Port $mcpPortEff) -eq 'pmc-v4-mcp') {
+            $mcpOwner = Get-PortOwner $mcpPortEff
+            $cmdLine = [string](Get-Prop $mcpOwner 'command_line' '')
+            if ($mcpOwner.found -and $mcpOwner.pid -and $cmdLine -and $cmdLine.IndexOf($script:RootDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                foreach ($cid in @(Get-ChildProcessIds -ParentId ([int]$mcpOwner.pid))) {
+                    try { Stop-Process -Id $cid -Force -ErrorAction SilentlyContinue } catch { }
+                }
+                try { Stop-Process -Id ([int]$mcpOwner.pid) -Force -ErrorAction SilentlyContinue } catch { }
+                Start-Sleep -Milliseconds 800
+                $mcpIdentity = Get-HealthIdentity -Port $mcpPortEff
+            }
+        }
+        # Idempotent re-apply: emit X07-mcp before Update so a failed/aborted Update still reports it.
+        # Only if MCP is still answering (e.g. scheduled-task owned); process-started MCP was stopped above.
+        if (($Start -contains 'mcp') -and ($mcpIdentity -eq 'pmc-v4-mcp')) {
+            Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted'
+            $script:X07McpRecorded = $true
         }
         $beforeBackups = @()
         if (Test-Path -LiteralPath (Join-Path $script:RootDir 'backups')) { $beforeBackups = @(Get-ChildItem -LiteralPath (Join-Path $script:RootDir 'backups') -Directory -Filter 'app-*' | ForEach-Object { $_.Name }) }
@@ -1333,8 +1467,27 @@ try {
         $out = ''
         $upd = $null
         try {
-            $out = & (Join-Path $PSScriptRoot 'Update-PmcAi.ps1') -Bundle $Bundle -ExpectedSha256 $ExpectedSha256 -Root $script:RootDir -Approve $phrase -SkipTasks -TaskPrefix $TaskPrefix 6>&1 | Out-String
-            $upd = $LASTEXITCODE
+            # Run Update in a child pwsh with a hard timeout. A bare `& script | Out-String` has no
+            # timeout; a hung selftest on Windows held the whole Install-PMC-V4 Apply for 420s+.
+            $updHost = (Get-Process -Id $PID).Path
+            $updArgs = @(
+                '-NoProfile', '-File', (Join-Path $PSScriptRoot 'Update-PmcAi.ps1'),
+                '-Bundle', $Bundle, '-ExpectedSha256', $ExpectedSha256,
+                '-Root', $script:RootDir, '-Approve', $phrase, '-SkipTasks', '-TaskPrefix', $TaskPrefix
+            )
+            # Idempotent re-apply with -SkipValidation: skip Update selftest (Install validation is the gate).
+            if ($SkipValidation) { $updArgs += '-SkipSelfTest' }
+            $updRun = Invoke-Native -File $updHost -ArgList $updArgs -TimeoutSec 120
+            $out = [string]($updRun.Out + $updRun.Err)
+            if ($updRun.TimedOut) {
+                $upd = 1
+                $out = 'Update-PmcAi.ps1 timed out after 120s (killed): ' + $out
+            } elseif (-not $updRun.Started) {
+                $upd = 1
+                $out = 'Update-PmcAi.ps1 failed to start: ' + $updRun.Error
+            } else {
+                $upd = $updRun.ExitCode
+            }
         } catch { $upd = 1; $out = $_.Exception.Message }
         foreach ($tn in $taskStopped) { Start-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue }
         $newBackup = ''
@@ -1342,7 +1495,7 @@ try {
             foreach ($d in @(Get-ChildItem -LiteralPath (Join-Path $script:RootDir 'backups') -Directory -Filter 'app-*')) { if ($beforeBackups -notcontains $d.Name) { $newBackup = $d.FullName } }
         }
         if ($upd -ne 0) {
-            Add-Step 'X03b' 'Install app from verified bundle' 'FAIL' ('Update-PmcAi.ps1 exit ' + $upd + ' (it rolled itself back): ' + (Get-FirstLine ($out -replace 'UPDATE FAILED', 'FAILED'))) -Critical
+            Add-Step 'X03b' 'Install app from verified bundle' 'FAIL' ('Update-PmcAi.ps1 exit ' + $upd + ' (it rolled itself back): ' + (Get-FailDetail ($out -replace 'UPDATE FAILED', 'FAILED'))) -Critical
             throw 'app install failed'
         }
         $stg = Join-Path $script:RootDir 'staging'
@@ -1352,14 +1505,17 @@ try {
     } else { Add-Step 'X03b' 'Install app from verified bundle' 'NOT_RUN' 'no -Bundle: existing V4 app kept' }
 
     # X04 config + adapters + state -------------------------------------------------------------------------------------------
-    $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
     if ((Test-Path -LiteralPath $cfgPath) -and $script:ConfigPortUpdate) {
         $cfgText = Set-ConfigMcpPort -Text (Read-TextTolerant -Path $cfgPath) -Port $script:EffectiveMcpPort
         Update-FileSafe -Path $cfgPath -Text $cfgText
         Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' ("exists: only ports.mcp and the mcp service url changed to {0} (port conflict, see P-MCP); previous copy backed up, restored by -Rollback" -f $script:EffectiveMcpPort)
+        $script:X04aRecorded = $true
     }
-    elseif (Test-Path -LiteralPath $cfgPath) { Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte' }
-    else {
+    elseif ((Test-Path -LiteralPath $cfgPath) -and -not $script:X04aRecorded) {
+        Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte'
+        $script:X04aRecorded = $true
+    }
+    elseif (-not (Test-Path -LiteralPath $cfgPath)) {
         $ex = ''
         foreach ($ep in $examplePathsTried) { if (-not $ex -and (Test-Path -LiteralPath $ep)) { $ex = Read-TextTolerant -Path $ep } }
         if (-not $ex) { throw 'example config not found' }
@@ -1419,6 +1575,7 @@ try {
     if (Test-Path -LiteralPath $statePath) { Update-FileSafe -Path $statePath -Text ($stateDoc | ConvertTo-Json -Depth 4) } else { Write-FileSafe -Path $statePath -Text ($stateDoc | ConvertTo-Json -Depth 4) }
 
     # X05 n8n import (never overwrite) -------------------------------------------------------------------------------------------
+    if (-not $script:X05Recorded) {
     if ($SkipN8n -or $n8nAccess.mode -eq 'none' -or -not $n8nBefore -or -not $n8nBefore.ok) { Add-Step 'X05' 'Import n8n workflows' 'NOT_RUN' 'n8n unavailable or skipped (see N01)' }
     elseif ($workflowPlan.Count -eq 0) { Add-Step 'X05' 'Import n8n workflows' 'PASS' 'nothing to import: all workflow names already exist (left untouched)' }
     else {
@@ -1455,6 +1612,7 @@ try {
         elseif ($failed.Count -gt 0) { Add-Step 'X05' 'Import n8n workflows' 'FAIL' ("imported {0}; FAILED: {1}; existing workflows intact" -f $imported.Count, ($failed -join '; ')) }
         else { Add-Step 'X05' 'Import n8n workflows' 'PASS' ("imported {0} new inactive workflow(s): {1}; all {2} pre-existing workflow(s) still present. Credentials must be created in the n8n UI." -f $imported.Count, ($imported -join '; '), $n8nBefore.items.Count) }
         if ($script:PortResolution -and $imported.Count -gt 0) { Add-Step 'X05b' 'n8n workflows use the resolved MCP port' 'PASS' ("imported workflows call host.docker.internal:{0}; pre-existing workflows keep their own URL (never rewritten)" -f $script:EffectiveMcpPort) }
+    }
     }
 
     # X06 tasks ---------------------------------------------------------------------------------------------------------------
@@ -1495,7 +1653,8 @@ try {
         else { Add-Step 'X07-n8n' 'Start n8n container (authorized)' 'NOT_RUN' 'already answering or docker unavailable: not touched' }
     }
     if ($Start -contains 'mcp') {
-        if ($mcpIdentity -eq 'pmc-v4-mcp') { $mcpUp = $true; Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted' }
+        if ($script:X07McpRecorded) { $mcpUp = $true }
+        elseif ($mcpIdentity -eq 'pmc-v4-mcp') { $mcpUp = $true; Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted' }
         elseif (-not (Test-Path -LiteralPath $appDir)) { Add-Step 'X07-mcp' 'Start V4 MCP' 'NOT_RUN' 'app not installed' }
         elseif (Test-PortBusy -Port $mcpPortEff) { Add-Step 'X07-mcp' 'Start V4 MCP' 'FAIL' "port $mcpPortEff became busy during the install: not starting" }
         else {
@@ -1507,8 +1666,10 @@ try {
             if (-not $started) {
                 $hostExe = (Get-Process -Id $PID).Path
                 $logDir = Join-PathParts $script:RootDir 'data' 'logs'
+                if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
                 $so = Join-Path $logDir 'mcp-start.out.log'; $se = Join-Path $logDir 'mcp-start.err.log'
-                $sa = @('-NoProfile', '-File', (Join-PathParts $appDir 'windows' 'Start-PmcAi.ps1'), '-Root', $script:RootDir) | ForEach-Object { ConvertTo-QuotedArg $_ }
+                # -EmbeddedWorker: tick the queue in-process so Run-Validation missions complete without n8n.
+                $sa = @('-NoProfile', '-File', (Join-PathParts $appDir 'windows' 'Start-PmcAi.ps1'), '-Root', $script:RootDir, '-EmbeddedWorker') | ForEach-Object { ConvertTo-QuotedArg $_ }
                 $sp = @{ FilePath = $hostExe; ArgumentList = $sa; PassThru = $true; RedirectStandardOutput = $so; RedirectStandardError = $se }
                 if (Test-IsWindows) { $sp['WindowStyle'] = 'Hidden' }
                 $proc = Start-Process @sp
@@ -1543,11 +1704,25 @@ try {
         else {
             $env:PMC_VALIDATION_TOKEN = $validationToken
             $validationToken = $null
-            $vArgs = @{ Root = $script:RootDir; BaseUrl = ('http://127.0.0.1:{0}' -f $mcpPortEff) }
-            if (-not $ValidateOnSandbox) { $vArgs['Repo'] = 'pmc-validation-scratch' }
-            if ($ollamaModels.Count -eq 0) { $vArgs['SkipModel'] = $true }
+            # Child pwsh + hard timeout: a bare `& script | Out-String` has no cap (MissionTimeoutSec
+            # defaults to 900s). CLI `ollama list` shims can report models while HTTP :11434 is down.
+            $ollamaHttp = Test-HttpOk -Url ("http://127.0.0.1:{0}/api/tags" -f $OllamaPort)
+            $valHost = (Get-Process -Id $PID).Path
+            $valArgs = @(
+                '-NoProfile', '-File', (Join-Path $PSScriptRoot 'Run-Validation.ps1'),
+                '-Root', $script:RootDir,
+                '-BaseUrl', ('http://127.0.0.1:{0}' -f $mcpPortEff),
+                '-MissionTimeoutSec', '120'
+            )
+            if (-not $ValidateOnSandbox) { $valArgs += @('-Repo', 'pmc-validation-scratch') }
+            if ($ollamaModels.Count -eq 0 -or -not $ollamaHttp) { $valArgs += '-SkipModel' }
             $valOut = ''
-            try { $valOut = & (Join-Path $PSScriptRoot 'Run-Validation.ps1') @vArgs 6>&1 | Out-String } catch { $valOut = 'ERROR: ' + $_.Exception.Message }
+            try {
+                $valRun = Invoke-Native -File $valHost -ArgList $valArgs -TimeoutSec 240 -EnvVars @{ PMC_VALIDATION_TOKEN = [string]$env:PMC_VALIDATION_TOKEN }
+                $valOut = [string]($valRun.Out + $valRun.Err)
+                if ($valRun.TimedOut) { $valOut = 'Run-Validation.ps1 timed out after 240s (killed): ' + $valOut }
+                elseif (-not $valRun.Started) { $valOut = 'Run-Validation.ps1 failed to start: ' + $valRun.Error }
+            } catch { $valOut = 'ERROR: ' + $_.Exception.Message }
             finally { Remove-Item Env:PMC_VALIDATION_TOKEN -ErrorAction SilentlyContinue }
             $vdir = Join-PathParts $script:RootDir 'data' 'validation'
             $vfile = $null

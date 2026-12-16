@@ -5,6 +5,7 @@ Skipped when the ``mcp`` package is not installed. The raw-HTTP tests (no SDK) l
 """
 import asyncio
 import json
+from contextlib import asynccontextmanager
 
 import pytest
 
@@ -30,15 +31,25 @@ REQUIRED_TOOLS = {"health", "agents", "models", "submit_mission", "mission_statu
                   "mission_errors"}
 LEGACY_TOOLS = {"list_agents", "list_models", "mission_progress", "mission_diff", "retry_mission", "github_publish_preview", "deploy_preview"}
 
+# httpx default timeout is 5s; mission tool calls + SDK cleanup on Windows need more headroom.
+_HTTP_TIMEOUT = httpx_mod.Timeout(60.0, connect=10.0)
 
-def _client(url, token):
+
+@asynccontextmanager
+async def _client(url, token):
     """Open a streamable-HTTP transport with a bearer token, whatever the SDK generation."""
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        http = httpx_mod.AsyncClient(headers=headers)
-        return _open(url, http_client=http)
-    except TypeError:  # pragma: no cover - mcp 1.x signature
-        return _open(url, headers=headers)
+        http = httpx_mod.AsyncClient(headers=headers, timeout=_HTTP_TIMEOUT)
+    except TypeError:  # pragma: no cover - mcp 1.x signature without http_client
+        async with _open(url, headers=headers) as streams:
+            yield streams
+        return
+    try:
+        async with _open(url, http_client=http) as streams:
+            yield streams
+    finally:
+        await http.aclose()
 
 
 async def _session(url, token, fn):

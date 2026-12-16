@@ -24,8 +24,11 @@ def run() -> int:
         except EditError:
             results["secret_path_blocked"] = True
         s = Store(root / "q.sqlite3")
-        mid = s.submit(title="t", goal="g", repo="r")
-        results["queue"] = s.claim("w")["id"] == mid
+        try:
+            mid = s.submit(title="t", goal="g", repo="r")
+            results["queue"] = s.claim("w")["id"] == mid
+        finally:
+            s.close()
         results["scrub"] = "sk-" + "a" * 30 not in scrub_secrets("k sk-" + "a" * 30)
     ok = all(results.values())
     print(json.dumps({"selftest": "ok" if ok else "FAILED", "version": __version__, "checks": results}))
