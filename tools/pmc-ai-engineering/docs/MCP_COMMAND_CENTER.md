@@ -142,6 +142,8 @@ Procédure OAuth + tunnel : `CHATGPT_CONNECTION.md` §3–5. Accès téléphone 
 | Outils + alias + schémas (CI / SDK MCP) | PASS (tests `test_mcp*`) |
 | Profils `chatgpt_tool_profile` | PASS (tests `test_mcp_chatgpt_profile.py`) |
 | OAuth 2.1 local (bac à sable cloud) | PASS (tests `test_oauth*` / conformité) |
-| Vrai ChatGPT (desktop ou téléphone) via tunnel | NOT_RUN — nécessite Apply Paul + OAuth + tunnel |
-| Workflow Published (ex. PMCAutonomous015) sur ChatGPT Plus | NOT_RUN / chemin déconseillé (plan MCP custom ≠ Plus) |
+| Vrai ChatGPT web via connecteur existant retargeté V4 | NOT_RUN — preuve MSI + Paul |
+| ChatGPT téléphone (plugin déjà installé) | NOT_RUN — FAQ : pas d'ajout MCP mobile ; usage installé non prouvé |
+| Workflow Published (ex. PMCAutonomous015) | NOT_RUN — ne pas conclure « limite Plus » sans preuve |
+| Création *nouveau* custom MCP sur Plus | NOT_RUN — UI à capturer ; distinct du connecteur existant |
 | Annonce « remote phone opérationnel » | INTERDITE sans preuve Paul |

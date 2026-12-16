@@ -59,5 +59,10 @@ def test_docs_and_example_mention_profiles():
     text = DOC.read_text(encoding="utf-8")
     assert "plus_readonly" in text and "chatgpt_tool_profile" in text
     assert "PMCAutonomous015" in text or "Published" in text
+    assert "connecteur existant" in text.lower() or "existing" in text.lower() or "CONNECTOR_RETARGET" in text
+    # Must not claim Plus plan FAIL without proof wording that blocks investigation.
+    assert "Rétractation" in text or "retract" in text.lower() or "NOT_RUN" in text
     ex = EXAMPLE.read_text(encoding="utf-8")
     assert "oauth_only" in ex and "plus_readonly" in ex and "YOUR_PUBLIC_HOST" in ex
+    retarget = Path(__file__).resolve().parents[1] / "docs" / "CONNECTOR_RETARGET.md"
+    assert retarget.is_file() and "same-origin" in retarget.read_text(encoding="utf-8").lower()
