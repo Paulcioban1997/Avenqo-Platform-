@@ -1,0 +1,72 @@
+[
+    {
+        "path":  "app\\pmc_ai\\__init__.py",
+        "sha256":  "a497bdc40db10e420b5b1f310a782b52a3ade9c0b00af85ba693f128c2bb0006",
+        "bytes":  113
+    },
+    {
+        "path":  "app\\pmc_ai\\pipeline.py",
+        "sha256":  "ea30b27404a0a0ae46556cffcc4baa8ba6d2e443e07eaa9e37770cca7183e97a",
+        "bytes":  33333
+    },
+    {
+        "path":  "app\\pmc_ai\\mcp_server.py",
+        "sha256":  "206bce4b4235ac29af7111719f22b3ffe996aac6abd66685bd9fd63121567181",
+        "bytes":  46634
+    },
+    {
+        "path":  "app\\pmc_ai\\mission015_bridge.py",
+        "sha256":  "859346b3506792b1ecfcb258d91f6ceb373efeb149ef7b236e1dd2477ece623c",
+        "bytes":  12113
+    },
+    {
+        "path":  "app\\pmc_ai\\providers.py",
+        "sha256":  "670873af3bb76139e398bbf91413b72bb85d6a979333c7f888205f3f68fe5d8a",
+        "bytes":  7970
+    },
+    {
+        "path":  "app\\pmc_ai\\recovery.py",
+        "sha256":  "bfe95718451ade8e6b98135c86eb784e6276aa10eabcafad710e165b219f30d4",
+        "bytes":  7227
+    },
+    {
+        "path":  "app\\pmc_ai\\runtime.py",
+        "sha256":  "1e5e22a4e7138396efb1754c80cb2df0ad0bae7939e91dc668603e4eee4a0336",
+        "bytes":  3350
+    },
+    {
+        "path":  "app\\MANIFEST.json",
+        "sha256":  "bf217551f1e8c0a90d1a811d2347b2ef6555e6620113d73e9cf514b038ce19eb",
+        "bytes":  5969
+    },
+    {
+        "path":  "app\\windows\\Common.ps1",
+        "sha256":  "dc27f6ce92a901f38a5fca5e95a845052dad2c7a022a5464317fe9e0cc84a5b6",
+        "bytes":  7533
+    },
+    {
+        "path":  "app\\windows\\Start-PmcAi.ps1",
+        "sha256":  "37749336993e53806a8327158271f5c02adeda0db465ad98f0e3b29db9866e6a",
+        "bytes":  1976
+    },
+    {
+        "path":  "app\\windows\\Start-Mission015Bridge.ps1",
+        "sha256":  "9f237f2430be07502fa504ff24307cafa055b157b366cedf3cb3ab4b04fba17b",
+        "bytes":  3152
+    },
+    {
+        "path":  "app\\windows\\Invoke-PmcWatchdog.ps1",
+        "sha256":  "dbf9b1a503b0c303063fb351e262b902144df5de2a0af28144a2344857f4f325",
+        "bytes":  2321
+    },
+    {
+        "path":  "config\\pmc-ai.json",
+        "sha256":  "cb1c36c02458c7af39dfd5c9c6fcd614052357bd2a9902dd876b8365b065114a",
+        "bytes":  8475
+    },
+    {
+        "path":  "data\\queue.sqlite3",
+        "sha256":  "e3ba06536f7dbba337dee3c1c5f01b43660ce276abb54c5cee2d5defc5b970aa",
+        "bytes":  4096
+    }
+]

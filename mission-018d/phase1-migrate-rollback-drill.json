@@ -1,0 +1,10 @@
+{
+    "drill_root":  "C:\\Users\\paulm\\PMC-AI-Engineering-V4-ROLLBACK-DRILL",
+    "apply_402_version":  "4.0.2 | C:\\Users\\paulm\\PMC-AI-Engineering-V4-ROLLBACK-DRILL\\app\\pmc_ai\\__init__.py",
+    "audit_isolated":  {
+
+                       },
+    "rollback_401_version":  "4.0.1",
+    "sqlite_live":  "{\"integrity_check\": \"ok\", \"mission_count\": 11, \"m555\": [\"m-5557005a0966\", \"FAILED\", \"edit\", \"Mission 018 \\u2014 Audit intelligent AVENQO Sandbox\", \"EditError: model could not produce a valid unique edit: search text not found in backend/app/routers/voice.py\"], \"sample\": [{\"id\": \"m-5557005a0966\", \"status\": \"FAILED\", \"stage\": \"edit\", \"title\": \"Mission 018 \\u2014 Audit intelligent AVENQO Sandbox\"}, {\"id\": \"m-673ac312bd8f\", \"status\": \"READY_FOR_REVIEW\", \"stage\": \"preview\", \"title\": \"jarvis-sandbox-ping-docs\"}, {\"id\": \"m-67b17a6a670e\", \"status\": \"READY_FOR_REVIEW\", \"stage\": \"preview\", \"title\": \"failover probe 20261215215023\"}, {\"id\": \"m-43e53ad566c1\", \"status\": \"READY_FOR_REVIEW\", \"stage\": \"preview\", \"title\": \"llm probe 20261215215023\"}, {\"id\": \"m-5e5cd947fc2e\", \"status\": \"READY_FOR_REVIEW\", \"stage\": \"preview\", \"title\": \"validation probe 20261215215023\"}, {\"id\": \"m-64dca16a7328\", \"status\": \"CANCELLED\", \"stage\": \"edit\", \"title\": \"failover probe 20261215213525\"}, {\"id\": \"m-6a419595f653\", \"status\": \"READY_FOR_REVIEW\", \"stage\": \"preview\", \"title\": \"llm probe 20261215213525\"}, {\"id\": \"m-217798abf8e7\", \"status\": \"READY_FOR_REVIEW\", \"stage\": \"preview\", \"title\": \"validation probe 20261215213525\"}]}",
+    "live_untouched_health":  "{\"ok\": true, \"service\": \"pmc-ai-engineering\", \"version\": \"4.0.1\", \"auth_mode\": \"bearer_or_oauth\", \"oauth_enabled\": false, \"chatgpt_tool_profile\": \"full\", \"tools_listed\": 32}"
+}

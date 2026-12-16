@@ -1,0 +1,74 @@
+[
+    {
+        "rel":  "pmc_ai\\mission015_bridge.py",
+        "match":  true,
+        "live":  "859346b3506792b1ecfcb258d91f6ceb373efeb149ef7b236e1dd2477ece623c",
+        "dev":  "859346b3506792b1ecfcb258d91f6ceb373efeb149ef7b236e1dd2477ece623c"
+    },
+    {
+        "rel":  "pmc_ai\\providers.py",
+        "match":  true,
+        "live":  "670873af3bb76139e398bbf91413b72bb85d6a979333c7f888205f3f68fe5d8a",
+        "dev":  "670873af3bb76139e398bbf91413b72bb85d6a979333c7f888205f3f68fe5d8a"
+    },
+    {
+        "rel":  "pmc_ai\\recovery.py",
+        "match":  true,
+        "live":  "bfe95718451ade8e6b98135c86eb784e6276aa10eabcafad710e165b219f30d4",
+        "dev":  "bfe95718451ade8e6b98135c86eb784e6276aa10eabcafad710e165b219f30d4"
+    },
+    {
+        "rel":  "pmc_ai\\runtime.py",
+        "match":  true,
+        "live":  "1e5e22a4e7138396efb1754c80cb2df0ad0bae7939e91dc668603e4eee4a0336",
+        "dev":  "1e5e22a4e7138396efb1754c80cb2df0ad0bae7939e91dc668603e4eee4a0336"
+    },
+    {
+        "rel":  "windows\\Common.ps1",
+        "match":  true,
+        "live":  "dc27f6ce92a901f38a5fca5e95a845052dad2c7a022a5464317fe9e0cc84a5b6",
+        "dev":  "dc27f6ce92a901f38a5fca5e95a845052dad2c7a022a5464317fe9e0cc84a5b6"
+    },
+    {
+        "rel":  "windows\\Start-Mission015Bridge.ps1",
+        "match":  true,
+        "live":  "9f237f2430be07502fa504ff24307cafa055b157b366cedf3cb3ab4b04fba17b",
+        "dev":  "9f237f2430be07502fa504ff24307cafa055b157b366cedf3cb3ab4b04fba17b"
+    },
+    {
+        "rel":  "windows\\Start-PmcAi.ps1",
+        "match":  true,
+        "live":  "37749336993e53806a8327158271f5c02adeda0db465ad98f0e3b29db9866e6a",
+        "dev":  "37749336993e53806a8327158271f5c02adeda0db465ad98f0e3b29db9866e6a"
+    },
+    {
+        "rel":  "windows\\Invoke-PmcWatchdog.ps1",
+        "match":  true,
+        "live":  "dbf9b1a503b0c303063fb351e262b902144df5de2a0af28144a2344857f4f325",
+        "dev":  "dbf9b1a503b0c303063fb351e262b902144df5de2a0af28144a2344857f4f325"
+    },
+    {
+        "rel":  "windows\\Register-Mission015Bridge.ps1",
+        "match":  true,
+        "live":  "90dd5e6f6805d55ec79388ea3910a949c6f8f7976438d0898a51282d18a3c5bf",
+        "dev":  "90dd5e6f6805d55ec79388ea3910a949c6f8f7976438d0898a51282d18a3c5bf"
+    },
+    {
+        "rel":  "windows\\Register-PmcTasks.ps1",
+        "match":  true,
+        "live":  "96c8962df9bb89ff82cb162a9fd5c81c0598fe2ead7efd32e04cd43e21398e82",
+        "dev":  "96c8962df9bb89ff82cb162a9fd5c81c0598fe2ead7efd32e04cd43e21398e82"
+    },
+    {
+        "rel":  "windows\\Prove-Mission015Bridge.ps1",
+        "match":  true,
+        "live":  "63116093bb83be4ccbf20b11a1ffd0b016df984400cc109f29a0c73f70c9dbc6",
+        "dev":  "63116093bb83be4ccbf20b11a1ffd0b016df984400cc109f29a0c73f70c9dbc6"
+    },
+    {
+        "rel":  "windows\\Sync-Mission015TokenFromClipboard.ps1",
+        "match":  true,
+        "live":  "95857e7536f5c8c3e45a05203f9875f0dd43cf3564a8d12b188217261fba0a04",
+        "dev":  "95857e7536f5c8c3e45a05203f9875f0dd43cf3564a8d12b188217261fba0a04"
+    }
+]

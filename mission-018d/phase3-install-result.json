@@ -1,0 +1,11 @@
+{
+    "install_ok":  true,
+    "health_8773":  "{\"ok\": true, \"service\": \"pmc-ai-engineering\", \"version\": \"4.0.2\", \"auth_mode\": \"bearer_or_oauth\", \"oauth_enabled\": false, \"chatgpt_tool_profile\": \"full\", \"tools_listed\": 32}",
+    "health_8772":  "{\"ok\": true, \"service\": \"pmc-mission015-bridge\", \"version\": \"4.0.2\", \"upstream\": \"http://127.0.0.1:8773\", \"path\": \"/mission015\"}",
+    "legacy_ports_ok":  true,
+    "mission_count":  "11",
+    "secrets_filenames":  [
+                              "PMC_MISSION015_TOKEN.dpapi",
+                              "PMC_V4_MCP_BEARER.dpapi"
+                          ]
+}

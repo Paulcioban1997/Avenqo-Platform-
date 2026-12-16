@@ -1,0 +1,4 @@
+{
+    "http://127.0.0.1:8773/healthz":  "{\"ok\": true, \"service\": \"pmc-ai-engineering\", \"version\": \"4.0.1\", \"auth_mode\": \"bearer_or_oauth\", \"oauth_enabled\": false, \"chatgpt_tool_profile\": \"full\", \"tools_listed\": 32}",
+    "http://127.0.0.1:8772/healthz":  "{\"ok\": true, \"service\": \"pmc-mission015-bridge\", \"version\": \"4.0.1\", \"upstream\": \"http://127.0.0.1:8773\", \"path\": \"/mission015\"}"
+}

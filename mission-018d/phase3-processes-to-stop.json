@@ -1,0 +1,12 @@
+[
+    {
+        "ProcessId":  3240,
+        "Name":  "python.exe",
+        "CommandLine":  "\"C:\\Users\\paulm\\PMC-AI-Engineering-V4\\venv\\Scripts\\python.exe\" -m pmc_ai serve --embedded-worker "
+    },
+    {
+        "ProcessId":  6712,
+        "Name":  "pythonw.exe",
+        "CommandLine":  "\"C:\\Users\\paulm\\PMC-AI-Engineering-V4\\venv\\Scripts\\pythonw.exe\" -m pmc_ai bridge-mission015 --host 127.0.0.1 --port 8772"
+    }
+]

@@ -1,0 +1,14 @@
+{
+    "backup_path":  "C:\\Users\\paulm\\PMC-backups\\pre-v402-20261216-090242",
+    "stamp":  "20261216-090242",
+    "secret_filenames_only":  [
+                                  "PMC_MISSION015_TOKEN.dpapi",
+                                  "PMC_V4_MCP_BEARER.dpapi"
+                              ],
+    "secret_plaintext_exported":  false,
+    "init_hash_match_live":  true,
+    "backup_import_version":  "4.0.1",
+    "sqlite_integrity_and_count":  "ok / 11",
+    "manifest_entries":  14,
+    "restorable":  true
+}

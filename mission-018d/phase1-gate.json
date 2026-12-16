@@ -1,0 +1,19 @@
+{
+  "msi_patches_ok": true,
+  "windows_pytest": "PASS",
+  "linux_docker_pytest": "PASS",
+  "migrate_apply_shows_402": true,
+  "rollback_shows_401": true,
+  "sqlite_integrity": "ok",
+  "audit_isolated": {
+    "audit_ok": true,
+    "status": "READY_FOR_REVIEW",
+    "no_edit_head": true,
+    "stages": ["route", "workspace", "workspace", "audit", "audit", "report"]
+  },
+  "old_missions_preserved_count": 11,
+  "m555_untouched": true,
+  "live_still_401": true,
+  "critical_fail": false,
+  "proceed_phase2": true
+}

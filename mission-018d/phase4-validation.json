@@ -1,0 +1,146 @@
+{
+  "V1_version_402": {
+    "status": "PASS",
+    "detail": {
+      "mcp": {
+        "ok": true,
+        "service": "pmc-ai-engineering",
+        "version": "4.0.2",
+        "auth_mode": "bearer_or_oauth",
+        "oauth_enabled": false,
+        "chatgpt_tool_profile": "full",
+        "tools_listed": 32
+      },
+      "bridge": {
+        "ok": true,
+        "service": "pmc-mission015-bridge",
+        "version": "4.0.2",
+        "upstream": "http://127.0.0.1:8773",
+        "path": "/mission015"
+      }
+    }
+  },
+  "V2_auth_required": {
+    "status": "PASS",
+    "detail": {
+      "mcp": 401,
+      "bridge": 401
+    }
+  },
+  "V3_n8n": {
+    "status": "PASS",
+    "detail": "{\"status\":\"ok\"}"
+  },
+  "V4_ollama": {
+    "status": "PASS",
+    "detail": {
+      "models": [
+        "qwen3:8b",
+        "qwen3-coder:30b",
+        "mimo-v2.6:9b",
+        "qwen2.5-coder:7b"
+      ]
+    }
+  },
+  "V5_V6_V7_routing": {
+    "status": "PASS",
+    "detail": {
+      "audit": "AUDIT_READ_ONLY",
+      "develop": "DEVELOP",
+      "monitor": "MONITOR"
+    }
+  },
+  "V8_integrity": {
+    "status": "PASS",
+    "detail": {
+      "git_available": false,
+      "has_local_mods": false
+    }
+  },
+  "V9_structured_report_no_commit": {
+    "status": "PASS",
+    "detail": {
+      "audit_ok": true,
+      "status": "READY_FOR_REVIEW",
+      "stages": [
+        "route",
+        "workspace",
+        "workspace",
+        "audit",
+        "audit",
+        "report"
+      ],
+      "report": "C:\\Users\\paulm\\AppData\\Local\\Temp\\tmp3x9qquji\\data\\reports\\m-a2e709da437c.json",
+      "no_edit_head": true
+    }
+  },
+  "V10_refuse_unauthorized": {
+    "status": "PASS",
+    "detail": "production refused"
+  },
+  "V11_historical_missions": {
+    "status": "PASS",
+    "detail": {
+      "count": 11,
+      "m555": [
+        "FAILED",
+        "edit",
+        "Mission 018 \u2014 Audit intelligent AVENQO Sandbox"
+      ]
+    }
+  },
+  "V12_watchdog_recovery": {
+    "status": "PASS",
+    "detail": {
+      "watchdog_script": true
+    }
+  },
+  "V13_silent_processes": {
+    "status": "PASS",
+    "detail": {
+      "create_no_window": true
+    }
+  },
+  "V14_no_avenqo_fisqora_mod": {
+    "status": "PASS",
+    "detail": "fisqora refused"
+  },
+  "V15_secrets_preserved": {
+    "status": "PASS",
+    "detail": {
+      "filenames": [
+        "PMC_MISSION015_TOKEN.dpapi",
+        "PMC_V4_MCP_BEARER.dpapi"
+      ],
+      "plaintext_displayed": false
+    }
+  },
+  "V16_chatgpt_tunnel_availability": {
+    "status": "PASS",
+    "detail": {
+      "http://127.0.0.1:5678/healthz": {
+        "ok": true,
+        "status": 200
+      },
+      "http://127.0.0.1:5678/mcp-server/http": {
+        "ok": true,
+        "status": 401
+      }
+    }
+  },
+  "V_CHATGPT_PHONE": {
+    "status": "NOT_RUN",
+    "detail": "Await Paul personal phone ChatGPT command; not simulated"
+  },
+  "V_legacy_ports": {
+    "status": "PASS",
+    "detail": {
+      "8768": true,
+      "8769": true,
+      "8770": true,
+      "8771": true,
+      "8772": true,
+      "8773": true
+    }
+  }
+}

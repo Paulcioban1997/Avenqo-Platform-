@@ -1,0 +1,72 @@
+{
+  "mission": "018-D",
+  "status": "READY_FOR_CHATGPT_VALIDATION",
+  "when": "2026-12-16T09:15:00-05:00",
+  "timezone": "America/Toronto",
+  "agent": "bc-58526829-80a9-533b-91f2-a1711ac48a74",
+  "active_version": "4.0.2",
+  "live_root": "C:\\Users\\paulm\\PMC-AI-Engineering-V4",
+  "dev_root": "C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV",
+  "backup_path": "C:\\Users\\paulm\\PMC-backups\\pre-v402-20261216-090242",
+  "phases": {
+    "1_prevalidation": "PASS",
+    "2_backup": "PASS",
+    "3_install": "PASS",
+    "4_validation": {
+      "PASS": 15,
+      "FAIL": 0,
+      "NOT_RUN": 1
+    },
+    "5_report": "COMPLETE"
+  },
+  "phase4_controls": {
+    "V1_version_402": "PASS",
+    "V2_auth_required": "PASS",
+    "V3_n8n": "PASS",
+    "V4_ollama": "PASS",
+    "V5_V6_V7_routing": "PASS",
+    "V8_integrity": "PASS",
+    "V9_structured_report_no_commit": "PASS",
+    "V10_refuse_unauthorized": "PASS",
+    "V11_historical_missions": "PASS",
+    "V12_watchdog_recovery": "PASS",
+    "V13_silent_processes": "PASS",
+    "V14_no_avenqo_fisqora_mod": "PASS",
+    "V15_secrets_preserved": "PASS",
+    "V16_chatgpt_tunnel_availability": "PASS",
+    "V_legacy_ports": "PASS",
+    "V_CHATGPT_PHONE": "NOT_RUN"
+  },
+  "services": {
+    "8773_mcp": "4.0.2",
+    "8772_bridge": "4.0.2",
+    "8768_8771_legacy": "preserved",
+    "5678_n8n": "ok",
+    "11434_ollama": "ok"
+  },
+  "secrets": {
+    "policy": "DPAPI filenames only — no plaintext",
+    "files": ["PMC_MISSION015_TOKEN.dpapi", "PMC_V4_MCP_BEARER.dpapi"]
+  },
+  "historical_m555": {
+    "id": "m-5557005a0966",
+    "action": "NOT relaunched — kept as V4.0.1 limitation proof",
+    "status_preserved": "FAILED"
+  },
+  "rollback": {
+    "steps": [
+      "Stop V4 pmc_ai on 8772/8773 only",
+      "Robocopy backup app → live app",
+      "Hidden Start-PmcAi.ps1 -EmbeddedWorker + Start-Mission015Bridge.ps1",
+      "Verify healthz 4.0.1"
+    ],
+    "backup": "C:\\Users\\paulm\\PMC-backups\\pre-v402-20261216-090242"
+  },
+  "forbidden_observed": {
+    "push_merge_cloud": false,
+    "avenqo_fisqora_prod_changes": false,
+    "secret_plaintext": false,
+    "m555_relaunch": false
+  },
+  "stop": "READY_FOR_CHATGPT_VALIDATION — await Paul phone ChatGPT command"
+}
