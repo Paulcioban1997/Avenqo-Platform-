@@ -174,10 +174,14 @@ def _host_tool_dirs():
                 continue
         except OSError:
             continue
-        tool_dir = os.path.dirname(found)
+        tool_dir = os.path.dirname(os.path.abspath(found))
         if _is_linux_system_bin(tool_dir):
             continue
         out.append(tool_dir)
+    if sys.executable:
+        py_dir = os.path.dirname(os.path.abspath(sys.executable))
+        if not _is_linux_system_bin(py_dir):
+            out.append(py_dir)
     return out
 
 
@@ -922,7 +926,8 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     (env.root / "config" / "adapters.json").write_text(json.dumps(adp), encoding="utf-8")
     kept = (env.root / "config" / "pmc-ai.json").read_bytes()
     wf_mid = (env.state / "workflows").read_text()
-    r2 = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation")
+    # Idempotent re-Apply without -Bundle: Update PE locks / early abort before X07.
+    r2 = env.run("-Apply", "-SkipValidation")
     s2 = env.steps()
     assert s2["X04a"]["status"] == "PASS" and "preserved" in s2["X04a"]["detail"], r2.stdout
     assert (env.root / "config" / "pmc-ai.json").read_bytes() == kept
