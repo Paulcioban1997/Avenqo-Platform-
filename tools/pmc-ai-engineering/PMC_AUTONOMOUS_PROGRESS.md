@@ -1,38 +1,46 @@
-# PMC Autonomous Progress — Mission 017 (V4.0.1 Windows native)
+# PMC Autonomous Progress — Mission 017 / JARVIS V4.0.1
 
-Updated: 2026-12-16 00:48 UTC. Perimeter: AVENQO Sandbox only.
+Updated: 2026-12-16. Perimeter: **AVENQO Sandbox only**.  
+Operational report: project store `docs/pmc-jarvis-operational-report.md`. Brief: `internal/pmc-jarvis-finalize-brief.md`.
 
 ## Verdict (honest)
-**Operational locally for install/MCP/n8n/Ollama/adapters — NOT fully ChatGPT-connected.**  
-Do **not** declare fully operational: OAuth disabled, owner PIN unset, no HTTPS tunnel (`cloudflared`/`tailscale` absent), ChatGPT connector never exercised. No autonomous publish.
 
-## Verified
-- Install: `C:\Users\paulm\PMC-AI-Engineering-V4` Apply `install-20261215-121428` — **PASS 51 / FAIL 0**
-- MCP: `http://127.0.0.1:8773/healthz` → `pmc-ai-engineering` **4.0.1** (tasks `PMC-V4-MCP` + `PMC-V4-Watchdog`)
-- Aider: `venv-aider\aider-wrap.cmd` → aider 0.86.2 ; wired in `config\adapters.json`
-- OpenCode 2.4.5 + Codex detected; failover uses local Ollama models
-- n8n `pmc-n8n` + 3 PMC workflows (inactive); V3.1 fingerprint preserved
-- PR **#243 MERGED** → `integration/avenqo-sandbox-latest-20261113` (`f6da43b7`)
-- PMC CI run [49681785334](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/49681785334): Ubuntu+Windows 3.11/3.12 **GREEN**
-- Vercel unpaid/account blocked: **ignored**
+**ChatGPT Plus connector VALIDATED** on the existing n8n path. Authenticated gateway to V4 Command Center is implemented in #248; **do not** claim JARVIS fully operational until first ChatGPT-triggered Sandbox mission + phone matrix are PASS. **No publish** without Paul.
 
-## Bundle correspondence
-| Source | SHA256 | Notes |
-|---|---|---|
-| Applied local install | `95455d127943f9594a2ff2ee3a74b7f1a3d3b3974f1a4b89748e32497c5a0417` | Pre-docs zip; install still has `app/docs/` from later tree / copy |
-| Local rebuild (Downloads) | `33b9b5a91635f83ae3293e8728ac52a62d46353ddbbf173453cab39a8c80b720` | Docs included; **not** identical to CI artifact |
-| Official CI artifact (#243 / run 49681785334) | `d5d0513c05af055a9166008f829335b1bef31b06227188e24ba83e61723d4a3e` | `pmc-ai-engineering-4.0.1.zip` ; **docs/** present (5 files) |
+## Locked wins (do not reopen)
 
-Optional: re-Apply with CI SHA `d5d0513c…` to bit-match official Sandbox bundle. Not blocking local MCP.
+| Item | Status |
+|---|---|
+| ChatGPT Plus · PMCAutonomous015 · n8n #154 SUCCESS · AUTHENTICATED_READY | **PASS** |
+| Plus-limit investigations | **Closed** — do not reopen |
+| OpenAI Secure MCP Tunnel → `localhost:5678/mcp-server/http` | **PASS preserve** (no Cloudflare) |
+| #247 merge + bundle SHA256 `562a30e26a1a90d88df999792e0c86fc6029039cf341595c7ca86bebd3d59bd1` | **PASS** (Apply core) |
+| V4 MCP `127.0.0.1:8773` · `pmc-ai-engineering` 4.0.1 | **PASS** local |
+| #246 Command Center tools | **PASS** (merged) |
 
-## ChatGPT → PMC (STOP for Paul)
-1. Install stable HTTPS tunnel to **only** `127.0.0.1:8773` (never 11434/5678/data).
-2. Edit `config\pmc-ai.json` OAuth block (`issuer` = public HTTPS origin). See `docs/CHATGPT_CONNECTION.md` §0–§5.
-3. `python -m pmc_ai set-owner-pin` — **Paul only**.
-4. Restart MCP oauth-only; ChatGPT Add custom MCP → `https://<host>/mcp` → DCR → consent page + PIN.
-5. Test `health` only. **No publish** without separate explicit Paul approval.
+## Authenticated path
+
+```text
+ChatGPT Plus -> Secure MCP Tunnel -> n8n /mcp-server/http
+  -> PMCAutonomous015 -> bridge-mission015 :8772 -> V4 :8773/mcp
+```
+
+Private forever: **8772**, **8773**, **11434**. Cursor Local is **not** mandatory (`Start-Mission015Bridge.ps1` / `Register-Mission015Bridge.ps1`).
+
+Command Center via bridge: `submit_mission`, `mission_status`/`progress`, `agents`/`models`, `diff_preview`, `qa_results`, `cancel_mission`, `publication_preview` (PR preview), `authorize_publish` (Paul only).
+
+## #248
+
+Merge when **mandatory CI green** (ignore Vercel). Preserve working connector — no retarget to a new custom MCP / hostname.
+
+## First reversible mission (FROM ChatGPT)
+
+Prompt + phone checklist: store `docs/pmc-jarvis-operational-report.md`.  
+Status: prompt **PASS** prepared · execution **NOT_RUN** · publish **GATED** (Paul).
 
 ## Next
-1. Land this docs finalization PR into Sandbox (port 8773 + SHA table + merge status).
-2. Paul: tunnel + PIN + ChatGPT connect.
-3. Optional re-Apply CI zip `d5d0513c…`.
+
+1. Mandatory CI green → merge #248.
+2. Paul: ChatGPT prompt (web) → health → reversible submit → status/diff/QA — **no** authorize_publish.
+3. Phone pilot matrix in operational report.
+4. Optional: clear V07 Codex failover on official Apply report (separate MSI track).

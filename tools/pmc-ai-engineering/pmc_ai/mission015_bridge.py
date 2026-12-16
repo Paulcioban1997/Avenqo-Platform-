@@ -21,6 +21,7 @@ from typing import Any
 from . import __version__
 
 # Ops the bridge accepts → V4 MCP tool name (Command Center vocabulary preferred).
+# Phase 3 Command Center (#246) + short aliases for n8n / ChatGPT wording.
 OP_TO_TOOL: dict[str, str] = {
     "health": "system_health",
     "system_health": "system_health",
@@ -32,6 +33,8 @@ OP_TO_TOOL: dict[str, str] = {
     "submit_mission": "submit_mission",
     "status": "mission_status",
     "mission_status": "mission_status",
+    "progress": "mission_status",
+    "mission_progress": "mission_status",
     "list": "list_missions",
     "list_missions": "list_missions",
     "logs": "mission_logs",
@@ -40,6 +43,7 @@ OP_TO_TOOL: dict[str, str] = {
     "mission_errors": "mission_errors",
     "diff": "diff_preview",
     "diff_preview": "diff_preview",
+    "mission_diff": "diff_preview",
     "qa": "qa_results",
     "qa_results": "qa_results",
     "resume": "resume_mission",
@@ -47,7 +51,11 @@ OP_TO_TOOL: dict[str, str] = {
     "cancel": "cancel_mission",
     "cancel_mission": "cancel_mission",
     "publication_preview": "publication_preview",
+    "publish_preview": "publication_preview",
+    "pr_preview": "publication_preview",
+    "github_publish_preview": "publication_preview",
     "authorize_publish": "authorize_publish",
+    "approve_publish": "authorize_publish",
 }
 
 MAX_BODY = 256 * 1024

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Registers a current-user scheduled task for the mission015 bridge (loopback :8772 → V4 :8773).
-  Keeps ChatGPT on the existing OpenAI Secure MCP Tunnel → n8n; does NOT publish 8772/8773/11434.
+  Registers a current-user scheduled task for the mission015 bridge (loopback :8772 -> V4 :8773).
+  Keeps ChatGPT on the existing OpenAI Secure MCP Tunnel -> n8n; does NOT publish 8772/8773/11434.
   Does not modify Install-PMC-V4 / Update-PmcAi. Use -WhatIf to preview. -Unregister to remove.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -45,4 +45,4 @@ if ($PSCmdlet.ShouldProcess($bridgeName, 'Register-ScheduledTask')) {
     Register-ScheduledTask -TaskName $bridgeName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 }
 Write-Host ("Registered $bridgeName. Start: Start-ScheduledTask -TaskName $bridgeName")
-Write-Host 'Private ports only: 8772 bridge, 8773 V4, 11434 Ollama. Preserve OpenAI Secure MCP Tunnel → :5678/mcp-server/http.'
+Write-Host 'Private ports only: 8772 bridge, 8773 V4, 11434 Ollama. Preserve OpenAI Secure MCP Tunnel -> :5678/mcp-server/http.'

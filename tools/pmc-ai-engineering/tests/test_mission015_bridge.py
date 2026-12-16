@@ -18,6 +18,9 @@ def test_parse_ops_map_to_command_center_tools():
     assert tool == "mission_status" and args == {"mission_id": "m-0123456789ab"}
     assert parse_mission015({"body": {"op": "health"}}) == ("system_health", {})
     assert parse_mission015({"json": '{"op":"agents"}'})[0] == "agent_status"
+    assert parse_mission015({"op": "progress"})[0] == "mission_status"
+    assert parse_mission015({"op": "pr_preview"})[0] == "publication_preview"
+    assert parse_mission015({"op": "approve_publish"})[0] == "authorize_publish"
     with pytest.raises(Exception):
         parse_mission015({})
     assert "system_health" in OP_TO_TOOL.values()
