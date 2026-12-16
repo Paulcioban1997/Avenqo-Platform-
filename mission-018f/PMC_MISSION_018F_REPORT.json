@@ -1,0 +1,71 @@
+{
+  "mission": "018-F",
+  "status": "READY_FOR_INSTALL_REVIEW",
+  "when": "2026-12-16T10:00:00-05:00",
+  "timezone": "America/Toronto",
+  "agent": "bc-58526829-80a9-533b-91f2-a1711ac48a74",
+  "dev_version": "4.0.3",
+  "live_version": "4.0.2",
+  "live_modified": false,
+  "chatgpt_validate_mission_payload": {
+    "op": "validate_mission",
+    "args": {
+      "title": "018F prevalidate AUDIT_READ_ONLY",
+      "goal": "Read-only findings only. Do not modify files. Do not commit. Do not push.",
+      "repo": "avenqo-sandbox",
+      "mode": "AUDIT_READ_ONLY",
+      "no_modify": true
+    }
+  },
+  "chatgpt_submit_mission_payload_after_install": {
+    "op": "submit_mission",
+    "args": {
+      "title": "018F AUDIT_READ_ONLY — findings only",
+      "goal": "Read-only findings only. Do not modify files. Do not commit. Do not push.",
+      "repo": "avenqo-sandbox",
+      "mode": "AUDIT_READ_ONLY",
+      "no_modify": true
+    }
+  },
+  "diff_summary": {
+    "new": ["pmc_ai/mission_validate.py", "tests/test_mission_validate_v403.py"],
+    "modified": [
+      "pmc_ai/__init__.py",
+      "pyproject.toml",
+      "pmc_ai/mcp_server.py",
+      "pmc_ai/mission015_bridge.py",
+      "pmc_ai/pipeline.py",
+      "tests/test_pipeline_modes_v402.py",
+      "tests/test_original_018_controls.py"
+    ]
+  },
+  "tests": {
+    "focused_pass": 51,
+    "focused_fail": 0,
+    "t01_t16_file": "tests/test_mission_validate_v403.py",
+    "avenqo_used_as_validation_target": false,
+    "full_suite_preexisting_bom_fails": 5
+  },
+  "n8n": {
+    "live_workflow_modified": false,
+    "allowlist_note": "mission-018f/N8N_VALIDATE_MISSION_ALLOWLIST_NOTE.md"
+  },
+  "migration_rollback": {
+    "install_authorized": false,
+    "migrate": "backup live; robocopy DEV app; preserve data/config/secrets; restart MCP+bridge; healthz 4.0.3",
+    "rollback": "restore pre-4.0.3 app backup; healthz 4.0.2"
+  },
+  "residual_risks": [
+    "n8n may need allowlist for validate_mission after install",
+    "pre-existing UTF-8 BOM on MSI Windows scripts",
+    "AUDIT hard-requires mode+no_modify",
+    "non-git repos refuse AUDIT"
+  ],
+  "forbidden_observed": {
+    "live_install_restart": false,
+    "avenqo_mission_launch": false,
+    "push_merge_deploy": false,
+    "production_fisqora_billing": false
+  },
+  "stop": "READY_FOR_INSTALL_REVIEW"
+}

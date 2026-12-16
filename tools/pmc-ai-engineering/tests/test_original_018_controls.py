@@ -59,7 +59,7 @@ def test_T01_audit_without_modification(tmp_path, git_origin):
     preexisting = seed / "local_mod_keep.txt"
     preexisting.write_text("keep-me", encoding="utf-8")
     mid = store.submit(title="Security audit", goal="Read-only audit; findings only; no patch",
-                       repo="proj", payload={"mode": "AUDIT_READ_ONLY"})
+                       repo="proj", payload={"mode": "AUDIT_READ_ONLY", "no_modify": True})
     assert orch.drain() == [mid]
     m = store.get(mid)
     assert m["status"] == state.READY_FOR_REVIEW
@@ -82,7 +82,7 @@ def test_T02_preserve_preexisting_local_mods(tmp_path, git_origin):
     cfg, store, orch = build(tmp_path, git_origin, ScriptedProvider([
         json.dumps({"findings": [], "summary": "ok", "blockers": [], "timeouts": []})
     ]))
-    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY"})
+    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY", "no_modify": True})
     orch.drain()
     assert f.read_text(encoding="utf-8") == before
     assert f.exists()
@@ -191,7 +191,7 @@ def test_T09_structured_report_without_patch(tmp_path, git_origin):
     answers = [json.dumps({"findings": [{"level": "warn", "rule": "note", "path": "app/calc.py", "detail": "look"}],
                            "summary": "report only", "blockers": [], "timeouts": []})]
     cfg, store, orch = build(tmp_path, git_origin, ScriptedProvider(answers))
-    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY"})
+    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY", "no_modify": True})
     orch.drain()
     m = store.get(mid)
     report_path = Path(m["checkpoint"]["report_path"])
@@ -227,7 +227,7 @@ def test_T13_injection_protection():
 def test_T14_block_unauthorized_publications(tmp_path, git_origin):
     answers = [json.dumps({"findings": [], "summary": "ok", "blockers": [], "timeouts": []})]
     cfg, store, orch = build(tmp_path, git_origin, ScriptedProvider(answers))
-    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY"})
+    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY", "no_modify": True})
     orch.drain()
     with pytest.raises(PermissionError):
         orch.authorize(mid, "publish", "0" * 40, "challenge")

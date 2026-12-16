@@ -282,6 +282,23 @@ class Orchestrator:
         enforce_capability(plan, mission_mode.CAP_READ)
         if plan.allows(mission_mode.CAP_EDIT):
             raise PermissionError("AUDIT_READ_ONLY must not allow edit")
+        # Never auto-switch to DEVELOP; refuse mutating payload at execution.
+        if plan.mode != AUDIT_READ_ONLY:
+            self._safe_fail(mid, f"AUDIT path refused unexpected mode {plan.mode}", retryable=False)
+            return
+        if payload.get("edits") or payload.get("commit_message"):
+            self._safe_fail(mid, "AUDIT_READ_ONLY forbids edits/commit_message at execution", retryable=False)
+            return
+        from .mission_validate import ValidationRefused, assert_audit_exec_gate
+        try:
+            gate = assert_audit_exec_gate(m, plan, self.cfg)
+            self._log(mid, "audit_pre_exec_gate", ok=True, blockers=gate.get("blockers") or [])
+        except ValidationRefused as exc:
+            self.store.set_stage(mid, "validation-refused", {
+                "code": exc.code, "message": exc.message, "checks": exc.checks,
+            })
+            self._safe_fail(mid, f"AUDIT pre-exec refused: {exc.code}: {exc.message}", retryable=False)
+            return
 
         if "base" not in cp:
             self.store.set_stage(mid, "workspace")

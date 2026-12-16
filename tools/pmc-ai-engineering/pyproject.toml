@@ -1,6 +1,6 @@
 [project]
 name = "pmc-ai-engineering"
-version = "4.0.2"
+version = "4.0.3"
 description = "PMC AI Engineering V4 - autonomous engineering control plane for AVENQO Sandbox"
 requires-python = ">=3.10"
 dependencies = []

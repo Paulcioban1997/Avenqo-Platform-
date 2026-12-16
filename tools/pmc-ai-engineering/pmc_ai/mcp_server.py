@@ -53,14 +53,14 @@ MID = r"^m-[0-9a-f]{12}$"
 CHATGPT_TOOL_PROFILES = ("full", "command_center", "plus_readonly")
 COMMAND_CENTER_TOOLS = frozenset({
     "system_health", "agent_status", "model_status",
-    "submit_mission", "mission_status", "list_missions", "mission_logs", "mission_errors",
+    "validate_mission", "submit_mission", "mission_status", "list_missions", "mission_logs", "mission_errors",
     "diff_preview", "qa_results", "resume_mission", "cancel_mission",
     "publication_preview", "authorize_publish",
 })
 # Plus-oriented read surface: Command Center vocabulary only, no write/approve (plan often read/fetch-only).
 PLUS_READONLY_TOOLS = frozenset({
     "system_health", "agent_status", "model_status",
-    "mission_status", "list_missions", "mission_logs", "mission_errors",
+    "validate_mission", "mission_status", "list_missions", "mission_logs", "mission_errors",
     "diff_preview", "qa_results", "publication_preview",
 })
 
@@ -99,6 +99,9 @@ def _validate(schema: dict[str, Any], args: Any) -> dict[str, Any]:
                 raise ToolError(f"{k} must be a short array")
             if p.get("items", {}).get("type") == "string" and not all(isinstance(i, str) and len(i) <= 300 for i in v):
                 raise ToolError(f"{k} items must be short strings")
+        elif t == "boolean":
+            if not isinstance(v, bool):
+                raise ToolError(f"{k} must be a boolean")
         elif t == "object" or t == "array_of_objects":
             if not isinstance(v, (dict, list)):
                 raise ToolError(f"{k} has invalid type")
@@ -305,7 +308,8 @@ class McpApp:
              "installed": (None if inst is None or m.external else m.name in inst),
              "quota_exhausted": bool(m.external and q.get(m.provider, {}).get("active"))} for m in self.orch.router.models]}
 
-    def _t_submit(self, a: dict[str, Any]) -> dict[str, Any]:
+    def _mission_args_payload(self, a: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
+        """Shared arg→payload mapping for validate_mission and submit_mission."""
         if a["repo"] not in self.cfg["repos"]:
             raise ToolError(f"unknown repo alias; configured: {sorted(self.cfg['repos'])}")
         payload: dict[str, Any] = {}
@@ -318,7 +322,7 @@ class McpApp:
                 payload[k] = a[k]
         if "mode" in a:
             payload["mode"] = a["mode"]
-        if a.get("no_modify"):
+        if a.get("no_modify") is True:
             payload["no_modify"] = True
         if "files_hint" in a:
             payload["files_hint"] = a["files_hint"]
@@ -329,13 +333,43 @@ class McpApp:
                 payload["edits"] = validate_edits(a["edits"])
             except EditError as exc:
                 raise ToolError(f"invalid edits: {exc}") from exc
-            # Structured edits imply DEVELOP; refuse conflicting AUDIT/MONITOR modes.
             if payload.get("mode") in ("AUDIT_READ_ONLY", "MONITOR"):
                 raise ToolError("edits cannot be combined with AUDIT_READ_ONLY or MONITOR")
         title = scrub_secrets(a["title"])[:200]
         goal = scrub_secrets(a["goal"])[:8000]
-        # Route early so clients see the mode in the submit response (deterministic).
+        return title, goal, payload
+
+    def _t_validate(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Fail-closed prevalidation — never queues, never launches a worker, never modifies the target repo."""
+        from .mission_validate import validate_mission_args
+        title, goal, payload = self._mission_args_payload(a)
+        verdict = validate_mission_args(
+            title=title, goal=goal, repo=a["repo"], cfg=self.cfg,
+            args={**payload, **({} if a.get("no_modify") is not True else {"no_modify": True})},
+            phase="validate",
+        )
+        # Echo ChatGPT-facing contract fields even on REFUSED.
+        verdict["mission_created"] = False
+        verdict["would_queue"] = False
+        verdict["worker_launched"] = False
+        verdict["target_repo_modified"] = False
+        return verdict
+
+    def _t_submit(self, a: dict[str, Any]) -> dict[str, Any]:
         from .mission_mode import AmbiguousMission, classify_mission
+        from .mission_validate import validate_mission_args
+        title, goal, payload = self._mission_args_payload(a)
+        # Submit-time fail-closed gate (same checks as validate_mission).
+        verdict = validate_mission_args(
+            title=title, goal=goal, repo=a["repo"], cfg=self.cfg,
+            args={**payload, **({} if a.get("no_modify") is not True else {"no_modify": True})},
+            phase="submit",
+        )
+        if not verdict.get("ok"):
+            raise ToolError(
+                f"mission_refused: {verdict.get('blockers') or ['failed_validation']}; "
+                f"checks={[c for c in verdict.get('checks', []) if not c.get('ok')]}"
+            )
         try:
             plan = classify_mission(title=title, goal=goal, payload=payload)
         except AmbiguousMission as exc:
@@ -344,10 +378,14 @@ class McpApp:
             raise ToolError(str(exc)) from exc
         if plan.no_modify and payload.get("edits"):
             raise ToolError(f"mode {plan.mode} forbids edits")
+        # Never auto-switch AUDIT → DEVELOP after a PASS validate.
+        if payload.get("mode") in ("AUDIT_READ_ONLY", "AUDIT") and plan.mode != "AUDIT_READ_ONLY":
+            raise ToolError("auto_mode_switch_refused: AUDIT cannot become DEVELOP")
         mid = self.store.submit(title=title, goal=goal, repo=a["repo"], payload=payload, priority=a.get("priority", 5),
                                 max_attempts=self.cfg["limits"]["max_attempts"])
         return {"mission_id": mid, "status": state.QUEUED, "mode": plan.mode, "mode_reason": plan.reason,
-                "capabilities": sorted(plan.capabilities), "no_modify": plan.no_modify}
+                "capabilities": sorted(plan.capabilities), "no_modify": plan.no_modify,
+                "validation": {"ok": True, "phase": "submit", "blockers": []}}
 
     def _get(self, mid: str) -> dict[str, Any]:
         try:
@@ -527,7 +565,12 @@ class McpApp:
             T("health", "read", "System health: queue counts, quota, heavy-model holder, services, audit chain.", _s(), lambda a: self._t_health()),
             T("agents", "read", "List the 12 agent roles.", _s(), lambda a: self._t_list_agents()),
             T("models", "read", "List configured models, installation and quota state.", _s(), lambda a: self._t_list_models()),
-            T("submit_mission", "write", "Queue a mission (repo alias + goal; optional structured edits, qa_profile, hints).", submit_schema(), self._t_submit),
+            T("validate_mission", "read",
+              "Fail-closed prevalidation (same args as submit_mission). Returns structured PASS/REFUSED verdict. "
+              "Never creates a mission, never launches a worker, never modifies the target repo.",
+              submit_schema(), self._t_validate),
+            T("submit_mission", "write", "Queue a mission (repo alias + goal; optional structured edits, qa_profile, hints). "
+              "Re-runs fail-closed validation before enqueue.", submit_schema(), self._t_submit),
             T("mission_status", "read", "Status, stage, attempts and latest events of a mission.", _s(**mid), self._t_progress, untrusted=True),
             T("mission_report", "read", "Full mission report: timeline, QA, review, changed files, publication/PR state and next step.", _s(**mid), self._t_report, untrusted=True),
             T("list_missions", "read", "List recent missions.", _s(status={"type": "string", "enum": sorted(state.ALL_STATES)},

@@ -51,7 +51,7 @@ def test_audit_skips_edit_and_keeps_tree(tmp_path, git_origin):
         title="Security audit",
         goal="Read-only audit of calc; findings only",
         repo="proj",
-        payload={"mode": "AUDIT_READ_ONLY"},
+        payload={"mode": "AUDIT_READ_ONLY", "no_modify": True},
     )
     assert orch.drain() == [mid]
     m = store.get(mid)
@@ -79,7 +79,7 @@ class AlwaysDownProvider:
 
 def test_audit_provider_unavailable_still_no_edit(tmp_path, git_origin):
     cfg, store, orch = build(tmp_path, git_origin, AlwaysDownProvider())
-    mid = store.submit(title="Audit", goal="audit module", repo="proj", payload={"mode": "AUDIT_READ_ONLY"})
+    mid = store.submit(title="Audit", goal="audit module", repo="proj", payload={"mode": "AUDIT_READ_ONLY", "no_modify": True})
     assert orch.drain() == [mid]
     m = store.get(mid)
     assert m["status"] == state.READY_FOR_REVIEW, m["last_error"]
@@ -112,7 +112,7 @@ def test_develop_still_edits(tmp_path, git_origin):
 def test_authorize_denied_for_audit(tmp_path, git_origin):
     answers = [json.dumps({"findings": [], "summary": "ok", "blockers": [], "timeouts": []})]
     cfg, store, orch = build(tmp_path, git_origin, ScriptedProvider(answers))
-    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY"})
+    mid = store.submit(title="Audit", goal="audit", repo="proj", payload={"mode": "AUDIT_READ_ONLY", "no_modify": True})
     orch.drain()
     with pytest.raises(PermissionError):
         orch.authorize(mid, "publish", "0" * 40, "x")
