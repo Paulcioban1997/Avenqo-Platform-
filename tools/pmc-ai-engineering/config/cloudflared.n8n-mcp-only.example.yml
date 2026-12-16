@@ -1,9 +1,12 @@
-# EXAMPLE — Cloudflare Tunnel ingress for PMC ChatGPT connector (Sandbox).
-# Public: n8n MCP + OAuth discovery ONLY. Never the editor UI.
-# Private forever: 8772 (mission015 bridge), 8773 (V4 MCP), 11434 (Ollama).
+# FALLBACK EXAMPLE ONLY — Cloudflare Tunnel for PMC ChatGPT connector (Sandbox).
+# Primary Dec 6–9 / restored path is OpenAI Secure MCP Tunnel
+#   tunnel_id tunnel_6b1481f6b1ec8191b163347033fc4fd7 (PMC-AI-Engineering)
+#   → http://localhost:5678/mcp-server/http
+# Do NOT create a new CF hostname while that Secure MCP Tunnel is readyz 200.
 #
-# Replace YOUR_PUBLIC_HOSTNAME with the restored Dec 6–9 hostname (MSI recovers first)
-# or a new named tunnel hostname. Do NOT commit real credentials.
+# If used: public = n8n MCP + OAuth discovery ONLY. Never the editor UI.
+# Private forever: 8772 (mission015 bridge), 8773 (V4 MCP), 11434 (Ollama).
+# Do NOT commit real credentials.
 #
 # cloudflared tunnel --config this-file.yml run
 

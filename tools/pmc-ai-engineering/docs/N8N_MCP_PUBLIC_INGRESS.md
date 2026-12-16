@@ -1,19 +1,31 @@
 # Public ingress: n8n MCP only (:5678)
 
-**Sandbox.** ChatGPT Plus keeps the **existing** connector. MSI recovers the Dec 6–9 tunnel hostname first; this file is the allowlist for what may be public.
+**Sandbox.** ChatGPT Plus keeps the **existing** connector. Primary path (MSI restore PASS): OpenAI **Secure MCP Tunnel** — not a new Cloudflare hostname.
+
+## Primary — OpenAI Secure MCP Tunnel (Dec 6–9 / restored)
+
+| Field | Value |
+|---|---|
+| Type | OpenAI Secure MCP Tunnel |
+| tunnel_id | `tunnel_6b1481f6b1ec8191b163347033fc4fd7` |
+| Name | **PMC-AI-Engineering** |
+| Local target | `http://localhost:5678/mcp-server/http` only |
+| Restore | readyz was **503** → restart `tunnel-client` → readyz **200** |
+| New public hostname | **None** — reuse same tunnel id |
+
+Do **not** retarget the tunnel to `:8773`. V4 stays behind n8n via `bridge-mission015`.
 
 ## Architecture
 
 ```text
-Internet (ChatGPT Plus)
-    │  HTTPS + OAuth (existing client « ChatGPT »)
+ChatGPT Plus
+    │  OpenAI Secure MCP Tunnel (PMC-AI-Engineering)
     ▼
-Public hostname ──only──► 127.0.0.1:5678
-    paths: /mcp-server/* , /.well-known/* , /mcp-oauth/*
-    NEVER: n8n editor (/), random webhooks UI, Docker ports
+localhost:5678/mcp-server/http   (+ OAuth /.well-known /mcp-oauth as needed by n8n)
+    NEVER publish: n8n editor (/), :8772, :8773, :11434
     │
     ▼
-n8n MCP  →  workflow PMCAutonomous015
+n8n MCP  →  PMCAutonomous015
     │  POST host.docker.internal:8772/mission015  (PRIVATE)
     ▼
 bridge-mission015  →  127.0.0.1:8773/mcp  (PRIVATE V4 Command Center)
@@ -21,47 +33,37 @@ bridge-mission015  →  127.0.0.1:8773/mcp  (PRIVATE V4 Command Center)
 
 | Port | Role | Public? |
 |---|---|---|
-| **5678** | n8n (MCP + OAuth paths only) | **Yes**, via tunnel path filter + auth |
+| **5678** MCP path | n8n via Secure MCP Tunnel | Via OpenAI tunnel only |
 | **8772** | `bridge-mission015` | **No** |
 | **8773** | V4 MCP | **No** |
 | **11434** | Ollama | **No** |
 
-Example config: `config/cloudflared.n8n-mcp-only.example.yml`.
+## Fallback only (unused while Secure MCP Tunnel is green)
+
+`config/cloudflared.n8n-mcp-only.example.yml` — MCP path allowlist if OpenAI tunnel is abandoned. **Do not** create a new CF hostname while `tunnel_6b1481f6…` is readyz 200.
 
 ## Auth
 
-- ChatGPT talks OAuth to **n8n** (already registered client). Do not put `pmc_…` bearers in ChatGPT.
-- Bridge and V4 use **local** bearers (`PMC_MISSION015_TOKEN`, `PMC_V4_MCP_BEARER`) on the PC only.
+- ChatGPT talks OAuth to **n8n** (existing client). No `pmc_…` bearers in ChatGPT.
+- Bridge and V4 use **local** bearers on the PC only.
 
-## Doctor
+## Doctor + Reconnecter
 
 ```powershell
 python -m pmc_ai doctor-chatgpt-gateway
-# Expect PASS on n8n_healthz, n8n_mcp_challenge (401), bridge_*, v4_* when the local chain is up.
+# Then ChatGPT → PMC AI Engineering → Reconnecter (keep existing plugin)
 ```
 
-## Paul pastebacks (2026-12-16) — not plan-limit
+## Pastebacks — not plan-limit
 
-1. Tool: `get_workflow_details` → `Script error: The tool failed internally.` (Published + MCP on).
-2. Plugin settings: `Nous n'avons pas pu confirmer la connexion. Vérifiez l'appli dans les paramètres avant de réessayer.`  
-   App **PMC AI Engineering** · Primary **Reconnecter** · connected **5 déc. 2026**.
-
-Both = reachability / OAuth confirmation failure while the public MCP hop is down — **not** Plus entitlement.
-
-### Restore then Reconnecter
-
-```text
-MSI hostname (Dec 6–9) → MCP-only tunnel :5678 → local bridge+V4 green
-→ ChatGPT Reconnecter (keep existing plugin) → execute_workflow / health
-```
-
-Do **not** add a new custom MCP or subscription.
+- Tool: `get_workflow_details` → `Script error: The tool failed internally.`
+- Plugin: `Nous n'avons pas pu confirmer la connexion…` + **Reconnecter** (Primary, 5 déc. 2026) — matched readyz 503; tunnel now restored.
 
 ## Status
 
 | Item | Status |
 |---|---|
-| Local chain code (bridge + doctor) | PASS in CI when tests green |
-| Public tunnel restored | NOT_RUN — MSI recovers hostname |
-| ChatGPT Reconnecter after restore | NOT_RUN |
-| Live ChatGPT / phone | NOT_RUN |
+| Secure MCP Tunnel restore | **PASS** (readyz 200) |
+| Live ChatGPT after Reconnecter | NOT_RUN |
+| Phone | NOT_RUN |
+| cloudflared new hostname | **Not used** |

@@ -25,6 +25,8 @@ def test_cloudflared_example_denies_editor() -> None:
     assert "path: /mcp-oauth/*" in cfg
     assert "http_status:404" in cfg
     assert "8772" in cfg and "8773" in cfg and "11434" in cfg
+    assert "FALLBACK" in cfg or "fallback" in cfg.lower()
+    assert "Secure MCP Tunnel" in cfg
     assert "Never the editor" in cfg or "never" in cfg.lower()
 
 
@@ -52,7 +54,9 @@ def test_run_doctor_all_pass(monkeypatch) -> None:
     assert report["ok"] is True
     assert report["fail_count"] == 0
     assert "n8n :5678" in report["architecture"]["public_when_tunneled"]
+    assert "Secure MCP Tunnel" in report["architecture"]["primary_ingress"]
     assert ":8772 bridge" in report["architecture"]["never_public"]
+    assert ":8773 V4 MCP" in report["architecture"]["never_public"]
 
 
 def test_cli_doctor_exit_codes(capsys, monkeypatch) -> None:
