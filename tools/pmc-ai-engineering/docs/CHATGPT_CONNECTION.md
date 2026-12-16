@@ -48,8 +48,10 @@ V4 séparé : `127.0.0.1:8773` (`4.0.1`, `POST /mcp` 401 Bearer ; OAuth `/.well-
 
 1. `bridge-mission015` sur `:8772` + bearers **locaux** (`CONNECTOR_RETARGET.md`).
 2. Aligner le nœud HTTP de `PMCAutonomous015` si le body diffère de `{"op":…}`.
-3. Pastebacks Paul — **confirmés 2026-12-16** : `get_workflow_details` → `Script error: The tool failed internally.` (Published + MCP on).
-4. Tunnel HTTPS **MCP-only** vers n8n `:5678` (`/mcp-server/*`, `/.well-known/*`, `/mcp-oauth/*` ; jamais l'éditeur ; 8772/8773/11434 privés). MSI récupère d'abord le hostname Dec 6–9. Doctor : `python -m pmc_ai doctor-chatgpt-gateway`.
+3. Pastebacks Paul — **confirmés 2026-12-16**, **pas** un signal limite de plan :
+   - outil : `get_workflow_details` → `Script error: The tool failed internally.` ;
+   - réglages plugin : `Nous n'avons pas pu confirmer la connexion. Vérifiez l'appli dans les paramètres avant de réessayer.` (app **PMC AI Engineering**, compte Primary, **Reconnecter**, connecté **5 déc. 2026**).
+4. Tunnel HTTPS **MCP-only** vers n8n `:5678` (`/mcp-server/*`, `/.well-known/*`, `/mcp-oauth/*` ; jamais l'éditeur ; 8772/8773/11434 privés). MSI récupère d'abord le hostname Dec 6–9. Doctor : `python -m pmc_ai doctor-chatgpt-gateway`. Puis **Reconnecter** sur le plugin existant (pas de nouvel abonnement / custom MCP).
 5. Free mobile Command Center : **GATED** (guide store §5). Cursor Local n'est **pas** le moteur obligatoire.
 
 ## 1. Ce que le serveur expose

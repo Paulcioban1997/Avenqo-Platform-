@@ -40,10 +40,22 @@ python -m pmc_ai doctor-chatgpt-gateway
 # Expect PASS on n8n_healthz, n8n_mcp_challenge (401), bridge_*, v4_* when the local chain is up.
 ```
 
-## Paul pasteback (2026-12-16)
+## Paul pastebacks (2026-12-16) — not plan-limit
 
-Exact ChatGPT error: `get_workflow_details` → `Script error: The tool failed internally.`  
-Published + Enable MCP access **on**. No health tools ran after. Treat as connector/tool failure under broken or flaky reachability — **not** proven Plus entitlement. Prefer `execute_workflow` on `PMCAutonomous015` once tunnel + bridge are green.
+1. Tool: `get_workflow_details` → `Script error: The tool failed internally.` (Published + MCP on).
+2. Plugin settings: `Nous n'avons pas pu confirmer la connexion. Vérifiez l'appli dans les paramètres avant de réessayer.`  
+   App **PMC AI Engineering** · Primary **Reconnecter** · connected **5 déc. 2026**.
+
+Both = reachability / OAuth confirmation failure while the public MCP hop is down — **not** Plus entitlement.
+
+### Restore then Reconnecter
+
+```text
+MSI hostname (Dec 6–9) → MCP-only tunnel :5678 → local bridge+V4 green
+→ ChatGPT Reconnecter (keep existing plugin) → execute_workflow / health
+```
+
+Do **not** add a new custom MCP or subscription.
 
 ## Status
 
@@ -51,5 +63,5 @@ Published + Enable MCP access **on**. No health tools ran after. Treat as connec
 |---|---|
 | Local chain code (bridge + doctor) | PASS in CI when tests green |
 | Public tunnel restored | NOT_RUN — MSI recovers hostname |
-| Live ChatGPT after tunnel | NOT_RUN |
-| Phone | NOT_RUN |
+| ChatGPT Reconnecter after restore | NOT_RUN |
+| Live ChatGPT / phone | NOT_RUN |

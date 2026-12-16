@@ -57,7 +57,16 @@ Envelope (Sandbox): `{"op":"health"}` or `{"op":"submit_mission","args":{…}}` 
 - Example: `config/cloudflared.n8n-mcp-only.example.yml` · `docs/N8N_MCP_PUBLIC_INGRESS.md`.
 - Doctor: `python -m pmc_ai doctor-chatgpt-gateway`.
 
-**Pasteback:** ChatGPT `get_workflow_details` → exact string `Script error: The tool failed internally.` (Published + MCP on). Prefer `execute_workflow` once tunnel + bridge are green.
+**Pastebacks (not plan-limit signals):**
+- Tool: `get_workflow_details` → `Script error: The tool failed internally.` (Published + MCP on).
+- Plugin settings: banner `Nous n'avons pas pu confirmer la connexion. Vérifiez l'appli dans les paramètres avant de réessayer.` — app **PMC AI Engineering**, Primary **Reconnecter**, connected **5 déc. 2026**.
+
+### Reconnect after MCP-only :5678 restore
+
+1. MSI recovers Dec 6–9 hostname → cloudflared MCP-only to `:5678` (paths above).
+2. Local: V4 `:8773` + `bridge-mission015` + `doctor-chatgpt-gateway` PASS.
+3. ChatGPT → PMC AI Engineering → **Reconnecter** (keep existing app; no new subscription / custom MCP).
+4. Prefer `execute_workflow` / health — live E2E stays **NOT_RUN** until proven.
 
 ## Status keywords
 
