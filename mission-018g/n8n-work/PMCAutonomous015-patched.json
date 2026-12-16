@@ -1,0 +1,84 @@
+{
+  "id": "PMCAutonomous015",
+  "name": "PMC AI Engineering - Mission 015 - Autonomous Sandbox Developer",
+  "active": 1,
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "n8nUserAuth",
+        "requireExecuteAccess": true,
+        "formTitle": "AVENQO Sandbox - Autonomous 015",
+        "formDescription": "V4 Command Center via bridge :8772. payload_json: {operation|op: health|system_health|submit|submit_mission|validate|validate_mission|prevalidate|status|mission_status|report|cancel|list_missions|diff_preview|qa_results|publication_preview|deployment_preview|...}. Sandbox only. Aucune publication sans authorize_publish proprietaire.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "payload_json",
+              "fieldType": "textarea",
+              "fieldName": "payload_json",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "path": "pmc-autonomous-015"
+        }
+      },
+      "id": "946c193f-1cdd-44dd-8d4d-f59564235b3f",
+      "name": "Demande ChatGPT 015",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "57f6ada1-c7d1-48c8-a628-4c9b61f95780"
+    },
+    {
+      "id": "f5ccd196-189d-4218-8c6f-06afe289bb08",
+      "name": "Valider enveloppe JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const a=$input.all();if(a.length!==1)throw new Error('Une demande requise');const s=a[0].json.payload_json;if(typeof s!=='string'||s.length>20000)throw new Error('JSON requis, maximum 20000 caracteres');const p=JSON.parse(s);if(!p||typeof p!=='object'||Array.isArray(p))throw new Error('Objet JSON requis');const op=(typeof p.operation==='string'?p.operation:(typeof p.op==='string'?p.op:'')).trim().toLowerCase();const allowed=[\"health\", \"system_health\", \"agents\", \"agent_status\", \"models\", \"model_status\", \"submit\", \"submit_mission\", \"validate\", \"validate_mission\", \"prevalidate\", \"status\", \"mission_status\", \"progress\", \"mission_progress\", \"list\", \"list_missions\", \"logs\", \"mission_logs\", \"errors\", \"mission_errors\", \"diff\", \"diff_preview\", \"mission_diff\", \"qa\", \"qa_results\", \"resume\", \"resume_mission\", \"cancel\", \"cancel_mission\", \"report\", \"mission_report\", \"publication_preview\", \"publish_preview\", \"pr_preview\", \"github_publish_preview\", \"deployment_preview\", \"deploy_preview\", \"authorize_publish\", \"approve_publish\"];if(!op||!allowed.includes(op))throw new Error('Operation interdite');p.operation=op;p.op=op;return [{json:p}];"
+      }
+    },
+    {
+      "id": "4cae0935-d1c0-4ca2-b1b8-078e2fb56784",
+      "name": "Service autonome local authentifie",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PMC015HeaderAuth",
+          "name": "PMC Autonomous Developer 015"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8772/mission015",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    }
+  ]
+}

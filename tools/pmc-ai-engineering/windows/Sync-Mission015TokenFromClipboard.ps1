@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Option A (preferred): overwrite ONLY PMC_MISSION015_TOKEN from your clipboard
   (copy the Value from n8n credential "PMC Autonomous Developer 015" first).
@@ -22,7 +22,7 @@ $sec = ConvertTo-SecureString $val -AsPlainText -Force
 $path = Join-Path $Root 'data\secrets\PMC_MISSION015_TOKEN.dpapi'
 Protect-PmcSecret -Secret $sec -Path $path
 $sec = $null; $val = $null
-Write-Host "Stored DPAPI: $path (PMC_V4_MCP_BEARER left unchanged — distinct upstream bearer)."
+Write-Host "Stored DPAPI: $path (PMC_V4_MCP_BEARER left unchanged - distinct upstream bearer)."
 # Kill orphans (legacy V3 + duplicate bridges) then start one clean process
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'pmc_mission_015\.py|bridge-mission015' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

@@ -11,6 +11,7 @@ from pmc_ai import integrity_guard, state
 from pmc_ai.approvals import ApprovalKey
 from pmc_ai.memory import Memory
 from pmc_ai.mission015_bridge import parse_mission015
+from pmc_ai.mission_mode import AUDIT_READ_ONLY, CAP_COMMIT, CAP_EDIT, classify_mission, enforce_capability
 from pmc_ai.mission_validate import ValidationRefused, assert_audit_exec_gate, probe_repo_baseline, validate_mission_args
 from pmc_ai.pipeline import Orchestrator
 from pmc_ai.router import ModelSpec, Router
@@ -275,3 +276,41 @@ def test_T16_no_auto_develop_and_temp_repo_only(tmp_path, git_origin):
     orch.drain()
     assert store.get(mid)["checkpoint"].get("mission_mode") == "AUDIT_READ_ONLY"
     assert integrity_guard.detect_preexisting_mods(orch._workdir(store.get(mid)))["has_local_mods"] is False
+
+
+# ---- Hard proof: write/edit tools inaccessible during AUDIT (not prompt-only) -----
+def test_audit_write_tools_inaccessible_code_gate(tmp_path, git_origin, monkeypatch):
+    """CAP_EDIT/COMMIT denied; _stage_edit unreachable; apply_edits never called on AUDIT path."""
+    from pmc_ai import edit_engine
+
+    calls: list[str] = []
+
+    def boom_apply(*a, **k):
+        calls.append("apply_edits")
+        raise AssertionError("apply_edits must not run during AUDIT_READ_ONLY")
+
+    monkeypatch.setattr(edit_engine, "apply_edits", boom_apply)
+    plan = classify_mission(
+        title="Audit", goal="findings only",
+        payload={"mode": "AUDIT_READ_ONLY", "no_modify": True},
+    )
+    assert plan.mode == AUDIT_READ_ONLY and not plan.allow_edit and not plan.allow_commit
+    with pytest.raises(PermissionError):
+        enforce_capability(plan, CAP_EDIT)
+    with pytest.raises(PermissionError):
+        enforce_capability(plan, CAP_COMMIT)
+
+    cfg, store, orch = build(tmp_path, git_origin, ScriptedProvider([AUDIT_FINDINGS]))
+    mid = store.submit(
+        title="Audit", goal="findings only", repo="proj",
+        payload={"mode": "AUDIT_READ_ONLY", "no_modify": True},
+    )
+    # Direct call to develop edit stage must refuse via capability gate
+    m = store.get(mid)
+    with pytest.raises(PermissionError):
+        orch._stage_edit(m, tmp_path / "unused")
+    assert orch.drain() == [mid]
+    m2 = store.get(mid)
+    assert m2["status"] == state.READY_FOR_REVIEW
+    assert "edit_head" not in m2["checkpoint"]
+    assert calls == []  # apply_edits never invoked

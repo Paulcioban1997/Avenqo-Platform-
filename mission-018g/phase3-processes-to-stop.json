@@ -1,0 +1,14 @@
+[
+    {
+        "Port":  8772,
+        "Pid":  26580,
+        "Name":  "pythonw",
+        "Path":  "C:\\Users\\paulm\\scoop\\apps\\python311\\current\\pythonw.exe"
+    },
+    {
+        "Port":  8773,
+        "Pid":  1732,
+        "Name":  "pythonw",
+        "Path":  "C:\\Users\\paulm\\scoop\\apps\\python311\\current\\pythonw.exe"
+    }
+]

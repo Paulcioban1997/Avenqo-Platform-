@@ -1,0 +1,43 @@
+{
+    "backup_path":  "C:\\Users\\paulm\\PMC-backups\\pre-v403-20261216-100548",
+    "when":  "2026-12-16T10:07:48.1086422-05:00",
+    "live_version_expected":  "4.0.2",
+    "mission_count":  11,
+    "secrets_filenames_only":  [
+                                   "PMC_MISSION015_TOKEN.dpapi",
+                                   "PMC_V4_MCP_BEARER.dpapi"
+                               ],
+    "n8n_dirs":  [
+
+                 ],
+    "n8n_workflow_hits":  [
+                              "C:\\Users\\paulm\\.antigravity\\extensions\\.4f73e2c7-f941-4b80-8602-5669b022ff4b\\dist\\bundled\\bin\\_manifest\\spdx_2.2\\ESRPClientLogs0218190151155.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\015953ba-17f0-435d-a4ea-302eca866c4b.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\2a950f06-015f-4d99-bc72-23131bc01a9e.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\34901540-80f0-4378-ac39-60f57a48b2c1.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\430ff748-6cac-4a8e-8dbe-5015b3a9d4e1.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\48015ec5-1278-4eb3-a12f-839af38a597f.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\4d4ec8ad-d547-4507-a692-091c4efb0156.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\523ed39b-3bec-4ba0-bd15-51ec2301580e.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\55ad56c0-d6bd-4c3e-948d-6c81066015ab.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\80015ea3-541c-4b4f-9475-8f4caf2bfbf6.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\8160e146-d478-44f4-a1bd-e9f015131718.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\ab552465-44c1-44e6-97df-fd0157a72307.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\b6a840c0-7c2c-44ea-b152-2bff55015464.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\bbe80015-28c6-4908-a65e-881546522ac8.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\bcc26c2f-06fc-4d56-9f14-01542c14962f.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\cf760151-42f2-44ef-b391-493894a247ef.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\d4f0ae1a-df3b-4015-a2f1-98fe0197224c.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity\\brain\\6e8912cb-f352-49f7-aa3d-a8cae8394823\\.system_generated\\messages\\d64024e3-015d-4849-87b9-3f6d1dc123fb.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity-ide\\brain\\0c25cc55-3cea-495d-8be8-5afcf8bd882f\\.system_generated\\messages\\6bc2518d-a1ea-44d5-8daa-42c0159051b3.json",
+                              "C:\\Users\\paulm\\.gemini\\antigravity-ide\\brain\\0c25cc55-3cea-495d-8be8-5afcf8bd882f\\.system_generated\\messages\\a765b7c8-12fe-4470-82a5-3370153a23d7.json"
+                          ],
+    "n8n_health":  "@{status=ok}",
+    "scheduled_task_xmls":  [
+                                "PMC AVENQO Sandbox PostgreSQL Backup.xml",
+                                "PMC AVENQO Sandbox Recovery 016.xml",
+                                "PMC-V4-MCP.xml",
+                                "PMC-V4-Mission015-Bridge.xml",
+                                "PMC-V4-Watchdog.xml"
+                            ]
+}

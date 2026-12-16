@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Starts the local mission015 bridge (:8772 -> V4 :8773). ChatGPT stays on the existing
   n8n Secure MCP Tunnel; this process is PRIVATE (127.0.0.1 only).

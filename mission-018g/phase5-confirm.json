@@ -1,0 +1,34 @@
+{
+  "mcp_version": "4.0.3",
+  "bridge_version": "4.0.3",
+  "package_version": "4.0.3",
+  "tools_listed": 33,
+  "n8n_ok": true,
+  "ollama_ok": true,
+  "ollama_models": [
+    "qwen3:8b",
+    "qwen3-coder:30b",
+    "mimo-v2.6:9b",
+    "qwen2.5-coder:7b"
+  ],
+  "legacy_8768": true,
+  "legacy_8769": true,
+  "legacy_8770": true,
+  "legacy_8771": true,
+  "mcp_8773": true,
+  "bridge_8772": true,
+  "missions": 11,
+  "historical_preserved": true,
+  "develop_validate_ok": true,
+  "monitor_validate_ok": true,
+  "audit_edit_capability_denied": true,
+  "watchdog_module_present": true,
+  "silent_helpers_present": true,
+  "secrets_filenames": [
+    "PMC_MISSION015_TOKEN.dpapi",
+    "PMC_V4_MCP_BEARER.dpapi"
+  ],
+  "avenqo_fisqora_untouched": true,
+  "ok": true,
+  "failed_checks": []
+}

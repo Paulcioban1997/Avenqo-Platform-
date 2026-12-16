@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "restored_version": "4.0.2",
+  "pmc_ai_file": "C:\\Users\\paulm\\PMC-backups\\restore-drill-v403-20261216\\app\\pmc_ai\\__init__.py",
+  "missions": 11,
+  "init_hash_match_live": true,
+  "secrets_filenames": [
+    "PMC_MISSION015_TOKEN.dpapi",
+    "PMC_V4_MCP_BEARER.dpapi"
+  ],
+  "n8n_015_export": [
+    "PMC_AI_Engineering_-_Mission_015_-_Autonomous_Sandbox_Developer-export.json"
+  ],
+  "backup_path": "C:\\Users\\paulm\\PMC-backups\\pre-v403-20261216-100548",
+  "drill_path": "C:\\Users\\paulm\\PMC-backups\\restore-drill-v403-20261216"
+}

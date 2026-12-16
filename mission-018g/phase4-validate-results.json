@@ -1,0 +1,19 @@
+{
+  "auth_rejected_wrong_token": true,
+  "validate_http": 200,
+  "validate_ok": true,
+  "validate_tool": "validate_mission",
+  "verdict": "PASS",
+  "mission_created": false,
+  "would_queue": false,
+  "mode_passthrough": true,
+  "no_modify_passthrough": true,
+  "repo_used": "pmc-validation-scratch",
+  "avenqo_not_used": true,
+  "refuse_unknown_repo_http": 422,
+  "refuse_unknown_repo_ok_false": true,
+  "missions_before": 11,
+  "missions_after": 11,
+  "no_mission_created": true,
+  "n8n_health": true
+}

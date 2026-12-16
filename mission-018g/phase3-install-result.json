@@ -1,0 +1,10 @@
+{
+    "mcp_version":  "4.0.3",
+    "bridge_version":  "4.0.3",
+    "missions":  11,
+    "legacy_ports_preserved":  true,
+    "secrets":  [
+                    "PMC_MISSION015_TOKEN.dpapi",
+                    "PMC_V4_MCP_BEARER.dpapi"
+                ]
+}

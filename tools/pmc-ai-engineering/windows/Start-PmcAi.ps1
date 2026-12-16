@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Starts the PMC AI MCP server. Loads DPAPI secrets into THIS process environment only (never to disk, never to argv).
   Binds 127.0.0.1; expose it to ChatGPT through your authenticated HTTPS tunnel.

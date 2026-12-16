@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Post-sync validation (no secrets printed): 401 unauth, authorized health -> 4.0.1, tunnel readyz.
 #>
@@ -34,7 +34,7 @@ try {
   if ($code -eq 401) { Ok 'auth_required' '401 without bearer' } else { Bad 'auth_required' "code=$code" }
 }
 
-# Authorized health (trim + strip accidental "Bearer " prefix — same as Start-Mission015Bridge)
+# Authorized health (trim + strip accidental "Bearer " prefix - same as Start-Mission015Bridge)
 $token = (Unprotect-PmcSecret -Path (Join-Path $Root 'data\secrets\PMC_MISSION015_TOKEN.dpapi')).Trim()
 if ($token.ToLowerInvariant().StartsWith('bearer ')) { $token = $token.Substring(7).Trim() }
 try {
@@ -47,7 +47,7 @@ try {
 } catch {
   $code = 0
   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-  Bad 'system_health' "HTTP $code — if 401 after Option A: trim/restart bridge; check orphans on :8772; V4 bearer distinct"
+  Bad 'system_health' "HTTP $code - if 401 after Option A: trim/restart bridge; check orphans on :8772; V4 bearer distinct"
 } finally { $token = $null; Remove-Item Env:PMC_MISSION015_TOKEN -ErrorAction SilentlyContinue }
 
 # Distinct digests (after trim)
@@ -58,7 +58,7 @@ $sha = [Security.Cryptography.SHA256]::Create()
 $da = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($a))).Replace('-','')
 $db = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($b))).Replace('-','')
 if ($da -ne $db) { Ok 'tokens_distinct' 'MISSION015 edge != V4 upstream bearer' }
-else { Bad 'tokens_distinct' 'both DPAPI secrets still identical — run Option A for PMC_MISSION015_TOKEN only' }
+else { Bad 'tokens_distinct' 'both DPAPI secrets still identical - run Option A for PMC_MISSION015_TOKEN only' }
 $a = $null; $b = $null; [GC]::Collect()
 
 # Single listener sanity
@@ -67,5 +67,5 @@ $legacy = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match
 if ($legacy.Count -eq 0 -and $bridges.Count -ge 1) { Ok 'no_orphan_8772' "bridges=$($bridges.Count) legacy=0" }
 else { Bad 'no_orphan_8772' "bridges=$($bridges.Count) legacy=$($legacy.Count)" }
 
-if ($fail -eq 0) { Write-Host 'OVERALL PASS — READY FOR CHATGPT V4 TEST'; exit 0 }
+if ($fail -eq 0) { Write-Host 'OVERALL PASS - READY FOR CHATGPT V4 TEST'; exit 0 }
 Write-Host "OVERALL FAIL ($fail)"; exit 1

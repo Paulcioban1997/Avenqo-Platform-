@@ -1,4 +1,4 @@
-﻿# Shared helpers for PMC AI Engineering Windows scripts.
+# Shared helpers for PMC AI Engineering Windows scripts.
 # ASCII only on purpose: Windows PowerShell 5.1 reads BOM-less files as ANSI, so any non-ASCII
 # character here could be corrupted. Files are written by this repo as UTF-8 without BOM.
 Set-StrictMode -Version 2.0
@@ -96,7 +96,7 @@ function Get-PmcPythonW {
     if (Test-Path -LiteralPath $venvW) { return $venvW }
     $py = Get-PmcPython -Root $Root
     $cand = [System.IO.Path]::ChangeExtension($py, 'pythonw.exe')
-    # ChangeExtension('python.exe','pythonw.exe') -> 'pythonw.exe' only replaces extension: python.exe -> pythonw.exe ✓
+    # ChangeExtension('python.exe','pythonw.exe') -> 'pythonw.exe' only replaces extension: python.exe -> pythonw.exe OK
     $dir = Split-Path -Parent $py
     $name = [System.IO.Path]::GetFileName($py)
     if ($name -ieq 'python.exe') {
@@ -107,7 +107,7 @@ function Get-PmcPythonW {
 }
 
 function Start-PmcNoWindowProcess {
-    # CREATE_NO_WINDOW (0x08000000) + Hidden — permanent anti-flash for children.
+    # CREATE_NO_WINDOW (0x08000000) + Hidden - permanent anti-flash for children.
     param(
         [Parameter(Mandatory)][string]$FilePath,
         [string[]]$ArgumentList = @(),
