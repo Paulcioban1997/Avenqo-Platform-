@@ -151,6 +151,14 @@ def _dedupe_path_parts(parts):
     return out
 
 
+def _is_linux_system_bin(dir_path: str) -> bool:
+    """True for dirs that also ship host docker on GitHub ubuntu runners."""
+    if os.name == "nt":
+        return False
+    norm = os.path.normcase(os.path.abspath(dir_path)).replace("\\", "/")
+    return norm in {"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin"}
+
+
 def _host_tool_dirs():
     """Dirs of real git/python (not WindowsApps stubs, not docker). Safe for discovery override."""
     out = []
@@ -166,7 +174,10 @@ def _host_tool_dirs():
                 continue
         except OSError:
             continue
-        out.append(os.path.dirname(found))
+        tool_dir = os.path.dirname(found)
+        if _is_linux_system_bin(tool_dir):
+            continue
+        out.append(tool_dir)
     return out
 
 
@@ -918,7 +929,14 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     assert json.loads((env.root / "config" / "adapters.json").read_text())["adapters"]["opencode"]["enabled"] is False
     assert (env.state / "workflows").read_text() == wf_mid, "second run imports nothing new"
     assert s2["X05"]["status"] == "PASS" and "nothing to import" in s2["X05"]["detail"]
-    assert s2["X07-mcp"]["detail"].startswith("already running")
+    # Windows may stop the process-started MCP before Update (PE file locks); then X07 restarts it.
+    assert "X07-mcp" in s2, "second Apply must reach X07 (got keys: %s)" % sorted(s2)
+    assert s2["X07-mcp"]["status"] == "PASS", (s2["X07-mcp"], r2.stdout[-2000:])
+    assert (
+        s2["X07-mcp"]["detail"].startswith("already running")
+        or "healthz" in s2["X07-mcp"]["detail"]
+        or "pmc-ai-engineering" in s2["X07-mcp"]["detail"]
+    ), s2["X07-mcp"]["detail"]
     assert tree_state(env.legacy) == legacy_before
 
     # rollback: dry-run first (changes nothing), then apply

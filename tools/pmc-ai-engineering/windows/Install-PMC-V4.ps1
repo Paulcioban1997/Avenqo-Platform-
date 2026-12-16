@@ -1432,17 +1432,33 @@ try {
         Add-Step 'X05' 'Import n8n workflows' 'PASS' 'nothing to import: all workflow names already exist (left untouched)'
         $script:X05Recorded = $true
     }
-    # Idempotent re-apply: emit X07-mcp before Update so a failed/aborted Update still reports it.
-    if (($Start -contains 'mcp') -and ($mcpIdentity -eq 'pmc-v4-mcp')) {
-        Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted'
-        $script:X07McpRecorded = $true
-    }
     if ($script:BundleVerified) {
         $taskStopped = @()
         if ($tasksAvailable) {
             foreach ($tn in $taskNames) {
                 if ($existingTasks -contains $tn) { Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue; $taskStopped += $tn }
             }
+        }
+        # SkipTasks path starts MCP as a direct process. Windows locks PE files under app\ while
+        # that process runs, so Update-PmcAi fails on re-apply. Stop our MCP on this port first;
+        # X07 will restart it (or report already-running if a task still owns it).
+        if ((Get-HealthIdentity -Port $mcpPortEff) -eq 'pmc-v4-mcp') {
+            $mcpOwner = Get-PortOwner $mcpPortEff
+            $cmdLine = [string](Get-Prop $mcpOwner 'command_line' '')
+            if ($mcpOwner.found -and $mcpOwner.pid -and $cmdLine -and $cmdLine.IndexOf($script:RootDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                foreach ($cid in @(Get-ChildProcessIds -ParentId ([int]$mcpOwner.pid))) {
+                    try { Stop-Process -Id $cid -Force -ErrorAction SilentlyContinue } catch { }
+                }
+                try { Stop-Process -Id ([int]$mcpOwner.pid) -Force -ErrorAction SilentlyContinue } catch { }
+                Start-Sleep -Milliseconds 800
+                $mcpIdentity = Get-HealthIdentity -Port $mcpPortEff
+            }
+        }
+        # Idempotent re-apply: emit X07-mcp before Update so a failed/aborted Update still reports it.
+        # Only if MCP is still answering (e.g. scheduled-task owned); process-started MCP was stopped above.
+        if (($Start -contains 'mcp') -and ($mcpIdentity -eq 'pmc-v4-mcp')) {
+            Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted'
+            $script:X07McpRecorded = $true
         }
         $beforeBackups = @()
         if (Test-Path -LiteralPath (Join-Path $script:RootDir 'backups')) { $beforeBackups = @(Get-ChildItem -LiteralPath (Join-Path $script:RootDir 'backups') -Directory -Filter 'app-*' | ForEach-Object { $_.Name }) }
