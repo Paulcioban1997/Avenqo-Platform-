@@ -14,7 +14,9 @@ Operational report: project store `docs/pmc-jarvis-operational-report.md`. Brief
 | ChatGPT Plus · PMCAutonomous015 · n8n #154 SUCCESS · AUTHENTICATED_READY | **PASS** |
 | Plus-limit investigations | **Closed** — do not reopen |
 | OpenAI Secure MCP Tunnel → `localhost:5678/mcp-server/http` | **PASS preserve** (no Cloudflare) |
-| #247 merge + bundle SHA256 `562a30e26a1a90d88df999792e0c86fc6029039cf341595c7ca86bebd3d59bd1` | **PASS** (Apply core) |
+| #247 merge + bundle SHA256 `562a30e26a1a90d88df999792e0c86fc6029039cf341595c7ca86bebd3d59bd1` | **PASS** |
+| Official Apply **OVERALL** (V07 fixed) | **PASS** (MSI) |
+| Local engines matrix | **PASS** (MSI `jarvis-matrix-20261215-215502.json`) |
 | V4 MCP `127.0.0.1:8773` · `pmc-ai-engineering` 4.0.1 | **PASS** local |
 | #246 Command Center tools | **PASS** (merged) |
 
