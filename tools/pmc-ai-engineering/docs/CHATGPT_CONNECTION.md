@@ -17,6 +17,27 @@ soit comme disponible.
 
 Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans le zip CI. Un re-Apply optionnel avec le SHA CI aligne le tree app sur le bundle officiel ; ce n'est **pas** requis pour garder MCP/n8n locaux verts.
 
+## 0b. Diagnostic — « internal error » sur workflow Published (ex. PMCAutonomous015) + ChatGPT Plus
+
+Contexte : Custom GPT / workflow **Published** avec **Enable MCP access**, abonnement **ChatGPT Plus**. Symptôme : erreur interne à la récupération / utilisation du workflow. **NOT_RUN** côté vrai ChatGPT depuis ce cloud ; causes classées par vraisemblance (docs OpenAI + community + surface PMC).
+
+| Rang | Cause probable | Pourquoi ça matche | Action (garder Plus) |
+|---|---|---|---|
+| 1 | **Plan / produit** | Docs Help Center : connexions MCP custom « full » = Business / Enterprise / Edu. Support OpenAI (déc. 2026) : MCP auto-hébergé sur ChatGPT web = Business/Ent/Edu. Published GPT + MCP sur Plus → échec opaque fréquent. | Ne plus compter sur le workflow Published. Chemin Plus : **Cursor Local ↔ MCP localhost** (preuve santé / missions). ChatGPT Plus = raisonnement + collage de preuves. |
+| 2 | **Auth** | Le connecteur ChatGPT n'envoie **pas** de Bearer `pmc_…` statique. Sans OAuth (`mcp.oauth.enabled` + tunnel HTTPS + `issuer` exact), le scan tools échoue / 401. | Configurer OAuth (fragment `config/pmc-ai.chatgpt-oauth.example.json`) **après** Apply ; PIN via `set-owner-pin` uniquement sur le PC. |
+| 3 | **URL / tunnel** | Endpoint hors HTTPS public, `issuer` ≠ hôte du tunnel, Host refusé, `require_forwarded_https` sans `X-Forwarded-Proto`, ou MCP arrêté. | `GET /healthz` local → `service=pmc-ai-engineering` ; puis même checks via tunnel (`.well-known/*`, `POST /mcp` → 401 + `WWW-Authenticate`). |
+| 4 | **Transport** | ChatGPT annonce « SSE and streaming HTTP ». Ce serveur = **streamable HTTP** (`POST /mcp` JSON). `GET /mcp` = **405** (pas de flux SSE). Un client qui exige SSE-only échoue. | Garder POST `/mcp` ; ne pas inventer le legacy HTTP+SSE. Si un jour un client SSE-only est prouvé, c'est un chantier séparé. |
+| 5 | **Nombre / nature des outils** | Profil `full` ≈ 30+ outils (canoniques + alias), dont write/approve/destructive. Scans ChatGPT / garde-fous peuvent retirer des actions ou planter sur des définitions « dangereuses » (`owner_pin`, cancel, authorize_*). | `mcp.chatgpt_tool_profile`: `plus_readonly` (~10 outils read Command Center) ou `command_center` (brief Phase 3). |
+| 6 | **Schéma** | Schémas stricts (`additionalProperties: false`, patterns). Moins souvent un « internal error » au *fetch* du workflow qu'un refus à l'appel. | Valider avec MCP Inspector / SDK (déjà en CI) ; refresher la liste d'outils côté ChatGPT après changement. |
+| 7 | **Mobile** | Help Center : custom MCP **web only** (pas mobile). | Téléphone distant reste **NOT_RUN** ; ne pas l'annoncer. |
+
+**Chemin de travail recommandé tout en gardant ChatGPT Plus**
+
+1. Cursor Local (PC Paul) → `127.0.0.1:<ports.mcp>` (souvent **8773**) avec jeton local ou session locale — **indépendant** de ChatGPT.
+2. Préparer la passerelle OAuth + profil `plus_readonly` (ce dépôt) pour le jour où un connecteur Plugins / tunnel Secure MCP est autorisé sur le compte.
+3. Si un jour Business : Plugins → **Add custom MCP server** (pas Custom GPT Published), URL `https://<hôte>/mcp`, Authentication **OAuth**, DCR.
+4. Workflow **PMCAutonomous015** Published : à traiter comme **chemin cassé / hors plan** pour Plus + MCP auto-hébergé, pas comme bug MCP V4.0.1.
+
 ## 1. Ce que le serveur expose
 
 - Transport : MCP « streamable HTTP » (POST `/mcp`, réponse JSON unique, versions de protocole `2025-11-25`, `2025-06-18`,
@@ -26,6 +47,8 @@ Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans l
 - Routes servies (liste fermée) : `POST /mcp` (et `/mcp/<jeton>` si `--url-secret-path`), `GET /healthz` et, si OAuth est activé, les 8 routes OAuth de la
   section 3.2. Tout le reste répond `404`/`405`. Il n'existe **aucun** endpoint de terminal, d'exécution ou de shell.
 - Aucun outil n'exécute de commande, ne lit de chemin et ne télécharge d'URL.
+- `GET /healthz` (sans auth) : `ok`, `service=pmc-ai-engineering`, `version`, plus `auth_mode`, `oauth_enabled`, `chatgpt_tool_profile`, `tools_listed` (aucun secret).
+- Profil d'outils ChatGPT (`mcp.chatgpt_tool_profile`) : `full` (défaut, tous + alias) · `command_center` (brief Phase 3 seulement) · `plus_readonly` (sous-ensemble read du brief). Fragment à fusionner : `config/pmc-ai.chatgpt-oauth.example.json`.
 
 | Portée (scope) | Outils |
 |---|---|
@@ -218,7 +241,9 @@ Prérequis : un nom public HTTPS stable (tunnel nommé), AVENQO **Sandbox** seul
 6. Dans ChatGPT (web) : Plugins > « + » > **Add custom MCP server** ; nom ; Server URL `https://<hôte>/mcp` ; Authentication = **OAuth** ;
    méthode d'enregistrement = **DCR** (dynamic client registration) ; ne fournir aucun identifiant statique. Lire l'avertissement de risque,
    « I understand and want to continue », puis **Create**. (Les libellés ont pu changer ; ils proviennent de la documentation du 2026-12-14.)
-7. Installer le plugin, puis lui demander d'appeler `health`. ChatGPT ouvre la page d'autorisation de **votre** serveur : vérifier l'hôte de retour
+   **Ne pas** utiliser un Custom GPT / workflow Published (ex. PMCAutonomous015) pour brancher le MCP — voir §0b. Préférer `chatgpt_tool_profile=plus_readonly`
+   (ou `command_center` sur Business) avant le premier scan.
+7. Installer le plugin, puis lui demander d'appeler `system_health` (profil Plus) ou `health` (profil `full`). ChatGPT ouvre la page d'autorisation de **votre** serveur : vérifier l'hôte de retour
    (`chatgpt.com`), le nom du client et les portées, **saisir le PIN propriétaire dans cette page** (jamais dans le chat), puis « Autoriser ».
 8. Si la redirection est refusée (`invalid_redirect_uri`), lire l'URI exacte affichée dans la page de gestion du serveur de ChatGPT et l'ajouter à
    `mcp.oauth.redirect_uri_patterns` sous forme d'expression régulière **exacte** (pas de joker de domaine), puis redémarrer.

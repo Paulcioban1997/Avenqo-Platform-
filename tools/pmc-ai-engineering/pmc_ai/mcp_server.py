@@ -48,6 +48,21 @@ INSTRUCTIONS = ("PMC AI Engineering control plane for the AVENQO Sandbox only. T
                 "the owner's explicit PIN-based approval bound to the exact commit; Production and FISQORA are refused.")
 REF = r"^[A-Za-z0-9][A-Za-z0-9._/\-]{0,119}$"
 MID = r"^m-[0-9a-f]{12}$"
+# ChatGPT discovery profiles: shrink / harden the tools/list surface for connectors that choke on large or write-heavy sets.
+# `full` = every tool + alias (default). Profiles never invent tools; they only hide names.
+CHATGPT_TOOL_PROFILES = ("full", "command_center", "plus_readonly")
+COMMAND_CENTER_TOOLS = frozenset({
+    "system_health", "agent_status", "model_status",
+    "submit_mission", "mission_status", "list_missions", "mission_logs", "mission_errors",
+    "diff_preview", "qa_results", "resume_mission", "cancel_mission",
+    "publication_preview", "authorize_publish",
+})
+# Plus-oriented read surface: Command Center vocabulary only, no write/approve (plan often read/fetch-only).
+PLUS_READONLY_TOOLS = frozenset({
+    "system_health", "agent_status", "model_status",
+    "mission_status", "list_missions", "mission_logs", "mission_errors",
+    "diff_preview", "qa_results", "publication_preview",
+})
 
 
 class ToolError(Exception):
@@ -127,6 +142,10 @@ class McpApp:
         self.allowed_origins = {o.lower().rstrip("/") for o in mcp_cfg.get("allowed_origins", DEFAULT_ALLOWED_ORIGINS)}
         self.rate_limits = {**DEFAULT_RATE_LIMITS, **mcp_cfg.get("rate_limits", {})}
         self.auth_mode = oauth.auth_mode(cfg)
+        profile = str(mcp_cfg.get("chatgpt_tool_profile", "full") or "full").strip().lower()
+        if profile not in CHATGPT_TOOL_PROFILES:
+            raise ValueError(f"mcp.chatgpt_tool_profile must be one of {sorted(CHATGPT_TOOL_PROFILES)}")
+        self.chatgpt_tool_profile = profile
         self.client_ip_header = str(mcp_cfg.get("client_ip_header", "")).strip()
         self.require_forwarded_https = bool(mcp_cfg.get("require_forwarded_https", False))
         hosts = {h.lower() for h in mcp_cfg.get("allowed_hosts", [])}
@@ -197,12 +216,36 @@ class McpApp:
         self.audit.record(actor, action, outcome, detail)
 
     def auth_posture(self) -> dict[str, Any]:
-        posture: dict[str, Any] = {"mode": self.auth_mode, "oauth_enabled": self.oauth_on, "static_tokens_configured": len(self.tokens),
-                                   "static_tokens_accepted": self.auth_mode != "oauth_only", "host_check": self._host_check,
-                                   "require_forwarded_https": self.require_forwarded_https}
+        posture: dict[str, Any] = {
+            "mode": self.auth_mode, "oauth_enabled": self.oauth_on, "static_tokens_configured": len(self.tokens),
+            "static_tokens_accepted": self.auth_mode != "oauth_only", "host_check": self._host_check,
+            "require_forwarded_https": self.require_forwarded_https,
+            "chatgpt_tool_profile": self.chatgpt_tool_profile,
+            "tools_listed": len(self._tools_for_scopes(None)),
+        }
         if self.oauth_on:
             posture["oauth_active_grants"] = self.oauth.active_grant_count()  # type: ignore[union-attr]
         return posture
+
+    def _profile_allows(self, name: str) -> bool:
+        if self.chatgpt_tool_profile == "full":
+            return True
+        if self.chatgpt_tool_profile == "command_center":
+            return name in COMMAND_CENTER_TOOLS
+        if self.chatgpt_tool_profile == "plus_readonly":
+            return name in PLUS_READONLY_TOOLS
+        return False
+
+    def _tools_for_scopes(self, scopes: set[str] | list[str] | None) -> list[Tool]:
+        """Tools visible in tools/list: scope ∩ ChatGPT profile. scopes=None → profile only (healthz count)."""
+        out: list[Tool] = []
+        for t in self.tools.values():
+            if not self._profile_allows(t.name):
+                continue
+            if scopes is not None and t.scope not in scopes:
+                continue
+            out.append(t)
+        return out
 
     def rate_limited(self, ip: str) -> bool:
         now_t = time.time()
@@ -543,12 +586,12 @@ class McpApp:
         if method == "ping":
             return ok({})
         if method == "tools/list":
-            visible = [t for t in self.tools.values() if t.scope in tok["scopes"]]
+            visible = self._tools_for_scopes(tok["scopes"])
             return ok({"tools": [t.descriptor() for t in visible]})
         if method == "tools/call":
             name, args = params.get("name"), params.get("arguments") or {}
             tool = self.tools.get(name) if isinstance(name, str) else None
-            if tool is None:
+            if tool is None or not self._profile_allows(str(name) if name is not None else ""):
                 self.audit.record(tok["name"], str(name)[:60], "unknown_tool")
                 return self._err(rid, -32601, "unknown tool")
             if tool.scope not in tok["scopes"]:
@@ -674,7 +717,13 @@ def make_server(app: McpApp, host: str, port: int, url_secret_path: bool = False
                 return
             path = self.path.split("?")[0]
             if path == "/healthz":
-                self._send(200, {"ok": True, "service": "pmc-ai-engineering", "version": __version__})
+                # Keep `service` = pmc-ai-engineering (installer identity). Extra fields are diagnostic-only (no secrets).
+                self._send(200, {
+                    "ok": True, "service": "pmc-ai-engineering", "version": __version__,
+                    "auth_mode": app.auth_mode, "oauth_enabled": app.oauth_on,
+                    "chatgpt_tool_profile": app.chatgpt_tool_profile,
+                    "tools_listed": len(app._tools_for_scopes(None)),
+                })
             elif oauth_http.handle(self, "GET"):
                 return
             elif self._endpoint():
