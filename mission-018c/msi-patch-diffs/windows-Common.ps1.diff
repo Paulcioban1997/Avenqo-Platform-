@@ -1,0 +1,85 @@
+﻿diff --git "a/C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV\\tools\\pmc-ai-engineering\\windows\\Common.ps1" "b/C:\\Users\\paulm\\PMC-AI-Engineering-V4\\app\\windows\\Common.ps1"
+index 1f45153e..e2e6b2d0 100644
+--- "a/C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV\\tools\\pmc-ai-engineering\\windows\\Common.ps1"
++++ "b/C:\\Users\\paulm\\PMC-AI-Engineering-V4\\app\\windows\\Common.ps1"
+@@ -1,4 +1,4 @@
+-# Shared helpers for PMC AI Engineering Windows scripts.
++﻿# Shared helpers for PMC AI Engineering Windows scripts.
+ # ASCII only on purpose: Windows PowerShell 5.1 reads BOM-less files as ANSI, so any non-ASCII
+ # character here could be corrupted. Files are written by this repo as UTF-8 without BOM.
+ Set-StrictMode -Version 2.0
+@@ -30,7 +30,10 @@ function Read-TextTolerant {
+ function Write-PmcLog {
+     param([string]$Message, [string]$Level = 'INFO', [string]$LogFile)
+     $line = '{0} [{1}] {2}' -f (Get-Date).ToString('yyyy-MM-ddTHH:mm:ssK'), $Level, $Message
+-    Write-Host $line
++    # Scheduled tasks / watchdog: never flash a console via Write-Host.
++    if ($env:PMC_NO_CONSOLE -ne '1') {
++        try { Write-Host $line } catch { }
++    }
+     if ($LogFile) {
+         $dir = Split-Path -Parent $LogFile
+         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+@@ -86,6 +89,62 @@ function Get-PmcPython {
+     throw 'Python 3.10+ not found. Install it from the Microsoft Store or python.org, then re-run.'
+ }
+ 
++function Get-PmcPythonW {
++    # Prefer pythonw.exe for scheduled/background work (no console window).
++    param([string]$Root)
++    $venvW = Join-Path $Root 'venv\Scripts\pythonw.exe'
++    if (Test-Path -LiteralPath $venvW) { return $venvW }
++    $py = Get-PmcPython -Root $Root
++    $cand = [System.IO.Path]::ChangeExtension($py, 'pythonw.exe')
++    # ChangeExtension('python.exe','pythonw.exe') -> 'pythonw.exe' only replaces extension: python.exe -> pythonw.exe ✓
++    $dir = Split-Path -Parent $py
++    $name = [System.IO.Path]::GetFileName($py)
++    if ($name -ieq 'python.exe') {
++        $w = Join-Path $dir 'pythonw.exe'
++        if (Test-Path -LiteralPath $w) { return $w }
++    }
++    return $py
++}
++
++function Start-PmcNoWindowProcess {
++    # CREATE_NO_WINDOW (0x08000000) + Hidden — permanent anti-flash for children.
++    param(
++        [Parameter(Mandatory)][string]$FilePath,
++        [string[]]$ArgumentList = @(),
++        [string]$WorkingDirectory = '',
++        [hashtable]$Environment = @{},
++        [string]$RedirectStdout = '',
++        [string]$RedirectStderr = ''
++    )
++    $psi = New-Object System.Diagnostics.ProcessStartInfo
++    $psi.FileName = $FilePath
++    if ($ArgumentList -and $ArgumentList.Count -gt 0) {
++        $psi.Arguments = ($ArgumentList | ForEach-Object {
++            $a = [string]$_
++            if ($a -match '[\s"]') { '"' + ($a -replace '"', '\"') + '"' } else { $a }
++        }) -join ' '
++    }
++    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
++    $psi.UseShellExecute = $false
++    $psi.CreateNoWindow = $true
++    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
++    foreach ($k in $Environment.Keys) { $psi.EnvironmentVariables[$k] = [string]$Environment[$k] }
++    if ($RedirectStdout) {
++        $psi.RedirectStandardOutput = $true
++        $dir = Split-Path -Parent $RedirectStdout
++        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
++    }
++    if ($RedirectStderr) {
++        $psi.RedirectStandardError = $true
++        $dir = Split-Path -Parent $RedirectStderr
++        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
++    }
++    $p = New-Object System.Diagnostics.Process
++    $p.StartInfo = $psi
++    [void]$p.Start()
++    return $p
++}
++
+ function Get-PmcFileHash256 {
+     param([Parameter(Mandatory)][string]$Path)
+     $sha = [System.Security.Cryptography.SHA256]::Create()

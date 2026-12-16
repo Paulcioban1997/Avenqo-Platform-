@@ -53,3 +53,18 @@ def test_unknown_mode_raises():
 def test_no_modify_flag():
     plan = classify_mission(title="look around", goal="inspect files", payload={"no_modify": True})
     assert plan.mode == AUDIT_READ_ONLY
+
+
+def test_ambiguous_audit_and_develop_rejected():
+    from pmc_ai.mission_mode import AmbiguousMission
+    with pytest.raises(AmbiguousMission):
+        classify_mission(title="Do both", goal="Audit the auth module then implement a patch")
+
+
+def test_explicit_mode_clears_ambiguity():
+    plan = classify_mission(
+        title="Do both",
+        goal="Audit the auth module then implement a patch",
+        payload={"mode": "DEVELOP"},
+    )
+    assert plan.mode == DEVELOP

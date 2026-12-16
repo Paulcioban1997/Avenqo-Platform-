@@ -60,6 +60,10 @@ class MissionPlan:
         return cap in self.capabilities
 
 
+class AmbiguousMission(ValueError):
+    """Mission goal mixes conflicting modes without an explicit payload.mode."""
+
+
 def _normalize_token(raw: str) -> str | None:
     t = (raw or "").strip().upper().replace("-", "_").replace(" ", "_")
     aliases = {
@@ -94,18 +98,31 @@ def classify_mission(*, title: str = "", goal: str = "", payload: Mapping[str, A
         if mode:
             return _plan(mode, reason=f"explicit marker in goal/title ({m.group(2)})", source="explicit_goal")
 
-    # Deny-by-default bias: audit/monitor cues beat develop when both appear.
     audit_hit = bool(_AUDIT.search(text))
     monitor_hit = bool(_MONITOR.search(text))
     develop_hit = bool(_DEVELOP.search(text))
     if payload.get("edits"):
+        if audit_hit or monitor_hit or payload.get("no_modify") or payload.get("read_only"):
+            raise AmbiguousMission(
+                "structured edits conflict with audit/monitor/no_modify language; set payload.mode=DEVELOP explicitly or remove edits"
+            )
         return _plan(DEVELOP, reason="structured edits provided", source="heuristic")
     if payload.get("no_modify") or payload.get("read_only"):
+        if develop_hit and not audit_hit:
+            raise AmbiguousMission("no_modify/read_only conflicts with develop language; set payload.mode explicitly")
         return _plan(AUDIT_READ_ONLY, reason="payload.no_modify/read_only", source="heuristic")
-    if audit_hit and not (develop_hit and "fix" in text.lower() and "audit" not in text.lower()):
-        # Prefer audit when audit language is present (even if 'review' co-occurs with develop words).
+
+    # T08: reject ambiguous multi-mode goals unless the caller set payload.mode.
+    cues = sum(bool(x) for x in (audit_hit, monitor_hit, develop_hit))
+    if cues >= 2:
+        raise AmbiguousMission(
+            "ambiguous mission: conflicting AUDIT/MONITOR/DEVELOP cues without explicit payload.mode; "
+            "set mode=AUDIT_READ_ONLY|DEVELOP|MONITOR"
+        )
+
+    if audit_hit:
         return _plan(AUDIT_READ_ONLY, reason="audit/read-only language in goal/title", source="heuristic")
-    if monitor_hit and not develop_hit:
+    if monitor_hit:
         return _plan(MONITOR, reason="monitor/health language in goal/title", source="heuristic")
     if develop_hit:
         return _plan(DEVELOP, reason="develop/edit language in goal/title", source="heuristic")

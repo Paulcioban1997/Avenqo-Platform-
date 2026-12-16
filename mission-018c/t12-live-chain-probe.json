@@ -1,0 +1,26 @@
+{
+    "v4_8773":  {
+                    "ok":  true,
+                    "body":  "{\"ok\": true, \"service\": \"pmc-ai-engineering\", \"version\": \"4.0.1\", \"auth_mode\": \"bearer_or_oauth\", \"oauth_enabled\": false, \"chatgpt_tool_profile\": \"full\", \"tools_listed\": 32}",
+                    "status":  200
+                },
+    "bridge_8772":  {
+                        "ok":  true,
+                        "body":  "{\"ok\": true, \"service\": \"pmc-mission015-bridge\", \"version\": \"4.0.1\", \"upstream\": \"http://127.0.0.1:8773\", \"path\": \"/mission015\"}",
+                        "status":  200
+                    },
+    "n8n_5678":  {
+                     "ok":  true,
+                     "body":  "{\"status\":\"ok\"}",
+                     "status":  200
+                 },
+    "ollama_11434":  {
+                         "ok":  true,
+                         "models":  [
+                                        "qwen3:8b",
+                                        "qwen3-coder:30b",
+                                        "mimo-v2.6:9b",
+                                        "qwen2.5-coder:7b"
+                                    ]
+                     }
+}

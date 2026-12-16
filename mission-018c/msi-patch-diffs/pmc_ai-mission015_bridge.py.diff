@@ -1,0 +1,19 @@
+﻿diff --git "a/C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV\\tools\\pmc-ai-engineering\\pmc_ai\\mission015_bridge.py" "b/C:\\Users\\paulm\\PMC-AI-Engineering-V4\\app\\pmc_ai\\mission015_bridge.py"
+index 0b15fe53..1399b74b 100644
+--- "a/C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV\\tools\\pmc-ai-engineering\\pmc_ai\\mission015_bridge.py"
++++ "b/C:\\Users\\paulm\\PMC-AI-Engineering-V4\\app\\pmc_ai\\mission015_bridge.py"
+@@ -50,10 +50,14 @@ OP_TO_TOOL: dict[str, str] = {
+     "resume_mission": "resume_mission",
+     "cancel": "cancel_mission",
+     "cancel_mission": "cancel_mission",
++    "report": "mission_report",
++    "mission_report": "mission_report",
+     "publication_preview": "publication_preview",
+     "publish_preview": "publication_preview",
+     "pr_preview": "publication_preview",
+     "github_publish_preview": "publication_preview",
++    "deployment_preview": "deployment_preview",
++    "deploy_preview": "deployment_preview",
+     "authorize_publish": "authorize_publish",
+     "approve_publish": "authorize_publish",
+ }

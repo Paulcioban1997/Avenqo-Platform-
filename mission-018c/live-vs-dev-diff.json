@@ -1,0 +1,142 @@
+[
+    {
+        "rel":  "pmc_ai/mcp_server.py",
+        "status":  "differ",
+        "live":  "206bce4b4235ac29af7111719f22b3ffe996aac6abd66685bd9fd63121567181",
+        "dev":  "2a10bb0ae0b8bb97566838e88b59a1c5f9b635d14c964822451e90784866e5f5",
+        "live_mtime":  "2026-12-15T22:42:47"
+    },
+    {
+        "rel":  "pmc_ai/mission015_bridge.py",
+        "status":  "differ",
+        "live":  "859346b3506792b1ecfcb258d91f6ceb373efeb149ef7b236e1dd2477ece623c",
+        "dev":  "c52756914b598f9eef7c44b124a40859b7661994bf81cef3654b2c53d08bed6b",
+        "live_mtime":  "2026-12-15T23:20:14"
+    },
+    {
+        "rel":  "pmc_ai/pipeline.py",
+        "status":  "differ",
+        "live":  "ea30b27404a0a0ae46556cffcc4baa8ba6d2e443e07eaa9e37770cca7183e97a",
+        "dev":  "f755b357bbd767ac6b79b066e3de4aa408147beed994cb33023cccb8ffc6b132",
+        "live_mtime":  "1980-01-01T00:00:00"
+    },
+    {
+        "rel":  "pmc_ai/providers.py",
+        "status":  "differ",
+        "live":  "670873af3bb76139e398bbf91413b72bb85d6a979333c7f888205f3f68fe5d8a",
+        "dev":  "9a7e18ba606cb8a3f0bd1f43d4974e0570bb24ebc8e801d9bbca94c1149ed2e1",
+        "live_mtime":  "2026-12-15T21:46:18"
+    },
+    {
+        "rel":  "pmc_ai/recovery.py",
+        "status":  "differ",
+        "live":  "bfe95718451ade8e6b98135c86eb784e6276aa10eabcafad710e165b219f30d4",
+        "dev":  "a6425fc47aeda5ac41c177cebea55b467df1ef2eaf7943e65ff482a13659c224",
+        "live_mtime":  "2026-12-15T23:38:24"
+    },
+    {
+        "rel":  "pmc_ai/runtime.py",
+        "status":  "differ",
+        "live":  "1e5e22a4e7138396efb1754c80cb2df0ad0bae7939e91dc668603e4eee4a0336",
+        "dev":  "b35bcc0bf23c20a602c466dfcfbdb130c1484791dbf5c6726265de188293e4c9",
+        "live_mtime":  "2026-12-15T21:46:19"
+    },
+    {
+        "rel":  "pmc_ai/untrusted.py",
+        "status":  "differ",
+        "live":  "568bc48fd9e0c2793575b59a90197be6046408ecc37ea8a83ace97f5247dd2e8",
+        "dev":  "afa9da83c4007c8155a9ff4322ecefe18cf51481a9b26b4d5b3919da54725cdb",
+        "live_mtime":  "1980-01-01T00:00:00"
+    },
+    {
+        "rel":  "pmc_ai/__init__.py",
+        "status":  "differ",
+        "live":  "a497bdc40db10e420b5b1f310a782b52a3ade9c0b00af85ba693f128c2bb0006",
+        "dev":  "99853dc3a09ef29376c3780c12fe3682fabfbeda18133d568341144b3c0afad8",
+        "live_mtime":  "1980-01-01T00:00:00"
+    },
+    {
+        "rel":  "windows/Common.ps1",
+        "status":  "differ",
+        "live":  "dc27f6ce92a901f38a5fca5e95a845052dad2c7a022a5464317fe9e0cc84a5b6",
+        "dev":  "939fd80c045bfbd6b4440aec7e36e2760c2affc5340a9773af33ffcb17f89c12",
+        "live_mtime":  "2026-12-15T23:38:03"
+    },
+    {
+        "rel":  "windows/Invoke-PmcWatchdog.ps1",
+        "status":  "differ",
+        "live":  "dbf9b1a503b0c303063fb351e262b902144df5de2a0af28144a2344857f4f325",
+        "dev":  "b23d3004dbcc03319b3d9f3068781dee37a773f5acca4e7b6b642d16ba804d05",
+        "live_mtime":  "2026-12-15T23:38:08"
+    },
+    {
+        "rel":  "windows/Prove-Mission015Bridge.ps1",
+        "status":  "live_only",
+        "live":  "63116093bb83be4ccbf20b11a1ffd0b016df984400cc109f29a0c73f70c9dbc6",
+        "dev":  null,
+        "live_mtime":  "2026-12-15T23:11:52"
+    },
+    {
+        "rel":  "windows/Register-Mission015Bridge.ps1",
+        "status":  "differ",
+        "live":  "90dd5e6f6805d55ec79388ea3910a949c6f8f7976438d0898a51282d18a3c5bf",
+        "dev":  "b6b32c72a98a9bc570eda16428696052d89ffd7e43b2103d51d10daf2b2418a8",
+        "live_mtime":  "2026-12-15T23:38:47"
+    },
+    {
+        "rel":  "windows/Register-PmcTasks.ps1",
+        "status":  "differ",
+        "live":  "96c8962df9bb89ff82cb162a9fd5c81c0598fe2ead7efd32e04cd43e21398e82",
+        "dev":  "8f2283cddacf56e127d8bae91e03caa373d9746e419ec8414181c09f2d4f41ef",
+        "live_mtime":  "2026-12-15T23:38:44"
+    },
+    {
+        "rel":  "windows/Start-Mission015Bridge.ps1",
+        "status":  "differ",
+        "live":  "9f237f2430be07502fa504ff24307cafa055b157b366cedf3cb3ab4b04fba17b",
+        "dev":  "e7082772517212854a43b9fd832eaccb2b6ad39519d21bd3e262ab28aea73d41",
+        "live_mtime":  "2026-12-15T23:38:22"
+    },
+    {
+        "rel":  "windows/Start-PmcAi.ps1",
+        "status":  "differ",
+        "live":  "37749336993e53806a8327158271f5c02adeda0db465ad98f0e3b29db9866e6a",
+        "dev":  "478046cf2732f15832526c5b70128cb2ef79f760b71534978c1aec322c8eb1ee",
+        "live_mtime":  "2026-12-15T23:38:18"
+    },
+    {
+        "rel":  "windows/Sync-Mission015TokenFromClipboard.ps1",
+        "status":  "live_only",
+        "live":  "95857e7536f5c8c3e45a05203f9875f0dd43cf3564a8d12b188217261fba0a04",
+        "dev":  null,
+        "live_mtime":  "2026-12-15T23:11:47"
+    },
+    {
+        "rel":  "pmc_ai/integrity_guard.py",
+        "status":  "dev_only",
+        "live":  null,
+        "dev":  "227743dedf9046b367e89ed3445de65e3250fec6e2f9e8366de7bec63b29bfb7",
+        "live_mtime":  null
+    },
+    {
+        "rel":  "pmc_ai/mission_mode.py",
+        "status":  "dev_only",
+        "live":  null,
+        "dev":  "434ee61bce89d5da9792ad69c9dd1e5f215d9d3df09818b9b6b4bbd33924c157",
+        "live_mtime":  null
+    },
+    {
+        "rel":  "pmc_ai/mission_report.py",
+        "status":  "dev_only",
+        "live":  null,
+        "dev":  "82c52b9bcc54be8d20bb15ae6c0fd99dbf13ddc2c57386e394e884bd202a3ef6",
+        "live_mtime":  null
+    },
+    {
+        "rel":  "pmc_ai/notify_dedupe.py",
+        "status":  "dev_only",
+        "live":  null,
+        "dev":  "33b8467fe0073ec0be48fcc03ef6b9c02f13915a160a7c6ee785504c26d15dba",
+        "live_mtime":  null
+    }
+]

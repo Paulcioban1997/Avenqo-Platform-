@@ -32,20 +32,20 @@ if ($Unregister) {
 
 $worker = ''
 if ($EmbeddedWorker) { $worker = ' -EmbeddedWorker' }
-$mcpArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Root "{1}"{2}' -f (Join-Path $scriptDir 'Start-PmcAi.ps1'), $Root, $worker
-$wdArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Root "{1}"' -f (Join-Path $scriptDir 'Invoke-PmcWatchdog.ps1'), $Root
+$mcpArgs = '-NoProfile -NoLogo -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Root "{1}"{2}' -f (Join-Path $scriptDir 'Start-PmcAi.ps1'), $Root, $worker
+$wdArgs = '-NoProfile -NoLogo -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Root "{1}"' -f (Join-Path $scriptDir 'Invoke-PmcWatchdog.ps1'), $Root
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 
 $mcpAction = New-ScheduledTaskAction -Execute $exe -Argument $mcpArgs
 $mcpTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $mcpSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 365) -MultipleInstances IgnoreNew
+    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 365) -MultipleInstances IgnoreNew -Hidden
 
 $wdAction = New-ScheduledTaskAction -Execute $exe -Argument $wdArgs
 $wdTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
 $wdSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-    -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew -Hidden
 
 foreach ($n in $names) {
     if ((Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) -and -not $ReplaceExisting) {

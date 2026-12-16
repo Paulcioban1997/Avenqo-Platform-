@@ -1,0 +1,24 @@
+﻿diff --git "a/C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV\\tools\\pmc-ai-engineering\\pmc_ai\\recovery.py" "b/C:\\Users\\paulm\\PMC-AI-Engineering-V4\\app\\pmc_ai\\recovery.py"
+index c26344a5..ea5e0a63 100644
+--- "a/C:\\Users\\paulm\\PMC-AI-Engineering-V4.0.2-DEV\\tools\\pmc-ai-engineering\\pmc_ai\\recovery.py"
++++ "b/C:\\Users\\paulm\\PMC-AI-Engineering-V4\\app\\pmc_ai\\recovery.py"
+@@ -168,13 +168,17 @@ class Watchdog:
+             if spec.detached:
+                 kw: dict[str, Any] = {}
+                 if sys.platform == "win32":
+-                    kw["creationflags"] = 0x00000008 | 0x00000200
++                    # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP — no console flash (ollama/etc.).
++                    kw["creationflags"] = 0x08000000 | 0x00000200
+                 else:
+                     kw["start_new_session"] = True
+                 subprocess.Popen(spec.restart, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, shell=False, **kw)
+             else:
+-                subprocess.run(spec.restart, timeout=60, capture_output=True, shell=False)
++                kw2: dict[str, Any] = {}
++                if sys.platform == "win32":
++                    kw2["creationflags"] = 0x08000000  # CREATE_NO_WINDOW (schtasks/docker)
++                subprocess.run(spec.restart, timeout=60, capture_output=True, shell=False, **kw2)
+             return "restart_issued"
+         except (OSError, subprocess.TimeoutExpired) as exc:
+             return f"restart_failed:{type(exc).__name__}"

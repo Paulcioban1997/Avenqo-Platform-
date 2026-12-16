@@ -335,9 +335,11 @@ class McpApp:
         title = scrub_secrets(a["title"])[:200]
         goal = scrub_secrets(a["goal"])[:8000]
         # Route early so clients see the mode in the submit response (deterministic).
-        from .mission_mode import classify_mission
+        from .mission_mode import AmbiguousMission, classify_mission
         try:
             plan = classify_mission(title=title, goal=goal, payload=payload)
+        except AmbiguousMission as exc:
+            raise ToolError(f"ambiguous_mission: {exc}") from exc
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         if plan.no_modify and payload.get("edits"):

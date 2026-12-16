@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -56,6 +57,28 @@ class EditResult:
     files_changed: list[str] = field(default_factory=list)
 
 
+def _is_windows_junction_or_symlink(path: Path) -> bool:
+    """True for symlinks and Windows directory junctions (reparse points)."""
+    try:
+        if path.is_symlink():
+            return True
+    except OSError:
+        return False
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        GetFileAttributesW = ctypes.windll.kernel32.GetFileAttributesW  # type: ignore[attr-defined]
+        INVALID = 0xFFFFFFFF
+        FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+        attrs = GetFileAttributesW(str(path))
+        if attrs == INVALID:
+            return False
+        return bool(attrs & FILE_ATTRIBUTE_REPARSE_POINT)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def safe_relpath(root: Path, rel: str) -> Path:
     if not isinstance(rel, str) or not rel.strip():
         raise EditError("bad_path", "path must be a non-empty string")
@@ -68,6 +91,17 @@ def safe_relpath(root: Path, rel: str) -> Path:
     if is_secret_path(norm):
         raise EditError("secret_path", f"secret-like files are never editable: {rel}", path=rel)
     root_r = root.resolve()
+    # Walk each path component: refuse symlink/junction hops that escape the repo (T05).
+    cur = root_r
+    for part in p.parts:
+        cur = cur / part
+        if _is_windows_junction_or_symlink(cur) or cur.is_symlink():
+            try:
+                target = cur.resolve()
+            except OSError as exc:
+                raise EditError("symlink_unresolvable", f"cannot resolve reparse point: {rel}", path=rel) from exc
+            if root_r != target and root_r not in target.parents:
+                raise EditError("symlink_escape", f"symlink/junction escapes repository root: {rel}", path=rel)
     full = (root_r / Path(*p.parts)).resolve()
     if root_r != full and root_r not in full.parents:
         raise EditError("path_escape", f"path resolves outside repository root: {rel}", path=rel)

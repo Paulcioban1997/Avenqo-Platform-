@@ -38,11 +38,14 @@ QUOTA_PATTERNS = re.compile(r"(?i)(rate.?limit|quota|usage limit|too many reques
 
 class OllamaProvider:
     def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout_s: float = 600.0, num_ctx: int = 8192,
-                 keep_alive: str = "5m") -> None:
+                 keep_alive: str = "5m", num_gpu: int | None = None, heavy_num_gpu: int | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
         self.num_ctx = num_ctx
         self.keep_alive = keep_alive
+        # RAM/VRAM routing on small GPUs: heavy models (e.g. 30B on 8GB VRAM) must not try full CUDA load.
+        self.num_gpu = num_gpu
+        self.heavy_num_gpu = heavy_num_gpu
 
     def _post(self, path: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
         req = urllib.request.Request(self.base_url + path, data=json.dumps(body).encode(),
@@ -73,9 +76,16 @@ class OllamaProvider:
 
     def chat(self, model: ModelSpec, messages: list[dict[str, str]], *, json_mode: bool = False,
              timeout_s: float | None = None) -> str:
+        opts: dict[str, Any] = {
+            "num_ctx": min(model.ctx, self.num_ctx) if self.num_ctx else model.ctx,
+            "temperature": 0.1,
+        }
+        gpu = self.heavy_num_gpu if model.heavy and self.heavy_num_gpu is not None else self.num_gpu
+        if gpu is not None:
+            opts["num_gpu"] = int(gpu)
         body: dict[str, Any] = {
             "model": model.name, "messages": messages, "stream": False, "keep_alive": self.keep_alive,
-            "options": {"num_ctx": min(model.ctx, self.num_ctx) if self.num_ctx else model.ctx, "temperature": 0.1},
+            "options": opts,
         }
         if json_mode:
             body["format"] = "json"

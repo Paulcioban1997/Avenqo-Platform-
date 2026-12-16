@@ -63,3 +63,16 @@ Status: prompt **PASS** prepared · execution **NOT_RUN** · publish **GATED** (
 | Install / replace live | **NOT DONE** (gated) |
 
 Reports: `C:\Users\paulm\PMC-AI-Engineering-V4.0.2-DEV\mission-018b\PMC_MISSION_018B_REPORT.md`
+
+---
+
+## Mission 018-C — Final validation (2026-12-16 America/Toronto)
+
+**READY_FOR_INSTALL_REVIEW** · **GO_FOR_INSTALL_REVIEW** · install **NOT** executed.
+
+- Original written T01–T16 list: **not found**; Paul-recalled originals used as authority (018-B list was substituted).
+- Original controls replay: **16 PASS / 0 FAIL** (`mission-018c/t01-t16-original-results.json`).
+- MSI patches integrated into DEV (bridge/providers/recovery/runtime/silent Windows scripts); live untouched.
+- `m-5557005a0966`: FAILED at edit on audit title (read-only inspect); worktree clean.
+- Live still healthz **4.0.1**. Await Paul install auth.
+- Reports: `C:\Users\paulm\PMC-AI-Engineering-V4.0.2-DEV\mission-018c\PMC_MISSION_018C_REPORT.md`

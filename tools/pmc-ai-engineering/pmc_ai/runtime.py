@@ -38,7 +38,10 @@ def build(cfg: dict[str, Any]) -> tuple[Store, Orchestrator, McpApp]:
     d.mkdir(parents=True, exist_ok=True)
     store = Store(d / "queue.sqlite3")
     pc = cfg["providers"]["ollama"]
-    ollama = OllamaProvider(pc["base_url"], pc["timeout_s"], pc["num_ctx"], pc["keep_alive"])
+    ollama = OllamaProvider(
+        pc["base_url"], pc["timeout_s"], pc["num_ctx"], pc["keep_alive"],
+        num_gpu=pc.get("num_gpu"), heavy_num_gpu=pc.get("heavy_num_gpu"),
+    )
     providers: dict[str, Any] = {"ollama": ollama}
     for name, ec in cfg["providers"].get("external", {}).items():
         providers[name] = ExternalCliProvider(ec["argv"], ec.get("timeout_s", 900))

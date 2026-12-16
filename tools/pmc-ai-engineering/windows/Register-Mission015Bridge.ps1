@@ -29,14 +29,14 @@ if ($Unregister) {
     return
 }
 
-$bridgeArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Root "{1}"' -f `
+$bridgeArgs = '-NoProfile -NoLogo -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Root "{1}"' -f `
     (Join-Path $scriptDir 'Start-Mission015Bridge.ps1'), $Root
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $action = New-ScheduledTaskAction -Execute $exe -Argument $bridgeArgs
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 365) -MultipleInstances IgnoreNew
+    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 365) -MultipleInstances IgnoreNew -Hidden
 
 if ((Get-ScheduledTask -TaskName $bridgeName -ErrorAction SilentlyContinue) -and -not $ReplaceExisting) {
     throw "Scheduled task '$bridgeName' already exists and was NOT touched. Pass -ReplaceExisting if you own it."

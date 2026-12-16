@@ -1,0 +1,17 @@
+{
+  "mission_id": "m-5557005a0966",
+  "sqlite": {
+    "id": "m-5557005a0966",
+    "title": "Mission 018 \u2014 Audit intelligent AVENQO Sandbox",
+    "status": "FAILED",
+    "stage": "edit",
+    "attempts": 1,
+    "last_error": "EditError: model could not produce a valid unique edit: search text not found in backend/app/routers/voice.py",
+    "updated_at": 1797399097.4029455
+  },
+  "worktree": "C:\\Users\\paulm\\PMC-AI-Engineering-V4\\data\\work\\m-5557005a0966",
+  "worktree_head": "2d476a07e62c9054d1b0e6e83a4b5bc5db94e2f7",
+  "worktree_dirty": false,
+  "interpretation": "FAILED at stage=edit on an AUDIT-titled mission \u2014 proves pre-4.0.2 systematic edit routing bug. Not active. Do not relaunch/delete.",
+  "actions_taken": "READ_ONLY inspect only"
+}
