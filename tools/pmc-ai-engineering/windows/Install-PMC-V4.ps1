@@ -61,13 +61,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Initialize-PmcEncoding
 
-# Optional harness / CI override: pin process PATH before any Find-Executable call.
-# On Windows, CreateProcess env blocks can retain a host Path alongside PATH=; without this,
-# dry-run hermetic tests resolve Docker Desktop (G03 PASS server X.Y) instead of NOT_RUN.
-if ($env:PMC_V4_PATH_OVERRIDE) {
-    $env:PATH = $env:PMC_V4_PATH_OVERRIDE
-    $env:Path = $env:PMC_V4_PATH_OVERRIDE
-}
+# PMC_V4_PATH_OVERRIDE is discovery-only (Find-Executable / Get-FindExecutablePathEntries).
+# Do NOT replace process Path with it: harness keeps System32 + real git/python on execution
+# Path for cmd.exe children and InstallPrereqs, while override omits System32 docker.EXE.
 
 $script:Steps = New-Object System.Collections.ArrayList
 $script:Actions = New-Object System.Collections.ArrayList
@@ -80,6 +76,7 @@ $script:PortResolution = $null
 $script:ConfigPortUpdate = $false
 $script:X04aRecorded = $false
 $script:X05Recorded = $false
+$script:X07McpRecorded = $false
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Generic helpers
@@ -1426,6 +1423,7 @@ try {
     $cfgPath = Join-PathParts $script:RootDir 'config' 'pmc-ai.json'
     $script:X04aRecorded = $false
     $script:X05Recorded = $false
+    $script:X07McpRecorded = $false
     if ((Test-Path -LiteralPath $cfgPath) -and -not $script:ConfigPortUpdate) {
         Add-Step 'X04a' 'config\pmc-ai.json' 'PASS' 'exists: preserved byte for byte'
         $script:X04aRecorded = $true
@@ -1433,6 +1431,11 @@ try {
     if (-not $SkipN8n -and $n8nAccess.mode -ne 'none' -and $n8nBefore -and $n8nBefore.ok -and $workflowPlan.Count -eq 0) {
         Add-Step 'X05' 'Import n8n workflows' 'PASS' 'nothing to import: all workflow names already exist (left untouched)'
         $script:X05Recorded = $true
+    }
+    # Idempotent re-apply: emit X07-mcp before Update so a failed/aborted Update still reports it.
+    if (($Start -contains 'mcp') -and ($mcpIdentity -eq 'pmc-v4-mcp')) {
+        Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted'
+        $script:X07McpRecorded = $true
     }
     if ($script:BundleVerified) {
         $taskStopped = @()
@@ -1634,7 +1637,8 @@ try {
         else { Add-Step 'X07-n8n' 'Start n8n container (authorized)' 'NOT_RUN' 'already answering or docker unavailable: not touched' }
     }
     if ($Start -contains 'mcp') {
-        if ($mcpIdentity -eq 'pmc-v4-mcp') { $mcpUp = $true; Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted' }
+        if ($script:X07McpRecorded) { $mcpUp = $true }
+        elseif ($mcpIdentity -eq 'pmc-v4-mcp') { $mcpUp = $true; Add-Step 'X07-mcp' 'Start V4 MCP' 'PASS' 'already running: not restarted' }
         elseif (-not (Test-Path -LiteralPath $appDir)) { Add-Step 'X07-mcp' 'Start V4 MCP' 'NOT_RUN' 'app not installed' }
         elseif (Test-PortBusy -Port $mcpPortEff) { Add-Step 'X07-mcp' 'Start V4 MCP' 'FAIL' "port $mcpPortEff became busy during the install: not starting" }
         else {

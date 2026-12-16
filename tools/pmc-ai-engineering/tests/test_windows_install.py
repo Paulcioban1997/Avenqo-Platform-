@@ -151,25 +151,41 @@ def _dedupe_path_parts(parts):
     return out
 
 
+def _host_tool_dirs():
+    """Dirs of real git/python (not WindowsApps stubs, not docker). Safe for discovery override."""
+    out = []
+    for name in ("git", "python", "python3", "py"):
+        found = shutil.which(name)
+        if not found:
+            continue
+        norm = found.replace("/", "\\")
+        if "WindowsApps" in norm:
+            continue
+        try:
+            if os.path.getsize(found) == 0:
+                continue
+        except OSError:
+            continue
+        out.append(os.path.dirname(found))
+    return out
+
+
 def installer_path(*leading, mode="full", for_discovery=False):
     """Build a PATH where optional shims win, but real git/python and OS basics remain visible.
 
     mode='full': normal installer tests (shims first, then host git/python, then OS bins).
-    mode='minimal': only ``leading`` for Find-Executable discovery. Process Path may still add
-    System32 for cmd.exe children, but GHA windows-latest ships ``System32\\docker.EXE`` — that
-    must NEVER be on PMC_V4_PATH_OVERRIDE or hermetic G03 becomes PASS via host Docker.
+    mode='minimal': leading (+ host git/python dirs). Process Path may add System32 for cmd.exe;
+    GHA windows-latest ships ``System32\\docker.EXE`` — that must NEVER be on
+    PMC_V4_PATH_OVERRIDE or hermetic G03 becomes PASS via host Docker.
 
     for_discovery=True: omit Windows System32/Windows roots (and Linux /usr/bin) so override
-    lists cannot resolve host docker/ollama. Invoke-Native already uses absolute SystemRoot\\cmd.exe.
+    cannot resolve host docker/ollama. Still includes real git/python dirs so G01/G02 work.
     """
     parts = [str(p) for p in leading if p]
     if mode == "full":
         if PWSH:
             parts.append(os.path.dirname(PWSH))
-        for name in ("git", "python", "python3", "py"):
-            found = shutil.which(name)
-            if found:
-                parts.append(os.path.dirname(found))
+        parts.extend(_host_tool_dirs())
         if os.name == "nt" and not for_discovery:
             root = os.environ.get("SystemRoot", r"C:\Windows")
             parts.extend([
@@ -180,11 +196,14 @@ def installer_path(*leading, mode="full", for_discovery=False):
             ])
         elif os.name != "nt":
             parts.extend(["/usr/bin", "/bin"])
-    elif os.name == "nt" and not for_discovery:
-        # Process Path only: cmd.exe / where.exe for children. Never use this list as override.
-        root = os.environ.get("SystemRoot", r"C:\Windows")
-        parts.extend([os.path.join(root, "System32"), root])
-    # Linux minimal / Windows discovery: leading only.
+    else:
+        # minimal: real git/python dirs BEFORE leading. Windows hardlinks/copies of git.exe in
+        # minimal-bin lack dependent DLLs ("git found but not working"). Never add System32 to
+        # discovery — GHA ships System32\docker.EXE which would leak into hermetic G03.
+        parts = list(_host_tool_dirs()) + parts
+        if os.name == "nt" and not for_discovery:
+            root = os.environ.get("SystemRoot", r"C:\Windows")
+            parts.extend([os.path.join(root, "System32"), root])
     return os.pathsep.join(_dedupe_path_parts(parts))
 
 
@@ -299,11 +318,19 @@ class Env:
         (self.sandbox / "unpublished_local_work.txt").write_text("Antigravity unpublished change\n")
 
     def minimal_bin(self) -> Path:
-        """A directory holding only git, python and coreutils: hides host docker/ollama/n8n."""
+        """Coreutils-only lead dir for hermetic runs (hides host docker/ollama/n8n).
+
+        On Windows, do not copy git/python here: a lone git.exe hardlink lacks DLLs and would
+        win Find-Executable before real tool dirs. installer_path(mode='minimal') prepends
+        host git/python dirs for discovery instead.
+        """
         d = self.tmp / "minimal-bin"
         if not d.exists():
             d.mkdir()
-            names = ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps")
+            if os.name == "nt":
+                names = ("sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps")
+            else:
+                names = ("git", "python3", "python", "sh", "touch", "pgrep", "uname", "cat", "ls", "env", "dirname", "id", "mkdir", "rm", "cp", "mv", "sleep", "chmod", "ps")
             for name in names:
                 src = shutil.which(name)
                 if not src:
