@@ -483,8 +483,16 @@ function Get-PortOwnerInfo {
 
 function Format-PortOwner {
     param($Owner)
-    if ($Owner.found) { return ('pid {0}, process {1}, command line: {2}' -f $Owner.pid, $(if ($Owner.name) { $Owner.name } else { '?' }), $(if ($Owner.command_line) { $Owner.command_line } else { '(unavailable)' })) }
-    return $Owner.note
+    # StrictMode: never assume .found on a non-info object (e.g. Get-PortOwner's string summary).
+    if ($null -eq $Owner) { return 'owner unknown' }
+    if (-not [bool](Get-Prop $Owner 'found' $false)) {
+        $note = [string](Get-Prop $Owner 'note' '')
+        return $(if ($note) { $note } else { 'owner unknown' })
+    }
+    $pidN = [int](Get-Prop $Owner 'pid' 0)
+    $name = [string](Get-Prop $Owner 'name' '')
+    $cmd = [string](Get-Prop $Owner 'command_line' '')
+    return ('pid {0}, process {1}, command line: {2}' -f $pidN, $(if ($name) { $name } else { '?' }), $(if ($cmd) { $cmd } else { '(unavailable)' }))
 }
 
 function Get-PortOwner {
@@ -1442,10 +1450,12 @@ try {
         # SkipTasks path starts MCP as a direct process. Windows locks PE files under app\ while
         # that process runs, so Update-PmcAi fails on re-apply. Stop our MCP on this port first;
         # X07 will restart it (or report already-running if a task still owns it).
+        # IMPORTANT: use Get-PortOwnerInfo (object with .found/.pid/.command_line), NOT Get-PortOwner
+        # (returns a display string). StrictMode throws XERR "property 'found' missing" on the string.
         if ((Get-HealthIdentity -Port $mcpPortEff) -eq 'pmc-v4-mcp') {
-            $mcpOwner = Get-PortOwner $mcpPortEff
+            $mcpOwner = Get-PortOwnerInfo -Port $mcpPortEff
             $cmdLine = [string](Get-Prop $mcpOwner 'command_line' '')
-            if ($mcpOwner.found -and $mcpOwner.pid -and $cmdLine -and $cmdLine.IndexOf($script:RootDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            if ([bool](Get-Prop $mcpOwner 'found' $false) -and [int](Get-Prop $mcpOwner 'pid' 0) -and $cmdLine -and $cmdLine.IndexOf($script:RootDir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
                 foreach ($cid in @(Get-ChildProcessIds -ParentId ([int]$mcpOwner.pid))) {
                     try { Stop-Process -Id $cid -Force -ErrorAction SilentlyContinue } catch { }
                 }

@@ -926,17 +926,21 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     (env.root / "config" / "adapters.json").write_text(json.dumps(adp), encoding="utf-8")
     kept = (env.root / "config" / "pmc-ai.json").read_bytes()
     wf_mid = (env.state / "workflows").read_text()
-    # Idempotent re-Apply without -Bundle: Update PE locks / early abort before X07.
-    r2 = env.run("-Apply", "-SkipValidation")
+    # Idempotent re-Apply WITH -Bundle (Paul's path): stop process-started MCP via Get-PortOwnerInfo
+    # before Update. Using Get-PortOwner (string) under StrictMode threw XERR "property 'found' missing".
+    r2 = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation")
+    out2 = r2.stdout + r2.stderr
     s2 = env.steps()
-    assert s2["X04a"]["status"] == "PASS" and "preserved" in s2["X04a"]["detail"], r2.stdout
+    assert "XERR" not in s2 or s2["XERR"]["status"] != "FAIL", out2[-3000:]
+    assert "property 'found'" not in out2.lower() and "property « found »" not in out2, out2[-2000:]
+    assert s2["X04a"]["status"] == "PASS" and "preserved" in s2["X04a"]["detail"], out2
     assert (env.root / "config" / "pmc-ai.json").read_bytes() == kept
     assert json.loads((env.root / "config" / "adapters.json").read_text())["adapters"]["opencode"]["enabled"] is False
     assert (env.state / "workflows").read_text() == wf_mid, "second run imports nothing new"
     assert s2["X05"]["status"] == "PASS" and "nothing to import" in s2["X05"]["detail"]
     # Windows may stop the process-started MCP before Update (PE file locks); then X07 restarts it.
     assert "X07-mcp" in s2, "second Apply must reach X07 (got keys: %s)" % sorted(s2)
-    assert s2["X07-mcp"]["status"] == "PASS", (s2["X07-mcp"], r2.stdout[-2000:])
+    assert s2["X07-mcp"]["status"] == "PASS", (s2["X07-mcp"], out2[-2000:])
     assert (
         s2["X07-mcp"]["detail"].startswith("already running")
         or "healthz" in s2["X07-mcp"]["detail"]
@@ -966,6 +970,34 @@ def test_full_apply_preserves_existing_then_rolls_back(env, bundle):
     assert not _port_busy(env.port), ra.stdout
     assert (env.root / "data").exists(), "mission data is never deleted by rollback"
     assert (env.root / "backups").exists()
+
+
+def test_reapply_with_bundle_and_pmc_n8n_does_not_xerr_on_found(env, bundle):
+    """Regression (Paul Apply): existing V4 + running MCP + -N8nContainer pmc-n8n + -Bundle.
+
+    Must use Get-PortOwnerInfo before Update; Get-PortOwner's string has no .found under StrictMode.
+    """
+    (env.state / "containers").write_text("pmc-n8n|n8nio/n8n\npmc-legacy-api|pmc/legacy\n")
+    env.make_legacy()
+    env.make_sandbox_repo()
+    n8n = ["-N8nContainer", "pmc-n8n"]
+    r1 = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation", *n8n, timeout=450)
+    out1 = r1.stdout + r1.stderr
+    s1 = env.steps()
+    assert s1["X00"]["status"] == "PASS", out1[-2000:]
+    assert "XERR" not in s1, out1[-2000:]
+    assert s1["X07-mcp"]["status"] == "PASS", (s1.get("X07-mcp"), out1[-1500:])
+    cfg = json.loads((env.root / "config" / "pmc-ai.json").read_text(encoding="utf-8"))
+    (env.root / "config" / "pmc-ai.json").write_text(json.dumps({**cfg, "_comment": "reapply"}), encoding="utf-8")
+    kept = (env.root / "config" / "pmc-ai.json").read_bytes()
+    r2 = env.run(*env.bundle_args(bundle), "-Apply", "-SkipValidation", *n8n, timeout=450)
+    out2 = r2.stdout + r2.stderr
+    s2 = env.steps()
+    assert "XERR" not in s2 or s2["XERR"]["status"] != "FAIL", out2[-3000:]
+    assert "property 'found'" not in out2.lower() and "« found »" not in out2, out2[-2000:]
+    assert s2["X04a"]["status"] == "PASS" and "preserved" in s2["X04a"]["detail"], out2[-2000:]
+    assert (env.root / "config" / "pmc-ai.json").read_bytes() == kept
+    assert s2["X07-mcp"]["status"] == "PASS", (s2.get("X07-mcp"), out2[-2000:])
 
 
 def test_apply_without_n8n_listing_imports_nothing(env, bundle):
