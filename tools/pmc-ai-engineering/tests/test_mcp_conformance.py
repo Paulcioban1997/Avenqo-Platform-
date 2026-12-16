@@ -28,8 +28,10 @@ except ImportError:  # pragma: no cover - mcp 1.x
 
 REQUIRED_TOOLS = {"health", "agents", "models", "submit_mission", "mission_status", "mission_report", "qa_results", "diff_preview",
                   "retry", "publication_preview", "deployment_preview", "suspend_mission", "cancel_mission", "mission_logs",
-                  "mission_errors"}
+                  "mission_errors", "list_missions", "resume_mission", "authorize_publish"}
 LEGACY_TOOLS = {"list_agents", "list_models", "mission_progress", "mission_diff", "retry_mission", "github_publish_preview", "deploy_preview"}
+# Phase 3 ChatGPT Command Center brief names (aliases of health/agents/models).
+COMMAND_CENTER_ALIASES = {"system_health", "agent_status", "model_status"}
 
 # httpx default timeout is 5s; mission tool calls + SDK cleanup on Windows need more headroom.
 _HTTP_TIMEOUT = httpx_mod.Timeout(60.0, connect=10.0)
@@ -88,6 +90,7 @@ def test_tools_list_exposes_required_and_legacy_names_with_annotations(server):
     names = {t.name for t in tools}
     assert REQUIRED_TOOLS <= names, REQUIRED_TOOLS - names
     assert LEGACY_TOOLS <= names, LEGACY_TOOLS - names
+    assert COMMAND_CENTER_ALIASES <= names, COMMAND_CENTER_ALIASES - names
     by = {t.name: t for t in tools}
     for t in tools:
         assert t.input_schema["type"] == "object" and t.input_schema.get("additionalProperties") is False
