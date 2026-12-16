@@ -149,6 +149,10 @@ def validate_config(cfg: dict[str, Any]) -> None:
     mode = auth_mode(cfg)
     if mode not in AUTH_MODES:
         raise ValueError(f"mcp.auth_mode must be one of {sorted(AUTH_MODES)}")
+    profile = str(mcp.get("chatgpt_tool_profile", "full") or "full").strip().lower()
+    # Keep the allowed set here so config validation works without importing mcp_server (circular).
+    if profile not in ("full", "command_center", "plus_readonly"):
+        raise ValueError("mcp.chatgpt_tool_profile must be one of ['command_center', 'full', 'plus_readonly']")
     s = settings(cfg)
     if mode == "oauth_only" and not s["enabled"]:
         raise ValueError("mcp.auth_mode=oauth_only needs mcp.oauth.enabled=true")

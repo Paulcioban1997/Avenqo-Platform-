@@ -1,9 +1,8 @@
 # Connexion de ChatGPT au serveur MCP de PMC AI Engineering
 
-Statut global : **NON VALIDÉ avec le vrai connecteur ChatGPT.** Le serveur (dont la couche OAuth 2.1, section 3) a été vérifié dans un bac à
-sable cloud Linux avec le SDK MCP officiel (client Python `mcp` 2.3.0, y compris son client OAuth complet) et avec des tests HTTP bruts.
-Personne n'a encore connecté un vrai ChatGPT à un vrai tunnel. Voir la section 9 « Ce qui n'est PAS validé » avant d'annoncer quoi que ce
-soit comme disponible.
+Statut global : **NON VALIDÉ avec une session ChatGPT live aujourd'hui.** Preuve MSI (2026-12-15) : connecteur **n8n** historique OK
+(`openai-mcp` 259/259) ; V4 `:8773` OK ; **pas de tunnel** → cloud/téléphone injoignables. OAuth V4 well-known **404**. Voir
+`CONNECTOR_RETARGET.md` (bridge `:8772`→V4) et section 9.
 
 ## 0. Install locale Windows V4 (Mission 017) vs bundle officiel
 
@@ -13,9 +12,47 @@ soit comme disponible.
 | Version MCP | 4.0.1 sur `127.0.0.1:8773` | même code source après Apply |
 | SHA Apply locale | `95455d127943…` (pré-inclusion docs dans zip) | CI run `49681785334` → SHA256 `d5d0513c05af055a9166008f829335b1bef31b06227188e24ba83e61723d4a3e` (docs inclus) |
 | Rebuild local antérieur | — | SHA `33b9b5a91635…` (docs inclus, **≠** artefact CI final) |
-| OAuth / PIN / tunnel | **Non configurés** — STOP humain | N/A jusqu'à Apply + config Paul |
+| OAuth V4 / PIN / tunnel | OAuth well-known **404** ; tunnel **absent** (MSI 2026-12-15) | N/A jusqu'à config Paul |
+| Connecteur ChatGPT réel | **n8n** `/mcp-server/http` (OAuth client `ChatGPT`) → `PMCAutonomous015` → `:8772/mission015` | — |
 
 Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans le zip CI. Un re-Apply optionnel avec le SHA CI aligne le tree app sur le bundle officiel ; ce n'est **pas** requis pour garder MCP/n8n locaux verts.
+
+## 0b. Preuve MSI + diagnostic (pas de verdict « plan Plus » sans preuve)
+
+**Objectif :** piloter V4.0.1 depuis **ChatGPT Plus** (téléphone ensuite), **sans nouvel abonnement**. Cursor / MSI = preuve + bridge local, **pas** le moteur d'exécution final.
+
+**Rétractation :** ne pas conclure à une limite de plan Plus. MSI : `openai-mcp` **259/259 success** Dec 6–9 ; panne actuelle = **reachability** (127.0.0.1 only, pas de tunnel), pas un code d'entitlement capturé.
+
+### Chemin réel (MSI PASS)
+
+`ChatGPT → n8n /mcp-server/http → workflow PMCAutonomous015 → host.docker.internal:8772/mission015`  
+V4 séparé : `127.0.0.1:8773` (`4.0.1`, `POST /mcp` 401 Bearer ; OAuth `/.well-known/*` **404**).
+
+| Surface | Rôle |
+|---|---|
+| **Connecteur existant (n8n MCP)** | **Primaire** — garder ; bridge local `:8772`→V4 (`python -m pmc_ai bridge-mission015`) |
+| **Custom GPT / Published 015** | Produit séparé ; « internal error » = NOT_RUN jusqu'à texte UI Paul |
+| **Nouveau custom MCP → V4 `:8773`** | Différent ; exige HTTPS + OAuth V4 ; **ne pas** confondre avec retarget n8n |
+
+### Priorités techniques (MSI)
+
+| Rang | Fait / hypothèse | Statut | Action |
+|---|---|---|---|
+| 1 | Pas de tunnel ; bind 127.0.0.1 | FAIL cloud/phone | Tunnel HTTPS vers **n8n MCP** d'abord (même connecteur), après pastebacks Paul |
+| 2 | 015 → `:8772/mission015` pas V4 | PASS mesuré | `bridge-mission015` → `:8773` Command Center |
+| 3 | V4 OAuth absent | PASS (404) | OK pour chemin n8n ; requis seulement pour custom MCP direct |
+| 4 | Limite plan Plus | NOT_RUN | Exiger erreur UI OpenAI avant tout FAIL plan |
+| 5 | Mobile add MCP | FAQ web only | Tester plugin **déjà installé** après tunnel ; NOT_RUN |
+
+### Chemin recommandé (garder Plus)
+
+1. `bridge-mission015` sur `:8772` + bearers **locaux** (`CONNECTOR_RETARGET.md`).
+2. Aligner le nœud HTTP de `PMCAutonomous015` si le body diffère de `{"op":…}`.
+3. Pastebacks Paul — **confirmés**, **pas** un signal limite de plan :
+   - outil : `get_workflow_details` → `Script error: The tool failed internally.` ;
+   - réglages plugin : `Nous n'avons pas pu confirmer la connexion…` (Primary **Reconnecter**, 5 déc. 2026).
+4. Ingress réel Dec 6–9 / restauré MSI : **OpenAI Secure MCP Tunnel** `tunnel_6b1481f6…` (**PMC-AI-Engineering**) → `http://localhost:5678/mcp-server/http` (`readyz` 503→**200**). **Pas** de nouveau hostname cloudflared. V4 reste privé derrière `bridge-mission015` (`:8773` jamais publié). Doctor : `python -m pmc_ai doctor-chatgpt-gateway`. Puis **Reconnecter** sur le plugin existant.
+5. Free mobile Command Center : **GATED** (guide store §5). Cursor Local n'est **pas** le moteur obligatoire.
 
 ## 1. Ce que le serveur expose
 
@@ -26,6 +63,8 @@ Les docs ChatGPT sont présentes sous `app/docs/` sur l'install locale et dans l
 - Routes servies (liste fermée) : `POST /mcp` (et `/mcp/<jeton>` si `--url-secret-path`), `GET /healthz` et, si OAuth est activé, les 8 routes OAuth de la
   section 3.2. Tout le reste répond `404`/`405`. Il n'existe **aucun** endpoint de terminal, d'exécution ou de shell.
 - Aucun outil n'exécute de commande, ne lit de chemin et ne télécharge d'URL.
+- `GET /healthz` (sans auth) : `ok`, `service=pmc-ai-engineering`, `version`, plus `auth_mode`, `oauth_enabled`, `chatgpt_tool_profile`, `tools_listed` (aucun secret).
+- Profil d'outils ChatGPT (`mcp.chatgpt_tool_profile`) : `full` (défaut, tous + alias) · `command_center` (brief Phase 3 seulement) · `plus_readonly` (sous-ensemble read du brief). Fragment à fusionner : `config/pmc-ai.chatgpt-oauth.example.json`.
 
 | Portée (scope) | Outils |
 |---|---|
@@ -218,7 +257,8 @@ Prérequis : un nom public HTTPS stable (tunnel nommé), AVENQO **Sandbox** seul
 6. Dans ChatGPT (web) : Plugins > « + » > **Add custom MCP server** ; nom ; Server URL `https://<hôte>/mcp` ; Authentication = **OAuth** ;
    méthode d'enregistrement = **DCR** (dynamic client registration) ; ne fournir aucun identifiant statique. Lire l'avertissement de risque,
    « I understand and want to continue », puis **Create**. (Les libellés ont pu changer ; ils proviennent de la documentation du 2026-12-14.)
-7. Installer le plugin, puis lui demander d'appeler `health`. ChatGPT ouvre la page d'autorisation de **votre** serveur : vérifier l'hôte de retour
+   **Chemin alternatif seulement** : cette section 5 = custom MCP **direct** vers V4. Le chemin **primaire** reste le connecteur n8n existant + `PMCAutonomous015` + `bridge-mission015` (§0b / `CONNECTOR_RETARGET.md`). Si vous êtes ici, préférer `chatgpt_tool_profile=plus_readonly` (ou `command_center` sur Business) avant le premier scan.
+7. Installer le plugin, puis lui demander d'appeler `system_health` (profil Plus) ou `health` (profil `full`). ChatGPT ouvre la page d'autorisation de **votre** serveur : vérifier l'hôte de retour
    (`chatgpt.com`), le nom du client et les portées, **saisir le PIN propriétaire dans cette page** (jamais dans le chat), puis « Autoriser ».
 8. Si la redirection est refusée (`invalid_redirect_uri`), lire l'URI exacte affichée dans la page de gestion du serveur de ChatGPT et l'ajouter à
    `mcp.oauth.redirect_uri_patterns` sous forme d'expression régulière **exacte** (pas de joker de domaine), puis redémarrer.

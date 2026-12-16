@@ -40,6 +40,20 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("set-owner-pin", help="set the owner PIN used by authorize_* tools")
     sub.add_parser("audit-verify", help="verify the audit hash chain")
     sub.add_parser("selftest", help="offline self-check used by the updater (no network, no config needed)")
+    b = sub.add_parser("bridge-mission015", help="local :8772/mission015 → V4 :8773/mcp bridge (keeps n8n ChatGPT connector)")
+    b.add_argument("--host", default="127.0.0.1")
+    b.add_argument("--port", type=int, default=8772, help="listen port (workflow uses host.docker.internal:8772)")
+    b.add_argument("--upstream", default=None, help="V4 base URL (default PMC_V4_MCP_URL or http://127.0.0.1:8773)")
+    b.add_argument("--token-env", default="PMC_MISSION015_TOKEN", help="env var holding the shared bearer for /mission015")
+    b.add_argument("--upstream-bearer-env", default="PMC_V4_MCP_BEARER",
+                   help="env var for V4 MCP bearer (falls back to --token-env if unset)")
+    d = sub.add_parser(
+        "doctor-chatgpt-gateway",
+        help="probe local n8n(:5678) + bridge(:8772) + V4(:8773); no secrets; Sandbox ChatGPT path",
+    )
+    d.add_argument("--n8n", default="http://127.0.0.1:5678")
+    d.add_argument("--bridge", default="http://127.0.0.1:8772")
+    d.add_argument("--v4", default="http://127.0.0.1:8773")
     sub.add_parser("version")
     q = sub.add_parser("quota-mark", help="mark an external provider as quota-exhausted (forces local failover)")
     q.add_argument("--provider", required=True)
@@ -53,6 +67,36 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "selftest":
         from .selftest import run
         return run()
+    if a.cmd == "bridge-mission015":
+        import os
+        from .mission015_bridge import make_bridge_server
+        token = os.environ.get(a.token_env, "").strip()
+        up_bearer = os.environ.get(a.upstream_bearer_env, "").strip() or token
+        upstream = (a.upstream or os.environ.get("PMC_V4_MCP_URL") or "http://127.0.0.1:8773").strip()
+        if not token or not up_bearer:
+            print(f"error: set {a.token_env} (and optionally {a.upstream_bearer_env}) to local bearers; never paste into ChatGPT",
+                  file=sys.stderr)
+            return 2
+        if a.host not in ("127.0.0.1", "localhost", "::1"):
+            print("error: bridge-mission015 must bind loopback only", file=sys.stderr)
+            return 2
+        try:
+            srv = make_bridge_server(host=a.host, port=a.port, expected_token=token, upstream=upstream, upstream_bearer=up_bearer)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps({"service": "pmc-mission015-bridge", "listen": f"{a.host}:{a.port}", "path": "/mission015",
+                          "upstream": upstream.rstrip("/") + "/mcp"}, ensure_ascii=False))
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            return 0
+        return 0
+    if a.cmd == "doctor-chatgpt-gateway":
+        from .gateway_doctor import run_doctor
+        report = run_doctor(n8n=a.n8n, bridge=a.bridge, v4=a.v4)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report.get("ok") else 1
     cfg = load_config(a.config)
     if a.cmd == "serve" and a.oauth_only:
         from .config import ConfigError, validate

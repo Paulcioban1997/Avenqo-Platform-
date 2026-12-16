@@ -114,6 +114,16 @@ Tous : `type: object`, `additionalProperties: false`. Champs marqués **requis**
 { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
 ```
 
+## Profils `mcp.chatgpt_tool_profile`
+
+| Profil | Outils listés | Usage |
+|---|---|---|
+| `full` (défaut) | Tous + alias (~30+) | Cursor Local, n8n, tests |
+| `command_center` | Exactement le brief Phase 3 (14 noms) | Scan ChatGPT Business / plugin dédié Command Center |
+| `plus_readonly` | 10 outils read du brief (`system_health`…`publication_preview`) | Découverte minimale / plan souvent read-only ; **pas** de write/approve |
+
+Un outil hors profil répond `unknown tool` même si le nom existe en `full`. Fragment OAuth : `config/pmc-ai.chatgpt-oauth.example.json`. Diagnostic workflow Published + Plus : `CHATGPT_CONNECTION.md` §0b.
+
 ## Portées et téléphone
 
 | Scope | Usage téléphone typique |
@@ -130,6 +140,12 @@ Procédure OAuth + tunnel : `CHATGPT_CONNECTION.md` §3–5. Accès téléphone 
 | Élément | Statut |
 |---|---|
 | Outils + alias + schémas (CI / SDK MCP) | PASS (tests `test_mcp*`) |
+| Profils `chatgpt_tool_profile` | PASS (tests `test_mcp_chatgpt_profile.py`) |
 | OAuth 2.1 local (bac à sable cloud) | PASS (tests `test_oauth*` / conformité) |
-| Vrai ChatGPT (desktop ou téléphone) via tunnel | NOT_RUN — nécessite Apply Paul + OAuth + tunnel |
+| Connecteur n8n existant (MSI : openai-mcp historique) | PASS local / NOT_RUN live session |
+| Bridge `:8772/mission015` → V4 `:8773` | PASS (code + tests) ; déploiement PC NOT_RUN |
+| Reachability ChatGPT cloud/phone | FAIL (127.0.0.1 only, no tunnel) |
+| ChatGPT téléphone | NOT_RUN jusqu'à tunnel + pastebacks |
+| Limite plan Plus | NOT_RUN (259/259 historiques ≠ entitlement fail) |
+| Free mobile Command Center | GATED |
 | Annonce « remote phone opérationnel » | INTERDITE sans preuve Paul |
