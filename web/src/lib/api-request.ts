@@ -23,7 +23,9 @@ function newRequestId(): string {
 }
 
 function readRequestId(response: Response | null, fallback: string): string {
-  return response?.headers.get("X-Request-ID") || response?.headers.get("x-request-id") || fallback;
+  const headers = response?.headers;
+  if (!headers || typeof headers.get !== "function") return fallback;
+  return headers.get("X-Request-ID") || headers.get("x-request-id") || fallback;
 }
 
 export function isModuleInactiveError(error: unknown, module?: string): boolean {

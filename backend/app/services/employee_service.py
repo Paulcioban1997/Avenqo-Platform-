@@ -142,6 +142,15 @@ class EmployeeService:
             if request.is_active is not None:
                 membership.is_active = employee.is_active
         self._session.commit()
+        if (
+            request.permissions is not None
+            or request.role is not None
+            or request.job_title is not None
+            or request.is_active is not None
+        ):
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(actor.company_id)
         return employee
 
     @staticmethod

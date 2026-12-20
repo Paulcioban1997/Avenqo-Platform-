@@ -293,6 +293,9 @@ class CompanyDatasetIngestionService:
         version_record.status = DatasetVersionStatus.READY
         self._session.add(dataset)
         self._session.commit()
+        from backend.app.core.cache import tenant_cache
+
+        tenant_cache.invalidate_tenant(tenant.company_id)
         if dataset.status == DatasetStatus.READY and self._expected_row_count(dataset) > 50_000:
             retail_kpi_cache.read_or_schedule(tenant, dataset)
         return dataset
@@ -329,6 +332,9 @@ class CompanyDatasetIngestionService:
         except Exception:
             self._session.rollback()
             raise
+        from backend.app.core.cache import tenant_cache
+
+        tenant_cache.invalidate_tenant(tenant.company_id)
         self._storage.delete_dataset(tenant.company_id, dataset_id)
 
     def reconcile_existing(self, tenant: TenantContext) -> tuple[Dataset, ...]:
@@ -416,6 +422,9 @@ class CompanyDatasetIngestionService:
 
         self._session.add(dataset)
         self._session.commit()
+        from backend.app.core.cache import tenant_cache
+
+        tenant_cache.invalidate_tenant(tenant.company_id)
         if dataset.status == DatasetStatus.READY and self._expected_row_count(dataset) > 50_000:
             retail_kpi_cache.read_or_schedule(tenant, dataset)
         return dataset
