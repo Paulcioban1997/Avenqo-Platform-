@@ -9,9 +9,23 @@ export class ApiRequestError extends Error {
     public publicMessage?: string,
     public code?: string,
     public module?: string,
+    public requestId?: string,
   ) {
     super(publicMessage ?? category);
   }
+}
+
+function newRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+}
+
+function readRequestId(response: Response | null, fallback: string): string {
+  const headers = response?.headers;
+  if (!headers || typeof headers.get !== "function") return fallback;
+  return headers.get("X-Request-ID") || headers.get("x-request-id") || fallback;
 }
 
 export function isModuleInactiveError(error: unknown, module?: string): boolean {
@@ -44,6 +58,8 @@ export async function apiFetch(input: string, init: RequestInit = {}, allowRefre
     headers.set("content-type", "application/json");
   }
   const deadline = AbortSignal.timeout(input.includes("/ai/") ? 100_000 : 30_000);
+  const requestId = headers.get("X-Request-ID") || newRequestId();
+  headers.set("X-Request-ID", requestId);
   try {
     const response = await fetch(input, {
       ...init, headers, credentials: "include", cache: "no-store",
@@ -99,11 +115,19 @@ export async function apiFetch(input: string, init: RequestInit = {}, allowRefre
         message,
         code,
         typeof detailModule === "string" ? detailModule : undefined,
+        readRequestId(response, requestId),
       );
     }
     return response;
   } catch (error) {
     if (error instanceof ApiRequestError) throw error;
-    throw new ApiRequestError(deadline.aborted ? "timeout" : "backend_error");
+    throw new ApiRequestError(
+      deadline.aborted ? "timeout" : "backend_error",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      requestId,
+    );
   }
 }

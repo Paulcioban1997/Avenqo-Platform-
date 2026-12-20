@@ -188,8 +188,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 }
               } catch (error) {
                 if (canConfirmSource()) {
-                  setSourceContext(null);
-                  if (sourceNeedsConfirmation.current) setSourceError(asError(error));
+                  setSourceError(asError(error));
                 }
               }
             } catch (error) {

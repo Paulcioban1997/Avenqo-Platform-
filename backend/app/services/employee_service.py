@@ -146,6 +146,15 @@ class EmployeeService:
                     actor.company_id, employee.id, request.reports_to_user_id
                 )
         self._session.commit()
+        if (
+            request.permissions is not None
+            or request.role is not None
+            or request.job_title is not None
+            or request.is_active is not None
+        ):
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(actor.company_id)
         return employee
 
     def reports_to_user_id(self, company_id: UUID, user_id: UUID) -> UUID | None:

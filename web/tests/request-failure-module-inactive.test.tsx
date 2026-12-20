@@ -19,3 +19,9 @@ it("keeps the retry button for ordinary failures", () => {
   render(<LocaleProvider><RequestFailure error={error} retry={() => {}} /></LocaleProvider>);
   expect(screen.getByRole("button")).toBeTruthy();
 });
+
+it("shows a non-sensitive correlation id on request failure", () => {
+  const error = new ApiRequestError("timeout", undefined, undefined, undefined, undefined, "corr-123");
+  render(<LocaleProvider><RequestFailure error={error} retry={() => {}} /></LocaleProvider>);
+  expect(screen.getByText("Référence corr-123")).toBeTruthy();
+});
