@@ -2,9 +2,9 @@
 
 The brief named G01–G30, M01–M80 and I18N01–I15 without listing each item. The catalogs below are derived from the brief. Unexecuted work is NOT_RUN. Missing provider access is BLOCKED. Nothing is marked PASS without a local test or a direct code inspection recorded here.
 
-SHA: local successor of resume `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
+SHA: `6e6355372f11749cf54b22e182a68aa29c0187f8`, local successor of resume `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
 CI on GitHub: NOT_RUN (branch not pushed).  
-Full backend pytest remainder finished: `91 failed, 3685 passed, 122 skipped, 24 errors`. Combined run earlier aborted with exit 134; isolated backup file `3 passed`. The same 90 remaining failed nodes also fail on `56ac4574` and `2d476a07`. M34 is FAIL.
+Full backend pytest remainder finished earlier: `91 failed, 3685 passed, 122 skipped, 24 errors`. After the local successor commit, one timed `python3 -m pytest tests` aborted with exit 134 at about 9%. Last progress line before the abort: `.FF.F.FF............................................................` then `Fatal Python error: Aborted` inside `tests/backend/test_backup_credential_privacy.py::test_dump_and_restore_both_use_password_free_process_arguments` during `psycopg.connection._connect_attempt` / `backup_service.read_alembic_revision`. Isolated backup file after that abort: `3 passed`. The test stays enabled. The same 90 remaining failed nodes also fail on `56ac4574` and `2d476a07`. M34 is FAIL.
 
 ## G01–G30
 
@@ -71,7 +71,7 @@ Counts: PASS 15 · FAIL 0 · BLOCKED 0 · NOT_RUN 0
 | M31 | Command palette official EI name | PASS | Playwright `/employees?lang=es` Ctrl+K | palette lists `Inteligencia empresarial` |
 | M32 | Metadata title localized | PASS | curl/Playwright cookie `avenqo-locale=es` | employees `Equipo y responsabilidades`; settings `Ajustes`; EI `Inteligencia empresarial`. Marketing pages remain static. |
 | M33 | Full web test suite | PASS | `cd web && npm test -- --run` | 82 files, 823 tests passed |
-| M34 | Full backend CI suite | FAIL | `python3 -m pytest tests --ignore=tests/backend/test_backup_credential_privacy.py` | remainder `91 failed, 3685 passed, 122 skipped, 24 errors`; backup isolated `3 passed`; combined abort exit 134. MFA login after confirm now passes. The remaining 90 failed nodes also fail on `56ac4574` and `2d476a07`. |
+| M34 | Full backend CI suite | FAIL | one timed `python3 -m pytest tests` after `6e635537` | aborted exit 134 at about 9% inside the backup privacy test during `psycopg` connect; last progress line `.FF.F.FF............................................................`; isolated backup file `3 passed`; earlier remainder `91 failed, 3685 passed, 122 skipped, 24 errors`. MFA login after confirm now passes. The remaining 90 failed nodes also fail on `56ac4574` and `2d476a07`. Test left enabled. |
 | M35 | TypeScript | PASS | `cd web && npx tsc --noEmit` | exit 0 |
 | M36 | Pyright new GI/locale modules | PASS | `pyright backend/app/routers/global_intelligence.py backend/app/services/global_intelligence_service.py` | 0 errors |
 | M37 | i18n generated catalogs | PASS | `npm run i18n:generate` | generate succeeded |
@@ -128,5 +128,5 @@ M80 FAIL means the product is not certified commercially ready.
 - Workspace UI for dashboard, accounting, trading, and HR stays gated until contracts are signed. Contracts were not forged.
 - Employees, warehouses, and suppliers have no stored coordinates and stay unavailable.
 - Full backend pytest is FAIL. The remaining 90 failed nodes also reproduce on `56ac4574` and Sandbox `2d476a07`. Remote phase 6/7/8/9 suites were not treated as Sandbox P0 work.
-- Combined full pytest previously aborted with exit 134 in the backup privacy test; isolated file `3 passed`.
+- Timed full pytest after `6e635537` aborted with exit 134 in the backup privacy test at about 9%; isolated file `3 passed`. The test stays enabled.
 - GitHub CI not run because the branch was not pushed.
