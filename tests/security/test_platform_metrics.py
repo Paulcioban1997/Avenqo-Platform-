@@ -551,7 +551,7 @@ def test_availability_is_computed_from_recorded_probes_only(metrics_db):
 
     for index, status in enumerate(["ok", "ok", "ok", "down", "degraded", "ok", "ok", "ok", "ok", "ok"]):
         _record(
-            db, NOW - timedelta(minutes=5 * (10 - index)),
+            db, datetime.now(timezone.utc) - timedelta(minutes=5 * (10 - index)),
             _probe("database", status, 10 + index, None if status == "ok" else "db_unreachable"),
         )
     body = _client(db, operator).get("/api/v1/platform/metrics/availability?days=7").json()
