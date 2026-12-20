@@ -2,7 +2,7 @@
 
 The brief named G01–G30, M01–M80 and I18N01–I15 without listing each item. The catalogs below are derived from the brief. Unexecuted work is NOT_RUN. Missing provider access is BLOCKED. Nothing is marked PASS without a local test or a direct code inspection recorded here.
 
-SHA: `6e6355372f11749cf54b22e182a68aa29c0187f8`, local successor of resume `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
+SHA: `8b428d37007422caa0305fb4a933e20b8b47c0ac`, local successor of resume `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
 CI on GitHub: NOT_RUN (branch not pushed).  
 Full backend pytest remainder finished earlier: `91 failed, 3685 passed, 122 skipped, 24 errors`. After the local successor commit, one timed `python3 -m pytest tests` aborted with exit 134 at about 9%. Last progress line before the abort: `.FF.F.FF............................................................` then `Fatal Python error: Aborted` inside `tests/backend/test_backup_credential_privacy.py::test_dump_and_restore_both_use_password_free_process_arguments` during `psycopg.connection._connect_attempt` / `backup_service.read_alembic_revision`. Isolated backup file after that abort: `3 passed`. The test stays enabled. The same 90 remaining failed nodes also fail on `56ac4574` and `2d476a07`. M34 is FAIL.
 
