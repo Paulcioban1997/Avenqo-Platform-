@@ -2,7 +2,7 @@
 
 Date: 2026-12-20  
 Branch: `cursor/avenqo-cosmic-premium-v3-9d53`  
-HEAD: `56ac45742a7988d93cd12771d7807c453c75b9b2` plus uncommitted local changes  
+HEAD: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`  
 Base: `feat/pmc-global-compliance-001-avenqo` (`e5fdb209`)  
 Push / merge / deploy: not performed.
 

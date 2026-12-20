@@ -1,6 +1,6 @@
 # AVENQO V3 security
 
-P0 items from the brief, local evidence only. SHA `56ac4574` plus uncommitted local changes.
+P0 items from the brief, local evidence only. SHA `6abac74b`.
 
 | Control | Result | Notes |
 |---|---|---|

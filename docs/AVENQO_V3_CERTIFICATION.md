@@ -2,7 +2,7 @@
 
 The brief named G01–G30, M01–M80 and I18N01–I15 without listing each item. The catalogs below are derived from the brief. Unexecuted work is NOT_RUN. Missing provider access is BLOCKED. Nothing is marked PASS without a local test or a direct code inspection recorded here.
 
-SHA: `56ac45742a7988d93cd12771d7807c453c75b9b2` plus uncommitted local changes until the local commit that records this matrix.  
+SHA: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`  
 CI on GitHub: NOT_RUN (branch not pushed).  
 Full backend pytest remainder finished: `91 failed, 3685 passed, 122 skipped, 24 errors`. Combined run earlier aborted with exit 134; isolated backup file `3 passed`. M34 is FAIL.
 

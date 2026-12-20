@@ -2,7 +2,7 @@
 
 IDs G01–G30 were not enumerated in the mission brief. This catalog is derived from the brief’s Global Intelligence requirements. Results are PASS / FAIL / BLOCKED / NOT_RUN / NOT_APPLICABLE only.
 
-SHA: `56ac45742a7988d93cd12771d7807c453c75b9b2` plus uncommitted local changes.  
+SHA: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`.  
 
 Commands below were run locally. No push.
 
