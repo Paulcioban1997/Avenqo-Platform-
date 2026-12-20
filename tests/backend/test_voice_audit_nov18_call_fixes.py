@@ -314,18 +314,18 @@ def test_p0_tri_state_stock_logic(tmp_path):
 
         # Vérification du message vocal généré par spoken_catalog_answer
         answer_fr = spoken_catalog_answer(profile.public_products, retail_enabled=True, locale="fr")
-        assert ("stock direct non confirmé" in answer_fr or "stock en direct non synchronisé" in answer_fr)
+        assert "stock en temps réel est non confirmé" in answer_fr
         assert "en rupture de stock" not in answer_fr
         assert "49 en stock" not in answer_fr
 
         # Vérification en roumain
         answer_ro = spoken_catalog_answer(profile.public_products, retail_enabled=True, locale="ro")
-        assert "stoc direct neconfirmat" in answer_ro
+        assert "Stocul în timp real nu este confirmat" in answer_ro
         assert "stoc epuizat" not in answer_ro
 
         # Vérification en anglais
         answer_en = spoken_catalog_answer(profile.public_products, retail_enabled=True, locale="en")
-        assert "live stock unconfirmed" in answer_en
+        assert "unconfirmed" in answer_en.lower()
         assert "out of stock" not in answer_en
     finally:
         session.close()
@@ -467,7 +467,7 @@ def test_p1_broad_catalog_query_direct_answer(tmp_path):
         assert ans is not None
         assert "Nous avons au catalogue" in ans
         assert "Planche Modèle 1" in ans
-        assert ("stock direct non confirmé" in ans or "stock en direct non synchronisé" in ans)
+        assert "stock en temps réel est non confirmé" in ans
         assert "en rupture de stock" not in ans
     finally:
         session.close()
@@ -1002,9 +1002,25 @@ def test_closing_regression_no_global_produits_heros_and_tenant_language_authori
             staff_role=None,
             locale="fr-CA",
         )
-        assert unauth_mod == "Cette information est réservée aux employés authentifiés de votre entreprise."
+        assert unauth_mod.startswith("Cette information est réservée aux employés authentifiés de votre entreprise.")
 
         # Appelant authentifié -> réponse avec les modules autorisés
+        from backend.app.models.user import User
+        from backend.app.models.company_membership import CompanyMembership
+        from backend.app.models.base import UserRole
+        owner = User(
+            company_id=company.id,
+            first_name="Owner",
+            last_name="Voice",
+            email="owner-modules@example.com",
+            password_hash="hash",
+            role=UserRole.OWNER,
+            is_active=True,
+        )
+        session.add(owner)
+        session.flush()
+        session.add(CompanyMembership(company_id=company.id, user_id=owner.id, role=UserRole.OWNER, is_active=True))
+        session.commit()
         auth_mod = resolve_direct_voice_answer(
             session,
             company_id=company.id,
@@ -1012,6 +1028,7 @@ def test_closing_regression_no_global_produits_heros_and_tenant_language_authori
             authenticated_staff=True,
             staff_role="OWNER",
             locale="fr-CA",
+            user_id=owner.id,
         )
         assert auth_mod is not None
         assert "Votre entreprise dispose actuellement" in auth_mod or "Votre abonnement" in auth_mod

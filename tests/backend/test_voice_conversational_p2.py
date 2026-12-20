@@ -429,11 +429,10 @@ def test_p0_system_instruction_out_of_domain_and_hunger_handling():
     assert "never pitch products (such as sporting goods or equipment) as food or in response to hunger." in instruction
 
     # 2. L'instruction vocale temps réel guide explicitement le comportement conversationnel
-    assert "Conversational Intelligence & Real Intent Understanding" in instruction
-    assert "DO NOT turn every remark into a sales pitch or product catalog lookup!" in instruction
-    assert "J'ai faim, je veux manger. As-tu des recommandations ?" in instruction
-    assert "NEVER pitch sporting goods, equipment, or catalog products when the caller asks about food or dining!" in instruction
-    assert "Answer yes/no questions directly with yes or no and a natural explanation." in instruction
+    assert "Universal Generative Conversational Intelligence" in instruction
+    assert "WITHOUT forcing a sales pitch" in instruction
+    assert "never pitch unrelated equipment as food" in instruction
+    assert "answer clearly with yes or no first" in instruction
 
 
 def test_p0_redact_voice_secrets_protects_pins_and_secrets():

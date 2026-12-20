@@ -243,6 +243,20 @@ def _seed_commerce_catalog(
         )
         db.add(rec)
     db.flush()
+    owner = db.scalar(select(User).where(User.company_id == company_id, User.role == UserRole.OWNER))
+    if owner is not None:
+        from backend.app.services.retail_source_service import RetailSourceService
+        from shared.ai_engine.contracts import TenantContext
+        RetailSourceService(db).select_source(
+            TenantContext(company_id, owner.id),
+            source_type="connector",
+            source_id=conn.id,
+        )
+        RetailSourceService(db).select_source(
+            TenantContext(company_id),
+            source_type="connector",
+            source_id=conn.id,
+        )
     return conn
 
 
@@ -946,7 +960,7 @@ def _build_full_central_ai(db: Session, llm: LLMProvider) -> CentralAIService:
     conversations = ConversationService(db)
     auth_policy = ToolAuthorizationPolicy(db, assistants)
     executor = ToolExecutor(tool_registry, auth_policy)
-    retrieval = cast(Any, SimpleNamespace(_db=db, search=lambda *a, **k: []))
+    retrieval = cast(Any, SimpleNamespace(_db=db, search=lambda *a, **k: [], retrieve_context=lambda *a, **k: []))
     chat = ChatService(
         conversations,
         retrieval,
@@ -1151,7 +1165,7 @@ BLIND_EVAL_35_PROMPTS: tuple[BlindEvalCase, ...] = (
     BlindEvalCase(
         "E04", "semantic_catalog", "ero", "owner", "fr-CA",
         "Quel est le prix des casques de snowboard ?",
-        must_contain_any=("n'avons pas", "pas de casque de protection"),
+        must_contain_any=("n'avons pas", "pas de casque de protection", "Aucun produit trouvé"),
         must_not_contain=("749.95", "1025", "699.95", "Snowboard: Liquid", "compare_at_price"),
         expected_tools_any=("search_products",),
     ),

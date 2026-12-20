@@ -168,7 +168,19 @@ def resolve_authorized_selected_sources(
                 excluded_source_ids=[str(item.source_id) for item in available],
                 dataset_ids=frozenset(),
             )
-        if "data:read" not in permissions_for(membership.role):
+        lacks_data_read = "data:read" not in permissions_for(membership.role)
+    else:
+        lacks_data_read = False
+
+    ready = service.selected_ready_sources(tenant, allow_auto_default=False)
+    if require_data_read and lacks_data_read:
+        # Active staff without data:read may still answer the public retail
+        # catalog. Private dataset sources stay fail-closed.
+        catalog_only = bool(ready) and all(
+            item.source_type == "connector" and item.dataset_id is None
+            for item in ready
+        )
+        if not catalog_only:
             return SelectedSourceResolution(
                 state="UNAUTHORIZED",
                 selection_mode=getattr(explicit, "selection_mode", None) or explicit.source_type,
@@ -177,8 +189,6 @@ def resolve_authorized_selected_sources(
                 excluded_source_ids=[str(item.source_id) for item in available],
                 dataset_ids=frozenset(),
             )
-
-    ready = service.selected_ready_sources(tenant, allow_auto_default=False)
     ready_ids = {str(item.source_id) for item in ready}
     excluded = [
         str(item.source_id)

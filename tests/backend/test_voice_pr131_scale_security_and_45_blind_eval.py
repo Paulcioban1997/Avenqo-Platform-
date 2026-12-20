@@ -251,6 +251,20 @@ def _bulk_seed_catalog(
     ]
     db.bulk_insert_mappings(NormalizedCommerceRecord.__mapper__, mappings)
     db.flush()
+    owner = db.scalar(select(User).where(User.company_id == company_id, User.role == UserRole.OWNER))
+    if owner is not None:
+        from backend.app.services.retail_source_service import RetailSourceService
+        from shared.ai_engine.contracts import TenantContext
+        RetailSourceService(db).select_source(
+            TenantContext(company_id, owner.id),
+            source_type="connector",
+            source_id=conn.id,
+        )
+        RetailSourceService(db).select_source(
+            TenantContext(company_id),
+            source_type="connector",
+            source_id=conn.id,
+        )
     return conn
 
 
@@ -1360,7 +1374,7 @@ async def test_04_unseen_45_question_blind_evaluation_with_8_separate_metrics(tm
         conversations = ConversationService(db)
         auth_policy = ToolAuthorizationPolicy(db, assistants)
         executor = ToolExecutor(tool_registry, auth_policy)
-        retrieval = cast(Any, SimpleNamespace(_db=db, search=lambda *a, **k: []))
+        retrieval = cast(Any, SimpleNamespace(_db=db, search=lambda *a, **k: [], retrieve_context=lambda *a, **k: []))
         chat = ChatService(
             conversations, retrieval, llm,
             tool_registry=tool_registry, tool_executor=executor, usage_service=usage,

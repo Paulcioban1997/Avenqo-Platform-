@@ -223,9 +223,11 @@ def test_admin_permissions_with_cookie_auth(auth_env):
         json={"email": admin_user.email, "password": "AvenqoAdmin123!"},
     )
 
-    # Accès route admin -> Accepté (200)
+    # Platform operators stay off tenant admin business routes.
     adm_admin_resp = client.get("/api/v1/admin/companies")
-    assert adm_admin_resp.status_code == 200
+    assert adm_admin_resp.status_code == 403
+    platform_resp = client.get("/api/v1/platform/overview")
+    assert platform_resp.status_code == 200
 
 
 def test_stale_bearer_cannot_override_valid_cookie_identity(auth_env):

@@ -665,7 +665,7 @@ def test_two_distinct_employees_handover_succession_on_same_phone():
 
     mock_db.scalar.side_effect = mock_scalar_fn
     mock_db.scalars.return_value.all.return_value = [alice_cred, bob_cred]
-    mock_db.get.side_effect = lambda model, uid: user_a if uid == user_a.id else (user_b if uid == user_b.id else None)
+    mock_db.get.side_effect = lambda model, uid, **_kwargs: user_a if uid == user_a.id else (user_b if uid == user_b.id else None)
 
     res_a = auth.verify_gather(call, "112233")
     assert res_a["authenticated"] is True

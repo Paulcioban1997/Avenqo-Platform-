@@ -192,8 +192,6 @@ class VoiceCallerAuth:
         phone = normalized_phone(raw_phone)
         if principal is None or phone is None:
             raise PermissionError("A registered tenant principal phone is required")
-        if principal.phone is None or principal_type == "USER":
-            principal.phone = phone
         if self.db.get_bind().dialect.name == "postgresql":
             self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
                 {"lock_key": f"voice_pin:{company_uuid}:{phone}"})
@@ -313,6 +311,8 @@ class VoiceCallerAuth:
                 phone_number=phone,
             )
             self.db.add(existing)
+        if principal.phone is None or principal_type == "USER":
+            principal.phone = phone
         existing.principal_type = principal_type
         existing.phone_number = phone
         existing.pin_hash = hash_password(self._peppered(company_uuid, principal_uuid, pin))

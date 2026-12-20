@@ -1123,7 +1123,10 @@ def spoken_catalog_answer(
             rows = board_rows
     elif query:
         sem = semantic_search_products(rows, query, limit=max(limit + offset, 20))
-        if sem.status == "not_found":
+        if sem.status == "not_found" and is_open_catalog_question(query):
+            # A broad catalog or stock listing is not a request for one named product.
+            pass
+        elif sem.status == "not_found":
             q_norm_nf = "".join(
                 c for c in unicodedata.normalize("NFKD", query.casefold()) if not unicodedata.combining(c)
             )

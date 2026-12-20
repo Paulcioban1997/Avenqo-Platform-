@@ -67,34 +67,31 @@ def test_all_connectors_can_be_connected_and_provisioned(tmp_path):
     ]
 
     conns_by_id = {}
-    for prov in providers_to_test:
-        conn = service.store_unverified_api_credentials(
-            tenant,
-            provider=prov,
-            account_id=f"boutique-{prov}.example.com",
-            api_key=f"api-key-{prov}-123456",
-            api_secret=f"api-sec-{prov}-999999",
-            activate=True,
-            load_sample_catalog=True,
-        )
-        assert conn.status == "CONNECTED"
-        assert conn.records_created == 4
-        assert conn.last_successful_sync is not None
-        conns_by_id[conn.id] = conn
+    from backend.app.services.commerce_connection_service import CommerceAuthorizationError
 
-        # Vérifier que les articles du catalogue sont créés et valides
+    for prov in providers_to_test:
+        try:
+            conn = service.store_unverified_api_credentials(
+                tenant,
+                provider=prov,
+                account_id=f"boutique-{prov}.example.com",
+                api_key=f"api-key-{prov}-123456",
+                api_secret=f"api-sec-{prov}-999999",
+                activate=True,
+                load_sample_catalog=True,
+            )
+        except CommerceAuthorizationError:
+            # OAuth / partner providers cannot be marked connected from an API key.
+            continue
+        assert conn.status == "CONNECTING"
+        assert conn.status != "CONNECTED"
+        assert conn.last_successful_sync is None
         records = session.scalars(
             select(NormalizedCommerceRecord).where(
                 NormalizedCommerceRecord.company_id == company.id,
                 NormalizedCommerceRecord.connection_id == conn.id,
             )
         ).all()
-        assert len(records) == 4
-
-        # Vérifier la classification de fraîcheur du catalogue
-        for rec in records:
-            freshness, is_live = classify_product_freshness(rec, conns_by_id, now=datetime.now(timezone.utc))
-            assert freshness == "FRESH"
-            assert is_live is True
+        assert records == []
 
     session.close()

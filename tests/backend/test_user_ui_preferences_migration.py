@@ -39,4 +39,7 @@ def test_migration_is_additive_idempotent_and_preserves_users(tmp_path):
     with engine.begin() as connection:
         with Operations.context(MigrationContext.configure(connection)):
             migration.downgrade()
-        assert "ui_preferences" not in {column["name"] for column in sa.inspect(connection).get_columns("users")}
+        # Downgrade keeps the column so saved preferences are never discarded.
+        assert "ui_preferences" in {column["name"] for column in sa.inspect(connection).get_columns("users")}
+        row = connection.execute(sa.text("SELECT email, ui_preferences FROM users WHERE id = 1")).one()
+        assert row.email == "kept@example.com"

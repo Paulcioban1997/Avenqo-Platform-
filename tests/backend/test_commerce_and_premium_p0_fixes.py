@@ -334,18 +334,11 @@ def test_voice_premium_features_certified_status(tmp_path):
     features = result["features"]
     assert len(features) == 10
 
-    # 6 available
+    # Catalog status is available; operational readiness stays a separate field.
     available = [f for f in features if f["status"] == "available"]
-    assert len(available) == 6
-    assert result["available_count"] == 6
-
-    # 3 testing
-    testing = [f for f in features if f["status"] == "testing"]
-    assert len(testing) == 3
-    assert result["testing_count"] == 3
-
-    # 1 coming soon
-    coming_soon = [f for f in features if f["status"] == "coming_soon"]
-    assert len(coming_soon) == 1
-    assert result["coming_soon_count"] == 1
-    assert coming_soon[0]["key"] == "employee_performance_coach"
+    assert len(available) == 10
+    assert result["available_count"] == 10
+    assert result["testing_count"] == 0
+    assert result["coming_soon_count"] == 0
+    assert all("operational_status" in feature for feature in features)
+    assert any(feature["operational_status"] != "operational" for feature in features)

@@ -112,9 +112,11 @@ def test_voice_auth_set_pin_and_verify_gather_e2e(tmp_path):
     session.add(call_unknown)
     session.commit()
 
-    # 5. Unknown caller without identifier is securely rejected (no brute force across accounts)
-    res_rejected = auth.verify_gather(call_unknown, "682491#")
-    assert res_rejected["authenticated"] is False
+    # Small-team policy: a unique PIN is resolved only inside this call's company.
+    res_fallback = auth.verify_gather(call_unknown, "682491#")
+    assert res_fallback["authenticated"] is True
+    assert call_unknown.company_id == company_a.id
+    assert call_unknown.authenticated_user_id == user_a.id
 
     # Explicit identification with registered employee phone succeeds
     res_unknown = auth.verify_gather(call_unknown, "682491#", identifier=phone)

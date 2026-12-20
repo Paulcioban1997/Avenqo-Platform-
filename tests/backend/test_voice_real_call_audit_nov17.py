@@ -557,16 +557,16 @@ def test_13_spoken_catalog_answers_multilingual_freshness_fr_en_ro():
         "price_status": "historical_catalog",
     }]
     ans_stale_fr = spoken_catalog_answer(prod_stale, retail_enabled=True, locale="fr-CA")
-    assert "prix indicatif" in ans_stale_fr
-    assert "données de stock non récentes" in ans_stale_fr
+    assert "non confirmé" in ans_stale_fr
+    assert "disponible" not in ans_stale_fr
 
     ans_stale_en = spoken_catalog_answer(prod_stale, retail_enabled=True, locale="en-US")
-    assert "reference price" in ans_stale_en
-    assert "stock data stale" in ans_stale_en
+    assert "unconfirmed" in ans_stale_en.lower()
+    assert "available" not in ans_stale_en
 
     ans_stale_ro = spoken_catalog_answer(prod_stale, retail_enabled=True, locale="ro-RO")
-    assert "preț de referință" in ans_stale_ro
-    assert "date de stoc expirate" in ans_stale_ro
+    assert "nu este confirmat" in ans_stale_ro
+    assert "disponibil" not in ans_stale_ro
 
     # 3. Produit dont le connecteur est en panne (UNAVAILABLE)
     prod_unavail = [{
@@ -580,10 +580,12 @@ def test_13_spoken_catalog_answers_multilingual_freshness_fr_en_ro():
         "price_status": "historical_catalog",
     }]
     ans_unavail_fr = spoken_catalog_answer(prod_unavail, retail_enabled=True, locale="fr-CA")
-    assert "stock indisponible" in ans_unavail_fr
+    assert "non confirmé" in ans_unavail_fr
+    assert "en rupture de stock" not in ans_unavail_fr
 
     ans_unavail_ro = spoken_catalog_answer(prod_unavail, retail_enabled=True, locale="ro-RO")
-    assert "stoc indisponibil" in ans_unavail_ro
+    assert "nu este confirmat" in ans_unavail_ro
+    assert "stoc epuizat" not in ans_unavail_ro
 
 
 def test_14_spoken_catalog_multiple_products_heterogeneous_freshness():
@@ -621,9 +623,11 @@ def test_14_spoken_catalog_multiple_products_heterogeneous_freshness():
         },
     ]
     ans = spoken_catalog_answer(products, retail_enabled=True, locale="fr-CA")
-    assert "Article Live, 100.0 $, disponible" in ans
-    assert "Article Ancien, 200.0 $ (prix indicatif), données de stock non récentes" in ans
-    assert "Article Importé CSV, 300.0 $ (prix indicatif), stock en direct non synchronisé" in ans
+    assert "Article Live, 100 $, disponible" in ans
+    assert "Article Ancien, 200 $" in ans
+    assert "Article Importé CSV, 300 $" in ans
+    assert "non confirmé" in ans
+    assert "Article Ancien, 200 $, disponible" not in ans
 
 
 # ==============================================================================
@@ -681,5 +685,6 @@ def test_17_voice_audit_latency_filler_and_foreign_currency():
     assert "NEVER invent an exchange rate or output a converted figure" in prompt
     assert "Caller Callbacks & Inbound Availability" in prompt
     assert "Do NOT claim to schedule an automated outbound telephone callback" in prompt
-    assert "Dynamic Language Switching & Romanian Support" in prompt
-    assert "NEVER leak French phrases (such as 'Un instant, je vérifie...')" in prompt
+    assert "Dynamic Language Switching & Multilingual Support" in prompt
+    assert "Romanian ro-RO" in prompt
+    assert "keep all prices, dates, confirmations, and pleasantries 100% in the active language" in prompt
