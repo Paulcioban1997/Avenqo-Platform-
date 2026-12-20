@@ -63,7 +63,7 @@ export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
       {failed && <p role="alert" className="px-2 py-2 text-xs text-red-600">{labels.unavailable}</p>}
       {session.sourceError?.requestId && (
         <p role="status" data-correlation-id={session.sourceError.requestId} className="px-2 py-2 text-xs text-slate-600 dark:text-slate-300">
-          {isFr ? `Référence ${session.sourceError.requestId}` : `Reference ${session.sourceError.requestId}`}
+          {globalV3Text(locale, `Référence ${session.sourceError.requestId}`, `Reference ${session.sourceError.requestId}`)}
         </p>
       )}
       {(session.sourceError || session.sourceSelectionState === "unconfirmed") && (
