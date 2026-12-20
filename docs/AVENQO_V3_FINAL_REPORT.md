@@ -57,14 +57,14 @@ Base inspected before changes: Compliance 001 tip `e5fdb209` on top of Sandbox `
 
 - S: PASS 25 · N/A 2 · BLOCKED 3 · FAIL 0 · NOT_RUN 0
 - G: PASS 27 · FAIL 1 · BLOCKED 2 · NOT_RUN 0
-- M: PASS 68 · FAIL 2 · BLOCKED 8 · NOT_RUN 2
+- M: PASS 69 · FAIL 2 · BLOCKED 7 · NOT_RUN 2
 - I18N: PASS 15 · FAIL 0 · BLOCKED 0 · NOT_RUN 0
 
 ## Residual blockers
 
 - No push, PR, Sandbox deploy, or Production
 - Workspace UI for dashboard, accounting, trading, and HR stays gated until contracts are signed
-- Street map tiles and private-address geocoding not enabled
+- Street map tiles stay unused. M77 PASS: city geocoding stays off by default and never queries a street.
 - Employees/warehouses/suppliers have no stored coordinates
 - Full backend suite is FAIL
 - Compliance 001 C01–C10 not executed

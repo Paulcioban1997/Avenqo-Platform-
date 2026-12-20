@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "Kulang ang kredito ng AI para sa kahilingang ito.",
   assistantSource: "Pinagmulan",
   intelligenceTitle: "Katalinuhan ng negosyo",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "Katalinuhan ng negosyo",
   planLabel: "Planong {plan}",
   notificationSync: "Kailangan ng pansin ang sinkronisasyon: {provider}",
   datasetCoverage: "Saklaw ng pinagmulan: {from} → {to}",

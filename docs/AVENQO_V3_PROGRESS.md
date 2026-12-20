@@ -23,7 +23,7 @@ Push / merge / deploy: not performed.
 | Employee language in `ui_preferences` | Done |
 | Globe preserved + canvas map | Done |
 | Occupation display catalog 44 locales | Done; stored titles remain FR/EN |
-| i18n remaining hardcoded strings | V3 employees/settings Owner and Active Modules localized; catalog 1002 keys × 44 locales; I18N13 44/44 |
+| i18n remaining hardcoded strings | V3 employees/settings Owner and Active Modules localized; catalog 1002 keys × 44 locales; tl 989/1002 with semantic review; I18N13 44/44 |
 | Certification matrices | Rewritten with honest counts |
 | Full backend pytest | FAIL: timed full run after `6e635537` aborted exit 134 at about 9% in the backup privacy test; isolated backup `3 passed`; earlier remainder `91 failed, 3685 passed, 122 skipped, 24 errors`; remaining 90 failed nodes also fail on `56ac4574` and `2d476a07` |
 | Production / Sandbox deploy | Not authorized |

@@ -25,7 +25,7 @@ Counts: PASS 27 · FAIL 1 · BLOCKED 2 · NOT_RUN 0
 | I18N07 | Employee language | PASS | locale preference API | `/api/v1/locale-preferences` + picker |
 | I18N08 | Company language remains tenant default | PASS | locale tests | company language not rewritten |
 | I18N09 | Generated catalogs synchronized | PASS | `npm run i18n:generate` | generate succeeded; 44 catalogs |
-| I18N10 | Non-English Global V3 coverage ≥ 85% | PASS | completeness test | 1002 keys; low list empty |
+| I18N10 | Non-English Global V3 coverage ≥ 85% | PASS | completeness test | 1002 keys; tl 989/1002 after reviewed translations. Remaining identical keys are official product, plan, vendor-role, or acronym names. |
 | I18N11 | Occupation titles in 44 languages | PASS | `npx vitest run tests/occupation-display.test.ts` | display catalog covers 44 locales; stored titles stay FR/EN; Owner displays as Propietario in Spanish |
 | I18N12 | Flutter catalogs for new official names | PASS | catalog inspection | all 44 Flutter files contain enterprise/predictive/comparative/global labels; Flutter and web official names match |
 | I18N13 | Browser UI in all 44 locales | PASS | Playwright `/employees` and `/settings` | `/opt/cursor/artifacts/avenqo-v3-ui/i18n13-44-locales.json` 44/44; Spanish Owner `Propietario`; Active Modules localized |
@@ -76,12 +76,12 @@ Counts: PASS 15 · FAIL 0 · BLOCKED 0 · NOT_RUN 0
 | M36 | Pyright new GI/locale modules | PASS | `pyright backend/app/routers/global_intelligence.py backend/app/services/global_intelligence_service.py` | 0 errors |
 | M37 | i18n generated catalogs | PASS | `npm run i18n:generate` | generate succeeded |
 | M38 | Screenshots of real UI | PASS | Playwright local UI | `/opt/cursor/artifacts/avenqo-v3-ui/` |
-| M39 | Sandbox deploy | BLOCKED | none | not authorized |
-| M40 | Production | BLOCKED | none | forbidden |
-| M41 | DNS | BLOCKED | none | forbidden |
-| M42 | Vercel billing | BLOCKED | none | forbidden |
-| M43 | Push | BLOCKED | none | assignment forbids push |
-| M44 | Merge to main | BLOCKED | none | forbidden |
+| M39 | Sandbox deploy | BLOCKED | none | not authorized; cannot be certified locally |
+| M40 | Production | BLOCKED | none | forbidden; cannot be certified locally |
+| M41 | DNS | BLOCKED | none | forbidden; cannot be certified locally |
+| M42 | Vercel billing | BLOCKED | none | forbidden; cannot be certified locally |
+| M43 | Push | BLOCKED | none | assignment forbids push; cannot be certified locally |
+| M44 | Merge to main | BLOCKED | none | forbidden; cannot be certified locally |
 | M45 | FISQORA / JAVENO / JARVIS | NOT_RUN | none | out of scope, not touched |
 | M46 | Global V2 progress doc | PASS | inspection | left in place; V3 docs updated |
 | M47 | Map export CSV | PASS | HTTP export test | existing export |
@@ -113,13 +113,13 @@ Counts: PASS 15 · FAIL 0 · BLOCKED 0 · NOT_RUN 0
 | M73 | Trading order placement absent | PASS | router inventory | no order route |
 | M74 | Compliance C01–C10 execution | NOT_RUN | none | plan preserved, not claimed executed |
 | M75 | S01–S30 full execution | PASS | S matrix | 25 PASS, 2 N/A, 3 BLOCKED, 0 FAIL, 0 NOT_RUN |
-| M76 | Remote PostgreSQL RLS | BLOCKED | none | no Sandbox DB session; local RLS passed separately |
-| M77 | CITY_GEOCODING_ENABLED street proof | BLOCKED | none | default false |
+| M76 | Remote PostgreSQL RLS | BLOCKED | none | cannot be certified locally; no Sandbox DB session. Local isolated RLS remains a separate G27 PASS. |
+| M77 | CITY_GEOCODING_ENABLED street proof | PASS | `pytest tests/backend/test_city_geocoding_service.py` | default false; auth and legal-profile geocoding stay gated; provider query is city+country only, with no street or address parameter. Private-address street geocoding is not enabled. |
 | M78 | Paid maps | PASS | inspection | none added |
 | M79 | Residual blockers listed | PASS | this file | residual section below |
 | M80 | Commercial readiness declared | FAIL | none | explicitly not declared |
 
-Counts: PASS 68 · FAIL 2 · BLOCKED 8 · NOT_RUN 2
+Counts: PASS 69 · FAIL 2 · BLOCKED 7 · NOT_RUN 2
 
 M80 FAIL means the product is not certified commercially ready.
 
@@ -130,3 +130,5 @@ M80 FAIL means the product is not certified commercially ready.
 - Full backend pytest is FAIL. The remaining 90 failed nodes also reproduce on `56ac4574` and Sandbox `2d476a07`. Remote phase 6/7/8/9 suites were not treated as Sandbox P0 work.
 - Timed full pytest after `6e635537` aborted with exit 134 in the backup privacy test at about 9%; isolated file `3 passed`. The test stays enabled.
 - GitHub CI not run because the branch was not pushed.
+- Tagalog catalog keeps 13 official product, plan, role, or acronym strings identical to English: MRR / ARR, Super Admin, Demo, CRM AI, Base, Professional, Retail AI, Voice AI, Accounting AI, Marketing AI, OCR AI, HR AI, PIN.
+- M39–M44 and M76 stay BLOCKED. They cannot be certified locally without Sandbox deploy, Production, DNS, billing, push, merge, or a remote database session.
