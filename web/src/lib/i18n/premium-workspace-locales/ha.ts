@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Mataimakin bai iya amsawa ba. Sake gwadawa.",
   assistantNoCredits: "Kuɗin AI ba su isa ba don wannan buƙata.",
   assistantSource: "Tushe",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Hankalin kamfani",
   intelligenceSection: "Hankalin kamfani",
   planLabel: "Tsarin {plan}",
   notificationSync: "Daidaitawa na buƙatar kulawa: {provider}",

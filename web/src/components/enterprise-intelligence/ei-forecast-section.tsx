@@ -6,6 +6,7 @@ import { DisplayAmount } from "@/components/common/display-amount";
 import { buildForecastSeries, forecastDeltaPercent } from "@/lib/enterprise-intelligence/model";
 import type { EnterpriseIntelligenceData, ForecastHorizon } from "@/lib/enterprise-intelligence/types";
 import { fillCount, useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
+import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { formatMoney } from "@/lib/money";
 import { EiCard, EiChip, EiEmpty, EiForecastChart, EiNotice, EiSegmented, EiSkeleton } from "./cosmic-primitives";
 
@@ -147,7 +148,7 @@ export function ForecastSection({
       title={
         <span className="inline-flex items-center gap-2">
           <TrendingUp className="h-4 w-4" style={{ color: "var(--ei-accent)" }} aria-hidden="true" />
-          {c.forecastChartTitle}
+          {full ? officialSpaceLabel(locale, "predictive") : c.forecastChartTitle}
         </span>
       }
       action={switcher}

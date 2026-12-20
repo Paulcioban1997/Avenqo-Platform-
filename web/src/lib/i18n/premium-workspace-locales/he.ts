@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "העוזר לא הצליח לענות. נסו שוב.",
   assistantNoCredits: "אין מספיק קרדיטים של בינה מלאכותית לבקשה זו.",
   assistantSource: "מקור",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "בינה עסקית",
   intelligenceSection: "בינה ארגונית",
   planLabel: "תוכנית {plan}",
   notificationSync: "הסנכרון דורש תשומת לב: {provider}",

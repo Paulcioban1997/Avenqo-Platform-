@@ -25,6 +25,8 @@ from backend.app.routers.cross_agent import router as cross_agent_router
 from backend.app.routers.dashboard import router as dashboard_router
 from backend.app.routers.kpi_preferences import router as kpi_preferences_router
 from backend.app.routers.theme_preferences import router as theme_preferences_router
+from backend.app.routers.locale_preferences import router as locale_preferences_router
+from backend.app.routers.global_intelligence import router as global_intelligence_router
 from backend.app.routers.dataset_archives import router as dataset_archives_router
 from backend.app.routers.datasets import router as datasets_router
 from backend.app.routers.employees import router as employees_router
@@ -116,6 +118,12 @@ api_router.include_router(
 )
 # Personal chrome preferences (available to tenant users and platform operators).
 api_router.include_router(theme_preferences_router, prefix="/api/v1")
+api_router.include_router(locale_preferences_router, prefix="/api/v1")
+api_router.include_router(
+	global_intelligence_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
 api_router.include_router(
 	sales_router,
 	prefix="/api/v1",

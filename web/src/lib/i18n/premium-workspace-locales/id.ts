@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Asisten tidak dapat menjawab. Coba lagi.",
   assistantNoCredits: "Kredit AI tidak cukup untuk permintaan ini.",
   assistantSource: "Sumber",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Intelijen perusahaan",
   intelligenceSection: "Kecerdasan perusahaan",
   planLabel: "Paket {plan}",
   notificationSync: "Sinkronisasi perlu diperiksa: {provider}",

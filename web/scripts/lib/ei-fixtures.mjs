@@ -124,6 +124,7 @@ export function makeApi({ scenario = "full", theme = "cosmic", locale = "fr" } =
     }
     if (path === "/api/v1/live/sectors") return json([]);
     if (path === "/api/v1/crm/global-intelligence/markers") return json({ scope: "tenant_company_sites", generated_at: new Date().toISOString(), workspace: {}, markers: [] });
+    if (path === "/api/v1/global-intelligence/snapshot") return json({ scope: "tenant_authorized_geography", generated_at: new Date().toISOString(), workspace: {}, markers: [], layers: ["sites"], unavailable_layers: {}, view: { scale: "world" }, kpis: { marker_count: 0, site_count: 0, client_count: 0, prospect_count: 0, appointment_count: 0, countries: 0 } });
     return json({ detail: "fixture_not_found" }, 404);
   };
 }

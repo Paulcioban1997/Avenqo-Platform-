@@ -431,7 +431,14 @@
     "Coverage": "Couverture",
     "Measurement gaps": "Lacunes de mesure",
     "No measurement gap detected.": "Aucune lacune de mesure détectée.",
-    "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période."
+    "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période.",
+    "Enterprise Intelligence": "Intelligence d'entreprise",
+    "Predictive Analytics": "Analyses prédictives",
+    "Comparative Analytics": "Analyses comparatives",
+    "Sites": "Sites",
+    "Clients": "Clients",
+    "Prospects": "Prospects",
+    "Appointments": "Rendez-vous"
   },
   "en": {
     "Global Data": "Global Data",
@@ -865,7 +872,14 @@
     "Coverage": "Coverage",
     "Measurement gaps": "Measurement gaps",
     "No measurement gap detected.": "No measurement gap detected.",
-    "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period."
+    "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period.",
+    "Enterprise Intelligence": "Enterprise Intelligence",
+    "Predictive Analytics": "Predictive Analytics",
+    "Comparative Analytics": "Comparative Analytics",
+    "Sites": "Sites",
+    "Clients": "Clients",
+    "Prospects": "Prospects",
+    "Appointments": "Appointments"
   },
   "es": {
     "Global Data": "Datos globales",
@@ -1299,7 +1313,14 @@
     "Coverage": "Cobertura",
     "Measurement gaps": "Lagunas de medición",
     "No measurement gap detected.": "No se detectó ninguna laguna de medición.",
-    "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: la disponibilidad solo refleja una parte del período."
+    "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: la disponibilidad solo refleja una parte del período.",
+    "Enterprise Intelligence": "Inteligencia empresarial",
+    "Predictive Analytics": "Análisis predictivos",
+    "Comparative Analytics": "Análisis comparativos",
+    "Sites": "Sitios",
+    "Clients": "Clientes",
+    "Prospects": "Prospectos",
+    "Appointments": "Citas"
   },
   "pt": {
     "Global Data": "Dados globais",
@@ -1733,7 +1754,14 @@
     "Coverage": "Cobertura",
     "Measurement gaps": "Lacunas de medição",
     "No measurement gap detected.": "Nenhuma lacuna de medição detectada.",
-    "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: a disponibilidade reflete apenas parte do período."
+    "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: a disponibilidade reflete apenas parte do período.",
+    "Enterprise Intelligence": "Inteligência empresarial",
+    "Predictive Analytics": "Análises preditivas",
+    "Comparative Analytics": "Análises comparativas",
+    "Sites": "Sedes",
+    "Clients": "Clientes",
+    "Prospects": "Prospectos",
+    "Appointments": "Compromissos"
   },
   "fr-FR": {
     "Global Data": "Données globales",
@@ -2167,7 +2195,14 @@
     "Coverage": "Couverture",
     "Measurement gaps": "Lacunes de mesure",
     "No measurement gap detected.": "Aucune lacune de mesure détectée.",
-    "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période."
+    "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période.",
+    "Enterprise Intelligence": "Intelligence d'entreprise",
+    "Predictive Analytics": "Analyses prédictives",
+    "Comparative Analytics": "Analyses comparatives",
+    "Sites": "Sites",
+    "Clients": "Clients",
+    "Prospects": "Prospects",
+    "Appointments": "Rendez-vous"
   },
   "en-GB": {
     "Global Data": "Global Data",
@@ -2601,7 +2636,14 @@
     "Coverage": "Coverage",
     "Measurement gaps": "Measurement gaps",
     "No measurement gap detected.": "No measurement gap detected.",
-    "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period."
+    "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period.",
+    "Enterprise Intelligence": "Enterprise Intelligence",
+    "Predictive Analytics": "Predictive Analytics",
+    "Comparative Analytics": "Comparative Analytics",
+    "Sites": "Sites",
+    "Clients": "Clients",
+    "Prospects": "Prospects",
+    "Appointments": "Appointments"
   },
   "ro": {
     "Global Data": "Date globale",
@@ -3035,7 +3077,14 @@
     "Coverage": "Acoperire",
     "Measurement gaps": "Goluri de măsurare",
     "No measurement gap detected.": "Nu a fost detectat niciun gol de măsurare.",
-    "Partial coverage: availability only reflects part of the period.": "Acoperire parțială: disponibilitatea reflectă doar o parte din perioadă."
+    "Partial coverage: availability only reflects part of the period.": "Acoperire parțială: disponibilitatea reflectă doar o parte din perioadă.",
+    "Enterprise Intelligence": "Inteligență de întreprindere",
+    "Predictive Analytics": "Analize predictive",
+    "Comparative Analytics": "Analize comparative",
+    "Sites": "Sedii",
+    "Clients": "Clienți",
+    "Prospects": "Prospecți",
+    "Appointments": "Programări"
   },
   "de": {
     "Global Data": "Globale Daten",
@@ -3469,7 +3518,14 @@
     "Coverage": "Abdeckung",
     "Measurement gaps": "Messlücken",
     "No measurement gap detected.": "Keine Messlücke erkannt.",
-    "Partial coverage: availability only reflects part of the period.": "Teilabdeckung: Die Verfügbarkeit bildet nur einen Teil des Zeitraums ab."
+    "Partial coverage: availability only reflects part of the period.": "Teilabdeckung: Die Verfügbarkeit bildet nur einen Teil des Zeitraums ab.",
+    "Enterprise Intelligence": "Unternehmensintelligenz",
+    "Predictive Analytics": "Prädiktive Analysen",
+    "Comparative Analytics": "Vergleichende Analysen",
+    "Sites": "Standorte",
+    "Clients": "Kunden",
+    "Prospects": "Interessenten",
+    "Appointments": "Termine"
   },
   "it": {
     "Global Data": "Dati globali",
@@ -3903,7 +3959,14 @@
     "Coverage": "Copertura",
     "Measurement gaps": "Lacune di misurazione",
     "No measurement gap detected.": "Nessuna lacuna di misurazione rilevata.",
-    "Partial coverage: availability only reflects part of the period.": "Copertura parziale: la disponibilità riflette solo una parte del periodo."
+    "Partial coverage: availability only reflects part of the period.": "Copertura parziale: la disponibilità riflette solo una parte del periodo.",
+    "Enterprise Intelligence": "Intelligenza aziendale",
+    "Predictive Analytics": "Analisi predittive",
+    "Comparative Analytics": "Analisi comparative",
+    "Sites": "Sedi",
+    "Clients": "Clienti",
+    "Prospects": "Prospect",
+    "Appointments": "Appuntamenti"
   },
   "nl": {
     "Global Data": "Globale gegevens",
@@ -4337,7 +4400,14 @@
     "Coverage": "Dekking",
     "Measurement gaps": "Meetlacunes",
     "No measurement gap detected.": "Geen meetlacune gedetecteerd.",
-    "Partial coverage: availability only reflects part of the period.": "Gedeeltelijke dekking: beschikbaarheid weerspiegelt slechts een deel van de periode."
+    "Partial coverage: availability only reflects part of the period.": "Gedeeltelijke dekking: beschikbaarheid weerspiegelt slechts een deel van de periode.",
+    "Enterprise Intelligence": "Bedrijfsintelligentie",
+    "Predictive Analytics": "Voorspellende analyses",
+    "Comparative Analytics": "Vergelijkende analyses",
+    "Sites": "Vestigingen",
+    "Clients": "Klanten",
+    "Prospects": "Prospects",
+    "Appointments": "Afspraken"
   },
   "pl": {
     "Global Data": "Dane globalne",
@@ -4771,7 +4841,14 @@
     "Coverage": "Pokrycie",
     "Measurement gaps": "Luki w pomiarach",
     "No measurement gap detected.": "Nie wykryto luk w pomiarach.",
-    "Partial coverage: availability only reflects part of the period.": "Pokrycie częściowe: dostępność odzwierciedla tylko część okresu."
+    "Partial coverage: availability only reflects part of the period.": "Pokrycie częściowe: dostępność odzwierciedla tylko część okresu.",
+    "Enterprise Intelligence": "Inteligencja przedsiębiorstwa",
+    "Predictive Analytics": "Analizy predykcyjne",
+    "Comparative Analytics": "Analizy porównawcze",
+    "Sites": "Lokalizacje",
+    "Clients": "Klienci",
+    "Prospects": "Prospekty",
+    "Appointments": "Spotkania"
   },
   "ru": {
     "Global Data": "Глобальные данные",
@@ -5205,7 +5282,14 @@
     "Coverage": "Покрытие",
     "Measurement gaps": "Пропуски измерений",
     "No measurement gap detected.": "Пропусков измерений не обнаружено.",
-    "Partial coverage: availability only reflects part of the period.": "Частичное покрытие: доступность отражает только часть периода."
+    "Partial coverage: availability only reflects part of the period.": "Частичное покрытие: доступность отражает только часть периода.",
+    "Enterprise Intelligence": "Корпоративная аналитика",
+    "Predictive Analytics": "Прогнозная аналитика",
+    "Comparative Analytics": "Сравнительная аналитика",
+    "Sites": "Площадки",
+    "Clients": "Клиенты",
+    "Prospects": "Потенциальные клиенты",
+    "Appointments": "Встречи"
   },
   "uk": {
     "Global Data": "Глобальні дані",
@@ -5639,7 +5723,14 @@
     "Coverage": "Покриття",
     "Measurement gaps": "Прогалини вимірювання",
     "No measurement gap detected.": "Прогалин вимірювання не виявлено.",
-    "Partial coverage: availability only reflects part of the period.": "Часткове покриття: доступність відображає лише частину періоду."
+    "Partial coverage: availability only reflects part of the period.": "Часткове покриття: доступність відображає лише частину періоду.",
+    "Enterprise Intelligence": "Корпоративна аналітика",
+    "Predictive Analytics": "Прогнозна аналітика",
+    "Comparative Analytics": "Порівняльна аналітика",
+    "Sites": "Майданчики",
+    "Clients": "Клієнти",
+    "Prospects": "Потенційні клієнти",
+    "Appointments": "Зустрічі"
   },
   "el": {
     "Global Data": "Καθολικά δεδομένα",
@@ -6073,7 +6164,14 @@
     "Coverage": "Κάλυψη",
     "Measurement gaps": "Κενά μέτρησης",
     "No measurement gap detected.": "Δεν εντοπίστηκε κενό μέτρησης.",
-    "Partial coverage: availability only reflects part of the period.": "Μερική κάλυψη: η διαθεσιμότητα αντανακλά μόνο μέρος της περιόδου."
+    "Partial coverage: availability only reflects part of the period.": "Μερική κάλυψη: η διαθεσιμότητα αντανακλά μόνο μέρος της περιόδου.",
+    "Enterprise Intelligence": "Επιχειρηματική νοημοσύνη",
+    "Predictive Analytics": "Προγνωστικές αναλύσεις",
+    "Comparative Analytics": "Συγκριτικές αναλύσεις",
+    "Sites": "Εγκαταστάσεις",
+    "Clients": "Πελάτες",
+    "Prospects": "Υποψήφιοι πελάτες",
+    "Appointments": "Ραντεβού"
   },
   "sv": {
     "Global Data": "Globala data",
@@ -6507,7 +6605,14 @@
     "Coverage": "Täckning",
     "Measurement gaps": "Mätluckor",
     "No measurement gap detected.": "Ingen mätlucka upptäckt.",
-    "Partial coverage: availability only reflects part of the period.": "Partiell täckning: tillgängligheten speglar endast en del av perioden."
+    "Partial coverage: availability only reflects part of the period.": "Partiell täckning: tillgängligheten speglar endast en del av perioden.",
+    "Enterprise Intelligence": "Företagsintelligens",
+    "Predictive Analytics": "Prediktiva analyser",
+    "Comparative Analytics": "Jämförande analyser",
+    "Sites": "Anläggningar",
+    "Clients": "Kunder",
+    "Prospects": "Prospekt",
+    "Appointments": "Bokningar"
   },
   "tr": {
     "Global Data": "Küresel veriler",
@@ -6941,7 +7046,14 @@
     "Coverage": "Kapsam",
     "Measurement gaps": "Ölçüm boşlukları",
     "No measurement gap detected.": "Ölçüm boşluğu tespit edilmedi.",
-    "Partial coverage: availability only reflects part of the period.": "Kısmi kapsam: kullanılabilirlik yalnızca dönemin bir bölümünü yansıtır."
+    "Partial coverage: availability only reflects part of the period.": "Kısmi kapsam: kullanılabilirlik yalnızca dönemin bir bölümünü yansıtır.",
+    "Enterprise Intelligence": "Kurumsal zekâ",
+    "Predictive Analytics": "Öngörücü analizler",
+    "Comparative Analytics": "Karşılaştırmalı analizler",
+    "Sites": "Lokasyonlar",
+    "Clients": "Müşteriler",
+    "Prospects": "Adaylar",
+    "Appointments": "Randevular"
   },
   "cs": {
     "Global Data": "Globální data",
@@ -7375,7 +7487,14 @@
     "Coverage": "Pokrytí",
     "Measurement gaps": "Mezery v měření",
     "No measurement gap detected.": "Nebyla zjištěna žádná mezera v měření.",
-    "Partial coverage: availability only reflects part of the period.": "Částečné pokrytí: dostupnost odráží jen část období."
+    "Partial coverage: availability only reflects part of the period.": "Částečné pokrytí: dostupnost odráží jen část období.",
+    "Enterprise Intelligence": "Podniková inteligence",
+    "Predictive Analytics": "Prediktivní analýzy",
+    "Comparative Analytics": "Srovnávací analýzy",
+    "Sites": "Provozovny",
+    "Clients": "Klienti",
+    "Prospects": "Zájemci",
+    "Appointments": "Schůzky"
   },
   "ka": {
     "Global Data": "გლობალური მონაცემები",
@@ -7809,7 +7928,14 @@
     "Coverage": "დაფარვა",
     "Measurement gaps": "გაზომვის ხარვეზები",
     "No measurement gap detected.": "გაზომვის ხარვეზი არ დაფიქსირებულა.",
-    "Partial coverage: availability only reflects part of the period.": "ნაწილობრივი დაფარვა: ხელმისაწვდომობა ასახავს პერიოდის მხოლოდ ნაწილს."
+    "Partial coverage: availability only reflects part of the period.": "ნაწილობრივი დაფარვა: ხელმისაწვდომობა ასახავს პერიოდის მხოლოდ ნაწილს.",
+    "Enterprise Intelligence": "საწარმოს ინტელექტი",
+    "Predictive Analytics": "პროგნოზული ანალიზი",
+    "Comparative Analytics": "შედარებითი ანალიზი",
+    "Sites": "ობიექტები",
+    "Clients": "კლიენტები",
+    "Prospects": "პოტენციური კლიენტები",
+    "Appointments": "შეხვედრები"
   },
   "hy": {
     "Global Data": "Գլոբալ տվյալներ",
@@ -8243,7 +8369,14 @@
     "Coverage": "Ընդգրկվածություն",
     "Measurement gaps": "Չափման բացեր",
     "No measurement gap detected.": "Չափման բացեր չեն հայտնաբերվել։",
-    "Partial coverage: availability only reflects part of the period.": "Մասնակի ընդգրկվածություն. հասանելիությունն արտացոլում է ժամանակահատվածի միայն մի մասը։"
+    "Partial coverage: availability only reflects part of the period.": "Մասնակի ընդգրկվածություն. հասանելիությունն արտացոլում է ժամանակահատվածի միայն մի մասը։",
+    "Enterprise Intelligence": "Ձեռնարկության հետախուզություն",
+    "Predictive Analytics": "Կանխատեսող վերլուծություններ",
+    "Comparative Analytics": "Համեմատական վերլուծություններ",
+    "Sites": "Տեղակայքեր",
+    "Clients": "Հաճախորդներ",
+    "Prospects": "Հեռանկարային հաճախորդներ",
+    "Appointments": "Հանդիպումներ"
   },
   "ar": {
     "Global Data": "البيانات العالمية",
@@ -8677,7 +8810,14 @@
     "Coverage": "التغطية",
     "Measurement gaps": "فجوات القياس",
     "No measurement gap detected.": "لم يتم رصد أي فجوة قياس.",
-    "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة."
+    "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة.",
+    "Enterprise Intelligence": "ذكاء المؤسسة",
+    "Predictive Analytics": "التحليلات التنبؤية",
+    "Comparative Analytics": "التحليلات المقارنة",
+    "Sites": "المواقع",
+    "Clients": "العملاء",
+    "Prospects": "العملاء المحتملون",
+    "Appointments": "المواعيد"
   },
   "ar-EG": {
     "Global Data": "البيانات العالمية",
@@ -9111,7 +9251,14 @@
     "Coverage": "التغطية",
     "Measurement gaps": "فجوات القياس",
     "No measurement gap detected.": "لم يتم رصد أي فجوة قياس.",
-    "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة."
+    "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة.",
+    "Enterprise Intelligence": "ذكاء المؤسسة",
+    "Predictive Analytics": "التحليلات التنبؤية",
+    "Comparative Analytics": "التحليلات المقارنة",
+    "Sites": "المواقع",
+    "Clients": "العملاء",
+    "Prospects": "العملاء المحتملون",
+    "Appointments": "المواعيد"
   },
   "he": {
     "Global Data": "נתונים גלובליים",
@@ -9545,7 +9692,14 @@
     "Coverage": "כיסוי",
     "Measurement gaps": "פערי מדידה",
     "No measurement gap detected.": "לא זוהה פער מדידה.",
-    "Partial coverage: availability only reflects part of the period.": "כיסוי חלקי: הזמינות משקפת רק חלק מהתקופה."
+    "Partial coverage: availability only reflects part of the period.": "כיסוי חלקי: הזמינות משקפת רק חלק מהתקופה.",
+    "Enterprise Intelligence": "בינה עסקית",
+    "Predictive Analytics": "ניתוחים חזויים",
+    "Comparative Analytics": "ניתוחים השוואתיים",
+    "Sites": "אתרים",
+    "Clients": "לקוחות",
+    "Prospects": "לידים",
+    "Appointments": "פגישות"
   },
   "fa": {
     "Global Data": "داده های جهانی",
@@ -9979,7 +10133,14 @@
     "Coverage": "پوشش",
     "Measurement gaps": "شکاف‌های اندازه‌گیری",
     "No measurement gap detected.": "هیچ شکاف اندازه‌گیری شناسایی نشد.",
-    "Partial coverage: availability only reflects part of the period.": "پوشش جزئی: دسترس‌پذیری فقط بخشی از بازه زمانی را نشان می‌دهد."
+    "Partial coverage: availability only reflects part of the period.": "پوشش جزئی: دسترس‌پذیری فقط بخشی از بازه زمانی را نشان می‌دهد.",
+    "Enterprise Intelligence": "هوش سازمانی",
+    "Predictive Analytics": "تحلیل‌های پیش‌بینانه",
+    "Comparative Analytics": "تحلیل‌های مقایسه‌ای",
+    "Sites": "سایت‌ها",
+    "Clients": "مشتریان",
+    "Prospects": "سرنخ‌ها",
+    "Appointments": "قرارها"
   },
   "sw": {
     "Global Data": "Data za kimataifa",
@@ -10413,7 +10574,14 @@
     "Coverage": "Ufunikaji",
     "Measurement gaps": "Mapengo ya vipimo",
     "No measurement gap detected.": "Hakuna pengo la kipimo lililogunduliwa.",
-    "Partial coverage: availability only reflects part of the period.": "Ufunikaji wa sehemu: upatikanaji unaonyesha sehemu tu ya kipindi."
+    "Partial coverage: availability only reflects part of the period.": "Ufunikaji wa sehemu: upatikanaji unaonyesha sehemu tu ya kipindi.",
+    "Enterprise Intelligence": "Akili ya biashara",
+    "Predictive Analytics": "Uchambuzi wa utabiri",
+    "Comparative Analytics": "Uchambuzi linganishi",
+    "Sites": "Maeneo",
+    "Clients": "Wateja",
+    "Prospects": "Watarajiwa",
+    "Appointments": "Miadi"
   },
   "am": {
     "Global Data": "ዓለም አቀፍ ውሂብ",
@@ -10847,7 +11015,14 @@
     "Coverage": "ሽፋን",
     "Measurement gaps": "የመለኪያ ክፍተቶች",
     "No measurement gap detected.": "ምንም የመለኪያ ክፍተት አልተገኘም።",
-    "Partial coverage: availability only reflects part of the period.": "ከፊል ሽፋን፦ ተደራሽነት የጊዜ ወቅቱን ከፊል ብቻ ያንጸባርቃል።"
+    "Partial coverage: availability only reflects part of the period.": "ከፊል ሽፋን፦ ተደራሽነት የጊዜ ወቅቱን ከፊል ብቻ ያንጸባርቃል።",
+    "Enterprise Intelligence": "የድርጅት ብልህነት",
+    "Predictive Analytics": "ትንበያዊ ትንታኔዎች",
+    "Comparative Analytics": "ንጽጽራዊ ትንታኔዎች",
+    "Sites": "ጣቢያዎች",
+    "Clients": "ደንበኞች",
+    "Prospects": "ተስፋዎች",
+    "Appointments": "ቀጠሮዎች"
   },
   "af": {
     "Global Data": "Globale data",
@@ -11281,7 +11456,14 @@
     "Coverage": "Dekking",
     "Measurement gaps": "Metingsgapings",
     "No measurement gap detected.": "Geen metingsgaping bespeur nie.",
-    "Partial coverage: availability only reflects part of the period.": "Gedeeltelike dekking: beskikbaarheid weerspieël slegs 'n deel van die tydperk."
+    "Partial coverage: availability only reflects part of the period.": "Gedeeltelike dekking: beskikbaarheid weerspieël slegs 'n deel van die tydperk.",
+    "Enterprise Intelligence": "Ondernemingsintelligensie",
+    "Predictive Analytics": "Voorspellende ontledings",
+    "Comparative Analytics": "Vergelykende ontledings",
+    "Sites": "Terreine",
+    "Clients": "Kliënte",
+    "Prospects": "Vooruitsigte",
+    "Appointments": "Afsprake"
   },
   "ha": {
     "Global Data": "Bayanan duniya",
@@ -11715,7 +11897,14 @@
     "Coverage": "Rufewa",
     "Measurement gaps": "Gibin awo",
     "No measurement gap detected.": "Ba a gano gibin awo ba.",
-    "Partial coverage: availability only reflects part of the period.": "Rufewa a wani ɓangare: samuwa yana nuna wani ɓangare ne kawai na lokacin."
+    "Partial coverage: availability only reflects part of the period.": "Rufewa a wani ɓangare: samuwa yana nuna wani ɓangare ne kawai na lokacin.",
+    "Enterprise Intelligence": "Hankalin kamfani",
+    "Predictive Analytics": "Nazarin hasashe",
+    "Comparative Analytics": "Nazarin kwatance",
+    "Sites": "Wurare",
+    "Clients": "Abokan ciniki",
+    "Prospects": "Masu yuwuwa",
+    "Appointments": "Alƙawura"
   },
   "zh": {
     "Global Data": "全球数据",
@@ -12149,7 +12338,14 @@
     "Coverage": "覆盖率",
     "Measurement gaps": "测量缺口",
     "No measurement gap detected.": "未检测到测量缺口。",
-    "Partial coverage: availability only reflects part of the period.": "部分覆盖：可用性仅反映该时段的一部分。"
+    "Partial coverage: availability only reflects part of the period.": "部分覆盖：可用性仅反映该时段的一部分。",
+    "Enterprise Intelligence": "企业智能",
+    "Predictive Analytics": "预测分析",
+    "Comparative Analytics": "对比分析",
+    "Sites": "站点",
+    "Clients": "客户",
+    "Prospects": "潜在客户",
+    "Appointments": "预约"
   },
   "ja": {
     "Global Data": "グローバルデータ",
@@ -12583,7 +12779,14 @@
     "Coverage": "カバレッジ",
     "Measurement gaps": "計測ギャップ",
     "No measurement gap detected.": "計測ギャップは検出されませんでした。",
-    "Partial coverage: availability only reflects part of the period.": "部分的なカバレッジ：可用性は期間の一部のみを反映しています。"
+    "Partial coverage: availability only reflects part of the period.": "部分的なカバレッジ：可用性は期間の一部のみを反映しています。",
+    "Enterprise Intelligence": "エンタープライズインテリジェンス",
+    "Predictive Analytics": "予測分析",
+    "Comparative Analytics": "比較分析",
+    "Sites": "拠点",
+    "Clients": "顧客",
+    "Prospects": "見込み客",
+    "Appointments": "予約"
   },
   "ko": {
     "Global Data": "글로벌 데이터",
@@ -13017,7 +13220,14 @@
     "Coverage": "커버리지",
     "Measurement gaps": "측정 공백",
     "No measurement gap detected.": "감지된 측정 공백이 없습니다.",
-    "Partial coverage: availability only reflects part of the period.": "부분 커버리지: 가용성은 기간의 일부만 반영합니다."
+    "Partial coverage: availability only reflects part of the period.": "부분 커버리지: 가용성은 기간의 일부만 반영합니다.",
+    "Enterprise Intelligence": "엔터프라이즈 인텔리전스",
+    "Predictive Analytics": "예측 분석",
+    "Comparative Analytics": "비교 분석",
+    "Sites": "사업장",
+    "Clients": "고객",
+    "Prospects": "잠재 고객",
+    "Appointments": "예약"
   },
   "hi": {
     "Global Data": "वैश्विक डेटा",
@@ -13451,7 +13661,14 @@
     "Coverage": "कवरेज",
     "Measurement gaps": "माप अंतराल",
     "No measurement gap detected.": "कोई माप अंतराल नहीं मिला।",
-    "Partial coverage: availability only reflects part of the period.": "आंशिक कवरेज: उपलब्धता केवल अवधि के एक हिस्से को दर्शाती है।"
+    "Partial coverage: availability only reflects part of the period.": "आंशिक कवरेज: उपलब्धता केवल अवधि के एक हिस्से को दर्शाती है।",
+    "Enterprise Intelligence": "उद्यम बुद्धिमत्ता",
+    "Predictive Analytics": "पूर्वानुमान विश्लेषण",
+    "Comparative Analytics": "तुलनात्मक विश्लेषण",
+    "Sites": "स्थल",
+    "Clients": "ग्राहक",
+    "Prospects": "संभावित ग्राहक",
+    "Appointments": "अपॉइंटमेंट"
   },
   "bn": {
     "Global Data": "বৈশ্বিক ডেটা",
@@ -13885,7 +14102,14 @@
     "Coverage": "কভারেজ",
     "Measurement gaps": "পরিমাপের ফাঁক",
     "No measurement gap detected.": "কোনো পরিমাপের ফাঁক শনাক্ত হয়নি।",
-    "Partial coverage: availability only reflects part of the period.": "আংশিক কভারেজ: প্রাপ্যতা কেবল সময়কালের একটি অংশ প্রতিফলিত করে।"
+    "Partial coverage: availability only reflects part of the period.": "আংশিক কভারেজ: প্রাপ্যতা কেবল সময়কালের একটি অংশ প্রতিফলিত করে।",
+    "Enterprise Intelligence": "এন্টারপ্রাইজ ইন্টেলিজেন্স",
+    "Predictive Analytics": "পূর্বাভাসমূলক বিশ্লেষণ",
+    "Comparative Analytics": "তুলনামূলক বিশ্লেষণ",
+    "Sites": "সাইট",
+    "Clients": "ক্লায়েন্ট",
+    "Prospects": "সম্ভাব্য গ্রাহক",
+    "Appointments": "অ্যাপয়েন্টমেন্ট"
   },
   "ur": {
     "Global Data": "عالمی ڈیٹا",
@@ -14319,7 +14543,14 @@
     "Coverage": "کوریج",
     "Measurement gaps": "پیمائش کے خلا",
     "No measurement gap detected.": "پیمائش میں کوئی خلا نہیں ملا۔",
-    "Partial coverage: availability only reflects part of the period.": "جزوی کوریج: دستیابی مدت کے صرف ایک حصے کی عکاسی کرتی ہے۔"
+    "Partial coverage: availability only reflects part of the period.": "جزوی کوریج: دستیابی مدت کے صرف ایک حصے کی عکاسی کرتی ہے۔",
+    "Enterprise Intelligence": "ادارہ جاتی ذہانت",
+    "Predictive Analytics": "پیش گوئی تجزیات",
+    "Comparative Analytics": "تقابلی تجزیات",
+    "Sites": "مقامات",
+    "Clients": "گاہک",
+    "Prospects": "ممکنہ گاہک",
+    "Appointments": "ملاقاتیں"
   },
   "ta": {
     "Global Data": "உலகளாவிய தரவு",
@@ -14753,7 +14984,14 @@
     "Coverage": "கவரேஜ்",
     "Measurement gaps": "அளவீட்டு இடைவெளிகள்",
     "No measurement gap detected.": "அளவீட்டு இடைவெளி எதுவும் கண்டறியப்படவில்லை.",
-    "Partial coverage: availability only reflects part of the period.": "பகுதி கவரேஜ்: கிடைப்புத்தன்மை காலத்தின் ஒரு பகுதியை மட்டுமே பிரதிபலிக்கிறது."
+    "Partial coverage: availability only reflects part of the period.": "பகுதி கவரேஜ்: கிடைப்புத்தன்மை காலத்தின் ஒரு பகுதியை மட்டுமே பிரதிபலிக்கிறது.",
+    "Enterprise Intelligence": "நிறுவன நுண்ணறிவு",
+    "Predictive Analytics": "முன்கணிப்பு பகுப்பாய்வு",
+    "Comparative Analytics": "ஒப்பீட்டு பகுப்பாய்வு",
+    "Sites": "தளங்கள்",
+    "Clients": "வாடிக்கையாளர்கள்",
+    "Prospects": "வாய்ப்புள்ளவர்கள்",
+    "Appointments": "சந்திப்புகள்"
   },
   "pa": {
     "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
@@ -15187,7 +15425,14 @@
     "Coverage": "ਕਵਰੇਜ",
     "Measurement gaps": "ਮਾਪ ਦੇ ਅੰਤਰਾਲ",
     "No measurement gap detected.": "ਕੋਈ ਮਾਪ ਅੰਤਰਾਲ ਨਹੀਂ ਮਿਲਿਆ।",
-    "Partial coverage: availability only reflects part of the period.": "ਅੰਸ਼ਕ ਕਵਰੇਜ: ਉਪਲਬਧਤਾ ਸਿਰਫ਼ ਮਿਆਦ ਦੇ ਇੱਕ ਹਿੱਸੇ ਨੂੰ ਦਰਸਾਉਂਦੀ ਹੈ।"
+    "Partial coverage: availability only reflects part of the period.": "ਅੰਸ਼ਕ ਕਵਰੇਜ: ਉਪਲਬਧਤਾ ਸਿਰਫ਼ ਮਿਆਦ ਦੇ ਇੱਕ ਹਿੱਸੇ ਨੂੰ ਦਰਸਾਉਂਦੀ ਹੈ।",
+    "Enterprise Intelligence": "ਐਂਟਰਪ੍ਰਾਈਜ਼ ਇੰਟੈਲੀਜੈਂਸ",
+    "Predictive Analytics": "ਭਵਿੱਖਬਾਣੀ ਵਿਸ਼ਲੇਸ਼ਣ",
+    "Comparative Analytics": "ਤੁਲਨਾਤਮਕ ਵਿਸ਼ਲੇਸ਼ਣ",
+    "Sites": "ਸਾਈਟਾਂ",
+    "Clients": "ਗਾਹਕ",
+    "Prospects": "ਸੰਭਾਵੀ ਗਾਹਕ",
+    "Appointments": "ਮੁਲਾਕਾਤਾਂ"
   },
   "ne": {
     "Global Data": "विश्वव्यापी डेटा",
@@ -15621,7 +15866,14 @@
     "Coverage": "कभरेज",
     "Measurement gaps": "मापन अन्तरालहरू",
     "No measurement gap detected.": "कुनै मापन अन्तराल फेला परेन।",
-    "Partial coverage: availability only reflects part of the period.": "आंशिक कभरेज: उपलब्धताले अवधिको केही भाग मात्र झल्काउँछ।"
+    "Partial coverage: availability only reflects part of the period.": "आंशिक कभरेज: उपलब्धताले अवधिको केही भाग मात्र झल्काउँछ।",
+    "Enterprise Intelligence": "उद्यम बुद्धिमत्ता",
+    "Predictive Analytics": "पूर्वानुमान विश्लेषण",
+    "Comparative Analytics": "तुलनात्मक विश्लेषण",
+    "Sites": "साइटहरू",
+    "Clients": "ग्राहकहरू",
+    "Prospects": "सम्भावित ग्राहक",
+    "Appointments": "भेटघाट"
   },
   "vi": {
     "Global Data": "Dữ liệu toàn cầu",
@@ -16055,7 +16307,14 @@
     "Coverage": "Độ phủ",
     "Measurement gaps": "Khoảng trống đo lường",
     "No measurement gap detected.": "Không phát hiện khoảng trống đo lường.",
-    "Partial coverage: availability only reflects part of the period.": "Độ phủ một phần: tính khả dụng chỉ phản ánh một phần của kỳ."
+    "Partial coverage: availability only reflects part of the period.": "Độ phủ một phần: tính khả dụng chỉ phản ánh một phần của kỳ.",
+    "Enterprise Intelligence": "Trí tuệ doanh nghiệp",
+    "Predictive Analytics": "Phân tích dự báo",
+    "Comparative Analytics": "Phân tích so sánh",
+    "Sites": "Cơ sở",
+    "Clients": "Khách hàng",
+    "Prospects": "Khách tiềm năng",
+    "Appointments": "Lịch hẹn"
   },
   "th": {
     "Global Data": "ข้อมูลทั่วโลก",
@@ -16489,7 +16748,14 @@
     "Coverage": "ความครอบคลุม",
     "Measurement gaps": "ช่วงที่ขาดการวัด",
     "No measurement gap detected.": "ไม่พบช่วงที่ขาดการวัด",
-    "Partial coverage: availability only reflects part of the period.": "ครอบคลุมบางส่วน: ความพร้อมใช้งานสะท้อนเพียงบางส่วนของช่วงเวลา"
+    "Partial coverage: availability only reflects part of the period.": "ครอบคลุมบางส่วน: ความพร้อมใช้งานสะท้อนเพียงบางส่วนของช่วงเวลา",
+    "Enterprise Intelligence": "ปัญญาองค์กร",
+    "Predictive Analytics": "การวิเคราะห์เชิงพยากรณ์",
+    "Comparative Analytics": "การวิเคราะห์เปรียบเทียบ",
+    "Sites": "สถานที่",
+    "Clients": "ลูกค้า",
+    "Prospects": "ผู้มุ่งหวัง",
+    "Appointments": "นัดหมาย"
   },
   "id": {
     "Global Data": "Data global",
@@ -16923,7 +17189,14 @@
     "Coverage": "Cakupan",
     "Measurement gaps": "Celah pengukuran",
     "No measurement gap detected.": "Tidak ada celah pengukuran yang terdeteksi.",
-    "Partial coverage: availability only reflects part of the period.": "Cakupan parsial: ketersediaan hanya mencerminkan sebagian periode."
+    "Partial coverage: availability only reflects part of the period.": "Cakupan parsial: ketersediaan hanya mencerminkan sebagian periode.",
+    "Enterprise Intelligence": "Intelijen perusahaan",
+    "Predictive Analytics": "Analitik prediktif",
+    "Comparative Analytics": "Analitik komparatif",
+    "Sites": "Lokasi",
+    "Clients": "Klien",
+    "Prospects": "Prospek",
+    "Appointments": "Janji temu"
   },
   "ms": {
     "Global Data": "Data global",
@@ -17357,7 +17630,14 @@
     "Coverage": "Liputan",
     "Measurement gaps": "Jurang pengukuran",
     "No measurement gap detected.": "Tiada jurang pengukuran dikesan.",
-    "Partial coverage: availability only reflects part of the period.": "Liputan separa: ketersediaan hanya mencerminkan sebahagian daripada tempoh."
+    "Partial coverage: availability only reflects part of the period.": "Liputan separa: ketersediaan hanya mencerminkan sebahagian daripada tempoh.",
+    "Enterprise Intelligence": "Kepintaran perusahaan",
+    "Predictive Analytics": "Analitik ramalan",
+    "Comparative Analytics": "Analitik perbandingan",
+    "Sites": "Tapak",
+    "Clients": "Pelanggan",
+    "Prospects": "Prospek",
+    "Appointments": "Janji temu"
   },
   "tl": {
     "Global Data": "Pandaigdigang datos",
@@ -17791,7 +18071,14 @@
     "Coverage": "Saklaw",
     "Measurement gaps": "Mga puwang sa pagsukat",
     "No measurement gap detected.": "Walang natukoy na puwang sa pagsukat.",
-    "Partial coverage: availability only reflects part of the period.": "Bahagyang saklaw: ang availability ay sumasalamin lamang sa bahagi ng panahon."
+    "Partial coverage: availability only reflects part of the period.": "Bahagyang saklaw: ang availability ay sumasalamin lamang sa bahagi ng panahon.",
+    "Enterprise Intelligence": "Katalinuhan ng negosyo",
+    "Predictive Analytics": "Paghuhulang pagsusuri",
+    "Comparative Analytics": "Paghahambing na pagsusuri",
+    "Sites": "Mga site",
+    "Clients": "Mga kliyente",
+    "Prospects": "Mga prospect",
+    "Appointments": "Mga appointment"
   },
   "my": {
     "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
@@ -18225,7 +18512,14 @@
     "Coverage": "အကျုံးဝင်မှု",
     "Measurement gaps": "တိုင်းတာမှု ကွာဟချက်များ",
     "No measurement gap detected.": "တိုင်းတာမှု ကွာဟချက် မတွေ့ရှိပါ။",
-    "Partial coverage: availability only reflects part of the period.": "တစ်စိတ်တစ်ပိုင်း အကျုံးဝင်မှု - ရရှိနိုင်မှုသည် ကာလ၏ အစိတ်အပိုင်းတစ်ခုကိုသာ ထင်ဟပ်သည်။"
+    "Partial coverage: availability only reflects part of the period.": "တစ်စိတ်တစ်ပိုင်း အကျုံးဝင်မှု - ရရှိနိုင်မှုသည် ကာလ၏ အစိတ်အပိုင်းတစ်ခုကိုသာ ထင်ဟပ်သည်။",
+    "Enterprise Intelligence": "လုပ်ငန်းဉာဏ်ရည်",
+    "Predictive Analytics": "ခန့်မှန်းဆန်းစစ်ချက်",
+    "Comparative Analytics": "နှိုင်းယှဉ်ဆန်းစစ်ချက်",
+    "Sites": "နေရာများ",
+    "Clients": "ဖောက်သည်များ",
+    "Prospects": "အလားအလာရှိသူများ",
+    "Appointments": "ချိန်းဆိုမှုများ"
   },
   "km": {
     "Global Data": "ទិន្នន័យសកល",
@@ -18659,7 +18953,14 @@
     "Coverage": "ការគ្របដណ្តប់",
     "Measurement gaps": "ចន្លោះនៃការវាស់វែង",
     "No measurement gap detected.": "រកមិនឃើញចន្លោះនៃការវាស់វែងទេ។",
-    "Partial coverage: availability only reflects part of the period.": "ការគ្របដណ្តប់មួយផ្នែក៖ ភាពអាចរកបានឆ្លុះបញ្ចាំងតែផ្នែកមួយនៃរយៈពេលប៉ុណ្ណោះ។"
+    "Partial coverage: availability only reflects part of the period.": "ការគ្របដណ្តប់មួយផ្នែក៖ ភាពអាចរកបានឆ្លុះបញ្ចាំងតែផ្នែកមួយនៃរយៈពេលប៉ុណ្ណោះ។",
+    "Enterprise Intelligence": "ភាពវៃឆ្លាតសហគ្រាស",
+    "Predictive Analytics": "ការវិភាគព្យាករណ៍",
+    "Comparative Analytics": "ការវិភាគប្រៀបធៀប",
+    "Sites": "ទីតាំង",
+    "Clients": "អតិថិជន",
+    "Prospects": "អតិថិជនសក្តានុពល",
+    "Appointments": "ការណាត់ជួប"
   },
   "mn": {
     "Global Data": "Глобал өгөгдөл",
@@ -19093,6 +19394,13 @@
     "Coverage": "Хамрах хүрээ",
     "Measurement gaps": "Хэмжилтийн цоорхойнууд",
     "No measurement gap detected.": "Хэмжилтийн цоорхой илрээгүй.",
-    "Partial coverage: availability only reflects part of the period.": "Хэсэгчилсэн хамрах хүрээ: хүртээмж нь хугацааны зөвхөн нэг хэсгийг тусгана."
+    "Partial coverage: availability only reflects part of the period.": "Хэсэгчилсэн хамрах хүрээ: хүртээмж нь хугацааны зөвхөн нэг хэсгийг тусгана.",
+    "Enterprise Intelligence": "Байгууллагын оюун ухаан",
+    "Predictive Analytics": "Таамаглалын шинжилгээ",
+    "Comparative Analytics": "Харьцуулсан шинжилгээ",
+    "Sites": "Байршил",
+    "Clients": "Үйлчлүүлэгчид",
+    "Prospects": "Боломжит үйлчлүүлэгчид",
+    "Appointments": "Цаг товлолт"
   }
 }

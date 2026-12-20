@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Hindi nakasagot ang katulong. Subukan muli.",
   assistantNoCredits: "Kulang ang kredito ng AI para sa kahilingang ito.",
   assistantSource: "Pinagmulan",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Katalinuhan ng negosyo",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Planong {plan}",
   notificationSync: "Kailangan ng pansin ang sinkronisasyon: {provider}",

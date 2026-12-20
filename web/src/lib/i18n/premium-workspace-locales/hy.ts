@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Օգնականը չկարողացավ պատասխանել։ Կրկին փորձեք։",
   assistantNoCredits: "Այս հարցման համար AI կրեդիտները բավարար չեն։",
   assistantSource: "Աղբյուր",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Ձեռնարկության հետախուզություն",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "{plan} փաթեթ",
   notificationSync: "Համաժամեցումը ուշադրության կարիք ունի՝ {provider}",

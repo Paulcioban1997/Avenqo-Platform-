@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "ረዳቱ መመለስ አልቻለም። እንደገና ይሞክሩ።",
   assistantNoCredits: "ለዚህ ጥያቄ የAI ክሬዲቶች በቂ አይደሉም።",
   assistantSource: "ምንጭ",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "የድርጅት ብልህነት",
   intelligenceSection: "የድርጅት ብልህነት",
   planLabel: "{plan} እቅድ",
   notificationSync: "ማመሳሰል ትኩረት ይፈልጋል፦ {provider}",

@@ -113,11 +113,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           sourceApi.current = null;
           setSourceChoices([]); setActiveDataSources([]); setSourceContext(null);
           setCredits(unknownCredits); setCreditBalance(null);
+          if (typeof window !== "undefined") {
+            void apiFetch("/api/v1/locale-preferences").then(async (localeResponse) => {
+              if (!localeResponse.ok) return;
+              const preference = await localeResponse.json() as { locale?: string | null; has_explicit_locale?: boolean };
+              if (preference.has_explicit_locale && preference.locale) {
+                window.dispatchEvent(new CustomEvent("avenqo:employee-locale", { detail: preference.locale }));
+              }
+            }).catch(() => undefined);
+          }
           return;
         }
         sourceApi.current = sourceApiFor(data.user.permissions);
-        if (typeof window !== "undefined" && data.company.preferred_language) {
-          window.dispatchEvent(new CustomEvent("avenqo:company-preferred-language", { detail: data.company.preferred_language }));
+        if (typeof window !== "undefined") {
+          void apiFetch("/api/v1/locale-preferences").then(async (localeResponse) => {
+            if (!localeResponse.ok) {
+              if (data.company.preferred_language) {
+                window.dispatchEvent(new CustomEvent("avenqo:company-preferred-language", { detail: data.company.preferred_language }));
+              }
+              return;
+            }
+            const preference = await localeResponse.json() as { locale?: string | null; has_explicit_locale?: boolean };
+            if (preference.has_explicit_locale && preference.locale) {
+              window.dispatchEvent(new CustomEvent("avenqo:employee-locale", { detail: preference.locale }));
+              return;
+            }
+            if (data.company.preferred_language) {
+              window.dispatchEvent(new CustomEvent("avenqo:company-preferred-language", { detail: data.company.preferred_language }));
+            }
+          }).catch(() => {
+            if (data.company.preferred_language) {
+              window.dispatchEvent(new CustomEvent("avenqo:company-preferred-language", { detail: data.company.preferred_language }));
+            }
+          });
         }
         await Promise.all([
           refreshCredits(),

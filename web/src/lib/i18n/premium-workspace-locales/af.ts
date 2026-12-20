@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Die assistent kon nie antwoord nie. Probeer weer.",
   assistantNoCredits: "Nie genoeg KI-krediete vir hierdie versoek nie.",
   assistantSource: "Bron",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Ondernemingsintelligensie",
   intelligenceSection: "Ondernemingsintelligensie",
   planLabel: "{plan}-plan",
   notificationSync: "Sinkronisasie vereis aandag: {provider}",

@@ -34,6 +34,8 @@ PLATFORM_HTTP_ROUTES = frozenset({
     # Personal chrome only — never tenant business data.
     ("GET", "/api/v1/theme-preferences"),
     ("PUT", "/api/v1/theme-preferences"),
+    ("GET", "/api/v1/locale-preferences"),
+    ("PUT", "/api/v1/locale-preferences"),
 })
 
 _PLATFORM_CLASSIFICATION_ROUTE = re.compile(

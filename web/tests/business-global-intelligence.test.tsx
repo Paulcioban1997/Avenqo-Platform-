@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BusinessGlobalIntelligence } from "@/components/global-intelligence/business-global-intelligence";
 
@@ -55,6 +55,7 @@ describe("company site globe", () => {
 
     render(<BusinessGlobalIntelligence />);
 
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/global-intelligence/snapshot"), expect.anything()));
     fireEvent.click(await screen.findByRole("button", { name: "Atelier Montréal" }));
     expect(screen.getByText("Canada")).toBeInTheDocument();
     expect(screen.getAllByText("Montréal").length).toBeGreaterThan(0);
@@ -113,7 +114,7 @@ describe("company site globe", () => {
     render(<BusinessGlobalIntelligence />);
 
     expect(await screen.findByText(/Retail/)).toBeInTheDocument();
-    expect(screen.getByText(/Aucun marqueur fictif/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Aucun marqueur fictif/).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
     expect(screen.getByText("Sites enregistrés").parentElement?.parentElement).toHaveTextContent("0");
   });

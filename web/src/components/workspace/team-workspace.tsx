@@ -10,6 +10,8 @@ import {
   COMPANY_SIZES,
   DEFAULT_RESPONSIBILITY_ID,
   invitationFromResponsibility,
+  occupationDepartment,
+  occupationTitle,
   responsibilityById,
 } from "@/lib/workspace/company-responsibilities";
 import {
@@ -650,7 +652,7 @@ export function TeamWorkspace() {
                     <optgroup key={size.id} label={fr ? size.fr : size.en}>
                       {COMPANY_RESPONSIBILITIES.filter((item) => item.size === size.id).map((item) => (
                         <option key={item.id} value={item.id}>
-                          {fr ? item.title.fr : item.title.en}
+                          {occupationTitle(item, locale)}
                         </option>
                       ))}
                     </optgroup>
@@ -661,8 +663,8 @@ export function TeamWorkspace() {
                   return (
                     <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                       {fr
-                        ? `${chosen.department.fr}. ${ACCESS_SUMMARY[chosen.access].fr}. Le poste n'est saisi qu'une fois.`
-                        : `${chosen.department.en}. ${ACCESS_SUMMARY[chosen.access].en}. The position is entered once.`}
+                        ? `${occupationDepartment(chosen, locale)}. ${ACCESS_SUMMARY[chosen.access].fr}. Le poste n'est saisi qu'une fois.`
+                        : `${occupationDepartment(chosen, locale)}. ${ACCESS_SUMMARY[chosen.access].en}. The position is entered once.`}
                     </p>
                   );
                 })()}

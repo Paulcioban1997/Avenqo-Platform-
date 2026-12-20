@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Assistenten kunde inte svara. Försök igen.",
   assistantNoCredits: "Otillräckligt med AI-krediter för denna förfrågan.",
   assistantSource: "Källa",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Företagsintelligens",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Abonnemang {plan}",
   notificationSync: "Synkroniseringen kräver åtgärd: {provider}",

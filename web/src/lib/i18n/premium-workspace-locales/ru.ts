@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Ассистент не смог ответить. Повторите попытку.",
   assistantNoCredits: "Недостаточно кредитов ИИ для этого запроса.",
   assistantSource: "Источник",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Корпоративная аналитика",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Тариф {plan}",
   notificationSync: "Синхронизация требует внимания: {provider}",

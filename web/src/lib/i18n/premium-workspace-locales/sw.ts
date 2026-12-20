@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Msaidizi hakuweza kujibu. Jaribu tena.",
   assistantNoCredits: "Salio la AI halitoshi kwa ombi hili.",
   assistantSource: "Chanzo",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Akili ya biashara",
   intelligenceSection: "Akili ya biashara",
   planLabel: "Mpango wa {plan}",
   notificationSync: "Usawazishaji unahitaji uangalizi: {provider}",

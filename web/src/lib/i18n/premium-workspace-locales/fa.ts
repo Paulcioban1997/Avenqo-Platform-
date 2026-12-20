@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "دستیار نتوانست پاسخ دهد. دوباره تلاش کنید.",
   assistantNoCredits: "اعتبار هوش مصنوعی برای این درخواست کافی نیست.",
   assistantSource: "منبع",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "هوش سازمانی",
   intelligenceSection: "هوش سازمانی",
   planLabel: "طرح {plan}",
   notificationSync: "همگام‌سازی نیاز به بررسی دارد: {provider}",

@@ -35,7 +35,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { dataModeLabel, globalV3Text, officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -221,7 +221,7 @@ function AppShellContent({ children }: AppShellProps) {
 
   const allMainModules: NavItem[] = [
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
-    { href: "/enterprise-intelligence", label: "Enterprise Intelligence", icon: Gem, permissions: ["data:read"] },
+    { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read"] },
     { href: "/retail", label: t.navigation.retailAi, icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
     { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
     { href: "/accounting", label: t.navigation.accountingAi, icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },

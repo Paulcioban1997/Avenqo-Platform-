@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "助手无法回答，请重试。",
   assistantNoCredits: "AI 额度不足，无法处理此请求。",
   assistantSource: "来源",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "企业智能",
   intelligenceSection: "企业智能",
   planLabel: "{plan} 套餐",
   notificationSync: "同步需要关注：{provider}",

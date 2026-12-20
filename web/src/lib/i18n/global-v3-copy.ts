@@ -72,3 +72,17 @@ export function dataModeLabel(locale: string, mode: DataModeName): string {
   const [french, english] = DATA_MODE_COPY[mode];
   return globalV3Text(locale, french, english);
 }
+
+/** Official transversal space names. Technical routes stay unchanged. */
+export type OfficialSpaceName = "enterprise" | "predictive" | "comparative";
+
+const OFFICIAL_SPACE_COPY: Record<OfficialSpaceName, readonly [string, string]> = {
+  enterprise: ["Intelligence d'entreprise", "Enterprise Intelligence"],
+  predictive: ["Analyses prédictives", "Predictive Analytics"],
+  comparative: ["Analyses comparatives", "Comparative Analytics"],
+};
+
+export function officialSpaceLabel(locale: string, space: OfficialSpaceName): string {
+  const [french, english] = OFFICIAL_SPACE_COPY[space];
+  return globalV3Text(locale, french, english);
+}

@@ -244,11 +244,11 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         const reconciled = reconcileLoginLocale(data.company?.preferred_language, locale, hasExplicitLocaleThisSession());
         if (reconciled.locale !== locale) setLocale(reconciled.locale, { explicit: false });
         if (reconciled.persistCompany) {
-          void fetch("/api/v1/auth/preferred-language", {
-            method: "PATCH",
+          void fetch("/api/v1/locale-preferences", {
+            method: "PUT",
             credentials: "include",
             headers: { "Content-Type": "application/json", "X-Requested-With": "avenqo-web" },
-            body: JSON.stringify({ preferred_language: reconciled.locale }),
+            body: JSON.stringify({ locale: reconciled.locale }),
           }).catch(() => undefined);
         }
         router.push("/dashboard");

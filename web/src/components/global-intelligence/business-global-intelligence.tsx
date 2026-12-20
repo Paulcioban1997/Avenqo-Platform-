@@ -2,23 +2,31 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, ChartNoAxesCombined, Globe2, Moon, Radio, RefreshCw, Sun } from "lucide-react";
+import { Building2, ChartNoAxesCombined, Download, Globe2, Moon, Radio, RefreshCw, Sun } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { EarthGlobe, type EarthMarker } from "./earth-globe";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
+import { TenantActivityMap } from "./tenant-activity-map";
 import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
+
+type MapLayer = "sites" | "clients" | "prospects" | "appointments";
+type MapMode = "global" | "live" | "history";
 
 interface CompanySiteMarker extends EarthMarker {
   city: string | null;
   country: string;
   timezone: string;
+  layer?: string;
+  street?: string | null;
+  precision?: string | null;
 }
 
 interface MarkerResponse {
-  scope: "tenant_company_sites";
+  scope: "tenant_company_sites" | "tenant_authorized_geography";
   generated_at: string;
+  mode?: MapMode;
   workspace: {
     industry: string | null;
     timezone: string;
@@ -26,7 +34,19 @@ interface MarkerResponse {
     country: string;
   };
   markers: CompanySiteMarker[];
+  unavailable_layers?: Record<string, string>;
+  kpis?: {
+    marker_count: number;
+    site_count: number;
+    client_count: number;
+    prospect_count: number;
+    appointment_count: number;
+    countries: number;
+  };
+  view?: { scale: string };
 }
+
+const LAYERS: MapLayer[] = ["sites", "clients", "prospects", "appointments"];
 
 export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode: Exclude<DataMode, "global">) => void } = {}) {
   const { locale } = useLocale();
@@ -39,17 +59,23 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
+  const [mode, setMode] = useState<MapMode>("global");
+  const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments"]);
+  const [heatmap, setHeatmap] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const response = await apiFetch("/api/v1/crm/global-intelligence/markers", {
+      const query = new URLSearchParams({ mode, layers: layers.join(",") });
+      const response = await apiFetch(`/api/v1/global-intelligence/snapshot?${query.toString()}`, {
         cache: "no-store",
       });
       if (!response.ok) throw new Error("global_intelligence_unavailable");
       const payload = await response.json() as MarkerResponse;
-      if (payload.scope !== "tenant_company_sites") throw new Error("invalid_scope");
+      if (payload.scope !== "tenant_company_sites" && payload.scope !== "tenant_authorized_geography") {
+        throw new Error("invalid_scope");
+      }
       setData(payload);
       setSelected((current) => payload.markers.find((item) => item.id === current?.id) ?? payload.markers[0] ?? null);
     } catch {
@@ -60,7 +86,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [layers, mode, t]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void load(), 0);
@@ -78,22 +104,39 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 
   const markers = useMemo(() => data?.markers ?? [], [data]);
   const countries = useMemo(
-    () => new Set(data?.markers.flatMap((marker) => marker.country ? [marker.country] : []) ?? []).size,
-    [data],
+    () => data?.kpis?.countries ?? new Set(markers.flatMap((marker) => marker.country ? [marker.country] : [])).size,
+    [data, markers],
   );
   const generatedAt = data?.generated_at
     ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generated_at))
     : "—";
-  const selectedLocalTime = selected
+  const selectedLocalTime = selected?.timezone
     ? formatZonedDateTime(clock, selected.timezone, locale)
     : null;
   const selectedPlace = selected
-    ? [selected.city, selected.country].filter(Boolean).join(", ")
+    ? [selected.street, selected.city, selected.country].filter(Boolean).join(", ")
     : "";
   const selectedDaylight = selected ? isDaylightAt(clock, selected.latitude, selected.longitude) : null;
-  const openMode = (mode: Exclude<DataMode, "global">) => {
-    if (onOpenMode) onOpenMode(mode);
-    else window.location.assign(dataModeHref("/dashboard", mode));
+  const openMode = (next: Exclude<DataMode, "global">) => {
+    if (onOpenMode) onOpenMode(next);
+    else window.location.assign(dataModeHref("/dashboard", next));
+  };
+
+  const exportCsv = async () => {
+    const query = new URLSearchParams({ mode, layers: layers.join(",") });
+    const response = await apiFetch(`/api/v1/global-intelligence/export?${query.toString()}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "avenqo-global-data.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const toggleLayer = (layer: MapLayer) => {
+    setLayers((current) => current.includes(layer) ? current.filter((item) => item !== layer) : [...current, layer]);
   };
 
   return (
@@ -114,27 +157,80 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
           </p>
         </div>
-        <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl sm:self-auto border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-50">
-          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          {t("Actualiser", "Refresh")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void exportCsv()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15">
+            <Download size={16} />
+            {t("Exporter", "Export")}
+          </button>
+          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-50">
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            {t("Actualiser", "Refresh")}
+          </button>
+        </div>
       </div>
 
       {error && <p role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
 
+      <div className="flex flex-wrap gap-2">
+        {(["global", "live", "history"] as MapMode[]).map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setMode(item)}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${mode === item ? "bg-cyan-500 text-slate-950" : "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-cyan-50"}`}
+          >
+            {item === "global" ? dataModeLabel(locale, "global") : item === "live" ? dataModeLabel(locale, "live") : dataModeLabel(locale, "history")}
+          </button>
+        ))}
+        {LAYERS.map((layer) => (
+          <button
+            key={layer}
+            type="button"
+            onClick={() => toggleLayer(layer)}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${layers.includes(layer) ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
+          >
+            {layer === "sites" ? globalV3Text(locale, "Sites", "Sites")
+              : layer === "clients" ? globalV3Text(locale, "Clients", "Clients")
+                : layer === "prospects" ? globalV3Text(locale, "Prospects", "Prospects")
+                  : globalV3Text(locale, "Rendez-vous", "Appointments")}
+          </button>
+        ))}
+        <button type="button" onClick={() => setHeatmap((value) => !value)} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10">
+          {heatmap ? t("Masquer la densité", "Hide density") : t("Afficher la densité", "Show density")}
+        </button>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-        <RealMetric icon={<Building2 size={18} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(markers.length) : "—"} />
+        <RealMetric icon={<Building2 size={18} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(data.kpis?.site_count ?? markers.filter((item) => !item.layer || item.layer === "sites").length) : "—"} />
         <RealMetric icon={<Globe2 size={18} />} label={t("Pays avec coordonnées", "Countries with coordinates")} value={data ? new Intl.NumberFormat(locale).format(countries) : "—"} />
         <RealMetric icon={<RefreshCw size={18} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
       </div>
+
+      <TenantActivityMap
+        markers={markers.map((marker) => ({
+          id: marker.id,
+          name: marker.name,
+          latitude: marker.latitude,
+          longitude: marker.longitude,
+          layer: marker.layer ?? "sites",
+        }))}
+        selectedId={selected?.id}
+        heatmap={heatmap}
+        ariaLabel={t("Carte interactive des activités autorisées", "Interactive map of authorized activity")}
+        emptyMessage={t(
+          "Aucune coordonnée enregistrée n’est disponible. Aucun marqueur fictif n’est affiché.",
+          "No stored coordinates are available. No fictional marker is displayed.",
+        )}
+        onSelect={(marker) => setSelected(markers.find((item) => item.id === marker.id) ?? null)}
+      />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.7fr)]">
         <EarthGlobe
           markers={markers}
           ariaLabel={t("Globe interactif des sites de votre entreprise", "Interactive globe of your company’s sites")}
           emptyMessage={t(
-            "Aucune entreprise ne possède encore de coordonnées commerciales explicites. Aucun marqueur fictif n’est affiché.",
-            "No company has explicit business coordinates yet. No fictional marker is displayed.",
+            "Aucun site de votre entreprise n’a encore de coordonnées enregistrées. Aucun marqueur fictif n’est affiché.",
+            "No company site has stored coordinates yet. No fictional marker is displayed.",
           )}
           fallbackMessage={t(
             "Le rendu terrestre 3D n’est pas disponible sur cet appareil.",
@@ -154,6 +250,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               </div>
               <Detail label={t("Pays", "Country")} value={selected.country} />
               <Detail label={t("Ville", "City")} value={selected.city || t("non renseigné", "not provided")} />
+              {selected.street ? <Detail label={t("Adresse", "Address")} value={selected.street} /> : null}
               <Detail label={t("Fuseau horaire", "Timezone")} value={selected.timezone} />
               <Detail
                 label={t("Heure locale", "Local time")}

@@ -24,6 +24,7 @@ import { useSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useWorkspacePreference, isPreferenceString, isLiveWindow } from "@/lib/use-workspace-preference";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
+import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import {
   liveEventLabel,
   liveModeLabel,
@@ -887,7 +888,8 @@ export function LiveDashboardPanel({
       {/* Comparisons */}
       {data?.comparisons && (
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Comparisons">
+          <h2 className="mb-3 text-sm font-bold">{officialSpaceLabel(String(locale), "comparative")}</h2>
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={officialSpaceLabel(String(locale), "comparative")}>
             {(["hour", "day", "week", "month"] as const).map((period) => (
               <button
                 key={period}

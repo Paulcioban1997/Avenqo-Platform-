@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "ជំនួយការមិនអាចឆ្លើយបានទេ។ សូមព្យាយាមម្តងទៀត។",
   assistantNoCredits: "ក្រេឌីត AI មិនគ្រប់គ្រាន់សម្រាប់សំណើនេះទេ។",
   assistantSource: "ប្រភព",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "ភាពវៃឆ្លាតសហគ្រាស",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "គម្រោង {plan}",
   notificationSync: "ការធ្វើសមកាលកម្មត្រូវការការយកចិត្តទុកដាក់: {provider}",

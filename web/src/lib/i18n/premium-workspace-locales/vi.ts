@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Trợ lý không thể trả lời. Vui lòng thử lại.",
   assistantNoCredits: "Không đủ tín dụng AI cho yêu cầu này.",
   assistantSource: "Nguồn",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Trí tuệ doanh nghiệp",
   intelligenceSection: "Trí tuệ doanh nghiệp",
   planLabel: "Gói {plan}",
   notificationSync: "Đồng bộ cần chú ý: {provider}",

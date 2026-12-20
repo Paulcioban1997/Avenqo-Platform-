@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "L'assistente non ha potuto rispondere. Riprovi.",
   assistantNoCredits: "Crediti IA insufficienti per questa richiesta.",
   assistantSource: "Fonte",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Intelligenza aziendale",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Piano {plan}",
   notificationSync: "La sincronizzazione richiede attenzione: {provider}",

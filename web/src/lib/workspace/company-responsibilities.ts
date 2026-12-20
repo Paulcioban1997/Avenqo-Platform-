@@ -124,11 +124,21 @@ export function responsibilityById(id: string): CompanyResponsibility {
   return COMPANY_RESPONSIBILITIES.find((item) => item.id === id) ?? COMPANY_RESPONSIBILITIES.find((item) => item.id === DEFAULT_RESPONSIBILITY_ID)!;
 }
 
+/** Invitation titles stay FR/EN because permission presets match those stored strings. */
+export function occupationTitle(item: CompanyResponsibility, locale: string): string {
+  return locale.startsWith("fr") ? item.title.fr : item.title.en;
+}
+
+export function occupationDepartment(item: CompanyResponsibility, locale: string): string {
+  return locale.startsWith("fr") ? item.department.fr : item.department.en;
+}
+
 export function invitationFromResponsibility(id: string, locale: string): { role: CompanyAccess; job_title: string; department: string } {
   const item = responsibilityById(id);
-  const lang = locale.startsWith("fr") ? "fr" : "en";
+  const job_title = occupationTitle(item, locale);
+  const department = occupationDepartment(item, locale);
   if (!ACCESS.includes(item.access)) {
-    return { role: "user", job_title: item.title[lang], department: item.department[lang] };
+    return { role: "user", job_title, department };
   }
-  return { role: item.access, job_title: item.title[lang], department: item.department[lang] };
+  return { role: item.access, job_title, department };
 }
