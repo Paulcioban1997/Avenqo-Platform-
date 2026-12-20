@@ -72,7 +72,27 @@ it("terminates a stalled request with an explicit timeout", async () => {
   vi.stubGlobal("fetch", vi.fn((_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new DOMException("timeout", "TimeoutError"))))));
   const request = apiFetch("/api/v1/crm/appointments");
   controller.abort();
-  await expect(request).rejects.toEqual(new ApiRequestError("timeout"));
+  await expect(request).rejects.toMatchObject({ category: "timeout" });
+  await expect(request).rejects.toHaveProperty("requestId");
+});
+
+it("records a source context failure instead of leaving the selector loading", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/auth/me")) return Response.json({
+      user: { id: "user-a", permissions: ["data:read"] },
+      company: { id: "tenant-a", name: "Tenant A" },
+    });
+    if (url.endsWith("/ai-credits")) return Response.json({ monthly_remaining: 3 });
+    if (url.endsWith("/context")) return new Response(null, { status: 503, headers: { "X-Request-ID": "ctx-503" } });
+    return Response.json([{ display_name: "Existing source", enabled: true, source_id: "A", source_type: "dataset", status: "READY" }]);
+  }));
+  function SourceErrorSnapshot() {
+    const { sourceContext, sourceError, loading } = useSession();
+    return <div>{loading ? "loading" : `${sourceContext?.state ?? "none"}:${sourceError?.category ?? "ok"}:${sourceError?.requestId ?? "no-id"}`}</div>;
+  }
+  render(<SessionProvider><SourceErrorSnapshot /></SessionProvider>);
+  await screen.findByText("none:backend_error:ctx-503");
 });
 
 it("revalidates a tenant change from another tab against the backend", async () => {

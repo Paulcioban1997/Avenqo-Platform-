@@ -604,6 +604,7 @@ def list_retail_inventory(
     tenant: TenantContext = Depends(get_tenant_context),
     products_service: TenantProductsService = Depends(get_tenant_products_service),
     limit: int = 100,
+    analytics: TenantAnalyticsService | None = Depends(get_tenant_analytics_service),
 ):
     """Retourne l'inventaire disponible sur les produits des sources activées."""
     display_limit = min(max(limit, 1), 500)
@@ -614,8 +615,10 @@ def list_retail_inventory(
     freshness = None
     page = 1
     page_size = 500
+    loader = analytics if isinstance(analytics, TenantAnalyticsService) else products_service._analytics
+    snapshot = loader.load(tenant)
     while page <= 20:
-        product_result = products_service.build(tenant, page=page, page_size=page_size)
+        product_result = products_service.build_from_snapshot(snapshot, page=page, page_size=page_size)
         source_context = product_result.get("source_context") or source_context
         freshness = product_result.get("data_freshness") or freshness
         total = int(product_result["pagination"]["total"])
