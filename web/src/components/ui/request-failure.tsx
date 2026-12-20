@@ -20,8 +20,12 @@ export function RequestFailure({ error, retry }: { error: ApiRequestError; retry
       <Link href={error.module ? `/modules/${error.module}` : "/modules"} className="underline">{fr ? "Gérer les modules" : "Manage modules"}</Link>
     </div>;
   }
+  const correlation = error.requestId
+    ? (locale.startsWith("fr") ? `Référence ${error.requestId}` : `Reference ${error.requestId}`)
+    : null;
   return <div role="alert" data-error-category={error.category} className="rounded-xl border border-red-300 p-4 space-x-3">
     <span>{error.publicMessage ?? (error.category === "session_expired" ? sessionMessage : catalog.auth.genericError)}</span>
+    {correlation && <span data-correlation-id={error.requestId}>{correlation}</span>}
     {error.category === "session_expired"
       ? <Link href="/login?session_expired=1">{catalog.auth.backToLogin}</Link>
       : <button type="button" onClick={retry}>{catalog.assistant.retry}</button>}

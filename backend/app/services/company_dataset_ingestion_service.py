@@ -437,6 +437,24 @@ class CompanyDatasetIngestionService:
         if dataset.mapping is None:
             raise DatasetIngestionError("Aucun mapping validÃ© pour ce dataset.")
 
+        version_number = self._current_version_number(dataset)
+        from backend.app.services.prepared_dataset_cache import get_or_build_prepared_dataset
+
+        return get_or_build_prepared_dataset(
+            company_id=tenant.company_id,
+            dataset_id=dataset.id,
+            version=version_number,
+            builder=lambda: self._build_prepared_dataset(tenant, dataset, version_number),
+        )
+
+    def _build_prepared_dataset(
+        self,
+        tenant: TenantContext,
+        dataset: Dataset,
+        version_number: int,
+    ) -> PreparedCompanyDataset:
+        if dataset.mapping is None:
+            raise DatasetIngestionError("Aucun mapping validé pour ce dataset.")
         accepted_mapping: dict[str, str] = dict(dataset.mapping.mapping_json.get("accepted", {}))
         suggestions = tuple(
             self._dict_to_suggestion(item)
@@ -455,7 +473,6 @@ class CompanyDatasetIngestionService:
         )
         profile = self._profiler.profile(cleaned_rows, columns)
         readiness = assess_capability_readiness(set(accepted_mapping.values()))
-        version_number = self._current_version_number(dataset)
 
         return PreparedCompanyDataset(
             company_id=tenant.company_id,
