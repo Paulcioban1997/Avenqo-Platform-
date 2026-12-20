@@ -1,7 +1,7 @@
 {
   "product": "AVENQO",
   "environment": "local-sandbox-branch",
-  "sha_note": "Filled after local commit in AVENQO_V3_CERTIFICATION.md",
+  "sha": "1fa76939763bf30eb186eb16eb6612408b9454b5",
   "timestamp_utc": "2026-12-20T15:50:00Z",
   "controls": [
     {"id": "S01", "result": "BLOCKED", "reason": "HTTP/2 edge/provider config not inspectable here"},
