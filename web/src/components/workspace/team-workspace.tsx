@@ -341,7 +341,7 @@ export function TeamWorkspace() {
             {briefing.recommendations.map((item, idx) => (
               <li key={idx} className="flex items-center gap-2">
                 <ChevronRight className="w-3.5 h-3.5 text-[#0076FF] shrink-0" />
-                <span>{item}</span>
+                <span>{localizeBriefingRecommendation(item, locale)}</span>
               </li>
             ))}
             {briefing.recommendations.length === 0 && (
@@ -379,7 +379,7 @@ export function TeamWorkspace() {
                       {member.first_name} {member.last_name}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5">
-                      {occupationTitleFromStored(member.job_title, locale)} · {member.department || (t("Général", "General"))}
+                      {occupationTitleFromStored(member.job_title, locale)} · {localizedDepartment(member.department, locale, t)}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5">
                       {globalV3Text(locale, "Relève de", "Reports to")}: {team.find((item) => item.id === member.reports_to_user_id)?.first_name
@@ -792,4 +792,42 @@ export function TeamWorkspace() {
       )}
     </div>
   );
+}
+
+function localizedDepartment(
+  department: string | null | undefined,
+  locale: string,
+  t: (french: string, english: string) => string,
+): string {
+  const value = (department || "").trim();
+  if (!value || value.toLowerCase() === "general" || value.toLowerCase() === "général") {
+    return t("Général", "General");
+  }
+  return value;
+}
+
+function localizeBriefingRecommendation(item: string, locale: string): string {
+  const overdue = item.match(/^(\d+) tâche\(s\) en retard à traiter en priorité\.$/);
+  if (overdue) {
+    return `${overdue[1]} ${globalV3Text(locale, "tâche(s) en retard à traiter en priorité.", "overdue task(s) to handle first.")}`;
+  }
+  const dueToday = item.match(/^(\d+) échéance\(s\) aujourd'hui\.$/);
+  if (dueToday) {
+    return `${dueToday[1]} ${globalV3Text(locale, "échéance(s) aujourd'hui.", "deadline(s) today.")}`;
+  }
+  if (item === "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.") {
+    return globalV3Text(
+      locale,
+      "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
+      "No responsibility has been assigned yet. Ask your manager.",
+    );
+  }
+  if (item === "Aucun module métier n'est encore activé pour cette entreprise.") {
+    return globalV3Text(
+      locale,
+      "Aucun module métier n'est encore activé pour cette entreprise.",
+      "No business module is active for this company yet.",
+    );
+  }
+  return item;
 }

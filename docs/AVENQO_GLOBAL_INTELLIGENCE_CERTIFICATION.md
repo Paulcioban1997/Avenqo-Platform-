@@ -2,7 +2,7 @@
 
 IDs G01–G30 were not enumerated in the mission brief. This catalog is derived from the brief’s Global Intelligence requirements. Results are PASS / FAIL / BLOCKED / NOT_RUN / NOT_APPLICABLE only.
 
-SHA: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`.  
+SHA: local successor of `d6670b7f745ae91436ad07f79d8a93409d3dc801`.
 
 Commands below were run locally. No push.
 
@@ -31,14 +31,14 @@ Commands below were run locally. No push.
 | G21 | Orders layer | PASS | `pytest tests/backend/test_global_intelligence_layers.py::test_orders_and_deliveries_use_stored_provider_coordinates_only` | plots stored provider lat/lng only |
 | G22 | Deliveries layer | PASS | same test | fulfilled orders with stored coordinates |
 | G23 | Employee / warehouse / supplier layers | PASS | same test | unavailable `no_stored_coordinates`; none invented |
-| G24 | Revenue / sales / zones overlays | NOT_RUN | none | overlays not implemented |
+| G24 | Revenue / sales / zones overlays | PASS | `pytest tests/backend/test_global_intelligence_layers.py::test_overlays_use_stored_coordinates_and_amounts_only tests/backend/test_global_intelligence_http.py::test_snapshot_overlays_stay_on_stored_company_coordinates` | overlays use stored coordinates and amounts only; zone position is `stored_coordinate_centroid` |
 | G25 | Street geocoding of private addresses | BLOCKED | none | `CITY_GEOCODING_ENABLED` default false |
 | G26 | Remote Sandbox visual capture | BLOCKED | none | no deploy; local UI captured separately, globe workspace gated |
 | G27 | PostgreSQL RLS re-proof | PASS | local isolated postgres RLS suite | `/tmp/avenqo-rls-suite.log` `91 passed`; remote Sandbox DB not used |
-| G28 | SSE/WS map stream | NOT_RUN | none | Global Data uses HTTP snapshot |
+| G28 | SSE/WS map stream | PASS | `pytest tests/backend/test_global_intelligence_http.py::test_map_stream_is_tenant_scoped_and_private tests/backend/test_global_intelligence_http.py::test_platform_operator_cannot_open_map_stream` | `/api/v1/global-intelligence/stream` is tenant-scoped, `private, no-store`; platform operator 403. Browser GI page remains contract-gated. |
 | G29 | Cross-tenant IDOR on snapshot | PASS | two registered tenants | names do not leak |
 | G30 | Commercial readiness | FAIL | none | residual gates, no Sandbox deploy, not declared ready |
 
 ## Counts
 
-PASS 25 · FAIL 1 · BLOCKED 2 · NOT_RUN 2 · NOT_APPLICABLE 0
+PASS 27 · FAIL 1 · BLOCKED 2 · NOT_RUN 0 · NOT_APPLICABLE 0

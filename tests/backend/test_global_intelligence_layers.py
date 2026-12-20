@@ -294,3 +294,83 @@ def test_ready_source_with_old_sync_is_marked_stale(tmp_path: Path, monkeypatch)
     assert payload["source_state"]["state"] == "READY"
     assert payload["source_state"]["freshness"] == "STALE"
     assert payload["source_state"]["last_synchronized_at"]
+
+
+def test_overlays_use_stored_coordinates_and_amounts_only(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'gi-overlays.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as db:
+        company = _company()
+        other = _company(name="Other", slug="other-ov", email="other-ov@example.test", billing_email="other-ov@example.test")
+        db.add_all([company, other])
+        db.flush()
+        db.add_all([
+            NormalizedCommerceRecord(
+                company_id=company.id,
+                provider="shopify",
+                entity_type="order",
+                source_record_id="ov-1",
+                normalized_data={
+                    "order_id": "ov-1",
+                    "customer_country": "CA",
+                    "customer_city": "Quebec",
+                    "customer_latitude": 46.8139,
+                    "customer_longitude": -71.2080,
+                    "total_amount": "42.50",
+                    "fulfillment_status": "FULFILLED",
+                },
+            ),
+            NormalizedCommerceRecord(
+                company_id=company.id,
+                provider="shopify",
+                entity_type="order",
+                source_record_id="ov-2",
+                normalized_data={
+                    "order_id": "ov-2",
+                    "customer_country": "CA",
+                    "customer_city": "Quebec",
+                    "customer_latitude": 46.8139,
+                    "customer_longitude": -71.2080,
+                    "fulfillment_status": "FULFILLED",
+                },
+            ),
+            NormalizedCommerceRecord(
+                company_id=company.id,
+                provider="shopify",
+                entity_type="order",
+                source_record_id="ov-missing",
+                normalized_data={"order_id": "ov-missing", "total_amount": "9.00"},
+            ),
+            NormalizedCommerceRecord(
+                company_id=other.id,
+                provider="shopify",
+                entity_type="order",
+                source_record_id="foreign-ov",
+                normalized_data={
+                    "order_id": "foreign-ov",
+                    "customer_latitude": 48.8566,
+                    "customer_longitude": 2.3522,
+                    "total_amount": "99.00",
+                },
+            ),
+        ])
+        db.commit()
+        payload = GlobalIntelligenceService(db).snapshot(
+            TenantContext(company_id=company.id, user_id=uuid4()),
+            layers=["sites", "orders"],
+        )
+
+    overlays = payload["overlays"]
+    assert {item["name"] for item in overlays["sales"]} == {"ov-1", "ov-2"}
+    assert {item["name"] for item in overlays["revenue"]} == {"ov-1"}
+    assert all(item["precision"] == "stored_provider_coordinates" for item in overlays["sales"])
+    assert {item["amount"] for item in overlays["revenue"]} == {"42.50"}
+    zone_names = {item["name"] for item in overlays["zones"]}
+    assert "Montreal" in zone_names or "Montréal" in zone_names or any(
+        item["city"] in {None, "Montreal"} and item["country"] == "CA" for item in overlays["zones"]
+    )
+    assert "Quebec" in zone_names
+    assert all(item["precision"] == "stored_coordinate_centroid" for item in overlays["zones"])
+    assert "foreign-ov" not in {item["name"] for item in overlays["sales"]}
+    assert "ov-missing" not in {item["name"] for item in overlays["sales"]}

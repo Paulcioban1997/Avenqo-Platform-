@@ -6,6 +6,7 @@ n'est pas proposé : il ne s'attribue pas par invitation.
 */
 
 import occupationCatalog from "./occupation-display.generated.json";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export type CompanyAccess = "admin" | "manager" | "analyst" | "user" | "viewer";
 export type CompanySize = "small" | "medium" | "large";
@@ -156,12 +157,24 @@ export function storedOccupationDepartment(item: CompanyResponsibility, locale: 
   return locale.startsWith("fr") ? item.department.fr : item.department.en;
 }
 
+const ROLE_DISPLAY: Record<string, readonly [string, string]> = {
+  owner: ["Propriétaire", "Owner"],
+  admin: ["Administrateur", "Admin"],
+  manager: ["Gestionnaire", "Manager"],
+  analyst: ["Analyste", "Analyst"],
+  user: ["Utilisateur", "User"],
+  viewer: ["Lecteur", "Viewer"],
+};
+
 /** Display a stored FR/EN invitation title in the employee interface language. */
 export function occupationTitleFromStored(jobTitle: string, locale: string): string {
   const match = COMPANY_RESPONSIBILITIES.find(
     (item) => item.title.fr === jobTitle || item.title.en === jobTitle,
   );
-  return match ? occupationTitle(match, locale) : jobTitle;
+  if (match) return occupationTitle(match, locale);
+  const role = ROLE_DISPLAY[jobTitle.trim().toLowerCase()];
+  if (!role) return jobTitle;
+  return globalV3Text(locale, role[0], role[1]);
 }
 
 export function invitationFromResponsibility(id: string, locale: string): { role: CompanyAccess; job_title: string; department: string } {

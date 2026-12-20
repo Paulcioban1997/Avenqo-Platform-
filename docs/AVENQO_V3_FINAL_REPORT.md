@@ -3,7 +3,7 @@
 Date: 2026-12-20 (America/Toronto)  
 Repo: Paulcioban1997/Avenqo-Platform-  
 Branch: `cursor/avenqo-cosmic-premium-v3-9d53`  
-SHA: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`  
+SHA: local successor of `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
 Push: no  
 Commercial readiness: not declared
 
@@ -45,17 +45,20 @@ Base inspected before changes: Compliance 001 tip `e5fdb209` on top of Sandbox `
 - Web Vitest: 82 files, 823 tests passed
 - `npx tsc --noEmit`: PASS
 - Full backend remainder: `91 failed, 3685 passed, 122 skipped, 24 errors`
+- Failed-node rerun on this branch, `56ac4574`, and `2d476a07`: `90 failed, 1 passed, 24 errors`
 - Isolated backup credential privacy file: 3 passed
 - Combined full pytest aborted earlier with exit 134
+- I18N13 browser check: 44/44
+- G24 overlays and G28 map stream: targeted pytest PASS
 - Screenshots: `/opt/cursor/artifacts/avenqo-v3-ui/`
 - GitHub CI: NOT_RUN because the branch was not pushed
 
 ## Certification counts
 
 - S: PASS 25 · N/A 2 · BLOCKED 3 · FAIL 0 · NOT_RUN 0
-- G: PASS 25 · FAIL 1 · BLOCKED 2 · NOT_RUN 2
-- M: PASS 65 · FAIL 2 · BLOCKED 8 · NOT_RUN 5
-- I18N: PASS 14 · FAIL 0 · BLOCKED 0 · NOT_RUN 1
+- G: PASS 27 · FAIL 1 · BLOCKED 2 · NOT_RUN 0
+- M: PASS 68 · FAIL 2 · BLOCKED 8 · NOT_RUN 2
+- I18N: PASS 15 · FAIL 0 · BLOCKED 0 · NOT_RUN 0
 
 ## Residual blockers
 

@@ -26,6 +26,8 @@ describe("occupation display catalog", () => {
     expect(invitationFromResponsibility("receptionniste", "fr").job_title).toBe("Réceptionniste");
     expect(occupationTitleFromStored("Receptionist", "de")).toBe("Empfangskraft");
     expect(occupationTitleFromStored("Réceptionniste", "ja")).toBe("受付");
+    expect(occupationTitleFromStored("Owner", "fr")).toBe("Propriétaire");
+    expect(occupationTitleFromStored("Owner", "es")).toBe("Propietario");
     expect(generatedCatalog).toEqual(catalog);
   });
 });

@@ -51,6 +51,7 @@ import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
+import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 import { IntelligenceModeProvider, dataModeHref, useIntelligenceMode, type DataMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";
 
@@ -561,7 +562,7 @@ function AppShellContent({ children }: AppShellProps) {
               <ProfileMenu
                 locale={locale}
                 name={displayName}
-                subtitle={currentUser?.job_title || currentUser?.role || chrome.memberFallback}
+                subtitle={occupationTitleFromStored(currentUser?.job_title || currentUser?.role || chrome.memberFallback, locale)}
                 initials={initials}
                 canSettings={canAdmin}
                 settingsLabel={t.navigation.settings}

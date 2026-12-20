@@ -55,7 +55,7 @@ describe("company site globe", () => {
 
     render(<BusinessGlobalIntelligence />);
 
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/global-intelligence/snapshot"), expect.anything()));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/global-intelligence/stream"), expect.anything()));
     fireEvent.click(await screen.findByRole("button", { name: "Atelier Montréal" }));
     expect(screen.getByText("Canada")).toBeInTheDocument();
     expect(screen.getAllByText("Montréal").length).toBeGreaterThan(0);

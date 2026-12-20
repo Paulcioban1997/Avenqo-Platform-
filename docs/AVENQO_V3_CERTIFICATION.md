@@ -2,15 +2,15 @@
 
 The brief named G01–G30, M01–M80 and I18N01–I15 without listing each item. The catalogs below are derived from the brief. Unexecuted work is NOT_RUN. Missing provider access is BLOCKED. Nothing is marked PASS without a local test or a direct code inspection recorded here.
 
-SHA: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`  
+SHA: local successor of resume `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
 CI on GitHub: NOT_RUN (branch not pushed).  
-Full backend pytest remainder finished: `91 failed, 3685 passed, 122 skipped, 24 errors`. Combined run earlier aborted with exit 134; isolated backup file `3 passed`. M34 is FAIL.
+Full backend pytest remainder finished: `91 failed, 3685 passed, 122 skipped, 24 errors`. Combined run earlier aborted with exit 134; isolated backup file `3 passed`. The same 90 remaining failed nodes also fail on `56ac4574` and `2d476a07`. M34 is FAIL.
 
 ## G01–G30
 
 See `docs/AVENQO_GLOBAL_INTELLIGENCE_CERTIFICATION.md`.
 
-Counts: PASS 25 · FAIL 1 · BLOCKED 2 · NOT_RUN 2
+Counts: PASS 27 · FAIL 1 · BLOCKED 2 · NOT_RUN 0
 
 ## I18N01–I15
 
@@ -25,14 +25,14 @@ Counts: PASS 25 · FAIL 1 · BLOCKED 2 · NOT_RUN 2
 | I18N07 | Employee language | PASS | locale preference API | `/api/v1/locale-preferences` + picker |
 | I18N08 | Company language remains tenant default | PASS | locale tests | company language not rewritten |
 | I18N09 | Generated catalogs synchronized | PASS | `npm run i18n:generate` | generate succeeded; 44 catalogs |
-| I18N10 | Non-English Global V3 coverage ≥ 85% | PASS | completeness test | 917 keys; low list empty |
-| I18N11 | Occupation titles in 44 languages | PASS | `npx vitest run tests/occupation-display.test.ts` | display catalog covers 44 locales; stored titles stay FR/EN |
-| I18N12 | Flutter catalogs for new official names | PASS | catalog inspection | all 44 Flutter files contain enterprise/predictive/comparative/global labels |
-| I18N13 | Browser UI in all 44 locales | NOT_RUN | none | Spanish onboarding verified; remaining 43 locales not opened in the browser |
+| I18N10 | Non-English Global V3 coverage ≥ 85% | PASS | completeness test | 1002 keys; low list empty |
+| I18N11 | Occupation titles in 44 languages | PASS | `npx vitest run tests/occupation-display.test.ts` | display catalog covers 44 locales; stored titles stay FR/EN; Owner displays as Propietario in Spanish |
+| I18N12 | Flutter catalogs for new official names | PASS | catalog inspection | all 44 Flutter files contain enterprise/predictive/comparative/global labels; Flutter and web official names match |
+| I18N13 | Browser UI in all 44 locales | PASS | Playwright `/employees` and `/settings` | `/opt/cursor/artifacts/avenqo-v3-ui/i18n13-44-locales.json` 44/44; Spanish Owner `Propietario`; Active Modules localized |
 | I18N14 | RTL locales | PASS | catalog inspection | ar/he/fa/ur strings present |
 | I18N15 | No mock client figures in copy | PASS | Playwright `/onboarding/preview` | dashes and “aucune donnée client inventée” |
 
-Counts: PASS 14 · FAIL 0 · BLOCKED 0 · NOT_RUN 1
+Counts: PASS 15 · FAIL 0 · BLOCKED 0 · NOT_RUN 0
 
 ## M01–M80
 
@@ -71,9 +71,9 @@ Counts: PASS 14 · FAIL 0 · BLOCKED 0 · NOT_RUN 1
 | M31 | Command palette official EI name | PASS | Playwright `/employees?lang=es` Ctrl+K | palette lists `Inteligencia empresarial` |
 | M32 | Metadata title localized | PASS | curl/Playwright cookie `avenqo-locale=es` | employees `Equipo y responsabilidades`; settings `Ajustes`; EI `Inteligencia empresarial`. Marketing pages remain static. |
 | M33 | Full web test suite | PASS | `cd web && npm test -- --run` | 82 files, 823 tests passed |
-| M34 | Full backend CI suite | FAIL | `python3 -m pytest tests --ignore=tests/backend/test_backup_credential_privacy.py` | remainder `91 failed, 3685 passed, 122 skipped, 24 errors`; backup isolated `3 passed`; combined abort exit 134. MFA login after confirm now passes. Remaining local failures also fail on clean HEAD `56ac4574`. |
+| M34 | Full backend CI suite | FAIL | `python3 -m pytest tests --ignore=tests/backend/test_backup_credential_privacy.py` | remainder `91 failed, 3685 passed, 122 skipped, 24 errors`; backup isolated `3 passed`; combined abort exit 134. MFA login after confirm now passes. The remaining 90 failed nodes also fail on `56ac4574` and `2d476a07`. |
 | M35 | TypeScript | PASS | `cd web && npx tsc --noEmit` | exit 0 |
-| M36 | Pyright new GI/locale modules | NOT_RUN | `which pyright` | pyright is not installed |
+| M36 | Pyright new GI/locale modules | PASS | `pyright backend/app/routers/global_intelligence.py backend/app/services/global_intelligence_service.py` | 0 errors |
 | M37 | i18n generated catalogs | PASS | `npm run i18n:generate` | generate succeeded |
 | M38 | Screenshots of real UI | PASS | Playwright local UI | `/opt/cursor/artifacts/avenqo-v3-ui/` |
 | M39 | Sandbox deploy | BLOCKED | none | not authorized |
@@ -99,8 +99,8 @@ Counts: PASS 14 · FAIL 0 · BLOCKED 0 · NOT_RUN 1
 | M59 | Platform operator can save own locale | PASS | existing HTTP test | allowlist |
 | M60 | Platform operator cannot read GI | PASS | existing 403 test | tenant GI denied |
 | M61 | Subscription required for GI | PASS | router dependency | unsubscribed HTTP path not re-run |
-| M62 | Analyst can read company site without CRM | NOT_RUN | none | role HTTP test not added |
-| M63 | Viewer CRM layers hidden | NOT_RUN | none | viewer login not added |
+| M62 | Analyst can read company site without CRM | PASS | `pytest tests/backend/test_global_intelligence_http.py::test_analyst_reads_company_site_without_crm_layers` | company site visible; CRM clients unavailable |
+| M63 | Viewer CRM layers hidden | PASS | `pytest tests/backend/test_global_intelligence_http.py::test_viewer_crm_layers_stay_hidden` | clients/prospects/appointments hidden |
 | M64 | Legacy isolation tests | PASS | existing isolation file | kept |
 | M65 | Globe empty state no fake markers | PASS | frontend test | no fake markers |
 | M66 | Official names in 44 catalogs | PASS | i18n completeness | catalogs regenerated |
@@ -119,7 +119,7 @@ Counts: PASS 14 · FAIL 0 · BLOCKED 0 · NOT_RUN 1
 | M79 | Residual blockers listed | PASS | this file | residual section below |
 | M80 | Commercial readiness declared | FAIL | none | explicitly not declared |
 
-Counts: PASS 65 · FAIL 2 · BLOCKED 8 · NOT_RUN 5
+Counts: PASS 68 · FAIL 2 · BLOCKED 8 · NOT_RUN 2
 
 M80 FAIL means the product is not certified commercially ready.
 
@@ -127,7 +127,6 @@ M80 FAIL means the product is not certified commercially ready.
 
 - Workspace UI for dashboard, accounting, trading, and HR stays gated until contracts are signed. Contracts were not forged.
 - Employees, warehouses, and suppliers have no stored coordinates and stay unavailable.
-- Revenue/sales/zone overlays are not implemented.
-- Remaining hardcoded strings still exist on some non-V3 surfaces, for example employees “Prioridades de hoy — Owner”.
-- Full backend pytest is FAIL. Sampled local failures also reproduce on clean HEAD `56ac4574`. Remote phase 6/7/8/9 suites were not treated as Sandbox P0 work.
+- Full backend pytest is FAIL. The remaining 90 failed nodes also reproduce on `56ac4574` and Sandbox `2d476a07`. Remote phase 6/7/8/9 suites were not treated as Sandbox P0 work.
+- Combined full pytest previously aborted with exit 134 in the backup privacy test; isolated file `3 passed`.
 - GitHub CI not run because the branch was not pushed.

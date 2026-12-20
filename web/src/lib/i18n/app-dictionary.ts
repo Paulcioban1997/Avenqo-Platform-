@@ -1193,7 +1193,7 @@ function buildAppTranslations(locale: LocaleCode | string): AppTranslations {
       settings: company.navSettingsLabel,
       support: company.navSupportLabel,
       team: company.navTeamLabel,
-      billing: usesWebProductTerms ? base.navigation.billing : company.navBillingLabel,
+      billing: locale.startsWith("fr") || locale.startsWith("en") ? base.navigation.billing : company.navBillingLabel,
       connections: company.navConnectionsLabel,
     }).map(([key, value]) => [key, typeof value === "string" ? withoutAiSuffix(value) : value])) as AppTranslations["navigation"],
     shell: {

@@ -95,9 +95,9 @@ const EXTERNAL_INTEGRATIONS: IntegrationItem[] = [
     category: "calendar",
     descriptionFr: "Synchronisation bidirectionnelle des rendez-vous et détection des indisponibilités.",
     descriptionEn: "Two-way appointment synchronization and busy slot detection.",
-    status: "connected",
-    statusTextFr: "Connecté (Sync active)",
-    statusTextEn: "Connected (Sync active)",
+    status: "disconnected",
+    statusTextFr: "Non connecté",
+    statusTextEn: "Not connected",
     configureUrl: "/crm",
   },
   {
@@ -119,9 +119,9 @@ const EXTERNAL_INTEGRATIONS: IntegrationItem[] = [
     category: "payment",
     descriptionFr: "Paiement en ligne sécurisé, facturation périodique et prélèvements automatiques.",
     descriptionEn: "Secure online payments, recurring billing, and automated customer charges.",
-    status: "connected",
-    statusTextFr: "Connecté (Mode Sandbox)",
-    statusTextEn: "Connected (Sandbox mode)",
+    status: "disconnected",
+    statusTextFr: "Non connecté",
+    statusTextEn: "Not connected",
     configureUrl: "/billing",
   },
   {
@@ -131,9 +131,9 @@ const EXTERNAL_INTEGRATIONS: IntegrationItem[] = [
     category: "telephony",
     descriptionFr: "Attribution de numéros d'affaires, Webhooks de téléphonie et routage d'appels.",
     descriptionEn: "Business phone numbers, telephony webhooks, and Voice AI call control.",
-    status: "connected",
-    statusTextFr: "Connecté (Sandbox simulée)",
-    statusTextEn: "Connected (Simulated Sandbox)",
+    status: "action_required",
+    statusTextFr: "Configuration requise",
+    statusTextEn: "Configuration required",
     configureUrl: "/settings/voice",
   },
   {
@@ -166,6 +166,7 @@ export function MarketplaceView() {
   const fr = locale.startsWith("fr");
 
   const [entitlements, setEntitlements] = useState<EntitlementsPayload | null>(null);
+  const [integrations, setIntegrations] = useState<IntegrationItem[]>(EXTERNAL_INTEGRATIONS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "modules" | "integrations">("all");
@@ -179,6 +180,30 @@ export function MarketplaceView() {
       if (response.ok) {
         setEntitlements(await response.json());
       }
+      const [calendarRes, stripeRes] = await Promise.all([
+        apiFetch("/api/v1/crm/calendar/connection").catch(() => null),
+        apiFetch("/api/v1/billing/provider-status").catch(() => null),
+      ]);
+      const next = EXTERNAL_INTEGRATIONS.map((item) => ({ ...item }));
+      if (calendarRes?.ok) {
+        const calendar = await calendarRes.json() as { connected?: boolean; provider?: string | null };
+        const google = next.find((item) => item.id === "google_calendar");
+        if (google && calendar.connected && calendar.provider === "google") {
+          google.status = "connected";
+          google.statusTextFr = "Connecté";
+          google.statusTextEn = "Connected";
+        }
+      }
+      if (stripeRes?.ok) {
+        const stripe = await stripeRes.json() as { configured?: boolean; customer_linked?: boolean };
+        const stripeItem = next.find((item) => item.id === "stripe");
+        if (stripeItem && stripe.configured && stripe.customer_linked) {
+          stripeItem.status = "connected";
+          stripeItem.statusTextFr = "Connecté";
+          stripeItem.statusTextEn = "Connected";
+        }
+      }
+      setIntegrations(next);
     } catch (err) {
       if (err instanceof ApiRequestError) {
         setError(err.publicMessage || (fr ? "Erreur de chargement." : "Load error."));
@@ -394,7 +419,7 @@ export function MarketplaceView() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {EXTERNAL_INTEGRATIONS.map((conn) => {
+            {integrations.map((conn) => {
               const statusPillClass =
                 conn.status === "connected"
                   ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"

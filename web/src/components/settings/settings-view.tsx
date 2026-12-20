@@ -26,6 +26,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { VOICE_HEALTH_COPY } from "@/lib/i18n/voice-health-copy";
@@ -33,6 +34,7 @@ import { VOICE_NUMBER_COPY } from "@/lib/i18n/voice-number-copy";
 import { BrandingSettingsView } from "@/components/settings/branding-settings-view";
 import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 import { CompanySectorSettings } from "@/components/settings/company-sector-settings";
+import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 
 interface VoicePinStatusData {
   has_pin: boolean;
@@ -138,6 +140,7 @@ interface VoiceNumberOffer {
 
 export function SettingsView() {
   const { locale } = useLocale();
+  const tx = (french: string, english: string) => globalV3Text(locale, french, english);
   const t = getAppTranslations(locale);
   const companyTranslations = getApplicationCatalog(locale).company;
   const connectorTranslations = companyTranslations.connectorHub;
@@ -250,7 +253,7 @@ export function SettingsView() {
           text: `${mod.display_name} ${mod.active ? connectorTranslations.connected : connectorTranslations.disconnected}`,
         });
       } else {
-        const err = await res.json().catch(() => ({ detail: "Action impossible" }));
+        const err = await res.json().catch(() => ({ detail: tx("Action impossible", "Action failed") }));
         setStatusMsg({
           type: "error",
           text: err.detail || companyTranslations.connectionsProcessingError,
@@ -292,15 +295,15 @@ export function SettingsView() {
     setPinFormSuccess(null);
 
     if (!/^\d{6}$/.test(pinForm.pin)) {
-      setPinFormError("Le NIP doit contenir exactement 6 chiffres.");
+      setPinFormError(tx("Le NIP doit contenir exactement 6 chiffres.", "The PIN must contain exactly 6 digits."));
       return;
     }
     if (pinForm.pin !== pinForm.confirmPin) {
-      setPinFormError("Les deux saisies de NIP ne correspondent pas.");
+      setPinFormError(tx("Les deux saisies de NIP ne correspondent pas.", "The two PIN entries do not match."));
       return;
     }
     if (!pinForm.currentPassword) {
-      setPinFormError("Votre mot de passe de compte actuel est requis pour configurer votre NIP.");
+      setPinFormError(tx("Votre mot de passe de compte actuel est requis pour configurer votre NIP.", "Your current account password is required to set your PIN."));
       return;
     }
 
@@ -325,10 +328,10 @@ export function SettingsView() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error?.message || (typeof err.detail === "string" ? err.detail : null) || "Échec de configuration du NIP");
+        throw new Error(err.error?.message || (typeof err.detail === "string" ? err.detail : null) || tx("Échec de configuration du NIP", "PIN setup failed"));
       }
 
-      setPinFormSuccess("NIP vocal configuré et sécurisé avec succès.");
+      setPinFormSuccess(tx("NIP vocal configuré et sécurisé avec succès.", "Voice PIN configured and secured."));
       setPinForm({ pin: "", confirmPin: "", currentPassword: "", phone: "" });
       await fetchData();
       setTimeout(() => {
@@ -336,7 +339,7 @@ export function SettingsView() {
         setPinFormSuccess(null);
       }, 1500);
     } catch (err: any) {
-      setPinFormError(err.message || "Erreur lors de l'enregistrement");
+      setPinFormError(err.message || tx("Erreur lors de l'enregistrement", "Save error"));
     } finally {
       setPinFormBusy(false);
     }
@@ -356,12 +359,14 @@ export function SettingsView() {
         setPinStatus((prev) => prev ? { ...prev, phone_access_enabled: newEnabled } : null);
         setStatusMsg({
           type: "success",
-          text: newEnabled ? "Accès téléphonique privé activé" : "Accès téléphonique privé désactivé",
+          text: newEnabled
+            ? tx("Accès téléphonique privé activé", "Private phone access enabled")
+            : tx("Accès téléphonique privé désactivé", "Private phone access disabled"),
         });
         await fetchData();
       }
     } catch {
-      setStatusMsg({ type: "error", text: "Impossible de modifier la politique d'accès" });
+      setStatusMsg({ type: "error", text: tx("Impossible de modifier la politique d'accès", "Unable to change the access policy") });
     } finally {
       setAccessToggling(false);
     }
@@ -384,7 +389,7 @@ export function SettingsView() {
         await fetchData();
       }
     } catch {
-      setStatusMsg({ type: "error", text: "Erreur lors de la révocation des sessions" });
+      setStatusMsg({ type: "error", text: tx("Erreur lors de la révocation des sessions", "Session revocation failed") });
     } finally {
       setRevokingSessions(false);
     }
@@ -401,10 +406,10 @@ export function SettingsView() {
         setVoiceMembers((prev) =>
           prev.map((m) => (m.user_id === targetUserId ? { ...m, phone_access_enabled: !currentEnabled } : m))
         );
-        setStatusMsg({ type: "success", text: "Droits d'accès vocal du collaborateur mis à jour." });
+        setStatusMsg({ type: "success", text: tx("Droits d'accès vocal du collaborateur mis à jour.", "Member voice access updated.") });
       }
     } catch {
-      setStatusMsg({ type: "error", text: "Erreur de mise à jour des droits" });
+      setStatusMsg({ type: "error", text: tx("Erreur de mise à jour des droits", "Permission update failed") });
     }
   };
 
@@ -464,11 +469,11 @@ export function SettingsView() {
               {company?.name || companyTranslations.connectionsLoading}
             </div>
             <div className="text-xs text-slate-400 font-mono mt-1 truncate">
-              {companyTranslations.connectionsUploadedSource}: {company?.id || entitlements?.company_id || "—"}
+              {tx("Entreprise", "Company")}: {company?.id || entitlements?.company_id || "—"}
             </div>
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-white/[0.04] text-xs text-slate-500">
-            {companyTranslations.settingsNameLabel}: <span className="font-medium text-slate-700 dark:text-slate-300">{user?.first_name} {user?.last_name} ({user?.role})</span>
+            {companyTranslations.settingsNameLabel}: <span className="font-medium text-slate-700 dark:text-slate-300">{user?.first_name} {user?.last_name} ({occupationTitleFromStored(user?.role || "", locale)})</span>
           </div>
         </div>
 
@@ -501,7 +506,7 @@ export function SettingsView() {
         <div className="bg-white dark:bg-[#0B132B] rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              {locale.startsWith("fr") ? "Modules Actifs" : "Active Modules"}
+              {tx("Modules Actifs", "Active Modules")}
             </span>
             <Layers className="w-4 h-4 text-purple-500" />
           </div>
@@ -533,16 +538,14 @@ export function SettingsView() {
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {locale.startsWith("fr") ? "Documents Juridiques & Contrats d'Entreprise" : "Enterprise Legal Documents & Contracts"}
+                {tx("Documents Juridiques & Contrats d'Entreprise", "Enterprise Legal Documents & Contracts")}
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 font-semibold uppercase">
-                {locale.startsWith("fr") ? "Espace Officiel" : "Official Space"}
+                {tx("Espace Officiel", "Official Space")}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-              {locale.startsWith("fr")
-                ? "Consultez, téléchargez et signez électroniquement ou par manuscrit vos accords d'entreprise (NDA mutuel, contrat d'abonnement SaaS, licence privée et addenda Loi 25 / PIPEDA)."
-                : "View, download and sign electronically or wet-ink your enterprise agreements (Mutual NDA, SaaS Subscription, Private License, and Law 25 / PIPEDA DPA)."}
+              {tx("Consultez, téléchargez et signez électroniquement ou par manuscrit vos accords d'entreprise (NDA mutuel, contrat d'abonnement SaaS, licence privée et addenda Loi 25 / PIPEDA).", "View, download and sign electronically or wet-ink your enterprise agreements (Mutual NDA, SaaS Subscription, Private License, and Law 25 / PIPEDA DPA).")}
             </p>
           </div>
         </div>
@@ -551,7 +554,7 @@ export function SettingsView() {
           href="/settings/contracts"
           className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#0076FF] text-white hover:bg-blue-600 transition-colors shadow-xs flex items-center gap-2 shrink-0"
         >
-          <span>{locale.startsWith("fr") ? "Accéder à Mes Contrats" : "Access My Contracts"}</span>
+          <span>{tx("Accéder à Mes Contrats", "Access My Contracts")}</span>
           <ChevronRight className="w-4 h-4" />
         </Link>
       </div>
@@ -572,30 +575,26 @@ export function SettingsView() {
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">{t.navigation.voiceAi}</h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {locale.startsWith("fr")
-                ? "Le numéro, les minutes et les enregistrements se consultent dans le module Voix. Cette page ne les répète pas."
-                : "The number, minutes, and recordings stay in the Voice module. This page does not repeat them."}
+              {tx("Le numéro, les minutes et les enregistrements se consultent dans le module Voix. Cette page ne les répète pas.", "The number, minutes, and recordings stay in the Voice module. This page does not repeat them.")}
             </p>
           </div>
           <Link href="/voice" className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#0076FF] text-white">
-            {locale.startsWith("fr") ? "Ouvrir le module Voix" : "Open the Voice module"}
+            {tx("Ouvrir le module Voix", "Open the Voice module")}
           </Link>
         </section>
       )}
 
 
       {/* Voice AI Security Section (NIP, Identités, Sessions & Accès) */}
-      <section className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6" aria-label="Sécurité Voice AI">
+      <section className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6" aria-label={tx("Sécurité Voice AI", "Voice AI Security")}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-white/[0.06] pb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Shield className="w-5 h-5 text-[#0076FF]" />
-              {locale.startsWith("fr") ? "Sécurité Voice AI" : "Voice AI Security"}
+              {tx("Sécurité Voice AI", "Voice AI Security")}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              {locale.startsWith("fr")
-                ? "Gestion des NIP vocaux à 6 chiffres, contrôle d'accès téléphonique et révocation des sessions actives."
-                : "Manage 6-digit voice PINs, telephone access policies, and active session revocations."}
+              {tx("Gestion des NIP vocaux à 6 chiffres, contrôle d'accès téléphonique et révocation des sessions actives.", "Manage 6-digit voice PINs, telephone access policies, and active session revocations.")}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -607,8 +606,8 @@ export function SettingsView() {
               }`}
             >
               {pinStatus?.has_pin
-                ? (locale.startsWith("fr") ? "NIP Actif & Protégé" : "PIN Active & Protected")
-                : (locale.startsWith("fr") ? "NIP Non Configuré" : "PIN Not Configured")}
+                ? (tx("NIP Actif & Protégé", "PIN Active & Protected"))
+                : (tx("NIP Non Configuré", "PIN Not Configured"))}
             </span>
           </div>
         </div>
@@ -618,7 +617,7 @@ export function SettingsView() {
           <div className="rounded-xl border border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {locale.startsWith("fr") ? "Votre NIP Vocal" : "Your Voice PIN"}
+                {tx("Votre NIP Vocal", "Your Voice PIN")}
               </span>
               <KeyRound className="w-4 h-4 text-[#0076FF]" />
             </div>
@@ -629,16 +628,16 @@ export function SettingsView() {
               {pinStatus?.is_locked ? (
                 <span className="text-red-600 dark:text-red-400 font-semibold flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  {locale.startsWith("fr") ? "Compte temporairement verrouillé (tentatives max)" : "Temporarily locked (max attempts)"}
+                  {tx("Compte temporairement verrouillé (tentatives max)", "Temporarily locked (max attempts)")}
                 </span>
               ) : pinStatus?.has_pin ? (
                 <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {locale.startsWith("fr") ? "Prêt pour les appels vocaux" : "Ready for voice calls"}
+                  {tx("Prêt pour les appels vocaux", "Ready for voice calls")}
                 </span>
               ) : (
                 <span className="text-amber-600 dark:text-amber-400">
-                  {locale.startsWith("fr") ? "Configurez votre NIP pour accéder à Retail/Accounting" : "Configure PIN for private tools"}
+                  {tx("Configurez votre NIP pour accéder à Retail/Accounting", "Configure PIN for private tools")}
                 </span>
               )}
             </div>
@@ -647,7 +646,7 @@ export function SettingsView() {
           <div className="rounded-xl border border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {locale.startsWith("fr") ? "Numéro Associé" : "Linked Phone"}
+                {tx("Numéro Associé", "Linked Phone")}
               </span>
               <PhoneCall className="w-4 h-4 text-emerald-500" />
             </div>
@@ -655,14 +654,14 @@ export function SettingsView() {
               {pinStatus?.phone_number || "—"}
             </div>
             <div className="text-xs text-slate-500 pt-1">
-              {locale.startsWith("fr") ? "Reconnaissance d'appel sécurisée" : "Secure caller identity match"}
+              {tx("Reconnaissance d'appel sécurisée", "Secure caller identity match")}
             </div>
           </div>
 
           <div className="rounded-xl border border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {locale.startsWith("fr") ? "Sessions Téléphoniques" : "Active Phone Sessions"}
+                {tx("Sessions Téléphoniques", "Active Phone Sessions")}
               </span>
               <Lock className="w-4 h-4 text-purple-500" />
             </div>
@@ -670,7 +669,7 @@ export function SettingsView() {
               {pinStatus?.active_sessions_count || 0}
             </div>
             <div className="text-xs text-slate-500 pt-1">
-              {locale.startsWith("fr") ? "Invalidées après chaque raccrochage" : "Invalidated after each hangup"}
+              {tx("Invalidées après chaque raccrochage", "Invalidated after each hangup")}
             </div>
           </div>
         </div>
@@ -689,8 +688,8 @@ export function SettingsView() {
             >
               <KeyRound className="w-3.5 h-3.5" />
               {pinStatus?.has_pin
-                ? (locale.startsWith("fr") ? "Modifier mon NIP" : "Change my PIN")
-                : (locale.startsWith("fr") ? "Créer mon NIP" : "Create my PIN")}
+                ? (tx("Modifier mon NIP", "Change my PIN"))
+                : (tx("Créer mon NIP", "Create my PIN"))}
             </button>
 
             <button
@@ -700,14 +699,14 @@ export function SettingsView() {
             >
               <Lock className="w-3.5 h-3.5" />
               {revokingSessions
-                ? (locale.startsWith("fr") ? "Révocation..." : "Revoking...")
-                : (locale.startsWith("fr") ? "Révoquer les sessions actives" : "Revoke active sessions")}
+                ? (tx("Révocation...", "Revoking..."))
+                : (tx("Révoquer les sessions actives", "Revoke active sessions"))}
             </button>
           </div>
 
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              {locale.startsWith("fr") ? "Accès aux fonctions privées par téléphone" : "Private phone access"}
+              {tx("Accès aux fonctions privées par téléphone", "Private phone access")}
             </span>
             <button
               onClick={handleTogglePhoneAccess}
@@ -730,21 +729,21 @@ export function SettingsView() {
           <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-white/[0.06]">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                {locale.startsWith("fr") ? "Accès vocal des collaborateurs" : "Team Voice Access"}
+                {tx("Accès vocal des collaborateurs", "Team Voice Access")}
               </h3>
               <span className="text-[11px] text-slate-400">
-                {locale.startsWith("fr") ? "Chaque membre possède son propre NIP individuel" : "Each member has their individual PIN"}
+                {tx("Chaque membre possède son propre NIP individuel", "Each member has their individual PIN")}
               </span>
             </div>
             <div className="overflow-x-auto rounded-xl border border-slate-200/60 dark:border-white/[0.06]">
               <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-white/[0.02] text-slate-500 font-semibold border-b border-slate-200/60 dark:border-white/[0.06]">
                   <tr>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "Collaborateur" : "Member"}</th>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "Rôle" : "Role"}</th>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "Numéro lié" : "Linked Phone"}</th>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "NIP" : "PIN"}</th>
-                    <th className="py-2.5 px-4 text-right">{locale.startsWith("fr") ? "Accès téléphonique" : "Voice Access"}</th>
+                    <th className="py-2.5 px-4">{tx("Collaborateur", "Member")}</th>
+                    <th className="py-2.5 px-4">{tx("Rôle", "Role")}</th>
+                    <th className="py-2.5 px-4">{tx("Numéro lié", "Linked Phone")}</th>
+                    <th className="py-2.5 px-4">{tx("NIP", "PIN")}</th>
+                    <th className="py-2.5 px-4 text-right">{tx("Accès téléphonique", "Voice Access")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
@@ -753,15 +752,15 @@ export function SettingsView() {
                       <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-white">
                         {m.first_name} {m.last_name} ({m.email})
                       </td>
-                      <td className="py-2.5 px-4 uppercase text-[10px] font-mono text-slate-500">{m.role}</td>
+                      <td className="py-2.5 px-4 uppercase text-[10px] font-mono text-slate-500">{occupationTitleFromStored(m.role, locale)}</td>
                       <td className="py-2.5 px-4 font-mono text-[11px]">{m.phone || "—"}</td>
                       <td className="py-2.5 px-4">
                         {m.has_pin ? (
                           <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                            <Check className="w-3 h-3" /> {locale.startsWith("fr") ? "Configuré" : "Configured"}
+                            <Check className="w-3 h-3" /> {tx("Configuré", "Configured")}
                           </span>
                         ) : (
-                          <span className="text-slate-400">{locale.startsWith("fr") ? "Non configuré" : "Not set"}</span>
+                          <span className="text-slate-400">{tx("Non configuré", "Not set")}</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-right">
@@ -793,10 +792,10 @@ export function SettingsView() {
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <History className="w-3.5 h-3.5" />
-                {locale.startsWith("fr") ? "Dernières authentifications et événements" : "Recent Authentications & Events"}
+                {tx("Dernières authentifications et événements", "Recent Authentications & Events")}
               </h3>
               <span className="text-[11px] text-slate-400">
-                {locale.startsWith("fr") ? "Secret NIP strictement masqué et non conservé" : "PIN secret strictly redacted"}
+                {tx("Secret NIP strictement masqué et non conservé", "PIN secret strictly redacted")}
               </span>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-white/[0.04] text-xs">
@@ -830,8 +829,8 @@ export function SettingsView() {
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Shield className="w-5 h-5 text-[#0076FF]" />
                 {pinStatus?.has_pin
-                  ? (locale.startsWith("fr") ? "Modifier votre NIP Vocal" : "Change your Voice PIN")
-                  : (locale.startsWith("fr") ? "Créer votre NIP Vocal" : "Create your Voice PIN")}
+                  ? (tx("Modifier votre NIP Vocal", "Change your Voice PIN"))
+                  : (tx("Créer votre NIP Vocal", "Create your Voice PIN"))}
               </h3>
               <button
                 onClick={() => setPinModalOpen(false)}
@@ -842,9 +841,7 @@ export function SettingsView() {
             </div>
 
             <p className="text-xs text-slate-500">
-              {locale.startsWith("fr")
-                ? "Le NIP vocal à 6 chiffres protège vos données confidentielles (Retail, Accounting, CRM interne). Une réauthentification web forte est exigée."
-                : "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required."}
+              {tx("Le NIP vocal à 6 chiffres protège vos données confidentielles (Retail, Accounting, CRM interne). Une réauthentification web forte est exigée.", "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.")}
             </p>
 
             {pinFormError && (
@@ -863,7 +860,7 @@ export function SettingsView() {
             <form onSubmit={handleSavePin} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Nouveau NIP Vocal (6 chiffres)" : "New Voice PIN (6 digits)"}
+                  {tx("Nouveau NIP Vocal (6 chiffres)", "New Voice PIN (6 digits)")}
                 </label>
                 <input
                   type="password"
@@ -880,7 +877,7 @@ export function SettingsView() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Confirmer le NIP" : "Confirm PIN"}
+                  {tx("Confirmer le NIP", "Confirm PIN")}
                 </label>
                 <input
                   type="password"
@@ -897,7 +894,7 @@ export function SettingsView() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Mot de passe actuel du compte (Réauthentification forte)" : "Current account password (Strong re-auth)"}
+                  {tx("Mot de passe actuel du compte (Réauthentification forte)", "Current account password (Strong re-auth)")}
                 </label>
                 <input
                   type="password"
@@ -911,7 +908,7 @@ export function SettingsView() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Numéro de téléphone de liaison (+1...)" : "Telephone number (+1...)"}
+                  {tx("Numéro de téléphone de liaison (+1...)", "Telephone number (+1...)")}
                 </label>
                 <input
                   type="tel"
@@ -928,7 +925,7 @@ export function SettingsView() {
                   onClick={() => setPinModalOpen(false)}
                   className="px-4 py-2 text-xs font-medium rounded-xl border border-slate-300 dark:border-white/20 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
-                  {locale.startsWith("fr") ? "Annuler" : "Cancel"}
+                  {tx("Annuler", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -937,8 +934,8 @@ export function SettingsView() {
                 >
                   <Lock className="w-3.5 h-3.5" />
                   {pinFormBusy
-                    ? (locale.startsWith("fr") ? "Enregistrement..." : "Saving...")
-                    : (locale.startsWith("fr") ? "Confirmer et Sécuriser" : "Confirm and Secure")}
+                    ? (tx("Enregistrement...", "Saving..."))
+                    : (tx("Confirmer et Sécuriser", "Confirm and Secure"))}
                 </button>
               </div>
             </form>

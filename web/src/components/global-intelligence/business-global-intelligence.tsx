@@ -12,6 +12,7 @@ import { TenantActivityMap } from "./tenant-activity-map";
 import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
 
 type MapLayer = "sites" | "clients" | "prospects" | "appointments" | "orders" | "deliveries" | "branches" | "employees" | "warehouses" | "suppliers";
+type OverlayLayer = "revenue" | "sales" | "zones";
 type MapMode = "global" | "live" | "history";
 
 interface CompanySiteMarker extends EarthMarker {
@@ -36,6 +37,12 @@ interface MarkerResponse {
   };
   markers: CompanySiteMarker[];
   unavailable_layers?: Record<string, string>;
+  overlays?: {
+    revenue?: CompanySiteMarker[];
+    sales?: CompanySiteMarker[];
+    zones?: CompanySiteMarker[];
+    unavailable?: Record<string, string>;
+  };
   source_state?: {
     state?: string | null;
     source_type?: string | null;
@@ -69,6 +76,12 @@ const LAYER_COPY: Record<MapLayer, readonly [string, string]> = {
   suppliers: ["Fournisseurs", "Suppliers"],
 };
 
+const OVERLAY_COPY: Record<OverlayLayer, readonly [string, string]> = {
+  revenue: ["Revenus", "Revenue"],
+  sales: ["Ventes", "Sales"],
+  zones: ["Zones", "Zones"],
+};
+
 export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode: Exclude<DataMode, "global">) => void } = {}) {
   const { locale } = useLocale();
   const t = useCallback(
@@ -83,23 +96,41 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [mode, setMode] = useState<MapMode>("global");
   const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches"]);
   const [heatmap, setHeatmap] = useState(false);
+  const [overlays, setOverlays] = useState<OverlayLayer[]>([]);
+  const [streamConnected, setStreamConnected] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const query = new URLSearchParams({ mode, layers: layers.join(",") });
-      const response = await apiFetch(`/api/v1/global-intelligence/snapshot?${query.toString()}`, {
+      const query = new URLSearchParams({ mode, layers: layers.join(","), once: "true" });
+      const stream = await apiFetch(`/api/v1/global-intelligence/stream?${query.toString()}`, {
         cache: "no-store",
       });
-      if (!response.ok) throw new Error("global_intelligence_unavailable");
-      const payload = await response.json() as MarkerResponse;
+      let payload: MarkerResponse | null = null;
+      if (stream.ok && typeof stream.text === "function") {
+        const body = await stream.text();
+        const dataLine = body.split("\n").find((line) => line.startsWith("data: "));
+        if (dataLine) {
+          payload = JSON.parse(dataLine.slice(6)) as MarkerResponse;
+          setStreamConnected(true);
+        }
+      }
+      if (!payload) {
+        const snapshot = await apiFetch(`/api/v1/global-intelligence/snapshot?${query.toString()}`, {
+          cache: "no-store",
+        });
+        if (!snapshot.ok) throw new Error("global_intelligence_unavailable");
+        payload = await snapshot.json() as MarkerResponse;
+        setStreamConnected(false);
+      }
       if (payload.scope !== "tenant_company_sites" && payload.scope !== "tenant_authorized_geography") {
         throw new Error("invalid_scope");
       }
       setData(payload);
       setSelected((current) => payload.markers.find((item) => item.id === current?.id) ?? payload.markers[0] ?? null);
     } catch {
+      setStreamConnected(false);
       setError(t(
         "La cartographie des sites enregistrés est indisponible.",
         "The stored-site map is unavailable.",
@@ -123,7 +154,11 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     return () => window.clearInterval(timer);
   }, []);
 
-  const markers = useMemo(() => data?.markers ?? [], [data]);
+  const markers = useMemo(() => {
+    const base = data?.markers ?? [];
+    const extra = overlays.flatMap((layer) => data?.overlays?.[layer] ?? []);
+    return [...base, ...extra];
+  }, [data, overlays]);
   const countries = useMemo(
     () => data?.kpis?.countries ?? new Set(markers.flatMap((marker) => marker.country ? [marker.country] : [])).size,
     [data, markers],
@@ -215,6 +250,14 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           {t("Couches sans coordonnées enregistrées :", "Layers without stored coordinates:")} {Object.keys(data.unavailable_layers).join(", ")}
         </p>
       )}
+      {data?.overlays?.unavailable && Object.keys(data.overlays.unavailable).length > 0 && (
+        <p role="status" className="text-xs text-slate-500">
+          {t("Superpositions sans coordonnées ou montants enregistrés :", "Overlays without stored coordinates or amounts:")} {Object.keys(data.overlays.unavailable).join(", ")}
+        </p>
+      )}
+      {streamConnected && (
+        <p role="status" className="text-xs text-slate-500">{t("Flux cartographique connecté", "Map stream connected")}</p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {(["global", "live", "history"] as MapMode[]).map((item) => (
@@ -240,6 +283,16 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         <button type="button" onClick={() => setHeatmap((value) => !value)} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10">
           {heatmap ? t("Masquer la densité", "Hide density") : t("Afficher la densité", "Show density")}
         </button>
+        {(Object.keys(OVERLAY_COPY) as OverlayLayer[]).map((layer) => (
+          <button
+            key={layer}
+            type="button"
+            onClick={() => setOverlays((current) => current.includes(layer) ? current.filter((item) => item !== layer) : [...current, layer])}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${overlays.includes(layer) ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
+          >
+            {globalV3Text(locale, OVERLAY_COPY[layer][0], OVERLAY_COPY[layer][1])}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">

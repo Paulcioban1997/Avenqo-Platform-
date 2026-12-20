@@ -248,6 +248,7 @@ class GlobalIntelligenceService:
 
         source_state = self._source_state(tenant)
         view = suggest_scale(markers)
+        overlays = self._overlays(tenant.company_id, company, markers, normalized_mode, crm_allowed)
         return {
             "scope": "tenant_authorized_geography",
             "mode": normalized_mode,
@@ -260,6 +261,7 @@ class GlobalIntelligenceService:
             },
             "layers": requested,
             "unavailable_layers": unavailable,
+            "overlays": overlays,
             "source_state": source_state,
             "view": view,
             "markers": markers,
@@ -497,6 +499,67 @@ class GlobalIntelligenceService:
                 "street": metadata.get("street") if isinstance(metadata.get("street"), str) else None,
             })
         return markers
+
+    def _overlays(
+        self,
+        company_id: UUID,
+        company: Company,
+        markers: list[dict[str, Any]],
+        mode: str,
+        crm_allowed: bool,
+    ) -> dict[str, Any]:
+        order_markers = self._commerce_markers(company_id, company, ["orders"], mode)
+        revenue = []
+        sales = []
+        for marker in order_markers:
+            sales.append({**marker, "id": f"sale:{marker['id']}", "layer": "sales"})
+            amount = marker.get("amount")
+            if amount not in (None, ""):
+                revenue.append({**marker, "id": f"revenue:{marker['id']}", "layer": "revenue"})
+        zone_source = list(markers)
+        if crm_allowed:
+            zone_source.extend(self._crm_markers(company_id, company, list(CRM_LAYERS), mode))
+        zone_source.extend(order_markers)
+        zones = self._zones_from_stored_markers(zone_source)
+        unavailable: dict[str, str] = {}
+        if not revenue:
+            unavailable["revenue"] = "no_stored_coordinates_or_amounts"
+        if not sales:
+            unavailable["sales"] = "no_stored_coordinates"
+        if not zones:
+            unavailable["zones"] = "no_stored_coordinates"
+        return {
+            "revenue": revenue,
+            "sales": sales,
+            "zones": zones,
+            "unavailable": unavailable,
+        }
+
+    def _zones_from_stored_markers(self, markers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for marker in markers:
+            coords = _finite_coord(marker.get("latitude"), marker.get("longitude"))
+            if coords is None:
+                continue
+            country = str(marker.get("country") or "").strip() or "unknown"
+            city = str(marker.get("city") or "").strip()
+            groups.setdefault((country, city), []).append({**marker, "latitude": coords[0], "longitude": coords[1]})
+        zones: list[dict[str, Any]] = []
+        for (country, city), members in groups.items():
+            latitude = sum(item["latitude"] for item in members) / len(members)
+            longitude = sum(item["longitude"] for item in members) / len(members)
+            zones.append({
+                "id": f"zone:{country}:{city or 'unspecified'}",
+                "layer": "zones",
+                "name": city or country,
+                "city": city or None,
+                "country": country,
+                "latitude": latitude,
+                "longitude": longitude,
+                "precision": "stored_coordinate_centroid",
+                "marker_count": len(members),
+            })
+        return zones
 
 
 def crm_layer_allowed(session: Session, tenant: TenantContext, permissions: set[str]) -> bool:

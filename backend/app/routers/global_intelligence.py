@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -107,4 +109,37 @@ def export_global_intelligence(
             "Content-Disposition": "attachment; filename=avenqo-global-data.csv",
             "Cache-Control": "private, no-store",
         },
+    )
+
+
+@router.get("/stream")
+async def stream_global_intelligence(
+    mode: str = Query(default="global"),
+    layers: str | None = Query(default=None),
+    once: bool = Query(default=True),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    payload = global_intelligence_snapshot(
+        response=Response(),
+        mode=mode,
+        layers=layers,
+        identity=identity,
+        tenant=tenant,
+        db=db,
+    )
+
+    async def _gen():
+        yield f"event: snapshot\ndata: {json.dumps(payload, default=str)}\n\n"
+        if once:
+            return
+        while True:
+            await asyncio.sleep(15)
+            yield f"event: heartbeat\ndata: {json.dumps({'connected': True})}\n\n"
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"},
     )

@@ -2,7 +2,7 @@
 
 Date: 2026-12-20  
 Branch: `cursor/avenqo-cosmic-premium-v3-9d53`  
-HEAD: `6abac74bfe9f86c38b2958dff9e96635b7f1e8ed`  
+HEAD: local successor of `d6670b7f745ae91436ad07f79d8a93409d3dc801`  
 Base: `feat/pmc-global-compliance-001-avenqo` (`e5fdb209`)  
 Push / merge / deploy: not performed.
 
@@ -23,9 +23,9 @@ Push / merge / deploy: not performed.
 | Employee language in `ui_preferences` | Done |
 | Globe preserved + canvas map | Done |
 | Occupation display catalog 44 locales | Done; stored titles remain FR/EN |
-| i18n remaining hardcoded strings | Partial; onboarding, team, source selector, command palette, and V3 page titles localized; other surfaces remain |
+| i18n remaining hardcoded strings | V3 employees/settings Owner and Active Modules localized; catalog 1002 keys × 44 locales; I18N13 44/44 |
 | Certification matrices | Rewritten with honest counts |
-| Full backend pytest | FAIL: remainder `91 failed, 3685 passed, 122 skipped, 24 errors` |
+| Full backend pytest | FAIL: remainder `91 failed, 3685 passed, 122 skipped, 24 errors`; remaining 90 failed nodes also fail on `56ac4574` and `2d476a07` |
 | Production / Sandbox deploy | Not authorized |
 
 Official prices unchanged: Base 29.99 CAD / 6,500 / 2 modules; Professional 49.99 CAD / 20,000 / 5; Enterprise custom; 25,000 pack add-on.
