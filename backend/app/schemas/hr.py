@@ -17,6 +17,8 @@ class HREmployeeItem(BaseModel):
     job_title: str
     department: str
     hierarchy_level: str  # "executive" | "management" | "operational"
+    reports_to_user_id: UUID | None = None
+    reports_to_name: str | None = None
     is_active: bool
     has_voice_pin: bool = False
     open_tasks_count: int = 0

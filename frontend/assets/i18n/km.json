@@ -1071,6 +1071,9 @@
     "refresh": "ធ្វើឱ្យស្រស់",
     "industry": "ឧស្សាហកម្ម",
     "notProvided": "មិនបានផ្តល់",
-    "humanResources": "ធនធានមនុស្ស"
+    "humanResources": "ធនធានមនុស្ស",
+    "enterpriseLabel": "ភាពវៃឆ្លាតសហគ្រាស",
+    "predictiveLabel": "ការវិភាគព្យាករណ៍",
+    "comparativeLabel": "ការវិភាគប្រៀបធៀប"
   }
 }

@@ -24,6 +24,7 @@ import {
   getRecommendedThemes,
 } from "@/lib/themes/theme-catalog";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
@@ -32,6 +33,7 @@ export default function OnboardingDesignPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
@@ -114,12 +116,12 @@ export default function OnboardingDesignPage() {
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      setUploadError("Le fichier ne doit pas dépasser 5 Mo.");
+      setUploadError(t("Le fichier ne doit pas dépasser 5 Mo.", "The file must not exceed 5 MB."));
       return;
     }
     const allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
     if (!allowed.includes(file.type)) {
-      setUploadError("Format invalide. Formats acceptés : PNG, JPEG, WebP, SVG.");
+      setUploadError(t("Format invalide. Formats acceptés : PNG, JPEG, WebP, SVG.", "Invalid format. Accepted formats: PNG, JPEG, WebP, SVG."));
       return;
     }
 
@@ -138,11 +140,11 @@ export default function OnboardingDesignPage() {
         body: formData,
       });
 
-      if (!res.ok) throw new Error("Échec de téléversement");
+      if (!res.ok) throw new Error(t("Échec de téléversement", "Upload failed"));
       const data = await res.json();
       setDesignState((prev) => ({ ...prev, [field]: data.asset_url }));
     } catch {
-      setUploadError("Impossible de téléverser l'image. Réessayez.");
+      setUploadError(t("Impossible de téléverser l'image. Réessayez.", "Unable to upload the image. Try again."));
     } finally {
       if (field === "company_logo_url") setIsUploadingLogo(false);
     }
@@ -203,7 +205,7 @@ export default function OnboardingDesignPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
-        Chargement du studio de personnalisation…
+        {t("Chargement du studio de personnalisation…", "Loading the branding studio…")}
       </div>
     );
   }
@@ -214,7 +216,7 @@ export default function OnboardingDesignPage() {
       title={copy.design.title}
       subtitle={copy.design.subtitle}
       onNext={() => void handleSaveAndContinue()}
-      nextLabel="Voir l'Aperçu Interactif"
+      nextLabel={t("Voir l'aperçu interactif", "View interactive preview")}
       saveStatus={saveStatus}
     >
       <div className="space-y-10">
@@ -225,11 +227,11 @@ export default function OnboardingDesignPage() {
               <Sparkles className="w-4 h-4 text-[#00D4FF]" />
               <span>{copy.design.approvedPresetsTitle}</span>
               <span className="ml-2 text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                5 styles recommandés
+                {t("5 styles recommandés", "5 recommended styles")}
               </span>
             </div>
             <div className="flex items-center gap-4 text-xs">
-              <span className="text-slate-400 font-mono">30 disponibles</span>
+              <span className="text-slate-400 font-mono">{t("30 disponibles", "30 available")}</span>
               <button
                 type="button"
                 onClick={handleResetTheme}
@@ -283,17 +285,17 @@ export default function OnboardingDesignPage() {
                         <span
                           className="w-3 h-3 rounded-full border border-white/40 shadow-xs"
                           style={{ backgroundColor: theme.primary_color }}
-                          title="Primaire"
+                          title={copy.design.primaryColor}
                         />
                         <span
                           className="w-3 h-3 rounded-full border border-white/40 shadow-xs"
                           style={{ backgroundColor: theme.secondary_color }}
-                          title="Secondaire"
+                          title={copy.design.secondaryColor}
                         />
                         <span
                           className="w-3 h-3 rounded-full border border-white/40 shadow-xs"
                           style={{ backgroundColor: theme.accent_color }}
-                          title="Accent"
+                          title={copy.design.accentColor}
                         />
                       </div>
                     </div>
@@ -301,7 +303,7 @@ export default function OnboardingDesignPage() {
                     <div className="flex items-center justify-between gap-1">
                       <h4 className="font-bold text-white text-xs truncate">{theme.name}</h4>
                       <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/[0.08] text-slate-300 shrink-0">
-                        {theme.mode === "dark" ? "Sombre" : "Clair"}
+                        {theme.mode === "dark" ? copy.design.filterDark : copy.design.filterLight}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
@@ -348,7 +350,7 @@ export default function OnboardingDesignPage() {
                     modeFilter === "all" ? "bg-[#0076FF] text-white" : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  Tous
+                  {copy.design.filterAll}
                 </button>
                 <button
                   type="button"
@@ -357,7 +359,7 @@ export default function OnboardingDesignPage() {
                     modeFilter === "dark" ? "bg-[#0076FF] text-white" : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  Sombre
+                  {copy.design.filterDark}
                 </button>
                 <button
                   type="button"
@@ -366,7 +368,7 @@ export default function OnboardingDesignPage() {
                     modeFilter === "light" ? "bg-[#0076FF] text-white" : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  Clair
+                  {copy.design.filterLight}
                 </button>
               </div>
 
@@ -374,12 +376,12 @@ export default function OnboardingDesignPage() {
               <div className="hidden lg:inline-flex rounded-xl p-1 bg-slate-900 border border-white/10">
                 {(
                   [
-                    { id: "all", label: "Toutes" },
-                    { id: "corporate", label: "Corporate" },
-                    { id: "luxury", label: "Luxe" },
-                    { id: "tech", label: "Technologie" },
-                    { id: "creative", label: "Créatif" },
-                    { id: "nature", label: "Nature" },
+                    { id: "all", label: t("Toutes", "All") },
+                    { id: "corporate", label: t("Corporate", "Corporate") },
+                    { id: "luxury", label: t("Luxe", "Luxury") },
+                    { id: "tech", label: t("Technologie", "Technology") },
+                    { id: "creative", label: t("Créatif", "Creative") },
+                    { id: "nature", label: t("Nature", "Nature") },
                   ] as const
                 ).map((cat) => (
                   <button
@@ -456,7 +458,7 @@ export default function OnboardingDesignPage() {
                     <div className="flex items-center justify-between gap-1">
                       <h5 className="font-bold text-white text-xs truncate">{theme.name}</h5>
                       <span className="text-[8px] font-mono uppercase px-1 py-0.2 rounded bg-white/[0.06] text-slate-300 shrink-0">
-                        {theme.mode === "dark" ? "Sombre" : "Clair"}
+                        {theme.mode === "dark" ? copy.design.filterDark : copy.design.filterLight}
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5 leading-tight">
@@ -470,7 +472,7 @@ export default function OnboardingDesignPage() {
 
           {filteredThemes.length === 0 && (
             <div className="py-12 text-center text-slate-400 bg-[#0B132B]/30 rounded-2xl border border-white/[0.06]">
-              Aucun thème ne correspond à vos filtres de recherche.
+              {t("Aucun thème ne correspond à vos filtres de recherche.", "No theme matches your search filters.")}
             </div>
           )}
         </div>
@@ -615,14 +617,14 @@ export default function OnboardingDesignPage() {
                     className="px-3.5 py-2 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-white flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     <Upload className="w-4 h-4 text-[#0076FF]" />
-                    <span>{isUploadingLogo ? "Téléversement…" : "Choisir un logo"}</span>
+                    <span>{isUploadingLogo ? t("Téléversement…", "Uploading…") : t("Choisir un logo", "Choose a logo")}</span>
                   </button>
 
                   {designState.company_logo_url && (
                     <div className="w-9 h-9 rounded-xl bg-slate-900 border border-white/15 flex items-center justify-center p-1 overflow-hidden">
                       <img
                         src={designState.company_logo_url}
-                        alt="Logo client"
+                        alt={t("Logo client", "Company logo")}
                         className="w-full h-full object-contain"
                       />
                     </div>
@@ -648,14 +650,14 @@ export default function OnboardingDesignPage() {
                     className="px-3.5 py-2 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-white flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     <Upload className="w-4 h-4 text-purple-400" />
-                    <span>Choisir un emblème</span>
+                    <span>{t("Choisir un emblème", "Choose an emblem")}</span>
                   </button>
 
                   {designState.company_emblem_url && (
                     <div className="w-9 h-9 rounded-xl bg-slate-900 border border-white/15 flex items-center justify-center p-1 overflow-hidden">
                       <img
                         src={designState.company_emblem_url}
-                        alt="Emblème"
+                        alt={t("Emblème", "Emblem")}
                         className="w-full h-full object-contain"
                       />
                     </div>
@@ -676,7 +678,7 @@ export default function OnboardingDesignPage() {
             <div>
               <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider mb-4">
                 <Eye className="w-4 h-4 text-cyan-400" />
-                <span>Aperçu de votre identité</span>
+                <span>{t("Aperçu de votre identité", "Your identity preview")}</span>
               </div>
 
               {/* Mock Dashboard Window */}
@@ -693,7 +695,7 @@ export default function OnboardingDesignPage() {
                     {designState.company_logo_url ? (
                       <img
                         src={designState.company_logo_url}
-                        alt="Logo"
+                        alt={t("Logo", "Logo")}
                         className="h-5 object-contain"
                       />
                     ) : (
@@ -705,7 +707,7 @@ export default function OnboardingDesignPage() {
                       </span>
                     )}
                     <span className="text-xs font-bold">
-                      {designState.display_name || "Votre Entreprise"}
+                      {designState.display_name || t("Votre Entreprise", "Your company")}
                     </span>
                   </div>
 
@@ -727,13 +729,13 @@ export default function OnboardingDesignPage() {
                         designState.mode === "dark" ? "#0B132B" : "#F8FAFC",
                     }}
                   >
-                    <span className="text-[10px] text-slate-400 font-semibold">Chiffre d'affaires</span>
-                    <span className="text-sm font-bold mt-1">45 820 $</span>
+                    <span className="text-[10px] text-slate-400 font-semibold">{t("Aperçu du thème", "Theme preview")}</span>
+                    <span className="text-sm font-bold mt-1">—</span>
                     <span
                       className="text-[9px] font-bold mt-1"
                       style={{ color: designState.accent_color }}
                     >
-                      +18.4% ce mois
+                      {t("Aucune donnée client inventée", "No invented client data")}
                     </span>
                   </div>
 
@@ -745,13 +747,13 @@ export default function OnboardingDesignPage() {
                         designState.mode === "dark" ? "#0B132B" : "#F8FAFC",
                     }}
                   >
-                    <span className="text-[10px] text-slate-400 font-semibold">Commandes actives</span>
-                    <span className="text-sm font-bold mt-1">342</span>
+                    <span className="text-[10px] text-slate-400 font-semibold">{t("Couleurs d'interface", "Interface colors")}</span>
+                    <span className="text-sm font-bold mt-1">—</span>
                     <span
                       className="text-[9px] font-bold mt-1"
                       style={{ color: designState.primary_color }}
                     >
-                      Traitées par IA
+                      {t("Aperçu seulement", "Preview only")}
                     </span>
                   </div>
                 </div>
@@ -763,14 +765,14 @@ export default function OnboardingDesignPage() {
                     className="px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm"
                     style={{ backgroundColor: designState.primary_color }}
                   >
-                    Consulter les prévisions
+                    {t("Aperçu du bouton", "Button preview")}
                   </button>
                 </div>
               </div>
             </div>
 
             <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-300 leading-relaxed">
-              Ce thème sera appliqué instantanément à votre tableau de bord, module Retail, CRM et Central AI dès l'activation finale.
+              {t("Ce thème sera appliqué instantanément à votre tableau de bord, module Retail, CRM et Central AI dès l'activation finale.", "This theme will apply immediately to your dashboard, Retail module, CRM, and Central AI after final activation.")}
             </div>
           </div>
         </div>

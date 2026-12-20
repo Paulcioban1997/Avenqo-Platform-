@@ -1071,6 +1071,9 @@
     "refresh": "새로 고침",
     "industry": "산업",
     "notProvided": "제공되지 않음",
-    "humanResources": "인사 관리"
+    "humanResources": "인사 관리",
+    "enterpriseLabel": "엔터프라이즈 인텔리전스",
+    "predictiveLabel": "예측 분석",
+    "comparativeLabel": "비교 분석"
   }
 }

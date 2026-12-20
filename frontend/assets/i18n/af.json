@@ -1071,6 +1071,9 @@
     "refresh": "Verfris",
     "industry": "Nywerheid",
     "notProvided": "verskaf nie",
-    "humanResources": "Menslike hulpbronne"
+    "humanResources": "Menslike hulpbronne",
+    "enterpriseLabel": "Ondernemingsintelligensie",
+    "predictiveLabel": "Voorspellende ontledings",
+    "comparativeLabel": "Vergelykende ontledings"
   }
 }

@@ -1071,6 +1071,9 @@
     "refresh": "تازہ کریں",
     "industry": "صنعت",
     "notProvided": "فراہم نہیں کیا گیا",
-    "humanResources": "انسانی وسائل"
+    "humanResources": "انسانی وسائل",
+    "enterpriseLabel": "ادارہ جاتی ذہانت",
+    "predictiveLabel": "پیش گوئی تجزیات",
+    "comparativeLabel": "تقابلی تجزیات"
   }
 }

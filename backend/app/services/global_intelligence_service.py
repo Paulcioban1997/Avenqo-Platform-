@@ -14,17 +14,33 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models.company import Company
+from backend.app.models.commerce_connection import NormalizedCommerceRecord
 from backend.app.models.crm import CRMAddress, CRMAppointment, CRMClient, CRMLead
+from backend.app.models.tax_intelligence import TaxEstablishment
+from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
+from backend.app.services.retail_source_service import RetailSourceService
 from shared.ai_engine.contracts import TenantContext
 
+CRM_LAYERS = ("clients", "prospects", "appointments")
+COMMERCE_LAYERS = ("orders", "deliveries")
+COORDINATE_LAYERS = ("branches", "employees", "warehouses", "suppliers")
 ALLOWED_LAYERS = (
     "sites",
-    "clients",
-    "prospects",
-    "appointments",
+    *CRM_LAYERS,
+    *COMMERCE_LAYERS,
+    *COORDINATE_LAYERS,
 )
 ALLOWED_MODES = ("global", "live", "history")
+_DELIVERY_STATUSES = {
+    "fulfilled",
+    "partial",
+    "partially_fulfilled",
+    "shipped",
+    "in_transit",
+    "delivered",
+    "completed",
+}
 
 
 def _finite_coord(latitude: Any, longitude: Any) -> tuple[float, float] | None:
@@ -36,6 +52,24 @@ def _finite_coord(latitude: Any, longitude: Any) -> tuple[float, float] | None:
     if not (-90 <= lat <= 90 and -180 <= lng <= 180):
         return None
     return lat, lng
+
+
+def stored_coords_from_mapping(payload: Any) -> tuple[float, float] | None:
+    if not isinstance(payload, dict):
+        return None
+    for lat_key, lng_key in (
+        ("latitude", "longitude"),
+        ("lat", "lng"),
+        ("customer_latitude", "customer_longitude"),
+        ("shipping_latitude", "shipping_longitude"),
+    ):
+        coords = _finite_coord(payload.get(lat_key), payload.get(lng_key))
+        if coords is not None:
+            return coords
+    nested = payload.get("shipping") if isinstance(payload.get("shipping"), dict) else None
+    if nested:
+        return stored_coords_from_mapping(nested)
+    return None
 
 
 def stored_company_site_marker(company: Company) -> dict[str, Any] | None:
@@ -142,6 +176,21 @@ def suggest_scale(markers: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _parse_timestamp(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        stamp = value
+    elif isinstance(value, str) and value.strip():
+        try:
+            stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp
+
+
 class GlobalIntelligenceService:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -171,14 +220,33 @@ class GlobalIntelligenceService:
             if site:
                 markers.append(site)
 
-        crm_layers = [layer for layer in requested if layer != "sites"]
+        crm_layers = [layer for layer in requested if layer in CRM_LAYERS]
         if crm_layers and not crm_allowed:
             for layer in crm_layers:
                 unavailable[layer] = "crm_module_or_permission_required"
         elif crm_layers:
             markers.extend(self._crm_markers(tenant.company_id, company, crm_layers, normalized_mode))
 
-        # Never accept caller GPS or fabricate a point for an empty tenant.
+        commerce_layers = [layer for layer in requested if layer in COMMERCE_LAYERS]
+        if commerce_layers:
+            commerce_markers = self._commerce_markers(tenant.company_id, company, commerce_layers, normalized_mode)
+            markers.extend(commerce_markers)
+            plotted = {item["layer"] for item in commerce_markers}
+            for layer in commerce_layers:
+                if layer not in plotted:
+                    unavailable[layer] = "no_stored_coordinates"
+
+        if "branches" in requested:
+            branch_markers = self._branch_markers(tenant.company_id, company)
+            markers.extend(branch_markers)
+            if not branch_markers:
+                unavailable["branches"] = "no_stored_coordinates"
+
+        for layer in ("employees", "warehouses", "suppliers"):
+            if layer in requested:
+                unavailable[layer] = "no_stored_coordinates"
+
+        source_state = self._source_state(tenant)
         view = suggest_scale(markers)
         return {
             "scope": "tenant_authorized_geography",
@@ -192,6 +260,7 @@ class GlobalIntelligenceService:
             },
             "layers": requested,
             "unavailable_layers": unavailable,
+            "source_state": source_state,
             "view": view,
             "markers": markers,
             "kpis": {
@@ -200,8 +269,47 @@ class GlobalIntelligenceService:
                 "client_count": sum(1 for item in markers if item["layer"] == "clients"),
                 "prospect_count": sum(1 for item in markers if item["layer"] == "prospects"),
                 "appointment_count": sum(1 for item in markers if item["layer"] == "appointments"),
+                "order_count": sum(1 for item in markers if item["layer"] == "orders"),
+                "delivery_count": sum(1 for item in markers if item["layer"] == "deliveries"),
+                "branch_count": sum(1 for item in markers if item["layer"] == "branches"),
                 "countries": len({item.get("country") for item in markers if item.get("country")}),
             },
+        }
+
+    def _source_state(self, tenant: TenantContext) -> dict[str, Any]:
+        try:
+            context = RetailSourceService(self._session).context(tenant)
+        except Exception:
+            return {
+                "state": "SOURCE_UNAVAILABLE",
+                "source_type": None,
+                "source_id": None,
+                "freshness": "UNAVAILABLE",
+                "last_synchronized_at": None,
+            }
+        selected_ids = {str(item) for item in (context.get("selected_source_ids") or []) if item}
+        if context.get("source_id"):
+            selected_ids.add(str(context["source_id"]))
+        stamps: list[datetime] = []
+        for source in context.get("sources") or ():
+            source_id = str(getattr(source, "source_id", "") or "")
+            if selected_ids and source_id not in selected_ids:
+                continue
+            stamp = _parse_timestamp(getattr(source, "last_synchronized_at", None))
+            if stamp is not None:
+                stamps.append(stamp)
+        last_sync = max(stamps) if stamps else None
+        freshness = DataFreshnessService().evaluate(
+            source=str(context.get("source_type") or "") or None,
+            last_updated_at=last_sync,
+            source_available=context.get("state") == "READY",
+        )
+        return {
+            "state": context.get("state"),
+            "source_type": context.get("source_type"),
+            "source_id": str(context["source_id"]) if context.get("source_id") else None,
+            "freshness": freshness.freshness_status,
+            "last_synchronized_at": last_sync.isoformat() if last_sync else None,
         }
 
     def _crm_markers(
@@ -297,6 +405,97 @@ class GlobalIntelligenceService:
                     )
                     if marker:
                         markers.append(marker)
+        return markers
+
+    def _commerce_markers(
+        self,
+        company_id: UUID,
+        company: Company,
+        layers: list[str],
+        mode: str,
+    ) -> list[dict[str, Any]]:
+        now = datetime.now(timezone.utc)
+        records = self._session.scalars(
+            select(NormalizedCommerceRecord).where(
+                NormalizedCommerceRecord.company_id == company_id,
+                NormalizedCommerceRecord.deleted.is_(False),
+                NormalizedCommerceRecord.is_demo.is_(False),
+                NormalizedCommerceRecord.entity_type.in_(("order", "orders")),
+            )
+        )
+        markers: list[dict[str, Any]] = []
+        for record in records:
+            data = record.normalized_data if isinstance(record.normalized_data, dict) else {}
+            coords = stored_coords_from_mapping(data)
+            if coords is None:
+                continue
+            stamp = _parse_timestamp(data.get("order_timestamp") or data.get("updated_at")) or record.source_updated_at
+            if stamp is not None and stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            if mode == "live" and stamp is not None and stamp < now - timedelta(hours=24):
+                continue
+            if mode == "history" and stamp is not None and stamp >= now - timedelta(hours=24):
+                continue
+            latitude, longitude = coords
+            name = str(data.get("order_id") or record.source_record_id)
+            country = data.get("customer_country") if isinstance(data.get("customer_country"), str) else company.country
+            city = data.get("customer_city") if isinstance(data.get("customer_city"), str) else None
+            amount = data.get("total_amount")
+            stored_amount = str(amount) if amount not in (None, "") else None
+            if "orders" in layers:
+                markers.append({
+                    "id": f"order:{record.id}",
+                    "layer": "orders",
+                    "name": name,
+                    "city": city,
+                    "country": country,
+                    "timezone": company.timezone,
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "precision": "stored_provider_coordinates",
+                    "street": data.get("customer_street") if isinstance(data.get("customer_street"), str) else None,
+                    "amount": stored_amount,
+                })
+            status = str(data.get("fulfillment_status") or "").strip().lower()
+            if "deliveries" in layers and status in _DELIVERY_STATUSES:
+                markers.append({
+                    "id": f"delivery:{record.id}",
+                    "layer": "deliveries",
+                    "name": name,
+                    "city": city,
+                    "country": country,
+                    "timezone": company.timezone,
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "precision": "stored_provider_coordinates",
+                    "street": data.get("customer_street") if isinstance(data.get("customer_street"), str) else None,
+                    "amount": stored_amount,
+                })
+        return markers
+
+    def _branch_markers(self, company_id: UUID, company: Company) -> list[dict[str, Any]]:
+        markers: list[dict[str, Any]] = []
+        establishments = self._session.scalars(
+            select(TaxEstablishment).where(TaxEstablishment.company_id == company_id)
+        )
+        for establishment in establishments:
+            metadata = establishment.metadata_json if isinstance(establishment.metadata_json, dict) else {}
+            coords = stored_coords_from_mapping(metadata)
+            if coords is None:
+                continue
+            latitude, longitude = coords
+            markers.append({
+                "id": f"branch:{establishment.id}",
+                "layer": "branches",
+                "name": establishment.label,
+                "city": metadata.get("city") if isinstance(metadata.get("city"), str) else None,
+                "country": establishment.country_code or company.country,
+                "timezone": company.timezone,
+                "latitude": latitude,
+                "longitude": longitude,
+                "precision": "stored_address",
+                "street": metadata.get("street") if isinstance(metadata.get("street"), str) else None,
+            })
         return markers
 
 

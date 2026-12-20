@@ -155,6 +155,7 @@ class UserResponse(BaseModel):
     is_active: bool
     is_platform_admin: bool = False
     email_verified_at: datetime | None
+    reports_to_user_id: UUID | None = None
 
 
 class OrganizationMembershipResponse(BaseModel):

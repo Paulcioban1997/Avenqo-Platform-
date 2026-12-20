@@ -248,7 +248,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/legal", label: chrome.legal, icon: FileScan, moduleKey: "legal", permissions: ["ai:use"] },
     { href: "/chatbots", label: t.navigation.chatbotsAi, icon: MessagesSquare, moduleKey: "chatbots", permissions: ["ai:use"] },
     { href: "/automations", label: t.navigation.automations, icon: Zap, moduleKey: "workflow", permissions: ["ai:use", "modules:manage"] },
-    { href: "/trading", label: "Trading", icon: LineChart, moduleKey: "trading", permissions: ["trading:read"] },
+    { href: "/trading", label: globalV3Text(locale, "Trading", "Trading"), icon: LineChart, moduleKey: "trading", permissions: ["trading:read"] },
   ];
 
   const aiModules = allAiModules.filter(filterByEntitlements);

@@ -1128,7 +1128,7 @@ function withoutAiSuffix(value: string): string {
   return value.replace(/\s+(AI|IA|KI|ИИ|ШІ)$/u, "").replace(/^(AI|IA)\s+/u, "").trim();
 }
 
-const SHELL_SECTIONS = ["dashboard", "shell", "navigation"] as const;
+const SHELL_SECTIONS = ["dashboard", "shell", "navigation", "commandPalette"] as const;
 
 /** Shell and dashboard strings that would otherwise stay English in a non-English locale. */
 function withGlobalV3Fallbacks(translations: AppTranslations, locale: string): AppTranslations {

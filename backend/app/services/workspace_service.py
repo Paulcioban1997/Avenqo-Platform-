@@ -1017,7 +1017,17 @@ class WorkspaceService:
             "department": user.department,
             "is_active": user.is_active,
             "responsibilities": [row.title for row in responsibilities],
+            "reports_to_user_id": self._reports_to(user),
         }
+
+    def _reports_to(self, user: User) -> str | None:
+        membership = self._session.scalar(select(CompanyMembership).where(
+            CompanyMembership.user_id == user.id,
+            CompanyMembership.company_id == user.company_id,
+        ))
+        if membership is None or membership.reports_to_user_id is None:
+            return None
+        return str(membership.reports_to_user_id)
 
     @staticmethod
     def _task_payload(task: EmployeeTask) -> dict:

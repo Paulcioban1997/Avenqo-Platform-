@@ -11,7 +11,7 @@ import { formatZonedDateTime, isDaylightAt } from "./solar-position";
 import { TenantActivityMap } from "./tenant-activity-map";
 import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
 
-type MapLayer = "sites" | "clients" | "prospects" | "appointments";
+type MapLayer = "sites" | "clients" | "prospects" | "appointments" | "orders" | "deliveries" | "branches" | "employees" | "warehouses" | "suppliers";
 type MapMode = "global" | "live" | "history";
 
 interface CompanySiteMarker extends EarthMarker {
@@ -21,6 +21,7 @@ interface CompanySiteMarker extends EarthMarker {
   layer?: string;
   street?: string | null;
   precision?: string | null;
+  amount?: string | null;
 }
 
 interface MarkerResponse {
@@ -35,6 +36,13 @@ interface MarkerResponse {
   };
   markers: CompanySiteMarker[];
   unavailable_layers?: Record<string, string>;
+  source_state?: {
+    state?: string | null;
+    source_type?: string | null;
+    source_id?: string | null;
+    freshness?: string | null;
+    last_synchronized_at?: string | null;
+  };
   kpis?: {
     marker_count: number;
     site_count: number;
@@ -46,7 +54,20 @@ interface MarkerResponse {
   view?: { scale: string };
 }
 
-const LAYERS: MapLayer[] = ["sites", "clients", "prospects", "appointments"];
+const LAYERS: MapLayer[] = ["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches", "employees", "warehouses", "suppliers"];
+
+const LAYER_COPY: Record<MapLayer, readonly [string, string]> = {
+  sites: ["Sites", "Sites"],
+  clients: ["Clients", "Clients"],
+  prospects: ["Prospects", "Prospects"],
+  appointments: ["Rendez-vous", "Appointments"],
+  orders: ["Commandes", "Orders"],
+  deliveries: ["Livraisons", "Deliveries"],
+  branches: ["Succursales", "Branches"],
+  employees: ["Employés", "Employees"],
+  warehouses: ["Entrepôts", "Warehouses"],
+  suppliers: ["Fournisseurs", "Suppliers"],
+};
 
 export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode: Exclude<DataMode, "global">) => void } = {}) {
   const { locale } = useLocale();
@@ -60,7 +81,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
   const [mode, setMode] = useState<MapMode>("global");
-  const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments"]);
+  const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches"]);
   const [heatmap, setHeatmap] = useState(false);
 
   const load = useCallback(async () => {
@@ -170,6 +191,30 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       </div>
 
       {error && <p role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
+      {data?.source_state?.state && data.source_state.state !== "READY" && (
+        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
+          {data.source_state.state === "SOURCE_DISCONNECTED"
+            ? t("La source sélectionnée est déconnectée. Les marqueurs restent limités aux coordonnées déjà enregistrées.", "The selected source is disconnected. Markers stay limited to coordinates already stored.")
+            : data.source_state.state === "SOURCE_ERROR"
+              ? t("La source sélectionnée est en erreur. Aucune position n’est inventée.", "The selected source is in error. No position is invented.")
+              : data.source_state.state === "NO_SELECTION" || data.source_state.state === "NO_SOURCES"
+                ? t("Aucune source active n’est sélectionnée.", "No active source is selected.")
+                : t("La source sélectionnée n’est pas prête.", "The selected source is not ready.")}
+        </p>
+      )}
+      {data?.source_state?.state === "READY" && data.source_state.freshness === "STALE" && (
+        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
+          {t(
+            "La source sélectionnée est périmée. Les marqueurs restent limités aux coordonnées déjà enregistrées.",
+            "The selected source is stale. Markers stay limited to coordinates already stored.",
+          )}
+        </p>
+      )}
+      {data?.unavailable_layers && Object.keys(data.unavailable_layers).length > 0 && (
+        <p role="status" className="text-xs text-slate-500">
+          {t("Couches sans coordonnées enregistrées :", "Layers without stored coordinates:")} {Object.keys(data.unavailable_layers).join(", ")}
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {(["global", "live", "history"] as MapMode[]).map((item) => (
@@ -189,10 +234,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             onClick={() => toggleLayer(layer)}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${layers.includes(layer) ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
           >
-            {layer === "sites" ? globalV3Text(locale, "Sites", "Sites")
-              : layer === "clients" ? globalV3Text(locale, "Clients", "Clients")
-                : layer === "prospects" ? globalV3Text(locale, "Prospects", "Prospects")
-                  : globalV3Text(locale, "Rendez-vous", "Appointments")}
+            {globalV3Text(locale, LAYER_COPY[layer][0], LAYER_COPY[layer][1])}
           </button>
         ))}
         <button type="button" onClick={() => setHeatmap((value) => !value)} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10">
@@ -251,6 +293,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               <Detail label={t("Pays", "Country")} value={selected.country} />
               <Detail label={t("Ville", "City")} value={selected.city || t("non renseigné", "not provided")} />
               {selected.street ? <Detail label={t("Adresse", "Address")} value={selected.street} /> : null}
+              {selected.amount ? <Detail label={t("Montant enregistré", "Stored amount")} value={selected.amount} /> : null}
               <Detail label={t("Fuseau horaire", "Timezone")} value={selected.timezone} />
               <Detail
                 label={t("Heure locale", "Local time")}

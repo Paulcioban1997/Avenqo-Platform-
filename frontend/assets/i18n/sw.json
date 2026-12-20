@@ -1071,6 +1071,9 @@
     "refresh": "Onyesha upya",
     "industry": "Viwanda",
     "notProvided": "haijatolewa",
-    "humanResources": "Rasilimali watu"
+    "humanResources": "Rasilimali watu",
+    "enterpriseLabel": "Akili ya biashara",
+    "predictiveLabel": "Uchambuzi wa utabiri",
+    "comparativeLabel": "Uchambuzi linganishi"
   }
 }

@@ -1071,6 +1071,9 @@
     "refresh": "Vernieuwen",
     "industry": "Branche",
     "notProvided": "niet opgegeven",
-    "humanResources": "Personeelszaken"
+    "humanResources": "Personeelszaken",
+    "enterpriseLabel": "Bedrijfsintelligentie",
+    "predictiveLabel": "Voorspellende analyses",
+    "comparativeLabel": "Vergelijkende analyses"
   }
 }

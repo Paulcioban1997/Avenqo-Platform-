@@ -1071,6 +1071,9 @@
     "refresh": "I-refresh",
     "industry": "Industriya",
     "notProvided": "hindi ibinigay",
-    "humanResources": "Yamang-tao"
+    "humanResources": "Yamang-tao",
+    "enterpriseLabel": "Katalinuhan ng negosyo",
+    "predictiveLabel": "Paghuhulang pagsusuri",
+    "comparativeLabel": "Paghahambing na pagsusuri"
   }
 }

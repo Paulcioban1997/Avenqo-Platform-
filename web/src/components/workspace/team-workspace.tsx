@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { useSession } from "@/lib/session-context";
 import {
   ACCESS_SUMMARY,
@@ -12,6 +13,7 @@ import {
   invitationFromResponsibility,
   occupationDepartment,
   occupationTitle,
+  occupationTitleFromStored,
   responsibilityById,
 } from "@/lib/workspace/company-responsibilities";
 import {
@@ -44,6 +46,7 @@ type Member = {
   department: string | null;
   is_active?: boolean;
   responsibilities: string[];
+  reports_to_user_id?: string | null;
 };
 
 type PendingInvite = {
@@ -74,7 +77,7 @@ type Briefing = {
 
 export function TeamWorkspace() {
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
   const { identity } = useSession();
   const canManage = Boolean(identity?.user.permissions?.includes("users:manage"));
   const isOwner = identity?.user.role === "owner";
@@ -120,11 +123,11 @@ export function TeamWorkspace() {
       }
       setError("");
     } catch {
-      setError(fr ? "Impossible de charger l'espace équipe." : "Unable to load the team workspace.");
+      setError(t("Impossible de charger l'espace équipe.", "Unable to load the team workspace."));
     } finally {
       setLoading(false);
     }
-  }, [fr]);
+  }, [locale]);
 
   useEffect(() => {
     void load();
@@ -140,7 +143,7 @@ export function TeamWorkspace() {
     try {
       const rawList = inviteEmail.split(/[\s,;]+/).map((s) => s.trim()).filter((s) => s.includes("@"));
       if (rawList.length === 0) {
-        setError(fr ? "Veuillez entrer une adresse courriel valide." : "Please enter a valid email address.");
+        setError(t("Veuillez entrer une adresse courriel valide.", "Please enter a valid email address."));
         setInviting(false);
         return;
       }
@@ -166,12 +169,8 @@ export function TeamWorkspace() {
           const emailed = deliveries.length > 0 && deliveries.every((item: string | undefined) => item === "email");
           setSuccessNotice(
             emailed
-              ? (fr
-                ? `${rawList.length} invitations ont été envoyées par courriel.`
-                : `${rawList.length} invitations were sent by email.`)
-              : (fr
-                ? "L'invitation n'a pas été envoyée au destinataire."
-                : "The invitation was not emailed to the recipient.")
+              ? `${rawList.length} ${t("invitations ont été envoyées par courriel.", "invitations were sent by email.")}`
+              : t("L'invitation n'a pas été envoyée au destinataire.", "The invitation was not emailed to the recipient.")
           );
           setInviteEmail("");
           setInviteResponsibilityId(DEFAULT_RESPONSIBILITY_ID);
@@ -193,12 +192,8 @@ export function TeamWorkspace() {
           payload = await response.json();
           setSuccessNotice(
             payload?.delivery === "email"
-              ? (fr
-                ? `Invitation envoyée à ${rawList[0]}.`
-                : `Invitation emailed to ${rawList[0]}.`)
-              : (fr
-                ? "L'invitation n'a pas été envoyée au destinataire."
-                : "The invitation was not emailed to the recipient.")
+              ? `${t("Invitation envoyée à", "Invitation emailed to")} ${rawList[0]}.`
+              : t("L'invitation n'a pas été envoyée au destinataire.", "The invitation was not emailed to the recipient.")
           );
           setInviteEmail("");
           setInviteResponsibilityId(DEFAULT_RESPONSIBILITY_ID);
@@ -209,15 +204,13 @@ export function TeamWorkspace() {
       if (err instanceof ApiRequestError) {
         if (err.status === 409) {
           setError(
-            fr
-              ? "Limite d'utilisateurs de votre forfait atteinte. Améliorez votre abonnement pour inviter plus d'employés."
-              : "Subscription user limit reached. Upgrade your plan to invite more employees."
+            t("Limite d'utilisateurs de votre forfait atteinte. Améliorez votre abonnement pour inviter plus d'employés.", "Subscription user limit reached. Upgrade your plan to invite more employees.")
           );
         } else {
-          setError(err.publicMessage || (fr ? "Échec de l'envoi de l'invitation." : "Failed to send invitation."));
+          setError(err.publicMessage || (t("Échec de l'envoi de l'invitation.", "Failed to send invitation.")));
         }
       } else {
-        setError(fr ? "Erreur de connexion au serveur." : "Server connection error.");
+        setError(t("Erreur de connexion au serveur.", "Server connection error."));
       }
     } finally {
       setInviting(false);
@@ -249,9 +242,9 @@ export function TeamWorkspace() {
       }
     } catch (err) {
       if (err instanceof ApiRequestError) {
-        setError(err.publicMessage || (fr ? "Impossible de créer la tâche." : "Failed to create task."));
+        setError(err.publicMessage || (t("Impossible de créer la tâche.", "Failed to create task.")));
       } else {
-        setError(fr ? "Erreur de création de tâche." : "Task creation error.");
+        setError(t("Erreur de création de tâche.", "Task creation error."));
       }
     } finally {
       setCreatingTask(false);
@@ -269,7 +262,7 @@ export function TeamWorkspace() {
         );
       }
     } catch {
-      setError(fr ? "Impossible de terminer la tâche." : "Failed to complete task.");
+      setError(t("Impossible de terminer la tâche.", "Failed to complete task."));
     }
   };
 
@@ -280,21 +273,19 @@ export function TeamWorkspace() {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-widest text-[#0076FF] dark:text-[#00D4FF]">
-              Avenqo Team Workspace
+              {t("Espace équipe Avenqo", "Avenqo Team Workspace")}
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-medium">
-              {team.length} {fr ? "Collaborateurs" : "Team Members"}
+              {team.length} {t("Collaborateurs", "Team Members")}
             </span>
           </div>
           <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            {fr ? "Équipe & Responsabilités" : "Team & Responsibilities"}
+            {t("Équipe & Responsabilités", "Team & Responsibilities")}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {identity?.company.name
-              ? `${identity.company.name}${identity.user.job_title ? ` · ${identity.user.job_title}` : ""}`
-              : (fr
-                ? "Gestion des invitations, rôles, permissions et tâches assignées."
-                : "Employee invitations, roles, permissions, and assigned tasks.")}
+              ? `${identity.company.name}${identity.user.job_title ? ` · ${occupationTitleFromStored(identity.user.job_title, locale)}` : ""}`
+              : t("Gestion des invitations, rôles, permissions et tâches assignées.", "Employee invitations, roles, permissions, and assigned tasks.")}
           </p>
         </div>
 
@@ -303,7 +294,7 @@ export function TeamWorkspace() {
             onClick={() => void load()}
             disabled={loading}
             className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition"
-            title={fr ? "Actualiser" : "Refresh"}
+            title={t("Actualiser", "Refresh")}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -312,7 +303,7 @@ export function TeamWorkspace() {
             className="flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-50 transition"
           >
             <Plus className="w-4 h-4" />
-            <span>{fr ? "Nouvelle tâche" : "New Task"}</span>
+            <span>{t("Nouvelle tâche", "New Task")}</span>
           </button>
           {canManage && <button
             id="invite-member-button"
@@ -320,7 +311,7 @@ export function TeamWorkspace() {
             className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00D4FF] text-white shadow-md hover:shadow-lg transition"
           >
             <UserPlus className="w-4 h-4" />
-            <span>{fr ? "Inviter un collaborateur" : "Invite Employee"}</span>
+            <span>{t("Inviter un collaborateur", "Invite Employee")}</span>
           </button>}
         </div>
       </header>
@@ -344,7 +335,7 @@ export function TeamWorkspace() {
         <section className="rounded-3xl border border-blue-100 dark:border-blue-900/40 bg-gradient-to-r from-blue-50/60 to-white dark:from-blue-950/20 dark:to-[#0B132B] p-6 shadow-xs space-y-3">
           <div className="flex items-center gap-2 text-blue-900 dark:text-blue-200 font-bold text-sm">
             <Sparkles className="w-4 h-4 text-[#0076FF]" />
-            <span>{fr ? `Priorités du jour — ${briefing.job_title}` : `Today's Priorities — ${briefing.job_title}`}</span>
+            <span>{`${t("Priorités du jour", "Today's Priorities")} — ${occupationTitleFromStored(briefing.job_title, locale)}`}</span>
           </div>
           <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
             {briefing.recommendations.map((item, idx) => (
@@ -355,7 +346,7 @@ export function TeamWorkspace() {
             ))}
             {briefing.recommendations.length === 0 && (
               <li className="text-slate-500 italic">
-                {fr ? "Aucune alerte opérationnelle en cours." : "No current operational alerts."}
+                {t("Aucune alerte opérationnelle en cours.", "No current operational alerts.")}
               </li>
             )}
           </ul>
@@ -369,7 +360,7 @@ export function TeamWorkspace() {
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2.5 font-bold text-slate-900 dark:text-white text-base">
               <Users className="w-5 h-5 text-[#0076FF]" />
-              <span>{fr ? "Membres de l'entreprise" : "Team Members"}</span>
+              <span>{t("Membres de l'entreprise", "Team Members")}</span>
             </div>
             <span className="text-xs px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
               {team.length}
@@ -388,7 +379,12 @@ export function TeamWorkspace() {
                       {member.first_name} {member.last_name}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5">
-                      {member.job_title} · {member.department || (fr ? "Général" : "General")}
+                      {occupationTitleFromStored(member.job_title, locale)} · {member.department || (t("Général", "General"))}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5">
+                      {globalV3Text(locale, "Relève de", "Reports to")}: {team.find((item) => item.id === member.reports_to_user_id)?.first_name
+                        ? `${team.find((item) => item.id === member.reports_to_user_id)?.first_name} ${team.find((item) => item.id === member.reports_to_user_id)?.last_name}`
+                        : globalV3Text(locale, "Non assigné", "Unassigned")}
                     </p>
                     {canManage && member.email && (
                       <p className="text-xs text-slate-500 dark:text-slate-400 break-all">{member.email}</p>
@@ -398,7 +394,7 @@ export function TeamWorkspace() {
 
                 <div className="flex flex-wrap items-center gap-2 pl-[52px]">
                   <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase">
-                    {member.job_title || member.role}
+                    {occupationTitleFromStored(member.job_title || member.role, locale)}
                   </span>
                   {isOwner && member.role !== "owner" && member.id !== identity?.user.id && (
                     <button
@@ -411,8 +407,29 @@ export function TeamWorkspace() {
                         setError("");
                       }}
                     >
-                      {fr ? "Corriger l'adresse" : "Correct the address"}
+                      {t("Corriger l'adresse", "Correct the address")}
                     </button>
+                  )}
+                  {canManage && member.role !== "owner" && member.id !== identity?.user.id && (
+                    <label className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                      {globalV3Text(locale, "Relève de", "Reports to")}
+                      <select
+                        className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] dark:border-slate-700 dark:bg-slate-900"
+                        value={member.reports_to_user_id ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value || null;
+                          void apiFetch(`/api/v1/employees/${member.id}`, {
+                            method: "PATCH",
+                            body: JSON.stringify({ reports_to_user_id: value }),
+                          }).then(() => load());
+                        }}
+                      >
+                        <option value="">{globalV3Text(locale, "Non assigné", "Unassigned")}</option>
+                        {team.filter((item) => item.id !== member.id).map((item) => (
+                          <option key={item.id} value={item.id}>{item.first_name} {item.last_name}</option>
+                        ))}
+                      </select>
+                    </label>
                   )}
                   {canManage && member.role !== "owner" && member.id !== identity?.user.id && (
                     <button
@@ -425,7 +442,7 @@ export function TeamWorkspace() {
                         }).then(() => load());
                       }}
                     >
-                      {member.is_active === false ? (fr ? "Réactiver" : "Restore") : (fr ? "Retirer l'accès" : "Remove access")}
+                      {member.is_active === false ? (t("Réactiver", "Restore")) : (t("Retirer l'accès", "Remove access"))}
                     </button>
                   )}
                 </div>
@@ -445,22 +462,20 @@ export function TeamWorkspace() {
                       {initials}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-slate-900 dark:text-white text-sm break-words">{invite.job_title}</p>
+                      <p className="font-bold text-slate-900 dark:text-white text-sm break-words">{occupationTitleFromStored(invite.job_title, locale)}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 break-all mt-0.5">
                         {invite.email}
                       </p>
                       {invite.member_name && (
                         <p className="text-[11px] text-amber-700 dark:text-amber-300 break-words">
-                          {fr
-                            ? `Cette adresse appartient déjà à ${invite.member_name}. Corrigez d'abord son accès.`
-                            : `This address already belongs to ${invite.member_name}. Correct that access first.`}
+                          {`${t("Cette adresse appartient déjà à", "This address already belongs to")} ${invite.member_name}. ${t("Corrigez d'abord son accès.", "Correct that access first.")}`}
                         </p>
                       )}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pl-[52px]">
                     <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase">
-                      {invite.job_title}
+                      {occupationTitleFromStored(invite.job_title, locale)}
                     </span>
                     <button
                       type="button"
@@ -469,7 +484,7 @@ export function TeamWorkspace() {
                         void apiFetch(`/api/v1/workspace/invitations/${invite.id}/revoke`, { method: "POST" }).then(() => load());
                       }}
                     >
-                      {fr ? "Révoquer" : "Revoke"}
+                      {t("Révoquer", "Revoke")}
                     </button>
                   </div>
                 </div>
@@ -483,16 +498,16 @@ export function TeamWorkspace() {
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2.5 font-bold text-slate-900 dark:text-white text-base">
               <Briefcase className="w-5 h-5 text-purple-600" />
-              <span>{fr ? "Missions & Tâches assignées" : "Assigned Tasks"}</span>
+              <span>{t("Missions & Tâches assignées", "Assigned Tasks")}</span>
             </div>
             <span className="text-xs px-2.5 py-1 rounded-full bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-mono">
-              {tasks.filter((t) => t.status !== "done").length} {fr ? "en cours" : "open"}
+              {tasks.filter((t) => t.status !== "done").length} {t("en cours", "open")}
             </span>
           </div>
 
           {tasks.length === 0 && !loading && (
             <div className="py-8 text-center text-xs text-slate-400">
-              {fr ? "Aucune tâche assignée pour le moment." : "No tasks assigned yet."}
+              {t("Aucune tâche assignée pour le moment.", "No tasks assigned yet.")}
             </div>
           )}
 
@@ -521,12 +536,12 @@ export function TeamWorkspace() {
                       onClick={() => void handleCompleteTask(task.id)}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 hover:bg-emerald-100 transition shrink-0"
                     >
-                      {fr ? "Terminer" : "Complete"}
+                      {t("Terminer", "Complete")}
                     </button>
                   ) : (
                     <span className="text-emerald-600 flex items-center gap-1 text-xs shrink-0">
                       <Check className="w-4 h-4" />
-                      <span>{fr ? "Terminée" : "Done"}</span>
+                      <span>{t("Terminée", "Done")}</span>
                     </span>
                   )}
                 </div>
@@ -543,7 +558,7 @@ export function TeamWorkspace() {
             onSubmit={(event) => {
               event.preventDefault();
               if (newEmail.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
-                setError(fr ? "Les deux adresses doivent être identiques." : "The two addresses must match.");
+                setError(t("Les deux adresses doivent être identiques.", "The two addresses must match."));
                 return;
               }
               setCorrecting(true);
@@ -556,47 +571,41 @@ export function TeamWorkspace() {
                   const payload = await response.json().catch(() => ({}));
                   setSuccessNotice(
                     payload.release_required
-                      ? (fr
-                        ? "Cette adresse est déjà un compte. Un message lui a été envoyé. Rien ne change tant qu'elle n'a pas confirmé et choisi une adresse de remplacement pour l'autre compte."
-                        : "This address is already an account. A message was sent to it. Nothing changes until that inbox confirms and chooses a replacement address for the other account.")
-                      : (fr
-                        ? "Confirmation envoyée à la nouvelle adresse. Le compte, le poste et les droits restent inchangés jusqu'à cette confirmation."
-                        : "Confirmation sent to the new address. The account, job and permissions stay unchanged until then."),
+                      ? t("Cette adresse est déjà un compte. Un message lui a été envoyé. Rien ne change tant qu'elle n'a pas confirmé et choisi une adresse de remplacement pour l'autre compte.", "This address is already an account. A message was sent to it. Nothing changes until that inbox confirms and chooses a replacement address for the other account.")
+                      : t("Confirmation envoyée à la nouvelle adresse. Le compte, le poste et les droits restent inchangés jusqu'à cette confirmation.", "Confirmation sent to the new address. The account, job and permissions stay unchanged until then."),
                   );
                   setCorrectionMember(null);
                 })
                 .catch((err: unknown) => {
                   setError(err instanceof ApiRequestError && err.publicMessage
                     ? err.publicMessage
-                    : (fr ? "Cette adresse ne peut pas être utilisée." : "This address cannot be used."));
+                    : (t("Cette adresse ne peut pas être utilisée.", "This address cannot be used.")));
                 })
                 .finally(() => setCorrecting(false));
             }}
           >
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-slate-900 dark:text-white text-lg">
-                {fr ? "Corriger l'adresse" : "Correct the address"}
+                {t("Corriger l'adresse", "Correct the address")}
               </h3>
               <button type="button" onClick={() => setCorrectionMember(null)} className="p-2 text-slate-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-sm text-slate-500">
-              {fr
-                ? `${correctionMember.first_name} ${correctionMember.last_name} garde le même compte, le poste ${correctionMember.job_title} et ses droits. La nouvelle adresse doit confirmer. Une adresse déjà utilisée par un autre compte est refusée.`
-                : `${correctionMember.first_name} ${correctionMember.last_name} keeps the same account, the ${correctionMember.job_title} job and the same permissions. The new address must confirm. An address already used by another account is refused.`}
+              {`${correctionMember.first_name} ${correctionMember.last_name} ${t("garde le même compte, le poste", "keeps the same account, the")} ${occupationTitleFromStored(correctionMember.job_title, locale)} ${t("et ses droits. La nouvelle adresse doit confirmer. Une adresse déjà utilisée par un autre compte est refusée.", "job and the same permissions. The new address must confirm. An address already used by another account is refused.")}`}
             </p>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
-              {fr ? "Nouvelle adresse" : "New address"}
+              {t("Nouvelle adresse", "New address")}
               <input required type="email" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2.5 text-sm font-normal normal-case text-slate-900 dark:text-white" />
             </label>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
-              {fr ? "Confirmer la nouvelle adresse" : "Confirm the new address"}
+              {t("Confirmer la nouvelle adresse", "Confirm the new address")}
               <input required type="email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2.5 text-sm font-normal normal-case text-slate-900 dark:text-white" />
             </label>
             {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
             <button type="submit" disabled={correcting} className="w-full rounded-xl bg-[#0076FF] px-4 py-3 text-sm font-bold text-white">
-              {correcting ? (fr ? "Envoi..." : "Sending...") : (fr ? "Envoyer la confirmation" : "Send the confirmation")}
+              {correcting ? (t("Envoi...", "Sending...")) : (t("Envoyer la confirmation", "Send the confirmation"))}
             </button>
           </form>
         </div>
@@ -612,7 +621,7 @@ export function TeamWorkspace() {
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <h3 className="font-extrabold text-slate-900 dark:text-white text-lg">
-                  {fr ? "Inviter un collaborateur" : "Invite Employee"}
+                  {t("Inviter un collaborateur", "Invite Employee")}
                 </h3>
               </div>
               <button
@@ -626,7 +635,7 @@ export function TeamWorkspace() {
             <form onSubmit={handleInvite} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                  {fr ? "Courriels professionnels (séparés par des virgules pour invitations multiples)" : "Work Emails (comma or space separated for bulk invite)"}
+                  {t("Courriels professionnels (séparés par des virgules pour invitations multiples)", "Work Emails (comma or space separated for bulk invite)")}
                 </label>
                 <textarea
                   rows={2}
@@ -640,7 +649,7 @@ export function TeamWorkspace() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5" htmlFor="invite-responsibility">
-                  {fr ? "Responsabilité" : "Responsibility"}
+                  {t("Responsabilité", "Responsibility")}
                 </label>
                 <select
                   id="invite-responsibility"
@@ -649,7 +658,7 @@ export function TeamWorkspace() {
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                 >
                   {COMPANY_SIZES.map((size) => (
-                    <optgroup key={size.id} label={fr ? size.fr : size.en}>
+                    <optgroup key={size.id} label={t(size.fr, size.en)}>
                       {COMPANY_RESPONSIBILITIES.filter((item) => item.size === size.id).map((item) => (
                         <option key={item.id} value={item.id}>
                           {occupationTitle(item, locale)}
@@ -662,9 +671,7 @@ export function TeamWorkspace() {
                   const chosen = responsibilityById(inviteResponsibilityId);
                   return (
                     <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {fr
-                        ? `${occupationDepartment(chosen, locale)}. ${ACCESS_SUMMARY[chosen.access].fr}. Le poste n'est saisi qu'une fois.`
-                        : `${occupationDepartment(chosen, locale)}. ${ACCESS_SUMMARY[chosen.access].en}. The position is entered once.`}
+                      {`${occupationDepartment(chosen, locale)}. ${t(ACCESS_SUMMARY[chosen.access].fr, ACCESS_SUMMARY[chosen.access].en)}. ${t("Le poste n'est saisi qu'une fois.", "The position is entered once.")}`}
                     </p>
                   );
                 })()}
@@ -676,7 +683,7 @@ export function TeamWorkspace() {
                   onClick={() => setIsInviteModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-400"
                 >
-                  {fr ? "Fermer" : "Close"}
+                  {t("Fermer", "Close")}
                 </button>
                 <button
                   type="submit"
@@ -684,7 +691,7 @@ export function TeamWorkspace() {
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0076FF] text-white font-bold text-xs shadow-md"
                 >
                   {inviting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
-                  <span>{fr ? "Envoyer l'invitation" : "Send Invitation"}</span>
+                  <span>{t("Envoyer l'invitation", "Send Invitation")}</span>
                 </button>
               </div>
             </form>
@@ -702,7 +709,7 @@ export function TeamWorkspace() {
                   <Briefcase className="w-5 h-5" />
                 </div>
                 <h3 className="font-extrabold text-slate-900 dark:text-white text-lg">
-                  {fr ? "Créer une tâche" : "Create Task"}
+                  {t("Créer une tâche", "Create Task")}
                 </h3>
               </div>
               <button
@@ -716,14 +723,14 @@ export function TeamWorkspace() {
             <form onSubmit={handleCreateTask} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                  {fr ? "Titre de la tâche" : "Task Title"}
+                  {t("Titre de la tâche", "Task Title")}
                 </label>
                 <input
                   type="text"
                   required
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
-                  placeholder={fr ? "ex: Rappeler le client pour confirmation" : "e.g. Call client for confirmation"}
+                  placeholder={t("ex: Rappeler le client pour confirmation", "e.g. Call client for confirmation")}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                 />
               </div>
@@ -731,33 +738,33 @@ export function TeamWorkspace() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                    {fr ? "Assigner à" : "Assign to"}
+                    {t("Assigner à", "Assign to")}
                   </label>
                   <select
                     value={taskAssigneeId}
                     onChange={(e) => setTaskAssigneeId(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                   >
-                    <option value="">{fr ? "Moi-même (Par défaut)" : "Myself (Default)"}</option>
+                    <option value="">{t("Moi-même (Par défaut)", "Myself (Default)")}</option>
                     {team.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.first_name} {m.last_name} ({m.job_title})
+                        {m.first_name} {m.last_name} ({occupationTitleFromStored(m.job_title, locale)})
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                    {fr ? "Priorité" : "Priority"}
+                    {t("Priorité", "Priority")}
                   </label>
                   <select
                     value={taskPriority}
                     onChange={(e) => setTaskPriority(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                   >
-                    <option value="low">{fr ? "Basse" : "Low"}</option>
-                    <option value="medium">{fr ? "Moyenne" : "Medium"}</option>
-                    <option value="high">{fr ? "Haute / Urgente" : "High / Urgent"}</option>
+                    <option value="low">{t("Basse", "Low")}</option>
+                    <option value="medium">{t("Moyenne", "Medium")}</option>
+                    <option value="high">{t("Haute / Urgente", "High / Urgent")}</option>
                   </select>
                 </div>
               </div>
@@ -768,7 +775,7 @@ export function TeamWorkspace() {
                   onClick={() => setIsTaskModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-400"
                 >
-                  {fr ? "Annuler" : "Cancel"}
+                  {t("Annuler", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -776,7 +783,7 @@ export function TeamWorkspace() {
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 text-white font-bold text-xs shadow-md"
                 >
                   {creatingTask ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                  <span>{fr ? "Créer la mission" : "Create Task"}</span>
+                  <span>{t("Créer la mission", "Create Task")}</span>
                 </button>
               </div>
             </form>

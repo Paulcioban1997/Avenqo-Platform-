@@ -243,7 +243,7 @@ void main() {
       final catalog = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
       final modes = catalog['dataModes'] as Map<String, dynamic>?;
       expect(modes, isNotNull, reason: file.path);
-      for (final key in const ['globalLabel', 'liveLabel', 'historyLabel', 'snapshotNotice', 'openLive', 'openHistory']) {
+      for (final key in const ['globalLabel', 'liveLabel', 'historyLabel', 'snapshotNotice', 'openLive', 'openHistory', 'enterpriseLabel', 'predictiveLabel', 'comparativeLabel']) {
         expect((modes![key] as String?)?.trim(), isNotEmpty, reason: '${file.path} $key');
       }
       final hrName = (catalog['agents'] as Map<String, dynamic>)['hrName'] as String;

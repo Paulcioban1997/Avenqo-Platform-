@@ -6,7 +6,7 @@ import csv
 import io
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -42,12 +42,14 @@ def _parse_layers(raw: str | None) -> list[str]:
 
 @router.get("/snapshot")
 def global_intelligence_snapshot(
+    response: Response,
     mode: str = Query(default="global"),
     layers: str | None = Query(default=None),
     identity: CurrentIdentity = Depends(get_current_identity),
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "private, no-store"
     _require_global_read(identity)
     if mode not in ALLOWED_MODES:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="unknown_mode")
@@ -73,6 +75,7 @@ def export_global_intelligence(
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
     payload = global_intelligence_snapshot(
+        response=Response(),
         mode=mode,
         layers=layers,
         identity=identity,
@@ -100,5 +103,8 @@ def export_global_intelligence(
     return StreamingResponse(
         iter([buffer.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=avenqo-global-data.csv"},
+        headers={
+            "Content-Disposition": "attachment; filename=avenqo-global-data.csv",
+            "Cache-Control": "private, no-store",
+        },
     )

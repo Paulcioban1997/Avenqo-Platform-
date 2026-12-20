@@ -1071,6 +1071,9 @@
     "refresh": "Làm mới",
     "industry": "Công nghiệp",
     "notProvided": "không được cung cấp",
-    "humanResources": "Nhân sự"
+    "humanResources": "Nhân sự",
+    "enterpriseLabel": "Trí tuệ doanh nghiệp",
+    "predictiveLabel": "Phân tích dự báo",
+    "comparativeLabel": "Phân tích so sánh"
   }
 }

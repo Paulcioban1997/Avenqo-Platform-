@@ -62,7 +62,7 @@ class ShopifyConnector(CommerceConnector):
             displayFinancialStatus
             displayFulfillmentStatus
             customer { id email firstName lastName }
-            shippingAddress { countryCodeV2 }
+            shippingAddress { countryCodeV2 city address1 latitude longitude }
             currentSubtotalPriceSet { shopMoney { amount currencyCode } }
             currentTotalPriceSet { shopMoney { amount currencyCode } }
             currentTotalTaxSet { shopMoney { amount currencyCode } }

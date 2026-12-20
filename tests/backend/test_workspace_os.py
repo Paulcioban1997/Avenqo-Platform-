@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import time
 import pytest
 from uuid import UUID
 
@@ -306,9 +307,14 @@ def test_mfa_enroll_confirm_and_login(auth_environment, non_sensitive_test_passw
     blocked = client.post("/api/v1/auth/login", json={"email": "mfa@example.ca", "password": non_sensitive_test_password})
     assert blocked.status_code == 401
     assert blocked.json()["error"]["code"] == "mfa_required"
+    # Confirm consumes the current TOTP counter; login must use the next step.
     allowed = client.post(
         "/api/v1/auth/login",
-        json={"email": "mfa@example.ca", "password": non_sensitive_test_password, "otp": totp_code(secret)},
+        json={
+            "email": "mfa@example.ca",
+            "password": non_sensitive_test_password,
+            "otp": totp_code(secret, for_time=int(time.time()) + 30),
+        },
     )
     assert allowed.status_code == 200
     recovered = client.post(

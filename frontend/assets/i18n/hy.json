@@ -1071,6 +1071,9 @@
     "refresh": "Թարմացնել",
     "industry": "Արդյունաբերություն",
     "notProvided": "չի տրամադրվում",
-    "humanResources": "Մարդկային ռեսուրսներ"
+    "humanResources": "Մարդկային ռեսուրսներ",
+    "enterpriseLabel": "Ձեռնարկության հետախուզություն",
+    "predictiveLabel": "Կանխատեսող վերլուծություններ",
+    "comparativeLabel": "Համեմատական վերլուծություններ"
   }
 }

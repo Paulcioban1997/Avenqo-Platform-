@@ -1071,6 +1071,9 @@
     "refresh": "Sabunta",
     "industry": "Masana'antu",
     "notProvided": "ba a bayar ba",
-    "humanResources": "Albarkatun ɗan adam"
+    "humanResources": "Albarkatun ɗan adam",
+    "enterpriseLabel": "Hankalin kamfani",
+    "predictiveLabel": "Nazarin hasashe",
+    "comparativeLabel": "Nazarin kwatance"
   }
 }

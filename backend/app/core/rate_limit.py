@@ -291,13 +291,27 @@ _CLIENT_IP = re.compile(r"^[0-9A-Fa-f:.]+$")
 
 
 def _client_key(request: Request) -> str:
-    hinted = (request.headers.get("x-avenqo-client-ip") or "").strip()
-    if hinted and len(hinted) <= 64 and _CLIENT_IP.fullmatch(hinted):
-        return hinted
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
+    settings = get_settings()
+    secret = (settings.bff_client_ip_secret or "").strip()
+    presented = (request.headers.get("x-avenqo-proxy-secret") or "").strip()
+    if secret and presented and hmac_compare(secret, presented):
+        hinted = (request.headers.get("x-avenqo-client-ip") or "").strip()
+        if hinted and len(hinted) <= 64 and _CLIENT_IP.fullmatch(hinted):
+            return hinted
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            candidate = forwarded.split(",")[0].strip()[:64]
+            if candidate and _CLIENT_IP.fullmatch(candidate):
+                return candidate
     return request.client.host if request.client else "unknown"
+
+
+def hmac_compare(expected: str, presented: str) -> bool:
+    import hmac
+
+    if len(expected) != len(presented):
+        return False
+    return hmac.compare_digest(expected, presented)
 
 
 async def _subject_key(request: Request, by_email: bool) -> str:

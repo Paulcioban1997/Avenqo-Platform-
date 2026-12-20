@@ -27,10 +27,11 @@ import {
   Wrench,
   TrendingUp,
   UserCheck,
+  Gem,
 } from "lucide-react";
 import type { AppTranslations } from "@/lib/i18n/app-dictionary";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { dataModeLabel } from "@/lib/i18n/global-v3-copy";
+import { dataModeLabel, officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { useIntelligenceMode } from "@/lib/intelligence-mode-context";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
@@ -231,6 +232,17 @@ export function CommandPalette({
         },
       },
       {
+        id: "page-enterprise-intelligence",
+        permissions: ["data:read"],
+        title: officialSpaceLabel(locale, "enterprise"),
+        group: t.commandPalette.pagesGroup,
+        icon: <Gem className="w-4 h-4 text-[#0076FF]" />,
+        onSelect: () => {
+          router.push("/enterprise-intelligence");
+          onClose();
+        },
+      },
+      {
         id: "page-retail",
         moduleKey: "retail",
         permissions: ["retail:read"],
@@ -403,7 +415,7 @@ export function CommandPalette({
       return item.title.toLowerCase().includes(lower) || item.group.toLowerCase().includes(lower) || hint.toLowerCase().includes(lower);
     });
     return [...crmResults, ...filtered];
-  }, [query, router, onClose, onTriggerAction, t, crmResults, authorizedModuleKeys, grantedPermissions, dashboardModeLabel, accountingModeLabel]);
+  }, [query, router, onClose, onTriggerAction, t, crmResults, authorizedModuleKeys, grantedPermissions, dashboardModeLabel, accountingModeLabel, locale]);
 
   useEffect(() => {
     setSelectedIndex(0);

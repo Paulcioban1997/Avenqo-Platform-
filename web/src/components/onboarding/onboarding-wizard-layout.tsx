@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export interface OnboardingWizardLayoutProps {
   currentStepIndex: number; // 1 to 8
@@ -60,6 +61,7 @@ export function OnboardingWizardLayout({
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const prevStep = STEPS.find((s) => s.index === currentStepIndex - 1);
   const nextStep = STEPS.find((s) => s.index === currentStepIndex + 1);
@@ -100,7 +102,7 @@ export function OnboardingWizardLayout({
                 AVENQO
               </span>
               <span className="text-[10px] font-semibold text-blue-400 tracking-wider uppercase mt-0.5">
-                Onboarding Entreprise
+                {t("Onboarding Entreprise", "Company onboarding")}
               </span>
             </div>
           </Link>
@@ -122,7 +124,7 @@ export function OnboardingWizardLayout({
           )}
           <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] font-medium text-slate-300">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Multi-Tenant Isolé & Sécurisé</span>
+            <span>{t("Multi-Tenant Isolé & Sécurisé", "Multi-tenant isolated and secure")}</span>
           </div>
         </div>
       </header>
@@ -148,7 +150,7 @@ export function OnboardingWizardLayout({
           </div>
 
           {/* Responsive Stepper Pills */}
-          <nav aria-label="Progression de l'onboarding" className="pt-2 overflow-x-auto scrollbar-none">
+          <nav aria-label={t("Progression de l'onboarding", "Onboarding progress")} className="pt-2 overflow-x-auto scrollbar-none">
             <ol className="flex items-center justify-between min-w-[700px] gap-2">
               {STEPS.map((step) => {
                 const Icon = step.icon;
@@ -182,7 +184,7 @@ export function OnboardingWizardLayout({
                       </div>
                       <div className="truncate">
                         <div className="text-[10px] uppercase font-semibold text-slate-400 leading-none">
-                          Étape {step.index}
+                          {t("Étape", "Step")} {step.index}
                         </div>
                         <div className="text-xs font-medium truncate mt-0.5">{stepTitle}</div>
                       </div>

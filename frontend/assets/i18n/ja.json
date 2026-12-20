@@ -1071,6 +1071,9 @@
     "refresh": "更新",
     "industry": "業界",
     "notProvided": "提供されていません",
-    "humanResources": "人事"
+    "humanResources": "人事",
+    "enterpriseLabel": "エンタープライズインテリジェンス",
+    "predictiveLabel": "予測分析",
+    "comparativeLabel": "比較分析"
   }
 }

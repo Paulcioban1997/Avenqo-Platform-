@@ -1071,6 +1071,9 @@
     "refresh": "Сэргээх",
     "industry": "Аж үйлдвэр",
     "notProvided": "хангаагүй",
-    "humanResources": "Хүний нөөц"
+    "humanResources": "Хүний нөөц",
+    "enterpriseLabel": "Байгууллагын оюун ухаан",
+    "predictiveLabel": "Таамаглалын шинжилгээ",
+    "comparativeLabel": "Харьцуулсан шинжилгээ"
   }
 }

@@ -1071,6 +1071,9 @@
     "refresh": "Yenile",
     "industry": "Sekt?r",
     "notProvided": "sa?lanmad?",
-    "humanResources": "İnsan kaynakları"
+    "humanResources": "İnsan kaynakları",
+    "enterpriseLabel": "Kurumsal zekâ",
+    "predictiveLabel": "Öngörücü analizler",
+    "comparativeLabel": "Karşılaştırmalı analizler"
   }
 }

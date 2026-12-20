@@ -21,6 +21,10 @@ const globalV3Catalogs = JSON.parse(
 const voiceAuthMessages = JSON.parse(
   readFileSync(resolve(root, "../shared/locales/voice_auth_messages.json"), "utf8"),
 );
+const occupationDisplay = readFileSync(
+  resolve(root, "../shared/occupations/occupation_display.json"),
+  "utf8",
+);
 
 for (const locale of locales) {
   const source = JSON.parse(
@@ -35,6 +39,11 @@ for (const locale of locales) {
 writeFileSync(
   resolve(root, "src/lib/i18n/application-catalogs.generated.json"),
   `${JSON.stringify(catalogs)}\n`,
+  "utf8",
+);
+writeFileSync(
+  resolve(root, "src/lib/workspace/occupation-display.generated.json"),
+  occupationDisplay.endsWith("\n") ? occupationDisplay : `${occupationDisplay}\n`,
   "utf8",
 );
 

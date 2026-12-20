@@ -221,6 +221,9 @@ class Settings(BaseSettings):
     auth_jwt_algorithm: str = Field(default="HS256", alias="AUTH_JWT_ALGORITHM")
     auth_jwt_issuer: str = Field(default="avenqo-api", alias="AUTH_JWT_ISSUER")
     auth_jwt_audience: str = Field(default="avenqo-clients", alias="AUTH_JWT_AUDIENCE")
+    # Shared secret that lets the first-party BFF assert a client IP. Empty means
+    # forwarded IP headers are ignored and rate limits use the TCP peer.
+    bff_client_ip_secret: str = Field(default="", alias="AVENQO_BFF_CLIENT_IP_SECRET")
     auth_cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
     frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
     city_geocoding_enabled: bool = Field(default=False, alias="CITY_GEOCODING_ENABLED")

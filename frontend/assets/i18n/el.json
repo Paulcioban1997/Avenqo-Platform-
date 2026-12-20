@@ -1071,6 +1071,9 @@
     "refresh": "????????",
     "industry": "??????",
     "notProvided": "??? ?????????",
-    "humanResources": "Ανθρώπινο δυναμικό"
+    "humanResources": "Ανθρώπινο δυναμικό",
+    "enterpriseLabel": "Επιχειρηματική νοημοσύνη",
+    "predictiveLabel": "Προγνωστικές αναλύσεις",
+    "comparativeLabel": "Συγκριτικές αναλύσεις"
   }
 }

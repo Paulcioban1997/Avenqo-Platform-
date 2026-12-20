@@ -1071,6 +1071,9 @@
     "refresh": "Aktualisieren",
     "industry": "Branche",
     "notProvided": "nicht angegeben",
-    "humanResources": "Personalwesen"
+    "humanResources": "Personalwesen",
+    "enterpriseLabel": "Unternehmensintelligenz",
+    "predictiveLabel": "Prädiktive Analysen",
+    "comparativeLabel": "Vergleichende Analysen"
   }
 }

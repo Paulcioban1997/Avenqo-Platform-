@@ -1071,6 +1071,9 @@
     "refresh": "Refresh",
     "industry": "Industry",
     "notProvided": "not provided",
-    "humanResources": "Human Resources"
+    "humanResources": "Human Resources",
+    "enterpriseLabel": "Enterprise Intelligence",
+    "predictiveLabel": "Predictive Analytics",
+    "comparativeLabel": "Comparative Analytics"
   }
 }

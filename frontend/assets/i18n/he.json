@@ -1071,6 +1071,9 @@
     "refresh": "לְרַעֲנֵן",
     "industry": "תַעֲשִׂיָה",
     "notProvided": "לא מסופק",
-    "humanResources": "משאבי אנוש"
+    "humanResources": "משאבי אנוש",
+    "enterpriseLabel": "בינה עסקית",
+    "predictiveLabel": "ניתוחים חזויים",
+    "comparativeLabel": "ניתוחים השוואתיים"
   }
 }

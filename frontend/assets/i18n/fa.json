@@ -1071,6 +1071,9 @@
     "refresh": "تازه کردن",
     "industry": "صنعت",
     "notProvided": "ارائه نشده است",
-    "humanResources": "منابع انسانی"
+    "humanResources": "منابع انسانی",
+    "enterpriseLabel": "هوش سازمانی",
+    "predictiveLabel": "تحلیل‌های پیش‌بینانه",
+    "comparativeLabel": "تحلیل‌های مقایسه‌ای"
   }
 }

@@ -67,8 +67,10 @@ export async function POST(
     const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
       || request.headers.get("x-real-ip")?.trim()
       || "";
-    if (clientIp && clientIp.length <= 64 && /^[0-9A-Fa-f:.]+$/.test(clientIp)) {
+    const proxySecret = process.env.AVENQO_BFF_CLIENT_IP_SECRET?.trim() || "";
+    if (proxySecret && clientIp && clientIp.length <= 64 && /^[0-9A-Fa-f:.]+$/.test(clientIp)) {
       headers["X-Avenqo-Client-IP"] = clientIp;
+      headers["X-Avenqo-Proxy-Secret"] = proxySecret;
     }
     const token = request.cookies.get("avenqo_access_token")?.value;
     if (token && !headers["Authorization"]) {
@@ -130,7 +132,7 @@ export async function POST(
             maxAge: 30 * 86400,
           });
         }
-        const csrfVal = parsed.csrf_token || (Math.random().toString(36).substring(2) + Date.now().toString(36));
+        const csrfVal = parsed.csrf_token || crypto.randomUUID();
         response.cookies.set({
           name: "avenqo_csrf",
           value: csrfVal,

@@ -1071,6 +1071,9 @@
     "refresh": "Uppdatera",
     "industry": "Bransch",
     "notProvided": "inte angivet",
-    "humanResources": "Personalavdelning"
+    "humanResources": "Personalavdelning",
+    "enterpriseLabel": "Företagsintelligens",
+    "predictiveLabel": "Prediktiva analyser",
+    "comparativeLabel": "Jämförande analyser"
   }
 }

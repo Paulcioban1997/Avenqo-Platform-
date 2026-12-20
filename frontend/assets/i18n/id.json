@@ -1071,6 +1071,9 @@
     "refresh": "Segarkan",
     "industry": "Industri",
     "notProvided": "tidak disediakan",
-    "humanResources": "Sumber daya manusia"
+    "humanResources": "Sumber daya manusia",
+    "enterpriseLabel": "Intelijen perusahaan",
+    "predictiveLabel": "Analitik prediktif",
+    "comparativeLabel": "Analitik komparatif"
   }
 }

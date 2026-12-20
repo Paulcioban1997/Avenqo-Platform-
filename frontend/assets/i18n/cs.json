@@ -1071,6 +1071,9 @@
     "refresh": "Obnovit",
     "industry": "Průmysl",
     "notProvided": "není poskytnuto",
-    "humanResources": "Lidské zdroje"
+    "humanResources": "Lidské zdroje",
+    "enterpriseLabel": "Podniková inteligence",
+    "predictiveLabel": "Prediktivní analýzy",
+    "comparativeLabel": "Srovnávací analýzy"
   }
 }

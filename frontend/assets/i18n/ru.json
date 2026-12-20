@@ -1071,6 +1071,9 @@
     "refresh": "????????",
     "industry": "???????",
     "notProvided": "?? ???????",
-    "humanResources": "Управление персоналом"
+    "humanResources": "Управление персоналом",
+    "enterpriseLabel": "Корпоративная аналитика",
+    "predictiveLabel": "Прогнозная аналитика",
+    "comparativeLabel": "Сравнительная аналитика"
   }
 }

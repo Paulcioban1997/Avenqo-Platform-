@@ -278,11 +278,17 @@ class AuthService:
         if user.email_verified_at is None:
             raise AuthenticationError("L'adresse email doit être vérifiée")
         if getattr(user, "mfa_enabled", False):
-            from backend.app.services.totp import consume_recovery_code, decrypt_mfa_secret, verify_totp
+            from backend.app.services.totp import consume_recovery_code, decrypt_mfa_secret, matching_totp_counter
 
             if not otp:
                 raise AuthenticationError("mfa_required")
-            totp_ok = bool(user.mfa_secret_encrypted) and verify_totp(decrypt_mfa_secret(user.mfa_secret_encrypted), otp)
+            totp_ok = False
+            if user.mfa_secret_encrypted:
+                counter = matching_totp_counter(decrypt_mfa_secret(user.mfa_secret_encrypted), otp)
+                last = getattr(user, "mfa_last_totp_counter", None)
+                if counter is not None and (last is None or counter > int(last)):
+                    totp_ok = True
+                    user.mfa_last_totp_counter = counter
             recovered, remaining = consume_recovery_code(user.mfa_recovery_hashes, otp)
             if recovered:
                 user.mfa_recovery_hashes = remaining

@@ -1071,6 +1071,9 @@
     "refresh": "አድስ",
     "industry": "ኢንዱስትሪ",
     "notProvided": "አልተሰጠም።",
-    "humanResources": "የሰው ሀብት"
+    "humanResources": "የሰው ሀብት",
+    "enterpriseLabel": "የድርጅት ብልህነት",
+    "predictiveLabel": "ትንበያዊ ትንታኔዎች",
+    "comparativeLabel": "ንጽጽራዊ ትንታኔዎች"
   }
 }

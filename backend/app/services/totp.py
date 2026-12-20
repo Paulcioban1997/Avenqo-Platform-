@@ -28,15 +28,20 @@ def totp_code(secret: str, *, for_time: int | None = None, step: int = 30, digit
     return f"{number % (10 ** digits):0{digits}d}"
 
 
-def verify_totp(secret: str, code: str, *, window: int = 1) -> bool:
+def matching_totp_counter(secret: str, code: str, *, window: int = 1, now: int | None = None) -> int | None:
     candidate = "".join(ch for ch in (code or "") if ch.isdigit())
     if len(candidate) != 6:
-        return False
-    now = int(time.time())
+        return None
+    current = int(now if now is not None else time.time())
     for drift in range(-window, window + 1):
-        if hmac.compare_digest(totp_code(secret, for_time=now + drift * 30), candidate):
-            return True
-    return False
+        moment = current + drift * 30
+        if hmac.compare_digest(totp_code(secret, for_time=moment), candidate):
+            return moment // 30
+    return None
+
+
+def verify_totp(secret: str, code: str, *, window: int = 1) -> bool:
+    return matching_totp_counter(secret, code, window=window) is not None
 
 
 def provisioning_uri(secret: str, email: str, issuer: str = "Avenqo") -> str:

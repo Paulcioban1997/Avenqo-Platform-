@@ -1071,6 +1071,9 @@
     "refresh": "Od?wie?",
     "industry": "Bran?a",
     "notProvided": "nie podano",
-    "humanResources": "Zasoby ludzkie"
+    "humanResources": "Zasoby ludzkie",
+    "enterpriseLabel": "Inteligencja przedsiębiorstwa",
+    "predictiveLabel": "Analizy predykcyjne",
+    "comparativeLabel": "Analizy porównawcze"
   }
 }
