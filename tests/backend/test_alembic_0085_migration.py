@@ -56,7 +56,7 @@ def test_alembic_0085_linear_head():
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected 1 linear Alembic head, got {heads}"
-    assert heads[0] == "0114_mfa_replay_reports_to"
+    assert heads[0] == "0115_ai_credit_internal_limits"
     rev = script.get_revision("0085_reconcile_legacy_demo_stores")
     assert rev.down_revision == "0084_commerce_demo_isolation"
 

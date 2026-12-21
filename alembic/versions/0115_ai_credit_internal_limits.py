@@ -20,6 +20,7 @@ down_revision = "0114_mfa_replay_reports_to"
 branch_labels = depends_on = None
 
 TABLE = "tenant_ai_credit_internal_limits"
+ALERT_TABLE = "tenant_ai_credit_alert_settings"
 
 
 def upgrade() -> None:
@@ -42,19 +43,33 @@ def upgrade() -> None:
         )
         op.create_index("ix_tenant_ai_credit_internal_limits_company_id", TABLE, ["company_id"])
 
+    inspector = sa.inspect(bind)
+    if not inspector.has_table(ALERT_TABLE):
+        op.create_table(
+            ALERT_TABLE,
+            sa.Column("company_id", sa.Uuid(), nullable=False),
+            sa.Column("thresholds", sa.JSON(), nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.PrimaryKeyConstraint("company_id"),
+            sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
+        )
+
     if bind.dialect.name != "postgresql":
         return
 
-    apply_force_rls_policies(bind, (TABLE,))
+    apply_force_rls_policies(bind, (TABLE, ALERT_TABLE))
     has_app_role = bind.execute(sa.text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": APP_ROLE}).scalar()
     if has_app_role:
         bind.execute(sa.text(f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {TABLE} TO {APP_ROLE}"))
-    bind.execute(sa.text(f"DROP POLICY IF EXISTS platform_business_deny ON {TABLE}"))
-    bind.execute(sa.text(
-        f"CREATE POLICY platform_business_deny ON {TABLE} AS RESTRICTIVE FOR ALL TO PUBLIC "
-        "USING (coalesce(current_setting('app.platform_operator', true), 'off') <> 'on') "
-        "WITH CHECK (coalesce(current_setting('app.platform_operator', true), 'off') <> 'on')"
-    ))
+        bind.execute(sa.text(f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {ALERT_TABLE} TO {APP_ROLE}"))
+    for table_name in (TABLE, ALERT_TABLE):
+        bind.execute(sa.text(f"DROP POLICY IF EXISTS platform_business_deny ON {table_name}"))
+        bind.execute(sa.text(
+            f"CREATE POLICY platform_business_deny ON {table_name} AS RESTRICTIVE FOR ALL TO PUBLIC "
+            "USING (coalesce(current_setting('app.platform_operator', true), 'off') <> 'on') "
+            "WITH CHECK (coalesce(current_setting('app.platform_operator', true), 'off') <> 'on')"
+        ))
 
 
 def downgrade() -> None:

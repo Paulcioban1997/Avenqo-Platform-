@@ -214,8 +214,8 @@ export function BillingView() {
       ]);
       if (version !== requestVersion.current) return;
 
-      if (!subRes?.ok || !credRes?.ok || !userRes?.ok) throw new Error("unavailable");
-      if (!packRes?.ok || !invRes?.ok || !entRes?.ok) setActionError(companyTranslations.billingUnavailable);
+      if (!credRes?.ok || !userRes?.ok) throw new Error("unavailable");
+      if (!subRes?.ok || !packRes?.ok || !invRes?.ok || !entRes?.ok) setActionError(companyTranslations.billingUnavailable);
       if (subRes && subRes.ok) {
         const subData = await subRes.json();
         setSubscription(subData);

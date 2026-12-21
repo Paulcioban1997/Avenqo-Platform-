@@ -53,7 +53,7 @@ FORCE_RLS_EXCEPTIONS: dict[str, str] = {
     ),
 }
 
-KNOWN_HEADS = ("0110_platform_health_probes", "0112_crm_reservation_tables", "0113_scheduler_opt_in_retry", "0114_mfa_replay_reports_to")
+KNOWN_HEADS = ("0110_platform_health_probes", "0112_crm_reservation_tables", "0113_scheduler_opt_in_retry", "0114_mfa_replay_reports_to", "0115_ai_credit_internal_limits")
 NOTIFICATIONS_RLS_REVISION = "0111_platform_notifications_rls"
 CRM_TABLES = ("crm_leads", "crm_contacts", "crm_opportunities", "crm_activities", "product_reservations")
 

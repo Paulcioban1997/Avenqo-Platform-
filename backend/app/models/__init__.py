@@ -19,6 +19,7 @@ from backend.app.models.ai_memory import AIEnterpriseMemory, MemoryScope, Memory
 from backend.app.models.ai_support_chat import AISupportConversation, AISupportMessage, AISupportMessageSource
 from backend.app.models.ai_tool_execution import AIToolConfirmationChallenge, AIToolExecutionRecord
 from backend.app.models.ai_usage import (
+    TenantAICreditAlertSettings,
     TenantAICreditBalance,
     TenantAICreditInternalLimit,
     TenantAICreditLedgerEntry,
@@ -217,6 +218,7 @@ __all__ = [
     "RetailSourceState",
     "TimestampMixin",
     "StripeWebhookEvent",
+    "TenantAICreditAlertSettings",
     "TenantAICreditBalance",
     "TenantAICreditInternalLimit",
     "TenantAICreditLedgerEntry",

@@ -186,7 +186,7 @@ class DataImportLimits:
     max_file_mb: int
     max_storage_gb: int
     max_storage_label: str
-    max_concurrent_uploads: int = 2
+    max_concurrent_uploads: int = 3
     storage_commercially_approved: bool = False
 
     @property

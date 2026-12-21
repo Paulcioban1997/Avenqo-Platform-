@@ -809,7 +809,13 @@ def ai_credits_usage(
     by_agent: dict[str, int] = {}
     by_operation: dict[str, int] = {}
     by_day: dict[str, int] = {}
+    by_week: dict[str, int] = {}
     total = 0
+    from backend.app.models import User
+    employee_labels = {
+        str(user.id): f"{user.first_name} {user.last_name}".strip() or str(user.id)
+        for user in db.scalars(select(User).where(User.company_id == identity.user.company_id)).all()
+    }
     for attempt in attempts:
         label = _ai_usage_module(
             attempt.operation,
@@ -821,7 +827,8 @@ def ai_credits_usage(
         credits = debited[attempt.id]
         total += credits
         by_module[label] = by_module.get(label, 0) + credits
-        employee = str(attempt.user_id) if attempt.user_id is not None else "unassigned"
+        employee_id = str(attempt.user_id) if attempt.user_id is not None else "unassigned"
+        employee = employee_labels.get(employee_id, employee_id)
         by_employee[employee] = by_employee.get(employee, 0) + credits
         agent = attempt.agent_id or "unassigned"
         by_agent[agent] = by_agent.get(agent, 0) + credits
@@ -832,6 +839,9 @@ def ai_credits_usage(
             stamp = stamp.replace(tzinfo=timezone.utc)
         day = stamp.date().isoformat()
         by_day[day] = by_day.get(day, 0) + credits
+        iso = stamp.isocalendar()
+        week = f"{iso.year}-W{iso.week:02d}"
+        by_week[week] = by_week.get(week, 0) + credits
     return {
         "company_id": str(identity.user.company_id),
         "period": period,
@@ -842,6 +852,7 @@ def ai_credits_usage(
         "by_agent": by_agent,
         "by_operation": by_operation,
         "by_day": by_day,
+        "by_week": by_week,
     }
 
 
@@ -900,6 +911,45 @@ def upsert_internal_credit_limit(
         row.monthly_cap = monthly_cap
     db.commit()
     return {"scope_type": row.scope_type, "scope_key": row.scope_key, "monthly_cap": row.monthly_cap}
+
+
+@router.get("/ai-credits/alert-settings")
+def get_credit_alert_settings(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.ai.usage.policy import AIQuotaPolicy
+    from backend.app.ai.usage.service import AIUsageService
+
+    usage = AIUsageService(db, AIQuotaPolicy(get_settings()))
+    return {"thresholds": usage.alert_thresholds_for(identity.user.company_id)}
+
+
+@router.put("/ai-credits/alert-settings")
+def upsert_credit_alert_settings(
+    payload: dict[str, object],
+    identity: CurrentIdentity = Depends(manage_billing),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.models import TenantAICreditAlertSettings
+
+    raw = payload.get("thresholds")
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Seuils d'alerte invalides")
+    try:
+        thresholds = sorted({int(value) for value in raw})
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Seuils d'alerte invalides") from exc
+    if any(value <= 0 or value > 100 for value in thresholds):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Seuils d'alerte invalides")
+    row = db.get(TenantAICreditAlertSettings, identity.user.company_id)
+    if row is None:
+        row = TenantAICreditAlertSettings(company_id=identity.user.company_id, thresholds=thresholds)
+        db.add(row)
+    else:
+        row.thresholds = thresholds
+    db.commit()
+    return {"thresholds": thresholds}
 
 
 @router.get("/credit-packs", response_model=list[CreditPackResponse], response_model_exclude_unset=True)

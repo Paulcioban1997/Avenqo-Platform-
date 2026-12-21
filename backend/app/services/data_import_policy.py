@@ -26,6 +26,20 @@ from shared.ai_engine.contracts import TenantContext
 logger = logging.getLogger(__name__)
 
 
+def _limit_file_bytes(limits: object) -> int:
+    value = getattr(limits, "max_file_bytes", None)
+    if isinstance(value, int):
+        return value
+    return int(getattr(limits, "max_file_mb")) * BYTES_PER_MIB
+
+
+def _limit_storage_bytes(limits: object) -> int:
+    value = getattr(limits, "max_storage_bytes", None)
+    if isinstance(value, int):
+        return value
+    return int(getattr(limits, "max_storage_gb")) * BYTES_PER_GIB
+
+
 class DataImportQuotaExceeded(ValueError):
     """Le nombre de datasets ou le volume de stockage cumulé dépasse la limite de l'offre."""
 
@@ -100,7 +114,7 @@ class DataImportPolicy:
     def max_upload_bytes(self, tenant: TenantContext, global_ceiling_bytes: int | None = None) -> int:
         """Le plan définit la taille maximale d'un fichier à charger."""
         limits = data_import_limits_for(self._plan_code(tenant))
-        plan_bytes = limits.max_file_bytes
+        plan_bytes = _limit_file_bytes(limits)
         if global_ceiling_bytes is not None and global_ceiling_bytes > 0:
             return min(global_ceiling_bytes, plan_bytes)
         return plan_bytes
@@ -113,8 +127,8 @@ class DataImportPolicy:
             select(func.count()).select_from(Dataset).where(Dataset.company_id == tenant.company_id)
         ) or 0
         used_bytes = self.current_storage_bytes(tenant)
-        max_bytes = limits.max_storage_bytes
-        max_file_bytes = limits.max_file_bytes
+        max_bytes = _limit_storage_bytes(limits)
+        max_file_bytes = _limit_file_bytes(limits)
         available_bytes = max(0, max_bytes - used_bytes)
 
         host_free_bytes: int | None = None
@@ -158,8 +172,8 @@ class DataImportPolicy:
         """Vérifie la limite unitaire, le quota cumulé du plan et la capacité physique du volume."""
         plan = self._plan_code(tenant)
         limits = data_import_limits_for(plan)
-        max_file_bytes = limits.max_file_bytes
-        max_storage_bytes = limits.max_storage_bytes
+        max_file_bytes = _limit_file_bytes(limits)
+        max_storage_bytes = _limit_storage_bytes(limits)
 
         # 1. Vérification limite unitaire par fichier
         if incoming_bytes > max_file_bytes:

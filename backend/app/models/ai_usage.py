@@ -146,6 +146,21 @@ class TenantAICreditInternalLimit(Base, TimestampMixin):
     company: Mapped["Company"] = relationship()
 
 
+class TenantAICreditAlertSettings(Base, TimestampMixin):
+    """Company-configurable consumption alert thresholds, inside 0-100."""
+
+    __tablename__ = "tenant_ai_credit_alert_settings"
+
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    thresholds: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=lambda: [50, 75, 90, 100])
+
+    company: Mapped["Company"] = relationship()
+
+
 class TenantAICreditLedgerEntry(Base):
     """Mouvement immuable du portefeuille IA d'un tenant."""
 

@@ -14,6 +14,7 @@ export interface CreditBalancePayload {
   remaining_percent?: number | null;
   billing_period_end?: string;
   alert_level?: number | null;
+  alert_thresholds?: number[];
 }
 
 export interface CreditBalanceViewModel {
