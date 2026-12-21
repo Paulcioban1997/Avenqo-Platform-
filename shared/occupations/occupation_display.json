@@ -91,7 +91,7 @@
       "th": "รองฝ่ายบริหาร",
       "id": "Wakil pimpinan",
       "ms": "Timbalan pengurusan",
-      "tl": "Deputy director",
+      "tl": "Pangalawang direktor",
       "my": "စီမံခန့်ခွဲမှု ဒုတိယ",
       "km": "អនុគណៈគ្រប់គ្រង",
       "mn": "Удирдлагын орлогч"
@@ -137,7 +137,7 @@
       "th": "หัวหน้าปฏิบัติการ",
       "id": "Kepala operasional",
       "ms": "Ketua operasi",
-      "tl": "Operations lead",
+      "tl": "Pinuno ng operasyon",
       "my": "လုပ်ငန်းဆောင်ရွက်ရေး ခေါင်းဆောင်",
       "km": "ប្រធានប្រតិបត្តិការ",
       "mn": "Үйл ажиллагааны ахлагч"
@@ -183,7 +183,7 @@
       "th": "หัวหน้าฝ่ายขาย",
       "id": "Kepala penjualan",
       "ms": "Ketua jualan",
-      "tl": "Sales lead",
+      "tl": "Pinuno ng benta",
       "my": "အရောင်းခေါင်းဆောင်",
       "km": "ប្រធានលក់",
       "mn": "Борлуулалтын ахлагч"
@@ -229,7 +229,7 @@
       "th": "พนักงานบัญชี",
       "id": "Pembukuan",
       "ms": "Penyimpan kira",
-      "tl": "Bookkeeper",
+      "tl": "Tagapagtago ng libro",
       "my": "စာရင်းကိုင်",
       "km": "គណនេយ្យករ",
       "mn": "Нягтлан"
@@ -275,7 +275,7 @@
       "th": "ที่ปรึกษาการขาย",
       "id": "Penasihat penjualan",
       "ms": "Penasihat jualan",
-      "tl": "Sales advisor",
+      "tl": "Tagapayo sa benta",
       "my": "အရောင်းအကြံပေး",
       "km": "ទីប្រឹក្សាលក់",
       "mn": "Борлуулалтын зөвлөх"
@@ -321,7 +321,7 @@
       "th": "หัวหน้าบริการลูกค้า",
       "id": "Kepala layanan pelanggan",
       "ms": "Ketua khidmat pelanggan",
-      "tl": "Customer service lead",
+      "tl": "Pinuno ng serbisyo sa kliyente",
       "my": "ဖောက်သည်ဝန်ဆောင်မှုခေါင်းဆောင်",
       "km": "ប្រធានសេវាអតិថិជន",
       "mn": "Хэрэглэгчийн үйлчилгээний ахлагч"
@@ -335,8 +335,8 @@
       "pt": "Rececionista",
       "ro": "Recepționer",
       "de": "Empfangskraft",
-      "it": "Receptionist",
-      "nl": "Receptionist",
+      "it": "Addetto all'accoglienza",
+      "nl": "Receptioniste",
       "pl": "Recepcjonista",
       "ru": "Администратор ресепшен",
       "uk": "Адміністратор рецепції",
@@ -367,7 +367,7 @@
       "th": "พนักงานต้อนรับ",
       "id": "Resepsionis",
       "ms": "Penyambut tetamu",
-      "tl": "Receptionist",
+      "tl": "Tagatanggap",
       "my": "ဧည့်ကြို",
       "km": "អ្នកទទួលភ្ញៀវ",
       "mn": "Хүлээн авагч"
@@ -413,7 +413,7 @@
       "th": "ช่างบริการ",
       "id": "Teknisi layanan",
       "ms": "Juruteknik perkhidmatan",
-      "tl": "Service technician",
+      "tl": "Tekniko ng serbisyo",
       "my": "ဝန်ဆောင်မှုပညာရှင်",
       "km": "អ្នកបច្ចេកទេសសេវា",
       "mn": "Үйлчилгээний техникч"
@@ -459,7 +459,7 @@
       "th": "หัวหน้าการตลาด",
       "id": "Kepala pemasaran",
       "ms": "Ketua pemasaran",
-      "tl": "Marketing lead",
+      "tl": "Pinuno ng marketing",
       "my": "စျေးကွက်ခေါင်းဆောင်",
       "km": "ប្រធានទីផ្សារ",
       "mn": "Маркетингийн ахлагч"
@@ -505,7 +505,7 @@
       "th": "พนักงานคลัง",
       "id": "Petugas gudang",
       "ms": "Kerani gudang",
-      "tl": "Warehouse clerk",
+      "tl": "Tagabantay ng bodega",
       "my": "ဂိုဒေါင်စာရေး",
       "km": "ស្មៀនឃ្លាំង",
       "mn": "Агуулахын ажилтан"
@@ -551,7 +551,7 @@
       "th": "หัวหน้าทีม",
       "id": "Supervisor tim",
       "ms": "Penyelia pasukan",
-      "tl": "Team supervisor",
+      "tl": "Superbisor ng pangkat",
       "my": "အဖွဲ့ကြီးကြပ်သူ",
       "km": "អ្នកគ្រប់គ្រងក្រុម",
       "mn": "Багийн ахлагч"
@@ -597,7 +597,7 @@
       "th": "ผู้ช่วยธุรการ",
       "id": "Asisten administrasi",
       "ms": "Pembantu pentadbiran",
-      "tl": "Administrative assistant",
+      "tl": "Katulong administratibo",
       "my": "စီမံရေးရာလက်ထောက်",
       "km": "ជំនួយការរដ្ឋបាល",
       "mn": "Захиргааны туслах"
@@ -643,7 +643,7 @@
       "th": "หัวหน้าโรงงาน",
       "id": "Kepala bengkel",
       "ms": "Ketua bengkel",
-      "tl": "Shop supervisor",
+      "tl": "Superbisor ng talyer",
       "my": "အလုပ်ရုံကြီးကြပ်သူ",
       "km": "ប្រធានរោងជាង",
       "mn": "Цехийн ахлагч"
@@ -689,7 +689,7 @@
       "th": "เจ้าหน้าที่วางบิล",
       "id": "Petugas penagihan",
       "ms": "Kerani bil",
-      "tl": "Billing clerk",
+      "tl": "Kawani ng pagsingil",
       "my": "ငွေတောင်းခံစာရေး",
       "km": "ស្មៀនវិក្កយបត្រ",
       "mn": "Нэхэмжлэхийн ажилтан"
@@ -735,7 +735,7 @@
       "th": "รองผู้จัดการทั่วไป",
       "id": "Wakil manajer umum",
       "ms": "Timbalan pengurus besar",
-      "tl": "Deputy general manager",
+      "tl": "Pangalawang pangkalahatang tagapamahala",
       "my": "ဒုတိယအထွေထွေမန်နေဂျာ",
       "km": "អនុអគ្គនាយក",
       "mn": "Ерөнхий менежерийн орлогч"
@@ -781,7 +781,7 @@
       "th": "ผู้อำนวยการฝ่ายขาย",
       "id": "Direktur penjualan",
       "ms": "Pengarah jualan",
-      "tl": "Sales director",
+      "tl": "Direktor ng benta",
       "my": "အရောင်းဒါရိုက်တာ",
       "km": "នាយកលក់",
       "mn": "Борлуулалтын захирал"
@@ -827,7 +827,7 @@
       "th": "ผู้อำนวยการฝ่ายปฏิบัติการ",
       "id": "Direktur operasional",
       "ms": "Pengarah operasi",
-      "tl": "Operations director",
+      "tl": "Direktor ng operasyon",
       "my": "လုပ်ငန်းဒါရိုက်တာ",
       "km": "នាយកប្រតិបត្តិការ",
       "mn": "Үйл ажиллагааны захирал"
@@ -873,7 +873,7 @@
       "th": "หัวหน้าบัญชี",
       "id": "Kepala akuntansi",
       "ms": "Ketua akauntan",
-      "tl": "Chief accountant",
+      "tl": "Punong tagapagtago ng libro",
       "my": "အကြီးတန်းစာရင်းကိုင်",
       "km": "ប្រធានគណនេយ្យ",
       "mn": "Ерөнхий нягтлан"
@@ -919,7 +919,7 @@
       "th": "หัวหน้าทรัพยากรบุคคล",
       "id": "Kepala sumber daya manusia",
       "ms": "Ketua sumber manusia",
-      "tl": "Human resources lead",
+      "tl": "Pinuno ng yamang-tao",
       "my": "လူ့စွမ်းအားခေါင်းဆောင်",
       "km": "ប្រធានធនធានមនុស្ស",
       "mn": "Хүний нөөцийн ахлагч"
@@ -965,7 +965,7 @@
       "th": "หัวหน้าเทคโนโลยี",
       "id": "Kepala teknologi",
       "ms": "Ketua teknologi",
-      "tl": "Technology lead",
+      "tl": "Pinuno ng teknolohiya",
       "my": "နည်းပညာခေါင်းဆောင်",
       "km": "ប្រធានបច្ចេកវិទ្យា",
       "mn": "Технологийн ахлагч"
@@ -979,7 +979,7 @@
       "pt": "Gestor de produto",
       "ro": "Manager de produs",
       "de": "Produktmanager",
-      "it": "Product manager",
+      "it": "Responsabile di prodotto",
       "nl": "Productmanager",
       "pl": "Kierownik produktu",
       "ru": "Менеджер продукта",
@@ -1011,7 +1011,7 @@
       "th": "ผู้จัดการผลิตภัณฑ์",
       "id": "Manajer produk",
       "ms": "Pengurus produk",
-      "tl": "Product manager",
+      "tl": "Tagapamahala ng produkto",
       "my": "ထုတ်ကုန်မန်နေဂျာ",
       "km": "អ្នកគ្រប់គ្រងផលិតផល",
       "mn": "Бүтээгдэхүүний менежер"
@@ -1025,7 +1025,7 @@
       "pt": "Comprador",
       "ro": "Cumpărător",
       "de": "Einkäufer",
-      "it": "Buyer",
+      "it": "Addetto agli acquisti",
       "nl": "Inkoper",
       "pl": "Kupiec",
       "ru": "Закупщик",
@@ -1057,7 +1057,7 @@
       "th": "เจ้าหน้าที่จัดซื้อ",
       "id": "Pembeli",
       "ms": "Pembeli",
-      "tl": "Buyer",
+      "tl": "Mamimili",
       "my": "ဝယ်ယူသူ",
       "km": "អ្នកទិញ",
       "mn": "Худалдан авагч"
@@ -1103,7 +1103,7 @@
       "th": "ตัวแทนฝ่ายขาย",
       "id": "Perwakilan penjualan",
       "ms": "Wakil jualan",
-      "tl": "Sales representative",
+      "tl": "Kinatawan sa benta",
       "my": "အရောင်းကိုယ်စားလှယ်",
       "km": "តំណាងលក់",
       "mn": "Борлуулалтын төлөөлөгч"
@@ -1149,7 +1149,7 @@
       "th": "นักวิเคราะห์ธุรกิจ",
       "id": "Analis bisnis",
       "ms": "Penganalisis perniagaan",
-      "tl": "Business analyst",
+      "tl": "Analista ng negosyo",
       "my": "စီးပွားရေးသုံးသပ်သူ",
       "km": "អ្នកវិភាគអាជីវកម្ម",
       "mn": "Бизнесийн шинжээч"
@@ -1195,7 +1195,7 @@
       "th": "ผู้ประสานงานโครงการ",
       "id": "Koordinator proyek",
       "ms": "Penyelaras projek",
-      "tl": "Project coordinator",
+      "tl": "Tagapag-ugnay ng proyekto",
       "my": "စီမံကိန်းညှိနှိုင်းသူ",
       "km": "អ្នកសម្របសម្រួលគម្រោង",
       "mn": "Төслийн зохицуулагч"
@@ -1241,7 +1241,7 @@
       "th": "หัวหน้าเงินเดือน",
       "id": "Kepala penggajian",
       "ms": "Ketua gaji",
-      "tl": "Payroll lead",
+      "tl": "Pinuno ng sahod",
       "my": "လစာခေါင်းဆောင်",
       "km": "ប្រធានបៀវត្ស",
       "mn": "Цалингийн ахлагч"
@@ -1287,7 +1287,7 @@
       "th": "ผู้ช่วยผู้บริหาร",
       "id": "Asisten eksekutif",
       "ms": "Pembantu eksekutif",
-      "tl": "Executive assistant",
+      "tl": "Katulong ng ehekutibo",
       "my": "အမှုဆောင်လက်ထောက်",
       "km": "ជំនួយការប្រតិបត្តិ",
       "mn": "Гүйцэтгэх туслах"
@@ -1333,7 +1333,7 @@
       "th": "หัวหน้าฝ่ายผลิต",
       "id": "Supervisor produksi",
       "ms": "Penyelia pengeluaran",
-      "tl": "Production supervisor",
+      "tl": "Superbisor ng produksyon",
       "my": "ထုတ်လုပ်မှုကြီးကြပ်သူ",
       "km": "អ្នកគ្រប់គ្រងផលិតកម្ម",
       "mn": "Үйлдвэрлэлийн ахлагч"
@@ -1379,7 +1379,7 @@
       "th": "หัวหน้าโลจิสติกส์",
       "id": "Kepala logistik",
       "ms": "Ketua logistik",
-      "tl": "Logistics lead",
+      "tl": "Pinuno ng logistik",
       "my": "ထောက်ပံ့ပို့ဆောင်ရေးခေါင်းဆောင်",
       "km": "ប្រធានភស្តុភារ",
       "mn": "Логистикийн ахлагч"
@@ -1425,7 +1425,7 @@
       "th": "หัวหน้าคุณภาพ",
       "id": "Kepala mutu",
       "ms": "Ketua kualiti",
-      "tl": "Quality lead",
+      "tl": "Pinuno ng kalidad",
       "my": "အရည်အသွေးခေါင်းဆောင်",
       "km": "ប្រធានគុណភាព",
       "mn": "Чанарын ахлагч"
@@ -1471,7 +1471,7 @@
       "th": "รองประธาน",
       "id": "Wakil presiden",
       "ms": "Naib presiden",
-      "tl": "Vice president",
+      "tl": "Bise presidente",
       "my": "ဒုတိယဥက္ကဋ္ဌ",
       "km": "អនុប្រធាន",
       "mn": "Дэд ерөнхийлөгч"
@@ -1517,7 +1517,7 @@
       "th": "ประธานเจ้าหน้าที่ฝ่ายการเงิน",
       "id": "Direktur keuangan",
       "ms": "Ketua pegawai kewangan",
-      "tl": "Chief financial officer",
+      "tl": "Punong opisyal sa pananalapi",
       "my": "ဘဏ္ဍာရေးအရာရှိချုပ်",
       "km": "នាយកហិរញ្ញវត្ថុ",
       "mn": "Санхүүгийн захирал"
@@ -1563,7 +1563,7 @@
       "th": "ผู้อำนวยการฝ่ายบุคคล",
       "id": "Direktur sumber daya manusia",
       "ms": "Pengarah sumber manusia",
-      "tl": "Human resources director",
+      "tl": "Direktor ng yamang-tao",
       "my": "လူ့စွမ်းအားဒါရိုက်တာ",
       "km": "នាយកធនធានមនុស្ស",
       "mn": "Хүний нөөцийн захирал"
@@ -1609,7 +1609,7 @@
       "th": "ประธานเจ้าหน้าที่สารสนเทศ",
       "id": "Direktur sistem informasi",
       "ms": "Ketua pegawai maklumat",
-      "tl": "Chief information officer",
+      "tl": "Punong opisyal sa impormasyon",
       "my": "သတင်းအချက်အလက်အရာရှိချုပ်",
       "km": "នាយកប្រព័ន្ធព័ត៌មាន",
       "mn": "Мэдээллийн системийн захирал"
@@ -1655,7 +1655,7 @@
       "th": "ผู้อำนวยการฝ่ายพาณิชย์",
       "id": "Direktur komersial",
       "ms": "Pengarah komersial",
-      "tl": "Commercial director",
+      "tl": "Direktor pangkomersyo",
       "my": "စီးပွားရေးဒါရိုက်တာ",
       "km": "នាយកពាណិជ្ជកម្ម",
       "mn": "Арилжааны захирал"
@@ -1701,7 +1701,7 @@
       "th": "ผู้อำนวยการฝ่ายการตลาด",
       "id": "Direktur pemasaran",
       "ms": "Pengarah pemasaran",
-      "tl": "Marketing director",
+      "tl": "Direktor ng marketing",
       "my": "စျေးကွက်ဒါရိုက်တာ",
       "km": "នាយកទីផ្សារ",
       "mn": "Маркетингийн захирал"
@@ -1747,7 +1747,7 @@
       "th": "ผู้อำนวยการฝ่ายปฏิบัติการ",
       "id": "Direktur operasional",
       "ms": "Pengarah operasi",
-      "tl": "Operations director",
+      "tl": "Direktor ng operasyon",
       "my": "လုပ်ငန်းဒါရိုက်တာ",
       "km": "នាយកប្រតិបត្តិការ",
       "mn": "Үйл ажиллагааны захирал"
@@ -1793,7 +1793,7 @@
       "th": "ผู้อำนวยการฝ่ายกฎหมาย",
       "id": "Direktur hukum",
       "ms": "Pengarah undang-undang",
-      "tl": "General counsel",
+      "tl": "Punong tagapayo sa batas",
       "my": "ဥပဒေဒါရိုက်တာ",
       "km": "នាយកច្បាប់",
       "mn": "Хуулийн захирал"
@@ -1839,7 +1839,7 @@
       "th": "หัวหน้าแผนก",
       "id": "Kepala departemen",
       "ms": "Ketua jabatan",
-      "tl": "Department head",
+      "tl": "Pinuno ng departamento",
       "my": "ဌာနမှူး",
       "km": "ប្រធាននាយកដ្ឋាន",
       "mn": "Хэлтсийн дарга"
@@ -1885,7 +1885,7 @@
       "th": "ผู้จัดการทีม",
       "id": "Manajer tim",
       "ms": "Pengurus pasukan",
-      "tl": "Team manager",
+      "tl": "Tagapamahala ng pangkat",
       "my": "အဖွဲ့မန်နေဂျာ",
       "km": "អ្នកគ្រប់គ្រងក្រុម",
       "mn": "Багийн менежер"
@@ -1931,7 +1931,7 @@
       "th": "ผู้ควบคุมการจัดการ",
       "id": "Pengendali manajemen",
       "ms": "Pengawal pengurusan",
-      "tl": "Management controller",
+      "tl": "Tagakontrol ng pamamahala",
       "my": "စီမံခန့်ခွဲမှုထိန်းချုပ်သူ",
       "km": "អ្នកគ្រប់គ្រងហិរញ្ញវត្ថុ",
       "mn": "Удирдлагын хянагч"
@@ -1977,7 +1977,7 @@
       "th": "ผู้ตรวจสอบภายใน",
       "id": "Auditor internal",
       "ms": "Juruaudit dalaman",
-      "tl": "Internal auditor",
+      "tl": "Panloob na tagasuri",
       "my": "အတွင်းစာရင်းစစ်",
       "km": "សវនករផ្ទៃក្នុង",
       "mn": "Дотоод аудитор"
@@ -2023,7 +2023,7 @@
       "th": "หัวหน้าการปฏิบัติตามกฎ",
       "id": "Kepala kepatuhan",
       "ms": "Ketua pematuhan",
-      "tl": "Compliance lead",
+      "tl": "Pinuno ng pagsunod",
       "my": "လိုက်နာမှုခေါင်းဆောင်",
       "km": "ប្រធានអនុលោមភាព",
       "mn": "Нийцлийн ахлагч"
@@ -2037,13 +2037,13 @@
       "pt": "Gestor de grandes clientes",
       "ro": "Manager conturi cheie",
       "de": "Key-Account-Manager",
-      "it": "Key account manager",
+      "it": "Responsabile grandi clienti",
       "nl": "Key-accountmanager",
       "pl": "Opiekun kluczowych klientów",
       "ru": "Менеджер ключевых клиентов",
       "uk": "Менеджер ключових клієнтів",
       "el": "Υπεύθυνος μεγάλων πελατών",
-      "sv": "Key account manager",
+      "sv": "Ansvarig för storkunder",
       "tr": "Kilit müşteri yöneticisi",
       "cs": "Manažer klíčových zákazníků",
       "ka": "მთავარი კლიენტების მენეჯერი",
@@ -2069,7 +2069,7 @@
       "th": "ผู้จัดการลูกค้ารายใหญ่",
       "id": "Manajer akun utama",
       "ms": "Pengurus akaun utama",
-      "tl": "Key account manager",
+      "tl": "Tagapamahala ng malalaking account",
       "my": "အဓိကဖောက်သည်မန်နေဂျာ",
       "km": "អ្នកគ្រប់គ្រងគណនីសំខាន់",
       "mn": "Гол харилцагчийн менежер"
@@ -2084,12 +2084,12 @@
       "ro": "Specialist suport",
       "de": "Supportspezialist",
       "it": "Specialista di supporto",
-      "nl": "Support specialist",
+      "nl": "Ondersteuningsspecialist",
       "pl": "Specjalista wsparcia",
       "ru": "Специалист поддержки",
       "uk": "Фахівець підтримки",
       "el": "Ειδικός υποστήριξης",
-      "sv": "Support specialist",
+      "sv": "Supportspecialist",
       "tr": "Destek uzmanı",
       "cs": "Specialista podpory",
       "ka": "მხარდაჭერის სპეციალისტი",
@@ -2115,7 +2115,7 @@
       "th": "ผู้เชี่ยวชาญฝ่ายสนับสนุน",
       "id": "Spesialis dukungan",
       "ms": "Pakar sokongan",
-      "tl": "Support specialist",
+      "tl": "Espesyalista sa suporta",
       "my": "ပံ့ပိုးမှုအထူးကျွမ်းကျင်",
       "km": "អ្នកជំនាញគាំទ្រ",
       "mn": "Дэмжлэгийн мэргэжилтэн"
@@ -2161,7 +2161,7 @@
       "th": "กรรมการ อ่านอย่างเดียว",
       "id": "Anggota dewan, hanya baca",
       "ms": "Ahli lembaga, baca sahaja",
-      "tl": "Board member, read only",
+      "tl": "Miyembro ng lupon, basa lamang",
       "my": "ဘုတ်အဖွဲ့ဝင်၊ ဖတ်ရန်သာ",
       "km": "សមាជិកក្រុមប្រឹក្សា អានតែប៉ុណ្ណោះ",
       "mn": "Зөвлөлийн гишүүн, зөвхөн унших"
@@ -2207,7 +2207,7 @@
       "th": "ผู้อำนวยการฝ่ายจัดซื้อ",
       "id": "Direktur pengadaan",
       "ms": "Pengarah perolehan",
-      "tl": "Procurement director",
+      "tl": "Direktor ng pagkuha",
       "my": "ဝယ်ယူရေးဒါရိုက်တာ",
       "km": "នាយកលទ្ធកម្ម",
       "mn": "Худалдан авалтын захирал"
@@ -2253,7 +2253,7 @@
       "th": "หัวหน้าความมั่นคงสารสนเทศ",
       "id": "Kepala keamanan informasi",
       "ms": "Ketua keselamatan maklumat",
-      "tl": "Information security lead",
+      "tl": "Pinuno ng seguridad ng impormasyon",
       "my": "သတင်းလုံခြုံရေးခေါင်းဆောင်",
       "km": "ប្រធានសន្តិសុខព័ត៌មាន",
       "mn": "Мэдээллийн аюулгүй байдлын ахлагч"

@@ -85,6 +85,12 @@ interface AICreditBalance {
   purchased_remaining?: number;
   total_available?: number;
   total_remaining?: number;
+  reserved_credits?: number;
+  available_credits?: number;
+  consumed_percent?: number | null;
+  remaining_percent?: number | null;
+  billing_period_end?: string;
+  alert_level?: number | null;
 }
 
 interface CreditPack {
@@ -561,14 +567,15 @@ export function BillingView() {
   };
 
   const creditView = creditBalanceViewModel(credits);
-  const monthlyAlloc = credits.monthly_included ?? credits.monthly_allocation ?? creditView.monthlyAllocation ?? (subscription.plan_code === "professional" ? 20000 : 6500);
-  const monthlyUsed = credits.monthly_used ?? creditView.used ?? 0;
-  const monthlyRem = credits.monthly_remaining ?? (monthlyAlloc !== null ? Math.max(0, monthlyAlloc - monthlyUsed) : null);
+  const monthlyAlloc = credits.monthly_included ?? credits.monthly_allocation ?? creditView.monthlyAllocation ?? null;
+  const monthlyUsed = credits.monthly_used ?? creditView.used ?? null;
+  const monthlyRem = credits.monthly_remaining ?? (monthlyAlloc !== null && monthlyUsed !== null ? Math.max(0, monthlyAlloc - monthlyUsed) : null);
   const purchasedRem = credits.purchased_remaining ?? credits.purchased_total_available ?? creditView.purchasedRemaining ?? 0;
-  const totalAvail = credits.total_remaining ?? ((monthlyRem ?? 0) + purchasedRem);
-  const progressPercent = monthlyAlloc && monthlyRem !== null
-    ? Math.min(100, Math.max(0, Math.round((monthlyRem / monthlyAlloc) * 100)))
-    : 0;
+  const reservedCredits = credits.reserved_credits ?? 0;
+  const totalAvail = credits.available_credits ?? credits.total_available ?? creditView.remaining;
+  const consumedPercent = credits.consumed_percent ?? (monthlyAlloc && monthlyUsed !== null ? Math.round((monthlyUsed / monthlyAlloc) * 1000) / 10 : null);
+  const remainingPercent = credits.remaining_percent ?? null;
+  const progressPercent = remainingPercent === null ? 0 : Math.min(100, Math.max(0, remainingPercent));
 
   const totalHistoryPages = Math.ceil(historyTotal / historyPageSize) || 1;
 
@@ -955,6 +962,15 @@ export function BillingView() {
             </div>
           </div>
 
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-100 dark:border-white/[0.06]">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+              {locale.startsWith("fr") ? "Réservés" : "Reserved"}
+            </div>
+            <div className="text-xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-1.5">
+              {reservedCredits.toLocaleString()}
+            </div>
+          </div>
+
           <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-[#172652] border border-blue-100 dark:border-[#0076FF]/30 col-span-2 sm:col-span-1">
             <div className="text-[11px] font-semibold text-blue-700 dark:text-[#00D4FF]">
               {billingTranslations.totalRemaining}
@@ -979,8 +995,16 @@ export function BillingView() {
                 .replace("{used}", monthlyUsed?.toLocaleString(locale) ?? "—")
                 .replace("{included}", monthlyAlloc?.toLocaleString(locale) ?? "—")}
             </span>
-            <span className="font-bold text-slate-700 dark:text-slate-300">{progressPercent} %</span>
+            <span className="font-bold text-slate-700 dark:text-slate-300">
+              {remainingPercent === null ? "—" : `${remainingPercent} % ${locale.startsWith("fr") ? "restants" : "remaining"}`}
+              {consumedPercent === null ? "" : ` · ${consumedPercent} % ${locale.startsWith("fr") ? "consommés" : "used"}`}
+            </span>
           </div>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            {locale.startsWith("fr") ? "Renouvellement" : "Renewal"}: {credits.billing_period_end ? new Date(credits.billing_period_end).toLocaleDateString(locale) : "—"}
+            {" · "}
+            <a href="/credits" className="underline">{locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage"}</a>
+          </p>
         </div>
       </div>
 

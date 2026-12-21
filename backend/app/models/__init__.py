@@ -20,6 +20,7 @@ from backend.app.models.ai_support_chat import AISupportConversation, AISupportM
 from backend.app.models.ai_tool_execution import AIToolConfirmationChallenge, AIToolExecutionRecord
 from backend.app.models.ai_usage import (
     TenantAICreditBalance,
+    TenantAICreditInternalLimit,
     TenantAICreditLedgerEntry,
     TenantAICreditReservation,
     TenantAIProviderAttempt,
@@ -217,6 +218,7 @@ __all__ = [
     "TimestampMixin",
     "StripeWebhookEvent",
     "TenantAICreditBalance",
+    "TenantAICreditInternalLimit",
     "TenantAICreditLedgerEntry",
     "TenantAICreditReservation",
     "TenantAIProviderAttempt",

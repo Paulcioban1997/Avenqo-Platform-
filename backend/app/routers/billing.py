@@ -140,6 +140,14 @@ def _ai_usage_module(
         "marketing": "Marketing AI",
         "voice": "Voice AI",
     }
+    known_modules.update({
+        "accounting": "Accounting AI",
+        "trading": "Trading AI",
+        "global": "Global Intelligence",
+        "global_intelligence": "Global Intelligence",
+        "enterprise": "Enterprise Intelligence",
+        "enterprise_intelligence": "Enterprise Intelligence",
+    })
     if module_id in known_modules:
         return known_modules[module_id]
     normalized = (operation or "").lower()
@@ -767,6 +775,131 @@ def ai_credits_history(
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("/ai-credits/usage")
+def ai_credits_usage(
+    period: str = Query(default="billing_period"),
+    user_id: UUID | None = Query(default=None),
+    module: str | None = Query(default=None),
+    operation: str | None = Query(default=None),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.core.permission_grants import effective_permissions
+    granted = set(effective_permissions(identity.user))
+    company_wide = "billing:manage" in granted or "users:manage" in granted
+    scoped_user = user_id if company_wide else identity.user.id
+    if not company_wide and user_id is not None and user_id != identity.user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    period_start = _credit_usage_period_start(period, identity, db)
+    filters = [
+        TenantAIProviderAttempt.company_id == identity.user.company_id,
+        TenantAIProviderAttempt.created_at >= period_start,
+    ]
+    if scoped_user is not None:
+        filters.append(TenantAIProviderAttempt.user_id == scoped_user)
+    if operation:
+        filters.append(TenantAIProviderAttempt.operation == operation)
+    attempts = db.scalars(select(TenantAIProviderAttempt).where(*filters)).all()
+    debited = _debited_attempt_credits(db, identity.user.company_id, attempts)
+    entrypoints = _central_entrypoints(db, identity.user.company_id, attempts)
+    by_module: dict[str, int] = {}
+    by_employee: dict[str, int] = {}
+    by_agent: dict[str, int] = {}
+    by_operation: dict[str, int] = {}
+    by_day: dict[str, int] = {}
+    total = 0
+    for attempt in attempts:
+        label = _ai_usage_module(
+            attempt.operation,
+            module_id=attempt.module_id,
+            entrypoint=entrypoints.get(attempt.conversation_id) if attempt.conversation_id is not None else None,
+        )
+        if module and label != module and attempt.module_id != module:
+            continue
+        credits = debited[attempt.id]
+        total += credits
+        by_module[label] = by_module.get(label, 0) + credits
+        employee = str(attempt.user_id) if attempt.user_id is not None else "unassigned"
+        by_employee[employee] = by_employee.get(employee, 0) + credits
+        agent = attempt.agent_id or "unassigned"
+        by_agent[agent] = by_agent.get(agent, 0) + credits
+        op_name = attempt.operation or "unknown"
+        by_operation[op_name] = by_operation.get(op_name, 0) + credits
+        stamp = attempt.created_at
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        day = stamp.date().isoformat()
+        by_day[day] = by_day.get(day, 0) + credits
+    return {
+        "company_id": str(identity.user.company_id),
+        "period": period,
+        "company_wide": company_wide,
+        "total_used": total,
+        "by_module": by_module,
+        "by_employee": by_employee,
+        "by_agent": by_agent,
+        "by_operation": by_operation,
+        "by_day": by_day,
+    }
+
+
+@router.get("/ai-credits/internal-limits")
+def list_internal_credit_limits(
+    identity: CurrentIdentity = Depends(manage_billing),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    from backend.app.models import TenantAICreditInternalLimit
+    rows = db.scalars(
+        select(TenantAICreditInternalLimit).where(
+            TenantAICreditInternalLimit.company_id == identity.user.company_id
+        )
+    ).all()
+    return [
+        {"scope_type": row.scope_type, "scope_key": row.scope_key, "monthly_cap": row.monthly_cap}
+        for row in rows
+    ]
+
+
+@router.put("/ai-credits/internal-limits")
+def upsert_internal_credit_limit(
+    payload: dict[str, object],
+    identity: CurrentIdentity = Depends(manage_billing),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.models import TenantAICreditInternalLimit
+    from backend.app.ai.usage.service import AIUsageService
+    from backend.app.ai.usage.policy import AIQuotaPolicy, MONTHLY_AI_REQUESTS
+
+    scope_type = str(payload.get("scope_type") or "")
+    scope_key = str(payload.get("scope_key") or "")
+    monthly_cap = int(payload.get("monthly_cap") or 0)
+    if scope_type not in {"employee", "department"} or not scope_key or monthly_cap < 0:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Limite interne invalide")
+    usage = AIUsageService(db, AIQuotaPolicy(get_settings()))
+    company_limit = usage.limit_for(identity.user.company_id, identity.user.company.subscription_plan, MONTHLY_AI_REQUESTS)
+    if company_limit is not None and monthly_cap > company_limit:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="La limite interne ne peut pas dépasser les droits de l'entreprise")
+    row = db.scalar(
+        select(TenantAICreditInternalLimit).where(
+            TenantAICreditInternalLimit.company_id == identity.user.company_id,
+            TenantAICreditInternalLimit.scope_type == scope_type,
+            TenantAICreditInternalLimit.scope_key == scope_key,
+        )
+    )
+    if row is None:
+        row = TenantAICreditInternalLimit(
+            company_id=identity.user.company_id,
+            scope_type=scope_type,
+            scope_key=scope_key,
+            monthly_cap=monthly_cap,
+        )
+        db.add(row)
+    else:
+        row.monthly_cap = monthly_cap
+    db.commit()
+    return {"scope_type": row.scope_type, "scope_key": row.scope_key, "monthly_cap": row.monthly_cap}
 
 
 @router.get("/credit-packs", response_model=list[CreditPackResponse], response_model_exclude_unset=True)

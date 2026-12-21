@@ -25,11 +25,8 @@ def db_session(tmp_path):
 def test_data_import_policy_quotas(db_session):
     """Commercial import ceiling shown on the offer pages: 250 Mo.
 
-    origin/main DATA_IMPORT_LIMITS_BY_PLAN uses max_file_mb=250 for every plan
-    and states those values are technical defaults, not definitive commercial
-    tariffs. The V3 payments.plans catalog currently differs; this test follows
-    the commercial contract and does not treat 500 GB / 2 TB / 100 TB as the
-    official offer. Application ceilings are left unchanged.
+    The commercial file ceiling is 250 MiB for every plan. Cumulative storage
+    figures are technical and are not an approved commercial offer.
     """
     policy = DataImportPolicy(db_session)
     commercial_ceiling = 250 * 1024 * 1024

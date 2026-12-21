@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Company, Dataset
-from payments.plans import data_import_limits_for
+from payments.plans import BYTES_PER_GIB, BYTES_PER_MIB, data_import_limits_for
 from shared.ai_engine.contracts import TenantContext
 
 logger = logging.getLogger(__name__)
@@ -100,7 +100,7 @@ class DataImportPolicy:
     def max_upload_bytes(self, tenant: TenantContext, global_ceiling_bytes: int | None = None) -> int:
         """Le plan définit la taille maximale d'un fichier à charger."""
         limits = data_import_limits_for(self._plan_code(tenant))
-        plan_bytes = limits.max_file_mb * 1024 * 1024
+        plan_bytes = limits.max_file_bytes
         if global_ceiling_bytes is not None and global_ceiling_bytes > 0:
             return min(global_ceiling_bytes, plan_bytes)
         return plan_bytes
@@ -113,8 +113,8 @@ class DataImportPolicy:
             select(func.count()).select_from(Dataset).where(Dataset.company_id == tenant.company_id)
         ) or 0
         used_bytes = self.current_storage_bytes(tenant)
-        max_bytes = limits.max_storage_gb * 1024 * 1024 * 1024
-        max_file_bytes = limits.max_file_mb * 1024 * 1024
+        max_bytes = limits.max_storage_bytes
+        max_file_bytes = limits.max_file_bytes
         available_bytes = max(0, max_bytes - used_bytes)
 
         host_free_bytes: int | None = None
@@ -130,12 +130,16 @@ class DataImportPolicy:
             "max_storage_label": limits.max_storage_label,
             "max_storage_bytes": max_bytes,
             "used_storage_bytes": used_bytes,
-            "used_storage_mb": round(used_bytes / (1024 * 1024), 2),
-            "used_storage_gb": round(used_bytes / (1024 * 1024 * 1024), 4),
+            "used_storage_mb": round(used_bytes / BYTES_PER_MIB, 2),
+            "used_storage_gb": round(used_bytes / BYTES_PER_GIB, 4),
             "available_storage_bytes": available_bytes,
             "max_file_mb": limits.max_file_mb,
             "max_file_bytes": max_file_bytes,
+            "max_file_unit": "MiB",
+            "max_storage_unit": "GiB",
+            "storage_commercially_approved": limits.storage_commercially_approved,
             "max_datasets": limits.max_datasets,
+            "max_concurrent_uploads": limits.max_concurrent_uploads,
             "current_datasets_count": count,
             "host_disk_free_bytes": host_free_bytes,
         }
@@ -147,30 +151,30 @@ class DataImportPolicy:
         ) or 0
         if count >= limits.max_datasets:
             raise DataImportQuotaExceeded(
-                f"Limite de {limits.max_datasets} jeux de données atteinte pour votre offre {limits.max_storage_label}."
+                f"Limite de {limits.max_datasets} jeux de données atteinte."
             )
 
     def check_storage_quota(self, tenant: TenantContext, incoming_bytes: int = 0) -> None:
         """Vérifie la limite unitaire, le quota cumulé du plan et la capacité physique du volume."""
         plan = self._plan_code(tenant)
         limits = data_import_limits_for(plan)
-        max_file_bytes = limits.max_file_mb * 1024 * 1024
-        max_storage_bytes = limits.max_storage_gb * 1024 * 1024 * 1024
+        max_file_bytes = limits.max_file_bytes
+        max_storage_bytes = limits.max_storage_bytes
 
         # 1. Vérification limite unitaire par fichier
         if incoming_bytes > max_file_bytes:
-            incoming_mb = round(incoming_bytes / (1024 * 1024), 2)
+            incoming_mb = round(incoming_bytes / BYTES_PER_MIB, 2)
             raise DataImportFileTooLargeError(
-                f"La taille du fichier ({incoming_mb} Mo) dépasse le plafond autorisé de {limits.max_file_mb} Mo pour votre forfait {limits.max_storage_label}."
+                f"La taille du fichier ({incoming_mb} Mio) dépasse le plafond commercial provisoire de {limits.max_file_mb} Mio par fichier."
             )
 
         # 2. Vérification quota cumulatif tenant
         used_bytes = self.current_storage_bytes(tenant)
         if (used_bytes + incoming_bytes) > max_storage_bytes:
-            incoming_mb = round(incoming_bytes / (1024 * 1024), 2)
-            available_mb = round(max(0, max_storage_bytes - used_bytes) / (1024 * 1024), 2)
+            incoming_mb = round(incoming_bytes / BYTES_PER_MIB, 2)
+            available_mb = round(max(0, max_storage_bytes - used_bytes) / BYTES_PER_MIB, 2)
             raise DataImportQuotaExceeded(
-                f"Quota de stockage de l'offre {limits.max_storage_label} dépassé : l'import nécessite {incoming_mb} Mo mais l'espace disponible est de {available_mb} Mo."
+                f"Capacité technique de stockage cumulé dépassée : l'import nécessite {incoming_mb} Mio mais l'espace technique disponible est de {available_mb} Mio."
             )
 
         # 3. Vérification de la capacité physique de l'hôte (volume Railway / disque)

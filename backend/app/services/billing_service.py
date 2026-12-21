@@ -535,7 +535,7 @@ class BillingService:
             "billing_period_end": period_end,
             "monthly_allocation": balance["monthly_included"],
             "purchased_total_available": balance["purchased_remaining"],
-            "total_available": balance["total_remaining"],
+            "total_available": balance.get("available_credits", balance["total_remaining"]),
         }
 
     def create_credit_checkout(self, company: Company, pack_code: str) -> str:

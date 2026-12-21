@@ -500,14 +500,8 @@ export function ConnectionsView() {
   const company = getApplicationCatalog(locale).company;
   const connector = company.connectorHub;
   const session = useOptionalSession();
-  const currentPlan = session?.identity?.company.subscription_plan?.toLowerCase() || "base";
-  const planStorage = currentPlan.includes("enterprise")
-    ? { mb: 102400 * 1024, label: "100 To", desc: "100 To de stockage" }
-    : currentPlan.includes("pro")
-    ? { mb: 2048 * 1024, label: "2 To", desc: "2 To de stockage" }
-    : { mb: 500 * 1024, label: "500 Go", desc: "500 Go de stockage" };
-  const planMaxMb = planStorage.mb;
-  const maxFileBytes = planMaxMb * 1024 * 1024;
+  const commercialFileLimitMib = 250;
+  const maxFileBytes = commercialFileLimitMib * 1024 * 1024;
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
@@ -698,8 +692,8 @@ export function ConnectionsView() {
       if (file.size > maxFileBytes) {
         setAlertError(
           fr
-            ? `Le fichier "${file.name}" dépasse la limite autorisée de ${planStorage.label} pour votre forfait (${currentPlan.toUpperCase()}).`
-            : `File "${file.name}" exceeds the allowed limit of ${planStorage.label} for your plan (${currentPlan.toUpperCase()}).`
+            ? `Le fichier "${file.name}" dépasse la limite commerciale provisoire de ${commercialFileLimitMib} Mio par fichier.`
+            : `File "${file.name}" exceeds the provisional commercial limit of ${commercialFileLimitMib} MiB per file.`
         );
         return;
       }
@@ -1093,7 +1087,7 @@ export function ConnectionsView() {
             {company.connectionsNoDataFormats}
           </div>
           <div className="text-[11px] font-medium text-[#0076FF] dark:text-[#00D4FF] mt-1.5 flex items-center justify-center gap-1.5">
-            <span>💾 {fr ? `Quota de stockage autorisé (${currentPlan.toUpperCase()}) : ${planStorage.label}` : `Allowed storage quota (${currentPlan.toUpperCase()}): ${planStorage.label}`}</span>
+            <span>💾 {fr ? `Taille maximale par fichier : ${commercialFileLimitMib} Mio` : `Maximum size per file: ${commercialFileLimitMib} MiB`}</span>
           </div>
         </div>
 

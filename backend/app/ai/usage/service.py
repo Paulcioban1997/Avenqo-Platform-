@@ -37,6 +37,7 @@ from backend.app.ai.usage.policy import (
 )
 from backend.app.models.ai_usage import (
     TenantAICreditBalance,
+    TenantAICreditInternalLimit,
     TenantAICreditLedgerEntry,
     TenantAICreditReservation,
     TenantAIProviderAttempt,
@@ -149,6 +150,30 @@ class AIUsageService:
         if included_available + purchased_available <= 0:
             raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
 
+    def _enforce_internal_limit(self, company_id: UUID, estimated_credits: int) -> None:
+        bound = peek_tenant_execution()
+        if bound is None or bound.company_id != company_id:
+            return
+        limit = self._db.scalar(
+            select(TenantAICreditInternalLimit).where(
+                TenantAICreditInternalLimit.company_id == company_id,
+                TenantAICreditInternalLimit.scope_type == "employee",
+                TenantAICreditInternalLimit.scope_key == str(bound.user_id),
+            )
+        )
+        if limit is None:
+            return
+        period_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        used = self._db.scalar(
+            select(func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0)).where(
+                TenantAIProviderAttempt.company_id == company_id,
+                TenantAIProviderAttempt.user_id == bound.user_id,
+                TenantAIProviderAttempt.created_at >= period_start,
+            )
+        ) or 0
+        if int(used) + estimated_credits > limit.monthly_cap:
+            raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
+
     def get_credit_balance(self, company_id: UUID, plan_code: str | None) -> dict[str, int | str | None]:
         credits = self._get_or_create_credits(company_id)
         self._release_stale_reservations_locked(company_id, credits)
@@ -159,7 +184,31 @@ class AIUsageService:
             else max(included - credits.monthly_used, 0)
         )
         purchased_remaining = credits.purchased_balance
+        reserved = credits.included_reserved + credits.purchased_reserved
+        included_available = (
+            None
+            if included is None
+            else max(included - credits.monthly_used - credits.included_reserved, 0)
+        )
+        purchased_available = max(credits.purchased_balance - credits.purchased_reserved, 0)
         total = None if monthly_remaining is None else monthly_remaining + purchased_remaining
+        available = None if included_available is None else included_available + purchased_available
+        consumed_percent = None
+        remaining_percent = None
+        if included is not None and included > 0:
+            consumed_percent = round((credits.monthly_used / included) * 100, 2)
+            if available is not None:
+                remaining_percent = round((available / max(included + purchased_remaining, 1)) * 100, 2)
+        alert_level = None
+        if consumed_percent is not None:
+            if consumed_percent >= 100:
+                alert_level = 100
+            elif consumed_percent >= 90:
+                alert_level = 90
+            elif consumed_percent >= 75:
+                alert_level = 75
+            elif consumed_percent >= 50:
+                alert_level = 50
         snapshot = {
             "billing_period": credits.monthly_period,
             "monthly_included": included,
@@ -167,6 +216,14 @@ class AIUsageService:
             "monthly_remaining": monthly_remaining,
             "purchased_remaining": purchased_remaining,
             "total_remaining": total,
+            "reserved_credits": reserved,
+            "included_reserved": credits.included_reserved,
+            "purchased_reserved": credits.purchased_reserved,
+            "available_credits": available,
+            "consumed_percent": consumed_percent,
+            "remaining_percent": remaining_percent,
+            "alert_level": alert_level,
+            "alert_thresholds": [50, 75, 90, 100],
         }
         # pg_advisory_xact_lock and FOR UPDATE must be released before callers
         # await a model, WebSocket event or another request on this tenant.
@@ -485,6 +542,7 @@ class AIUsageService:
             )
             if estimated_credits > included_available + purchased_available:
                 raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
+            self._enforce_internal_limit(company_id, estimated_credits)
             included_reservation = min(estimated_credits, included_available)
             purchased_reservation = estimated_credits - included_reservation
             balance.included_reserved += included_reservation

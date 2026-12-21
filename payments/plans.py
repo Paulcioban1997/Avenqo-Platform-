@@ -163,53 +163,71 @@ def get_ai_credit_pack(code: str) -> AICreditPack:
         raise ValueError(f"Pack de crédits Avenqo inconnu : {code}") from exc
 
 
+# Upload math in this codebase treats "MB" as MiB (1024 * 1024 bytes) and
+# "GB" as GiB (1024 ** 3 bytes). Commercial pages say "Mo"; the enforced
+# ceiling below is 250 MiB, which is the provisional commercial file limit.
+BYTES_PER_MIB = 1024 * 1024
+BYTES_PER_GIB = 1024 * BYTES_PER_MIB
+COMMERCIAL_MAX_FILE_MIB = 250
+
+
 @dataclass(frozen=True, slots=True)
 class DataImportLimits:
     """Limites CORE d'import de données (indépendantes des modules optionnels).
 
-    L'import de données est une capacité de plateforme disponible sur toute
-    offre payante (Demo compris) ; seules ces limites varient par offre.
-    - Base / Démo : jusqu'à 500 GB (500 Go)
-    - Professional : jusqu'à 2 TB (2 To)
-    - Enterprise : jusqu'à 100 TB (100 To)
+    `max_file_mb` est la taille maximale d'un fichier individuel, en MiB.
+    `max_storage_gb` est une capacité technique cumulée, en GiB. Cette capacité
+    n'est pas une offre commerciale approuvée et ne doit pas être publiée
+    comme garantie.
+    `max_datasets` est le nombre maximal de jeux de données.
     """
 
     max_datasets: int
     max_file_mb: int
     max_storage_gb: int
     max_storage_label: str
+    max_concurrent_uploads: int = 2
+    storage_commercially_approved: bool = False
+
+    @property
+    def max_file_bytes(self) -> int:
+        return self.max_file_mb * BYTES_PER_MIB
+
+    @property
+    def max_storage_bytes(self) -> int:
+        return self.max_storage_gb * BYTES_PER_GIB
 
 
 DATA_IMPORT_LIMITS_BY_PLAN: dict[PlanCode, DataImportLimits] = {
     PlanCode.BASE: DataImportLimits(
         max_datasets=100,
-        max_file_mb=500 * 1024,
+        max_file_mb=COMMERCIAL_MAX_FILE_MIB,
         max_storage_gb=500,
-        max_storage_label="500 GB",
+        max_storage_label="500 GiB technical",
     ),
     PlanCode.DEMO: DataImportLimits(
         max_datasets=100,
-        max_file_mb=500 * 1024,
+        max_file_mb=COMMERCIAL_MAX_FILE_MIB,
         max_storage_gb=500,
-        max_storage_label="500 GB",
+        max_storage_label="500 GiB technical",
     ),
     PlanCode.PROFESSIONAL: DataImportLimits(
         max_datasets=1000,
-        max_file_mb=2 * 1024 * 1024,
+        max_file_mb=COMMERCIAL_MAX_FILE_MIB,
         max_storage_gb=2048,
-        max_storage_label="2 TB",
+        max_storage_label="2048 GiB technical",
     ),
     PlanCode.ENTERPRISE: DataImportLimits(
         max_datasets=10000,
-        max_file_mb=100 * 1024 * 1024,
+        max_file_mb=COMMERCIAL_MAX_FILE_MIB,
         max_storage_gb=102400,
-        max_storage_label="100 TB",
+        max_storage_label="102400 GiB technical",
     ),
     PlanCode.CUSTOM_ENTERPRISE: DataImportLimits(
         max_datasets=10000,
-        max_file_mb=100 * 1024 * 1024,
+        max_file_mb=COMMERCIAL_MAX_FILE_MIB,
         max_storage_gb=102400,
-        max_storage_label="100 TB",
+        max_storage_label="102400 GiB technical",
     ),
 }
 

@@ -47,31 +47,32 @@ def _make_service(session):
 
 
 def test_storage_quotas_by_plan():
-    """Assert the current V3 payments.plans catalog fields, not the commercial offer pages."""
+    """File size is the commercial 250 MiB ceiling. Cumulative GiB values stay technical."""
     base_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE]
+    assert base_limits.max_file_mb == 250
     assert base_limits.max_storage_gb == 500
-    assert base_limits.max_storage_label == "500 GB"
+    assert base_limits.storage_commercially_approved is False
 
     pro_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.PROFESSIONAL]
+    assert pro_limits.max_file_mb == 250
     assert pro_limits.max_storage_gb == 2048
-    assert pro_limits.max_storage_label == "2 TB"
 
     ent_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.ENTERPRISE]
+    assert ent_limits.max_file_mb == 250
     assert ent_limits.max_storage_gb == 102400
-    assert ent_limits.max_storage_label == "100 TB"
 
-    # Test storage quota policy helper
     policy = DataImportPolicy(MagicMock())
     policy._plan_code = MagicMock(return_value="base")
     policy._session.scalar.return_value = 0
     quota = policy.storage_quota_for_tenant(MagicMock())
+    assert quota["max_file_mb"] == 250
     assert quota["max_storage_gb"] == 500
-    assert quota["max_storage_label"] == "500 GB"
+    assert quota["storage_commercially_approved"] is False
 
     policy._plan_code = MagicMock(return_value="enterprise")
     ent_quota = policy.storage_quota_for_tenant(MagicMock())
+    assert ent_quota["max_file_mb"] == 250
     assert ent_quota["max_storage_gb"] == 102400
-    assert ent_quota["max_storage_label"] == "100 TB"
 
 
 def test_unverified_api_credentials_rejects_oauth_providers(tmp_path):

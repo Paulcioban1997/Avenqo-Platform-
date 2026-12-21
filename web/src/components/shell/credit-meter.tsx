@@ -41,12 +41,8 @@ export function CreditMeter({
       percentageDisplay = "100 %";
     } else if (remaining === 0) {
       percentageDisplay = "0 %";
-    } else if (rawPct > 99 && rawPct < 100) {
-      percentageDisplay = `${rawPct.toFixed(2)} %`;
-    } else if (rawPct > 0 && rawPct < 1) {
-      percentageDisplay = `${rawPct.toFixed(2)} %`;
     } else {
-      percentageDisplay = `${rawPct.toFixed(1)} %`;
+      percentageDisplay = `${rawPct.toFixed(2)} %`;
     }
   }
 

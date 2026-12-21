@@ -260,6 +260,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/data", label: t.navigation.dataHub, icon: Database, permissions: ["data:read"] },
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },
+    { href: "/credits", label: locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage", icon: CreditCard },
     { href: "/settings/contracts", label: chrome.contracts, icon: FileScan, permissions: ["billing:manage"] },
     { href: "/security", label: chrome.security, icon: ShieldAlert, permissions: ["company:manage"] },
   ].filter((item) => !granted || !item.permissions || item.permissions.some((permission) => granted.includes(permission)));

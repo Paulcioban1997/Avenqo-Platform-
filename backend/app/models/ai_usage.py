@@ -123,6 +123,29 @@ class TenantAICreditReservation(Base):
     company: Mapped["Company"] = relationship()
 
 
+class TenantAICreditInternalLimit(Base, TimestampMixin):
+    """Owner-defined credit cap for one employee or department, inside company rights."""
+
+    __tablename__ = "tenant_ai_credit_internal_limits"
+    __table_args__ = (
+        UniqueConstraint("company_id", "scope_type", "scope_key", name="uq_ai_credit_internal_limit_scope"),
+        CheckConstraint("monthly_cap >= 0", name="ck_ai_credit_internal_limit_nonnegative"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    scope_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    scope_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    monthly_cap: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    company: Mapped["Company"] = relationship()
+
+
 class TenantAICreditLedgerEntry(Base):
     """Mouvement immuable du portefeuille IA d'un tenant."""
 

@@ -100,12 +100,11 @@ def test_file_too_large_rejection(test_db):
     artifacts_root.mkdir()
     policy = DataImportPolicy(session=session, artifact_root=artifacts_root)
 
-    # Base plan max_file_mb is 500 * 1024 = 512 000 Mo (500 Go)
-    # Check that a file exceeding max_file_mb is strictly rejected
-    too_large_bytes = (500 * 1024 + 1) * 1024 * 1024
+    # Commercial per-file ceiling is 250 MiB for every plan.
+    too_large_bytes = (250 + 1) * 1024 * 1024
     with pytest.raises(DataImportFileTooLargeError) as exc_info:
         policy.check_storage_quota(tenant, incoming_bytes=too_large_bytes)
-    assert "dépasse le plafond autorisé" in str(exc_info.value)
+    assert "dépasse le plafond commercial provisoire de 250 Mio" in str(exc_info.value)
 
 
 def test_cumulative_storage_quota_rejection(test_db):
@@ -123,7 +122,7 @@ def test_cumulative_storage_quota_rejection(test_db):
         # 2000 bytes will push over 500 GB
         with pytest.raises(DataImportQuotaExceeded) as exc_info:
             policy.check_storage_quota(tenant, incoming_bytes=2000)
-        assert "Quota de stockage de l'offre 500 GB dépassé" in str(exc_info.value)
+        assert "Capacité technique de stockage cumulé dépassée" in str(exc_info.value)
 
 
 def test_host_disk_capacity_check(test_db):

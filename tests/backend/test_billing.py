@@ -872,7 +872,12 @@ def test_credit_api_excludes_active_reservations_from_displayed_usage(
     assert balance["monthly_used"] == 0
     assert balance["monthly_remaining"] == 6_500
     assert balance["purchased_total_available"] == 2
-    assert balance["total_available"] == 6_502
+    assert balance["reserved_credits"] == 6_501
+    assert balance["available_credits"] == 1
+    assert balance["total_available"] == 1
+    assert balance["total_remaining"] == 6_502
+    assert balance["consumed_percent"] == 0
+    assert balance["remaining_percent"] != 100
 
 
 def test_credit_webhook_rejects_unpaid_or_tenant_mismatched_metadata(billing_environment) -> None:

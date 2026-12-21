@@ -58,6 +58,14 @@ class AICreditBalanceResponse(BaseModel):
     purchased_remaining: int
     total_available: int | None
     total_remaining: int | None
+    reserved_credits: int = 0
+    included_reserved: int = 0
+    purchased_reserved: int = 0
+    available_credits: int | None = None
+    consumed_percent: float | None = None
+    remaining_percent: float | None = None
+    alert_level: int | None = None
+    alert_thresholds: list[int] = [50, 75, 90, 100]
 
 
 class PaymentMethodSummary(BaseModel):
