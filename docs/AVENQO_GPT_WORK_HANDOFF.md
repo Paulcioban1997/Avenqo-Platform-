@@ -27,7 +27,7 @@ Paul a approuvé la grille CAD du 2026-12-21. Le code local applique Base 39,99 
 - Départ de cette reprise: `fdf466ffcee6a0acbce4d90ce231935a443b0dee`
 - Sandbox servi: `e853dbde09aa9c3be5c3816d1e3a690e20b89721`
 - `main` distant au fetch: `50f74479145cdd537c370baf0614d5f205112e4b`
-- SHA local: lire `git rev-parse HEAD` après le commit de cette passe
+- SHA du candidat catalogue: `00c1cdff5ad3ea2460798b9ec9cc60a9b472b4fa`. Si un commit documentaire suit, lire `git rev-parse HEAD`.
 
 ## 6. Pull requests
 

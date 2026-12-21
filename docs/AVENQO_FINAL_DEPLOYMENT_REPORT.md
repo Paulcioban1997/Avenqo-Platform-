@@ -8,7 +8,7 @@ Date: 2026-12-21 America/Toronto
 - SHA distant Sandbox: `e853dbde09aa9c3be5c3816d1e3a690e20b89721`
 - `https://sandbox.avenqo.ca/api/health`: healthy, environment sandbox, `git_sha` identique
 - Frontend Sandbox: Render (`x-render-origin-server: Render`)
-- Le candidat commercial n’est pas encore servi.
+- Candidat local: `00c1cdff5ad3ea2460798b9ec9cc60a9b472b4fa`. Il n’est pas encore servi par Sandbox.
 
 Déploiement Railway Sandbox et Render Sandbox: non exécuté. Aucun jeton Railway, Render ou Stripe n’est présent dans cette VM. Les secrets Sandbox déjà configurés chez les hébergeurs n’ont pas été lus.
 
