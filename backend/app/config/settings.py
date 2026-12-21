@@ -284,6 +284,12 @@ class Settings(BaseSettings):
         default_factory=dict,
         alias="STRIPE_PRICES_BY_CURRENCY",
     )
+    # Historical Stripe prices are recognized on incoming webhooks only.
+    # They must never be selected by a new checkout.
+    stripe_legacy_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
+        default_factory=dict,
+        alias="STRIPE_LEGACY_PLAN_PRICES",
+    )
     stripe_price_credit_demo: str | None = Field(default=None, alias="STRIPE_PRICE_CREDIT_DEMO")
     stripe_price_credit_professional: str | None = Field(
         default=None,
@@ -635,6 +641,24 @@ class Settings(BaseSettings):
                 return {}
             return parsed if isinstance(parsed, dict) else {}
         return {}
+
+    @field_validator("stripe_legacy_plan_prices", mode="before")
+    @classmethod
+    def parse_stripe_legacy_plan_prices(cls, value: object) -> object:
+        if value in (None, ""):
+            return {}
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, dict):
+            raise ValueError("STRIPE_LEGACY_PLAN_PRICES must map price IDs to plan codes")
+        result: dict[str, str] = {}
+        for price_id, plan_code in value.items():
+            if not isinstance(price_id, str) or not price_id.startswith("price_"):
+                raise ValueError("Invalid legacy Stripe price ID")
+            if plan_code not in ("base", "demo", "professional"):
+                raise ValueError("Invalid legacy Stripe plan code")
+            result[price_id] = "base" if plan_code == "demo" else plan_code
+        return result
 
     @field_validator("cors_origins", "allowed_hosts", mode="before")
     @classmethod
@@ -1002,7 +1026,7 @@ class Settings(BaseSettings):
         for plans in self.stripe_prices_by_currency.values():
             for plan_code, configured_price_id in plans.items():
                 prices[configured_price_id] = "base" if plan_code == "demo" else plan_code
-        return prices.get(price_id)
+        return prices.get(price_id) or self.stripe_legacy_plan_prices.get(price_id)
 
     def stripe_addon_price_id(self, addon_code: str, interval: str = "month") -> str | None:
         configured = self.stripe_addon_prices.get(addon_code) or self.stripe_addon_prices.get(addon_code.lower())
