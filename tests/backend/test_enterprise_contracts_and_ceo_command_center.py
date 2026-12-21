@@ -564,8 +564,11 @@ def test_challenge_is_sent_out_of_band_and_not_returned_to_browser(db_session: S
     assert notifier.deliveries[0][0] != company.email or owner.email == company.email
     challenge = db_session.get(ContractSigningChallenge, UUID(result["challenge_id"]))
     assert challenge is not None and challenge.code_hash not in notifier.deliveries[0][2]
-    assert re.search(r"\b\d{8}\b", notifier.deliveries[0][2])
-    assert not re.search(r"\b\d{8}\b", str(result))
+    otp_match = re.search(r"\b\d{8}\b", notifier.deliveries[0][2])
+    assert otp_match is not None
+    # A UUID in the browser payload can contain eight consecutive digits.
+    # The security check is that the emailed OTP itself is not returned.
+    assert otp_match.group(0) not in str(result)
 
 
 def test_ceo_financials_do_not_invent_paid_customers_or_mrr(db_session: Session):

@@ -527,12 +527,17 @@ def get_operations_health(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Santé opérationnelle de la plateforme, disponibilité et queues d'exécution."""
+    try:
+        db.execute(select(func.count(Company.id)))
+        database_connectivity = "CONNECTED"
+    except Exception:
+        database_connectivity = "UNAVAILABLE"
     return {
-        "api_service_status": "HEALTHY",
-        "database_connectivity": "CONNECTED",
+        "api_service_status": "HEALTHY" if database_connectivity == "CONNECTED" else "DEGRADED",
+        "database_connectivity": database_connectivity,
         "artifact_storage_path": settings.artifact_root,
-        "background_worker": "OPERATIONAL",
-        "webhook_receiver": "LISTENING",
+        "background_worker": "NOT_VERIFIED",
+        "webhook_receiver": "NOT_VERIFIED",
         "current_server_time_utc": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -613,9 +618,10 @@ def get_support_messages(
 ) -> dict[str, Any]:
     """Messages d'assistance et prospects commerciaux qualifiés."""
     return {
-        "pending_inquiries_count": 0,
+        "pending_inquiries_count": None,
         "open_tickets": [],
-        "lead_capture_status": "ACTIVE",
+        "lead_capture_status": "NOT_VERIFIED",
+        "unavailable_reason": "Aucune boîte support plateforme n'est branchée sur cette console.",
     }
 
 
@@ -651,7 +657,13 @@ def get_settings_status(
         },
         "stripe_billing_gate": {
             "configured": bool(settings.stripe_secret_key),
-            "environment": "LIVE" if (settings.stripe_secret_key and settings.stripe_secret_key.startswith("sk_live_")) else "TEST_SANDBOX",
+            "environment": (
+                "UNCONFIGURED"
+                if not settings.stripe_secret_key
+                else "LIVE"
+                if settings.stripe_secret_key.startswith("sk_live_")
+                else "TEST_SANDBOX"
+            ),
             "price_base_configured": bool(settings.stripe_price_base or settings.stripe_price_demo),
             "price_professional_configured": bool(settings.stripe_price_professional),
         },

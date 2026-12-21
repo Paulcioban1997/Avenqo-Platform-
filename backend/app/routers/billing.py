@@ -741,7 +741,7 @@ def ai_credits_history(
         or 0
     )
 
-    attempts = db.scalars(query.offset(offset).limit(limit)).all()
+    attempts = db.scalars(query).all()
     from backend.app.models import User
     actor_ids = {att.user_id for att in attempts if att.user_id is not None}
     actors = {user.id: f"{user.first_name} {user.last_name}".strip() for user in db.scalars(
@@ -750,6 +750,7 @@ def ai_credits_history(
     items = []
     debited = _debited_attempt_credits(db, identity.user.company_id, attempts)
     entrypoints = _central_entrypoints(db, identity.user.company_id, attempts)
+    represented = {att.avenqo_request_id for att in attempts}
     for att in attempts:
         op = (att.operation or "Requête IA").replace("_", " ").title()
         timestamp = att.created_at
@@ -769,8 +770,39 @@ def ai_credits_history(
                 user=actors.get(att.user_id, "—") if att.user_id is not None else "—",
             )
         )
+    settlements = db.scalars(
+        select(TenantAICreditLedgerEntry)
+        .where(
+            TenantAICreditLedgerEntry.company_id == identity.user.company_id,
+            TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
+            TenantAICreditLedgerEntry.created_at >= period_start,
+        )
+        .order_by(TenantAICreditLedgerEntry.created_at.desc(), TenantAICreditLedgerEntry.id.desc())
+    ).all()
+    for entry in settlements:
+        if entry.reference_id and entry.reference_id in represented:
+            continue
+        credits_used = max(-(entry.included_delta + entry.purchased_delta), 0)
+        if credits_used <= 0:
+            continue
+        timestamp = entry.created_at
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        items.append(
+            AICreditHistoryItem(
+                id=str(entry.id),
+                date=timestamp.isoformat(),
+                module="Registre",
+                operation="Règlement de crédits",
+                credits_used=credits_used,
+                user="—",
+            )
+        )
+    items.sort(key=lambda item: item.date, reverse=True)
+    total = len(items)
+    page = items[offset:offset + limit]
     return AICreditHistoryResponse(
-        items=items,
+        items=page,
         total=total,
         offset=offset,
         limit=limit,
@@ -842,6 +874,33 @@ def ai_credits_usage(
         iso = stamp.isocalendar()
         week = f"{iso.year}-W{iso.week:02d}"
         by_week[week] = by_week.get(week, 0) + credits
+    if company_wide and scoped_user is None and not module and not operation:
+        represented = {attempt.avenqo_request_id for attempt in attempts}
+        settlements = db.scalars(
+            select(TenantAICreditLedgerEntry).where(
+                TenantAICreditLedgerEntry.company_id == identity.user.company_id,
+                TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
+                TenantAICreditLedgerEntry.created_at >= period_start,
+            )
+        ).all()
+        for entry in settlements:
+            if entry.reference_id and entry.reference_id in represented:
+                continue
+            credits = max(-(entry.included_delta + entry.purchased_delta), 0)
+            if credits <= 0:
+                continue
+            stamp = entry.created_at
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            total += credits
+            by_module["Registre"] = by_module.get("Registre", 0) + credits
+            by_operation["ledger_settlement"] = by_operation.get("ledger_settlement", 0) + credits
+            by_employee["—"] = by_employee.get("—", 0) + credits
+            by_agent["unassigned"] = by_agent.get("unassigned", 0) + credits
+            by_day[stamp.date().isoformat()] = by_day.get(stamp.date().isoformat(), 0) + credits
+            iso = stamp.isocalendar()
+            week = f"{iso.year}-W{iso.week:02d}"
+            by_week[week] = by_week.get(week, 0) + credits
     return {
         "company_id": str(identity.user.company_id),
         "period": period,

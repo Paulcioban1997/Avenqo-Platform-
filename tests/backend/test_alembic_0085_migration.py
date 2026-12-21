@@ -34,7 +34,13 @@ def isolated_db_url(monkeypatch):
     """Create an isolated temporary SQLite database for migration rehearsal."""
     pg_url = os.environ.get("AVENQO_TEST_POSTGRES_URL")
     if pg_url:
-        yield pg_url
+        from tests.backend.alembic_rehearsal import finish_postgres_rehearsal, prepare_postgres_rehearsal
+
+        prepare_postgres_rehearsal(pg_url)
+        try:
+            yield pg_url
+        finally:
+            finish_postgres_rehearsal(pg_url)
         return
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:

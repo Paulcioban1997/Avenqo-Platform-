@@ -28,7 +28,13 @@ def isolated_db_url(monkeypatch):
     """Create an isolated temporary SQLite database for migration rehearsal."""
     pg_url = os.environ.get("AVENQO_TEST_POSTGRES_URL")
     if pg_url:
-        yield pg_url
+        from tests.backend.alembic_rehearsal import finish_postgres_rehearsal, prepare_postgres_rehearsal
+
+        prepare_postgres_rehearsal(pg_url)
+        try:
+            yield pg_url
+        finally:
+            finish_postgres_rehearsal(pg_url)
         return
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
@@ -87,9 +93,9 @@ def test_alembic_0084_upgrade_downgrade_and_legacy_audit(isolated_db_url, monkey
         conn.execute(
             sa.text(
                 "INSERT INTO companies (id, name, slug, email, country, timezone, industry, subscription_plan, currency_code, status) "
-                "VALUES (:id, 'Test Company', 'test-co', 'test@example.com', 'CA', 'America/Toronto', 'Retail', 'professional', 'CAD', 'active')"
+                "VALUES (:id, 'Test Company', 'test-co', 'test@example.com', 'CA', 'America/Toronto', 'Retail', 'professional', 'CAD', :status)"
             ),
-            {"id": company_id},
+            {"id": company_id, "status": "ACTIVE" if "postgresql" in isolated_db_url else "active"},
         )
         # Real store
         conn.execute(
@@ -111,17 +117,17 @@ def test_alembic_0084_upgrade_downgrade_and_legacy_audit(isolated_db_url, monkey
         conn.execute(
             sa.text(
                 "INSERT INTO normalized_commerce_records (id, company_id, connection_id, provider, entity_type, source_record_id, normalized_data, deleted) "
-                "VALUES (:id, :cid, :conn_id, 'woocommerce', 'product', 'real_prod_1', '{\"name\": \"Vrai Casque\", \"unit_price\": 100.0}', 0)"
+                "VALUES (:id, :cid, :conn_id, 'woocommerce', 'product', 'real_prod_1', '{\"name\": \"Vrai Casque\", \"unit_price\": 100.0}', :deleted)"
             ),
-            {"id": real_prod_id, "cid": company_id, "conn_id": real_conn_id},
+            {"id": real_prod_id, "cid": company_id, "conn_id": real_conn_id, "deleted": False},
         )
         # Product from legacy demo store
         conn.execute(
             sa.text(
                 "INSERT INTO normalized_commerce_records (id, company_id, connection_id, provider, entity_type, source_record_id, normalized_data, deleted) "
-                "VALUES (:id, :cid, :conn_id, 'sandbox_demo', 'product', 'demo_prod_1', '{\"name\": \"Planche Démo Fictive\", \"unit_price\": 500.0}', 0)"
+                "VALUES (:id, :cid, :conn_id, 'sandbox_demo', 'product', 'demo_prod_1', '{\"name\": \"Planche Démo Fictive\", \"unit_price\": 500.0}', :deleted)"
             ),
-            {"id": demo_prod_id, "cid": company_id, "conn_id": demo_conn_id},
+            {"id": demo_prod_id, "cid": company_id, "conn_id": demo_conn_id, "deleted": False},
         )
 
     # 3. Upgrade to 0084

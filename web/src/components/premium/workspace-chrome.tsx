@@ -52,7 +52,7 @@ export function SidebarCredits({
   const copy = premiumCopy(locale);
   const known = remaining !== null && limit !== null && limit > 0;
   const ratio = known ? Math.min(1, Math.max(0, (remaining as number) / (limit as number))) : 0;
-  const percent = remaining === limit ? 100 : remaining === 0 ? 0 : Math.round(ratio * 1000) / 10;
+  const percent = remaining === limit ? 100 : remaining === 0 ? 0 : Math.min(99.99, Math.floor(ratio * 10000) / 100);
   const format = new Intl.NumberFormat(locale);
   const radius = 21;
   const circumference = 2 * Math.PI * radius;

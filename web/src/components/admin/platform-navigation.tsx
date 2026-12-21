@@ -27,6 +27,7 @@ export type PlatformView =
   | "mission"
   | "atlas"
   | "command"
+  | "ceo"
   | "management"
   | "subscriptions"
   | "credits"
@@ -54,6 +55,7 @@ export function platformNavItems(t: Translate): NavItem[] {
     { view: "mission", label: "Mission Control", icon: <LayoutDashboard aria-hidden="true" /> },
     { view: "atlas", label: "Global Atlas", icon: <Globe2 aria-hidden="true" /> },
     { view: "command", label: "PMC Command", icon: <CircleDollarSign aria-hidden="true" /> },
+    { view: "ceo", label: t("Commandement Avenqo", "Avenqo Command"), icon: <Crown aria-hidden="true" /> },
     { view: "subscriptions", label: t("Abonnements", "Subscriptions"), icon: <CreditCard aria-hidden="true" /> },
     { view: "management", label: t("Entreprises", "Companies"), icon: <Building2 aria-hidden="true" /> },
     { view: "billing", label: t("Facturation SaaS", "SaaS billing"), icon: <Wallet aria-hidden="true" /> },

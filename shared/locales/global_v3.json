@@ -1001,7 +1001,8 @@
     "overdue task(s) to handle first.": "tâche(s) en retard à traiter en priorité.",
     "deadline(s) today.": "échéance(s) aujourd'hui.",
     "No responsibility has been assigned yet. Ask your manager.": "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
-    "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise."
+    "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
+    "Avenqo Command": "Commandement Avenqo"
   },
   "en": {
     "Global Data": "Global Data",
@@ -2005,7 +2006,8 @@
     "overdue task(s) to handle first.": "overdue task(s) to handle first.",
     "deadline(s) today.": "deadline(s) today.",
     "No responsibility has been assigned yet. Ask your manager.": "No responsibility has been assigned yet. Ask your manager.",
-    "No business module is active for this company yet.": "No business module is active for this company yet."
+    "No business module is active for this company yet.": "No business module is active for this company yet.",
+    "Avenqo Command": "Avenqo Command"
   },
   "es": {
     "Global Data": "Datos globales",
@@ -3009,7 +3011,8 @@
     "overdue task(s) to handle first.": "tarea(s) atrasada(s) que tratar primero.",
     "deadline(s) today.": "vencimiento(s) hoy.",
     "No responsibility has been assigned yet. Ask your manager.": "Todavía no hay ninguna responsabilidad asignada. Pídasela a su responsable.",
-    "No business module is active for this company yet.": "Todavía no hay ningún módulo de negocio activo para esta empresa."
+    "No business module is active for this company yet.": "Todavía no hay ningún módulo de negocio activo para esta empresa.",
+    "Avenqo Command": "Mando Avenqo"
   },
   "pt": {
     "Global Data": "Dados globais",
@@ -4013,7 +4016,8 @@
     "overdue task(s) to handle first.": "tarefa(s) atrasada(s) para tratar primeiro.",
     "deadline(s) today.": "prazo(s) hoje.",
     "No responsibility has been assigned yet. Ask your manager.": "Ainda não foi atribuída nenhuma responsabilidade. Pergunte ao seu gerente.",
-    "No business module is active for this company yet.": "Ainda não há nenhum módulo de negócios ativo para esta empresa."
+    "No business module is active for this company yet.": "Ainda não há nenhum módulo de negócios ativo para esta empresa.",
+    "Avenqo Command": "Comando Avenqo"
   },
   "fr-FR": {
     "Global Data": "Données globales",
@@ -5017,7 +5021,8 @@
     "overdue task(s) to handle first.": "tâche(s) en retard à traiter en priorité.",
     "deadline(s) today.": "échéance(s) aujourd'hui.",
     "No responsibility has been assigned yet. Ask your manager.": "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
-    "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise."
+    "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
+    "Avenqo Command": "Commandement Avenqo"
   },
   "en-GB": {
     "Global Data": "Global Data",
@@ -6021,7 +6026,8 @@
     "overdue task(s) to handle first.": "overdue task(s) to handle first.",
     "deadline(s) today.": "deadline(s) today.",
     "No responsibility has been assigned yet. Ask your manager.": "No responsibility has been assigned yet. Ask your manager.",
-    "No business module is active for this company yet.": "No business module is active for this company yet."
+    "No business module is active for this company yet.": "No business module is active for this company yet.",
+    "Avenqo Command": "Avenqo Command"
   },
   "ro": {
     "Global Data": "Date globale",
@@ -7025,7 +7031,8 @@
     "overdue task(s) to handle first.": "sarcină(i) restante de gestionat mai întâi.",
     "deadline(s) today.": "termen(e)-limită astăzi.",
     "No responsibility has been assigned yet. Ask your manager.": "Nu a fost atribuită încă nicio responsabilitate. Întrebați-vă managerul.",
-    "No business module is active for this company yet.": "Nu există încă niciun modul de afaceri activ pentru această companie."
+    "No business module is active for this company yet.": "Nu există încă niciun modul de afaceri activ pentru această companie.",
+    "Avenqo Command": "Comandă Avenqo"
   },
   "de": {
     "Global Data": "Globale Daten",
@@ -8029,7 +8036,8 @@
     "overdue task(s) to handle first.": "überfällige(n) Aufgabe(n), die zuerst erledigt werden müssen.",
     "deadline(s) today.": "Frist(en) heute.",
     "No responsibility has been assigned yet. Ask your manager.": "Es wurde noch keine Verantwortung zugewiesen. Fragen Sie Ihren Manager.",
-    "No business module is active for this company yet.": "Für dieses Unternehmen ist noch kein Geschäftsmodul aktiv."
+    "No business module is active for this company yet.": "Für dieses Unternehmen ist noch kein Geschäftsmodul aktiv.",
+    "Avenqo Command": "Avenqo-Kommando"
   },
   "it": {
     "Global Data": "Dati globali",
@@ -9033,7 +9041,8 @@
     "overdue task(s) to handle first.": "attività scadute da gestire per prime.",
     "deadline(s) today.": "scadenza/e oggi.",
     "No responsibility has been assigned yet. Ask your manager.": "Non è stata ancora assegnata alcuna responsabilità. Chiedi al tuo manager.",
-    "No business module is active for this company yet.": "Non è ancora attivo alcun modulo aziendale per questa società."
+    "No business module is active for this company yet.": "Non è ancora attivo alcun modulo aziendale per questa società.",
+    "Avenqo Command": "Comando Avenqo"
   },
   "nl": {
     "Global Data": "Globale gegevens",
@@ -10037,7 +10046,8 @@
     "overdue task(s) to handle first.": "achterstallige taak/achterstallige taken om eerst af te handelen.",
     "deadline(s) today.": "deadline(s) vandaag.",
     "No responsibility has been assigned yet. Ask your manager.": "Er is nog geen verantwoordelijkheid toegewezen. Vraag het aan je manager.",
-    "No business module is active for this company yet.": "Er is nog geen bedrijfsmodule actief voor dit bedrijf."
+    "No business module is active for this company yet.": "Er is nog geen bedrijfsmodule actief voor dit bedrijf.",
+    "Avenqo Command": "Avenqo-commando"
   },
   "pl": {
     "Global Data": "Dane globalne",
@@ -11041,7 +11051,8 @@
     "overdue task(s) to handle first.": "Zadania zaległe (), którymi należy zająć się w pierwszej kolejności.",
     "deadline(s) today.": "termin(y) upływa(ją) dziś.",
     "No responsibility has been assigned yet. Ask your manager.": "Nie przypisano jeszcze żadnej odpowiedzialności. Zapytaj swojego menedżera.",
-    "No business module is active for this company yet.": "W tej firmie nie jest jeszcze aktywny żaden moduł biznesowy."
+    "No business module is active for this company yet.": "W tej firmie nie jest jeszcze aktywny żaden moduł biznesowy.",
+    "Avenqo Command": "Dowództwo Avenqo"
   },
   "ru": {
     "Global Data": "Глобальные данные",
@@ -12045,7 +12056,8 @@
     "overdue task(s) to handle first.": "просроченных задач(-и), которыми нужно заняться в первую очередь.",
     "deadline(s) today.": "крайний(-ие) срок(-и) сегодня.",
     "No responsibility has been assigned yet. Ask your manager.": "Ответственность еще не назначена. Обратитесь к своему менеджеру.",
-    "No business module is active for this company yet.": "Для этой компании еще не активирован ни один бизнес-модуль."
+    "No business module is active for this company yet.": "Для этой компании еще не активирован ни один бизнес-модуль.",
+    "Avenqo Command": "Командование Avenqo"
   },
   "uk": {
     "Global Data": "Глобальні дані",
@@ -13049,7 +13061,8 @@
     "overdue task(s) to handle first.": "прострочене(-і) завдання(-ння), яке(-і) потрібно виконати першим(-ими).",
     "deadline(s) today.": "термін(-и) виконання – сьогодні.",
     "No responsibility has been assigned yet. Ask your manager.": "Відповідальність ще не призначено. Запитайте свого менеджера.",
-    "No business module is active for this company yet.": "Для цієї компанії ще не активовано жодного бізнес-модуля."
+    "No business module is active for this company yet.": "Для цієї компанії ще не активовано жодного бізнес-модуля.",
+    "Avenqo Command": "Командування Avenqo"
   },
   "el": {
     "Global Data": "Καθολικά δεδομένα",
@@ -14053,7 +14066,8 @@
     "overdue task(s) to handle first.": "εργασίες με καθυστέρηση που πρέπει να διεκπεραιωθούν πρώτα.",
     "deadline(s) today.": "προθεσμία/-ες σήμερα.",
     "No responsibility has been assigned yet. Ask your manager.": "Δεν έχει ανατεθεί ακόμη καμία ευθύνη. Ρωτήστε τον/την προϊστάμενό σας.",
-    "No business module is active for this company yet.": "Δεν υπάρχει ακόμη ενεργή επιχειρηματική ενότητα για αυτήν την εταιρεία."
+    "No business module is active for this company yet.": "Δεν υπάρχει ακόμη ενεργή επιχειρηματική ενότητα για αυτήν την εταιρεία.",
+    "Avenqo Command": "Διοίκηση Avenqo"
   },
   "sv": {
     "Global Data": "Globala data",
@@ -15057,7 +15071,8 @@
     "overdue task(s) to handle first.": "försenade uppgifter att ta itu med först.",
     "deadline(s) today.": "tidsfrist(er) idag.",
     "No responsibility has been assigned yet. Ask your manager.": "Inget ansvar har tilldelats ännu. Fråga din chef.",
-    "No business module is active for this company yet.": "Ingen affärsmodul är ännu aktiv för det här företaget."
+    "No business module is active for this company yet.": "Ingen affärsmodul är ännu aktiv för det här företaget.",
+    "Avenqo Command": "Avenqo-ledning"
   },
   "tr": {
     "Global Data": "Küresel veriler",
@@ -16061,7 +16076,8 @@
     "overdue task(s) to handle first.": "önce ele alınması gereken  adet süresi geçmiş görev.",
     "deadline(s) today.": "son teslim tarihi/tarihleri bugün.",
     "No responsibility has been assigned yet. Ask your manager.": "Henüz bir sorumluluk atanmadı. Yöneticinize sorun.",
-    "No business module is active for this company yet.": "Bu şirket için henüz hiçbir iş modülü etkin değil."
+    "No business module is active for this company yet.": "Bu şirket için henüz hiçbir iş modülü etkin değil.",
+    "Avenqo Command": "Avenqo Komuta"
   },
   "cs": {
     "Global Data": "Globální data",
@@ -17065,7 +17081,8 @@
     "overdue task(s) to handle first.": "úkol(y) po termínu, které je třeba vyřešit nejdřív.",
     "deadline(s) today.": "termín(y) dnes.",
     "No responsibility has been assigned yet. Ask your manager.": "Zatím nebyla přiřazena žádná odpovědnost. Zeptejte se svého manažera.",
-    "No business module is active for this company yet.": "Pro tuto společnost zatím není aktivní žádný obchodní modul."
+    "No business module is active for this company yet.": "Pro tuto společnost zatím není aktivní žádný obchodní modul.",
+    "Avenqo Command": "Velení Avenqo"
   },
   "ka": {
     "Global Data": "გლობალური მონაცემები",
@@ -18069,7 +18086,8 @@
     "overdue task(s) to handle first.": "პირველ რიგში, დასამუშავებელია  ვადაგადაცილებული ამოცანა(ები).",
     "deadline(s) today.": "ბოლო ვადა(ები) დღეს.",
     "No responsibility has been assigned yet. Ask your manager.": "პასუხისმგებლობა ჯერ არავის დაეკისრა. ჰკითხეთ თქვენს მენეჯერს.",
-    "No business module is active for this company yet.": "ამ კომპანიისთვის ჯერ არცერთი ბიზნესმოდული არ არის აქტიური."
+    "No business module is active for this company yet.": "ამ კომპანიისთვის ჯერ არცერთი ბიზნესმოდული არ არის აქტიური.",
+    "Avenqo Command": "Avenqo მართვა"
   },
   "hy": {
     "Global Data": "Գլոբալ տվյալներ",
@@ -19073,7 +19091,8 @@
     "overdue task(s) to handle first.": "ժամկետանց առաջադրանք(ներ), որոնցով պետք է նախ զբաղվել։",
     "deadline(s) today.": "վերջնաժամկետ(ներ)՝ այսօր։",
     "No responsibility has been assigned yet. Ask your manager.": "Դեռևս որևէ պատասխանատվություն չի վերագրվել։ Հարցրեք ձեր կառավարչին։",
-    "No business module is active for this company yet.": "Այս ընկերության համար դեռևս որևէ բիզնես մոդուլ ակտիվ չէ։"
+    "No business module is active for this company yet.": "Այս ընկերության համար դեռևս որևէ բիզնես մոդուլ ակտիվ չէ։",
+    "Avenqo Command": "Avenqo հրամանատարություն"
   },
   "ar": {
     "Global Data": "البيانات العالمية",
@@ -20077,7 +20096,8 @@
     "overdue task(s) to handle first.": "مهمة (مهام) متأخرة للتعامل معها أولاً.",
     "deadline(s) today.": "الموعد (المواعيد) النهائي (النهائية) اليوم.",
     "No responsibility has been assigned yet. Ask your manager.": "لم يتم تعيين أي مسؤولية بعد. اسأل مديرك.",
-    "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن."
+    "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
+    "Avenqo Command": "قيادة أفينقو"
   },
   "ar-EG": {
     "Global Data": "البيانات العالمية",
@@ -21081,7 +21101,8 @@
     "overdue task(s) to handle first.": "مهمة (مهام) متأخرة يجب التعامل معها أولاً.",
     "deadline(s) today.": "الموعد (المواعيد) النهائي (النهائية) اليوم.",
     "No responsibility has been assigned yet. Ask your manager.": "لم يتم تعيين أي مسؤولية بعد. اسأل مديرك.",
-    "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن."
+    "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
+    "Avenqo Command": "قيادة أفينقو"
   },
   "he": {
     "Global Data": "נתונים גלובליים",
@@ -22085,7 +22106,8 @@
     "overdue task(s) to handle first.": "משימה(ות) שחלף המועד שלהן שיש לטפל בהן תחילה.",
     "deadline(s) today.": "מועד(י) אחרון(ים) היום.",
     "No responsibility has been assigned yet. Ask your manager.": "עדיין לא הוקצתה אחריות. יש לפנות למנהל/ת שלכם.",
-    "No business module is active for this company yet.": "עדיין אין מודול עסקי פעיל עבור חברה זו."
+    "No business module is active for this company yet.": "עדיין אין מודול עסקי פעיל עבור חברה זו.",
+    "Avenqo Command": "פיקוד Avenqo"
   },
   "fa": {
     "Global Data": "داده های جهانی",
@@ -23089,7 +23111,8 @@
     "overdue task(s) to handle first.": "وظیفه(های) معوق برای رسیدگی در وهله اول.",
     "deadline(s) today.": "مهلت(های) امروز.",
     "No responsibility has been assigned yet. Ask your manager.": "هنوز هیچ مسئولیتی تعیین نشده است. از مدیر خود بپرسید.",
-    "No business module is active for this company yet.": "هنوز هیچ ماژول تجاری برای این شرکت فعال نیست."
+    "No business module is active for this company yet.": "هنوز هیچ ماژول تجاری برای این شرکت فعال نیست.",
+    "Avenqo Command": "فرماندهی Avenqo"
   },
   "sw": {
     "Global Data": "Data za kimataifa",
@@ -24093,7 +24116,8 @@
     "overdue task(s) to handle first.": "kazi  iliyochelewa au zilizochelewa ya kushughulikiwa kwanza.",
     "deadline(s) today.": "tarehe(za) ya mwisho leo.",
     "No responsibility has been assigned yet. Ask your manager.": "Hakuna jukumu lililokabidhiwa bado. Muulize msimamizi wako.",
-    "No business module is active for this company yet.": "Bado hakuna moduli ya biashara iliyoamilishwa kwa ajili ya kampuni hii."
+    "No business module is active for this company yet.": "Bado hakuna moduli ya biashara iliyoamilishwa kwa ajili ya kampuni hii.",
+    "Avenqo Command": "Amri ya Avenqo"
   },
   "am": {
     "Global Data": "ዓለም አቀፍ ውሂብ",
@@ -25097,7 +25121,8 @@
     "overdue task(s) to handle first.": "በመጀመሪያ የሚስተናገዱ  የዘገዩ ተግባራት።",
     "deadline(s) today.": "የጊዜ ገደብ(ቦች) ዛሬ።",
     "No responsibility has been assigned yet. Ask your manager.": "እስካሁን ምንም ዓይነት ኃላፊነት አልተሰጠም። አስተዳዳሪዎን ይጠይቁ።",
-    "No business module is active for this company yet.": "ለዚህ ኩባንያ ገና ምንም የንግድ ሞጁል ገባሪ አይደለም።"
+    "No business module is active for this company yet.": "ለዚህ ኩባንያ ገና ምንም የንግድ ሞጁል ገባሪ አይደለም።",
+    "Avenqo Command": "የAvenqo ትዕዛዝ"
   },
   "af": {
     "Global Data": "Globale data",
@@ -26101,7 +26126,8 @@
     "overdue task(s) to handle first.": "agterstallige taak(take) om eers te hanteer.",
     "deadline(s) today.": "sperdatum(s) vandag.",
     "No responsibility has been assigned yet. Ask your manager.": "Geen verantwoordelikheid is nog toegewys nie. Vra jou bestuurder.",
-    "No business module is active for this company yet.": "Geen besigheidsmodule is nog vir hierdie maatskappy aktief nie."
+    "No business module is active for this company yet.": "Geen besigheidsmodule is nog vir hierdie maatskappy aktief nie.",
+    "Avenqo Command": "Avenqo-bevel"
   },
   "ha": {
     "Global Data": "Bayanan duniya",
@@ -27105,7 +27131,8 @@
     "overdue task(s) to handle first.": "aikin(ayukan) da ya(sun) wuce lokaci don magancewa da farko.",
     "deadline(s) today.": "ranar ƙarshe(a) yau.",
     "No responsibility has been assigned yet. Ask your manager.": "Ba a ba da wani nauyi ba tukuna. Ka tambayi manajan ka.",
-    "No business module is active for this company yet.": "Babu wani tsarin kasuwanci da yake aiki ga wannan kamfanin tukuna."
+    "No business module is active for this company yet.": "Babu wani tsarin kasuwanci da yake aiki ga wannan kamfanin tukuna.",
+    "Avenqo Command": "Umarnin Avenqo"
   },
   "zh": {
     "Global Data": "全球数据",
@@ -28109,7 +28136,8 @@
     "overdue task(s) to handle first.": "个逾期任务需要优先处理。",
     "deadline(s) today.": "今天有  个截止日期。",
     "No responsibility has been assigned yet. Ask your manager.": "尚未分配任何职责。请咨询您的经理。",
-    "No business module is active for this company yet.": "此公司尚无处于活动状态的业务模块。"
+    "No business module is active for this company yet.": "此公司尚无处于活动状态的业务模块。",
+    "Avenqo Command": "Avenqo 指挥"
   },
   "ja": {
     "Global Data": "グローバルデータ",
@@ -29113,7 +29141,8 @@
     "overdue task(s) to handle first.": "まず対応すべき期限超過のタスクが  件あります。",
     "deadline(s) today.": "本日が締め切りです。",
     "No responsibility has been assigned yet. Ask your manager.": "まだ責任が割り当てられていません。マネージャーに確認してください。",
-    "No business module is active for this company yet.": "この会社ではまだどのビジネスモジュールも有効になっていません。"
+    "No business module is active for this company yet.": "この会社ではまだどのビジネスモジュールも有効になっていません。",
+    "Avenqo Command": "Avenqo コマンド"
   },
   "ko": {
     "Global Data": "글로벌 데이터",
@@ -30117,7 +30146,8 @@
     "overdue task(s) to handle first.": "먼저 처리할 기한이 지난 작업이 개 있습니다.",
     "deadline(s) today.": "오늘 마감 기한이 있는 항목 개.",
     "No responsibility has been assigned yet. Ask your manager.": "아직 책임이 할당되지 않았습니다. 관리자에게 문의하세요.",
-    "No business module is active for this company yet.": "이 회사에 대해 아직 활성화된 비즈니스 모듈이 없습니다."
+    "No business module is active for this company yet.": "이 회사에 대해 아직 활성화된 비즈니스 모듈이 없습니다.",
+    "Avenqo Command": "Avenqo 지휘"
   },
   "hi": {
     "Global Data": "वैश्विक डेटा",
@@ -31121,7 +31151,8 @@
     "overdue task(s) to handle first.": "पहले  देर से पूरा होने वाले टास्क निपटाएँ।",
     "deadline(s) today.": "आज की डेडलाइन।",
     "No responsibility has been assigned yet. Ask your manager.": "अभी तक कोई ज़िम्मेदारी असाइन नहीं की गई है। अपने मैनेजर से पूछें।",
-    "No business module is active for this company yet.": "इस कंपनी के लिए अभी तक कोई भी बिज़नेस मॉड्यूल ऐक्टिव नहीं है।"
+    "No business module is active for this company yet.": "इस कंपनी के लिए अभी तक कोई भी बिज़नेस मॉड्यूल ऐक्टिव नहीं है।",
+    "Avenqo Command": "एवेन्को कमान"
   },
   "bn": {
     "Global Data": "বৈশ্বিক ডেটা",
@@ -32125,7 +32156,8 @@
     "overdue task(s) to handle first.": "প্রথমে  টি মেয়াদোত্তীর্ণ টাস্ক সামলাতে হবে।",
     "deadline(s) today.": "আজ  টি ডেডলাইন।",
     "No responsibility has been assigned yet. Ask your manager.": "এখনও কোনও দায়িত্ব দেওয়া হয়নি। আপনার ম্যানেজারকে জিজ্ঞাসা করুন।",
-    "No business module is active for this company yet.": "এই কোম্পানির জন্য এখনও কোনও ব্যবসায়িক মডিউল সক্রিয় নেই।"
+    "No business module is active for this company yet.": "এই কোম্পানির জন্য এখনও কোনও ব্যবসায়িক মডিউল সক্রিয় নেই।",
+    "Avenqo Command": "অ্যাভেঙ্কো কমান্ড"
   },
   "ur": {
     "Global Data": "عالمی ڈیٹا",
@@ -33129,7 +33161,8 @@
     "overdue task(s) to handle first.": "پہلے  ڈیڈ لائن سے تجاوز کر جانے والے ٹاسک(ٹاسکس) کو ہینڈل کریں۔",
     "deadline(s) today.": "آج کی آخری تاریخ(تاریخیں)۔",
     "No responsibility has been assigned yet. Ask your manager.": "ابھی تک کوئی ذمہ داری تفویض نہیں کی گئی ہے۔ اپنے مینیجر سے پوچھیں۔",
-    "No business module is active for this company yet.": "اس کمپنی کے لیے ابھی تک کوئی کاروباری ماڈیول فعال نہیں ہے۔"
+    "No business module is active for this company yet.": "اس کمپنی کے لیے ابھی تک کوئی کاروباری ماڈیول فعال نہیں ہے۔",
+    "Avenqo Command": "ایوینقو کمانڈ"
   },
   "ta": {
     "Global Data": "உலகளாவிய தரவு",
@@ -34133,7 +34166,8 @@
     "overdue task(s) to handle first.": "முதலில் கையாள வேண்டிய காலக்கெடு கடந்த பணி(கள்).",
     "deadline(s) today.": "இன்றைய காலக்கெடு(க்கள்).",
     "No responsibility has been assigned yet. Ask your manager.": "இதுவரை எந்தப் பொறுப்பும் ஒதுக்கப்படவில்லை. உங்கள் மேலாளரிடம் கேளுங்கள்.",
-    "No business module is active for this company yet.": "இந்த நிறுவனத்திற்கு இன்னும் எந்த வணிகத் தொகுதியும் செயலில் இல்லை."
+    "No business module is active for this company yet.": "இந்த நிறுவனத்திற்கு இன்னும் எந்த வணிகத் தொகுதியும் செயலில் இல்லை.",
+    "Avenqo Command": "அவென்கோ கட்டளை"
   },
   "pa": {
     "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
@@ -35137,7 +35171,8 @@
     "overdue task(s) to handle first.": "ਪਹਿਲਾਂ ਨਿਪਟਾਉਣ ਲਈ  ਬਕਾਇਆ ਟਾਸਕ।",
     "deadline(s) today.": "ਅੱਜ ਦੀ(ਆਂ) ਅੰਤਿਮ ਤਾਰੀਖ(ਾਂ)।",
     "No responsibility has been assigned yet. Ask your manager.": "ਅਜੇ ਤੱਕ ਕੋਈ ਜ਼ਿੰਮੇਵਾਰੀ ਸੌਂਪੀ ਨਹੀਂ ਗਈ ਹੈ। ਆਪਣੇ ਮੈਨੇਜਰ ਨੂੰ ਪੁੱਛੋ।",
-    "No business module is active for this company yet.": "ਇਸ ਕੰਪਨੀ ਲਈ ਅਜੇ ਕੋਈ ਕਾਰੋਬਾਰੀ ਮੋਡੀਊਲ ਕਿਰਿਆਸ਼ੀਲ ਨਹੀਂ ਹੈ।"
+    "No business module is active for this company yet.": "ਇਸ ਕੰਪਨੀ ਲਈ ਅਜੇ ਕੋਈ ਕਾਰੋਬਾਰੀ ਮੋਡੀਊਲ ਕਿਰਿਆਸ਼ੀਲ ਨਹੀਂ ਹੈ।",
+    "Avenqo Command": "ਐਵੈਂਕੋ ਕਮਾਂਡ"
   },
   "ne": {
     "Global Data": "विश्वव्यापी डेटा",
@@ -36141,7 +36176,8 @@
     "overdue task(s) to handle first.": "पहिले सम्हाल्नुपर्ने  म्याद नाघेका कार्य(कार्यहरू)।",
     "deadline(s) today.": "आजको (का) अन्तिम म्याद(हरू)।",
     "No responsibility has been assigned yet. Ask your manager.": "अहिलेसम्म कुनै जिम्मेवारी तोकिएको छैन । आफ्नो प्रबन्धकलाई सोध्नुहोस् ।",
-    "No business module is active for this company yet.": "यस कम्पनीका लागि अहिलेसम्म कुनै पनि व्यवसाय मोड्युल सक्रिय छैन ।"
+    "No business module is active for this company yet.": "यस कम्पनीका लागि अहिलेसम्म कुनै पनि व्यवसाय मोड्युल सक्रिय छैन ।",
+    "Avenqo Command": "एभेन्को कमान्ड"
   },
   "vi": {
     "Global Data": "Dữ liệu toàn cầu",
@@ -37145,7 +37181,8 @@
     "overdue task(s) to handle first.": "nhiệm vụ quá hạn cần xử lý trước.",
     "deadline(s) today.": "hạn chót hôm nay.",
     "No responsibility has been assigned yet. Ask your manager.": "Chưa có trách nhiệm nào được chỉ định. Hãy hỏi người quản lý của bạn.",
-    "No business module is active for this company yet.": "Chưa có mô-đun kinh doanh nào đang hoạt động cho công ty này."
+    "No business module is active for this company yet.": "Chưa có mô-đun kinh doanh nào đang hoạt động cho công ty này.",
+    "Avenqo Command": "Chỉ huy Avenqo"
   },
   "th": {
     "Global Data": "ข้อมูลทั่วโลก",
@@ -38149,7 +38186,8 @@
     "overdue task(s) to handle first.": "งานที่เลยกำหนด  งานที่ต้องจัดการก่อน",
     "deadline(s) today.": "กำหนดเวลา  รายการในวันนี้",
     "No responsibility has been assigned yet. Ask your manager.": "ยังไม่มีการมอบหมายความรับผิดชอบ โปรดสอบถามผู้จัดการของคุณ",
-    "No business module is active for this company yet.": "บริษัทยังไม่มีโมดูลธุรกิจที่ใช้งานอยู่"
+    "No business module is active for this company yet.": "บริษัทยังไม่มีโมดูลธุรกิจที่ใช้งานอยู่",
+    "Avenqo Command": "ศูนย์บัญชาการ Avenqo"
   },
   "id": {
     "Global Data": "Data global",
@@ -39153,7 +39191,8 @@
     "overdue task(s) to handle first.": "tugas yang terlambat untuk ditangani terlebih dahulu.",
     "deadline(s) today.": "batas waktu hari ini.",
     "No responsibility has been assigned yet. Ask your manager.": "Belum ada tanggung jawab yang ditetapkan. Tanyakan kepada manajer Anda.",
-    "No business module is active for this company yet.": "Belum ada modul bisnis yang aktif untuk perusahaan ini."
+    "No business module is active for this company yet.": "Belum ada modul bisnis yang aktif untuk perusahaan ini.",
+    "Avenqo Command": "Komando Avenqo"
   },
   "ms": {
     "Global Data": "Data global",
@@ -40157,7 +40196,8 @@
     "overdue task(s) to handle first.": "tugas tertunggak untuk dikendalikan terlebih dahulu.",
     "deadline(s) today.": "tarikh akhir hari ini.",
     "No responsibility has been assigned yet. Ask your manager.": "Tiada tanggungjawab yang telah diberikan lagi. Tanya pengurus anda.",
-    "No business module is active for this company yet.": "Tiada modul perniagaan yang aktif untuk syarikat ini setakat ini."
+    "No business module is active for this company yet.": "Tiada modul perniagaan yang aktif untuk syarikat ini setakat ini.",
+    "Avenqo Command": "Perintah Avenqo"
   },
   "tl": {
     "Global Data": "Pandaigdigang datos",
@@ -41161,7 +41201,8 @@
     "overdue task(s) to handle first.": "(na) task na lampas na sa takdang petsa na dapat asikasuhin muna.",
     "deadline(s) today.": "deadline(mga) ngayong araw.",
     "No responsibility has been assigned yet. Ask your manager.": "Wala pang nakatalagang responsibilidad. Tanungin ang iyong manager.",
-    "No business module is active for this company yet.": "Wala pang aktibong business module para sa kompanyang ito."
+    "No business module is active for this company yet.": "Wala pang aktibong business module para sa kompanyang ito.",
+    "Avenqo Command": "Utos ng Avenqo"
   },
   "my": {
     "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
@@ -42165,7 +42206,8 @@
     "overdue task(s) to handle first.": "ပထမဦးစွာ ကိုင်တွယ်ရမည့် နောက်ကျနေသော လုပ်ဆောင်ချက်(များ)။",
     "deadline(s) today.": "နောက်ဆုံးရက်(များ) ယနေ့။",
     "No responsibility has been assigned yet. Ask your manager.": "တာဝန်ဝတ္တရားကို မသတ်မှတ်ရသေးပါ။ သင့်မန်နေဂျာကို မေးပါ။",
-    "No business module is active for this company yet.": "ဤကုမ္ပဏီအတွက် လုပ်ငန်းမော်ဂျူးတစ်ခုမျှ မရှိသေးပါ။"
+    "No business module is active for this company yet.": "ဤကုမ္ပဏီအတွက် လုပ်ငန်းမော်ဂျူးတစ်ခုမျှ မရှိသေးပါ။",
+    "Avenqo Command": "Avenqo ကွပ်ကဲမှု"
   },
   "km": {
     "Global Data": "ទិន្នន័យសកល",
@@ -43169,7 +43211,8 @@
     "overdue task(s) to handle first.": "កិច្ចការដែលហួសកាលកំណត់  ដែលត្រូវដោះស្រាយជាមុន។",
     "deadline(s) today.": "ថ្ងៃផុតកំណត់នៅថ្ងៃនេះ។",
     "No responsibility has been assigned yet. Ask your manager.": "មិនទាន់មានការចាត់តាំងទំនួលខុសត្រូវណាមួយនៅឡើយទេ។ សូមសាកសួរអ្នកគ្រប់គ្រងរបស់អ្នក។",
-    "No business module is active for this company yet.": "មិនទាន់មានម៉ូឌុលអាជីវកម្មណាមួយសកម្មសម្រាប់ក្រុមហ៊ុននេះទេ។"
+    "No business module is active for this company yet.": "មិនទាន់មានម៉ូឌុលអាជីវកម្មណាមួយសកម្មសម្រាប់ក្រុមហ៊ុននេះទេ។",
+    "Avenqo Command": "បញ្ជាការ Avenqo"
   },
   "mn": {
     "Global Data": "Глобал өгөгдөл",
@@ -44173,6 +44216,7 @@
     "overdue task(s) to handle first.": "хамгийн түрүүнд шийдвэрлэх хугацаа нь хэтэрсэн  ажил(ууд).",
     "deadline(s) today.": "Өнөөдрийн хугацаа(нууд).",
     "No responsibility has been assigned yet. Ask your manager.": "Одоогоор хариуцлага хуваарилагдаагүй байна. Менежерээсээ асуугаарай.",
-    "No business module is active for this company yet.": "Энэ компанид одоогоор ямар ч бизнесийн модуль идэвхтэй биш байна."
+    "No business module is active for this company yet.": "Энэ компанид одоогоор ямар ч бизнесийн модуль идэвхтэй биш байна.",
+    "Avenqo Command": "Avenqo командлал"
   }
 }

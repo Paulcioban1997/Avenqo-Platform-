@@ -601,11 +601,14 @@ def test_real_db_distributed_brute_force_attack_across_multiple_accounts_trips_f
 # 9. Single Locked User Cannot Denial-of-Service Colleagues (Lockout Isolation)
 # ==============================================================================
 
-def test_real_db_single_locked_user_repeated_attempts_do_not_exhaust_tenant_quota(tmp_path):
+def test_real_db_single_locked_user_repeated_attempts_do_not_exhaust_tenant_quota(tmp_path, monkeypatch):
     """Verify that when a single user is locked out, their repeated attempts on that locked account
     do NOT continue burning the company's tenant failure quota, preventing a single rogue caller
     from locking out other employees."""
     session, company, config, settings, auth, _ = _setup_real_voice_company(tmp_path)
+    # Keep the five failures inside one fixed limiter window. A wall-clock
+    # boundary between 06:26:59 and 06:27:00 previously made the count read 4.
+    monkeypatch.setattr("backend.app.core.rate_limit.time.time", lambda: 1_700_000_040.0)
     _tenant_voice_auth_limiter.reset()
 
     # Eve (Rogue user) and Alice (Innocent colleague)

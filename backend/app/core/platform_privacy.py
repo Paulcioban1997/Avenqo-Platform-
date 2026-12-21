@@ -36,10 +36,24 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("PUT", "/api/v1/theme-preferences"),
     ("GET", "/api/v1/locale-preferences"),
     ("PUT", "/api/v1/locale-preferences"),
+    # Avenqo CEO Command Center. Platform aggregates and contract actions only.
+    ("GET", "/api/v1/ceo/overview"),
+    ("GET", "/api/v1/ceo/organizations"),
+    ("GET", "/api/v1/ceo/revenue"),
+    ("GET", "/api/v1/ceo/contracts-queue"),
+    ("GET", "/api/v1/ceo/ai-usage"),
+    ("GET", "/api/v1/ceo/connectors"),
+    ("GET", "/api/v1/ceo/operations-health"),
+    ("GET", "/api/v1/ceo/security-audit"),
+    ("GET", "/api/v1/ceo/support-messages"),
+    ("GET", "/api/v1/ceo/settings-status"),
 })
 
 _PLATFORM_CLASSIFICATION_ROUTE = re.compile(
     r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/classification"
+)
+_PLATFORM_CONTRACT_ACTION_ROUTE = re.compile(
+    r"/api/v1/contracts/[A-Za-z0-9_]+/(countersign|approve-legal-version)"
 )
 
 
@@ -59,5 +73,7 @@ def enforce_platform_route(user: object, method: str, path: str) -> None:
     if (method.upper(), normalized_path) in PLATFORM_HTTP_ROUTES:
         return
     if method.upper() == "PATCH" and _PLATFORM_CLASSIFICATION_ROUTE.fullmatch(normalized_path):
+        return
+    if method.upper() == "POST" and _PLATFORM_CONTRACT_ACTION_ROUTE.fullmatch(normalized_path):
         return
     raise HTTPException(403, "platform_business_access_forbidden")

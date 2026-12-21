@@ -56,6 +56,7 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
   const [connectorsData, setConnectorsData] = useState<any>(null);
   const [opsData, setOpsData] = useState<any>(null);
   const [securityData, setSecurityData] = useState<any>(null);
+  const [supportData, setSupportData] = useState<any>(null);
   const [settingsData, setSettingsData] = useState<any>(null);
 
   const [countersignBusy, setCountersignBusy] = useState<string | null>(null);
@@ -90,6 +91,9 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
       } else if (activeTab === "security") {
         const res = await apiFetch(`/api/v1/ceo/security-audit?limit=25`, { headers });
         if (res.ok) setSecurityData(await res.json());
+      } else if (activeTab === "support") {
+        const res = await apiFetch(`/api/v1/ceo/support-messages`, { headers });
+        if (res.ok) setSupportData(await res.json());
       } else if (activeTab === "settings") {
         const res = await apiFetch(`/api/v1/ceo/settings-status`, { headers });
         if (res.ok) setSettingsData(await res.json());
@@ -585,18 +589,19 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
       {activeTab === "operations" && opsData && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
-              <span className="text-xs text-slate-500">Service API Central</span>
-              <div className="text-lg font-bold text-emerald-600 flex items-center gap-1.5 mt-1">
-                <CheckCircle2 size={16} /> {opsData.api_service_status}
+            {[
+              { label: isFr ? "Service API central" : "Central API service", value: opsData.api_service_status, ok: opsData.api_service_status === "HEALTHY" },
+              { label: isFr ? "Connectivité base de données" : "Database connectivity", value: opsData.database_connectivity, ok: opsData.database_connectivity === "CONNECTED" },
+              { label: isFr ? "Worker d'arrière-plan" : "Background worker", value: opsData.background_worker, ok: false },
+              { label: isFr ? "Récepteur webhook" : "Webhook receiver", value: opsData.webhook_receiver, ok: false },
+            ].map((item) => (
+              <div key={item.label} className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
+                <span className="text-xs text-slate-500">{item.label}</span>
+                <div className={`text-lg font-bold flex items-center gap-1.5 mt-1 ${item.ok ? "text-emerald-600" : "text-amber-600"}`}>
+                  {item.ok ? <CheckCircle2 size={16} /> : <HelpCircle size={16} />} {item.value || "NOT_VERIFIED"}
+                </div>
               </div>
-            </div>
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
-              <span className="text-xs text-slate-500">Connectivité PostgreSQL</span>
-              <div className="text-lg font-bold text-emerald-600 flex items-center gap-1.5 mt-1">
-                <CheckCircle2 size={16} /> {opsData.database_connectivity}
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       )}
@@ -633,14 +638,17 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
       )}
 
       {/* MODULE 9: SUPPORT & LEADS */}
-      {activeTab === "support" && (
+      {activeTab === "support" && supportData && (
         <div className="p-8 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] text-center space-y-2">
           <LifeBuoy className="w-8 h-8 mx-auto text-slate-400" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            {isFr ? "Aucune demande d'assistance en souffrance" : "No Pending Inquiries"}
+            {supportData.lead_capture_status || "NOT_VERIFIED"}
           </h4>
           <p className="text-xs text-slate-500">
-            {isFr ? "Le canal de support direct est opérationnel." : "Support queue is clean."}
+            {supportData.unavailable_reason || (isFr ? "La file support n'est pas vérifiée sur cette console." : "The support queue is not verified on this console.")}
+          </p>
+          <p className="text-xs text-slate-500">
+            {isFr ? "Demandes en attente" : "Pending inquiries"}: {supportData.pending_inquiries_count ?? "—"}
           </p>
         </div>
       )}

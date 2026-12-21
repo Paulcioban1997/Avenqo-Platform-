@@ -27,6 +27,7 @@ import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-the
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import { useOptionalSession } from "@/lib/session-context";
 import { MobileNavDrawer, PlatformSidebar, type PlatformView, type SyncState } from "./platform-navigation";
+import { CEOCommandCenter } from "./ceo-command-center";
 import { MissionControlView } from "./mission-control/mission-control-view";
 import { MissionIncidents } from "./mission-control/mission-incidents";
 import { MissionFooter, MissionFrame, MissionTopbar } from "./mission-control/mission-shell";
@@ -674,6 +675,7 @@ export function PlatformConsole() {
           {view === "command" && (
             <PlatformCommandPanel command={command} loading={commandLoading} error={commandError} locale={language} t={t} />
           )}
+          {view === "ceo" && <CEOCommandCenter isFr={!language.startsWith("en")} />}
           {data && view === "subscriptions" && <SubscriptionsPanel data={data} locale={language} t={t} />}
           {data && view === "credits" && <CreditsPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
           {data && view === "billing" && <BillingPanel data={data} locale={language} t={t} catalog={catalogPanel} />}

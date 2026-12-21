@@ -213,7 +213,8 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
 
   await screen.findByRole("heading", { name: "AVENQO Mission Control" });
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
-  expect(within(navigation).getAllByRole("button")).toHaveLength(12);
+  expect(within(navigation).getAllByRole("button")).toHaveLength(13);
+  expect(within(navigation).getByRole("button", { name: "Commandement Avenqo" })).toBeInTheDocument();
   expect(within(navigation).getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("PMC · Super Admin")).toBeInTheDocument();
 
@@ -628,7 +629,7 @@ it("opens the phone menu, reaches every admin section and closes after navigatio
   fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
   const drawer = screen.getByRole("dialog", { name: "Menu Super Admin" });
   const mobileNav = within(drawer).getByRole("navigation", { name: "Navigation mobile" });
-  expect(within(mobileNav).getAllByRole("button")).toHaveLength(12);
+  expect(within(mobileNav).getAllByRole("button")).toHaveLength(13);
   expect(within(drawer).getByRole("button", { name: "Déconnexion" })).toBeInTheDocument();
 
   fireEvent.click(within(mobileNav).getByRole("button", { name: "Facturation SaaS" }));
@@ -651,7 +652,7 @@ it("collapses the desktop sidebar without hiding any section", async () => {
   const expand = screen.getByRole("button", { name: "Déplier la navigation" });
   expect(expand).toHaveAttribute("aria-expanded", "false");
   const navigation = screen.getByRole("navigation", { name: "Navigation plateforme" });
-  expect(within(navigation).getAllByRole("button")).toHaveLength(12);
+  expect(within(navigation).getAllByRole("button")).toHaveLength(13);
   fireEvent.click(within(navigation).getByRole("button", { name: "Rapports" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Rapports" })).toBeInTheDocument();
 });
