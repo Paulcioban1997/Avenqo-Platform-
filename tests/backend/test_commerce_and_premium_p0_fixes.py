@@ -47,32 +47,42 @@ def _make_service(session):
 
 
 def test_storage_quotas_by_plan():
-    """File size is the commercial 250 MiB ceiling. Cumulative GiB values stay technical."""
+    """File size is 250 MiB. Cumulative targets stay separate and inactive."""
     base_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE]
     assert base_limits.max_file_mb == 250
-    assert base_limits.max_storage_gb == 500
+    assert base_limits.max_storage_gb == 10
     assert base_limits.storage_commercially_approved is False
+    assert base_limits.cumulative_quota_enforced is False
 
     pro_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.PROFESSIONAL]
     assert pro_limits.max_file_mb == 250
-    assert pro_limits.max_storage_gb == 2048
+    assert pro_limits.max_storage_gb == 50
+    assert pro_limits.storage_commercially_approved is False
 
     ent_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.ENTERPRISE]
     assert ent_limits.max_file_mb == 250
-    assert ent_limits.max_storage_gb == 102400
+    assert ent_limits.max_storage_gb is None
+    assert ent_limits.max_storage_label == "custom by contract, not activated"
+
+    for limits in (base_limits, pro_limits, ent_limits):
+        assert limits.max_storage_gb not in {500, 2048, 102400}
 
     policy = DataImportPolicy(MagicMock())
     policy._plan_code = MagicMock(return_value="base")
     policy._session.scalar.return_value = 0
     quota = policy.storage_quota_for_tenant(MagicMock())
     assert quota["max_file_mb"] == 250
-    assert quota["max_storage_gb"] == 500
+    assert quota["max_storage_gb"] == 10
+    assert quota["commercial_storage_target_gib"] == 10
     assert quota["storage_commercially_approved"] is False
+    assert quota["cumulative_quota_enforced"] is False
+    assert quota["max_storage_bytes"] is None
 
     policy._plan_code = MagicMock(return_value="enterprise")
     ent_quota = policy.storage_quota_for_tenant(MagicMock())
     assert ent_quota["max_file_mb"] == 250
-    assert ent_quota["max_storage_gb"] == 102400
+    assert ent_quota["max_storage_gb"] is None
+    assert ent_quota["commercial_storage_target_gib"] is None
 
 
 def test_unverified_api_credentials_rejects_oauth_providers(tmp_path):

@@ -18,6 +18,16 @@ CAD avant taxes. Les abonnements déjà liés à Stripe conservent 29,99 / 49,99
 
 Starter 19,99. Growth 69,99. Scale 129,99, parce que 109,99 ne tient pas 70 % si le coût crédit monte de 20 %.
 
+## Quotas
+
+| Limite | Base | Professional | Enterprise |
+|---|---|---|---|
+| Fichier individuel | 250 Mio | 250 Mio | 250 Mio |
+| Stockage cumulé cible | 10 Gio | 50 Gio | contrat |
+| Activation du cumul | non | non | non |
+
+Le fichier et le stockage cumulé sont distincts. 500 Go, 2 To et 100 To ne sont plus des offres. Les cibles 10 / 50 Gio restent inactives tant que le stockage objet n’est pas validé techniquement et économiquement. Les extensions de stockage payantes restent fermées.
+
 ## Blocages
 
-Stripe Test Mode non certifié: secrets absents de cette VM. sandbox.avenqo.ca sert encore `e853dbde`. avenqo.ca sert encore l’ancienne grille. Voir `docs/AVENQO_FINAL_DEPLOYMENT_REPORT.md`.
+Stripe Test Mode non certifié: secrets absents de cette VM. sandbox.avenqo.ca sert encore `e853dbde`. avenqo.ca sert encore l’ancienne grille. Vercel `web` échoue sans journaux lisibles ici. Voir `docs/AVENQO_FINAL_DEPLOYMENT_REPORT.md`.

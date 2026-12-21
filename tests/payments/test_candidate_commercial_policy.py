@@ -10,9 +10,15 @@ def test_approved_catalog_keeps_storage_and_file_gates():
     assert view["applied"] is True
     assert get_plan("base").monthly_price_cad == 39.99
     assert get_plan("professional").annual_price_cad == 899.99
-    assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].max_storage_gb == 500
+    assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].max_storage_gb == 10
+    assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.PROFESSIONAL].max_storage_gb == 50
+    assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.ENTERPRISE].max_storage_gb is None
     assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].max_file_mb == 250
     assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].storage_commercially_approved is False
+    assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].cumulative_quota_enforced is False
+    assert view["plans"][0]["storage_gib"] == 10
+    assert view["plans"][1]["storage_gib"] == 50
+    assert view["plans"][2]["storage_gib"] is None
     assert view["packs_cad"]["credits_65000"] == 129.99
     assert view["included_voice_minutes"] == {"base": 0, "professional": 0}
     assert view["storage_requires_object_store"] is True

@@ -26,7 +26,7 @@ def test_data_import_policy_quotas(db_session):
     """Commercial import ceiling shown on the offer pages: 250 Mo.
 
     The commercial file ceiling is 250 MiB for every plan. Cumulative storage
-    figures are technical and are not an approved commercial offer.
+    targets stay separate and are not activated as a commercial offer.
     """
     policy = DataImportPolicy(db_session)
     commercial_ceiling = 250 * 1024 * 1024

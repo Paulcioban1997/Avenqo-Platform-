@@ -111,7 +111,9 @@ async def spool_progressive_upload(
     policy.check_storage_quota(tenant, incoming_bytes=0)
     max_file_bytes = policy.max_upload_bytes(tenant)
     quota_info = policy.storage_quota_for_tenant(tenant)
-    max_storage_bytes = int(quota_info["max_storage_bytes"])  # type: ignore
+    cumulative_enforced = bool(quota_info.get("cumulative_quota_enforced"))
+    raw_storage_bytes = quota_info.get("max_storage_bytes")
+    max_storage_bytes = int(raw_storage_bytes) if isinstance(raw_storage_bytes, int) else None
     current_storage = int(quota_info["used_storage_bytes"])    # type: ignore
 
     async with tracker.reserve(tenant.company_id) as reservation:
@@ -135,8 +137,12 @@ async def spool_progressive_upload(
                         f"Taille de fichier ({bytes_read} octets) supérieure à la limite autorisée ({max_file_bytes} octets) pour votre offre."
                     )
 
-                # Vérification quota cumulé avec uploads concurrents en vol
-                if current_storage + other_in_flight + bytes_read > max_storage_bytes:
+                # Quota cumulé seulement si la capacité commerciale est activée
+                if (
+                    cumulative_enforced
+                    and max_storage_bytes is not None
+                    and current_storage + other_in_flight + bytes_read > max_storage_bytes
+                ):
                     raise DataImportQuotaExceeded(
                         f"Quota de stockage de l'offre ({max_storage_bytes} octets) dépassé. "
                         f"Consommation actuelle: {current_storage} octets, en transit: {other_in_flight + bytes_read} octets."

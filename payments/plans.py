@@ -181,20 +181,35 @@ BYTES_PER_GIB = 1024 * BYTES_PER_MIB
 COMMERCIAL_MAX_FILE_MIB = 250
 
 
+# Commercial cumulative targets. They stay inactive until object storage is
+# technically and economically validated. 500 GiB, 2 TiB and 100 TiB are not
+# commercial offers.
+COMMERCIAL_STORAGE_TARGET_GIB = {
+    PlanCode.BASE: 10,
+    PlanCode.DEMO: 10,
+    PlanCode.PROFESSIONAL: 50,
+    PlanCode.ENTERPRISE: None,
+    PlanCode.CUSTOM_ENTERPRISE: None,
+}
+
+
 @dataclass(frozen=True, slots=True)
 class DataImportLimits:
     """Limites CORE d'import de données (indépendantes des modules optionnels).
 
     `max_file_mb` est la taille maximale d'un fichier individuel, en MiB.
-    `max_storage_gb` est une capacité technique cumulée, en GiB. Cette capacité
-    n'est pas une offre commerciale approuvée et ne doit pas être publiée
-    comme garantie.
+    Elle est distincte du stockage cumulé de l'entreprise et s'applique à
+    toutes les offres.
+    `max_storage_gb` est la cible commerciale de stockage cumulé, en GiB.
+    `None` signifie une capacité Enterprise définie par contrat.
+    Cette cible n'est pas activée tant que `storage_commercially_approved`
+    est faux. 500 Gio, 2 Tio et 100 Tio ne sont pas des offres.
     `max_datasets` est le nombre maximal de jeux de données.
     """
 
     max_datasets: int
     max_file_mb: int
-    max_storage_gb: int
+    max_storage_gb: int | None
     max_storage_label: str
     max_concurrent_uploads: int = 3
     storage_commercially_approved: bool = False
@@ -204,40 +219,46 @@ class DataImportLimits:
         return self.max_file_mb * BYTES_PER_MIB
 
     @property
-    def max_storage_bytes(self) -> int:
+    def max_storage_bytes(self) -> int | None:
+        if self.max_storage_gb is None:
+            return None
         return self.max_storage_gb * BYTES_PER_GIB
+
+    @property
+    def cumulative_quota_enforced(self) -> bool:
+        return bool(self.storage_commercially_approved and self.max_storage_gb is not None)
 
 
 DATA_IMPORT_LIMITS_BY_PLAN: dict[PlanCode, DataImportLimits] = {
     PlanCode.BASE: DataImportLimits(
         max_datasets=100,
         max_file_mb=COMMERCIAL_MAX_FILE_MIB,
-        max_storage_gb=500,
-        max_storage_label="500 GiB technical",
+        max_storage_gb=COMMERCIAL_STORAGE_TARGET_GIB[PlanCode.BASE],
+        max_storage_label="10 GiB commercial target, not activated",
     ),
     PlanCode.DEMO: DataImportLimits(
         max_datasets=100,
         max_file_mb=COMMERCIAL_MAX_FILE_MIB,
-        max_storage_gb=500,
-        max_storage_label="500 GiB technical",
+        max_storage_gb=COMMERCIAL_STORAGE_TARGET_GIB[PlanCode.DEMO],
+        max_storage_label="10 GiB commercial target, not activated",
     ),
     PlanCode.PROFESSIONAL: DataImportLimits(
         max_datasets=1000,
         max_file_mb=COMMERCIAL_MAX_FILE_MIB,
-        max_storage_gb=2048,
-        max_storage_label="2048 GiB technical",
+        max_storage_gb=COMMERCIAL_STORAGE_TARGET_GIB[PlanCode.PROFESSIONAL],
+        max_storage_label="50 GiB commercial target, not activated",
     ),
     PlanCode.ENTERPRISE: DataImportLimits(
         max_datasets=10000,
         max_file_mb=COMMERCIAL_MAX_FILE_MIB,
-        max_storage_gb=102400,
-        max_storage_label="102400 GiB technical",
+        max_storage_gb=COMMERCIAL_STORAGE_TARGET_GIB[PlanCode.ENTERPRISE],
+        max_storage_label="custom by contract, not activated",
     ),
     PlanCode.CUSTOM_ENTERPRISE: DataImportLimits(
         max_datasets=10000,
         max_file_mb=COMMERCIAL_MAX_FILE_MIB,
-        max_storage_gb=102400,
-        max_storage_label="102400 GiB technical",
+        max_storage_gb=COMMERCIAL_STORAGE_TARGET_GIB[PlanCode.CUSTOM_ENTERPRISE],
+        max_storage_label="custom by contract, not activated",
     ),
 }
 

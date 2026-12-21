@@ -87,7 +87,7 @@ export function PricingContent() {
         ["Puis-je ajouter un utilisateur, un site ou un module ?", "Oui, depuis Personnaliser mon abonnement : 7,99 $, 14,99 $ et 19,99 $ par mois, CAD avant taxes. Si Base plus options atteint Professional, un changement d’offre est recommandé et jamais appliqué sans votre accord."],
         ["Enterprise est-il facturé tout de suite ?", "Non. Vous créez l’entreprise et configurez l’espace, puis les conditions contractuelles sont validées avant facturation."],
         ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements déjà liés à Stripe à 29,99 $ ou 49,99 $ conservent leur tarif acquis."],
-        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent prépayées ou facturées à part. Le fichier individuel reste limité à 250 Mio. Les quotas de stockage cumulé 10 Gio et 50 Gio ne sont pas encore une garantie commerciale."],
+        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent prépayées ou facturées à part. Le fichier individuel reste limité à 250 Mio sur toutes les offres. Les cibles de stockage cumulé sont 10 Gio pour Base, 50 Gio pour Professional et une capacité contractuelle pour Enterprise. Elles ne sont pas activées tant que le stockage objet n'est pas validé. Les extensions payantes restent fermées."],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
@@ -99,7 +99,7 @@ export function PricingContent() {
         ["Can I add a user, a site or a module?", "Yes, from Customize my subscription: 7.99, 14.99 and 19.99 per month, CAD before tax. If Base plus options reaches Professional, a plan change is recommended and never applied without your consent."],
         ["Is Enterprise billed immediately?", "No. You create the company and configure the workspace, then contractual terms are confirmed before billing."],
         ["Do existing subscriptions change price?", "No. Subscriptions already linked to Stripe at 29.99 or 49.99 keep their acquired price."],
-        ["Are voice minutes and storage included?", "Voice minutes stay prepaid or billed separately. Individual files stay limited to 250 MiB. The 10 GiB and 50 GiB cumulative quotas are not yet a commercial guarantee."],
+        ["Are voice minutes and storage included?", "Voice minutes stay prepaid or billed separately. Individual files stay limited to 250 MiB on every plan. Cumulative storage targets are 10 GiB for Base, 50 GiB for Professional, and a contract capacity for Enterprise. They stay inactive until object storage is validated. Paid storage extensions stay closed."],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
       ];
 
