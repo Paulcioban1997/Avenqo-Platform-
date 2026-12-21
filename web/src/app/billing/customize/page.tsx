@@ -17,6 +17,7 @@ type Offer = {
 
 function unavailableLabel(reason: string | null, fr: boolean): string {
   const labels: Record<string, [string, string]> = {
+    module_plan_cap_upgrade_required: ["Limite du forfait : choisissez une offre supérieure. Les droits acquis sont préservés.", "Plan limit: choose a higher plan. Existing paid rights are preserved."],
     object_storage_not_proven: ["Stockage objet non prouvé. Option non proposée.", "Object storage is not proven. This option is not offered."],
     connection_quota_not_enforced: ["Quota de connexions non appliqué. Option non proposée.", "Connection quota is not enforced. This option is not offered."],
     proposed_price_below_70_percent_margin: ["Prix proposé sous la marge cible. Option non proposée.", "Proposed price is below the target margin. This option is not offered."],

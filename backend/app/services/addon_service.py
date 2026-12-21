@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import BillingAccount
 from backend.app.models.billing_addon import BillingAddon
-from payments.addons import ADDONS_BY_CODE, addon_catalog_view, recommend_upgrade
+from payments.addons import ADDONS_BY_CODE, addon_catalog_view, addon_quantity_change_allowed, recommend_upgrade
 from payments.plans import get_plan
 
 
@@ -34,8 +34,8 @@ def quote_addons(session: Session, company_id: UUID, requested: dict[str, int], 
         offer = ADDONS_BY_CODE.get(code)
         if offer is None:
             raise AddonError(f"Option inconnue: {code}")
-        qty = max(int(quantity), 0)
-        if qty and not offer.purchase_enabled:
+        qty = int(quantity)
+        if not addon_quantity_change_allowed(code, current.get(code, 0), qty):
             raise AddonError(offer.unavailable_reason or "option_unavailable")
         unit = offer.unit_price_cad
         if offer.billing == "month" and interval == "year":
@@ -86,6 +86,7 @@ def confirm_addons(
     # The browser cannot declare a payment. Rights stay pending until Stripe confirms.
     del payment_confirmed
     account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+    current_paid = _quantities(session, company_id)
     for code, quantity in requested.items():
         row = session.scalar(
             select(BillingAddon).where(
@@ -96,14 +97,14 @@ def confirm_addons(
         if row is None:
             row = BillingAddon(company_id=company_id, addon_code=code)
             session.add(row)
-        qty = max(int(quantity), 0)
+        qty = int(quantity)
+        # Do not change an already active entitlement on any browser request.
+        # Only the verified Stripe subscription reconciliation may alter it.
+        if row.status == "active":
+            continue
         row.quantity = qty
         row.billing_interval = "year" if interval == "year" else "month"
-        # A lower paid quantity stays active until Stripe confirms the removal.
-        if qty == 0 and row.status != "active":
-            row.status = "canceled"
-        elif row.status != "active":
-            row.status = "pending"
+        row.status = "canceled" if qty == 0 else "pending"
     session.commit()
     stripe_started = False
     missing_prices: list[str] = []
@@ -111,7 +112,13 @@ def confirm_addons(
     if account is not None and account.stripe_subscription_id and callable(add_item) and callable(price_id_for):
         for code, quantity in requested.items():
             offer = ADDONS_BY_CODE[code]
-            if offer.billing != "month" or not offer.purchase_enabled:
+            qty = int(quantity)
+            paid_qty = current_paid.get(code, 0)
+            if offer.billing != "month" or not addon_quantity_change_allowed(code, paid_qty, qty):
+                continue
+            # Do not create/add a Stripe item for a no-op or a disabled offer.
+            # Only a reduction of a previously paid module item is permitted.
+            if qty == paid_qty or (not offer.purchase_enabled and (code != "extra_module" or qty >= paid_qty)):
                 continue
             price_id = price_id_for(code, interval)
             if not price_id:
@@ -120,8 +127,9 @@ def confirm_addons(
             add_item(
                 account.stripe_subscription_id,
                 str(price_id),
-                max(int(quantity), 0),
+                qty,
                 {"avenqo_company_id": str(company_id), "avenqo_addon_code": code},
+                **({"allow_create": False} if not offer.purchase_enabled else {}),
             )
             stripe_started = True
     quote["status"] = "pending_payment"

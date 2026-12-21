@@ -76,12 +76,10 @@ class ModuleEntitlementService:
         session: Session,
         *,
         registry: tuple[BusinessModuleDefinition, ...] = BUSINESS_MODULE_REGISTRY,
-        additional_module_slots: int = 0,
     ) -> None:
         self._session = session
         self._registry = registry
         self._by_key = {module.key: module for module in registry}
-        self._additional_module_slots = max(additional_module_slots, 0)
 
     def get_company_plan(self, tenant: TenantContext) -> SubscriptionPlan:
         company = self._company(tenant)
@@ -106,7 +104,8 @@ class ModuleEntitlementService:
         from backend.app.services.addon_entitlements import paid_capacity_bonus
 
         bonus = paid_capacity_bonus(self._session, tenant.company_id).get("max_selectable_modules", 0)
-        return limit + self._additional_module_slots + bonus
+        # Only already-paid legacy add-ons can extend the contractual caps.
+        return limit + bonus
 
     def get_remaining_module_slots(self, tenant: TenantContext) -> int | None:
         limit = self.get_module_limit(tenant)

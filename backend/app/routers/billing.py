@@ -392,7 +392,10 @@ def change_plan(
     service: BillingService = Depends(get_billing_service),
 ) -> SubscriptionResponse:
     try:
-        return subscription_response(service.change_plan(identity.user.company_id, request.plan_code))
+        return subscription_response(service.change_plan(
+            identity.user.company_id, request.plan_code,
+            interval=request.interval if "interval" in request.model_fields_set else None,
+        ))
     except BillingConfigurationError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except (BillingOperationError, ValueError) as exc:

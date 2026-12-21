@@ -10,7 +10,7 @@ from backend.app.models import Base, BillingAddon, Company
 from backend.app.services.addon_entitlements import paid_capacity_bonus
 from backend.app.services.addon_service import AddonError, confirm_addons, quote_addons, sync_subscription_addons
 from backend.app.services.billing_service import BillingConfigurationError, BillingService
-from payments.addons import ADDONS_BY_CODE, recommend_upgrade
+from payments.addons import ADDONS_BY_CODE, addon_quantity_change_allowed, recommend_upgrade
 from payments.plans import PlanCode
 
 
@@ -45,6 +45,7 @@ def test_disabled_options_stay_unpurchasable():
     assert ADDONS_BY_CODE["extra_connection"].purchase_enabled is False
     assert ADDONS_BY_CODE["support_premium"].purchase_enabled is False
     assert ADDONS_BY_CODE["extra_user"].purchase_enabled is True
+    assert ADDONS_BY_CODE["extra_module"].purchase_enabled is False
     assert recommend_upgrade("base", {"extra_module": 3}) == "professional"
 
 
@@ -109,3 +110,37 @@ def test_confirm_without_stripe_keeps_rights_pending(db_session):
     assert result["rights_granted"] is False
     assert result["status"] == "pending_payment"
     assert paid_capacity_bonus(db_session, company.id)["max_users"] == 0
+
+
+def test_module_option_blocks_new_purchases_but_preserves_paid_rights(db_session):
+    company = _company(db_session, "Grandfathered module")
+    other = _company(db_session, "Other tenant")
+    db_session.add(BillingAddon(company_id=company.id, addon_code="extra_module", quantity=2, status="active", billing_interval="month"))
+    db_session.commit()
+    assert paid_capacity_bonus(db_session, company.id)["max_selectable_modules"] == 2
+    assert paid_capacity_bonus(db_session, other.id)["max_selectable_modules"] == 0
+    for customer_id, requested in [(company.id, 3), (other.id, 1)]:
+        with pytest.raises(AddonError, match="module_plan_cap_upgrade_required"):
+            quote_addons(db_session, customer_id, {"extra_module": requested}, "month")
+    assert addon_quantity_change_allowed("extra_module", 2, 2)
+    assert addon_quantity_change_allowed("extra_module", 2, 1)
+    assert not addon_quantity_change_allowed("extra_module", 0, 1)
+    result = confirm_addons(db_session, company.id, {"extra_module": 1}, interval="month", confirmed=True, payment_confirmed=True)
+    assert result["rights_granted"] is False
+    assert paid_capacity_bonus(db_session, company.id)["max_selectable_modules"] == 2
+    sync_subscription_addons(
+        db_session, SimpleNamespace(company_id=company.id),
+        {"status": "active", "items": {"data": [{"quantity": 1, "price": {"id": "legacy_module"}}]}},
+        lambda price_id: "extra_module" if price_id == "legacy_module" else None,
+    )
+    db_session.commit()
+    assert paid_capacity_bonus(db_session, company.id)["max_selectable_modules"] == 1
+
+
+def test_active_addon_cannot_be_increased_by_browser_payment_flag(db_session):
+    company = _company(db_session, "Active addon")
+    db_session.add(BillingAddon(company_id=company.id, addon_code="extra_user", quantity=1, status="active", billing_interval="month"))
+    db_session.commit()
+    result = confirm_addons(db_session, company.id, {"extra_user": 9}, interval="month", confirmed=True, payment_confirmed=True)
+    assert result["rights_granted"] is False
+    assert paid_capacity_bonus(db_session, company.id)["max_users"] == 1

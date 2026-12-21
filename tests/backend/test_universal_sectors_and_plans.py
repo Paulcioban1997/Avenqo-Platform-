@@ -86,7 +86,7 @@ def test_canonical_plan_limits_and_pricing():
     """Verify Base has 2 modules / $39.99 CAD, Pro has 5 modules / $89.99 CAD, Enterprise is custom."""
     base_plan = get_plan(PlanCode.BASE)
     assert base_plan.max_selectable_modules == 2
-    assert base_plan.exact_modules_count == 2
+    assert base_plan.exact_modules_count is None
     assert base_plan.monthly_price_cad == 39.99
     assert base_plan.monthly_price_usd == 21.99
     assert base_plan.monthly_ai_credits == 6_500
@@ -97,7 +97,7 @@ def test_canonical_plan_limits_and_pricing():
 
     pro_plan = get_plan(PlanCode.PROFESSIONAL)
     assert pro_plan.max_selectable_modules == 5
-    assert pro_plan.exact_modules_count == 5
+    assert pro_plan.exact_modules_count is None
     assert pro_plan.monthly_price_cad == 89.99
     assert pro_plan.monthly_price_usd == 36.99
     assert pro_plan.monthly_ai_credits == 20_000

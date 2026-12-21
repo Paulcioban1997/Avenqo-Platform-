@@ -67,7 +67,7 @@ class BillingProvider(Protocol):
         cancel_url: str,
     ) -> CreditCheckoutSession: ...
     def list_customer_invoices(self, customer_id: str, *, limit: int = 100) -> list[dict[str, Any]]: ...
-    def change_subscription(self, subscription_id: str, price_id: str) -> None: ...
+    def change_subscription(self, subscription_id: str, price_id: str, *, subscription_item_id: str | None = None) -> None: ...
     def cancel_subscription(self, subscription_id: str) -> None: ...
     def create_portal(self, customer_id: str, return_url: str) -> str: ...
     def construct_event(self, payload: bytes, signature: str, secret: str) -> dict[str, Any]: ...
@@ -317,6 +317,8 @@ class StripeGateway:
         price_id: str,
         quantity: int,
         metadata: dict[str, str],
+        *,
+        allow_create: bool = True,
     ) -> dict[str, Any]:
         """Add or update one recurring add-on item. Rights stay pending until invoice payment."""
 
@@ -328,7 +330,9 @@ class StripeGateway:
         if existing is not None:
             payload = {"id": existing["id"], "quantity": max(int(quantity), 0), "metadata": metadata}
         else:
-            payload = {"price": price_id, "quantity": max(int(quantity), 1), "metadata": metadata}
+            if not allow_create or int(quantity) <= 0:
+                raise ValueError("A verified existing subscription item is required")
+            payload = {"price": price_id, "quantity": int(quantity), "metadata": metadata}
         updated = stripe.Subscription.modify(
             subscription_id,
             items=cast(Any, [payload]),
@@ -338,13 +342,22 @@ class StripeGateway:
         )
         return _stripe_obj_to_dict(updated, recursive=True)
 
-    def change_subscription(self, subscription_id: str, price_id: str) -> None:
-        self._require_monthly_price(price_id)
+    def change_subscription(self, subscription_id: str, price_id: str, *, subscription_item_id: str | None = None) -> None:
+        price = self._require_monthly_price(price_id)
+        self._tax_options(subscription_price=price)
         subscription = stripe.Subscription.retrieve(subscription_id, api_key=self._api_key)
+        items = subscription["items"]["data"]
+        if subscription_item_id is None:
+            if len(items) != 1:
+                raise ValueError("A verified core subscription item is required")
+            subscription_item_id = str(items[0]["id"])
+        if not any(str(item["id"]) == subscription_item_id for item in items):
+            raise ValueError("Core subscription item not found on this subscription")
         stripe.Subscription.modify(
             subscription_id,
-            items=[{"id": subscription["items"]["data"][0]["id"], "price": price_id}],
+            items=[{"id": subscription_item_id, "price": price_id}],
             proration_behavior="create_prorations",
+            payment_behavior="pending_if_incomplete",
             api_key=self._api_key,
         )
 

@@ -105,6 +105,8 @@ class FakeStripeProvider:
     def __init__(self) -> None:
         self.events: list[dict[str, Any]] = []
         self.changed_prices: list[str] = []
+        self.remote_subscription: dict[str, Any] | None = None
+        self.checkout_intervals: list[str] = []
         self.cancelled_subscriptions: list[str] = []
         self.credit_checkouts: list[dict[str, Any]] = []
 
@@ -121,10 +123,12 @@ class FakeStripeProvider:
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str:
+        self.checkout_intervals.append(interval)
         return f"https://checkout.stripe.test/{price_id}"
 
-    def change_subscription(self, subscription_id: str, price_id: str) -> None:
+    def change_subscription(self, subscription_id: str, price_id: str, *, subscription_item_id: str | None = None) -> None:
         self.changed_prices.append(price_id)
 
     def create_credit_checkout(
@@ -163,7 +167,7 @@ class FakeStripeProvider:
         return "acct_fake_test"
 
     def get_active_subscription(self, customer_id: str) -> dict[str, Any] | None:
-        return None
+        return self.remote_subscription
 
 
 @pytest.fixture
@@ -174,6 +178,8 @@ def billing_environment(
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_avenqo")
     monkeypatch.setenv("STRIPE_PRICE_BASE", "price_base")
+    monkeypatch.setenv("STRIPE_PRICE_BASE_ANNUAL", "price_base_year")
+    monkeypatch.setenv("STRIPE_PRICE_PROFESSIONAL_ANNUAL", "price_professional_year")
     monkeypatch.setenv("STRIPE_PRICE_DEMO", "price_demo")
     monkeypatch.setenv("STRIPE_PRICE_PROFESSIONAL", "price_professional")
     monkeypatch.setenv(
@@ -588,6 +594,15 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
     assert checkout.status_code == 200
     assert checkout.json()["url"].endswith("price_professional_cad")
 
+    annual = client.post(
+        "/api/v1/billing/checkout",
+        json={"plan_code": "professional", "interval": "year"},
+        headers=headers,
+    )
+    assert annual.status_code == 200, annual.text
+    assert annual.json()["url"].endswith("price_professional_year")
+    assert provider.checkout_intervals[-1] == "year"
+
     # Les offres nécessitant un contact commercial ne peuvent jamais contourner
     # cette règle en appelant directement l'API Checkout.
     assert client.post(
@@ -618,6 +633,11 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
         json={"plan_code": "enterprise"},
         headers=headers,
     ).status_code == 400
+    event = subscription_event(login["company"]["id"])["data"]["object"]
+    core_price = event["items"]["data"][0]["price"]
+    core_price["recurring"] = {"interval": "month"}
+    event["items"]["data"][0]["id"] = "si_fixture_core"
+    provider.remote_subscription = event
     changed = client.post(
         "/api/v1/billing/change-plan",
         json={"plan_code": "demo"},

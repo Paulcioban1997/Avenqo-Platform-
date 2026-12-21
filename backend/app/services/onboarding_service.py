@@ -606,9 +606,14 @@ class OnboardingService:
 
         elif step_id == "subscription":
             sub_data = data.get("subscription") or data
-            draft["selected_plan"] = sub_data
             if company and sub_data.get("plan_code"):
-                company.subscription_plan = str(sub_data["plan_code"]).lower()
+                requested_plan = PlanCode(str(sub_data["plan_code"]).lower())
+                plan = PLANS_BY_CODE[requested_plan]
+                chosen = set(draft.get("selected_modules") or [])
+                if not self._legacy_operating_session(tenant, company) and not plan.allows_selection(chosen):
+                    raise ValueError("Module selection exceeds the selected plan; select fewer modules or upgrade.")
+                company.subscription_plan = requested_plan.value
+            draft["selected_plan"] = sub_data
 
         elif step_id == "checkout":
             # Stripe checkout step data
@@ -640,12 +645,12 @@ class OnboardingService:
             if not enterprise and not self._stripe_confirmed_for(company.id):
                 raise ValueError("Le paiement n'est enregistré que lorsque Stripe confirme l'abonnement d'essai.")
 
-        # Reconcile modules with plan limit
+        # Never silently truncate a new customer's module selection or change
+        # established workspaces. The customer must confirm a compatible offer.
         plan_def = PLANS_BY_CODE.get(PlanCode(plan_code)) if plan_code in [p.value for p in PlanCode] else None
-        if plan_def and plan_def.max_selectable_modules:
-            selected_modules = selected_modules[:plan_def.max_selectable_modules]
-
         if not legacy:
+            if plan_def is None or not plan_def.allows_selection(set(selected_modules)):
+                raise ValueError("Module selection exceeds the selected plan; select fewer modules or upgrade.")
             self.activate_selected_modules(tenant, tuple(selected_modules))
 
         # Mark onboarding completed

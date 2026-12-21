@@ -80,6 +80,7 @@ export default function OnboardingSubscriptionPage() {
   };
 
   const handleSaveAndContinue = async () => {
+    if (isModuleCountExceeded) return;
     setSaveStatus("saving");
     try {
       const headers = getAuthHeaders();
@@ -121,6 +122,7 @@ export default function OnboardingSubscriptionPage() {
       onNext={() => void handleSaveAndContinue()}
       nextLabel={selectedPlan === "enterprise" ? t("Continuer vers la validation du contrat", "Continue to contract validation") : t("Procéder au paiement sécurisé", "Continue to secure payment")}
       saveStatus={saveStatus}
+      isNextDisabled={isModuleCountExceeded}
     >
       <div className="space-y-8">
         {/* Module reconciliation warning if needed */}
@@ -131,7 +133,7 @@ export default function OnboardingSubscriptionPage() {
               <span className="font-bold block text-sm text-amber-300 mb-0.5">
                 {t("Ajustement de votre sélection de modules", "Adjust your module selection")}
               </span>
-              {t("Vous avez présélectionné", "You preselected")} {selectedModules.length} {t("modules, alors que le plan Base en inclut 2 au choix. En choisissant Base, vos 2 premiers modules prioritaires seront activés, ou vous pouvez opter pour l'offre Professional (jusqu'à 5 modules inclus).", "modules, while the Base plan includes 2 of your choice. Choosing Base activates your first 2 priority modules, or you can select Professional (up to 5 included modules).")}
+              {t("Vous avez présélectionné", "You preselected")} {selectedModules.length} {t("modules. Limite du forfait choisi :", "modules. Selected plan limit:")} {maxAllowed}. {t("Modifiez votre sélection ou choisissez une offre supérieure.", "Change your selection or select a higher plan.")} <Link className="underline" href="/onboarding/modules">{t("Modifier les modules", "Change modules")}</Link>
             </div>
           </div>
         )}

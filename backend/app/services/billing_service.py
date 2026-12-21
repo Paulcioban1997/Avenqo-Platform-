@@ -22,6 +22,7 @@ from backend.app.models import (
     BillingAccount,
     BillingInvoice,
     Company,
+    CompanyOnboarding,
     PlatformNotification,
     StripeWebhookEvent,
     User,
@@ -310,6 +311,14 @@ class BillingService:
         if account is None:
             account = self.get_account(company.id)
 
+        # A new onboarding selection must fit before a provider Checkout is
+        # created. Established customers retain their documented legacy rights.
+        onboarding = self._session.get(CompanyOnboarding, company.id)
+        if onboarding is not None and onboarding.completed_at is None and account.status not in {"active", "trialing"}:
+            selected = (onboarding.draft_payload or {}).get("selected_modules") or []
+            if not isinstance(selected, list) or not all(isinstance(code, str) for code in selected) or not plan.allows_selection(set(selected)):
+                raise BillingOperationError("Module selection exceeds the selected plan; select fewer modules or upgrade.")
+
         if self._sandbox_test_stripe():
             account = self._reconcile_sandbox_customer(account, company)
             remote = None
@@ -338,6 +347,7 @@ class BillingService:
                 f"{self._settings.frontend_url.rstrip('/')}/pricing?checkout=cancelled",
                 idempotency_key=idempotency_key,
                 trial_days=7 if account.trial_started_at is None else None,
+                **({"interval": interval} if interval == "year" else {}),
             )
 
         # 1. Vérification locale immédiate : abonnement déjà lié et actif
@@ -383,18 +393,47 @@ class BillingService:
             f"{self._settings.frontend_url.rstrip('/')}/pricing?checkout=cancelled",
             idempotency_key=idempotency_key,
             trial_days=7 if self._sandbox_test_stripe() and account.trial_started_at is None else None,
+            **({"interval": interval} if interval == "year" else {}),
         )
 
-    def change_plan(self, company_id: UUID, plan_code: str) -> BillingAccount:
+    def change_plan(self, company_id: UUID, plan_code: str, *, interval: str | None = None) -> BillingAccount:
         plan = get_plan(plan_code)
         if plan.requires_sales_contact:
             raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
         account = self.get_account(company_id)
-        if not account.stripe_subscription_id:
+        if not account.stripe_subscription_id or not account.stripe_customer_id:
             raise BillingOperationError("Aucun abonnement Stripe actif")
+        # Same-plan requests never reprice a grandfathered contract.
+        current_plan = "base" if account.plan_code == "demo" else account.plan_code
+        target_plan = "base" if plan.code.value == "demo" else plan.code.value
+        if current_plan == target_plan and interval is None:
+            return account
+        if interval is not None and interval not in {"month", "year"}:
+            raise BillingOperationError("Périodicité Stripe non valide")
+
+        # A change must preserve the provider's actual interval and update
+        # exactly the known core item, not an add-on or an unrelated subscription.
+        remote = self._resource_dict(self.provider.get_active_subscription(account.stripe_customer_id))
+        if str(remote.get("id") or "") != account.stripe_subscription_id:
+            raise BillingOperationError("Abonnement Stripe actuel non vérifié")
+        items = (remote.get("items") or {}).get("data") or []
+        core_items = [
+            item for item in items
+            if isinstance(item, dict) and self._settings.stripe_plan_code(str((item.get("price") or {}).get("id") or ""))
+        ]
+        if len(core_items) != 1:
+            raise BillingConfigurationError("Exactly one known Avenqo core plan is required")
+        core = core_items[0]
+        current_interval = (core["price"].get("recurring") or {}).get("interval")
+        item_id = str(core.get("id") or "")
+        if current_interval not in {"month", "year"} or not item_id:
+            raise BillingConfigurationError("Périodicité ou article Stripe non vérifié")
+        if current_plan == target_plan and (interval is None or interval == current_interval):
+            return account
         self.provider.change_subscription(
             account.stripe_subscription_id,
-            self._required_price(plan.code, account.company.currency_code),
+            self._required_price(plan.code, account.company.currency_code, interval=interval or current_interval),
+            subscription_item_id=item_id,
         )
         return account
 

@@ -146,7 +146,10 @@ def update_step(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Étape d'onboarding invalide: {step_id}. Étapes valides: {sorted(valid_steps)}",
         )
-    return service.update_step(tenant, step_id, payload)
+    try:
+        return service.update_step(tenant, step_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post("/finalize", response_model=FinalizeOnboardingResponse)

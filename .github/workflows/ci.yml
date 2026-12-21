@@ -104,10 +104,11 @@ jobs:
           tests/backend/test_accounting_active_source.py
           tests/ai_engine/test_commerce_connector_registry.py
           tests/backend/test_cron_triggers.py
+          tests/backend/test_connector_ai_cron_readiness.py
           tests/backend/test_platform_health_cron.py
           tests/backend/test_scheduler_http.py
           tests/backend/test_voice_tts_and_dynamic_retail_sync.py
-          -q --timeout=120 --timeout-method=thread
+          -vv --durations=15 --timeout=120 --timeout-method=thread
         env:
           PYTHONPATH: .
           ENVIRONMENT: test
@@ -218,6 +219,12 @@ jobs:
           tests/backend/test_data_freshness_service.py
           tests/backend/test_phase33_billing_admin.py
           tests/backend/test_billing.py
+          tests/backend/test_billing_addons.py
+          tests/backend/test_commercial_module_purchase_policy.py
+          tests/backend/test_universal_sectors_and_plans.py
+          tests/backend/test_loyalty_policy.py
+          tests/backend/test_stripe_subscription_tax_policy.py
+          tests/backend/test_samsara_gps_adapter.py
           tests/backend/test_stripe_sdk_price_shape.py
           tests/backend/test_cursor_invoice_tax_compatibility.py
           tests/backend/test_invoice_tax.py

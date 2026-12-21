@@ -36,8 +36,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["2 modules métier au choix", "6 500 crédits IA / mois", "Jusqu’à 3 utilisateurs · 1 site", "IA Central incluse", "Support standard"]
-          : ["2 business modules of your choice", "6,500 AI credits / month", "Up to 3 users · 1 site", "IA Central included", "Standard support"],
+          ? ["Jusqu’à 2 modules métier au choix", "6 500 crédits IA / mois", "Jusqu’à 3 utilisateurs · 1 site", "IA Central incluse", "Support standard"]
+          : ["Up to 2 business modules of your choice", "6,500 AI credits / month", "Up to 3 users · 1 site", "IA Central included", "Standard support"],
         href: signupHref("base", interval, locale),
         action: isFr ? "Essai gratuit 7 jours" : "7-day free trial",
         featured: false,
@@ -84,7 +84,7 @@ export function PricingContent() {
         ["Quelles sont les économies annuelles ?", "Base économise 79,89 $ par année. Professional économise 179,89 $. Enterprise, à partir du tarif affiché, économise 499,89 $."],
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
         ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 20 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle."],
-        ["Puis-je ajouter un utilisateur, un site ou un module ?", "Oui, depuis Personnaliser mon abonnement : 7,99 $, 14,99 $ et 19,99 $ par mois, CAD avant taxes. Si Base plus options atteint Professional, un changement d’offre est recommandé et jamais appliqué sans votre accord."],
+        ["Puis-je ajouter un utilisateur, un site ou un module ?", "Les utilisateurs et sites supplémentaires restent disponibles à 7,99 $ et 14,99 $ par mois, CAD avant taxes. Les nouveaux modules sont limités à 2 (Base), 5 (Professional) ou au contrat Enterprise. Les droits acquis sont conservés."],
         ["Enterprise est-il facturé tout de suite ?", "Non. Vous créez l’entreprise et configurez l’espace, puis les conditions contractuelles sont validées avant facturation."],
         ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements déjà liés à Stripe à 29,99 $ ou 49,99 $ conservent leur tarif acquis."],
         ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent prépayées ou facturées à part. Le fichier individuel reste limité à 250 Mio sur toutes les offres. Les cibles de stockage cumulé sont 10 Gio pour Base, 50 Gio pour Professional et une capacité contractuelle pour Enterprise. Elles ne sont pas activées tant que le stockage objet n'est pas validé. Les extensions payantes restent fermées."],
@@ -96,7 +96,7 @@ export function PricingContent() {
         ["What are the yearly savings?", "Base saves 79.89 per year. Professional saves 179.89. Enterprise, from the displayed price, saves 499.89."],
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
         ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 20,000. Starter, Growth and Scale packs are added later, with no yearly discount."],
-        ["Can I add a user, a site or a module?", "Yes, from Customize my subscription: 7.99, 14.99 and 19.99 per month, CAD before tax. If Base plus options reaches Professional, a plan change is recommended and never applied without your consent."],
+        ["Can I add a user, a site or a module?", "Additional users and sites remain available at CAD 7.99 and 14.99 per month before tax. New module selections are limited to 2 (Base), 5 (Professional), or the Enterprise contract. Existing paid rights are retained."],
         ["Is Enterprise billed immediately?", "No. You create the company and configure the workspace, then contractual terms are confirmed before billing."],
         ["Do existing subscriptions change price?", "No. Subscriptions already linked to Stripe at 29.99 or 49.99 keep their acquired price."],
         ["Are voice minutes and storage included?", "Voice minutes stay prepaid or billed separately. Individual files stay limited to 250 MiB on every plan. Cumulative storage targets are 10 GiB for Base, 50 GiB for Professional, and a contract capacity for Enterprise. They stay inactive until object storage is validated. Paid storage extensions stay closed."],
@@ -172,7 +172,7 @@ export function PricingContent() {
               <thead><tr><th scope="col">{isFr ? "Fonctionnalité" : "Feature"}</th><th scope="col">Base</th><th scope="col">Professional</th><th scope="col">Enterprise</th></tr></thead>
               <tbody>
                 {[
-                  [isFr ? "Modules au choix" : "Selectable modules", "2", isFr ? "Jusqu’à 5" : "Up to 5", isFr ? "Selon contrat" : "By contract"],
+                  [isFr ? "Modules au choix" : "Selectable modules", "≤ 2", isFr ? "Jusqu’à 5" : "Up to 5", isFr ? "Selon contrat" : "By contract"],
                   [isFr ? "Crédits IA / mois" : "AI credits / month", "6 500", "20 000", isFr ? "Sur mesure" : "Custom"],
                   [isFr ? "Utilisateurs inclus" : "Included users", "3", "10", isFr ? "Selon contrat" : "By contract"],
                   [isFr ? "Sites inclus" : "Included sites", "1", "3", isFr ? "Selon contrat" : "By contract"],
