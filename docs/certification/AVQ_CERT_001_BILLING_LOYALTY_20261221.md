@@ -82,3 +82,20 @@ Local actual tests: `python -m unittest discover -s tests/backend -p test_loyalt
 3. Run CI on reconciled commercial candidate and Sandbox E2E onboarding (isolated synthetic tenants), signed webhook replay, test card and test-clock renewal/failed payments/cancellation, module and credit grants, tax ID/exemptions, Super Admin; compare actual browser images and all locale/theme/viewport states.
 4. Keep 250 MiB maximum file size. Do not activate 10/50 GiB targets until object store validation. Complete separate loyalty tables/migrations RLS, events, approval, ledger, API/UI and regression before exposing any new module. No financial privileges without Paul's explicit approval.
 5. Preserve existing counts and statuses until evidence; no production. No Vercel payment.
+
+
+## Subsequent real Railway observation — INFRA / CONN
+
+Explicit Sandbox read: deployment `62323e66-4a84-4f74-9098-607a7f3e642c` on `890f4a80c7a1fcd3b7545c63271581e1653d5127` remained SUCCESS at 21:10:54 UTC. Query `logs{deployment=62323e66-4a84-4f74-9098-607a7f3e642c}` over 2026-12-21T20:30:00.000Z–2026-12-21T21:13:38.705Z returned 27 log rows, including 9 distinct successful cron results. Scoped `level=error` returned 0 rows through 2026-12-21T21:13:41.895Z. No new redeploy or manually triggered external action.
+```
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T20:32:24Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=1820 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T20:35:23Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=859 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T20:40:51Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=973 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T20:45:47Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=638 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T20:50:02Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=954 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T20:55:28Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=900 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T21:00:21Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=873 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T21:05:59Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=942 target_path=/internal/connector-ai/evaluate api_status=ok
+AVENQO_CRON_RESULT job=connector_ai status=ok environment=sandbox ts=2026-12-21T21:10:52Z build=890f4a80 claimed=0 http_status=200 attempts=1 duration_ms=789 target_path=/internal/connector-ai/evaluate api_status=ok
+```
+Each observed event: HTTP 200, one attempt, claimed=0. This is strong evidence of normal operational recovery on **old deployed SHA**, no duplicate observed timestamps in these rows. It is not a concurrency stress test, actual external sync certification, numerical exit-code telemetry, or a deploy of #254. INFRA/CONN prior recovery PASS scope updated; candidate live proof still BLOCKED pending merge authorization and mandatory CI.
