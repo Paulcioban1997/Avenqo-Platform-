@@ -34,24 +34,67 @@ export function isModuleInactiveError(error: unknown, module?: string): boolean 
   return module === undefined || error.module === module;
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+type RefreshOutcome = "recovered" | "expired" | "unavailable" | "superseded";
 
-function refreshBrowserSession(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (!refreshInFlight) {
-    refreshInFlight = fetch("/api/auth/refresh", {
-      method: "POST",
-      credentials: "include",
-      cache: "no-store",
-      headers: { "X-Requested-With": "avenqo-web" },
-    }).then((response) => response.ok).catch(() => false).finally(() => {
-      refreshInFlight = null;
-    });
-  }
-  return refreshInFlight;
+// A terminal authentication rejection belongs to the current browser session,
+// not to each individual API request. Keep it latched until a new login or an
+// authenticated identity check succeeds, and do not retry an outage in a loop.
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+let recoveryGeneration = 0;
+let refreshRevision = 0;
+let refreshRejected = false;
+let expiredNotified = false;
+let retryAfter = 0;
+
+export function resetBrowserSessionRecovery(): void {
+  recoveryGeneration++;
+  refreshRevision = 0;
+  refreshRejected = false;
+  expiredNotified = false;
+  retryAfter = 0;
+  refreshInFlight = null;
+}
+
+function refreshBrowserSession(generation: number, revision: number): Promise<RefreshOutcome> {
+  if (typeof window === "undefined") return Promise.resolve("expired");
+  if (generation !== recoveryGeneration) return Promise.resolve("superseded");
+  if (refreshRejected) return Promise.resolve("expired");
+  // Another request already renewed the cookie while this request was in flight.
+  if (revision !== refreshRevision) return Promise.resolve("recovered");
+  if (retryAfter > Date.now()) return Promise.resolve("unavailable");
+  if (refreshInFlight) return refreshInFlight;
+  const task: Promise<RefreshOutcome> = fetch("/api/auth/refresh", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "X-Requested-With": "avenqo-web" },
+    signal: AbortSignal.timeout(15_000),
+  }).then((response): RefreshOutcome => {
+    if (generation !== recoveryGeneration) return "superseded";
+    if (response.ok) {
+      refreshRevision++;
+      return "recovered";
+    }
+    if (response.status === 401 || response.status === 403) {
+      refreshRejected = true;
+      return "expired";
+    }
+    retryAfter = Date.now() + 5_000;
+    return "unavailable";
+  }).catch((): RefreshOutcome => {
+    if (generation !== recoveryGeneration) return "superseded";
+    retryAfter = Date.now() + 5_000;
+    return "unavailable";
+  }).finally(() => {
+    if (refreshInFlight === task) refreshInFlight = null;
+  });
+  refreshInFlight = task;
+  return task;
 }
 
 export async function apiFetch(input: string, init: RequestInit = {}, allowRefresh = true): Promise<Response> {
+  const generation = recoveryGeneration;
+  const revision = refreshRevision;
   const headers = new Headers(getAuthHeaders());
   new Headers(init.headers).forEach((value, key) => headers.set(key, value));
   if (typeof init.body === "string" && !headers.has("content-type")) {
@@ -72,14 +115,18 @@ export async function apiFetch(input: string, init: RequestInit = {}, allowRefre
         && typeof window !== "undefined"
         && !input.includes("/auth/refresh")
       ) {
-        const recovered = await refreshBrowserSession();
-        if (recovered) return apiFetch(input, init, false);
+        const outcome = await refreshBrowserSession(generation, revision);
+        if (outcome === "unavailable") {
+          throw new ApiRequestError("backend_error", 503, undefined, undefined, undefined, requestId);
+        }
+        if (outcome === "recovered" && generation === recoveryGeneration) return apiFetch(input, init, false);
       }
       const category: ApiFailure = response.status === 401 ? "session_expired"
         : response.status === 403 ? "unauthorized"
         : response.status === 402 ? "subscription_error"
         : "backend_error";
-      if (response.status === 401 && typeof window !== "undefined") {
+      if (response.status === 401 && typeof window !== "undefined" && generation === recoveryGeneration && !expiredNotified) {
+        expiredNotified = true;
         window.dispatchEvent(new Event("avenqo:session-expired"));
       }
       const payload = await response.json().catch(() => null);
@@ -117,6 +164,10 @@ export async function apiFetch(input: string, init: RequestInit = {}, allowRefre
         typeof detailModule === "string" ? detailModule : undefined,
         readRequestId(response, requestId),
       );
+    }
+    // An authoritative identity response also covers a fresh login in another tab.
+    if (generation === recoveryGeneration && (refreshRejected || expiredNotified) && ["/api/v1/auth/me", "/api/auth/me"].includes(input.split(/[?#]/, 1)[0])) {
+      resetBrowserSessionRecovery();
     }
     return response;
   } catch (error) {

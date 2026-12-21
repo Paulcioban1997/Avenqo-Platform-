@@ -10,6 +10,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { hasExplicitLocaleThisSession, reconcileLoginLocale } from "@/lib/i18n/locale-persistence";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
+import { resetBrowserSessionRecovery } from "@/lib/api-request";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import { DEFAULT_COMPANY_SECTOR, companySectorLabel, companySectorOptions, isCompanySectorCode } from "@/lib/sectors/company-sectors";
@@ -241,6 +242,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       }
 
       if (isLogin) {
+        resetBrowserSessionRecovery();
         const reconciled = reconcileLoginLocale(data.company?.preferred_language, locale, hasExplicitLocaleThisSession());
         if (reconciled.locale !== locale) setLocale(reconciled.locale, { explicit: false });
         if (reconciled.persistCompany) {
