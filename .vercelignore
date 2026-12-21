@@ -1,7 +1,10 @@
 /backend
 /alembic
 /alembic.ini
-/shared
+# Canonical frontend catalogs are imported by web tests during Next.js typechecking.
+# Keep data assets available while excluding backend-only shared Python code.
+/shared/ai_engine
+/shared/*.py
 /tests
 /docs
 /scripts
