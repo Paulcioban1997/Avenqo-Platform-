@@ -3,6 +3,7 @@
 SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
 SHA d’audit local: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`  
 SHA de reprise: `003831e6a41634d9ab914bf33d60be6159e1f664`  
+SHA pricing local: `431f4a69fb7535e9b0e939c89b50ff93efbcfb9b`  
 FULL GREEN: **non déclaré**  
 Publication: **NO-GO**
 
