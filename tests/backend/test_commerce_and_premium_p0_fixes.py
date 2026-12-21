@@ -47,7 +47,7 @@ def _make_service(session):
 
 
 def test_storage_quotas_by_plan():
-    """Verify official platform quotas: Base=500GB, Pro=2TB, Enterprise=100TB."""
+    """Assert the current V3 payments.plans catalog fields, not the commercial offer pages."""
     base_limits = DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE]
     assert base_limits.max_storage_gb == 500
     assert base_limits.max_storage_label == "500 GB"

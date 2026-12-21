@@ -549,6 +549,18 @@ def is_business_contact_question(text: str) -> bool:
     return bool(re.search(r"\b(site web|site internet|website|boutique en ligne|commander en ligne|online store|courriel|email|numero de telephone|comment vous joindre|how to reach|cum va putem contacta)\b", norm))
 
 
+def catalog_query_names_subset(text: str) -> bool:
+    """True when the caller asked for a category or item, not the whole catalog."""
+
+    words = _words(text)
+    return bool(words & {
+        "accessoire", "accessoires", "accessory", "accessories",
+        "casque", "casques", "helmet", "helmets",
+        "gant", "gants", "glove", "gloves",
+        "planche", "planches", "snowboard", "snowboards",
+    })
+
+
 def is_open_catalog_question(text: str) -> bool:
     norm = unicodedata.normalize("NFKD", text.casefold())
     norm = "".join(c for c in norm if not unicodedata.combining(c))
@@ -1123,8 +1135,13 @@ def spoken_catalog_answer(
             rows = board_rows
     elif query:
         sem = semantic_search_products(rows, query, limit=max(limit + offset, 20))
-        if sem.status == "not_found" and is_open_catalog_question(query):
+        if (
+            sem.status == "not_found"
+            and is_open_catalog_question(query)
+            and not catalog_query_names_subset(query)
+        ):
             # A broad catalog or stock listing is not a request for one named product.
+            # A category question that found nothing must not fall back to the full catalog.
             pass
         elif sem.status == "not_found":
             q_norm_nf = "".join(

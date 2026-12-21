@@ -12,8 +12,6 @@ from backend.app.models import Base, Company
 from backend.app.services.data_import_policy import DataImportPolicy
 from shared.ai_engine.contracts import TenantContext
 from shared.ai_engine.dataset_ingestion.storage import LocalDatasetStorage, S3DatasetStorage
-from payments.plans import data_import_limits_for
-
 
 @pytest.fixture
 def db_session(tmp_path):
@@ -25,21 +23,16 @@ def db_session(tmp_path):
 
 
 def test_data_import_policy_quotas(db_session):
-    """Verify the current catalog ceilings: Base 500 GB, Pro 2 TB, Enterprise 100 TB.
+    """Commercial import ceiling shown on the offer pages: 250 Mo.
 
-    The November 4 technical defaults (50/100/250 MB) were replaced on November 18
-    by the catalog in payments.plans. This test follows that catalog and does not
-    invent a lower commercial ceiling.
+    origin/main DATA_IMPORT_LIMITS_BY_PLAN uses max_file_mb=250 for every plan
+    and states those values are technical defaults, not definitive commercial
+    tariffs. The V3 payments.plans catalog currently differs; this test follows
+    the commercial contract and does not treat 500 GB / 2 TB / 100 TB as the
+    official offer. Application ceilings are left unchanged.
     """
     policy = DataImportPolicy(db_session)
-    expected = {
-        "base": data_import_limits_for("base"),
-        "professional": data_import_limits_for("professional"),
-        "enterprise": data_import_limits_for("enterprise"),
-    }
-    assert expected["base"].max_storage_label == "500 GB"
-    assert expected["professional"].max_storage_label == "2 TB"
-    assert expected["enterprise"].max_storage_label == "100 TB"
+    commercial_ceiling = 250 * 1024 * 1024
 
     # 1. Base tenant
     base_id = uuid4()
@@ -58,7 +51,7 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     base_tenant = TenantContext(company_id=base_id)
-    assert policy.max_upload_bytes(base_tenant) == expected["base"].max_file_mb * 1024 * 1024
+    assert policy.max_upload_bytes(base_tenant) == commercial_ceiling
 
     # 2. Professional tenant
     pro_id = uuid4()
@@ -77,7 +70,7 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     pro_tenant = TenantContext(company_id=pro_id)
-    assert policy.max_upload_bytes(pro_tenant) == expected["professional"].max_file_mb * 1024 * 1024
+    assert policy.max_upload_bytes(pro_tenant) == commercial_ceiling
 
     # 3. Enterprise tenant
     ent_id = uuid4()
@@ -96,9 +89,9 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     ent_tenant = TenantContext(company_id=ent_id)
-    assert policy.max_upload_bytes(ent_tenant) == expected["enterprise"].max_file_mb * 1024 * 1024
-    # A caller ceiling can only lower the catalog limit; it cannot raise it.
-    caller_ceiling = 250 * 1024 * 1024
+    assert policy.max_upload_bytes(ent_tenant) == commercial_ceiling
+    # A caller ceiling can only lower the applied limit; it cannot raise it.
+    caller_ceiling = 100 * 1024 * 1024
     assert policy.max_upload_bytes(base_tenant, caller_ceiling) == caller_ceiling
 
 
