@@ -29,6 +29,7 @@ Paul a approuvé la grille CAD du 2026-12-21 et les quotas: fichier 250 Mio sur 
 - `main` distant au fetch: `50f74479145cdd537c370baf0614d5f205112e4b`
 - HEAD distant au début de cette passe: `25483fa78478986eaeeb8b9b8f10058110b9d5dc`
 - HEAD de cette passe quotas: `a7582abe90f048ef6993d5ef4aab0acb3f041b5d`
+- HEAD courant: lire `git rev-parse HEAD`
 
 ## 6. Pull requests
 
