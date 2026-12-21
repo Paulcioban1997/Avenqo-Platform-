@@ -16,6 +16,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -224,6 +225,30 @@ def _build_app(factory, dispatcher, monkeypatch, settings) -> FastAPI:
     monkeypatch.setattr(internal_connector_ai, "get_settings", lambda: settings)
     monkeypatch.setattr("backend.app.config.settings.get_settings", lambda: settings)
     app = FastAPI()
+
+    # This minimal historical-schema integration app serves the readiness wire
+    # contract the Cron now requires. Probe the real isolated PostgreSQL app
+    # role and temporary storage, never an external service. Connector
+    # compatibility at revision 0112 is distinct from the global /ready
+    # migration-head check in the deployed API.
+    @app.get("/api/v1/health")
+    def _health():
+        return {"status": "healthy", "environment": settings.environment}
+
+    @app.get("/api/v1/ready")
+    def _ready():
+        from backend.app.services.artifact_storage_health import ArtifactStorageHealth
+
+        with factory() as session:
+            assert session.execute(text("SELECT 1")).scalar_one() == 1
+        with TemporaryDirectory(prefix="cron-rls-readiness-") as storage:
+            storage_result = ArtifactStorageHealth().check(Path(storage))
+        return {
+            "status": "ready" if storage_result.status == "ok" else "degraded",
+            "database": "ok",
+            "artifact_storage": storage_result.status,
+        }
+
     app.include_router(internal_connector_ai.router, prefix="/internal")
     app.include_router(internal_commerce.router, prefix="/internal")
     app.dependency_overrides[get_session_factory] = lambda: factory
