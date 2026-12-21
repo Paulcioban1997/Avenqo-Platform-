@@ -1,13 +1,13 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SessionProvider, useSession } from "@/lib/session-context";
-import { apiFetch, ApiRequestError } from "@/lib/api-request";
+import { apiFetch, ApiRequestError, resetBrowserSessionRecovery } from "@/lib/api-request";
 import { CreditMeter } from "@/components/shell/credit-meter";
 
 let route = "/dashboard";
 vi.mock("next/navigation", () => ({ usePathname: () => route }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); route = "/dashboard"; });
+afterEach(() => { resetBrowserSessionRecovery(); vi.restoreAllMocks(); vi.unstubAllGlobals(); route = "/dashboard"; });
 
 function Snapshot() {
   const { identity, credits, creditError, error } = useSession();
@@ -200,4 +200,53 @@ it("keeps the snapshot invalid when PUT succeeds but context cannot be confirmed
   await screen.findByText("unconfirmed:");
   expect(screen.getByTestId("candidate-sources")).toHaveTextContent("A");
   expect(screen.queryByText(/Dataset [AB]/)).not.toBeInTheDocument();
+});
+
+it("stops staggered refresh attempts after a terminal rejection and allows a new login", async () => {
+  const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const expired = vi.spyOn(window, "dispatchEvent");
+  for (let index = 0; index < 10; index++) {
+    await expect(apiFetch("/api/v1/datasets")).rejects.toMatchObject({ category: "session_expired" });
+  }
+  const refreshCalls = () => fetchMock.mock.calls.filter(([url]) => String(url) === "/api/auth/refresh");
+  expect(refreshCalls()).toHaveLength(1);
+  expect(expired.mock.calls.filter(([event]) => event.type === "avenqo:session-expired")).toHaveLength(1);
+  resetBrowserSessionRecovery();
+  await expect(apiFetch("/api/v1/datasets")).rejects.toMatchObject({ category: "session_expired" });
+  expect(refreshCalls()).toHaveLength(2);
+});
+
+it("shares a successful renewal with a late 401 without rotating the cookie again", async () => {
+  let completeLate!: (response: Response) => void;
+  let firstCalls = 0;
+  let lateCalls = 0;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path === "/api/auth/refresh") return new Response(null, { status: 200 });
+    if (path.endsWith("/late")) {
+      if (++lateCalls === 1) return new Promise<Response>((resolve) => { completeLate = resolve; });
+      return new Response(null, { status: 200 });
+    }
+    return new Response(null, { status: ++firstCalls === 1 ? 401 : 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const late = apiFetch("/api/v1/late");
+  await expect(apiFetch("/api/v1/first")).resolves.toMatchObject({ status: 200 });
+  completeLate(new Response(null, { status: 401 }));
+  await expect(late).resolves.toMatchObject({ status: 200 });
+  expect(fetchMock.mock.calls.filter(([url]) => String(url) === "/api/auth/refresh")).toHaveLength(1);
+});
+
+it("treats an unavailable refresh service as a temporary outage without signing out", async () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => new Response(null, {
+    status: String(input) === "/api/auth/refresh" ? 503 : 401,
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+  const expired = vi.spyOn(window, "dispatchEvent");
+  for (let index = 0; index < 5; index++) {
+    await expect(apiFetch("/api/v1/datasets")).rejects.toMatchObject({ category: "backend_error", status: 503 });
+  }
+  expect(fetchMock.mock.calls.filter(([url]) => String(url) === "/api/auth/refresh")).toHaveLength(1);
+  expect(expired.mock.calls.some(([event]) => event.type === "avenqo:session-expired")).toBe(false);
 });
