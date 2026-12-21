@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 
-CANDIDATE_POLICY_APPLIED = False
-CANDIDATE_POLICY_STATUS = "proposal_pending_paul_approval"
+CANDIDATE_POLICY_APPLIED = True
+CANDIDATE_POLICY_STATUS = "approved_by_paul_2026_12_21"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +39,7 @@ CANDIDATE_TRIAL_CREDITS = {"base": 1_000, "professional": 3_000}
 CANDIDATE_PACKS_CAD = {
     "credits_6500": Decimal("19.99"),
     "credits_25000": Decimal("69.99"),
-    "credits_65000": Decimal("109.99"),
+    "credits_65000": Decimal("129.99"),
 }
 CANDIDATE_VOICE_MINUTES = {"base": 30, "professional": 90}
 CANDIDATE_STORAGE_REQUIRES_OBJECT_STORE = True
@@ -78,6 +78,8 @@ def candidate_policy_view() -> dict[str, object]:
         "voice_minutes": dict(CANDIDATE_VOICE_MINUTES),
         "storage_requires_object_store": CANDIDATE_STORAGE_REQUIRES_OBJECT_STORE,
         "addons_cad": {code: float(price) for code, price in CANDIDATE_ADDONS_CAD.items()},
-        "live_catalog_unchanged": True,
+        "live_catalog_unchanged": False,
         "stripe_unchanged": True,
+        "storage_commercially_approved": False,
+        "included_voice_minutes": {"base": 0, "professional": 0},
     }

@@ -389,14 +389,14 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
-              <span className="text-xs text-slate-500">Forfaits Base (29.99 CAD)</span>
+              <span className="text-xs text-slate-500">Forfaits Base (39.99 CAD)</span>
               <div className="text-2xl font-black mt-1 text-slate-900 dark:text-white">
                 {revenueData.plan_distribution.base}
               </div>
               <div className="text-xs text-slate-400 mt-1">MRR: {revenueData.mrr_by_plan.base_cad ?? "Non vérifié"}</div>
             </div>
             <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
-              <span className="text-xs text-slate-500">Forfaits Professional (49.99 CAD)</span>
+              <span className="text-xs text-slate-500">Forfaits Professional (89.99 CAD)</span>
               <div className="text-2xl font-black mt-1 text-slate-900 dark:text-white">
                 {revenueData.plan_distribution.professional}
               </div>

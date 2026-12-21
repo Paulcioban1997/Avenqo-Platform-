@@ -20,6 +20,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { readSignupIntent } from "@/lib/signup-intent";
+import Link from "next/link";
 
 export default function OnboardingSubscriptionPage() {
   const router = useRouter();
@@ -136,9 +137,9 @@ export default function OnboardingSubscriptionPage() {
         )}
 
         <p className="text-xs text-slate-300">
-          {t(
-            `Périodicité retenue: ${billingCycle === "annual" ? "annuelle" : "mensuelle"}. Le paiement Stripe actuel reste le catalogue mensuel officiel tant que la grille annuelle n’est pas approuvée.`,
-            `Selected period: ${billingCycle === "annual" ? "yearly" : "monthly"}. Current Stripe checkout stays on the official monthly catalog until the annual grid is approved.`,
+            {t(
+            `Périodicité retenue: ${billingCycle === "annual" ? "annuelle" : "mensuelle"}. Le prélèvement utilisera le tarif Stripe de cette périodicité, ou sera refusé s’il est absent.`,
+            `Selected period: ${billingCycle === "annual" ? "yearly" : "monthly"}. Checkout uses the Stripe price for that period, or is refused if it is missing.`,
           )}
         </p>
 
@@ -206,7 +207,7 @@ export default function OnboardingSubscriptionPage() {
               <div className="mt-6 mb-6 pb-6 border-b border-white/[0.08]">
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-extrabold text-white">
-                    {currency === "CAD" ? "29,99 $" : "21,99 $"}
+                    {currency === "CAD" ? (billingCycle === "annual" ? "399,99 $" : "39,99 $") : "21,99 $"}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
                     {currency} / {t("mois", "month")}
@@ -282,7 +283,7 @@ export default function OnboardingSubscriptionPage() {
               <div className="mt-6 mb-6 pb-6 border-b border-white/[0.08]">
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-extrabold text-white">
-                    {currency === "CAD" ? "49,99 $" : "36,99 $"}
+                    {currency === "CAD" ? (billingCycle === "annual" ? "899,99 $" : "89,99 $") : "36,99 $"}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
                     {currency} / {t("mois", "month")}
@@ -331,6 +332,9 @@ export default function OnboardingSubscriptionPage() {
             </div>
           </div>
 
+          <Link href="/billing/customize" className="px-4 py-2 rounded-xl border border-white/10 hover:bg-white/[0.04] text-xs font-semibold text-slate-200 transition-colors shrink-0 text-center">
+            {t("Personnaliser mon abonnement", "Customize my subscription")}
+          </Link>
           <a
             href="mailto:contact@avenqo.ca?subject=Demande%20Enterprise"
             className="px-4 py-2 rounded-xl border border-white/10 hover:bg-white/[0.04] text-xs font-semibold text-slate-200 transition-colors shrink-0 text-center"

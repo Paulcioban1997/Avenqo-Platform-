@@ -34,6 +34,7 @@ class SubscriptionPlan:
     requires_sales_contact: bool = False
     monthly_price_usd: float | None = None
     monthly_price_cad: float | None = None
+    annual_price_cad: float | None = None
     monthly_ai_credits: int | None = None
 
     def allows_module(self, module_code: str) -> bool:
@@ -53,11 +54,13 @@ class SubscriptionPlan:
 MODULE_NAMES = {module.key: module.display_name for module in BUSINESS_MODULE_REGISTRY}
 ALL_MODULES = frozenset(MODULE_NAMES)
 
-# Tarification canonique PMC Solutions AI (société établie au Canada) :
-# Les prix de référence officiels sont fixés en Dollars Canadiens (CAD) :
-# - Base : 29.99 CAD / mois
-# - Professional : 49.99 CAD / mois
-# - Enterprise : Sur devis personnalisé
+# Tarification canonique PMC Solutions AI (société établie au Canada),
+# approuvée par Paul le 2026-12-21, CAD avant taxes :
+# - Base : 39.99 CAD / mois, 399.99 CAD / année
+# - Professional : 89.99 CAD / mois, 899.99 CAD / année
+# - Enterprise : à partir de 249.99 CAD / mois, 2499.99 CAD / année, contrat
+# Les abonnements déjà liés à Stripe conservent leur barème via price_schedule.
+LEGACY_MONTHLY_PRICE_CAD = {"base": 29.99, "demo": 29.99, "professional": 49.99}
 # Les équivalents internationaux (USD, EUR, GBP, etc.) sont convertis selon les devises des pays respectifs.
 PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
     SubscriptionPlan(
@@ -71,7 +74,8 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         max_voice_agents=1,
         max_concurrent_calls=1,
         monthly_price_usd=21.99,
-        monthly_price_cad=29.99,
+        monthly_price_cad=39.99,
+        annual_price_cad=399.99,
         monthly_ai_credits=6_500,
     ),
     SubscriptionPlan(
@@ -85,7 +89,8 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         max_voice_agents=3,
         max_concurrent_calls=2,
         monthly_price_usd=36.99,
-        monthly_price_cad=49.99,
+        monthly_price_cad=89.99,
+        annual_price_cad=899.99,
         monthly_ai_credits=20_000,
     ),
     SubscriptionPlan(
@@ -93,6 +98,8 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         "Enterprise",
         ALL_MODULES,
         requires_sales_contact=True,
+        monthly_price_cad=249.99,
+        annual_price_cad=2499.99,
     ),
 )
 
@@ -109,7 +116,8 @@ INTERNAL_COMPATIBILITY_PLANS: tuple[SubscriptionPlan, ...] = (
         max_voice_agents=1,
         max_concurrent_calls=1,
         monthly_price_usd=21.99,
-        monthly_price_cad=29.99,
+        monthly_price_cad=39.99,
+        annual_price_cad=399.99,
         monthly_ai_credits=6_500,
     ),
     SubscriptionPlan(
@@ -134,10 +142,12 @@ class AICreditPack:
 
 
 AI_CREDIT_PACKS: tuple[AICreditPack, ...] = (
-    AICreditPack("credits_6500", PlanCode.BASE, credits=6_500, price_usd=10, price_cad=10),
-    AICreditPack("credits_25000", PlanCode.PROFESSIONAL, credits=25_000, price_usd=35, price_cad=35),
-    AICreditPack("credits_65000", PlanCode.PROFESSIONAL, credits=65_000, price_usd=80, price_cad=80),
-    # Rétrocompatibilité
+    AICreditPack("credits_6500", PlanCode.BASE, credits=6_500, price_usd=19.99, price_cad=19.99),
+    AICreditPack("credits_25000", PlanCode.PROFESSIONAL, credits=25_000, price_usd=69.99, price_cad=69.99),
+    # 129.99 keeps the documented 70% gate after a +20% provider-cost sensitivity.
+    # 109.99 meets 70% only on the base 0.00030 USD hypothesis.
+    AICreditPack("credits_65000", PlanCode.PROFESSIONAL, credits=65_000, price_usd=129.99, price_cad=129.99),
+    # Historical aliases keep their former amounts so delayed Checkout sessions stay reconcilable.
     AICreditPack("demo_extra", PlanCode.BASE, credits=6_500, price_usd=10, price_cad=10),
     AICreditPack("professional_6500", PlanCode.PROFESSIONAL, credits=6_500, price_usd=10, price_cad=10),
     AICreditPack("professional_25000", PlanCode.PROFESSIONAL, credits=25_000, price_usd=25, price_cad=25),
@@ -267,6 +277,7 @@ def platform_catalog_view() -> dict[str, Any]:
                 "code": plan.code.value,
                 "name": plan.name,
                 "monthly_price_cad": plan.monthly_price_cad,
+                "annual_price_cad": plan.annual_price_cad,
                 "included_monthly_credits": plan.monthly_ai_credits,
                 "max_selectable_modules": plan.max_selectable_modules,
                 "max_users": plan.max_users,

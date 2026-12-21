@@ -278,6 +278,8 @@ class Settings(BaseSettings):
     stripe_price_base: str | None = Field(default=None, alias="STRIPE_PRICE_BASE")
     stripe_price_demo: str | None = Field(default=None, alias="STRIPE_PRICE_DEMO")
     stripe_price_professional: str | None = Field(default=None, alias="STRIPE_PRICE_PROFESSIONAL")
+    stripe_price_base_annual: str | None = Field(default=None, alias="STRIPE_PRICE_BASE_ANNUAL")
+    stripe_price_professional_annual: str | None = Field(default=None, alias="STRIPE_PRICE_PROFESSIONAL_ANNUAL")
     stripe_prices_by_currency: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
         default_factory=dict,
         alias="STRIPE_PRICES_BY_CURRENCY",
@@ -308,6 +310,10 @@ class Settings(BaseSettings):
         alias="STRIPE_PRICE_CREDIT_PROFESSIONAL_25000",
     )
     stripe_price_enterprise: str | None = Field(default=None, alias="STRIPE_PRICE_ENTERPRISE")
+    stripe_addon_prices: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
+        default_factory=dict,
+        alias="STRIPE_ADDON_PRICES",
+    )
     connector_encryption_keys: Annotated[List[str], NoDecode] = Field(
         default_factory=list,
         alias="CONNECTOR_ENCRYPTION_KEYS",
@@ -610,7 +616,7 @@ class Settings(BaseSettings):
     # Independent release switch: provider verification alone never activates signatures.
     legal_signing_enabled: bool = Field(default=False, alias="LEGAL_SIGNING_ENABLED")
 
-    @field_validator("stripe_prices_by_currency", mode="before")
+    @field_validator("stripe_prices_by_currency", "stripe_addon_prices", mode="before")
     @classmethod
     def parse_stripe_prices_by_currency(cls, value: object) -> object:
         """Tolerate missing or corrupted Railway JSON; fall back to STRIPE_PRICE_*."""
@@ -955,7 +961,15 @@ class Settings(BaseSettings):
     def app_title(self) -> str:
         return self.app_name
 
-    def stripe_price_id(self, plan_code: str, currency_code: str | None = None) -> str | None:
+    def stripe_price_id(self, plan_code: str, currency_code: str | None = None, interval: str = "month") -> str | None:
+        if interval == "year":
+            normalized_plan = plan_code.strip().lower()
+            if normalized_plan == "demo":
+                normalized_plan = "base"
+            return {
+                "base": self.stripe_price_base_annual,
+                "professional": self.stripe_price_professional_annual,
+            }.get(normalized_plan)
         currency = (currency_code or "USD").strip().upper()
         normalized_plan = plan_code.strip().lower()
         if normalized_plan == "demo":
@@ -982,11 +996,29 @@ class Settings(BaseSettings):
             base_price: "base",
             self.stripe_price_demo: "base",
             self.stripe_price_professional: "professional",
+            self.stripe_price_base_annual: "base",
+            self.stripe_price_professional_annual: "professional",
         }
         for plans in self.stripe_prices_by_currency.values():
             for plan_code, configured_price_id in plans.items():
                 prices[configured_price_id] = "base" if plan_code == "demo" else plan_code
         return prices.get(price_id)
+
+    def stripe_addon_price_id(self, addon_code: str, interval: str = "month") -> str | None:
+        configured = self.stripe_addon_prices.get(addon_code) or self.stripe_addon_prices.get(addon_code.lower())
+        if not isinstance(configured, dict):
+            return None
+        key = "year" if interval == "year" else "month"
+        price_id = configured.get(key) or configured.get("one_time")
+        return str(price_id) if price_id else None
+
+    def stripe_addon_code(self, price_id: str) -> str | None:
+        for addon_code, configured in self.stripe_addon_prices.items():
+            if not isinstance(configured, dict):
+                continue
+            if price_id in {str(value) for value in configured.values() if value}:
+                return str(addon_code)
+        return None
 
     def stripe_credit_price_id(self, pack_code: str) -> str | None:
         return {

@@ -111,7 +111,11 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
         "scope": "platform_metadata_only",
         "business_access": False,
         "impersonation": False,
-        "publication": "NO-GO",
+        "publication": "SANDBOX-PENDING",
+        "addon_mrr": {"status": "unavailable", "value": None, "note": "Add-on MRR stays unavailable until paid add-on invoices are stored."},
+        "ai_pack_revenue": {"status": "unavailable", "value": None},
+        "voice_revenue": {"status": "unavailable", "value": None},
+        "stripe_fees": {"status": "unavailable", "value": None},
         "revenue": {
             "mrr": mrr,
             "arr": arr,

@@ -43,6 +43,7 @@ from backend.app.models.base import (
     UserRole,
 )
 from backend.app.models.billing import AICreditPackOffer, AICreditPurchase, BillingAccount, BillingInvoice, BillingTestDocument, EnterpriseQuote, StripeWebhookEvent
+from backend.app.models.billing_addon import BillingAddon
 from backend.app.models.platform_company_classification import (
     PlatformCompanyClassification,
     PlatformCompanyClassificationEvent,
@@ -153,6 +154,7 @@ __all__ = [
     "AuthSession",
     "Base",
     "BillingAccount",
+    "BillingAddon",
     "BillingInvoice",
     "PlatformCompanyClassification",
     "PlatformCompanyClassificationEvent",

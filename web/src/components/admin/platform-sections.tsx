@@ -313,7 +313,11 @@ function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
           <Row label={t("Marge brute", "Gross margin")} value={statusLabel(payload.gross_margin?.status, t)} />
           <Row label={t("Seuil de rentabilité", "Break-even")} value={statusLabel(payload.break_even?.status, t)} />
           <Row label={t("Entreprises déficitaires", "Deficit companies")} value={statusLabel(payload.deficit_companies?.status, t)} />
-          <Row label={t("Grille candidate", "Candidate grid")} value={payload.candidate_policy?.applied ? t("Appliquée", "Applied") : t("Proposition non appliquée", "Proposal not applied")} />
+          <Row label={t("Grille catalogue", "Catalog grid")} value={payload.candidate_policy?.applied ? t("Approuvée", "Approved") : t("Proposition non appliquée", "Proposal not applied")} />
+          <Row label={t("MRR des options", "Add-on MRR")} value={t("Indisponible", "Unavailable")} />
+          <Row label={t("Revenus des packs IA", "AI pack revenue")} value={t("Indisponible", "Unavailable")} />
+          <Row label={t("Revenus Voice", "Voice revenue")} value={t("Indisponible", "Unavailable")} />
+          <Row label={t("Frais Stripe", "Stripe fees")} value={t("Indisponible", "Unavailable")} />
           <Row label={t("Alertes de consommation", "Usage alerts")} value={String(payload.usage_alerts?.length ?? 0)} />
         </div>
       )}

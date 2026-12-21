@@ -38,18 +38,18 @@ export function StructuredData() {
         {
           "@type": "Offer",
           name: "Base",
-          price: "29.99",
+          price: "39.99",
           priceCurrency: "CAD",
-          description: "Offre Base : 29.99 CAD / mois avec exactement 2 modules IA au choix, 6 500 crédits IA inclus, IA Central inclus",
+          description: "Offre Base : 39.99 CAD / mois avec exactement 2 modules IA au choix, 6 500 crédits IA inclus, IA Central inclus",
           url: "https://avenqo.ca/pricing",
         },
         {
           "@type": "Offer",
           name: "Professional",
-          price: "49.99",
+          price: "89.99",
           priceCurrency: "CAD",
           description:
-            "Offre Professional : 49.99 CAD / mois avec exactement 5 modules IA au choix, 20 000 crédits IA inclus, IA Central inclus",
+            "Offre Professional : 89.99 CAD / mois avec exactement 5 modules IA au choix, 20 000 crédits IA inclus, IA Central inclus",
           url: "https://avenqo.ca/pricing",
         },
         {

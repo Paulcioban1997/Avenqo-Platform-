@@ -63,9 +63,9 @@ import {
 } from "./platform-types";
 
 const LOCKED_PLAN_FIGURES: Record<string, { price: number | null; credits: number | null }> = {
-  base: { price: 29.99, credits: 6500 },
-  professional: { price: 49.99, credits: 20000 },
-  enterprise: { price: null, credits: null },
+  base: { price: 39.99, credits: 6500 },
+  professional: { price: 89.99, credits: 20000 },
+  enterprise: { price: 249.99, credits: null },
 };
 
 function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
@@ -92,7 +92,7 @@ function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
   const currentPack = catalog.credit_add_ons.find((pack) => pack.code === "credits_25000");
   const legacyPack = catalog.credit_add_ons.find((pack) => pack.code === "professional_25000");
   if (!currentPack || !legacyPack) return false;
-  if (currentPack.credits !== 25000 || currentPack.price_cad !== 35) return false;
+  if (currentPack.credits !== 25000 || currentPack.price_cad !== 69.99) return false;
   if (legacyPack.credits !== 25000 || legacyPack.price_cad !== 25) return false;
   if (catalog.credit_add_ons.some((pack) => pack.credits === 25000 && pack.code !== "credits_25000" && pack.code !== "professional_25000")) return false;
   if (catalog.plans.some((plan) => plan.included_monthly_credits === 25000)) return false;

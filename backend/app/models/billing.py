@@ -38,6 +38,7 @@ class BillingAccount(TimestampMixin, Base):
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_at_period_end: Mapped[bool] = mapped_column(nullable=False, default=False)
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    price_schedule: Mapped[str] = mapped_column(String(32), nullable=False, default="current")
 
     company: Mapped["Company"] = relationship()
 

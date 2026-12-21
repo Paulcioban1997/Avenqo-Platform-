@@ -1,7 +1,7 @@
-/** Proposed commercial grid for the local pricing preview. Not the live Stripe catalog. */
+/** Approved CAD catalog. Stripe charges this grid only when the configured price matches. */
 
 export const COMMERCIAL_PREVIEW = {
-  applied: false,
+  applied: true,
   currency: "CAD",
   base: { monthly: 39.99, annual: 399.99, savings: 79.89, monthlyEquivalent: 33.33 },
   professional: { monthly: 89.99, annual: 899.99, savings: 179.89, monthlyEquivalent: 75 },

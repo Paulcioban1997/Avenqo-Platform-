@@ -17,9 +17,9 @@ from payments.plans import get_plan
 
 
 def test_live_catalog_prices_are_unchanged():
-    assert get_plan("base").monthly_price_cad == 29.99
-    assert get_plan("professional").monthly_price_cad == 49.99
-    assert CANDIDATE_POLICY_APPLIED is False
+    assert get_plan("base").monthly_price_cad == 39.99
+    assert get_plan("professional").monthly_price_cad == 89.99
+    assert CANDIDATE_POLICY_APPLIED is True
 
 
 def test_profitability_route_is_allowlisted_and_business_routes_stay_closed():
@@ -78,8 +78,8 @@ def test_profitability_payload_does_not_invent_margin(tmp_path):
     assert payload["gross_margin"]["value"] is None
     assert payload["gross_margin"]["status"] == "unavailable"
     assert payload["deficit_companies"]["items"] == []
-    assert payload["candidate_policy"]["applied"] is False
-    assert payload["catalog_reference"][0]["monthly_price_cad"] == 29.99
+    assert payload["candidate_policy"]["applied"] is True
+    assert payload["catalog_reference"][0]["monthly_price_cad"] == 39.99
     blob = str(payload).lower()
     assert "invoice_number" not in blob
     assert "document_text" not in blob

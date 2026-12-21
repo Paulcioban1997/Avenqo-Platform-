@@ -147,7 +147,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Protéger les routes authentifiées
-  const isProtected = PROTECTED_ROUTES.some(
+  const isProtected = pathname !== "/billing/customize" && PROTECTED_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(route + "/")
   );
 

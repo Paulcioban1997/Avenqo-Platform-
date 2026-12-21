@@ -212,6 +212,12 @@ def subscription_response(
     plan_name = plan_obj.name if plan_obj else account.plan_code.capitalize()
     currency = (company.currency_code or "CAD").upper() if company else "CAD"
     usd, price = _plan_display_price(plan_obj, currency)
+    if getattr(account, "price_schedule", "current") == "legacy_2026" and currency == "CAD":
+        from payments.plans import LEGACY_MONTHLY_PRICE_CAD
+
+        legacy = LEGACY_MONTHLY_PRICE_CAD.get(account.plan_code)
+        if legacy is not None:
+            price = legacy
     comp_name = company.name if company else None
     stripe_linked = bool(account.stripe_subscription_id)
     entitlement_status = str(account.status or "inactive")
@@ -269,6 +275,7 @@ def plans() -> list[PlanResponse]:
         name=plan.name,
         requires_sales_contact=plan.requires_sales_contact,
         monthly_price_cad=plan.monthly_price_cad,
+        annual_price_cad=plan.annual_price_cad,
         monthly_price_usd=plan.monthly_price_usd,
         monthly_price=plan.monthly_price_cad if plan.monthly_price_cad is not None else plan.monthly_price_usd,
         currency="CAD",
@@ -368,7 +375,7 @@ def checkout(
     service: BillingService = Depends(get_billing_service),
 ) -> RedirectResponse:
     try:
-        return RedirectResponse(url=service.create_checkout(identity.user.company, request.plan_code))
+        return RedirectResponse(url=service.create_checkout(identity.user.company, request.plan_code, interval=request.interval))
     except (StripeCustomerNotFoundError, StripePriceNotFoundError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (BillingConfigurationError, StripeTaxConfigurationError) as exc:

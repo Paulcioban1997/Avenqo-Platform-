@@ -296,7 +296,7 @@ class BillingService:
             self._session.commit()
         return account
 
-    def create_checkout(self, company: Company, plan_code: str) -> str:
+    def create_checkout(self, company: Company, plan_code: str, interval: str = "month") -> str:
         plan = get_plan(plan_code)
         if plan.requires_sales_contact:
             raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
@@ -327,7 +327,7 @@ class BillingService:
                     company.email, company.name, str(company.id),
                 )
                 self._session.commit()
-            price_id = self._required_price(plan.code, company.currency_code)
+            price_id = self._required_price(plan.code, company.currency_code, interval=interval)
             window_bucket = int(time.time() // 300)
             idempotency_key = f"checkout_{company.id}_{price_id}_{window_bucket}"
             return self.provider.create_checkout(
@@ -372,7 +372,7 @@ class BillingService:
             )
             self._session.commit()
 
-        price_id = self._required_price(plan.code, company.currency_code)
+        price_id = self._required_price(plan.code, company.currency_code, interval=interval)
         window_bucket = int(time.time() // 300)
         idempotency_key = f"checkout_{company.id}_{price_id}_{window_bucket}"
         return self.provider.create_checkout(
@@ -491,7 +491,7 @@ class BillingService:
         plan_code = account.plan_code if account is not None else fallback_plan_code
         return self._unique_credit_packs([{
             "code": pack.code, "credits": pack.credits, "price_usd": pack.price_usd,
-            "price_cad": pack.price_cad, "price_cents": pack.price_cad * 100, "currency": "CAD",
+            "price_cad": pack.price_cad, "price_cents": int(round(float(pack.price_cad) * 100)), "currency": "CAD",
         } for pack in AI_CREDIT_PACKS if pack.plan_code.value == ("base" if plan_code == "demo" else plan_code)
             and pack.code.startswith("credits_")])
 
@@ -979,6 +979,7 @@ class BillingService:
             datetime.fromtimestamp(period_end, timezone.utc) if period_end else None
         )
         account.company.subscription_plan = plan_code
+        self._sync_paid_addons(account, subscription)
         customer_id = account.stripe_customer_id
         if account.status in {"active", "trialing"} and customer_id:
             self._heal_paid_subscription_credits(company_id, customer_id)
@@ -989,6 +990,13 @@ class BillingService:
                 status=account.status,
                 plan_code=account.plan_code,
             )
+
+    def _sync_paid_addons(self, account: BillingAccount, subscription: dict[str, Any]) -> None:
+        """Grant add-on rights only from a paid active subscription item."""
+
+        from backend.app.services.addon_service import sync_subscription_addons
+
+        sync_subscription_addons(self._session, account, subscription, self._settings.stripe_addon_code)
 
     def _sync_invoice(self, invoice: dict[str, Any]) -> None:
         company_id = self._invoice_company_id(invoice)
@@ -1197,13 +1205,52 @@ class BillingService:
             return account_by_customer.company_id
         raise BillingOperationError(missing_message)
 
-    def _required_price(self, plan_code: PlanCode, currency_code: str) -> str:
-        price_id = self._settings.stripe_price_id(plan_code.value, currency_code)
+    def _required_price(self, plan_code: PlanCode, currency_code: str, interval: str = "month") -> str:
+        price_id = self._settings.stripe_price_id(plan_code.value, currency_code, interval=interval)
         if not price_id:
             raise BillingConfigurationError(
                 f"Prix Stripe non configuré pour {plan_code.value} en {currency_code}"
             )
+        self._assert_displayed_price(price_id, plan_code, currency_code, interval)
         return price_id
+
+    def _assert_displayed_price(
+        self,
+        price_id: str,
+        plan_code: PlanCode,
+        currency_code: str,
+        interval: str,
+    ) -> None:
+        """Refuse checkout when Stripe would charge a different amount than the catalog."""
+
+        retrieve = getattr(self.provider, "retrieve_price", None)
+        if not callable(retrieve):
+            return
+        plan = get_plan(plan_code)
+        currency = (currency_code or "CAD").strip().upper()
+        if interval == "year":
+            if currency != "CAD" or plan.annual_price_cad is None:
+                raise BillingConfigurationError("Le tarif annuel Stripe n'est configuré qu'en CAD")
+            expected_cents = int(round(float(plan.annual_price_cad) * 100))
+            expected_currency = "cad"
+        elif currency == "CAD":
+            if plan.monthly_price_cad is None:
+                raise BillingConfigurationError("Prix catalogue CAD absent")
+            expected_cents = int(round(float(plan.monthly_price_cad) * 100))
+            expected_currency = "cad"
+        else:
+            if plan.monthly_price_usd is None:
+                raise BillingConfigurationError("Prix catalogue USD absent")
+            expected_cents = int(round(float(plan.monthly_price_usd) * 100))
+            expected_currency = currency.lower()
+        price = retrieve(price_id)
+        unit_amount = price.get("unit_amount")
+        charged_currency = str(price.get("currency") or "").lower()
+        charged_interval = price.get("interval")
+        if unit_amount != expected_cents or charged_currency != expected_currency or charged_interval != interval:
+            raise BillingConfigurationError(
+                "Le tarif Stripe ne correspond pas au prix affiché. Aucun paiement n'est créé."
+            )
 
     def _required_credit_price(self, pack_code: str) -> str:
         price_id = self._settings.stripe_credit_price_id(pack_code)

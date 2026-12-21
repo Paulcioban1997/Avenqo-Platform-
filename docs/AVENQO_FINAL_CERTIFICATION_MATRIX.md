@@ -1,32 +1,26 @@
-# AVENQO — matrice de certification finale
+# AVENQO — matrice de certification
 
-SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
-SHA d’audit local: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`  
-SHA de reprise: `003831e6a41634d9ab914bf33d60be6159e1f664`  
-SHA pricing local: `431f4a69fb7535e9b0e939c89b50ff93efbcfb9b`  
-FULL GREEN: **non déclaré**  
-Publication: **NO-GO**
+Date: 2026-12-21 America/Toronto  
+FULL GREEN: non déclaré.
 
-| Domaine | Résultat | Preuve |
+| Contrôle | Résultat | Preuve |
 |---|---|---|
-| Catalogue 29,99 / 49,99 | PASS | `payments/plans.py`, tests plans |
-| Fichier 250 Mio | PASS antérieur | certification SHA c9fd4098 |
-| Stockage commercial | NO-GO | `storage_commercially_approved=false` |
-| Crédits temps réel | PASS antérieur | grand livre local, pas un appel payant |
-| Rentabilité Super Admin | PASS local ciblé | `tests/backend/test_platform_profitability.py` |
-| Zero Access | PASS ciblé | route profitability allowlistée; routes métier 403 |
-| Phase 8 | SKIP par défaut | opt-in `AVENQO_ALLOW_PHASE8=1`; preview 410 historique |
-| Phase 9 | SKIP par défaut | opt-in `AVENQO_ALLOW_PHASE9=1`; hôtes avenqo.ca refusés |
-| Flutter | BLOCKED | binaire `flutter` absent |
-| Stripe Test Mode complet | BLOCKED | clés locales absentes |
-| Landing candidate | PASS local aperçu | `/pricing` local, catalogue et Stripe inchangés |
-| Intention d’inscription | PASS local | plan, intervalle, langue, devise conservés; prix facturé officiel |
-| Essai carte test | PASS unitaire | checkout `sk_test_` exige la carte; pas d’appel Stripe réel |
-| Pack Scale / voix / 10-50 Gio | non appliqués | attendent Paul; stockage objet non prouvé |
-| CI GitHub | NOT_RUN | pas de push |
-| Sandbox deploy | NOT_RUN | pas d’autorisation |
-| Production | non touchée | interdiction |
-| ACPG-66 / JARVIS / PMC | hors périmètre | non modifié |
-| ACPG-96 | dossier local | NO-GO |
-
-Les 15 tâches restantes du compteur 73/88 restent celles du tracker: revue ACPG-93, 95, 92, 83, 82, 79, 78, 72, 70, 71; en cours ACPG-73 et ACPG-14; queued ACPG-96, 66, 67. Ce worker ne peut pas modifier le tracker.
+| Catalogue CAD approuvé 39,99 / 89,99 / 249,99 | PASS local | `payments/plans.py`, tests plans et billing |
+| Annuels 399,99 / 899,99 / 2 499,99 | PASS local | catalogue et pages onboarding |
+| Abonnements Stripe déjà liés | PASS local | `price_schedule=legacy_2026`, affichage 29,99 / 49,99 |
+| Packs 19,99 / 69,99 / 129,99 | PASS local | Scale 109,99 refusé par le stress +20 % |
+| Add-ons rentables utilisateur / site / module | PASS local code | droits seulement si `status=active` |
+| Voix 29,99, stockage, connexion, Support Premium | BLOCKED volontaire | marge ou capacité non prouvée |
+| Stockage 10 / 50 Gio | NOT APPROVED | stockage objet non prouvé |
+| Fichier 250 Mio | PASS antérieur | `COMMERCIAL_MAX_FILE_MIB` |
+| Checkout refuse un tarif Stripe divergent | PASS unitaire | `test_checkout_refuses_stripe_amount_that_differs_from_catalog` |
+| Stripe Test Mode réel | BLOCKED | `STRIPE_SECRET_KEY`, webhook et Price IDs absents de cette VM |
+| Essai, annulation, renouvellement, échec de paiement live test | NOT RUN | clés test absentes |
+| Vitest web | PASS local | 84 fichiers, 828 tests |
+| TypeScript web | PASS local | `npx tsc --noEmit` |
+| Suites sécurité, billing, plans | PASS local après correction du référentiel catalogue | 347 passed, 99 skipped dans la relance ciblée; le test catalogue attend maintenant 39,99 / 89,99 et le plancher Enterprise 249,99 sans l’utiliser comme MRR |
+| CI GitHub | NOT RUN sur le nouveau commit | branche pas encore poussée au moment de cette matrice, à relire après push |
+| GitGuardian | NOT RUN | aucun workflow GitGuardian dans `.github` |
+| sandbox.avenqo.ca | NOT UPDATED | santé actuelle SHA `e853dbde09aa9c3be5c3816d1e3a690e20b89721`, anciens prix encore servis |
+| avenqo.ca | NOT DEPLOYED | page Pricing publique montre encore 29,99 / 49,99 |
+| Production GO | NO-GO | autorisation finale Paul requise après Sandbox |

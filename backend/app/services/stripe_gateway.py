@@ -55,7 +55,9 @@ class BillingProvider(Protocol):
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str: ...
+    def retrieve_price(self, price_id: str) -> dict[str, Any]: ...
     def create_credit_checkout(
         self,
         customer_id: str,
@@ -113,7 +115,7 @@ class StripeGateway:
                 tax["_avenqo_tax_rate"] = cache[rate]
         return invoice
 
-    def _require_monthly_price(self, price_id: str) -> None:
+    def _require_monthly_price(self, price_id: str) -> dict[str, Any]:
         try:
             price = (stripe.StripeClient(self._api_key).v1.prices.retrieve(price_id).to_dict()
                      if self._automatic_tax_enabled else stripe.Price.retrieve(price_id, api_key=self._api_key))
@@ -128,10 +130,20 @@ class StripeGateway:
             cast(Any, price).to_dict() if hasattr(price, "to_dict") else dict(cast(Any, price))
         )
         recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
-        if not recurring or recurring.get("interval") != "month":
-            raise ValueError("Avenqo subscription prices must recur monthly")
+        if not recurring or recurring.get("interval") not in {"month", "year"}:
+            raise ValueError("Avenqo subscription prices must recur monthly or yearly")
         if self._automatic_tax_enabled and price_map.get("tax_behavior") == "inclusive":
             raise StripeTaxConfigurationError("Ce tarif Stripe inclut les taxes ; utilisez un nouveau tarif hors taxes.")
+        return price_map
+
+    def retrieve_price(self, price_id: str) -> dict[str, Any]:
+        price_map = self._require_monthly_price(price_id)
+        return {
+            "id": price_id,
+            "currency": str(price_map.get("currency") or "").lower(),
+            "unit_amount": price_map.get("unit_amount"),
+            "interval": (price_map.get("recurring") or {}).get("interval"),
+        }
 
     def find_customer_by_company(self, company_id: str) -> str | None:
         """Reuse one test customer already tagged for this tenant."""
@@ -170,8 +182,12 @@ class StripeGateway:
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str:
-        self._require_monthly_price(price_id)
+        price_map = self._require_monthly_price(price_id)
+        recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
+        if interval in {"month", "year"} and recurring and recurring.get("interval") != interval:
+            raise ValueError("Stripe price interval does not match the displayed billing period")
         tax_options = self._tax_options()
         subscription_data: dict[str, Any] = {
             "metadata": {"avenqo_company_id": company_id},
@@ -244,7 +260,7 @@ class StripeGateway:
             product = price["product"]
             if not isinstance(product, str) or price["recurring"]:
                 raise ValueError("A one-time credit product is required")
-            amount = pack.price_cad * 100
+            amount = int(round(float(pack.price_cad) * 100))
             line_item = {"price": price_id, "quantity": 1} if (
                 price["currency"] == "cad" and price["unit_amount"] == amount
             ) else {"price_data": {"currency": "cad", "unit_amount": amount, "product": product}, "quantity": 1}
@@ -277,6 +293,33 @@ class StripeGateway:
         )
         invoices: list[dict[str, Any]] = [_stripe_obj_to_dict(invoice, recursive=True) for invoice in result.data]
         return [self.enrich_invoice_taxes(invoice) for invoice in invoices]
+
+    def add_subscription_item(
+        self,
+        subscription_id: str,
+        price_id: str,
+        quantity: int,
+        metadata: dict[str, str],
+    ) -> dict[str, Any]:
+        """Add or update one recurring add-on item. Rights stay pending until invoice payment."""
+
+        self._require_monthly_price(price_id)
+        subscription = stripe.Subscription.retrieve(subscription_id, api_key=self._api_key)
+        items = subscription["items"]["data"]
+        existing = next((item for item in items if str(item["price"]["id"]) == price_id), None)
+        payload: dict[str, Any]
+        if existing is not None:
+            payload = {"id": existing["id"], "quantity": max(int(quantity), 0), "metadata": metadata}
+        else:
+            payload = {"price": price_id, "quantity": max(int(quantity), 1), "metadata": metadata}
+        updated = stripe.Subscription.modify(
+            subscription_id,
+            items=[payload],
+            proration_behavior="create_prorations",
+            payment_behavior="pending_if_incomplete",
+            api_key=self._api_key,
+        )
+        return _stripe_obj_to_dict(updated, recursive=True)
 
     def change_subscription(self, subscription_id: str, price_id: str) -> None:
         self._require_monthly_price(price_id)

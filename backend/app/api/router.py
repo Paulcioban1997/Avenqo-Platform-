@@ -105,6 +105,8 @@ api_router.include_router(fx_display_router, prefix="/api/v1", dependencies=[Dep
 api_router.include_router(tenant_locale_router, prefix="/api/v1")
 api_router.include_router(company_sector_router, prefix="/api/v1")
 api_router.include_router(billing_router, prefix="/api/v1")
+from backend.app.routers.addons import router as addons_router
+api_router.include_router(addons_router, prefix="/api/v1")
 api_router.include_router(commerce_router, prefix="/api/v1")
 api_router.include_router(
 	dashboard_router,

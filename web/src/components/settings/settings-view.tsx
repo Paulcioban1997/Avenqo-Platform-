@@ -494,7 +494,7 @@ export function SettingsView() {
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-white/[0.04]">
             <Link
-              href="/billing"
+              href="/billing/customize"
               className="text-xs font-medium text-[#0076FF] hover:underline flex items-center gap-1"
             >
               {companyTranslations.settingsManageSubscription}

@@ -64,7 +64,7 @@ export default function OnboardingCheckoutPage() {
       const res = await apiFetch("/api/v1/billing/checkout", {
         method: "POST",
         headers,
-        body: JSON.stringify({ plan_code: planCode }),
+        body: JSON.stringify({ plan_code: planCode, interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month" }),
       });
 
       if (!res.ok) {
@@ -100,8 +100,10 @@ export default function OnboardingCheckoutPage() {
 
   const selectedPlanCode = state.subscription?.selected_plan || "professional";
   const planName = selectedPlanCode === "base" ? "Base" : "Professional";
-  const planPrice = selectedPlanCode === "base" ? "29,99 $ CAD" : "49,99 $ CAD";
   const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
+  const planPrice = billingCycle === "annual"
+    ? (selectedPlanCode === "base" ? "399,99 $ CAD" : "899,99 $ CAD")
+    : (selectedPlanCode === "base" ? "39,99 $ CAD" : "89,99 $ CAD");
 
   return (
     <OnboardingWizardLayout
@@ -124,13 +126,13 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="text-right">
               <span className="text-2xl font-extrabold text-white">{planPrice}</span>
-              <span className="text-xs text-slate-400 block">{t("par mois, catalogue officiel", "per month, official catalog")}</span>
+              <span className="text-xs text-slate-400 block">{billingCycle === "annual" ? t("par année", "per year") : t("par mois", "per month")}</span>
             </div>
           </div>
 
           <div className="space-y-2 text-xs text-slate-300">
             <div className="flex items-center justify-between">
-              <span>{t("Sous-total mensuel", "Monthly subtotal")}</span>
+              <span>{billingCycle === "annual" ? t("Sous-total annuel", "Yearly subtotal") : t("Sous-total mensuel", "Monthly subtotal")}</span>
               <span className="font-mono text-white">{planPrice}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
@@ -138,10 +140,18 @@ export default function OnboardingCheckoutPage() {
               <span>{t("Calculées au paiement", "Calculated at payment")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
+              <span>{t("Montant dû aujourd’hui", "Amount due today")}</span>
+              <span>{t("0,00 $ pendant l’essai Stripe test", "0.00 during the Stripe test trial")}</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>{t("Premier prélèvement", "First charge")}</span>
+              <span>{planPrice} · {new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(locale.startsWith("fr") ? "fr-CA" : "en-CA")}</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
               <span>{billingCycle === "annual"
-                ? t("Périodicité annuelle retenue · prélèvement annuel non activé", "Yearly period selected · annual charge not enabled")
-                : t("Mensuel automatique · Résiliable à tout moment", "Automatic monthly · Cancel anytime")}</span>
+                ? t("Annuel automatique après l’essai de 7 jours, sauf annulation", "Automatic yearly charge after the 7-day trial, unless cancelled")
+                : t("Mensuel automatique après l’essai de 7 jours, sauf annulation", "Automatic monthly charge after the 7-day trial, unless cancelled")}</span>
             </div>
           </div>
 

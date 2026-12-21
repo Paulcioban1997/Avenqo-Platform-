@@ -198,8 +198,8 @@ class ContractSignatureService:
         currency = company.currency_code or "CAD"
 
         plan_price_map = {
-            "base": f"29,99 {currency} / mois",
-            "professional": f"49,99 {currency} / mois",
+            "base": f"39,99 {currency} / mois",
+            "professional": f"89,99 {currency} / mois",
             "enterprise": f"Sur devis personnalisé ({currency})",
         }
         plan_price = plan_price_map.get(plan_code, f"Tarif standard {currency}")
@@ -1206,7 +1206,7 @@ class ContractSignatureService:
             cm.module.name for cm in (company.company_modules or []) if getattr(cm, "status", None) and getattr(cm.status, "value", cm.status) == "ACTIVE" and cm.module
         ]
         currency = company.currency_code or "CAD"
-        price_str = "49,99 CAD / mois" if (company.subscription_plan or "").lower() == "professional" else "29,99 CAD / mois"
+        price_str = "89,99 CAD / mois" if (company.subscription_plan or "").lower() == "professional" else "39,99 CAD / mois"
 
         legal = getattr(company, "legal_profile", None)
         legal_dict = {

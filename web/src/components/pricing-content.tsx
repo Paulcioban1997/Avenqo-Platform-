@@ -76,23 +76,23 @@ export function PricingContent() {
 
   const faqs = isFr
     ? [
-        ["Que comprend l’essai gratuit de 7 jours ?", "L’essai proposé dure 7 jours. Le code actuel ne l’active qu’avec Stripe en mode test. La carte est recueillie par Stripe, jamais dans Avenqo. Le premier prélèvement n’a lieu qu’après l’essai, sauf annulation."],
-        ["Dois-je fournir une carte bancaire ?", "Oui, via Stripe Checkout en mode test. Avenqo ne saisit pas le numéro de carte. Le montant d’aujourd’hui pendant l’essai est 0,00 $. La certification Stripe Test Mode complète reste à faire lorsque les clés test sont disponibles."],
-        ["Quand serai-je facturé ?", "Après 7 jours, selon la périodicité mensuelle ou annuelle choisie, sauf annulation avant la fin de l’essai. Cette page est un aperçu: le catalogue Stripe live reste 29,99 $ et 49,99 $ tant que la grille n’est pas approuvée."],
+        ["Que comprend l’essai gratuit de 7 jours ?", "L’essai dure 7 jours. La carte est recueillie par Stripe, jamais dans Avenqo. Le premier prélèvement a lieu après l’essai, sauf annulation."],
+        ["Dois-je fournir une carte bancaire ?", "Oui, via Stripe Checkout. Avenqo ne saisit pas le numéro de carte. Pendant l’essai, le montant dû aujourd’hui est 0,00 $."],
+        ["Quand serai-je facturé ?", "Après 7 jours, selon la périodicité mensuelle ou annuelle choisie, sauf annulation avant la fin de l’essai. Le premier prélèvement correspond au prix affiché. Un tarif Stripe différent est refusé."],
         ["Puis-je changer d’abonnement plus tard ?", "Un changement d’offre passe par le parcours d’abonnement. Les droits déjà acquis des entreprises existantes ne sont pas réécrits par cet aperçu."],
         ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois et Professional 20 000. Pendant l’essai proposé: 1 000 crédits Base et 3 000 Professional. Les packs restent des compléments."],
         ["Les appels téléphoniques sont-ils inclus ?", "Non, pas en illimité. Les minutes vocales doivent être plafonnées ou prépayées, séparément des crédits IA."],
-        ["Puis-je ajouter des utilisateurs ou des modules ?", "Les extensions candidates existent, mais un module supplémentaire ne contourne pas la limite de l’abonnement sans changement commercial approuvé."],
+        ["Puis-je ajouter des utilisateurs ou des modules ?", "Oui, depuis Personnaliser mon abonnement. Un utilisateur supplémentaire coûte 7,99 $, un site 14,99 $ et un module 19,99 $, en CAD avant taxes. Si Base plus options atteint Professional, un changement d’offre est recommandé, jamais appliqué sans votre accord."],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
-        ["What does the 7-day free trial include?", "The proposed trial lasts 7 days. Current code enables it only with Stripe test mode. The card is collected by Stripe, never inside Avenqo. The first charge happens only after the trial unless it is cancelled."],
-        ["Do I need a credit card?", "Yes, through Stripe Checkout in test mode. Avenqo does not collect the card number. The amount due today during the trial is 0.00. Full Stripe Test Mode certification remains blocked until test keys are available."],
-        ["When will I be billed?", "After 7 days, on the selected monthly or yearly period, unless the trial is cancelled first. This page is a preview: the live Stripe catalog remains 29.99 and 49.99 until the grid is approved."],
+        ["What does the 7-day free trial include?", "The trial lasts 7 days. The card is collected by Stripe, never inside Avenqo. The first charge happens after the trial unless it is cancelled."],
+        ["Do I need a credit card?", "Yes, through Stripe Checkout. Avenqo does not collect the card number. During the trial, the amount due today is 0.00."],
+        ["When will I be billed?", "After 7 days, on the selected monthly or yearly period, unless the trial is cancelled first. The first charge matches the displayed price. A different Stripe price is refused."],
         ["Can I change plan later?", "A plan change goes through the subscription flow. Existing company rights are not rewritten by this preview."],
         ["How do AI credits work?", "Base includes 6,500 credits per month and Professional 20,000. Proposed trial credits: 1,000 for Base and 3,000 for Professional. Packs remain add-ons."],
         ["Are phone calls included?", "Not as unlimited usage. Voice minutes must be capped or prepaid, separately from AI credits."],
-        ["Can I add users or modules?", "Candidate add-ons exist, but an extra module does not bypass the plan limit without an approved commercial change."],
+        ["Can I add users or modules?", "Yes, from Customize my subscription. An extra user is 7.99, a site 14.99, and a module 19.99, in CAD before tax. If Base plus options reaches Professional, a plan change is recommended and never applied without your consent."],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
       ];
 
@@ -124,8 +124,8 @@ export function PricingContent() {
           </div>
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)" }}>
             {isFr
-              ? "Aperçu local de la grille proposée, en CAD avant taxes. Le catalogue officiel et Stripe restent inchangés jusqu’à approbation. Aucun paiement réel sur cet aperçu."
-              : "Local preview of the proposed CAD grid, before tax. The official catalog and Stripe stay unchanged until approval. No real payment on this preview."}
+              ? "Prix en CAD avant taxes. Les abonnements déjà actifs conservent leur tarif acquis. Le stockage cumulé n’est pas encore une garantie commerciale. Fichier individuel: 250 Mio."
+              : "Prices in CAD before tax. Existing active subscriptions keep their acquired price. Cumulative storage is not yet a commercial guarantee. Individual file limit: 250 MiB."}
           </p>
         </div>
       </section>
@@ -222,13 +222,13 @@ export function PricingContent() {
         <div className="page-shell" style={{ textAlign: "center" }}>
           <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : "AI credit packs"}</h2>
           <p style={{ color: "var(--muted)", marginBottom: 20 }}>
-            {isFr ? "Prix live actuels. Les candidats 19,99 $ et 69,99 $, et le pack Scale, attendent l’approbation de Paul." : "Current live prices. Candidate 19.99 and 69.99 prices, and the Scale pack, await Paul’s approval."}
+            {isFr ? "Starter 19,99 $, Growth 69,99 $, Scale 129,99 $. CAD avant taxes. Les packs s’ajoutent aux crédits inclus." : "Starter 19.99, Growth 69.99, Scale 129.99. CAD before tax. Packs are added on top of included credits."}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
             {[
-              ["Starter", "6 500", "10 CAD"],
-              ["Growth", "25 000", "35 CAD"],
-              ["Scale", "65 000", "80 CAD"],
+              ["Starter", "6 500", "19.99 CAD"],
+              ["Growth", "25 000", "69.99 CAD"],
+              ["Scale", "65 000", "129.99 CAD"],
             ].map(([name, credits, price]) => (
               <article key={name} className="price-card">
                 <span>{name}</span>
@@ -269,6 +269,7 @@ export function PricingContent() {
               {isFr ? "Essai gratuit 7 jours" : "7-day free trial"} <ArrowRight size={17} />
             </Link>
             <Link className="text-link" href="/contact">{isFr ? "Demander un devis" : "Request a quote"}</Link>
+            <Link className="text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : "Customize my subscription"}</Link>
           </div>
         </div>
       </section>

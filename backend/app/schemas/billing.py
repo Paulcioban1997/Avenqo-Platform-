@@ -11,6 +11,7 @@ class PlanResponse(BaseModel):
     name: str
     requires_sales_contact: bool
     monthly_price_cad: float | int | None = None
+    annual_price_cad: float | int | None = None
     monthly_price_usd: float | int | None
     monthly_price: float | int | None = None
     currency: str = "CAD"
@@ -20,6 +21,7 @@ class PlanResponse(BaseModel):
 
 class CheckoutRequest(BaseModel):
     plan_code: str = Field(min_length=2, max_length=64)
+    interval: str = Field(default="month", pattern="^(month|year)$")
 
 
 class ChangePlanRequest(CheckoutRequest):

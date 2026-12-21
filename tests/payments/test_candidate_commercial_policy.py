@@ -1,15 +1,34 @@
+from payments.addons import recommend_upgrade
 from payments.candidate_commercial_policy import candidate_policy_view
+from payments.commercial_margin import credit_pack_cost_cad, gross_margin, voice_pack_cost_cad
 from payments.plans import DATA_IMPORT_LIMITS_BY_PLAN, PlanCode, get_plan
+from decimal import Decimal
 
 
-def test_candidate_policy_is_not_applied_to_live_limits():
+def test_approved_catalog_keeps_storage_and_file_gates():
     view = candidate_policy_view()
-    assert view["applied"] is False
-    assert get_plan("base").monthly_price_cad == 29.99
+    assert view["applied"] is True
+    assert get_plan("base").monthly_price_cad == 39.99
+    assert get_plan("professional").annual_price_cad == 899.99
     assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].max_storage_gb == 500
     assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].max_file_mb == 250
     assert DATA_IMPORT_LIMITS_BY_PLAN[PlanCode.BASE].storage_commercially_approved is False
-    assert view["packs_cad"]["credits_65000"] == 109.99
-    assert view["voice_minutes"] == {"base": 30, "professional": 90}
+    assert view["packs_cad"]["credits_65000"] == 129.99
+    assert view["included_voice_minutes"] == {"base": 0, "professional": 0}
     assert view["storage_requires_object_store"] is True
-    assert view["trial_credits"] == {"base": 1000, "professional": 3000}
+
+
+def test_scale_and_voice_margins_use_documented_assumptions():
+    scale_base = gross_margin(Decimal("109.99"), credit_pack_cost_cad(65_000))
+    scale_stress = gross_margin(Decimal("109.99"), credit_pack_cost_cad(65_000, provider_multiplier=Decimal("1.2")))
+    scale_published = gross_margin(Decimal("129.99"), credit_pack_cost_cad(65_000, provider_multiplier=Decimal("1.2")))
+    voice = gross_margin(Decimal("29.99"), voice_pack_cost_cad(100))
+    assert scale_base >= Decimal("0.70")
+    assert scale_stress < Decimal("0.70")
+    assert scale_published >= Decimal("0.70")
+    assert voice < Decimal("0.70")
+
+
+def test_base_plus_addons_recommends_professional_without_changing_plan():
+    assert recommend_upgrade("base", {"extra_module": 3}) == "professional"
+    assert recommend_upgrade("base", {"extra_user": 1}) is None

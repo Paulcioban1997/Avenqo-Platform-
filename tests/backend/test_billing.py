@@ -94,7 +94,7 @@ def test_subscription_response_hides_unlinked_period_and_uses_tenant_currency() 
     response = subscription_response(account, company)
 
     assert response.plan_name == "Base"
-    assert response.monthly_price == 29.99
+    assert response.monthly_price == 39.99
     assert response.currency == "CAD"
     assert response.stripe_subscription_linked is False
     assert response.current_period_end is None
@@ -563,7 +563,7 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
     assert [plan["code"] for plan in catalog] == [
         "base", "professional", "enterprise"
     ]
-    assert [plan["monthly_price_cad"] for plan in catalog] == [29.99, 49.99, None]
+    assert [plan["monthly_price_cad"] for plan in catalog] == [39.99, 89.99, 249.99]
     assert [plan["monthly_price_usd"] for plan in catalog] == [21.99, 36.99, None]
     assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, True]
 
@@ -675,7 +675,7 @@ def test_credit_pack_checkout_requires_subscription_and_fulfills_once(billing_en
     packs = client.get("/api/v1/billing/credit-packs", headers=headers)
     assert packs.status_code == 200
     assert packs.json() == [
-        {"code": "credits_6500", "credits": 6500, "price_usd": 10, "price_cad": 10, "price_cents": 1000, "currency": "CAD"},
+        {"code": "credits_6500", "credits": 6500, "price_usd": 19.99, "price_cad": 19.99, "price_cents": 1999, "currency": "CAD"},
     ]
     assert "price_id" not in packs.text
 
@@ -1006,8 +1006,8 @@ def test_professional_packs_accumulate_then_survive_subscription_renewal(
     ).status_code == 200
 
     assert client.get("/api/v1/billing/credit-packs", headers=headers).json() == [
-        {"code": "credits_25000", "credits": 25000, "price_usd": 35, "price_cad": 35, "price_cents": 3500, "currency": "CAD"},
-        {"code": "credits_65000", "credits": 65000, "price_usd": 80, "price_cad": 80, "price_cents": 8000, "currency": "CAD"},
+        {"code": "credits_25000", "credits": 25000, "price_usd": 69.99, "price_cad": 69.99, "price_cents": 6999, "currency": "CAD"},
+        {"code": "credits_65000", "credits": 65000, "price_usd": 129.99, "price_cad": 129.99, "price_cents": 12999, "currency": "CAD"},
     ]
     assert client.post(
         "/api/v1/billing/credit-packs/checkout",
@@ -1337,7 +1337,7 @@ def test_stripe_credit_checkout_uses_approved_cad_amount(monkeypatch: pytest.Mon
     monkeypatch.setattr(
         "backend.app.services.stripe_gateway.stripe.StripeClient",
         lambda key: SimpleNamespace(v1=SimpleNamespace(
-            prices=SimpleNamespace(retrieve=lambda price_id: {"currency": configured_currency, "unit_amount": 1000, "product": "prod_credits", "recurring": None}),
+            prices=SimpleNamespace(retrieve=lambda price_id: {"currency": configured_currency, "unit_amount": 1999, "product": "prod_credits", "recurring": None}),
             checkout=SimpleNamespace(sessions=SimpleNamespace(create=create_session)),
         )),
     )
@@ -1367,7 +1367,7 @@ def test_stripe_credit_checkout_uses_approved_cad_amount(monkeypatch: pytest.Mon
     if configured_currency == "cad":
         assert captured["line_items"] == [{"price": "price_credit_professional", "quantity": 1}]
     else:
-        assert captured["line_items"] == [{"price_data": {"currency": "cad", "unit_amount": 1000, "product": "prod_credits"}, "quantity": 1}]
+        assert captured["line_items"] == [{"price_data": {"currency": "cad", "unit_amount": 1999, "product": "prod_credits"}, "quantity": 1}]
     assert captured["metadata"] == metadata
     assert captured["payment_intent_data"] == {"metadata": metadata}
 
@@ -1412,10 +1412,10 @@ def test_stripe_subscription_checkout_rejects_non_monthly_price(
 ) -> None:
     monkeypatch.setattr(
         "backend.app.services.stripe_gateway.stripe.Price.retrieve",
-        lambda *_args, **_kwargs: {"recurring": {"interval": "year"}},
+        lambda *_args, **_kwargs: {"recurring": {"interval": "week"}},
     )
 
-    with pytest.raises(ValueError, match="must recur monthly"):
+    with pytest.raises(ValueError, match="must recur monthly or yearly"):
         StripeGateway("sk_test").create_checkout(
             "cus_company_1",
             "price_yearly",

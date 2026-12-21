@@ -438,7 +438,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                           if (plan.requires_sales_contact) {
                             return <option key={plan.code} value={plan.code}>{plan.name} · {locale === "en" ? "Contact sales" : "Contacter les ventes"}</option>;
                           }
-                          const cadPrice = plan.monthly_price_cad ?? plan.monthly_price ?? 29.99;
+                          const cadPrice = plan.monthly_price_cad ?? plan.monthly_price ?? 39.99;
                           const isFr = locale.startsWith("fr");
                           const priceStr = isFr ? `${cadPrice.toFixed(2).replace(".", ",")} $ CAD / mois` : `$${cadPrice.toFixed(2)} CAD / month`;
                           return <option key={plan.code} value={plan.code}>{plan.name} · {priceStr}</option>;
@@ -447,8 +447,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     </label>
                   </div>
                   <p className="text-sm text-slate-600">{locale.startsWith("fr")
-                    ? `Offre retenue: ${chosenPlan || "—"} · périodicité ${chosenInterval === "year" ? "annuelle" : "mensuelle"} · CAD. Le montant facturé reste celui du catalogue officiel tant que la nouvelle grille n’est pas approuvée.`
-                    : `Selected offer: ${chosenPlan || "—"} · ${chosenInterval === "year" ? "yearly" : "monthly"} · CAD. The billed amount stays on the official catalog until the new grid is approved.`}</p>
+                    ? `Offre retenue: ${chosenPlan || "—"} · périodicité ${chosenInterval === "year" ? "annuelle" : "mensuelle"} · CAD. Le prix affiché est celui du catalogue approuvé.`
+                    : `Selected offer: ${chosenPlan || "—"} · ${chosenInterval === "year" ? "yearly" : "monthly"} · CAD. The displayed price is the approved catalog.`}</p>
                   {registrationPlan?.requires_sales_contact && <Link href="/contact" className="text-sm underline">{locale === "en" ? "Contact sales" : "Contacter les ventes"}</Link>}
                   <label className="auth-field"><span>{locale === "en" ? "Timezone" : "Fuseau horaire"}</span><input name="timezone" value={timezone} onChange={event => setTimezone(event.target.value)} required /></label>
                   <fieldset className="space-y-2"><legend className="text-sm font-semibold">{t.navigation.agentsAi} · {chosenModules.length}/{registrationPlan?.module_limit ?? '∞'}</legend><div className="grid gap-2 sm:grid-cols-2">{registrationPlan?.modules.map(module => <label key={module.key} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chosenModules.includes(module.key)} disabled={!module.selectable || !chosenModules.includes(module.key) && registrationPlan.module_limit != null && chosenModules.length >= registrationPlan.module_limit} onChange={event => setChosenModules(event.target.checked ? [...chosenModules, module.key] : chosenModules.filter(key => key !== module.key))} /><span>{module.display_name}</span></label>)}</div></fieldset>

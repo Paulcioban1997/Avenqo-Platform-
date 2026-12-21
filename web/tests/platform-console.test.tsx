@@ -116,14 +116,14 @@ const catalogFixture = {
   read_only: true as const,
   business_access: false as const,
   plans: [
-    { code: "base", name: "Base", monthly_price_cad: 29.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: 3, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
-    { code: "professional", name: "Professional", monthly_price_cad: 49.99, included_monthly_credits: 20000, max_selectable_modules: 5, max_users: 10, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
-    { code: "enterprise", name: "Enterprise", monthly_price_cad: null, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
+    { code: "base", name: "Base", monthly_price_cad: 39.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: 3, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
+    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 20000, max_selectable_modules: 5, max_users: 10, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
+    { code: "enterprise", name: "Enterprise", monthly_price_cad: 249.99, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
   ],
   credit_add_ons: [
-    { code: "credits_6500", kind: "add_on" as const, credits: 6500, price_cad: 10, plan_code: "base", included_in_monthly_plan: false as const },
-    { code: "credits_25000", kind: "add_on" as const, credits: 25000, price_cad: 35, plan_code: "professional", included_in_monthly_plan: false as const },
-    { code: "credits_65000", kind: "add_on" as const, credits: 65000, price_cad: 80, plan_code: "professional", included_in_monthly_plan: false as const },
+    { code: "credits_6500", kind: "add_on" as const, credits: 6500, price_cad: 19.99, plan_code: "base", included_in_monthly_plan: false as const },
+    { code: "credits_25000", kind: "add_on" as const, credits: 25000, price_cad: 69.99, plan_code: "professional", included_in_monthly_plan: false as const },
+    { code: "credits_65000", kind: "add_on" as const, credits: 65000, price_cad: 129.99, plan_code: "professional", included_in_monthly_plan: false as const },
     { code: "demo_extra", kind: "add_on" as const, credits: 6500, price_cad: 10, plan_code: "base", included_in_monthly_plan: false as const },
     { code: "professional_6500", kind: "add_on" as const, credits: 6500, price_cad: 10, plan_code: "professional", included_in_monthly_plan: false as const },
     { code: "professional_25000", kind: "add_on" as const, credits: 25000, price_cad: 25, plan_code: "professional", included_in_monthly_plan: false as const },
@@ -242,18 +242,18 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   const professional = within(plans).getByRole("row", { name: /Professional/ });
   const enterprise = within(plans).getByRole("row", { name: /Enterprise/ });
 
-  expect(normalizeSpaces(base.textContent)).toContain("29,99 CAD");
+  expect(normalizeSpaces(base.textContent)).toContain("39,99 CAD");
   expect(normalizeSpaces(base.textContent)).toContain("6 500");
-  expect(normalizeSpaces(professional.textContent)).toContain("49,99 CAD");
+  expect(normalizeSpaces(professional.textContent)).toContain("89,99 CAD");
   expect(normalizeSpaces(professional.textContent)).toContain("20 000");
   expect(normalizeSpaces(professional.textContent)).not.toContain("25 000");
-  expect(enterprise).toHaveTextContent("Sur devis");
-  expect(enterprise.textContent).not.toContain("CAD");
+  expect(enterprise).toHaveTextContent("249,99");
+  expect(enterprise.textContent).toContain("CAD");
   const currentPack = within(addons).getByRole("row", { name: /credits_25000/ });
   const legacyPack = within(addons).getByRole("row", { name: /professional_25000/ });
   expect(currentPack).toHaveTextContent("Complément");
   expect(legacyPack).toHaveTextContent("Complément");
-  expect(normalizeSpaces(currentPack.textContent)).toContain("35,00 CAD");
+  expect(normalizeSpaces(currentPack.textContent)).toContain("69,99 CAD");
   expect(normalizeSpaces(legacyPack.textContent)).toContain("25,00 CAD");
   expect(catalog).toHaveTextContent("ne remplace pas les 20 000");
   expect(within(catalog).queryByRole("button")).not.toBeInTheDocument();

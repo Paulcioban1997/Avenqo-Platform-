@@ -4,9 +4,9 @@ import type { LocaleCode } from "./types";
 /**
  * Tarification de référence Avenqo (PMC Solutions AI).
  * L'entreprise étant établie au Canada (Québec), les tarifs de référence officiels sont en CAD :
- * - Offre Base : 29,99 $ CAD / mois
- * - Offre Professional : 49,99 $ CAD / mois
- * - Offre Enterprise : Sur devis (Custom)
+ * - Offre Base : 39,99 $ CAD / mois, 399,99 $ CAD / année
+ * - Offre Professional : 89,99 $ CAD / mois, 899,99 $ CAD / année
+ * - Offre Enterprise : à partir de 249,99 $ CAD / mois (contrat)
  *
  * Pour chaque entreprise internationale, le prix affiché est converti et formaté
  * dans sa devise locale (38 devises pour les 44 langues/régions de la plateforme)
@@ -14,8 +14,8 @@ import type { LocaleCode } from "./types";
  */
 
 export const CANONICAL_CAD_PRICES = {
-  base: 29.99,
-  professional: 49.99,
+  base: 39.99,
+  professional: 89.99,
 } as const;
 
 /**

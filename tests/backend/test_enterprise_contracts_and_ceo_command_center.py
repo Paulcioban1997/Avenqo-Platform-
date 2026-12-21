@@ -265,7 +265,7 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     schedule_base = CommercialReconciler.reconcile(company_base)
     assert schedule_base.reconciliation_status == "RECONCILED"
     assert not schedule_base.is_blocked
-    assert schedule_base.monthly_price == 29.99
+    assert schedule_base.monthly_price == 39.99
     assert schedule_base.max_selectable_modules == 2
     assert schedule_base.included_ai_credits == 6_500
     assert "Aucun dépassement" in schedule_base.extra_credits_terms
@@ -275,7 +275,7 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     schedule_pro = CommercialReconciler.reconcile(company_pro)
     assert schedule_pro.reconciliation_status == "RECONCILED"
     assert not schedule_pro.is_blocked
-    assert schedule_pro.monthly_price == 49.99
+    assert schedule_pro.monthly_price == 89.99
     assert schedule_pro.max_selectable_modules == 5
     assert schedule_pro.included_ai_credits == 20_000
 

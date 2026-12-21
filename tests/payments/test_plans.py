@@ -53,15 +53,15 @@ def test_official_module_quotas_are_two_and_five() -> None:
 
 def test_tarification_canonique_cad_et_usd_est_definie() -> None:
     base = get_plan("base")
-    assert base.monthly_price_cad == 29.99
+    assert base.monthly_price_cad == 39.99
     assert base.monthly_price_usd == 21.99
 
     pro = get_plan("professional")
-    assert pro.monthly_price_cad == 49.99
+    assert pro.monthly_price_cad == 89.99
     assert pro.monthly_price_usd == 36.99
 
     enterprise = get_plan("enterprise")
-    assert enterprise.monthly_price_cad is None
+    assert enterprise.monthly_price_cad == 249.99
     assert enterprise.monthly_price_usd is None
 
 
@@ -87,21 +87,21 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     assert [plan["code"] for plan in catalog["plans"]] == ["base", "professional", "enterprise"]
 
     plans = {plan["code"]: plan for plan in catalog["plans"]}
-    assert plans["base"]["monthly_price_cad"] == 29.99
+    assert plans["base"]["monthly_price_cad"] == 39.99
     assert plans["base"]["included_monthly_credits"] == 6_500
     assert plans["base"]["max_selectable_modules"] == 2
     assert plans["base"]["max_users"] == 3
     assert plans["base"]["max_sites"] == 1
     assert plans["base"]["max_voice_agents"] == 1
     assert plans["base"]["max_concurrent_calls"] == 1
-    assert plans["professional"]["monthly_price_cad"] == 49.99
+    assert plans["professional"]["monthly_price_cad"] == 89.99
     assert plans["professional"]["included_monthly_credits"] == 20_000
     assert plans["professional"]["max_selectable_modules"] == 5
     assert plans["professional"]["max_users"] == 10
     assert plans["professional"]["max_sites"] == 3
     assert plans["professional"]["max_voice_agents"] == 3
     assert plans["professional"]["max_concurrent_calls"] == 2
-    assert plans["enterprise"]["monthly_price_cad"] is None
+    assert plans["enterprise"]["monthly_price_cad"] == 249.99
     assert plans["enterprise"]["included_monthly_credits"] is None
     assert plans["enterprise"]["requires_sales_contact"] is True
     assert all(plan["included_monthly_credits"] != 25_000 for plan in catalog["plans"])
@@ -115,7 +115,7 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     }
     add_ons = {pack["code"]: pack for pack in catalog["credit_add_ons"]}
     assert add_ons["credits_25000"]["credits"] == 25_000
-    assert add_ons["credits_25000"]["price_cad"] == 35
+    assert add_ons["credits_25000"]["price_cad"] == 69.99
     assert add_ons["credits_25000"]["kind"] == "add_on"
     assert add_ons["credits_25000"]["included_in_monthly_plan"] is False
     assert add_ons["professional_25000"]["credits"] == 25_000
