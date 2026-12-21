@@ -34,6 +34,7 @@ class RegisterRequest(BaseModel):
     job_title: str = Field(default="Owner", min_length=1, max_length=120)
     phone: str | None = Field(default=None, max_length=32)
     plan_code: str = Field(default="base", pattern="^(base|demo|professional|enterprise)$")
+    billing_cycle: str = Field(default="monthly", pattern="^(monthly|annual)$")
     business_goals: list[str] = Field(default_factory=list, max_length=20)
     current_tools: list[str] = Field(default_factory=list, max_length=20)
     selected_modules: list[str] = Field(default_factory=list, max_length=11)

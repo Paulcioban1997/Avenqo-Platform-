@@ -1244,6 +1244,8 @@ class BillingService:
             expected_cents = int(round(float(plan.monthly_price_usd) * 100))
             expected_currency = currency.lower()
         price = retrieve(price_id)
+        if not isinstance(price, dict):
+            raise BillingConfigurationError("Le tarif Stripe est illisible. Aucun paiement n'est créé.")
         unit_amount = price.get("unit_amount")
         charged_currency = str(price.get("currency") or "").lower()
         charged_interval = price.get("interval")

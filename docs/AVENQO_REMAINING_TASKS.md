@@ -4,8 +4,8 @@ Lecture du tableau le 2026-12-21. Compteur observé: 80 terminées, 16 ouvertes.
 
 | ID | Statut | Sujet | Traitement de cette passe |
 |---|---|---|---|
-| ACPG-96 | queued | Commercial release dossier | Dossier, audit, matrice et handoff mis à jour. Publication Sandbox non certifiée. |
-| ACPG-93 | for-review | Cosmic Premium V3 | Prix catalogue mis à jour localement. Certification Sandbox absente. |
+| ACPG-96 | queued | Commercial release dossier | Dossier, audit, matrice et handoff mis à jour. PR #252 ouverte. Publication Sandbox non certifiée. |
+| ACPG-93 | for-review | Cosmic Premium V3 | Page Pricing interactive locale. Certification Sandbox absente. |
 | ACPG-95 | for-review | Connecteurs | Aucun changement moteur. Sandbox live non recontrôlée après déploiement, car aucun déploiement. |
 | ACPG-92 | for-review | Mission 022 LIVE | Lecture seule. Moteur PMC non modifié. |
 | ACPG-83 | for-review | Mission 019 | Lecture seule. |

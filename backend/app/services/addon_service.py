@@ -135,11 +135,17 @@ def confirm_addons(
 def sync_subscription_addons(session: Session, account: BillingAccount, subscription: dict[str, object], addon_code_for) -> None:
     """Activate add-on quantities only after the subscription is paid and active."""
 
-    items = ((subscription.get("items") or {}).get("data") or []) if isinstance(subscription, dict) else []
+    raw_items = subscription.get("items") if isinstance(subscription, dict) else None
+    item_rows = raw_items.get("data") if isinstance(raw_items, dict) else None
+    items = item_rows if isinstance(item_rows, list) else []
     seen: set[str] = set()
     paid = str(subscription.get("status") or "") == "active"
     for item in items:
+        if not isinstance(item, dict):
+            continue
         price = item.get("price") or {}
+        if not isinstance(price, dict):
+            continue
         price_id = str(price.get("id") or "")
         code = addon_code_for(price_id) if price_id else None
         if not code:

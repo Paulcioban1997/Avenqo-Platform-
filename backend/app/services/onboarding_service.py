@@ -227,9 +227,11 @@ class OnboardingService:
         service.ensure_contracts_for_company(company)
         saas_accepted = service.required_saas_accepted(company.id)
         stripe_confirmed = self._stripe_confirmed_for(company.id)
+        enterprise = str(company.subscription_plan or "").lower() == "enterprise"
         legacy = self._legacy_operating_session(tenant, company)
         selected = draft.get("selected_modules") or list(self._active_module_codes(tenant))
-        if invited_member or legacy or (saas_accepted and stripe_confirmed):
+        enterprise_ready = enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
+        if invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
             next_path = "/dashboard"
             workspace_open = True
         elif not selected:
@@ -634,7 +636,8 @@ class OnboardingService:
                     "Les accords SaaS requis doivent être signés avant l'ouverture de l'espace. "
                     "La licence privée n'est pas exigée. L'accord de confidentialité en révision ne se signe pas."
                 )
-            if not self._stripe_confirmed_for(company.id):
+            enterprise = str(plan_code).lower() == "enterprise"
+            if not enterprise and not self._stripe_confirmed_for(company.id):
                 raise ValueError("Le paiement n'est enregistré que lorsque Stripe confirme l'abonnement d'essai.")
 
         # Reconcile modules with plan limit

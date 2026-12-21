@@ -951,7 +951,8 @@ def upsert_internal_credit_limit(
 
     scope_type = str(payload.get("scope_type") or "")
     scope_key = str(payload.get("scope_key") or "")
-    monthly_cap = int(payload.get("monthly_cap") or 0)
+    raw_cap = payload.get("monthly_cap")
+    monthly_cap = int(raw_cap) if isinstance(raw_cap, (int, float, str)) and str(raw_cap).strip() else 0
     if scope_type not in {"employee", "department"} or not scope_key or monthly_cap < 0:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Limite interne invalide")
     usage = AIUsageService(db, AIQuotaPolicy(get_settings()))

@@ -314,7 +314,7 @@ class StripeGateway:
             payload = {"price": price_id, "quantity": max(int(quantity), 1), "metadata": metadata}
         updated = stripe.Subscription.modify(
             subscription_id,
-            items=[payload],
+            items=cast(Any, [payload]),
             proration_behavior="create_prorations",
             payment_behavior="pending_if_incomplete",
             api_key=self._api_key,

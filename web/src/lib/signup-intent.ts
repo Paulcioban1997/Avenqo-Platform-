@@ -5,6 +5,7 @@ export type SignupIntent = {
   interval: SignupInterval;
   currency: string;
   lang: string;
+  pack: string | null;
 };
 
 const STORAGE_KEY = "avenqo_signup_intent";
@@ -23,6 +24,7 @@ export function readSignupIntent(): SignupIntent | null {
       interval: parsed.interval === "year" ? "year" : "month",
       currency: typeof parsed.currency === "string" && parsed.currency.length === 3 ? parsed.currency : "CAD",
       lang: typeof parsed.lang === "string" ? parsed.lang : "fr",
+      pack: typeof parsed.pack === "string" ? parsed.pack : null,
     };
   } catch {
     return null;

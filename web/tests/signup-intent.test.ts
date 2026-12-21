@@ -7,12 +7,13 @@ describe("signup intent", () => {
   });
 
   it("keeps plan, yearly interval, language and currency", () => {
-    writeSignupIntent({ plan: "base", interval: "year", currency: "CAD", lang: "fr" });
+    writeSignupIntent({ plan: "base", interval: "year", currency: "CAD", lang: "fr", pack: "credits_6500" });
     expect(readSignupIntent()).toEqual({
       plan: "base",
       interval: "year",
       currency: "CAD",
       lang: "fr",
+      pack: "credits_6500",
     });
   });
 });

@@ -99,9 +99,12 @@ export default function OnboardingCheckoutPage() {
   }
 
   const selectedPlanCode = state.subscription?.selected_plan || "professional";
-  const planName = selectedPlanCode === "base" ? "Base" : "Professional";
+  const enterprise = selectedPlanCode === "enterprise";
+  const planName = selectedPlanCode === "base" ? "Base" : selectedPlanCode === "enterprise" ? "Enterprise" : "Professional";
   const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
-  const planPrice = billingCycle === "annual"
+  const planPrice = enterprise
+    ? (billingCycle === "annual" ? "À partir de 2 499,99 $ CAD" : "À partir de 249,99 $ CAD")
+    : billingCycle === "annual"
     ? (selectedPlanCode === "base" ? "399,99 $ CAD" : "899,99 $ CAD")
     : (selectedPlanCode === "base" ? "39,99 $ CAD" : "89,99 $ CAD");
 
@@ -110,8 +113,8 @@ export default function OnboardingCheckoutPage() {
       currentStepIndex={7}
       title={copy.checkout.title}
       subtitle={copy.checkout.subtitle}
-      onNext={isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
-      nextLabel={isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : t("Payer avec Stripe", "Pay with Stripe")}
+      onNext={enterprise || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
+      nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : t("Payer avec Stripe", "Pay with Stripe")}
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
@@ -190,7 +193,14 @@ export default function OnboardingCheckoutPage() {
         )}
 
         {/* Action Button */}
-        {!isSubscriptionVerified && (
+        {enterprise && !isSubscriptionVerified && (
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-100">
+            {t("Aucun prélèvement Enterprise n’est créé ici. Signez les accords SaaS, puis finalisez l’espace. La facturation attend le contrat.", "No Enterprise charge is created here. Sign the SaaS agreements, then finish the workspace. Billing waits for the contract.")}
+            <a className="block mt-2 underline" href="/settings/contracts">{t("Ouvrir les contrats", "Open contracts")}</a>
+          </div>
+        )}
+
+        {!enterprise && !isSubscriptionVerified && (
           <div className="text-center pt-2">
             <button
               type="button"

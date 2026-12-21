@@ -160,27 +160,33 @@ class AuthService:
             actor_user_id=user.id,
         )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
+        enterprise = plan_code == "enterprise"
         billing_account = BillingAccount(
             company_id=company.id,
             plan_code=plan_code,
-            status="trialing",
+            status="pending_contract" if enterprise else "trialing",
             cancel_at_period_end=False,
-            current_period_end=datetime.now(timezone.utc) + timedelta(days=14),
+            current_period_end=None if enterprise else datetime.now(timezone.utc) + timedelta(days=14),
         )
         self._session.add(billing_account)
         self._session.flush()
-        if request.business_goals or request.current_tools or request.selected_modules:
-            self._session.add(
-                CompanyOnboarding(
-                    company_id=company.id,
-                    status=OnboardingStatus.PENDING,
-                    business_goals=request.business_goals,
-                    current_tools=request.current_tools,
-                    team_size=request.company_size,
-                    refined_industry=request.industry.strip(),
-                )
-            )
-            self._session.flush()
+        onboarding = CompanyOnboarding(
+            company_id=company.id,
+            status=OnboardingStatus.PENDING,
+            business_goals=request.business_goals,
+            current_tools=request.current_tools,
+            team_size=request.company_size,
+            refined_industry=request.industry.strip(),
+            draft_payload={
+                "selected_plan": {
+                    "plan_code": plan_code,
+                    "billing_cycle": request.billing_cycle,
+                    "currency": company.currency_code,
+                }
+            },
+        )
+        self._session.add(onboarding)
+        self._session.flush()
         OnboardingService(self._session).activate_selected_modules(
             TenantContext(company.id),
             tuple(request.selected_modules),

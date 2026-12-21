@@ -22,6 +22,7 @@ interface RegistrationPlan {
   module_limit: number | null;
   requires_sales_contact: boolean;
   monthly_price_cad?: number | null;
+  annual_price_cad?: number | null;
   monthly_price_usd: number | null;
   monthly_price?: number | null;
   modules: { key: string; display_name: string; description: string; selectable: boolean }[];
@@ -104,6 +105,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           const requestedInterval = requested.get("interval") === "year" ? "year" : "month";
           const requestedCurrency = requested.get("currency") || "CAD";
           const requestedLang = requested.get("lang");
+          const requestedPack = requested.get("pack");
           setChosenInterval(requestedInterval);
           setChosenCurrency(requestedCurrency);
           if (requestedLang) setLocale(resolveLocaleCode(requestedLang), { explicit: true });
@@ -112,6 +114,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             interval: requestedInterval,
             currency: requestedCurrency,
             lang: requestedLang || locale,
+            pack: requestedPack,
           });
           setPlans(data);
           setChosenPlan(current =>
@@ -164,7 +167,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
     let payload: Record<string, unknown>;
     if (isRegister) {
-      if (!registrationPlan || registrationPlan.requires_sales_contact || registrationPlan.module_limit != null && chosenModules.length > registrationPlan.module_limit) {
+      if (!registrationPlan || registrationPlan.module_limit != null && chosenModules.length > registrationPlan.module_limit) {
         setIsError(true); setMessage(s.genericError); setBusy(false); return;
       }
       payload = {
@@ -183,6 +186,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         company_size: form.get("company_size") || "1-10",
         billing_email: form.get("company_email") || email,
         plan_code: chosenPlan,
+        billing_cycle: chosenInterval === "year" ? "annual" : "monthly",
         selected_modules: chosenModules,
       };
     } else if (isForgot) {
@@ -435,12 +439,16 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                       <span>{locale === "en" ? "Formula / Plan" : "Formule d'abonnement"}</span>
                       <select name="plan_code" value={chosenPlan} onChange={event => { setChosenPlan(event.target.value); setChosenModules([]); }} required>
                         {plans.map(plan => {
-                          if (plan.requires_sales_contact) {
-                            return <option key={plan.code} value={plan.code}>{plan.name} · {locale === "en" ? "Contact sales" : "Contacter les ventes"}</option>;
-                          }
-                          const cadPrice = plan.monthly_price_cad ?? plan.monthly_price ?? 39.99;
+                          const annual = chosenInterval === "year";
+                          const cadPrice = annual
+                            ? (plan.annual_price_cad ?? (plan.code === "base" ? 399.99 : plan.code === "professional" ? 899.99 : 2499.99))
+                            : (plan.monthly_price_cad ?? plan.monthly_price ?? 39.99);
                           const isFr = locale.startsWith("fr");
-                          const priceStr = isFr ? `${cadPrice.toFixed(2).replace(".", ",")} $ CAD / mois` : `$${cadPrice.toFixed(2)} CAD / month`;
+                          const period = annual ? (isFr ? "année" : "year") : (isFr ? "mois" : "month");
+                          const prefix = plan.requires_sales_contact ? (isFr ? "À partir de " : "From ") : "";
+                          const priceStr = isFr
+                            ? `${prefix}${cadPrice.toFixed(2).replace(".", ",")} $ CAD / ${period}`
+                            : `${prefix}$${cadPrice.toFixed(2)} CAD / ${period}`;
                           return <option key={plan.code} value={plan.code}>{plan.name} · {priceStr}</option>;
                         })}
                       </select>
@@ -449,7 +457,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                   <p className="text-sm text-slate-600">{locale.startsWith("fr")
                     ? `Offre retenue: ${chosenPlan || "—"} · périodicité ${chosenInterval === "year" ? "annuelle" : "mensuelle"} · CAD. Le prix affiché est celui du catalogue approuvé.`
                     : `Selected offer: ${chosenPlan || "—"} · ${chosenInterval === "year" ? "yearly" : "monthly"} · CAD. The displayed price is the approved catalog.`}</p>
-                  {registrationPlan?.requires_sales_contact && <Link href="/contact" className="text-sm underline">{locale === "en" ? "Contact sales" : "Contacter les ventes"}</Link>}
+                  {registrationPlan?.requires_sales_contact && <p className="text-sm text-slate-600">{locale.startsWith("fr") ? "Enterprise: créez l’entreprise, puis validez le contrat avant toute facturation." : "Enterprise: create the company, then confirm the contract before any billing."}</p>}
                   <label className="auth-field"><span>{locale === "en" ? "Timezone" : "Fuseau horaire"}</span><input name="timezone" value={timezone} onChange={event => setTimezone(event.target.value)} required /></label>
                   <fieldset className="space-y-2"><legend className="text-sm font-semibold">{t.navigation.agentsAi} · {chosenModules.length}/{registrationPlan?.module_limit ?? '∞'}</legend><div className="grid gap-2 sm:grid-cols-2">{registrationPlan?.modules.map(module => <label key={module.key} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chosenModules.includes(module.key)} disabled={!module.selectable || !chosenModules.includes(module.key) && registrationPlan.module_limit != null && chosenModules.length >= registrationPlan.module_limit} onChange={event => setChosenModules(event.target.checked ? [...chosenModules, module.key] : chosenModules.filter(key => key !== module.key))} /><span>{module.display_name}</span></label>)}</div></fieldset>
                 </>

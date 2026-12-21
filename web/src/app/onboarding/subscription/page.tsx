@@ -30,7 +30,7 @@ export default function OnboardingSubscriptionPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
-  const [selectedPlan, setSelectedPlan] = useState<"base" | "professional">("professional");
+  const [selectedPlan, setSelectedPlan] = useState<"base" | "professional" | "enterprise">("professional");
   const [currency, setCurrency] = useState("CAD");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm"]);
@@ -44,7 +44,7 @@ export default function OnboardingSubscriptionPage() {
           const data = await res.json();
           if (data.subscription?.selected_plan) {
             const p = data.subscription.selected_plan.toLowerCase();
-            if (p === "base" || p === "professional") {
+            if (p === "base" || p === "professional" || p === "enterprise") {
               setSelectedPlan(p);
             }
           }
@@ -61,7 +61,7 @@ export default function OnboardingSubscriptionPage() {
           }
         }
         const intent = readSignupIntent();
-        if (intent?.plan === "base" || intent?.plan === "professional") {
+        if (intent?.plan === "base" || intent?.plan === "professional" || intent?.plan === "enterprise") {
           setSelectedPlan(intent.plan);
         }
         if (intent?.interval === "year") setBillingCycle("annual");
@@ -75,7 +75,7 @@ export default function OnboardingSubscriptionPage() {
     void fetchState();
   }, []);
 
-  const handleSelectPlan = (plan: "base" | "professional") => {
+  const handleSelectPlan = (plan: "base" | "professional" | "enterprise") => {
     setSelectedPlan(plan);
   };
 
@@ -102,7 +102,7 @@ export default function OnboardingSubscriptionPage() {
     }
   };
 
-  const maxAllowed = selectedPlan === "base" ? 2 : 5;
+  const maxAllowed = selectedPlan === "base" ? 2 : selectedPlan === "professional" ? 5 : Number.POSITIVE_INFINITY;
   const isModuleCountExceeded = selectedModules.length > maxAllowed;
 
   if (isLoading) {
@@ -119,7 +119,7 @@ export default function OnboardingSubscriptionPage() {
       title={copy.subscription.title}
       subtitle={copy.subscription.subtitle}
       onNext={() => void handleSaveAndContinue()}
-      nextLabel={t("Procéder au paiement sécurisé", "Continue to secure payment")}
+      nextLabel={selectedPlan === "enterprise" ? t("Continuer vers la validation du contrat", "Continue to contract validation") : t("Procéder au paiement sécurisé", "Continue to secure payment")}
       saveStatus={saveStatus}
     >
       <div className="space-y-8">
@@ -135,6 +135,11 @@ export default function OnboardingSubscriptionPage() {
             </div>
           </div>
         )}
+
+        <div className="flex items-center justify-end gap-2 text-xs">
+          <button type="button" onClick={() => setBillingCycle("monthly")} className={`px-3 py-1 rounded-lg font-bold ${billingCycle === "monthly" ? "bg-[#0076FF] text-white" : "text-slate-400"}`}>{t("Mensuel", "Monthly")}</button>
+          <button type="button" onClick={() => setBillingCycle("annual")} className={`px-3 py-1 rounded-lg font-bold ${billingCycle === "annual" ? "bg-[#0076FF] text-white" : "text-slate-400"}`}>{t("Annuel", "Yearly")}</button>
+        </div>
 
         <p className="text-xs text-slate-300">
             {t(
@@ -210,10 +215,10 @@ export default function OnboardingSubscriptionPage() {
                     {currency === "CAD" ? (billingCycle === "annual" ? "399,99 $" : "39,99 $") : "21,99 $"}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
-                    {currency} / {t("mois", "month")}
+                    {currency} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">{t("Facturé mensuellement · Sans engagement", "Billed monthly · Cancel anytime")}</div>
+                <div className="text-[11px] text-slate-500 mt-1">{billingCycle === "annual" ? t("Facturé annuellement · essai de 7 jours", "Billed yearly · 7-day trial") : t("Facturé mensuellement · essai de 7 jours", "Billed monthly · 7-day trial")}</div>
               </div>
 
               <ul className="space-y-3 text-xs text-slate-300">
@@ -286,10 +291,10 @@ export default function OnboardingSubscriptionPage() {
                     {currency === "CAD" ? (billingCycle === "annual" ? "899,99 $" : "89,99 $") : "36,99 $"}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
-                    {currency} / {t("mois", "month")}
+                    {currency} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">{t("Facturé mensuellement · Sans engagement", "Billed monthly · Cancel anytime")}</div>
+                <div className="text-[11px] text-slate-500 mt-1">{billingCycle === "annual" ? t("Facturé annuellement · essai de 7 jours", "Billed yearly · 7-day trial") : t("Facturé mensuellement · essai de 7 jours", "Billed monthly · 7-day trial")}</div>
               </div>
 
               <ul className="space-y-3 text-xs text-slate-300">
@@ -316,6 +321,25 @@ export default function OnboardingSubscriptionPage() {
               </ul>
             </div>
           </div>
+        </div>
+
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => handleSelectPlan("enterprise")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleSelectPlan("enterprise");
+            }
+          }}
+          className={`p-6 rounded-2xl border text-left cursor-pointer ${selectedPlan === "enterprise" ? "bg-[#0B132B] border-[#0076FF] ring-2 ring-[#0076FF]" : "bg-[#0B132B]/60 border-white/[0.08]"}`}
+        >
+          <h3 className="text-2xl font-extrabold text-white">Enterprise</h3>
+          <p className="text-sm text-slate-300 mt-2">
+            {t("À partir de", "From")} {currency === "CAD" ? (billingCycle === "annual" ? "2 499,99 $" : "249,99 $") : "—"} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
+          </p>
+          <p className="text-xs text-slate-400 mt-2">{t("Inscription et configuration d’abord. Facturation seulement après validation du contrat.", "Sign up and configure first. Billing only after the contract is confirmed.")}</p>
         </div>
 
         {/* Enterprise Banner on quote */}

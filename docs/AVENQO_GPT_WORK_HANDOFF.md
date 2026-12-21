@@ -27,11 +27,13 @@ Paul a approuvé la grille CAD du 2026-12-21. Le code local applique Base 39,99 
 - Départ de cette reprise: `fdf466ffcee6a0acbce4d90ce231935a443b0dee`
 - Sandbox servi: `e853dbde09aa9c3be5c3816d1e3a690e20b89721`
 - `main` distant au fetch: `50f74479145cdd537c370baf0614d5f205112e4b`
-- SHA du candidat catalogue: `00c1cdff5ad3ea2460798b9ec9cc60a9b472b4fa`. Si un commit documentaire suit, lire `git rev-parse HEAD`.
+- HEAD poussé avant le correctif CI: `bb793513b856a13e243cae30d7d3e15e3fde776e`
+- Après le prochain commit, lire `git rev-parse HEAD`.
 
 ## 6. Pull requests
 
-À relire après publication. Aucune fusion Production.
+PR Sandbox: https://github.com/Paulcioban1997/Avenqo-Platform-/pull/252
+Base: `integration/avenqo-sandbox-latest-20261113`. Non fusionnée. Aucune fusion Production.
 
 ## 7. Modifications
 
@@ -51,11 +53,11 @@ Voir la matrice. Les suites ciblées billing, plans, migrations et add-ons ont �
 
 ## 11. GitHub Actions
 
-Non exécuté tant que la branche n’est pas poussée vers une PR ciblant la branche Sandbox.
+Sur `bb793513`: Backend Core en échec, Pyright, 7 erreurs. Les autres jobs observés ont réussi, y compris Frontend Web, Flutter, secret guard et scans. Vercel `web` a échoué; les projets `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox` ont réussi. Le build Next local réussit. Les journaux Vercel `web` ne sont pas lisibles sans accès Vercel.
 
 ## 12. GitGuardian
 
-Aucun workflow GitGuardian dans le dépôt. Résultat: non disponible.
+Contrôle GitHub `GitGuardian Security Checks` sur `bb793513`: succès, « No secrets detected », 26 commits scannés. Aucune alerte mot de passe sur cette tête. Ne pas désactiver le contrôle.
 
 ## 13. Catalogue
 
@@ -87,7 +89,7 @@ Rollback Sandbox: revenir à `e853dbde`. Sauvegarde Production obligatoire avant
 
 ## 25. Blocages
 
-Clés Stripe test absentes. Price IDs annuels et add-ons absents. Jetons Railway / Render absents. Stockage objet non prouvé. CI et GitGuardian non encore observés sur le candidat.
+Clés Stripe test absentes sur cette VM. Price IDs annuels et add-ons absents. Jetons Railway / Render absents. Stockage objet non prouvé. Backend Core à recorriger puis relancer.
 
 ## 26. Décisions approuvées
 
@@ -95,7 +97,7 @@ Grille, packs Starter et Growth, Scale recalculé, voix prépayée, fichier 250 
 
 ## 27. Autorisations encore nécessaires
 
-Mise à jour des Price IDs Stripe Test / Sandbox. Fusion Sandbox après CI. Autorisation Production finale séparée. Activation Voice, stockage, connexions et Support seulement après preuves.
+Secrets Stripe Test et Price IDs Sandbox à configurer hors de cette VM, sans afficher les valeurs. Jetons de déploiement Railway et Render. Fusion Sandbox seulement après CI verte et certification Test Mode. Production seulement après certification Sandbox. Activation Voice, stockage, connexions et Support seulement après preuves.
 
 ## 28. Reprise
 
