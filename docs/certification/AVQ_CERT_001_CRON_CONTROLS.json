@@ -1,0 +1,83 @@
+{
+  "mission": "AVQ-CERT-001",
+  "schema": "scoped evidence supplement; IDs descriptive until formal master matrix is reconciled",
+  "target": "Sandbox",
+  "final_candidate_certified": false,
+  "controls": [
+    {
+      "id": "INFRA-CRON-RUNTIME-RECOVERY",
+      "requirement": "Existing Connector AI cron deploy recovers and reaches successful execution",
+      "environment": "Railway sandbox",
+      "tested_sha": "890f4a80c7a1fcd3b7545c63271581e1653d5127",
+      "procedure": "Railway list-deployments and RailQL logs exact deployment + HTTP logs and API log",
+      "expected": "SUCCESS and actual status=ok/api_status=ok/http_status=200",
+      "actual": "Redeploy 62323e66-4a84-4f74-9098-607a7f3e642c SUCCESS; 20:32:25.479 UTC HTTP 200, single attempt, claimed=0, no error logs",
+      "duration_ms": 1820,
+      "evidence": "AVQ_CERT_001_EVIDENCE.md#infra--conn--connector-ai-cron-incident",
+      "status": "PASS",
+      "scope": "this observed recovery only"
+    },
+    {
+      "id": "CONN-CRON-INTERNAL-TRIGGER",
+      "requirement": "Existing authenticated connector evaluation scheduler completes against Sandbox API",
+      "environment": "Railway sandbox",
+      "tested_sha": "890f4a80c7a1fcd3b7545c63271581e1653d5127",
+      "procedure": "Correlate AVENQO_CRON_RESULT with API edge and API app log",
+      "expected": "API status ok and actual count",
+      "actual": "HTTP 200, api_status=ok, claimed=0; no due evaluations",
+      "duration_ms": 1820,
+      "evidence": "Railway deployment 62323e66-4a84-4f74-9098-607a7f3e642c",
+      "status": "PASS",
+      "scope": "internal scheduler trigger, no external sync/training"
+    },
+    {
+      "id": "INFRA-CRON-BUILD-LOGS",
+      "requirement": "Independent build log evidence of selected deployment",
+      "environment": "Railway sandbox",
+      "tested_sha": "890f4a80c7a1fcd3b7545c63271581e1653d5127",
+      "procedure": "RailQL build_logs filtered by deployment and service",
+      "expected": "Build output available and successful",
+      "actual": "Zero returned rows; runtime reached container, cached/rebuild not established",
+      "duration_ms": null,
+      "evidence": "AVQ_CERT_001_EVIDENCE.md",
+      "status": "BLOCKED"
+    },
+    {
+      "id": "CONN-CRON-READINESS-REGRESSION",
+      "requirement": "New readiness gate waits for API; denies wrong environment; no POST on timeout/denial",
+      "environment": "isolated local mock harness",
+      "tested_sha": "57bab03647b1f86a7ca6ec4a81c0bee4b1c21813",
+      "procedure": "python -m unittest discover -s tests/backend -p test_connector_ai_cron_readiness.py -v",
+      "expected": "9/9 cases pass",
+      "actual": "9/9 passed; no real network",
+      "duration_ms": 12,
+      "evidence": "PR #254 test file, local command output",
+      "status": "PASS",
+      "scope": "isolated source tests only"
+    },
+    {
+      "id": "INFRA-CRON-NEW-SHA-CI",
+      "requirement": "New exact readiness candidate passes mandatory CI and GitGuardian",
+      "environment": "GitHub Actions",
+      "tested_sha": "57bab03647b1f86a7ca6ec4a81c0bee4b1c21813",
+      "procedure": "CI run 50892992581, security/SBOM run 50892992588, GitGuardian exact HEAD",
+      "expected": "All required checks SUCCESS",
+      "actual": "In progress, GitGuardian not confirmed",
+      "duration_ms": null,
+      "evidence": "PR #254",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CONN-CRON-NEW-SHA-EXECUTION",
+      "requirement": "Real successful normal scheduled run after readiness patch deployed to this service only",
+      "environment": "Railway sandbox",
+      "tested_sha": null,
+      "procedure": "One-off commit SHA deploy only connector-ai-cron after gates; correlate execution logs",
+      "expected": "status=ok/api_status=ok/HTTP 200; no errors",
+      "actual": "Not deployed; required CI and GitGuardian pending",
+      "duration_ms": null,
+      "evidence": "PR #254",
+      "status": "NOT_RUN"
+    }
+  ]
+}
