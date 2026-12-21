@@ -1,0 +1,26 @@
+# AVENQO — matrice de certification finale
+
+SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
+FULL GREEN: **non déclaré**  
+Publication: **NO-GO**
+
+| Domaine | Résultat | Preuve |
+|---|---|---|
+| Catalogue 29,99 / 49,99 | PASS | `payments/plans.py`, tests plans |
+| Fichier 250 Mio | PASS antérieur | certification SHA c9fd4098 |
+| Stockage commercial | NO-GO | `storage_commercially_approved=false` |
+| Crédits temps réel | PASS antérieur | grand livre local, pas un appel payant |
+| Rentabilité Super Admin | PASS local ciblé | `tests/backend/test_platform_profitability.py` |
+| Zero Access | PASS ciblé | route profitability allowlistée; routes métier 403 |
+| Phase 8 | SKIP par défaut | opt-in `AVENQO_ALLOW_PHASE8=1`; preview 410 historique |
+| Phase 9 | SKIP par défaut | opt-in `AVENQO_ALLOW_PHASE9=1`; hôtes avenqo.ca refusés |
+| Flutter | BLOCKED | binaire `flutter` absent |
+| Stripe Test Mode complet | BLOCKED | clés locales absentes |
+| Landing candidate | NOT_RUN / non publiée | catalogue officiel conservé |
+| CI GitHub | NOT_RUN | pas de push |
+| Sandbox deploy | NOT_RUN | pas d’autorisation |
+| Production | non touchée | interdiction |
+| ACPG-66 / JARVIS / PMC | hors périmètre | non modifié |
+| ACPG-96 | dossier local | NO-GO |
+
+Les 15 tâches restantes du compteur 73/88 restent celles du tracker: revue ACPG-93, 95, 92, 83, 82, 79, 78, 72, 70, 71; en cours ACPG-73 et ACPG-14; queued ACPG-96, 66, 67. Ce worker ne peut pas modifier le tracker.

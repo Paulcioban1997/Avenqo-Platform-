@@ -22,9 +22,17 @@ import stripe
 sys.path.insert(0, ".")
 from backend.app.services.connector_secret_cipher import ConnectorSecretCipher
 
-GATEWAY_URL = os.environ.get("GATEWAY_URL", "https://web-mudxgew9c-paulmircea15-9488s-projects.vercel.app").strip()
-SANDBOX_BACKEND_URL = os.environ.get("BACKEND_URL", "https://avenqo-platform-sandbox.up.railway.app").strip()
+from tests.remote_certification_guard import guarded_url, require_remote_opt_in
+
+GATEWAY_URL = guarded_url("GATEWAY_URL")
+SANDBOX_BACKEND_URL = guarded_url("BACKEND_URL")
 RAILWAY_PG_URL = os.environ.get("DATABASE_URL", "")
+
+
+def setup_module() -> None:
+    require_remote_opt_in("AVENQO_ALLOW_PHASE8")
+    if not GATEWAY_URL or not SANDBOX_BACKEND_URL:
+        pytest.skip("GATEWAY_URL and BACKEND_URL are required for Phase 8.5")
 
 STRIPE_TEST_KEY = os.environ.get("STRIPE_TEST_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")

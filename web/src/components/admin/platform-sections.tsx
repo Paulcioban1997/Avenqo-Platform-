@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { apiFetch } from "@/lib/api-request";
 import {
   AlertTriangle,
   BarChart3,
@@ -249,8 +250,74 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements d’abonnements", "Subscription refunds")}</p><div className="mt-3"><Unavailable title={t("Non rapprochés", "Not reconciled")} body={t("Présentés séparément une fois rapprochés.", "Shown separately once reconciled.")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Conversion de devises", "Currency conversion")}</p><div className="mt-3"><Unavailable title={t("Non effectuée", "Not performed")} body={t("Les devises restent séparées.", "Currencies stay separate.")} /></div></article>
       </section>
+      <ProfitabilitySection locale={locale} t={t} />
       {catalog}
     </div>
+  );
+}
+
+type ProfitabilityPayload = {
+  revenue?: { mrr_status?: string };
+  infrastructure_costs?: { status?: string };
+  ai?: { credits_used?: number | null; estimated_provider_cost_usd?: string; invoice_status?: string };
+  gross_margin?: { status?: string };
+  break_even?: { status?: string };
+  usage_alerts?: unknown[];
+  deficit_companies?: { status?: string };
+  candidate_policy?: { applied?: boolean };
+  storage?: { status?: string };
+  telephony?: { status?: string };
+};
+
+function statusLabel(value: string | undefined, t: Translate) {
+  if (!value || value === "unavailable") return t("Indisponible", "Unavailable");
+  if (value === "stored") return t("Enregistré", "Stored");
+  if (value === "zero") return t("Zéro vérifié", "Verified zero");
+  return value;
+}
+
+function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
+  const [payload, setPayload] = useState<ProfitabilityPayload | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await apiFetch("/api/v1/platform/profitability", { cache: "no-store" });
+        if (!response.ok) throw new Error("profitability_unavailable");
+        const body = await response.json() as ProfitabilityPayload;
+        if (!cancelled) setPayload(body);
+      } catch {
+        if (!cancelled) setError(t("La rentabilité mesurée est indisponible.", "Measured profitability is unavailable."));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [locale, t]);
+
+  return (
+    <section className={surface} aria-label={t("Rentabilité SaaS", "SaaS profitability")}>
+      <h2 className="font-semibold">{t("Rentabilité SaaS", "SaaS profitability")}</h2>
+      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+        {t("Agrégats plateforme uniquement. Aucun document, conversation ou donnée métier d’entreprise n’est lu. Un coût absent reste indisponible, jamais un zéro inventé.", "Platform aggregates only. No company document, conversation, or business record is read. A missing cost stays unavailable, never an invented zero.")}
+      </p>
+      {error && <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">{error}</p>}
+      {payload && (
+        <div className="mt-4 space-y-1">
+          <Row label={t("MRR Live", "Live MRR")} value={statusLabel(payload.revenue?.mrr_status, t)} />
+          <Row label={t("Coûts d’infrastructure saisis", "Recorded infrastructure costs")} value={statusLabel(payload.infrastructure_costs?.status, t)} />
+          <Row label={t("Crédits IA consommés", "AI credits used")} value={payload.ai?.credits_used == null ? t("Indisponible", "Unavailable") : String(payload.ai.credits_used)} />
+          <Row label={t("Coût IA estimé (conversion configurée)", "Estimated AI cost (configured conversion)")} value={payload.ai?.estimated_provider_cost_usd ?? t("Indisponible", "Unavailable")} />
+          <Row label={t("Facture fournisseur IA", "AI provider invoice")} value={statusLabel(payload.ai?.invoice_status, t)} />
+          <Row label={t("Stockage", "Storage")} value={statusLabel(payload.storage?.status, t)} />
+          <Row label={t("Téléphonie", "Telephony")} value={statusLabel(payload.telephony?.status, t)} />
+          <Row label={t("Marge brute", "Gross margin")} value={statusLabel(payload.gross_margin?.status, t)} />
+          <Row label={t("Seuil de rentabilité", "Break-even")} value={statusLabel(payload.break_even?.status, t)} />
+          <Row label={t("Entreprises déficitaires", "Deficit companies")} value={statusLabel(payload.deficit_companies?.status, t)} />
+          <Row label={t("Grille candidate", "Candidate grid")} value={payload.candidate_policy?.applied ? t("Appliquée", "Applied") : t("Proposition non appliquée", "Proposal not applied")} />
+          <Row label={t("Alertes de consommation", "Usage alerts")} value={String(payload.usage_alerts?.length ?? 0)} />
+        </div>
+      )}
+    </section>
   );
 }
 

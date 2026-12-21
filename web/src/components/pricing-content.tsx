@@ -195,6 +195,29 @@ export function PricingContent() {
                 <p>{answer}</p>
               </details>
             ))}
+            {(isFr ? [
+              ["Que comprend l’essai gratuit de 7 jours ?", "Le code local prépare un essai de 7 jours uniquement avec une clé Stripe de test. La production Live n’active pas cet essai dans la passerelle actuelle. Aucune publication commerciale n’est faite avant approbation."],
+              ["Dois-je fournir une carte bancaire ?", "En mode test, Stripe peut collecter le moyen de paiement seulement s’il est requis. Le moyen de paiement n’est jamais saisi dans Avenqo. Le comportement Live n’est pas certifié ici."],
+              ["Quand serai-je facturé ?", "Le catalogue officiel reste 29,99 $ et 49,99 $ CAD par mois. La grille 39,99 $ / 89,99 $ est une proposition, pas un tarif publié."],
+              ["Comment fonctionnent les crédits IA ?", "Les crédits inclus sont 6 500 pour Base et 20 000 pour Professional. Le pack de 25 000 crédits est un complément. La consommation réelle s’affiche depuis le registre de crédits."],
+              ["Les appels téléphoniques sont-ils inclus ?", "La téléphonie n’est pas une consommation illimitée. Les minutes doivent rester plafonnées et séparées des crédits IA."],
+              ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
+            ] : [
+              ["What does the 7-day free trial include?", "Local code prepares a 7-day trial only with a Stripe test key. Live production does not enable that trial in the current gateway. Nothing is published before approval."],
+              ["Do I need a credit card?", "In test mode, Stripe may collect a payment method only if required. Card details are never entered in Avenqo. Live behavior is not certified here."],
+              ["When will I be billed?", "The official catalog remains 29.99 and 49.99 CAD per month. The 39.99 / 89.99 grid is a proposal, not a published price."],
+              ["How do AI credits work?", "Included credits are 6,500 for Base and 20,000 for Professional. The 25,000-credit pack is an add-on. Live consumption comes from the credit ledger."],
+              ["Are phone calls included?", "Telephony is not unlimited. Minutes must stay capped and separate from AI credits."],
+              ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
+            ]).map(([question, answer]) => (
+              <details key={question}>
+                <summary>
+                  {question}
+                  <span>+</span>
+                </summary>
+                <p>{answer}</p>
+              </details>
+            ))}
           </div>
         </div>
       </section>
