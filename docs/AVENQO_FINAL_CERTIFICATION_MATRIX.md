@@ -2,6 +2,7 @@
 
 SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
 SHA d’audit local: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`  
+SHA de reprise: `003831e6a41634d9ab914bf33d60be6159e1f664`  
 FULL GREEN: **non déclaré**  
 Publication: **NO-GO**
 
@@ -17,7 +18,10 @@ Publication: **NO-GO**
 | Phase 9 | SKIP par défaut | opt-in `AVENQO_ALLOW_PHASE9=1`; hôtes avenqo.ca refusés |
 | Flutter | BLOCKED | binaire `flutter` absent |
 | Stripe Test Mode complet | BLOCKED | clés locales absentes |
-| Landing candidate | NOT_RUN / non publiée | catalogue officiel conservé |
+| Landing candidate | PASS local aperçu | `/pricing` local, catalogue et Stripe inchangés |
+| Intention d’inscription | PASS local | plan, intervalle, langue, devise conservés; prix facturé officiel |
+| Essai carte test | PASS unitaire | checkout `sk_test_` exige la carte; pas d’appel Stripe réel |
+| Pack Scale / voix / 10-50 Gio | non appliqués | attendent Paul; stockage objet non prouvé |
 | CI GitHub | NOT_RUN | pas de push |
 | Sandbox deploy | NOT_RUN | pas d’autorisation |
 | Production | non touchée | interdiction |

@@ -174,9 +174,13 @@ def test_multistep_onboarding_lifecycle(multistep_env):
     step6_res = client.put(
         "/api/v1/onboarding/step/subscription",
         headers=headers,
-        json={"plan_code": "professional", "billing_cycle": "monthly", "currency": "CAD"},
+        json={"plan_code": "professional", "billing_cycle": "annual", "currency": "CAD"},
     )
     assert step6_res.status_code == 200
+    saved = client.get("/api/v1/onboarding/state", headers=headers).json()["subscription"]
+    assert saved["selected_plan"] == "professional"
+    assert saved["billing_cycle"] == "annual"
+    assert saved["currency"] == "CAD"
 
     # 7. Finaliser l'onboarding
     finalize_res = client.post("/api/v1/onboarding/finalize", headers=headers)

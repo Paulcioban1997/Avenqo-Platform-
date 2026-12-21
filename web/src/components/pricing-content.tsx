@@ -1,176 +1,241 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { ArrowRight, Check, ShieldCheck, Zap, Sparkles } from "lucide-react";
+import { ArrowRight, Check, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
-import { getLocalizedPlanPrice } from "@/lib/i18n/currency";
+import { COMMERCIAL_PREVIEW, formatCad, type BillingInterval } from "@/lib/commercial-preview";
+import { writeSignupIntent } from "@/lib/signup-intent";
+
+function signupHref(plan: string, interval: BillingInterval, locale: string) {
+  const params = new URLSearchParams({ plan, interval, lang: locale, currency: "CAD" });
+  return `/signup?${params.toString()}`;
+}
 
 export function PricingContent() {
   const t = useTranslations();
   const { locale } = useLocale();
   const isFr = locale.startsWith("fr");
+  const [interval, setInterval] = useState<BillingInterval>("month");
+  const annual = interval === "year";
 
-  const basePrice = getLocalizedPlanPrice("base", locale);
-  const proPrice = getLocalizedPlanPrice("professional", locale);
+  const plans = useMemo(() => {
+    const base = COMMERCIAL_PREVIEW.base;
+    const pro = COMMERCIAL_PREVIEW.professional;
+    const ent = COMMERCIAL_PREVIEW.enterprise;
+    return [
+      {
+        tier: "Base",
+        title: isFr ? "Pour démarrer" : "To get started",
+        price: formatCad(annual ? base.annual : base.monthly, locale),
+        period: annual ? (isFr ? "/ an" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : (isFr ? "Facturation mensuelle" : "Billed monthly"),
+        savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} / an` : `Save ${formatCad(base.savings, locale)} / year`) : null,
+        credits: isFr ? "6 500 crédits IA inclus / mois" : "6,500 AI credits included / month",
+        items: isFr
+          ? ["2 modules métier au choix", "Jusqu’à 3 utilisateurs (1 site)", "10 Gio de stockage proposé*", "2 connexions externes", "IA Central incluse", "Support standard (courriel)"]
+          : ["2 business modules of your choice", "Up to 3 users (1 site)", "10 GiB proposed storage*", "2 external connections", "Central AI included", "Standard email support"],
+        href: signupHref("base", interval, locale),
+        action: isFr ? "Essai gratuit 7 jours" : "7-day free trial",
+        featured: false,
+      },
+      {
+        tier: "Professional",
+        title: isFr ? "Pour accélérer votre croissance" : "To accelerate your growth",
+        price: formatCad(annual ? pro.annual : pro.monthly, locale),
+        period: annual ? (isFr ? "/ an" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : (isFr ? "Facturation mensuelle" : "Billed monthly"),
+        savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} / an` : `Save ${formatCad(pro.savings, locale)} / year`) : null,
+        credits: isFr ? "20 000 crédits IA inclus / mois" : "20,000 AI credits included / month",
+        items: isFr
+          ? ["5 modules métier au choix", "Jusqu’à 10 utilisateurs (3 sites)", "50 Gio de stockage proposé*", "5 connexions externes", "IA Central et agents avancés", "Support prioritaire"]
+          : ["5 business modules of your choice", "Up to 10 users (3 sites)", "50 GiB proposed storage*", "5 external connections", "Central AI and advanced agents", "Priority support"],
+        href: signupHref("professional", interval, locale),
+        action: isFr ? "Essai gratuit 7 jours" : "7-day free trial",
+        featured: true,
+      },
+      {
+        tier: "Enterprise",
+        title: isFr ? "Pour les organisations multisites" : "For multi-site organizations",
+        price: `${isFr ? "À partir de" : "From"} ${formatCad(annual ? ent.annual : ent.monthly, locale)}`,
+        period: annual ? (isFr ? "/ an" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(ent.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(ent.monthlyEquivalent, locale)} / month`) : (isFr ? "Selon contrat" : "By contract"),
+        savings: annual ? (isFr ? `Économie indicative ${formatCad(ent.savings, locale)} / an` : `Indicative savings ${formatCad(ent.savings, locale)} / year`) : null,
+        credits: isFr ? "Crédits IA et stockage sur mesure" : "Custom AI credits and storage",
+        items: isFr
+          ? ["Modules selon contrat", "Utilisateurs et sites selon vos besoins", "Stockage dimensionné, dès 250 Gio+", "Connecteurs et intégrations avancés", "Gouvernance, sécurité et SLA contractuels", "Support dédié et accompagnement"]
+          : ["Modules by contract", "Users and sites according to need", "Sized storage, from 250 GiB+", "Advanced connectors and integrations", "Contractual governance, security and SLA", "Dedicated support"],
+        href: "/contact",
+        action: isFr ? "Demander un devis" : "Request a quote",
+        featured: false,
+      },
+    ];
+  }, [annual, interval, isFr, locale]);
 
-  const planMeta = [
-    {
-      tier: "Base",
-      price: basePrice.formatted,
-      conversionNote: basePrice.conversionNote,
-      period: isFr ? "/ mois" : "/ month",
-      credits: isFr ? "6 500 crédits IA inclus" : "6,500 AI credits included",
-      creditExtra: t.pricing.plans[0].items[2],
-      actionHref: "/signup?plan=base",
-      actionText: t.pricing.plans[0].action,
-      featured: false,
-    },
-    {
-      tier: "Professional",
-      price: proPrice.formatted,
-      conversionNote: proPrice.conversionNote,
-      period: isFr ? "/ mois" : "/ month",
-      credits: isFr ? "20 000 crédits IA inclus" : "20,000 AI credits included",
-      creditExtra: t.pricing.plans[1].items[2],
-      actionHref: "/signup?plan=professional",
-      actionText: t.pricing.plans[1].action,
-      featured: true,
-    },
-    {
-      tier: "Enterprise",
-      price: t.pricing.priceLabel,
-      conversionNote: isFr ? "Devis personnalisé" : "Tailored plan",
-      period: t.pricing.plans[2].title,
-      credits: t.pricing.plans[2].items[1],
-      creditExtra: t.pricing.plans[2].items[4] ?? t.pricing.plans[2].items[0],
-      actionHref: "/contact",
-      actionText: t.pricing.plans[2].action,
-      featured: false,
-    },
-  ];
+  const faqs = isFr
+    ? [
+        ["Que comprend l’essai gratuit de 7 jours ?", "L’essai proposé dure 7 jours. Le code actuel ne l’active qu’avec Stripe en mode test. La carte est recueillie par Stripe, jamais dans Avenqo. Le premier prélèvement n’a lieu qu’après l’essai, sauf annulation."],
+        ["Dois-je fournir une carte bancaire ?", "Oui, via Stripe Checkout en mode test. Avenqo ne saisit pas le numéro de carte. Le montant d’aujourd’hui pendant l’essai est 0,00 $. La certification Stripe Test Mode complète reste à faire lorsque les clés test sont disponibles."],
+        ["Quand serai-je facturé ?", "Après 7 jours, selon la périodicité mensuelle ou annuelle choisie, sauf annulation avant la fin de l’essai. Cette page est un aperçu: le catalogue Stripe live reste 29,99 $ et 49,99 $ tant que la grille n’est pas approuvée."],
+        ["Puis-je changer d’abonnement plus tard ?", "Un changement d’offre passe par le parcours d’abonnement. Les droits déjà acquis des entreprises existantes ne sont pas réécrits par cet aperçu."],
+        ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois et Professional 20 000. Pendant l’essai proposé: 1 000 crédits Base et 3 000 Professional. Les packs restent des compléments."],
+        ["Les appels téléphoniques sont-ils inclus ?", "Non, pas en illimité. Les minutes vocales doivent être plafonnées ou prépayées, séparément des crédits IA."],
+        ["Puis-je ajouter des utilisateurs ou des modules ?", "Les extensions candidates existent, mais un module supplémentaire ne contourne pas la limite de l’abonnement sans changement commercial approuvé."],
+        ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
+      ]
+    : [
+        ["What does the 7-day free trial include?", "The proposed trial lasts 7 days. Current code enables it only with Stripe test mode. The card is collected by Stripe, never inside Avenqo. The first charge happens only after the trial unless it is cancelled."],
+        ["Do I need a credit card?", "Yes, through Stripe Checkout in test mode. Avenqo does not collect the card number. The amount due today during the trial is 0.00. Full Stripe Test Mode certification remains blocked until test keys are available."],
+        ["When will I be billed?", "After 7 days, on the selected monthly or yearly period, unless the trial is cancelled first. This page is a preview: the live Stripe catalog remains 29.99 and 49.99 until the grid is approved."],
+        ["Can I change plan later?", "A plan change goes through the subscription flow. Existing company rights are not rewritten by this preview."],
+        ["How do AI credits work?", "Base includes 6,500 credits per month and Professional 20,000. Proposed trial credits: 1,000 for Base and 3,000 for Professional. Packs remain add-ons."],
+        ["Are phone calls included?", "Not as unlimited usage. Voice minutes must be capped or prepaid, separately from AI credits."],
+        ["Can I add users or modules?", "Candidate add-ons exist, but an extra module does not bypass the plan limit without an approved commercial change."],
+        ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
+      ];
 
   return (
     <main>
       <Header />
-      <section className="section pricing-page-hero" style={{ paddingTop: 140, paddingBottom: 60 }}>
-        <div className="page-shell" style={{ textAlign: "center", maxWidth: 840, margin: "0 auto" }}>
-          <span className="section-kicker">{t.pricing.kicker}</span>
-          <h1 style={{ fontSize: "clamp(34px, 4.5vw, 54px)", margin: "14px 0 20px", fontWeight: 700, letterSpacing: "-0.02em" }}>
-            {t.pricing.title}
+      <section className="section pricing-page-hero" style={{ paddingTop: 140, paddingBottom: 36 }}>
+        <div className="page-shell" style={{ textAlign: "center", maxWidth: 860, margin: "0 auto" }}>
+          <span className="section-kicker">{isFr ? "TARIFICATION AVENQO" : "AVENQO PRICING"}</span>
+          <h1 style={{ fontSize: "clamp(34px, 4.5vw, 54px)", margin: "14px 0 16px", fontWeight: 700, letterSpacing: "-0.02em" }}>
+            {isFr ? "Choisissez le plan qui propulse votre entreprise." : "Choose the plan that moves your company forward."}
           </h1>
-          <p style={{ fontSize: "clamp(16px, 2vw, 19px)", color: "var(--muted)", lineHeight: 1.6, maxWidth: 640, margin: "0 auto 36px" }}>
-            {t.pricing.subtitle}
+          <p style={{ fontSize: "clamp(16px, 2vw, 19px)", color: "var(--muted)", lineHeight: 1.6, maxWidth: 680, margin: "0 auto 24px" }}>
+            {isFr ? "Une plateforme tout-en-un avec IA, données en temps réel, automatisation et connecteurs." : "An all-in-one platform with AI, real-time data, automation and connectors."}
           </p>
-          <div style={{ display: "flex", justifyContent: "center", gap: 24, flexWrap: "wrap", fontSize: 14, color: "var(--muted)" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Check size={16} color="#38bdf8" /> {t.common.guidedSetup}</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Zap size={16} color="#38bdf8" /> {t.common.guidedSetup}</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><ShieldCheck size={16} color="#38bdf8" /> {t.common.isolatedData}</span>
+          <div style={{ display: "flex", justifyContent: "center", gap: 18, flexWrap: "wrap", fontSize: 14, color: "var(--muted)", marginBottom: 22 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Check size={16} color="#075fc6" /> {isFr ? "7 jours d’essai gratuit" : "7-day free trial"}</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Zap size={16} color="#075fc6" /> {isFr ? "Paiement sécurisé par Stripe" : "Secure Stripe payment"}</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><ShieldCheck size={16} color="#075fc6" /> {isFr ? "Données isolées" : "Isolated data"}</span>
+          </div>
+          <div role="group" aria-label={isFr ? "Périodicité" : "Billing period"} style={{ display: "inline-flex", padding: 4, borderRadius: 999, border: "1px solid var(--line)", background: "#fff", gap: 4 }}>
+            <button type="button" aria-pressed={!annual} onClick={() => setInterval("month")} style={{ border: 0, borderRadius: 999, padding: "8px 16px", fontWeight: 700, background: !annual ? "#075fc6" : "transparent", color: !annual ? "#fff" : "#334155" }}>
+              {isFr ? "Mensuel" : "Monthly"}
+            </button>
+            <button type="button" aria-pressed={annual} onClick={() => setInterval("year")} style={{ border: 0, borderRadius: 999, padding: "8px 16px", fontWeight: 700, background: annual ? "#075fc6" : "transparent", color: annual ? "#fff" : "#334155" }}>
+              {isFr ? "Annuel" : "Yearly"}
+            </button>
+            <span style={{ alignSelf: "center", padding: "0 10px", fontSize: 12, fontWeight: 700, color: "#047857" }}>{isFr ? "Économisez jusqu’à 17 %" : "Save up to 17%"}</span>
+          </div>
+          <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)" }}>
+            {isFr
+              ? "Aperçu local de la grille proposée, en CAD avant taxes. Le catalogue officiel et Stripe restent inchangés jusqu’à approbation. Aucun paiement réel sur cet aperçu."
+              : "Local preview of the proposed CAD grid, before tax. The official catalog and Stripe stay unchanged until approval. No real payment on this preview."}
+          </p>
+        </div>
+      </section>
+
+      <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
+        <div className="page-shell">
+          <div className="pricing-grid">
+            {plans.map((plan) => (
+              <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`}>
+                {plan.featured && <div className="popular">{isFr ? "Recommandé" : "Recommended"}</div>}
+                <span>{plan.tier}</span>
+                <h3>{plan.title}</h3>
+                <div style={{ margin: "16px 0 2px" }}>
+                  <span style={{ fontSize: plan.tier === "Enterprise" ? 28 : 36, fontWeight: 800 }}>{plan.price}</span>
+                  <span style={{ fontSize: 14, marginLeft: 6, opacity: 0.75 }}>{plan.period}</span>
+                </div>
+                <div style={{ fontSize: 13, marginBottom: 8 }}>{plan.equivalent}</div>
+                {plan.savings && <div style={{ fontSize: 13, fontWeight: 700, color: plan.featured ? "#86efac" : "#047857", marginBottom: 10 }}>{plan.savings}</div>}
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, padding: "4px 10px", borderRadius: 9999, background: "rgba(7, 95, 198, 0.1)", color: plan.featured ? "#dbeafe" : "#075fc6", marginBottom: 8 }}>
+                  <Sparkles size={13} /> {plan.credits}
+                </div>
+                <ul>
+                  {plan.items.map((item) => (
+                    <li key={item}><Check size={16} /> {item}</li>
+                  ))}
+                </ul>
+                <Link
+                  href={plan.href}
+                  className={plan.featured ? "button button-primary" : "button"}
+                  onClick={() => {
+                    if (plan.tier !== "Enterprise") {
+                      writeSignupIntent({ plan: plan.tier.toLowerCase(), interval, currency: "CAD", lang: locale });
+                    }
+                  }}
+                  style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}
+                >
+                  {plan.action} <ArrowRight size={16} />
+                </Link>
+              </article>
+            ))}
+          </div>
+          <p style={{ marginTop: 18, fontSize: 13, color: "var(--muted)" }}>
+            {isFr
+              ? "* Stockage proposé sous réserve de validation du stockage objet et de sa rentabilité. Fichier individuel: 250 Mio. Les anciens plafonds 500 Gio, 2 Tio et 100 Tio ne sont pas des garanties commerciales."
+              : "* Proposed storage depends on object-storage validation and profitability. Individual file limit: 250 MiB. The old 500 GiB, 2 TiB and 100 TiB ceilings are not commercial guarantees."}
+          </p>
+        </div>
+      </section>
+
+      <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
+        <div className="page-shell">
+          <h2 style={{ fontSize: 28, marginBottom: 16 }}>{isFr ? "Comparer les offres" : "Compare plans"}</h2>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+              <thead>
+                <tr>
+                  {[isFr ? "Inclus" : "Included", "Base", "Professional", "Enterprise"].map((heading) => (
+                    <th key={heading} style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--line)" }}>{heading}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(isFr
+                  ? [
+                      ["Modules", "2", "5", "Selon contrat"],
+                      ["Crédits IA / mois", "6 500", "20 000", "Selon contrat"],
+                      ["Utilisateurs", "3", "10", "Selon contrat"],
+                      ["Sites", "1", "3", "Selon contrat"],
+                      ["Connexions", "2", "5", "Selon contrat"],
+                      ["Stockage proposé", "10 Gio*", "50 Gio*", "Selon contrat"],
+                      ["Fichier max.", "250 Mio", "250 Mio", "250 Mio"],
+                    ]
+                  : [
+                      ["Modules", "2", "5", "By contract"],
+                      ["AI credits / month", "6,500", "20,000", "By contract"],
+                      ["Users", "3", "10", "By contract"],
+                      ["Sites", "1", "3", "By contract"],
+                      ["Connections", "2", "5", "By contract"],
+                      ["Proposed storage", "10 GiB*", "50 GiB*", "By contract"],
+                      ["Max file", "250 MiB", "250 MiB", "250 MiB"],
+                    ]
+                ).map((row) => (
+                  <tr key={row[0]}>
+                    {row.map((cell, cellIndex) => <td key={`${row[0]}-${cellIndex}`} style={{ padding: "10px 8px", borderBottom: "1px solid var(--line)" }}>{cell}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
-      <section className="section" style={{ paddingTop: 0, paddingBottom: 80 }}>
-        <div className="page-shell">
-          <div className="pricing-grid">
-            {t.pricing.plans.map((plan, index) => {
-              const meta = planMeta[index] || planMeta[0];
-              const isEnterprise = index === 2;
-
-              return (
-                <motion.article
-                  key={plan.tier}
-                  className={`price-card ${meta.featured ? "featured-price" : ""}`}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: index * 0.1, ease: "easeOut" }}
-                  whileHover={{ y: -4 }}
-                >
-                  {meta.featured && <div className="popular">{t.pricing.popular}</div>}
-                  <span>{meta.tier}</span>
-                  <h3>{plan.title}</h3>
-                  <div style={{ margin: "16px 0 2px" }}>
-                    <span style={{ fontSize: 36, fontWeight: 800, color: "var(--foreground)" }}>{meta.price}</span>
-                    <span style={{ fontSize: 14, color: "var(--muted)", marginLeft: 6 }}>{meta.period}</span>
-                  </div>
-                  {meta.conversionNote && (
-                    <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 12, fontStyle: "italic" }}>
-                      {meta.conversionNote}
-                    </div>
-                  )}
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, padding: "4px 10px", borderRadius: 9999, background: "rgba(56, 189, 248, 0.1)", color: "#38bdf8", marginBottom: 18 }}>
-                    <Sparkles size={13} /> {meta.credits}
-                  </div>
-                  <ul>
-                    {plan.items.map((item) => (
-                      <li key={item}>
-                        <Check size={16} /> {item}
-                      </li>
-                    ))}
-                  </ul>
-                  {meta.featured ? (
-                    <Link href={meta.actionHref} className="button button-primary" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}>
-                      {meta.actionText} <ArrowRight size={16} />
-                    </Link>
-                  ) : isEnterprise ? (
-                    <a href={meta.actionHref} className="button" style={{ display: "block", textAlign: "center", border: "1px solid var(--border)", marginTop: "auto" }}>
-                      {meta.actionText}
-                    </a>
-                  ) : (
-                    <Link href={meta.actionHref} className="button" style={{ display: "block", textAlign: "center", border: "1px solid var(--border)", marginTop: "auto" }}>
-                      {meta.actionText}
-                    </Link>
-                  )}
-                </motion.article>
-              );
-            })}
-          </div>
-
-          {/* Credit Packs Section */}
-          <div style={{ marginTop: 64, textAlign: "center" }}>
-            <span className="section-kicker" style={{ color: "#38bdf8" }}>
-              {isFr ? "Recharges flexibles" : "Flexible Top-ups"}
-            </span>
-            <h2 style={{ fontSize: "clamp(24px, 3vw, 36px)", margin: "10px 0 14px", fontWeight: 700 }}>
-              {isFr ? "Packs de crédits IA additionnels" : "Add-on AI Credit Packs"}
-            </h2>
-            <p style={{ color: "var(--muted)", maxWidth: 580, margin: "0 auto 36px", fontSize: 15 }}>
-              {isFr
-                ? "Besoin d'un surcroît d'analyses ou d'exécutions d'agents ? Achetez des crédits valables sans expiration."
-                : "Need extra analytical capacity or agent executions? Purchase non-expiring credit packs at any time."}
-            </p>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, maxWidth: 960, margin: "0 auto" }}>
-              <div style={{ padding: 24, borderRadius: 16, border: "1px solid var(--border)", background: "var(--card-bg, rgba(255,255,255,0.03))", textAlign: "left" }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: "#38bdf8", textTransform: "uppercase", letterSpacing: "0.05em" }}>{isFr ? "Pack Starter" : "Starter Pack"}</span>
-                <h4 style={{ fontSize: 20, fontWeight: 700, margin: "8px 0 4px" }}>6 500 {isFr ? "crédits IA" : "AI credits"}</h4>
-                <div style={{ fontSize: 28, fontWeight: 800, margin: "12px 0" }}>$10 <span style={{ fontSize: 14, fontWeight: 500, color: "var(--muted)" }}>USD</span></div>
-                <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>{isFr ? "Idéal pour compléter un mois actif." : "Great for topping up an active month."}</p>
-                <Link href="/billing" className="button" style={{ display: "block", textAlign: "center", border: "1px solid var(--border)", fontSize: 13, padding: "8px 16px" }}>
-                  {isFr ? "Recharger" : "Top up"}
-                </Link>
-              </div>
-              <div style={{ padding: 24, borderRadius: 16, border: "1px solid #38bdf8", background: "rgba(56, 189, 248, 0.04)", textAlign: "left", position: "relative" }}>
-                <span style={{ position: "absolute", top: -10, right: 20, background: "#38bdf8", color: "#0b1120", fontSize: 11, fontWeight: 700, padding: "2px 10px", borderRadius: 9999 }}>{isFr ? "Populaire" : "Popular"}</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: "#38bdf8", textTransform: "uppercase", letterSpacing: "0.05em" }}>{isFr ? "Pack Growth" : "Growth Pack"}</span>
-                <h4 style={{ fontSize: 20, fontWeight: 700, margin: "8px 0 4px" }}>25 000 {isFr ? "crédits IA" : "AI credits"}</h4>
-                <div style={{ fontSize: 28, fontWeight: 800, margin: "12px 0" }}>$35 <span style={{ fontSize: 14, fontWeight: 500, color: "var(--muted)" }}>USD</span></div>
-                <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>{isFr ? "Pour les campagnes et automatisations intenses." : "For intensive campaigns and workflows."}</p>
-                <Link href="/billing" className="button button-primary" style={{ display: "block", textAlign: "center", fontSize: 13, padding: "8px 16px" }}>
-                  {isFr ? "Recharger" : "Top up"}
-                </Link>
-              </div>
-              <div style={{ padding: 24, borderRadius: 16, border: "1px solid var(--border)", background: "var(--card-bg, rgba(255,255,255,0.03))", textAlign: "left" }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: "#38bdf8", textTransform: "uppercase", letterSpacing: "0.05em" }}>{isFr ? "Pack Scale" : "Scale Pack"}</span>
-                <h4 style={{ fontSize: 20, fontWeight: 700, margin: "8px 0 4px" }}>65 000 {isFr ? "crédits IA" : "AI credits"}</h4>
-                <div style={{ fontSize: 28, fontWeight: 800, margin: "12px 0" }}>$80 <span style={{ fontSize: 14, fontWeight: 500, color: "var(--muted)" }}>USD</span></div>
-                <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>{isFr ? "Volume maximal avec tarif préférentiel." : "Maximum volume with preferential rate."}</p>
-                <Link href="/billing" className="button" style={{ display: "block", textAlign: "center", border: "1px solid var(--border)", fontSize: 13, padding: "8px 16px" }}>
-                  {isFr ? "Recharger" : "Top up"}
-                </Link>
-              </div>
-            </div>
+      <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
+        <div className="page-shell" style={{ textAlign: "center" }}>
+          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : "AI credit packs"}</h2>
+          <p style={{ color: "var(--muted)", marginBottom: 20 }}>
+            {isFr ? "Prix live actuels. Les candidats 19,99 $ et 69,99 $, et le pack Scale, attendent l’approbation de Paul." : "Current live prices. Candidate 19.99 and 69.99 prices, and the Scale pack, await Paul’s approval."}
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
+            {[
+              ["Starter", "6 500", "10 CAD"],
+              ["Growth", "25 000", "35 CAD"],
+              ["Scale", "65 000", "80 CAD"],
+            ].map(([name, credits, price]) => (
+              <article key={name} className="price-card">
+                <span>{name}</span>
+                <h3>{credits} {isFr ? "crédits" : "credits"}</h3>
+                <p style={{ fontSize: 24, fontWeight: 800 }}>{price}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
@@ -179,42 +244,13 @@ export function PricingContent() {
         <div className="page-shell faq-grid">
           <div>
             <span className="section-kicker">{t.faq.kicker}</span>
-            <h2>{t.faq.title}</h2>
+            <h2>{isFr ? "Tout ce qu’il faut savoir sur les abonnements." : "What you need to know about subscriptions."}</h2>
             <p>{t.faq.subtitle}</p>
-            <a href={`mailto:${t.faq.contactCta}`}>
-              {t.faq.contactCta} <ArrowRight size={15} />
-            </a>
           </div>
           <div className="faq-list">
-            {t.faq.items.map(({ question, answer }) => (
+            {faqs.map(([question, answer]) => (
               <details key={question}>
-                <summary>
-                  {question}
-                  <span>+</span>
-                </summary>
-                <p>{answer}</p>
-              </details>
-            ))}
-            {(isFr ? [
-              ["Que comprend l’essai gratuit de 7 jours ?", "Le code local prépare un essai de 7 jours uniquement avec une clé Stripe de test. La production Live n’active pas cet essai dans la passerelle actuelle. Aucune publication commerciale n’est faite avant approbation."],
-              ["Dois-je fournir une carte bancaire ?", "En mode test, Stripe peut collecter le moyen de paiement seulement s’il est requis. Le moyen de paiement n’est jamais saisi dans Avenqo. Le comportement Live n’est pas certifié ici."],
-              ["Quand serai-je facturé ?", "Le catalogue officiel reste 29,99 $ et 49,99 $ CAD par mois. La grille 39,99 $ / 89,99 $ est une proposition, pas un tarif publié."],
-              ["Comment fonctionnent les crédits IA ?", "Les crédits inclus sont 6 500 pour Base et 20 000 pour Professional. Le pack de 25 000 crédits est un complément. La consommation réelle s’affiche depuis le registre de crédits."],
-              ["Les appels téléphoniques sont-ils inclus ?", "La téléphonie n’est pas une consommation illimitée. Les minutes doivent rester plafonnées et séparées des crédits IA."],
-              ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
-            ] : [
-              ["What does the 7-day free trial include?", "Local code prepares a 7-day trial only with a Stripe test key. Live production does not enable that trial in the current gateway. Nothing is published before approval."],
-              ["Do I need a credit card?", "In test mode, Stripe may collect a payment method only if required. Card details are never entered in Avenqo. Live behavior is not certified here."],
-              ["When will I be billed?", "The official catalog remains 29.99 and 49.99 CAD per month. The 39.99 / 89.99 grid is a proposal, not a published price."],
-              ["How do AI credits work?", "Included credits are 6,500 for Base and 20,000 for Professional. The 25,000-credit pack is an add-on. Live consumption comes from the credit ledger."],
-              ["Are phone calls included?", "Telephony is not unlimited. Minutes must stay capped and separate from AI credits."],
-              ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
-            ]).map(([question, answer]) => (
-              <details key={question}>
-                <summary>
-                  {question}
-                  <span>+</span>
-                </summary>
+                <summary>{question}<span>+</span></summary>
                 <p>{answer}</p>
               </details>
             ))}
@@ -226,19 +262,16 @@ export function PricingContent() {
         <div className="page-shell final-cta-inner">
           <div>
             <span>{t.finalCta.label}</span>
-            <h2>{t.finalCta.title}</h2>
+            <h2>{isFr ? "Créez votre espace Avenqo." : "Create your Avenqo workspace."}</h2>
           </div>
           <div>
-                <Link className="button white-button" href="/signup">
-              {t.finalCta.tryFree} <ArrowRight size={17} />
+            <Link className="button white-button" href={signupHref("professional", interval, locale)}>
+              {isFr ? "Essai gratuit 7 jours" : "7-day free trial"} <ArrowRight size={17} />
             </Link>
-            <Link className="text-link" href="/contact">
-              {t.finalCta.scheduleDemo}
-            </Link>
+            <Link className="text-link" href="/contact">{isFr ? "Demander un devis" : "Request a quote"}</Link>
           </div>
         </div>
       </section>
-
       <SiteFooter />
     </main>
   );

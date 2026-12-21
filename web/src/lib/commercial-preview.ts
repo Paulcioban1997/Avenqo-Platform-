@@ -1,0 +1,18 @@
+/** Proposed commercial grid for the local pricing preview. Not the live Stripe catalog. */
+
+export const COMMERCIAL_PREVIEW = {
+  applied: false,
+  currency: "CAD",
+  base: { monthly: 39.99, annual: 399.99, savings: 79.89, monthlyEquivalent: 33.33 },
+  professional: { monthly: 89.99, annual: 899.99, savings: 179.89, monthlyEquivalent: 75 },
+  enterprise: { monthly: 249.99, annual: 2499.99, savings: 499.89, monthlyEquivalent: 208.33 },
+} as const;
+
+export type BillingInterval = "month" | "year";
+
+export function formatCad(amount: number, locale: string): string {
+  return new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", {
+    style: "currency",
+    currency: "CAD",
+  }).format(amount);
+}

@@ -3,6 +3,8 @@
 Date: 2026-12-21 America/Toronto  
 SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
 SHA d’audit local: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`  
+SHA de reprise: `003831e6a41634d9ab914bf33d60be6159e1f664`  
+SHA de cette passe: lire `git rev-parse HEAD` après le commit local  
 Décision: **NO-GO**
 
 Ce dossier local prépare ACPG-96. Il n’autorise ni Sandbox ni Production.
@@ -37,7 +39,9 @@ Super Admin Zero Access conservé. La nouvelle route `/api/v1/platform/profitabi
 
 ## Parcours client
 
-Inscription, onboarding, modules, checkout Stripe et essai existent dans le code. L’essai de 7 jours n’est branché que pour Stripe test / sandbox. Certification Stripe Test Mode complète: **BLOCKED**, clés absentes localement. Aucun prélèvement.
+Inscription, onboarding, modules, checkout Stripe et essai existent dans le code. La page locale `/pricing` montre l’aperçu candidat 39,99 / 89,99 / à partir de 249,99, avec sélecteur mensuel/annuel. L’inscription conserve plan, périodicité, langue et devise. Le montant facturé reste le catalogue officiel mensuel. L’essai de 7 jours n’est branché que pour Stripe test / sandbox, et le checkout test exige maintenant une carte. Certification Stripe Test Mode complète: **BLOCKED**, clés absentes localement. Aucun prélèvement.
+
+Pack Scale candidat: 65 000 crédits pour 109,99 CAD, non appliqué. Plafonds vocaux candidats non appliqués: Base 30 minutes, Professional 90 minutes. Quotas 10 / 50 Gio non activés: stockage objet non prouvé.
 
 ## Support
 
@@ -56,6 +60,8 @@ Production et avenqo.ca: inchangés.
 | Catalogue et Stripe inchangés | PASS local |
 | Factures réelles | BLOCKED |
 | Prix candidats approuvés par Paul | BLOCKED |
+| Pack Scale 109,99 CAD | BLOCKED, soumis à Paul |
+| Plafonds vocaux 30 / 90 | BLOCKED, soumis à Paul |
 | Quotas commerciaux approuvés | BLOCKED |
 | Stripe Test Mode bout en bout | BLOCKED |
 | Phase 8 distante | BLOCKED, preview 410, suite désormais opt-in |

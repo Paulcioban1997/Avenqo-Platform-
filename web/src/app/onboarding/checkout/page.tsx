@@ -101,6 +101,7 @@ export default function OnboardingCheckoutPage() {
   const selectedPlanCode = state.subscription?.selected_plan || "professional";
   const planName = selectedPlanCode === "base" ? "Base" : "Professional";
   const planPrice = selectedPlanCode === "base" ? "29,99 $ CAD" : "49,99 $ CAD";
+  const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
 
   return (
     <OnboardingWizardLayout
@@ -123,7 +124,7 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="text-right">
               <span className="text-2xl font-extrabold text-white">{planPrice}</span>
-              <span className="text-xs text-slate-400 block">{t("par mois", "per month")}</span>
+              <span className="text-xs text-slate-400 block">{t("par mois, catalogue officiel", "per month, official catalog")}</span>
             </div>
           </div>
 
@@ -138,7 +139,9 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
-              <span>{t("Mensuel automatique · Résiliable à tout moment", "Automatic monthly · Cancel anytime")}</span>
+              <span>{billingCycle === "annual"
+                ? t("Périodicité annuelle retenue · prélèvement annuel non activé", "Yearly period selected · annual charge not enabled")
+                : t("Mensuel automatique · Résiliable à tout moment", "Automatic monthly · Cancel anytime")}</span>
             </div>
           </div>
 

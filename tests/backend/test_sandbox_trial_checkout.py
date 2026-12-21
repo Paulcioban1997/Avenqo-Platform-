@@ -31,12 +31,12 @@ def _capture_checkout(monkeypatch, api_key: str, *, trial_days: int | None = 7) 
     return params
 
 
-def test_sandbox_test_mode_checkout_has_seven_day_trial_without_required_card(monkeypatch):
+def test_sandbox_test_mode_checkout_has_seven_day_trial_and_requires_card(monkeypatch):
     params = _capture_checkout(monkeypatch, "sk_test_sandbox")
 
     assert params["subscription_data"]["trial_period_days"] == 7
     assert params["subscription_data"]["trial_settings"]["end_behavior"]["missing_payment_method"] == "cancel"
-    assert params["payment_method_collection"] == "if_required"
+    assert params["payment_method_collection"] == "always"
 
 
 def test_live_mode_checkout_does_not_inherit_sandbox_trial(monkeypatch):

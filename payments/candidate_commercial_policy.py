@@ -39,7 +39,10 @@ CANDIDATE_TRIAL_CREDITS = {"base": 1_000, "professional": 3_000}
 CANDIDATE_PACKS_CAD = {
     "credits_6500": Decimal("19.99"),
     "credits_25000": Decimal("69.99"),
+    "credits_65000": Decimal("109.99"),
 }
+CANDIDATE_VOICE_MINUTES = {"base": 30, "professional": 90}
+CANDIDATE_STORAGE_REQUIRES_OBJECT_STORE = True
 CANDIDATE_ADDONS_CAD = {
     "extra_user_month": Decimal("9.99"),
     "extra_module_month": Decimal("14.99"),
@@ -72,6 +75,8 @@ def candidate_policy_view() -> dict[str, object]:
         ],
         "trial_credits": dict(CANDIDATE_TRIAL_CREDITS),
         "packs_cad": {code: float(price) for code, price in CANDIDATE_PACKS_CAD.items()},
+        "voice_minutes": dict(CANDIDATE_VOICE_MINUTES),
+        "storage_requires_object_store": CANDIDATE_STORAGE_REQUIRES_OBJECT_STORE,
         "addons_cad": {code: float(price) for code, price in CANDIDATE_ADDONS_CAD.items()},
         "live_catalog_unchanged": True,
         "stripe_unchanged": True,

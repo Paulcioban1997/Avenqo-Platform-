@@ -19,6 +19,7 @@ import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { readSignupIntent } from "@/lib/signup-intent";
 
 export default function OnboardingSubscriptionPage() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function OnboardingSubscriptionPage() {
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
   const [selectedPlan, setSelectedPlan] = useState<"base" | "professional">("professional");
   const [currency, setCurrency] = useState("CAD");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm"]);
 
   useEffect(() => {
@@ -48,10 +50,21 @@ export default function OnboardingSubscriptionPage() {
           if (data.modules?.selected_modules) {
             setSelectedModules(data.modules.selected_modules);
           }
-          if (data.company_info?.country !== "Canada") {
+          if (data.subscription?.billing_cycle === "annual") {
+            setBillingCycle("annual");
+          }
+          if (data.subscription?.currency) {
+            setCurrency(data.subscription.currency);
+          } else if (data.company_info?.country !== "Canada") {
             setCurrency("USD");
           }
         }
+        const intent = readSignupIntent();
+        if (intent?.plan === "base" || intent?.plan === "professional") {
+          setSelectedPlan(intent.plan);
+        }
+        if (intent?.interval === "year") setBillingCycle("annual");
+        if (intent?.currency) setCurrency(intent.currency);
       } catch (err) {
         console.error("Erreur de chargement plan:", err);
       } finally {
@@ -74,7 +87,7 @@ export default function OnboardingSubscriptionPage() {
         headers,
         body: JSON.stringify({
           plan_code: selectedPlan,
-          billing_cycle: "monthly",
+          billing_cycle: billingCycle,
           currency: currency,
         }),
       });
@@ -121,6 +134,13 @@ export default function OnboardingSubscriptionPage() {
             </div>
           </div>
         )}
+
+        <p className="text-xs text-slate-300">
+          {t(
+            `Périodicité retenue: ${billingCycle === "annual" ? "annuelle" : "mensuelle"}. Le paiement Stripe actuel reste le catalogue mensuel officiel tant que la grille annuelle n’est pas approuvée.`,
+            `Selected period: ${billingCycle === "annual" ? "yearly" : "monthly"}. Current Stripe checkout stays on the official monthly catalog until the annual grid is approved.`,
+          )}
+        </p>
 
         {/* Currency Switcher */}
         <div className="flex items-center justify-end gap-2 text-xs">

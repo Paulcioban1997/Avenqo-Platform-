@@ -35,6 +35,7 @@ Ces prix sont ceux de la grille candidate. L’audit montre qu’ils tiennent l�
 |---|---|---|
 | Pack 6 500 | 19,99 | Remplace 10 CAD seulement après approbation |
 | Pack 25 000 | 69,99 | Remplace 35 CAD et l’alias 25 CAD |
+| Pack Scale 65 000 | 109,99 | Prix candidat calculé pour viser 70 %; non appliqué |
 | Utilisateur supplémentaire | 9,99 / mois | Ne contourne pas les modules |
 | Module supplémentaire | 14,99 / mois | Interdit sans changement commercial approuvé |
 | 10 Gio supplémentaires | 9,99 / mois | Seulement si le coût objet reste sous le budget |
@@ -42,14 +43,18 @@ Ces prix sont ceux de la grille candidate. L’audit montre qu’ils tiennent l�
 
 ## Essai
 
-Recommandation non appliquée: Base 1 000 crédits, Professional 3 000, Enterprise selon accord. Le code actuel n’active l’essai de 7 jours qu’avec Stripe test / sandbox. La production Live ne doit pas être décrite comme offrant déjà cet essai.
+Recommandation non appliquée: Base 1 000 crédits, Professional 3 000, Enterprise selon accord. Le code actuel n’active l’essai de 7 jours qu’avec Stripe test / sandbox. La carte est désormais exigée sur ce checkout test. La certification Stripe Test Mode bout en bout reste bloquée sans clés test locales. La production Live ne doit pas être décrite comme offrant déjà cet essai.
+
+## Voix
+
+Plafonds candidats non appliqués: Base 30 minutes, Professional 90 minutes. Les minutes incluses ne doivent pas être illimitées. Un système prépayé reste à approuver avant activation.
 
 ## Ce qui ne change pas sans Paul
 
 - Prix Stripe
 - Droits des entreprises existantes
 - Landing sandbox.avenqo.ca et avenqo.ca
-- Page locale `/pricing`, qui continue d’afficher le catalogue officiel
+- Page locale `/pricing`, qui affiche un aperçu candidat non appliqué; le catalogue officiel et Stripe restent 29,99 / 49,99
 
 ## Landing demandée
 

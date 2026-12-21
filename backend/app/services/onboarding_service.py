@@ -506,6 +506,8 @@ class OnboardingService:
             },
             subscription={
                 "selected_plan": plan_code,
+                "billing_cycle": draft.get("selected_plan", {}).get("billing_cycle") or "monthly",
+                "currency": draft.get("selected_plan", {}).get("currency") or (company.currency_code if company else "CAD"),
                 "status": subscription_status,
                 "stripe_confirmed": stripe_confirmed,
                 "plans": [

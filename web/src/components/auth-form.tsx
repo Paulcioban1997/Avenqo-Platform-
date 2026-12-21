@@ -8,6 +8,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { RegionLanguageSelector } from "./region-language-selector";
 import { ThemeToggle } from "./theme-toggle";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { resolveLocaleCode } from "@/lib/i18n/locales";
+import { writeSignupIntent } from "@/lib/signup-intent";
 import { hasExplicitLocaleThisSession, reconcileLoginLocale } from "@/lib/i18n/locale-persistence";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
@@ -82,6 +84,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [plans, setPlans] = useState<RegistrationPlan[]>([]);
   const [chosenPlan, setChosenPlan] = useState("");
+  const [chosenInterval, setChosenInterval] = useState<"month" | "year">("month");
+  const [chosenCurrency, setChosenCurrency] = useState(localeDefaults?.currency || "CAD");
   const [chosenModules, setChosenModules] = useState<string[]>([]);
   const [timezone, setTimezone] = useState("");
   useEffect(() => {
@@ -95,7 +99,20 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         if (!response.ok) throw new Error('catalog_unavailable');
         const data: RegistrationPlan[] = await response.json();
         if (!controller.signal.aborted) {
-          const requestedPlan = new URLSearchParams(window.location.search).get("plan");
+          const requested = new URLSearchParams(window.location.search);
+          const requestedPlan = requested.get("plan");
+          const requestedInterval = requested.get("interval") === "year" ? "year" : "month";
+          const requestedCurrency = requested.get("currency") || "CAD";
+          const requestedLang = requested.get("lang");
+          setChosenInterval(requestedInterval);
+          setChosenCurrency(requestedCurrency);
+          if (requestedLang) setLocale(resolveLocaleCode(requestedLang), { explicit: true });
+          writeSignupIntent({
+            plan: requestedPlan,
+            interval: requestedInterval,
+            currency: requestedCurrency,
+            lang: requestedLang || locale,
+          });
           setPlans(data);
           setChosenPlan(current =>
             data.find(plan => plan.code === current)?.code ??
@@ -404,7 +421,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     </label>
                     <label className="auth-field">
                       <span>{locale === "en" ? "Currency" : "Devise"}</span>
-                      <select name="currency_code" defaultValue={localeDefaults?.currency} required>
+                      <select name="currency_code" value={chosenCurrency} onChange={event => setChosenCurrency(event.target.value)} required>
                         {[...new Set(CANONICAL_LOCALES.map(item => item.currency))].map(currency => {
                           const name = currencyNames?.of(currency);
                           return <option key={currency} value={currency}>{name ? `${currency} – ${name}` : currency}</option>;
@@ -429,6 +446,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                       </select>
                     </label>
                   </div>
+                  <p className="text-sm text-slate-600">{locale.startsWith("fr")
+                    ? `Offre retenue: ${chosenPlan || "—"} · périodicité ${chosenInterval === "year" ? "annuelle" : "mensuelle"} · CAD. Le montant facturé reste celui du catalogue officiel tant que la nouvelle grille n’est pas approuvée.`
+                    : `Selected offer: ${chosenPlan || "—"} · ${chosenInterval === "year" ? "yearly" : "monthly"} · CAD. The billed amount stays on the official catalog until the new grid is approved.`}</p>
                   {registrationPlan?.requires_sales_contact && <Link href="/contact" className="text-sm underline">{locale === "en" ? "Contact sales" : "Contacter les ventes"}</Link>}
                   <label className="auth-field"><span>{locale === "en" ? "Timezone" : "Fuseau horaire"}</span><input name="timezone" value={timezone} onChange={event => setTimezone(event.target.value)} required /></label>
                   <fieldset className="space-y-2"><legend className="text-sm font-semibold">{t.navigation.agentsAi} · {chosenModules.length}/{registrationPlan?.module_limit ?? '∞'}</legend><div className="grid gap-2 sm:grid-cols-2">{registrationPlan?.modules.map(module => <label key={module.key} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chosenModules.includes(module.key)} disabled={!module.selectable || !chosenModules.includes(module.key) && registrationPlan.module_limit != null && chosenModules.length >= registrationPlan.module_limit} onChange={event => setChosenModules(event.target.checked ? [...chosenModules, module.key] : chosenModules.filter(key => key !== module.key))} /><span>{module.display_name}</span></label>)}</div></fieldset>

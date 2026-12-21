@@ -197,7 +197,7 @@ class StripeGateway:
             **tax_options,
         )
         if self._api_key.startswith("sk_test_") and trial_days is not None:
-            params["payment_method_collection"] = "if_required"
+            params["payment_method_collection"] = "always"
         extra_kwargs = {"idempotency_key": idempotency_key} if idempotency_key else {}
         try:
             checkout = (

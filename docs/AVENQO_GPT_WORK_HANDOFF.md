@@ -8,8 +8,9 @@ Ce fichier est autonome. Il ne dépend pas du disque Windows local.
 - Branche: `cursor/avenqo-v3-certification-closeout-9d53`
 - SHA de départ de cette passe: `c9fd4098622d5901b9c7ad35f20f9d262217a308`
 - SHA du commit d’audit: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`
-- SHA final: lire `git rev-parse HEAD` sur cette branche locale. Le commit précédent de handoff est `bc9c1a95d5b313bdf0049c0ae7c8d2bdd57906ad`. La branche n’est pas poussée.
-- Remote: ne pas pousser, merger ni déployer sans autorisation de Paul.
+- SHA de reprise vérifié: `003831e6a41634d9ab914bf33d60be6159e1f664`
+- SHA final: lire `git rev-parse HEAD` sur cette branche locale. La branche n’est pas poussée.
+- Remote: ne pas pousser, merger ni déployer sans autorisation de Paul. La branche de reprise n’existe pas encore sur origin.
 
 ## État
 
@@ -31,6 +32,13 @@ Publication **NO-GO**. FULL GREEN non déclaré. Catalogue live: Base 29,99 CAD,
 - `backend/app/core/platform_privacy.py`
 - `web/src/components/admin/platform-sections.tsx`
 - `web/src/components/pricing-content.tsx`
+- `web/src/lib/commercial-preview.ts`
+- `web/src/lib/signup-intent.ts`
+- `web/src/components/auth-form.tsx`
+- `web/src/app/onboarding/subscription/page.tsx`
+- `web/src/app/onboarding/checkout/page.tsx`
+- `backend/app/services/stripe_gateway.py`
+- `backend/app/services/onboarding_service.py`
 - `tests/remote_certification_guard.py`
 - tests Phase 8/9 gardés
 - docs d’audit commercial listés plus bas
@@ -44,6 +52,12 @@ Publication **NO-GO**. FULL GREEN non déclaré. Catalogue live: Base 29,99 CAD,
 - Phase 8 et 9: skipped sans opt-in
 - Vitest `web/tests/platform-console.test.tsx`: 29 passed
 
+Passe pricing locale:
+- pytest ciblé plans, politique candidate, checkout test, onboarding: 20 passed
+- Vitest aperçu et intention d’inscription: 2 passed
+- `tsc --noEmit`: passé
+- Navigateur local `127.0.0.1:3000`: annuel 399,99 et équivalent Enterprise 208,33; inscription `/signup?plan=base&interval=year&lang=fr&currency=CAD`
+
 Les 3 845 pytest et 826 Vitest de la certification précédente n’ont pas été relancés en entier ici.
 
 ## Certifié localement auparavant
@@ -54,8 +68,11 @@ Quotas fichier 250 Mio, crédits live, Zero Access, Command Center Avenqo, phase
 
 - Factures réelles
 - Approbation tarifaire
-- Quotas 10/50 Gio
-- Stripe Test Mode bout en bout
+- Pack Scale 109,99 CAD
+- Plafonds vocaux 30 / 90 minutes, ou minutes prépayées
+- Quotas 10/50 Gio, stockage objet non prouvé
+- Stripe Test Mode bout en bout, clés test absentes
+- Crédits d’essai 1 000 / 3 000, non appliqués
 - Flutter
 - CI GitHub
 - Déploiement Sandbox
@@ -71,9 +88,10 @@ Restantes 15 / 88 sur ACPG-2. ACPG-96: dossier local NO-GO. ACPG-66 et la partie
 1. Approuver ou corriger 39,99 / 89,99 / 249,99 et les annuels.
 2. Approuver packs 19,99 et 69,99.
 3. Approuver stockage 10 / 50 Gio seulement avec stockage objet.
-4. Plafonner les minutes vocales.
-5. Autoriser ou non un push, une CI, un déploiement Sandbox.
-6. Ne pas publier sur avenqo.ca avant ces décisions.
+4. Approuver ou corriger le pack Scale à 109,99 CAD.
+5. Approuver les plafonds vocaux Base 30 / Professional 90, ou un prépaiement.
+6. Autoriser ou non un push, une CI, un déploiement Sandbox.
+7. Ne pas publier sur avenqo.ca avant ces décisions et le GO final.
 
 ## Reprise locale
 
@@ -111,4 +129,4 @@ Pas de push, merge, déploiement, paiement, Stripe Live, Vercel, Production, ave
 
 ## Prompt GPT Work
 
-Tu reprends AVENQO sur `cursor/avenqo-v3-certification-closeout-9d53`. Lis ce fichier et les cinq documents commerciaux. Ne recommence pas les phases déjà validées. Conserve le catalogue 29,99 / 49,99 tant que Paul n’a pas approuvé la grille candidate. N’invente aucun coût. N’exécute pas Phase 9 contre avenqo.ca. Ne pousse, ne merge, ne déploie pas. Ne modifie pas JARVIS, PMC AI Engineering, FISQORA ni JAVENO. Termine seulement le travail local encore ouvert: factures si Paul les fournit, certification Stripe Test si les clés test sont fournies, Flutter si le SDK est installé. Garde NO-GO tant que ces preuves manquent.
+Tu reprends AVENQO sur `cursor/avenqo-v3-certification-closeout-9d53`. Lis ce fichier et les cinq documents commerciaux. Ne recommence pas les phases déjà validées. Conserve le catalogue 29,99 / 49,99 tant que Paul n’a pas approuvé la grille candidate. L’aperçu local `/pricing` peut montrer 39,99 / 89,99 / 249,99, sans changer Stripe. N’invente aucun coût. N’exécute pas Phase 9 contre avenqo.ca. Ne pousse, ne merge, ne déploie pas. Ne modifie pas JARVIS, PMC AI Engineering, FISQORA ni JAVENO. Termine seulement le travail local encore ouvert: factures si Paul les fournit, certification Stripe Test si les clés test sont fournies, Flutter si le SDK est installé. Garde NO-GO tant que ces preuves manquent.
