@@ -1,5 +1,9 @@
 # AVENQO — dossier de publication commerciale
 
+## 2026-12-21 — Stripe Test and Cron CI follow-up (newer evidence)
+
+See [AVQ-CERT-001 BILLING / LOYALTY evidence](certification/AVQ_CERT_001_BILLING_LOYALTY_20261221.md). Stripe Test provider catalogue now has all four exclusive CAD Base/Professional recurring prices, real Québec tax calculation (39.99 + 5.99 = 45.98 CAD), and a provider-only unpaid trial Checkout session. No real payment or activation. Railway Sandbox annual/legacy map configured without deploy; monthly mappings and automatic-tax activation still gated. Latest unified candidate code SHA `4c594e6fe9d1470616e38e581fb43eda39750d00` adds the landing and pricing monthly/annual CAD toggle, comparison and theme-scoped styling plus pure loyalty proposal policy. Not deployed; no real browser screenshots or complete 44-language translation. BILLING 3 provider PASS / 2 FAIL / 9 BLOCKED / 6 NOT_RUN. Professional module and paid-extra limits need reconciliation without changing existing contracts. LOYALTY not fully implemented; no reward financial grants. PR #254 readiness-fixture fix `f545ac1834488d571ddc272b41eb75f1e4aa0bdf` fast Backend gate PASS; GitGuardian PASS (2 commits, no secrets); native security/SBOM PASS; paid CrowdStrike scan BLOCKED; final backend CI pending at evidence capture. No merge, no redeploy, no Production, no change to counter 73/88.
+
 Date: 2026-12-21 America/Toronto  
 Branche: `cursor/avenqo-commercial-release-9d53`  
 Décision: **NO-GO Sandbox tant que CI, Price IDs et déploiement ne sont pas prouvés. NO-GO Production.**
