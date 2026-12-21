@@ -11,7 +11,7 @@ Ce fichier est autonome. Il ne dépend pas du disque Windows local.
 - SHA du commit d’audit: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`
 - SHA de reprise vérifié: `003831e6a41634d9ab914bf33d60be6159e1f664`
 - SHA du commit pricing local: `431f4a69fb7535e9b0e939c89b50ff93efbcfb9b`
-- SHA final: lire `git rev-parse HEAD`. Cette note de SHA est le commit suivant. La branche n’est pas poussée.
+- SHA final: `bab9f425b37fd95e4d92bb7783fd357c5b6a3c69` au moment de cette note. Si un commit documentaire suit, lire `git rev-parse HEAD`. La branche n’est pas poussée.
 - Remote: ne pas pousser, merger ni déployer sans autorisation de Paul. La branche de reprise n’existe pas encore sur origin.
 
 ## État
