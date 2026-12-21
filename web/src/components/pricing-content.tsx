@@ -36,10 +36,10 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["2 modules IA", "6 500 crédits IA / mois", "3 utilisateurs · 1 site"]
-          : ["2 AI modules", "6,500 AI credits / month", "3 users · 1 site"],
+          ? ["2 modules métier au choix", "6 500 crédits IA / mois", "Jusqu’à 3 utilisateurs · 1 site", "IA Central incluse", "Support standard"]
+          : ["2 business modules of your choice", "6,500 AI credits / month", "Up to 3 users · 1 site", "IA Central included", "Standard support"],
         href: signupHref("base", interval, locale),
-        action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
+        action: isFr ? "Essai gratuit 7 jours" : "7-day free trial",
         featured: false,
       },
       {
@@ -52,10 +52,10 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["5 modules IA", "20 000 crédits IA / mois", "10 utilisateurs · 3 sites"]
-          : ["5 AI modules", "20,000 AI credits / month", "10 users · 3 sites"],
+          ? ["Jusqu’à 5 modules métier au choix", "20 000 crédits IA / mois", "Jusqu’à 10 utilisateurs · 3 sites", "IA Central et agents IA", "Support prioritaire"]
+          : ["Up to 5 business modules of your choice", "20,000 AI credits / month", "Up to 10 users · 3 sites", "IA Central and AI agents", "Priority support"],
         href: signupHref("professional", interval, locale),
-        action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
+        action: isFr ? "Essai gratuit 7 jours" : "7-day free trial",
         featured: true,
       },
       {
@@ -68,10 +68,10 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(ent.savings, locale)} par année` : `Save ${formatCad(ent.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(ent.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(ent.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["Modules selon contrat", "Crédits IA personnalisés", "Gouvernance avancée"]
-          : ["Modules by contract", "Custom AI credits", "Advanced governance"],
-        href: signupHref("enterprise", interval, locale),
-        action: isFr ? "Configurer mon entreprise" : "Configure my company",
+          ? ["Modules selon contrat", "Crédits IA personnalisés", "Utilisateurs et sites selon contrat", "Connecteurs selon contrat", "Gouvernance et SLA contractuels"]
+          : ["Modules by contract", "Custom AI credits", "Users and sites by contract", "Connectors by contract", "Contractual governance and SLA"],
+        href: `/contact?${new URLSearchParams({ plan: "enterprise", interval, lang: locale }).toString()}`,
+        action: isFr ? "Demander un devis" : "Request a quote",
         featured: false,
       },
     ];
@@ -104,7 +104,7 @@ export function PricingContent() {
       ];
 
   return (
-    <main>
+    <main className="avq-commercial-pricing">
       <Header />
       <section className="section pricing-page-hero" style={{ paddingTop: 140, paddingBottom: 28 }}>
         <div className="page-shell" style={{ textAlign: "center", maxWidth: 760, margin: "0 auto" }}>
@@ -112,13 +112,13 @@ export function PricingContent() {
             {isFr ? "Choisissez le plan qui propulse votre entreprise." : "Choose the plan that moves your company forward."}
           </h1>
           <p style={{ color: "var(--muted)", marginBottom: 22 }}>
-            {isFr ? "7 jours d’essai gratuit · Tarifs CAD avant taxes" : "7-day free trial · CAD prices before tax"}
+            {isFr ? "Tarifs CAD avant taxes · Total taxes comprises présenté avant confirmation" : "CAD prices before tax · Tax-inclusive total shown before confirmation"}
           </p>
-          <div role="group" aria-label={isFr ? "Périodicité" : "Billing period"} style={{ display: "inline-flex", padding: 4, borderRadius: 999, background: "#f3f4f6", gap: 4 }}>
-            <button type="button" aria-pressed={!annual} onClick={() => setInterval("month")} style={{ border: 0, borderRadius: 999, padding: "8px 18px", fontWeight: 700, background: !annual ? "#fff" : "transparent", color: "#111827", boxShadow: !annual ? "0 1px 2px rgba(0,0,0,.08)" : "none" }}>
+          <div role="group" className="avq-billing-period" aria-label={isFr ? "Périodicité" : "Billing period"}>
+            <button type="button" aria-pressed={!annual} onClick={() => setInterval("month")}>
               {isFr ? "Mensuel" : "Monthly"}
             </button>
-            <button type="button" aria-pressed={annual} onClick={() => setInterval("year")} style={{ border: 0, borderRadius: 999, padding: "8px 18px", fontWeight: 700, background: annual ? "#fff" : "transparent", color: annual ? "#111827" : "#6b7280" }}>
+            <button type="button" aria-pressed={annual} onClick={() => setInterval("year")}>
               {isFr ? "Annuel · Économisez" : "Yearly · Save"}
             </button>
           </div>
@@ -130,6 +130,7 @@ export function PricingContent() {
           <div className="pricing-grid">
             {plans.map((plan) => (
               <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`}>
+                {plan.featured && <span className="avq-pricing-recommended">{isFr ? "Recommandé" : "Recommended"}</span>}
                 <span>{plan.tier}</span>
                 <h3>{plan.title}</h3>
                 {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{isFr ? "À partir de" : "From"}</div>}
@@ -147,7 +148,7 @@ export function PricingContent() {
                 <Link
                   href={plan.href}
                   className="button button-primary"
-                  onClick={() => writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null })}
+                  onClick={() => { if (plan.code !== "enterprise") writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null }); }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}
                 >
                   {plan.action} <ArrowRight size={16} />
@@ -157,9 +158,32 @@ export function PricingContent() {
           </div>
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
-              ? "Les abonnements déjà actifs conservent leur tarif acquis. Fichier individuel : 250 Mio."
-              : "Existing active subscriptions keep their acquired price. Individual file limit: 250 MiB."}
+              ? "Les abonnements déjà actifs conservent leur tarif acquis. Fichier individuel : 250 Mio. Les cibles cumulées de 10 Gio et 50 Gio ne sont pas encore activées."
+              : "Existing active subscriptions keep their acquired price. Individual file limit: 250 MiB. The 10 GiB and 50 GiB cumulative targets are not yet active."}
           </p>
+        </div>
+      </section>
+
+      <section className="section avq-comparison" aria-labelledby="pricing-comparison-title" style={{ paddingTop: 0, paddingBottom: 48 }}>
+        <div className="page-shell">
+          <h2 id="pricing-comparison-title">{isFr ? "Comparer les offres" : "Compare plans"}</h2>
+          <div className="avq-comparison-scroll" tabIndex={0} role="region" aria-label={isFr ? "Comparaison des forfaits" : "Plan comparison"}>
+            <table>
+              <thead><tr><th scope="col">{isFr ? "Fonctionnalité" : "Feature"}</th><th scope="col">Base</th><th scope="col">Professional</th><th scope="col">Enterprise</th></tr></thead>
+              <tbody>
+                {[
+                  [isFr ? "Modules au choix" : "Selectable modules", "2", isFr ? "Jusqu’à 5" : "Up to 5", isFr ? "Selon contrat" : "By contract"],
+                  [isFr ? "Crédits IA / mois" : "AI credits / month", "6 500", "20 000", isFr ? "Sur mesure" : "Custom"],
+                  [isFr ? "Utilisateurs inclus" : "Included users", "3", "10", isFr ? "Selon contrat" : "By contract"],
+                  [isFr ? "Sites inclus" : "Included sites", "1", "3", isFr ? "Selon contrat" : "By contract"],
+                  [isFr ? "Taille maximale par fichier" : "Maximum file size", isFr ? "250 Mio" : "250 MiB", isFr ? "250 Mio" : "250 MiB", isFr ? "250 Mio" : "250 MiB"],
+                  [isFr ? "Cible de stockage (non activée)" : "Storage target (not active)", isFr ? "10 Gio" : "10 GiB", isFr ? "50 Gio" : "50 GiB", isFr ? "Selon contrat" : "By contract"],
+                  [isFr ? "Essai" : "Trial", isFr ? "7 jours" : "7 days", isFr ? "7 jours" : "7 days", isFr ? "Selon contrat" : "By contract"],
+                  ["Support", "Standard", isFr ? "Prioritaire" : "Priority", isFr ? "Dédié" : "Dedicated"],
+                ].map(([label, base, pro, enterprise]) => <tr key={label}><th scope="row">{label}</th><td>{base}</td><td>{pro}</td><td>{enterprise}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -171,9 +195,9 @@ export function PricingContent() {
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
             {[
-              ["Starter", "credits_6500", "6 500", "19,99 $"],
-              ["Growth", "credits_25000", "25 000", "69,99 $"],
-              ["Scale", "credits_65000", "65 000", "129,99 $"],
+              ["Starter", "credits_6500", "6 500", formatCad(19.99, locale)],
+              ["Growth", "credits_25000", "25 000", formatCad(69.99, locale)],
+              ["Scale", "credits_65000", "65 000", formatCad(129.99, locale)],
             ].map(([name, code, credits, price]) => (
               <article key={code} className="price-card">
                 <span>{name}</span>

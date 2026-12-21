@@ -11,7 +11,7 @@ export const COMMERCIAL_PREVIEW = {
 export type BillingInterval = "month" | "year";
 
 export function formatCad(amount: number, locale: string): string {
-  return new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", {
+  return new Intl.NumberFormat(locale === "fr" ? "fr-CA" : locale === "en" ? "en-CA" : locale, {
     style: "currency",
     currency: "CAD",
   }).format(amount);

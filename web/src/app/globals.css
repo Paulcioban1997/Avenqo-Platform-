@@ -1094,3 +1094,33 @@ html.dark .auth-forgot-link:hover, .dark .auth-forgot-link:hover { color: #7dd3f
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* Cosmic Premium V3 commercial scope; do not change dashboard buttons. */
+.avq-commercial-pricing { background: var(--canvas); color: var(--text-primary); }
+.avq-commercial-pricing .pricing-grid { align-items: stretch; gap: 20px; }
+.avq-commercial-pricing .price-card { display: flex; flex-direction: column; min-width: 0; background: var(--surface); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: 16px; box-shadow: 0 8px 24px rgb(0 69 150 / .06); }
+.avq-commercial-pricing .price-card > span { color: var(--blue-dark); }
+.dark .avq-commercial-pricing .price-card > span { color: #78baff; }
+.avq-commercial-pricing .price-card li { color: var(--text-secondary); }
+.avq-commercial-pricing .price-card li svg { flex-shrink: 0; }
+.avq-commercial-pricing .price-card.featured-price { background: linear-gradient(155deg,#091b34,#060c1a); color: #f6f9ff; border: 2px solid #0076ff; box-shadow: 0 12px 32px rgb(0 118 255 / .24); }
+.avq-commercial-pricing .featured-price li { color: #e4eeff; }
+.avq-commercial-pricing .featured-price > span, .avq-commercial-pricing .featured-price h3 { color: #90c7ff; }
+.avq-commercial-pricing .price-card > a { margin-top: auto; }
+.avq-commercial-pricing .price-card:not(.featured-price) > a { background: #075fc6; color: white; }
+.avq-commercial-pricing .price-card .avq-pricing-recommended, .avq-commercial-pricing .popular { position: absolute; inset-block-start: 0; inset-inline-start: 50%; inset-inline-end: auto; transform: translate(-50%,-50%); background: #075fc6; color: white; padding: 6px 12px; border-radius: 999px; text-transform: none; white-space: nowrap; }
+.avq-billing-period { display: inline-flex; gap: 4px; padding: 4px; margin: 8px 0 18px; border: 1px solid var(--border-strong); background: var(--surface); border-radius: 999px; }
+.avq-billing-period button { cursor: pointer; border: 0; color: var(--text-primary); background: transparent; padding: 9px 18px; border-radius: 999px; font-weight: 700; }
+.avq-billing-period button[aria-pressed=true] { color: #fff; background: #075fc6; box-shadow: 0 3px 12px rgb(0 118 255 / .18); }
+.avq-landing-billing { text-align: center; margin-bottom: 24px; }
+.avq-pricing-link { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); text-decoration: underline; text-underline-offset: 4px; }
+.avq-comparison h2 { font-size: clamp(22px,3vw,32px); margin-bottom: 20px; }
+.avq-comparison-scroll { overflow-x: auto; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); }
+.avq-comparison table { border-collapse: collapse; min-width: 620px; width: 100%; text-align: start; }
+.avq-comparison thead { background: var(--surface-raised); }
+.avq-comparison th, .avq-comparison td { padding: 15px; border-block-end: 1px solid var(--border-subtle); text-align: start; }
+.avq-comparison tbody th { font-weight: 600; color: var(--text-secondary); }
+.avq-comparison tr > :nth-child(3) { background: color-mix(in srgb,var(--avenqo-blue) 8%,transparent); }
+.avq-commercial-pricing .text-link { color: var(--text-primary); }
+@media(max-width: 920px) { .avq-commercial-pricing .pricing-grid { grid-template-columns: 1fr; gap: 26px; } }
+@media(max-width: 480px) { .avq-commercial-pricing .price-card { padding: 22px; } .avq-billing-period button { padding-inline: 12px; } }

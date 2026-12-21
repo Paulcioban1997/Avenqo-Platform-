@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -15,7 +16,7 @@ import { AvenqoLiveExperience } from "@/components/live-experience/avenqo-live-e
 import { SiteFooter } from "@/components/site-footer";
 import { TrustSections } from "@/components/trust-sections";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
-import { getLocalizedPlanPrice } from "@/lib/i18n/currency";
+import { COMMERCIAL_PREVIEW, formatCad, type BillingInterval } from "@/lib/commercial-preview";
 
 const moduleIcons = [
   ShoppingBag, Network, ReceiptText, FileScan, BarChart3, Megaphone,
@@ -52,38 +53,45 @@ export function LandingPage() {
   const isEn = !locale.startsWith("fr");
   const usecaseEntries = [t.usecases.direction, t.usecases.finance, t.usecases.commerce, t.usecases.operations];
 
-  const basePrice = getLocalizedPlanPrice("base", locale);
-  const proPrice = getLocalizedPlanPrice("professional", locale);
+  const [interval, setInterval] = useState<BillingInterval>("month");
+  const annual = interval === "year";
+  const period = annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois");
+  const priceFor = (code: "base" | "professional" | "enterprise") =>
+    formatCad(COMMERCIAL_PREVIEW[code][annual ? "annual" : "monthly"], locale);
+  const savingsFor = (code: "base" | "professional") => annual
+    ? (isEn ? `Save ${formatCad(COMMERCIAL_PREVIEW[code].savings, locale)} / year` : `Économisez ${formatCad(COMMERCIAL_PREVIEW[code].savings, locale)} / an`)
+    : undefined;
+  const signupFor = (plan: string) => `/signup?${new URLSearchParams({ plan, interval, lang: locale, currency: "CAD" }).toString()}`;
 
   const planTiers = [
     {
       tier: "Base",
-      price: basePrice.formatted,
-      conversionNote: basePrice.conversionNote,
-      period: isEn ? "/ month" : "/ mois",
+      price: priceFor("base"),
+      conversionNote: savingsFor("base"),
+      period,
       credits: isEn ? "6,500 AI credits included" : "6 500 crédits IA inclus",
-      action: isEn ? "Choose Base" : "Choisir Base",
-      href: "/signup?plan=base",
+      action: isEn ? "7-day free trial" : "Essai gratuit 7 jours",
+      href: signupFor("base"),
       featured: false,
     },
     {
       tier: "Professional",
-      price: proPrice.formatted,
-      conversionNote: proPrice.conversionNote,
-      period: isEn ? "/ month" : "/ mois",
+      price: priceFor("professional"),
+      conversionNote: savingsFor("professional"),
+      period,
       credits: isEn ? "20,000 AI credits included" : "20 000 crédits IA inclus",
-      action: isEn ? "Choose Professional" : "Choisir Professional",
-      href: "/signup?plan=professional",
+      action: isEn ? "7-day free trial" : "Essai gratuit 7 jours",
+      href: signupFor("professional"),
       featured: true,
     },
     {
       tier: "Enterprise",
-      price: isEn ? "Custom quote" : "Sur mesure",
-      conversionNote: isEn ? "Tailored plan" : "Devis personnalisé",
-      period: isEn ? "Tailored plan" : "Devis personnalisé",
+      price: `${isEn ? "From" : "Dès"} ${priceFor("enterprise")}`,
+      conversionNote: isEn ? "Contract quote" : "Devis contractuel",
+      period,
       credits: isEn ? "Custom AI credit volume" : "Crédits IA sur mesure",
       action: isEn ? "Request a quote" : "Demander un devis",
-      href: "/contact",
+      href: `/contact?${new URLSearchParams({ plan: "enterprise", interval, lang: locale }).toString()}`,
       featured: false,
     },
   ];
@@ -202,9 +210,16 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="section pricing-section" id="tarifs">
+      <section className="section pricing-section avq-commercial-pricing" id="tarifs">
         <div className="page-shell">
           <motion.div className="section-heading center" {...fadeUp}><span className="section-kicker">{t.pricing.kicker}</span><h2>{t.pricing.title}</h2><p>{t.pricing.subtitle}</p></motion.div>
+          <div className="avq-landing-billing">
+            <p>{isEn ? "CAD prices before tax" : "Tarifs CAD avant taxes"}</p>
+            <div className="avq-billing-period" role="group" aria-label={isEn ? "Billing period" : "Périodicité"}>
+              <button type="button" aria-pressed={!annual} onClick={() => setInterval("month")}>{isEn ? "Monthly" : "Mensuel"}</button>
+              <button type="button" aria-pressed={annual} onClick={() => setInterval("year")}>{isEn ? "Yearly" : "Annuel"}</button>
+            </div>
+          </div>
           <div className="pricing-grid">
             {t.pricing.plans.map((plan, index) => {
               const meta = planTiers[index] || planTiers[0];
@@ -217,7 +232,9 @@ export function LandingPage() {
                   conversionNote={meta.conversionNote}
                   period={meta.period}
                   credits={meta.credits}
-                  items={plan.items}
+                  items={index === 1 && (locale === "fr" || locale === "fr-FR" || locale === "en" || locale === "en-GB")
+                    ? [isEn ? "Up to 5 business modules of your choice" : "Jusqu’à 5 modules métier au choix", ...plan.items.slice(1)]
+                    : plan.items}
                   action={meta.action}
                   href={meta.href}
                   popularLabel={t.pricing.popular}
@@ -230,9 +247,10 @@ export function LandingPage() {
           <div style={{ textAlign: "center", marginTop: 32, fontSize: "0.9rem", color: "var(--muted)" }}>
             <p>
               {isEn
-                ? "✨ Choose a plan and create your Avenqo workspace. AI credits are included according to the selected plan."
-                : "✨ Choisissez une offre et créez votre espace Avenqo. Les crédits IA dépendent de l'offre choisie."}
+                ? "Individual file limit: 250 MiB. Cumulative storage targets are not active."
+                : "Fichier individuel : 250 Mio. Les cibles de stockage cumulées ne sont pas activées."}
             </p>
+            <Link className="avq-pricing-link" href="/pricing">{isEn ? "Compare all plans" : "Comparer toutes les offres"} <ArrowRight size={15} /></Link>
           </div>
         </div>
       </section>
