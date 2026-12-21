@@ -2,6 +2,7 @@
 
 Date: 2026-12-21 America/Toronto  
 SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
+SHA d’audit local: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`  
 Décision: **NO-GO**
 
 Ce dossier local prépare ACPG-96. Il n’autorise ni Sandbox ni Production.

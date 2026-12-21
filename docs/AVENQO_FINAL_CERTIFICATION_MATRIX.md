@@ -1,6 +1,7 @@
 # AVENQO — matrice de certification finale
 
 SHA de départ: `c9fd4098622d5901b9c7ad35f20f9d262217a308`  
+SHA d’audit local: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`  
 FULL GREEN: **non déclaré**  
 Publication: **NO-GO**
 

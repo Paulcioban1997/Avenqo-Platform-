@@ -7,7 +7,8 @@ Ce fichier est autonome. Il ne dépend pas du disque Windows local.
 - Dépôt: `Paulcioban1997/Avenqo-Platform-`
 - Branche: `cursor/avenqo-v3-certification-closeout-9d53`
 - SHA de départ de cette passe: `c9fd4098622d5901b9c7ad35f20f9d262217a308`
-- SHA final: voir le commit local qui ajoute ce dossier. La branche n’est pas poussée.
+- SHA du commit d’audit: `0027981aa6d9575cc87ae4fa80faf6f56e16dfd3`
+- SHA final: `81a3edfff9728692085a098248477b7f2387f278`. La branche n’est pas poussée.
 - Remote: ne pas pousser, merger ni déployer sans autorisation de Paul.
 
 ## État
