@@ -72,6 +72,8 @@ export async function POST(
       headers["X-Avenqo-Client-IP"] = clientIp;
       headers["X-Avenqo-Proxy-Secret"] = proxySecret;
     }
+    const authHeader = request.headers.get("authorization");
+    if (authHeader) headers["Authorization"] = authHeader;
     const token = request.cookies.get("avenqo_access_token")?.value;
     if (token && !headers["Authorization"]) {
       headers["Authorization"] = `Bearer ${token}`;

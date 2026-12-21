@@ -47,15 +47,15 @@
       },
       {
         "key": "crm",
-        "label": "CRM AI"
+        "label": "AI ng CRM"
       },
       {
         "key": "ocr",
-        "label": "OCR AI"
+        "label": "AI ng OCR"
       },
       {
         "key": "voice",
-        "label": "Voice AI"
+        "label": "AI ng Boses"
       },
       {
         "key": "media",
@@ -63,7 +63,7 @@
       },
       {
         "key": "accounting",
-        "label": "Accounting AI"
+        "label": "AI sa Pagtutuos"
       },
       {
         "key": "legal",
@@ -106,17 +106,17 @@
         "available": true
       },
       {
-        "name": "CRM AI",
+        "name": "AI ng CRM",
         "description": "Pinapatakbo ng AI na pamamahala ng relasyon sa kustomer para sa mas matalinong sales pipeline.",
         "available": false
       },
       {
-        "name": "OCR AI",
+        "name": "AI ng OCR",
         "description": "Awtomatikong pagkuha ng datos mula sa mga invoice at na-scan na dokumento.",
         "available": false
       },
       {
-        "name": "Voice AI",
+        "name": "AI ng Boses",
         "description": "Voice assistant para sa pag-transcribe at pagsubaybay sa mga tawag ng kustomer.",
         "available": false
       },
@@ -126,7 +126,7 @@
         "available": false
       },
       {
-        "name": "Accounting AI",
+        "name": "AI sa Pagtutuos",
         "description": "Automation ng accounting at financial reconciliation.",
         "available": false
       },
@@ -874,17 +874,17 @@
     "comingSoonCount": "Malapit na mga ahente",
     "retailName": "Retail Intelligence",
     "retailDescription": "Real-time na pagsusuri ng benta at imbentaryo para sa retail.",
-    "marketingName": "Marketing AI",
+    "marketingName": "AI sa Marketing",
     "marketingDescription": "Maghanda ng mga campaign, audience, at masusukat na pagkilos sa paglago.",
-    "crmName": "CRM AI",
+    "crmName": "AI ng CRM",
     "crmDescription": "Pinapatakbo ng AI na pamamahala ng relasyon sa kustomer para sa mas matalinong sales pipeline.",
     "hrName": "Yamang-tao",
     "hrDescription": "Suportahan ang mga operasyon ng mga tao, mga insight sa workforce, at mga workflow ng empleyado.",
-    "accountingName": "Accounting AI",
+    "accountingName": "AI sa Pagtutuos",
     "accountingDescription": "Automation ng accounting at financial reconciliation.",
-    "ocrName": "AI OCR",
+    "ocrName": "AI ng OCR",
     "ocrDescription": "Awtomatikong pagkuha ng datos mula sa mga invoice at na-scan na dokumento.",
-    "voiceName": "Voice AI",
+    "voiceName": "AI ng Boses",
     "voiceDescription": "Voice assistant para sa pag-transcribe at pagsubaybay sa mga tawag ng kustomer.",
     "mediaName": "Media AI",
     "mediaDescription": "Paglikha at pagsusuri ng visual at marketing content.",

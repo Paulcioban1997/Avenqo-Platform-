@@ -25,9 +25,21 @@ def db_session(tmp_path):
 
 
 def test_data_import_policy_quotas(db_session):
-    """Verify exact policy ceilings: Base 50MB, Pro 100MB, Enterprise 250MB."""
-    global_ceiling = 250 * 1024 * 1024  # 250 MB
+    """Verify the current catalog ceilings: Base 500 GB, Pro 2 TB, Enterprise 100 TB.
+
+    The November 4 technical defaults (50/100/250 MB) were replaced on November 18
+    by the catalog in payments.plans. This test follows that catalog and does not
+    invent a lower commercial ceiling.
+    """
     policy = DataImportPolicy(db_session)
+    expected = {
+        "base": data_import_limits_for("base"),
+        "professional": data_import_limits_for("professional"),
+        "enterprise": data_import_limits_for("enterprise"),
+    }
+    assert expected["base"].max_storage_label == "500 GB"
+    assert expected["professional"].max_storage_label == "2 TB"
+    assert expected["enterprise"].max_storage_label == "100 TB"
 
     # 1. Base tenant
     base_id = uuid4()
@@ -46,7 +58,7 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     base_tenant = TenantContext(company_id=base_id)
-    assert policy.max_upload_bytes(base_tenant, global_ceiling) == 50 * 1024 * 1024
+    assert policy.max_upload_bytes(base_tenant) == expected["base"].max_file_mb * 1024 * 1024
 
     # 2. Professional tenant
     pro_id = uuid4()
@@ -65,7 +77,7 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     pro_tenant = TenantContext(company_id=pro_id)
-    assert policy.max_upload_bytes(pro_tenant, global_ceiling) == 100 * 1024 * 1024
+    assert policy.max_upload_bytes(pro_tenant) == expected["professional"].max_file_mb * 1024 * 1024
 
     # 3. Enterprise tenant
     ent_id = uuid4()
@@ -84,7 +96,10 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     ent_tenant = TenantContext(company_id=ent_id)
-    assert policy.max_upload_bytes(ent_tenant, global_ceiling) == 250 * 1024 * 1024
+    assert policy.max_upload_bytes(ent_tenant) == expected["enterprise"].max_file_mb * 1024 * 1024
+    # A caller ceiling can only lower the catalog limit; it cannot raise it.
+    caller_ceiling = 250 * 1024 * 1024
+    assert policy.max_upload_bytes(base_tenant, caller_ceiling) == caller_ceiling
 
 
 def test_s3_storage_with_local_fallback(tmp_path):

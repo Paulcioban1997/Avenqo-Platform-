@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from backend.app.core.security import hash_password
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_account_notifier
+from backend.app.dependencies.billing import get_billing_provider
 from backend.app.models import (
     AuditLogEntry,
     Base,
@@ -42,6 +43,16 @@ from backend.app.models import (
     UserRole,
 )
 from backend.main import create_application
+
+
+class LocalBillingFixture:
+    """In-process billing double. It never contacts Stripe."""
+
+    def get_active_subscription(self, customer_id: str):
+        return None
+
+    def get_customer_card_payment_method(self, customer_id: str):
+        return None
 
 
 class MockNotifier:
@@ -77,6 +88,9 @@ def sec_env(tmp_path: Path) -> Generator[tuple[TestClient, sessionmaker[Session]
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_account_notifier] = lambda: notifier
+    # Local fixture only. GET /billing/subscription still requires a billing
+    # provider object, and this suite must not call real Stripe.
+    app.dependency_overrides[get_billing_provider] = lambda: LocalBillingFixture()
     with TestClient(app) as client:
         yield client, testing_session, notifier
 

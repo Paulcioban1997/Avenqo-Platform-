@@ -227,6 +227,15 @@ def test_asset_upload_security(multistep_env):
     assert res_valid.status_code == 200, res_valid.text
     assert res_valid.json()["asset_url"].startswith("data:image/png;base64,")
 
+    jpeg_data = b"\xff\xd8\xff\xe0" + b"\x00" * 16 + b"\xff\xd9"
+    res_jpeg = client.post(
+        "/api/v1/onboarding/upload-asset",
+        headers=headers,
+        files={"file": ("logo.jpg", jpeg_data, "image/jpeg")},
+    )
+    assert res_jpeg.status_code == 200, res_jpeg.text
+    assert res_jpeg.json()["asset_url"].startswith("data:image/jpeg;base64,")
+
     # Rejet fichier non image
     res_invalid = client.post(
         "/api/v1/onboarding/upload-asset",

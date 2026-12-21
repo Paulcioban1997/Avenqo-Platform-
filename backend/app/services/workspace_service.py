@@ -16,6 +16,7 @@ from backend.app.core.permission_grants import (
     effective_permissions,
     encode_grants,
     grants_for_responsibility,
+    registry_role_for_title,
     tasks_for_responsibility,
 )
 from backend.app.core.security import generate_token, hash_password, hash_token
@@ -74,8 +75,7 @@ class WorkspaceService:
         by_user: dict[UUID, list[EmployeeResponsibility]] = {}
         for row in responsibilities:
             by_user.setdefault(row.user_id, []).append(row)
-        can_see_all = "users:manage" in effective_permissions(actor)
-        visible = users if can_see_all else [user for user in users if user.id == actor.id or user.role in {UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER}]
+        visible = [user for user in users if user.id in self._visible_user_ids(actor)]
         return [self._team_card(user, by_user.get(user.id, [])) for user in visible]
 
     def org_chart(self, actor: User) -> dict:
@@ -128,8 +128,10 @@ class WorkspaceService:
 
     def list_tasks(self, actor: User, *, mine: bool = False) -> list[EmployeeTask]:
         query = select(EmployeeTask).where(EmployeeTask.company_id == actor.company_id)
-        if mine or "users:manage" not in effective_permissions(actor) and actor.role not in {UserRole.MANAGER, UserRole.OWNER, UserRole.ADMIN}:
+        if mine:
             query = query.where(EmployeeTask.assignee_user_id == actor.id)
+        elif "users:manage" not in effective_permissions(actor):
+            query = query.where(EmployeeTask.assignee_user_id.in_(self._task_scope_user_ids(actor)))
         return list(self._session.scalars(query.order_by(EmployeeTask.due_at.is_(None), EmployeeTask.due_at, EmployeeTask.created_at)))
 
     def create_task(
@@ -145,8 +147,8 @@ class WorkspaceService:
         if actor.role == UserRole.VIEWER:
             raise WorkspaceError("Permission insuffisante")
         self._user_in_company(actor.company_id, assignee_user_id)
-        if assignee_user_id != actor.id and "users:manage" not in effective_permissions(actor) and actor.role != UserRole.MANAGER:
-            raise WorkspaceError("Vous ne pouvez attribuer une tâche qu'à vous-même")
+        if assignee_user_id != actor.id and assignee_user_id not in self._task_scope_user_ids(actor):
+            raise WorkspaceError("Vous ne pouvez attribuer une tâche qu'à vous-même ou à un membre de votre équipe")
         row = EmployeeTask(
             company_id=actor.company_id,
             assignee_user_id=assignee_user_id,
@@ -166,7 +168,7 @@ class WorkspaceService:
         )
         if task is None:
             raise WorkspaceError("Tâche introuvable")
-        if task.assignee_user_id != actor.id and "users:manage" not in effective_permissions(actor):
+        if task.assignee_user_id != actor.id and task.assignee_user_id not in self._task_scope_user_ids(actor):
             raise WorkspaceError("Permission insuffisante")
         task.status = "done"
         task.completed_at = datetime.now(timezone.utc)
@@ -176,6 +178,9 @@ class WorkspaceService:
     def invite(self, actor: User, email: str, role: UserRole, job_title: str, department: str | None) -> EmployeeInvitation:
         if "users:manage" not in effective_permissions(actor):
             raise WorkspaceError("Permission insuffisante")
+        registry_role = registry_role_for_title(job_title)
+        if registry_role is not None:
+            role = registry_role
         if role == UserRole.OWNER:
             raise WorkspaceError("Le rôle propriétaire ne peut pas être attribué")
         PlanLimitsService(self._session).ensure_user_capacity(actor.company_id)
@@ -1019,6 +1024,48 @@ class WorkspaceService:
             "responsibilities": [row.title for row in responsibilities],
             "reports_to_user_id": self._reports_to(user),
         }
+
+    def _company_memberships(self, company_id: UUID) -> dict[UUID, CompanyMembership]:
+        rows = self._session.scalars(
+            select(CompanyMembership).where(CompanyMembership.company_id == company_id)
+        )
+        return {row.user_id: row for row in rows}
+
+    def _report_ids(self, actor: User) -> set[UUID]:
+        memberships = self._company_memberships(actor.company_id)
+        children: dict[UUID, list[UUID]] = {}
+        for user_id, membership in memberships.items():
+            if membership.reports_to_user_id is not None:
+                children.setdefault(membership.reports_to_user_id, []).append(user_id)
+        found: set[UUID] = set()
+        stack = list(children.get(actor.id, []))
+        while stack:
+            user_id = stack.pop()
+            if user_id in found:
+                continue
+            found.add(user_id)
+            stack.extend(children.get(user_id, []))
+        return found
+
+    def _visible_user_ids(self, actor: User) -> set[UUID]:
+        if "users:manage" in effective_permissions(actor):
+            return {
+                user_id
+                for user_id in self._session.scalars(select(User.id).where(User.company_id == actor.company_id))
+            }
+        visible = {actor.id, *self._report_ids(actor)}
+        membership = self._company_memberships(actor.company_id).get(actor.id)
+        if membership is not None and membership.reports_to_user_id is not None:
+            visible.add(membership.reports_to_user_id)
+        return visible
+
+    def _task_scope_user_ids(self, actor: User) -> set[UUID]:
+        if "users:manage" in effective_permissions(actor):
+            return {
+                user_id
+                for user_id in self._session.scalars(select(User.id).where(User.company_id == actor.company_id))
+            }
+        return {actor.id, *self._report_ids(actor)}
 
     def _reports_to(self, user: User) -> str | None:
         membership = self._session.scalar(select(CompanyMembership).where(
