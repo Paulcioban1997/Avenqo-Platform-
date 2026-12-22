@@ -2,7 +2,7 @@
 
 ## 1. Résumé exécutif
 
-Paul a approuvé la grille CAD du 2026-12-21 et les quotas: fichier 250 Mio sur toutes les offres; stockage cumulé cible Base 10 Gio, Professional 50 Gio, Enterprise selon contrat. Ces cibles cumulées ne sont pas activées. 500 Go, 2 To et 100 To ne sont plus des offres. Sandbox n’est pas redéployée. Production n’est pas touchée. FULL GREEN non déclaré.
+Paul a approuvé la grille CAD du 2026-12-21 et les quotas: fichier 250 Mio sur toutes les offres; stockage cumulé cible Base 10 Gio, Professional 50 Gio, Enterprise selon contrat. Ces cibles cumulées ne sont pas activées. 500 Go, 2 To et 100 To ne sont plus des offres. Cette passe n’a redéployé ni Sandbox ni Production. FULL GREEN non déclaré. La publication commerciale reste bloquée tant que la certification n’est pas complète.
 
 ## 2. Architecture
 
@@ -25,10 +25,13 @@ Paul a approuvé la grille CAD du 2026-12-21 et les quotas: fichier 250 Mio sur 
 
 ## 5. SHA
 
-- Sandbox servi: `e853dbde09aa9c3be5c3816d1e3a690e20b89721`
+- Sandbox frontend observé par le worker login: `890f4a80c7a1fcd3b7545c63271581e1653d5127`
+- Sandbox API observée par le worker login: `fcf547c15ab6cbf7ab4c6bf6748233cf4cd5eb41`
+- Branche Sandbox distante au fetch: `fcf547c15ab6cbf7ab4c6bf6748233cf4cd5eb41`
 - `main` distant au fetch: `50f74479145cdd537c370baf0614d5f205112e4b`
-- HEAD distant au début de cette passe: `25483fa78478986eaeeb8b9b8f10058110b9d5dc`
-- HEAD de cette passe quotas: `a7582abe90f048ef6993d5ef4aab0acb3f041b5d`
+- HEAD de reprise de cette passe: `ef15902b38c83f7db5afa6ac6c1a9ff92761757a`
+- Correctif catalogues Vercel déjà présent: `3fb6f5adc85b0fb6bcaf77314375df4cc2172268`
+- Échec Vercel `web` précédent: `cf4bc66599f682c6ce52d24395aa1d8bd316053a`
 - HEAD courant: lire `git rev-parse HEAD`
 
 ## 6. Pull requests
@@ -54,11 +57,11 @@ Voir la matrice. Tests quota, billing et forme Stripe relancés pendant cette pa
 
 ## 11. GitHub Actions
 
-Sur `25483fa7`, recontrôle: Pyright succès. Backend Core échec dans Voice Master: `test_voice_booking_confirmation_boundary` (`float` lu comme UUID) et deux cas `test_stripe_sdk_price_shape` encore calés sur « must recur monthly ». Le test Stripe est corrigé localement pour accepter l’annuel correspondant et refuser l’intervalle divergent. Le test Voice a réussi localement, y compris après le préfixe de suite; il n’est pas déclaré corrigé sur CI. Vercel `web` a échoué (`dpl_AJcey7C8rSPL2jzMA8VdAoZR9xpy`); les autres projets Vercel ont réussi. Journaux Vercel `web` illisibles sans jeton. Frontend Web GitHub a réussi.
+Sur `ef15902b`, Backend Core job `156959232355` a réussi: Pyright 0 erreur, quotas 62 passed, Voice Master 691 passed, PostgreSQL 105 passed. Frontend Web GitHub a compilé, typé et généré 82 pages. Vercel `web` est Ready (`H5TywVsyvxivuapDrwnFBBW8yv4Q`). Sur `cf4bc665`, Vercel `web` avait échoué (`dpl_565eieCmtFmsjoSBD4hEoFNnUKSs`). Les journaux bruts Vercel restent illisibles sans jeton. Le build Linux isolé a reproduit l’échec TypeScript lorsque `/shared` est absent, puis a réussi avec les catalogues présents. Détail en section 32.
 
 ## 12. GitGuardian
 
-Contrôle GitHub sur `25483fa7`: succès, « No secrets detected », 27 commits. Ne pas désactiver le contrôle.
+Contrôle GitHub sur `ef15902b`: succès, « No secrets detected », 32 commits. Ne pas désactiver le contrôle.
 
 ## 13. Catalogue
 
@@ -78,11 +81,11 @@ Noms requis, valeurs jamais copiées: `STRIPE_SECRET_KEY` (`sk_test_`), `STRIPE_
 
 ## 17–21. Hébergement
 
-Railway, Render, Vercel: non redéployés ici. Sandbox sert encore `e853dbde`. Production sert encore 29,99 / 49,99.
+Cette passe n’a redéployé ni Railway, ni Render, ni Vercel, ni Sandbox, ni Production. Le worker login a observé le frontend Sandbox `890f4a80` et l’API `fcf547c1`. Production sert encore 29,99 / 49,99. Les aperçus Vercel de la PR ne sont pas un déploiement Sandbox.
 
 ## 22–23. Sauvegarde et rollback
 
-Rollback Sandbox: revenir à `e853dbde`. Sauvegarde Production obligatoire avant migration.
+Rollback Sandbox: le worker login a observé `890f4a80` (frontend) et `fcf547c1` (API). Sauvegarde Production obligatoire avant migration.
 
 ## 24. Tâches restantes
 
@@ -90,7 +93,7 @@ Rollback Sandbox: revenir à `e853dbde`. Sauvegarde Production obligatoire avant
 
 ## 25. Blocages
 
-Clés Stripe test absentes. Price IDs annuels et add-ons absents. Jetons Railway / Render / Vercel absents. Stockage objet non prouvé. Backend Core en échec sur `25483fa7`. Vercel `web` en échec. Sandbox et Production non déployées.
+Clés Stripe test absentes de cette VM. Price IDs annuels et add-ons non certifiés ici. Jetons Vercel absents, donc journaux bruts Vercel non lus. Stockage objet non prouvé. PR #252 `dirty` contre la branche Sandbox avancée à `fcf547c1`; `.vercelignore` Sandbox exclut encore `/shared`. Certification commerciale incomplète. Sandbox commerciale et Production non déployées par cette passe.
 
 ## 26. Décisions approuvées
 
@@ -115,7 +118,7 @@ curl -s https://avenqo.ca/pricing | grep -E '29,99|39,99'
 
 ## 30. Prochaine action
 
-Relancer la CI sur le prochain SHA. Ne déployer Sandbox que si Backend Core, Price IDs test et certification Test Mode sont prouvés. Ne pas déployer Production.
+Recontrôler la CI après le commit de documentation. Ne pas fusionner tant que les conflits Sandbox, dont `.vercelignore`, ne sont pas résolus en conservant les catalogues JSON. Ne déployer Sandbox commercial que si Price IDs test et certification Test Mode sont prouvés. Ne pas déployer Production.
 
 ## Prompt GPT Work
 
@@ -135,3 +138,43 @@ Tu reprends AVENQO sur `cursor/avenqo-commercial-release-9d53`. Lis `docs/AVENQO
 ### Protection complémentaire des abonnements historiques
 
 Le contrôle du chemin webhook a révélé que remplacer `STRIPE_PRICE_PROFESSIONAL` par le nouveau montant sans conserver l'ancien Price ID ferait échouer `_sync_subscription` (« Exactly one known Avenqo core plan is required »). Le nouveau paramètre optionnel `STRIPE_LEGACY_PLAN_PRICES` est un JSON prix Stripe historique → `base` / `professional` (alias `demo` normalisé). Il sert exclusivement à la résolution entrante ; il ne modifie pas les prix proposés au checkout. Avant déploiement, inventorier tous les Price IDs historiques de l'environnement et remplir cette variable en même temps que les nouveaux tarifs, sans modifier les abonnements Stripe. Tester livraison et rejeu webhook pour les deux prix acquis. Trois contrôles isolés Settings ont réussi ; suite Stripe/CI complète encore à exécuter. Ne pas appliquer la configuration au SHA Sandbox ancien.
+
+## 32. Reprise du 22 décembre 2026 — Vercel web et CI
+
+HEAD réel au début de cette passe: `ef15902b38c83f7db5afa6ac6c1a9ff92761757a`, successeur de `cf4bc665`. Aucun reset. Le correctif de quotas n’a pas été refait. Le compte Produits Ero, le login et les mots de passe n’ont pas été touchés.
+
+### Avant
+
+- `cf4bc665`: Vercel `web` failure, `dpl_565eieCmtFmsjoSBD4hEoFNnUKSs`. Les trois autres contextes Vercel étaient en succès, y compris `avenqo_platform` dont la racine est `frontend` et qui n’importe pas ces JSON.
+- `.vercelignore` à ce SHA excluait `/shared`.
+- Les fichiers `shared/occupations/occupation_display.json` et `shared/locales/canonical_locales.json` étaient déjà suivis par Git, avec la même casse que les imports `../../shared/...` de `web/tests/occupation-display.test.ts`.
+- `web/tsconfig.json` a `resolveJsonModule: true` et inclut `**/*.ts`. `next.config.ts` n’a pas `ignoreBuildErrors`.
+- `git check-ignore` ne décrit pas `.vercelignore`.
+- Les journaux bruts `npx vercel inspect ... --logs` n’ont pas pu être lus: aucun jeton Vercel, la CLI a demandé une connexion interactive. Le texte d’erreur TypeScript ci-dessous vient du build Linux isolé, pas d’un journal Vercel inventé.
+
+Build Linux, racine `web`, `/shared` retiré:
+
+```
+✓ Compiled successfully in 10.1s
+Running TypeScript ...
+tests/occupation-display.test.ts(8,21): error TS2307: Cannot find module '../../shared/occupations/occupation_display.json' or its corresponding type declarations.
+tests/occupation-display.test.ts(10,21): error TS2307: Cannot find module '../../shared/locales/canonical_locales.json' or its corresponding type declarations.
+Failed to type check.
+```
+
+### Après
+
+- `3fb6f5ad` a retiré l’exclusion `/shared` et conserve `/shared/ai_engine` plus `/shared/*.py`. `ef15902b` n’a pas modifié `.vercelignore`.
+- Les réglages Vercel `web` (Root Directory `web`, fichiers hors racine inclus) n’ont pas été changés.
+- GitHub sur `ef15902b`: Backend Core, Frontend Web, Flutter, Secret Guard, cron Railway, scans, SBOM, CrowdStrike, GitGuardian et les quatre contextes Vercel en succès. Run CI `50854270073`.
+- Vercel `web` Ready: `H5TywVsyvxivuapDrwnFBBW8yv4Q`, commentaire bot mis à jour le 21 décembre 2026 à 12:09 PM America/Toronto.
+- Build Linux `npm run build` avec `.vercelignore` courant, catalogues présents, `shared/ai_engine` exclu: `Finished TypeScript in 18.5s`, 82 pages, exit 0. Tests non supprimés. TypeScript non désactivé.
+- Garde ajoutée: `web/tests/vercel-shared-catalogs.test.ts`. Vitest: 2 tests passed. Second build Linux après cette garde: TypeScript terminé, 82 pages, exit 0.
+
+### Blocages restants
+
+- Journaux bruts Vercel toujours inaccessibles sans jeton.
+- PR #252 `mergeable_state=dirty` contre la branche Sandbox `fcf547c1`. La base affichée par l’API PR restait `e853dbde` au moment du contrôle. `.vercelignore` Sandbox exclut encore `/shared`.
+- Stripe Test Mode non certifié dans cette VM.
+- Login Produits Ero: incident traité par un autre worker, reproduit à 08:47 America/Toronto selon la coordination. Cette passe n’a pas retouché ce compte.
+- NO-GO publication commerciale. NO-GO Production. FULL GREEN non déclaré.

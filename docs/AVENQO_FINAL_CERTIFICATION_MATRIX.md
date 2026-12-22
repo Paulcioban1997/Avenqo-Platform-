@@ -1,6 +1,6 @@
 # AVENQO — matrice de certification
 
-Date: 2026-12-21 America/Toronto  
+Date: 2026-12-22 America/Toronto  
 FULL GREEN: non déclaré.
 
 | Contrôle | Résultat | Preuve |
@@ -19,10 +19,12 @@ FULL GREEN: non déclaré.
 | Essai, annulation, renouvellement, échec de paiement live test | NOT RUN | clés test absentes |
 | Page Pricing interactive locale | PASS local | Playwright: annuel 399,99 / 899,99 / 2 499,99, FAQ 250 Mio et 10 / 50 Gio |
 | Pyright local | PASS | `npx pyright@1.1.414 backend/app` : 0 erreur |
-| CI GitHub sur `25483fa7` | FAIL | Backend Core, Voice Master: 3 tests. Pyright de ce SHA: succès |
-| Vercel `web` sur `25483fa7` | FAIL | `dpl_AJcey7C8rSPL2jzMA8VdAoZR9xpy`. Journaux inaccessibles sans jeton |
+| CI GitHub sur `ef15902b` | PASS | Backend Core job `156959232355`: Pyright 0 erreur, Voice Master 691 passed, PostgreSQL 105 passed |
+| Vercel `web` sur `cf4bc665` | FAIL | `dpl_565eieCmtFmsjoSBD4hEoFNnUKSs`. Build Linux: TS2307 si `/shared` est absent |
+| Vercel `web` sur `ef15902b` | PASS | Ready `H5TywVsyvxivuapDrwnFBBW8yv4Q`. Journaux bruts Vercel non lus sans jeton |
+| Build Linux `npm run build` équivalent Vercel | PASS | catalogues présents, TypeScript terminé, 82 pages, exit 0. Garde `vercel-shared-catalogs.test.ts` |
 | Autres projets Vercel | PASS | `avenqo_platform`, `avenqo-platform-ohw6`, `avenqo-release-sandbox` |
-| GitGuardian | PASS sur `25483fa7` | « No secrets detected », 27 commits |
-| sandbox.avenqo.ca | NOT UPDATED | SHA `e853dbde09aa9c3be5c3816d1e3a690e20b89721` |
+| GitGuardian | PASS sur `ef15902b` | « No secrets detected », 32 commits |
+| sandbox.avenqo.ca | NOT THIS CANDIDATE | worker login: frontend `890f4a80`, API `fcf547c1`. PR #252 non déployée |
 | avenqo.ca | NOT DEPLOYED | ancienne grille encore servie |
 | Production GO | NO-GO | autorisation finale Paul requise après Sandbox |

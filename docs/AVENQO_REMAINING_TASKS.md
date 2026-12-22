@@ -1,6 +1,6 @@
 # AVENQO — tâches restantes
 
-Lecture du tableau le 2026-12-21. Ce worker ne modifie pas le tableau.
+Lecture du tableau le 2026-12-22. Ce worker ne modifie pas le tableau.
 
 | ID | Statut observé | Sujet | Traitement de cette passe |
 |---|---|---|---|

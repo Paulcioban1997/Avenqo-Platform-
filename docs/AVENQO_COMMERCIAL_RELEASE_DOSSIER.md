@@ -1,6 +1,6 @@
 # AVENQO — dossier de publication commerciale
 
-Date: 2026-12-21 America/Toronto  
+Date: 2026-12-22 America/Toronto  
 Branche: `cursor/avenqo-commercial-release-9d53`  
 Décision: **NO-GO Sandbox tant que CI, Price IDs et déploiement ne sont pas prouvés. NO-GO Production.**
 
@@ -30,4 +30,4 @@ Le fichier et le stockage cumulé sont distincts. 500 Go, 2 To et 100 To ne sont
 
 ## Blocages
 
-Stripe Test Mode non certifié: secrets absents de cette VM. sandbox.avenqo.ca sert encore `e853dbde`. avenqo.ca sert encore l’ancienne grille. Vercel `web` échoue sans journaux lisibles ici. Voir `docs/AVENQO_FINAL_DEPLOYMENT_REPORT.md`.
+Stripe Test Mode non certifié: secrets absents de cette VM. Le candidat PR #252 `ef15902b` n’est pas servi par Sandbox. avenqo.ca sert encore l’ancienne grille. Vercel `web` est Ready sur `ef15902b`; les journaux bruts restent illisibles sans jeton. PR #252 est en conflit avec la branche Sandbox `fcf547c1`. Voir `docs/AVENQO_FINAL_DEPLOYMENT_REPORT.md`.

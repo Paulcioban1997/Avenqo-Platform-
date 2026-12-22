@@ -30,7 +30,7 @@ Page locale: `http://127.0.0.1:3000/pricing`. Le sélecteur Mensuel / Annuel cha
 - Stripe Test Mode: clés `sk_test_` absentes de l’environnement d’implémentation
 - sandbox.avenqo.ca sert encore l’ancienne grille
 - avenqo.ca n’est pas déployé
-- CI Backend Core sur `25483fa7`: échec Voice Master, voir la matrice
-- Vercel projet `web`: déploiement en échec, journaux inaccessibles sans jeton Vercel
+- CI Backend Core et Vercel `web` sur `ef15902b`: succès au recontrôle du 22 décembre. Journaux bruts Vercel toujours illisibles sans jeton
+- Certification Stripe Test Mode et publication commerciale: non faites
 
 Ne pas fusionner vers `main`. Ne pas déployer Production.

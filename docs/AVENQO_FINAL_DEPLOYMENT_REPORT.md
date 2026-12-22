@@ -1,16 +1,16 @@
 # AVENQO — rapport de déploiement
 
-Date: 2026-12-21 America/Toronto
+Date: 2026-12-22 America/Toronto
 
 ## Sandbox
 
 - Branche Sandbox active: `integration/avenqo-sandbox-latest-20261113`
-- SHA distant Sandbox: `e853dbde09aa9c3be5c3816d1e3a690e20b89721`
-- `https://sandbox.avenqo.ca/api/health`: healthy, environment sandbox, `git_sha` identique
-- Frontend Sandbox: Render (`x-render-origin-server: Render`)
-- Candidat local: `00c1cdff5ad3ea2460798b9ec9cc60a9b472b4fa`. Il n’est pas encore servi par Sandbox.
+- SHA distant Sandbox au fetch: `fcf547c15ab6cbf7ab4c6bf6748233cf4cd5eb41`
+- Observation du worker login, 08:47 America/Toronto: frontend `890f4a80c7a1fcd3b7545c63271581e1653d5127`, API `fcf547c15ab6cbf7ab4c6bf6748233cf4cd5eb41`
+- Candidat PR #252: `ef15902b38c83f7db5afa6ac6c1a9ff92761757a`. Il n’est pas servi par Sandbox.
+- Cette passe n’a pas redéployé Sandbox et n’a pas touché le compte Produits Ero.
 
-Déploiement Railway Sandbox et Render Sandbox: non exécuté. Aucun jeton Railway, Render ou Stripe n’est présent dans cette VM. Les secrets Sandbox déjà configurés chez les hébergeurs n’ont pas été lus.
+Déploiement Railway Sandbox et Render Sandbox: non exécuté ici. Aucun jeton Railway, Render ou Stripe n’est présent dans cette VM. Les secrets Sandbox déjà configurés chez les hébergeurs n’ont pas été lus.
 
 ## Production
 
@@ -21,7 +21,7 @@ Déploiement Railway Sandbox et Render Sandbox: non exécuté. Aucun jeton Railw
 
 ## Rollback
 
-Conserver le SHA Sandbox `e853dbde09aa9c3be5c3816d1e3a690e20b89721` comme point de retour. La migration `0116` est additive; son downgrade ne supprime ni colonne ni table.
+Point de retour observé par le worker login: frontend `890f4a80`, API `fcf547c1`. La migration `0116` est additive; son downgrade ne supprime ni colonne ni table.
 
 ## Sauvegardes
 
