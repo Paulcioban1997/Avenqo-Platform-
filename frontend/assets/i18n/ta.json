@@ -242,7 +242,7 @@
           "முன்னுரிமை ஆதரவு"
         ],
         "action": "எங்களைத் தொடர்பு கொள்ளுங்கள்",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "புதுப்பி",
     "industry": "தொழில்",
     "notProvided": "கொடுக்கப்படவில்லை",
-    "humanResources": "மனிதவளம்"
+    "humanResources": "மனிதவளம்",
+    "enterpriseLabel": "நிறுவன நுண்ணறிவு",
+    "predictiveLabel": "முன்கணிப்பு பகுப்பாய்வு",
+    "comparativeLabel": "ஒப்பீட்டு பகுப்பாய்வு"
   }
 }

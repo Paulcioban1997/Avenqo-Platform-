@@ -45,6 +45,11 @@ it("reports refresh outage as 503 and preserves the existing session", async () 
   expect(response.headers.get("set-cookie")).toBeNull();
 });
 
+it("keeps the public customize page reachable without a session", async () => {
+  const response = await proxy(new NextRequest("https://avenqo.ca/billing/customize"));
+  expect(response.headers.get("location")).toBeNull();
+});
+
 it("allows the expired-session login page without redirecting on a revoked token", async () => {
   const response = await proxy(new NextRequest("https://avenqo.ca/login?session_expired=1", {
     headers: { cookie: `avenqo_access_token=${token(Math.floor(Date.now() / 1000) + 1800)}` },

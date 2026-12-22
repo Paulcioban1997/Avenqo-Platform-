@@ -1,0 +1,173 @@
+"""Super Admin profitability aggregates. No tenant business content.
+
+Measured money comes only from stored Live collections and finance-typed
+infrastructure entries. Configured credit conversion is labeled as an estimate.
+Candidate prices stay a proposal and are never treated as live revenue.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from backend.app.config.settings import get_settings
+from backend.app.services.platform_overview_stats import build_platform_overview
+from payments.candidate_commercial_policy import candidate_policy_view
+from payments.plans import get_plan
+
+
+_PLAN_CREDITS = {
+    "base": 6_500,
+    "demo": 6_500,
+    "professional": 25_000,
+}
+
+
+def _money_minor(entries: list[dict[str, Any]]) -> dict[str, int]:
+    totals: dict[str, int] = {}
+    for entry in entries:
+        currency = str(entry.get("currency") or "").upper()
+        amount = int(entry.get("amount_minor") or 0)
+        if not currency:
+            continue
+        totals[currency] = totals.get(currency, 0) + amount
+    return totals
+
+
+def build_platform_profitability(db: Session) -> dict[str, Any]:
+    overview = build_platform_overview(db, company_scope="all")
+    settings = get_settings()
+    credit_rate = Decimal(str(settings.avenqo_provider_cost_per_credit_usd))
+    companies = []
+    usage_alerts = []
+    estimated_ai_usd = Decimal("0")
+    observed_credit_companies = 0
+
+    for company in overview.get("companies") or []:
+        plan_code = str(company.get("plan") or "")
+        credits_used = company.get("ai_credits_used")
+        included = _PLAN_CREDITS.get(plan_code)
+        estimated = None
+        usage_ratio = None
+        if isinstance(credits_used, int):
+            observed_credit_companies += 1
+            estimated = (Decimal(credits_used) * credit_rate).quantize(Decimal("0.000001"))
+            estimated_ai_usd += estimated
+            if included:
+                usage_ratio = credits_used / included
+                if usage_ratio >= 0.75:
+                    usage_alerts.append({
+                        "company_id": company.get("id"),
+                        "company_name": company.get("name"),
+                        "plan": plan_code,
+                        "ai_credits_used": credits_used,
+                        "included_monthly_credits": included,
+                        "usage_ratio": round(usage_ratio, 4),
+                        "classification": company.get("classification"),
+                    })
+        companies.append({
+            "company_id": company.get("id"),
+            "company_name": company.get("name"),
+            "plan": plan_code,
+            "classification": company.get("classification"),
+            "billing_status": company.get("billing_status"),
+            "ai_credits_used": credits_used,
+            "included_monthly_credits": included,
+            "estimated_ai_provider_cost_usd": None if estimated is None else str(estimated),
+            "storage_bytes": None,
+            "telephony_cost": None,
+            "gross_margin": None,
+            "deficit": None,
+            "cost_basis": "estimate_or_unavailable",
+        })
+
+    infra_entries = overview.get("infrastructure_costs") or []
+    infra_status = (overview.get("metric_availability") or {}).get("infrastructure_costs", "unavailable")
+    mrr = overview.get("mrr") or []
+    arr = overview.get("arr") or []
+    collected = overview.get("avenqo_collected_revenue") or []
+
+    live_revenue_available = bool(collected) or (overview.get("commercial_data_status") == "connected")
+    margin_status = "unavailable"
+    if live_revenue_available and infra_status == "stored":
+        margin_status = "partial_measured_inputs"
+    break_even_status = "unavailable"
+    if infra_status == "stored" and mrr:
+        break_even_status = "computable_from_stored_inputs"
+
+    catalog_reference = []
+    for code in ("base", "professional", "enterprise"):
+        plan = get_plan(code)
+        catalog_reference.append({
+            "code": plan.code.value,
+            "monthly_price_cad": plan.monthly_price_cad,
+            "included_monthly_credits": plan.monthly_ai_credits,
+            "source": "live_catalog",
+        })
+
+    return {
+        "scope": "platform_metadata_only",
+        "business_access": False,
+        "impersonation": False,
+        "publication": "SANDBOX-PENDING",
+        "addon_mrr": {"status": "unavailable", "value": None, "note": "Add-on MRR stays unavailable until paid add-on invoices are stored."},
+        "ai_pack_revenue": {"status": "unavailable", "value": None},
+        "voice_revenue": {"status": "unavailable", "value": None},
+        "stripe_fees": {"status": "unavailable", "value": None},
+        "revenue": {
+            "mrr": mrr,
+            "arr": arr,
+            "collected_live": collected,
+            "mrr_status": (overview.get("metric_availability") or {}).get("mrr", "unavailable"),
+            "note": "MRR and ARR come only from stored Live invoices. Catalog prices are not multiplied into revenue.",
+        },
+        "catalog_reference": catalog_reference,
+        "candidate_policy": candidate_policy_view(),
+        "infrastructure_costs": {
+            "status": infra_status,
+            "entries": infra_entries,
+            "totals_minor": _money_minor(infra_entries) if infra_status == "stored" else {},
+            "note": "Only finance-typed stored entries are shown. Missing invoices stay unavailable.",
+        },
+        "ai": {
+            "period": overview.get("ai_credits_period"),
+            "credits_used": overview.get("ai_credits_used"),
+            "credits_status": overview.get("ai_credits_status"),
+            "companies_with_balance": observed_credit_companies,
+            "configured_provider_cost_per_credit_usd": str(credit_rate),
+            "estimated_provider_cost_usd": str(estimated_ai_usd.quantize(Decimal("0.000001"))),
+            "estimate_basis": "configured_conversion_not_invoice",
+            "invoice_status": "unavailable",
+        },
+        "storage": {
+            "status": "unavailable",
+            "note": "Per-company file bytes are not exposed here. Super Admin does not read tenant documents.",
+        },
+        "telephony": {
+            "status": "unavailable",
+            "note": "No telephony invoice is stored in platform finance entries.",
+        },
+        "gross_margin": {
+            "status": margin_status,
+            "value": None,
+            "note": "A real gross margin is shown only when Live revenue and stored infrastructure costs are both present.",
+        },
+        "break_even": {
+            "status": break_even_status,
+            "clients": None,
+            "note": "Break-even stays unavailable until measured fixed costs and Live MRR are both stored.",
+        },
+        "usage_alerts": usage_alerts,
+        "companies": companies,
+        "deficit_companies": {
+            "status": "unavailable",
+            "items": [],
+            "note": "A company is not marked deficit from catalog prices or hypothetical costs.",
+        },
+        "forecast": {
+            "status": "unavailable",
+            "note": "Cost forecasts require stored provider invoices. Simulations live in the commercial audit, not in this live view.",
+        },
+    }

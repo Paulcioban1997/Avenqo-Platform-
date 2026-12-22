@@ -35,7 +35,7 @@ R0104 = "0104_company_sector_profile"
 R0105 = "0105_user_ui_preferences"
 R0106 = "0106_platform_self_ui_preferences"
 R0107 = "0107_users_platform_self_row_rls"
-R_HEAD = "0113_scheduler_opt_in_retry"
+R_HEAD = "0119_company_subsector_code"
 
 _COMPANY = text(
     "INSERT INTO companies (id, name, slug, email, billing_email, country, timezone, business_hours, industry, "
@@ -204,6 +204,7 @@ def test_platform_column_grants_are_exactly_the_intended_ones(rehearsal):
     expected = {
         ("companies", "status", "SELECT"): True,
         ("companies", "sector_code", "SELECT"): True,
+        ("companies", "subsector_code", "SELECT"): False,
         ("users", "ui_preferences", "SELECT"): False,
         ("users", "ui_preferences", "UPDATE"): True,
         ("companies", "email", "SELECT"): False,

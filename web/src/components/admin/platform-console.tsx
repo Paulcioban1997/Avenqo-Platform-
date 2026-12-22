@@ -27,6 +27,7 @@ import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-the
 import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import { useOptionalSession } from "@/lib/session-context";
 import { MobileNavDrawer, PlatformSidebar, type PlatformView, type SyncState } from "./platform-navigation";
+import { CEOCommandCenter } from "./ceo-command-center";
 import { MissionControlView } from "./mission-control/mission-control-view";
 import { MissionIncidents } from "./mission-control/mission-incidents";
 import { MissionFooter, MissionFrame, MissionTopbar } from "./mission-control/mission-shell";
@@ -62,9 +63,9 @@ import {
 } from "./platform-types";
 
 const LOCKED_PLAN_FIGURES: Record<string, { price: number | null; credits: number | null }> = {
-  base: { price: 29.99, credits: 6500 },
-  professional: { price: 49.99, credits: 20000 },
-  enterprise: { price: null, credits: null },
+  base: { price: 39.99, credits: 6500 },
+  professional: { price: 89.99, credits: 25000 },
+  enterprise: { price: 249.99, credits: null },
 };
 
 function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
@@ -91,10 +92,10 @@ function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
   const currentPack = catalog.credit_add_ons.find((pack) => pack.code === "credits_25000");
   const legacyPack = catalog.credit_add_ons.find((pack) => pack.code === "professional_25000");
   if (!currentPack || !legacyPack) return false;
-  if (currentPack.credits !== 25000 || currentPack.price_cad !== 35) return false;
+  if (currentPack.credits !== 25000 || currentPack.price_cad !== 69.99) return false;
   if (legacyPack.credits !== 25000 || legacyPack.price_cad !== 25) return false;
   if (catalog.credit_add_ons.some((pack) => pack.credits === 25000 && pack.code !== "credits_25000" && pack.code !== "professional_25000")) return false;
-  if (catalog.plans.some((plan) => plan.included_monthly_credits === 25000)) return false;
+  if (catalog.plans.some((plan) => plan.code !== "professional" && plan.included_monthly_credits === 25000)) return false;
   const alias = catalog.credit_add_on_aliases.find((item) => item.code === "professional_extra");
   if (!alias || alias.canonical_code !== "credits_25000" || alias.kind !== "add_on" || alias.included_in_monthly_plan !== false) return false;
   return catalog.credit_add_on_aliases.every((item) => item.kind === "add_on" && item.included_in_monthly_plan === false);
@@ -674,6 +675,7 @@ export function PlatformConsole() {
           {view === "command" && (
             <PlatformCommandPanel command={command} loading={commandLoading} error={commandError} locale={language} t={t} />
           )}
+          {view === "ceo" && <CEOCommandCenter isFr={!language.startsWith("en")} />}
           {data && view === "subscriptions" && <SubscriptionsPanel data={data} locale={language} t={t} />}
           {data && view === "credits" && <CreditsPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
           {data && view === "billing" && <BillingPanel data={data} locale={language} t={t} catalog={catalogPanel} />}
@@ -1336,8 +1338,8 @@ function CommercialCatalogPanel({
           </div>
           <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
             {t(
-              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les 20 000 crédits inclus chaque mois dans Professional.",
-              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the 20,000 credits included each month in Professional.",
+              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les 25 000 crédits inclus chaque mois dans Professional.",
+              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the 25,000 credits included each month in Professional.",
             )}
           </p>
           {catalog.credit_add_on_aliases.map((alias) => (

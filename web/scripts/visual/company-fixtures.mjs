@@ -189,7 +189,7 @@ export function apiResponse(path, options = {}) {
   if (path === "/api/v1/dashboard") return json(dashboardPayload({ empty, sector }));
   if (path === "/api/v1/live/dashboard") return json(liveDashboard(false));
   if (path === "/api/v1/live/sectors") return json([]);
-  if (path === "/api/v1/crm/global-intelligence/markers") {
+  if (path === "/api/v1/global-intelligence/snapshot" || path === "/api/v1/crm/global-intelligence/markers") {
     return json({
       scope: "tenant_company_sites", generated_at: new Date().toISOString(),
       workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },

@@ -29,11 +29,13 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export default function OnboardingPreviewPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const [isLoading, setIsLoading] = useState(true);
   const [state, setState] = useState<any>(null);
@@ -67,7 +69,7 @@ export default function OnboardingPreviewPage() {
   if (isLoading || !state) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
-        Génération de l'aperçu dynamique…
+        {t("Génération de l'aperçu…", "Generating preview…")}
       </div>
     );
   }
@@ -75,7 +77,7 @@ export default function OnboardingPreviewPage() {
   const design = state.design || {};
   const companyInfo = state.company_info || {};
   const selectedModules = state.modules?.selected_modules || ["retail", "crm"];
-  const displayName = design.display_name || companyInfo.commercial_name || "Mon Entreprise";
+  const displayName = design.display_name || companyInfo.commercial_name || t("Votre entreprise", "Your company");
   const primaryColor = design.primary_color || "#0076FF";
   const secondaryColor = design.secondary_color || "#0B132B";
   const accentColor = design.accent_color || "#00D4FF";
@@ -100,7 +102,7 @@ export default function OnboardingPreviewPage() {
                 {copy.preview.bannerNotice}
               </span>
               <span className="text-[11px] text-slate-400">
-                Couleur d'accent : <span style={{ color: primaryColor }} className="font-mono font-bold">{primaryColor}</span> · Thème actif : <span className="font-bold text-white">{design.theme_id}</span>
+                {t("Couleur d'accent", "Accent color")}: <span style={{ color: primaryColor }} className="font-mono font-bold">{primaryColor}</span> · {t("Thème actif", "Active theme")}: <span className="font-bold text-white">{design.theme_id}</span>
               </span>
             </div>
           </div>
@@ -149,7 +151,7 @@ export default function OnboardingPreviewPage() {
               {/* Navigation Items (Only Selected Modules) */}
               <div className="space-y-1">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-3 mb-2">
-                  Opérations
+                  {t("Opérations", "Operations")}
                 </div>
 
                 <div
@@ -157,7 +159,7 @@ export default function OnboardingPreviewPage() {
                   style={{ backgroundColor: `${primaryColor}25`, borderLeft: `3px solid ${primaryColor}` }}
                 >
                   <TrendingUp className="w-4 h-4" style={{ color: primaryColor }} />
-                  <span>Tableau de bord</span>
+                  <span>{t("Tableau de bord", "Dashboard")}</span>
                 </div>
 
                 {selectedModules.includes("retail") && (
@@ -194,79 +196,66 @@ export default function OnboardingPreviewPage() {
             <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center gap-2 mt-4">
               <Sparkles className="w-4 h-4 text-[#00D4FF]" />
               <div className="text-[11px]">
-                <span className="font-bold text-white block">Central Avenqo IA</span>
-                <span className="text-[9px] text-slate-400">Actif & disponible</span>
+                <span className="font-bold text-white block">Central AI</span>
+                <span className="text-[9px] text-slate-400">{t("Inclus", "Included")}</span>
               </div>
             </div>
           </div>
 
-          {/* Mock Dashboard Workspace */}
           <div className="flex-1 p-6 space-y-6 overflow-y-auto bg-black/20">
-            {/* Topbar Greeting */}
             <div className="flex items-center justify-between border-b border-white/[0.06] pb-4">
               <div>
                 <h2 className="text-lg font-bold text-white">
-                  Bonjour, {companyInfo.authorized_rep_first_name || "Directeur"}
+                  {t("Bonjour", "Hello")}{companyInfo.authorized_rep_first_name ? `, ${companyInfo.authorized_rep_first_name}` : ""}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Vue synthétique consolidée de {displayName}
+                  {t("Aperçu du thème pour", "Theme preview for")} {displayName}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                  Espace Prêt
+                  {t("Aperçu seulement", "Preview only")}
                 </span>
               </div>
             </div>
 
-            {/* Mock KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
                 <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-                  <span>Chiffre d'affaires</span>
+                  <span>{t("Chiffre d'affaires", "Revenue")}</span>
                   <DollarSign className="w-4 h-4" style={{ color: primaryColor }} />
                 </div>
-                <div className="text-xl font-bold text-white">124 500,00 $</div>
-                <div className="text-[11px] text-emerald-400 mt-1 font-semibold">+14.2% vs période préc.</div>
+                <div className="text-xl font-bold text-white">—</div>
+                <div className="text-[11px] text-slate-400 mt-1">{t("Aucune donnée client inventée", "No invented client data")}</div>
               </div>
 
               <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
                 <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-                  <span>Commandes</span>
+                  <span>{t("Commandes", "Orders")}</span>
                   <ShoppingCart className="w-4 h-4" style={{ color: accentColor }} />
                 </div>
-                <div className="text-xl font-bold text-white">1 482</div>
-                <div className="text-[11px] text-emerald-400 mt-1 font-semibold">+8.5% vs période préc.</div>
+                <div className="text-xl font-bold text-white">—</div>
+                <div className="text-[11px] text-slate-400 mt-1">{t("Aucune donnée client inventée", "No invented client data")}</div>
               </div>
 
               <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
                 <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-                  <span>Ratio Client / Vente</span>
+                  <span>{t("Clients", "Customers")}</span>
                   <Percent className="w-4 h-4 text-purple-400" />
                 </div>
-                <div className="text-xl font-bold text-white">4.8%</div>
-                <div className="text-[11px] text-slate-400 mt-1">Ratio indicatif d'activité</div>
+                <div className="text-xl font-bold text-white">—</div>
+                <div className="text-[11px] text-slate-400 mt-1">{t("Aperçu du thème", "Theme preview")}</div>
               </div>
             </div>
 
-            {/* Mock Combined Chart & Avenqo Insights */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="lg:col-span-2 p-5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-4">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-white">Tendance Mensuelle Consolidée</span>
-                  <span className="text-slate-400">12 derniers mois</span>
+                  <span className="font-bold text-white">{t("Aperçu des couleurs", "Color preview")}</span>
+                  <span className="text-slate-400">{t("Aucune donnée client inventée", "No invented client data")}</span>
                 </div>
-                {/* Mock Chart Bar Lines */}
-                <div className="h-32 flex items-end justify-between gap-2 pt-4 px-2">
-                  {[40, 55, 45, 65, 80, 75, 90, 85, 95, 110, 105, 125].map((h, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                      <div
-                        className="w-full rounded-t transition-all"
-                        style={{ height: `${h}%`, backgroundColor: primaryColor }}
-                      />
-                      <span className="text-[9px] text-slate-500 font-mono">M{i + 1}</span>
-                    </div>
-                  ))}
+                <div className="h-32 rounded-xl border border-dashed border-white/15 flex items-center justify-center text-xs text-slate-400">
+                  {t("Les graphiques apparaîtront après synchronisation de vos sources.", "Charts appear after your sources are synchronized.")}
                 </div>
               </div>
 
@@ -274,16 +263,11 @@ export default function OnboardingPreviewPage() {
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
                     <Sparkles className="w-4 h-4 text-[#00D4FF]" />
-                    <span>Recommandation Central AI</span>
+                    <span>Central AI</span>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Vos modules configurés sont prêts à synchroniser vos flux commerciaux dès
-                    votre première connexion.
+                    {t("Cet aperçu montre uniquement l'identité visuelle. Aucun chiffre client n'est inventé.", "This preview shows visual identity only. No client figures are invented.")}
                   </p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-white/[0.06] text-[10px] text-slate-400">
-                  Niveau de confiance IA : 99.8%
                 </div>
               </div>
             </div>

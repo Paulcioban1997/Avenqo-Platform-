@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "تعذّر على المساعد الرد. حاول مرة أخرى.",
   assistantNoCredits: "أرصدة الذكاء الاصطناعي غير كافية لهذا الطلب.",
   assistantSource: "المصدر",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "ذكاء المؤسسة",
   intelligenceSection: "ذكاء المؤسسات",
   planLabel: "خطة {plan}",
   notificationSync: "المزامنة تحتاج إلى مراجعة: {provider}",

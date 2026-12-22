@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Туслах хариулж чадсангүй. Дахин оролдоно уу.",
   assistantNoCredits: "Энэ хүсэлтэд AI кредит хүрэлцэхгүй байна.",
   assistantSource: "Эх сурвалж",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Байгууллагын оюун ухаан",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "{plan} багц",
   notificationSync: "Синхрончлолд анхаарал хэрэгтэй: {provider}",

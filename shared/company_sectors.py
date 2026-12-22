@@ -6,7 +6,8 @@ labels exist in all 44 locales. Each code maps to exactly one engine sector of
 lists the official business modules worth recommending first.
 
 ``scripts/build_company_sector_taxonomy.py`` writes the generated JSON consumed
-by web and Flutter; tests keep the three copies identical.
+by web and Flutter; tests keep the three copies identical. Nested subsectors
+live in ``shared/company_subsectors.py`` and taxonomy version 2.
 """
 
 from __future__ import annotations

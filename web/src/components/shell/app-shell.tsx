@@ -35,7 +35,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { dataModeLabel, globalV3Text, officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -51,6 +51,7 @@ import { RequestFailure } from "@/components/ui/request-failure";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
+import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 import { IntelligenceModeProvider, dataModeHref, useIntelligenceMode, type DataMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";
 
@@ -221,7 +222,7 @@ function AppShellContent({ children }: AppShellProps) {
 
   const allMainModules: NavItem[] = [
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
-    { href: "/enterprise-intelligence", label: "Enterprise Intelligence", icon: Gem, permissions: ["data:read"] },
+    { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read"] },
     { href: "/retail", label: t.navigation.retailAi, icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
     { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
     { href: "/accounting", label: t.navigation.accountingAi, icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
@@ -248,7 +249,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/legal", label: chrome.legal, icon: FileScan, moduleKey: "legal", permissions: ["ai:use"] },
     { href: "/chatbots", label: t.navigation.chatbotsAi, icon: MessagesSquare, moduleKey: "chatbots", permissions: ["ai:use"] },
     { href: "/automations", label: t.navigation.automations, icon: Zap, moduleKey: "workflow", permissions: ["ai:use", "modules:manage"] },
-    { href: "/trading", label: "Trading", icon: LineChart, moduleKey: "trading", permissions: ["trading:read"] },
+    { href: "/trading", label: globalV3Text(locale, "Trading", "Trading"), icon: LineChart, moduleKey: "trading", permissions: ["trading:read"] },
   ];
 
   const aiModules = allAiModules.filter(filterByEntitlements);
@@ -259,6 +260,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/data", label: t.navigation.dataHub, icon: Database, permissions: ["data:read"] },
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },
+    { href: "/credits", label: locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage", icon: CreditCard },
     { href: "/settings/contracts", label: chrome.contracts, icon: FileScan, permissions: ["billing:manage"] },
     { href: "/security", label: chrome.security, icon: ShieldAlert, permissions: ["company:manage"] },
   ].filter((item) => !granted || !item.permissions || item.permissions.some((permission) => granted.includes(permission)));
@@ -561,7 +563,7 @@ function AppShellContent({ children }: AppShellProps) {
               <ProfileMenu
                 locale={locale}
                 name={displayName}
-                subtitle={currentUser?.job_title || currentUser?.role || chrome.memberFallback}
+                subtitle={occupationTitleFromStored(currentUser?.job_title || currentUser?.role || chrome.memberFallback, locale)}
                 initials={initials}
                 canSettings={canAdmin}
                 settingsLabel={t.navigation.settings}

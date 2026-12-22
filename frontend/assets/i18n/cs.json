@@ -242,7 +242,7 @@
           "Prioritní podpora"
         ],
         "action": "Začít",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Obnovit",
     "industry": "Průmysl",
     "notProvided": "není poskytnuto",
-    "humanResources": "Lidské zdroje"
+    "humanResources": "Lidské zdroje",
+    "enterpriseLabel": "Podniková inteligence",
+    "predictiveLabel": "Prediktivní analýzy",
+    "comparativeLabel": "Srovnávací analýzy"
   }
 }

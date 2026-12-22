@@ -87,7 +87,10 @@ def complete_onboarding(
     tenant: TenantContext = Depends(get_tenant_context),
     service: OnboardingService = Depends(get_onboarding_service),
 ) -> OnboardingStatusResponse:
-    return service.submit(tenant, request)
+    try:
+        return service.submit(tenant, request)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
 
 @router.post("/draft", response_model=OnboardingStatusResponse)
@@ -146,7 +149,10 @@ def update_step(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Étape d'onboarding invalide: {step_id}. Étapes valides: {sorted(valid_steps)}",
         )
-    return service.update_step(tenant, step_id, payload)
+    try:
+        return service.update_step(tenant, step_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
 
 @router.post("/finalize", response_model=FinalizeOnboardingResponse)

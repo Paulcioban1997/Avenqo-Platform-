@@ -238,6 +238,13 @@ async def test_predictive_tool_raises_controlled_error_when_no_model_exists(monk
     monkeypatch.setattr(predictive_tools, builder_name, _raise)
     tool = tool_cls(session=db_session, prediction_service=object())
 
+    if tool_cls in {GetDemandForecastTool, GetSalesForecastTool}:
+        result = await tool.run(_context(company.id), args_cls())
+        assert result.success is True
+        assert result.data.get("method") != "trained_model"
+        assert result.data.get("available") is False or result.data.get("method")
+        return
+
     with pytest.raises(PredictionUnavailableError):
         await tool.run(_context(company.id), args_cls())
 

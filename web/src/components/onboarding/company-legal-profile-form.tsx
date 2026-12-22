@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api-request";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getContractsUi } from "@/lib/i18n/contracts-ui-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { useOptionalSession } from "@/lib/session-context";
 
 type Profile = Record<string, string | boolean>;
@@ -18,7 +19,7 @@ export function CompanyLegalProfileForm(props: Props) {
 
 function LegalProfileEditor({ onSaved }: Props) {
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
   const copy = getContractsUi(locale).copy;
   const [profile, setProfile] = useState<Record<string, string | boolean>>({});
   const [loading, setLoading] = useState(true);
@@ -51,19 +52,19 @@ function LegalProfileEditor({ onSaved }: Props) {
   const fields: Array<[string, string, boolean, string?]> = [
     ["legal_name", copy.legalName, true], ["trade_name", copy.tradeName, false],
     ["country", copy.country, true], ["province_state", copy.province, true],
-    ["registration_number", fr ? "Immatriculation / NEQ (Québec)" : "Registration / NEQ (Québec)", false],
-    ["business_number", fr ? "Numéro d’entreprise fédéral (Canada) / identifiant national" : "Federal business number (Canada) / national identifier", false],
+    ["registration_number", t("Immatriculation / NEQ (Québec)", "Registration / NEQ (Québec)"), false],
+    ["business_number", t("Numéro d’entreprise fédéral (Canada) / identifiant national", "Federal business number (Canada) / national identifier"), false],
     ["tax_id_gst", "TPS / TVH / GST / HST", false], ["tax_id_qst", "TVQ / QST", false],
-    ["tax_id_other", fr ? "Autre identifiant fiscal / TVA" : "Other tax identifier / VAT", false],
+    ["tax_id_other", t("Autre identifiant fiscal / TVA", "Other tax identifier / VAT"), false],
     ["registered_address_street", copy.address, true], ["registered_address_city", copy.city, true],
     ["registered_address_state_province", copy.province, true],
     ["registered_address_postal_code", copy.postalCode, true], ["registered_address_country", copy.country, true],
     ["phone", copy.phone, true, "tel"], ["general_email", copy.professionalEmail, true, "email"],
     ["billing_email", copy.billingEmail, true, "email"],
-    ["industry", fr ? "Secteur d’activité" : "Industry", true],
+    ["industry", t("Secteur d’activité", "Industry"), true],
     ["authorized_representative_first_name", copy.firstName, true],
     ["authorized_representative_last_name", copy.lastName, true],
-    ["authorized_representative_email", fr ? "Courriel du représentant autorisé" : "Authorized representative email", true, "email"],
+    ["authorized_representative_email", t("Courriel du représentant autorisé", "Authorized representative email"), true, "email"],
     ["authorized_representative_title", copy.jobTitle, true],
   ];
   const change = (key: string, value: string | boolean) => { setSaved(false); setProfile(p => ({ ...p, [key]: value })); };
@@ -84,9 +85,10 @@ function LegalProfileEditor({ onSaved }: Props) {
       const result = await response.json();
       setSaved(true);
       if (result.location_status === "unresolved") {
-        setError(fr
-          ? "Le profil est enregistré, mais le centre-ville n’a pas encore pu être vérifié. Aucun marqueur n’a été créé."
-          : "The profile was saved, but the city center could not yet be verified. No marker was created.");
+        setError(t(
+          "Le profil est enregistré, mais le centre-ville n’a pas encore pu être vérifié. Aucun marqueur n’a été créé.",
+          "The profile was saved, but the city center could not yet be verified. No marker was created.",
+        ));
       }
       onSaved?.(profile);
     } catch (err) { setError(err instanceof Error ? err.message : copy.validationError); }
@@ -95,18 +97,18 @@ function LegalProfileEditor({ onSaved }: Props) {
   if (loading) return <p role="status">{copy.pdfLoading}</p>;
   if (!loaded) return <div className="space-y-3" role="alert">
     <p>{error || copy.validationError}</p>
-    <button type="button" onClick={retryLoad} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white">{fr ? "Réessayer" : "Retry"}</button>
+    <button type="button" onClick={retryLoad} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white">{t("Réessayer", "Retry")}</button>
   </div>;
   return <form onSubmit={save} className="space-y-5 rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 dark:border-white/15 dark:bg-[#0B132B] dark:text-white">
-    <h2 className="text-lg font-bold">{fr ? "Identité légale et fiscale" : "Legal and tax identity"}</h2>
-    <p className="text-sm text-slate-600 dark:text-slate-300">{fr ? "Renseignez les identifiants qui s’appliquent à votre entreprise. Ils alimentent ses documents fiscaux ; un champ absent restera signalé comme manquant." : "Enter the identifiers applicable to your company. They supply its tax documents; missing information remains explicitly marked."}</p>
+    <h2 className="text-lg font-bold">{t("Identité légale et fiscale", "Legal and tax identity")}</h2>
+    <p className="text-sm text-slate-600 dark:text-slate-300">{t("Renseignez les identifiants qui s’appliquent à votre entreprise. Ils alimentent ses documents fiscaux ; un champ absent restera signalé comme manquant.", "Enter the identifiers applicable to your company. They supply its tax documents; missing information remains explicitly marked.")}</p>
     <div className="grid gap-4 sm:grid-cols-2">
-      <label className="text-sm">{fr ? "Forme juridique" : "Legal entity type"} *
+      <label className="text-sm">{t("Forme juridique", "Legal entity type")} *
         <select required name="legal_entity_type" value={String(profile.legal_entity_type || "")} onChange={e => change("legal_entity_type", e.target.value)} className="mt-1 block w-full rounded-lg border p-2 dark:bg-slate-900">
-          <option value="">{fr ? "Choisir" : "Choose"}</option>
-          <option value="Corporation">{fr ? "Société par actions" : "Corporation"}</option>
-          <option value="Sole Proprietorship">{fr ? "Entreprise individuelle" : "Sole proprietorship"}</option>
-          <option value="Partnership">{fr ? "Société de personnes" : "Partnership"}</option>
+          <option value="">{t("Choisir", "Choose")}</option>
+          <option value="Corporation">{t("Société par actions", "Corporation")}</option>
+          <option value="Sole Proprietorship">{t("Entreprise individuelle", "Sole proprietorship")}</option>
+          <option value="Partnership">{t("Société de personnes", "Partnership")}</option>
           {profile.legal_entity_type && !["Corporation", "Sole Proprietorship", "Partnership"].includes(String(profile.legal_entity_type)) && <option value={String(profile.legal_entity_type)}>{String(profile.legal_entity_type)}</option>}
         </select>
       </label>
@@ -115,7 +117,7 @@ function LegalProfileEditor({ onSaved }: Props) {
       </label>)}
       <label className="text-sm">{copy.legalCapacity} *
         <select required name="authorized_representative_capacity" value={String(profile.authorized_representative_capacity || "")} onChange={e => change("authorized_representative_capacity", e.target.value)} className="mt-1 block w-full rounded-lg border p-2 dark:bg-slate-900">
-          <option value="">{fr ? "Choisir" : "Choose"}</option>
+          <option value="">{t("Choisir", "Choose")}</option>
           {[["Owner", copy.capacityOwner], ["President", copy.capacityPresident], ["CEO", copy.capacityCeo], ["Authorized Director", copy.capacityDirector], ["Authorized Officer", copy.capacityOfficer], ["Authorized Representative", copy.capacityRepresentative]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>

@@ -141,7 +141,7 @@ const cs: Translations = {
       {
         tier: "Professional",
         title: "Pro zrychlení",
-        items: ["Přesně 5 AI modulů dle výběru", "20 000 AI kreditů v ceně / měs.", "Až 10 uživatelů (3 pracoviště)", "IA Central v ceně", "Prioritní podpora"],
+        items: ["Přesně 5 AI modulů dle výběru", "25 000 AI kreditů v ceně / měs.", "Až 10 uživatelů (3 pracoviště)", "IA Central v ceně", "Prioritní podpora"],
         action: "Zvolit Professional",
       },
       {

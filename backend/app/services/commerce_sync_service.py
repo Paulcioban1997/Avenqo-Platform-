@@ -1485,7 +1485,7 @@ class CommerceSyncService:
                 }
             )
         customer_id = self._integer(record.get("customer_id"))
-        return {
+        normalized_order = {
             "source_order_id": self._text(record.get("id")),
             "order_id": self._text(record.get("number") or record.get("id")),
             "order_timestamp": self._text(
@@ -1499,6 +1499,8 @@ class CommerceSyncService:
             "customer_country": self._text(
                 shipping.get("country") or billing.get("country")
             ),
+            "customer_city": self._text(shipping.get("city") or billing.get("city")),
+            "customer_street": self._text(shipping.get("address_1") or billing.get("address_1")),
             "currency": self._text(record.get("currency")),
             "subtotal_amount": self._decimal_text(
                 self._decimal(record.get("total"))
@@ -1515,6 +1517,15 @@ class CommerceSyncService:
             "sales_channel": self._text(record.get("created_via") or "woocommerce"),
             "line_items": lines,
         }
+        shipping_lat = shipping.get("latitude", shipping.get("lat"))
+        shipping_lng = shipping.get("longitude", shipping.get("lng"))
+        billing_lat = billing.get("latitude", billing.get("lat"))
+        billing_lng = billing.get("longitude", billing.get("lng"))
+        if shipping_lat not in (None, "") and shipping_lng not in (None, ""):
+            self._store_provider_coordinates(normalized_order, shipping_lat, shipping_lng)
+        else:
+            self._store_provider_coordinates(normalized_order, billing_lat, billing_lng)
+        return normalized_order
 
     def _normalize_woocommerce_customer(
         self, record: Mapping[str, Any]
@@ -1675,6 +1686,8 @@ class CommerceSyncService:
             "customer_id": self._text(customer.get("id")),
             "customer_email": self._text(record.get("email") or customer.get("email")),
             "customer_country": self._text(address.get("countryCodeV2")),
+            "customer_city": self._text(address.get("city")),
+            "customer_street": self._text(address.get("address1")),
             "currency": self._text(record.get("currencyCode")),
             "subtotal_amount": self._money_text(record.get("currentSubtotalPriceSet")),
             "total_amount": self._money_text(record.get("currentTotalPriceSet")),
@@ -1688,6 +1701,7 @@ class CommerceSyncService:
             normalized_order["financial_status"] = self._text(record.get("displayFinancialStatus")).lower()
         if record.get("totalShippingPriceSet") is not None:
             normalized_order["shipping_amount"] = self._money_text(record.get("totalShippingPriceSet"))
+        self._store_provider_coordinates(normalized_order, address.get("latitude"), address.get("longitude"))
         return normalized_order
 
     def _auto_sync_accounting_and_cache(self, company_id: UUID, connection_id: UUID) -> None:
@@ -1864,6 +1878,17 @@ class CommerceSyncService:
             return int(value or 0)
         except (TypeError, ValueError):
             return 0
+
+    @staticmethod
+    def _store_provider_coordinates(target: dict[str, Any], latitude: Any, longitude: Any) -> None:
+        try:
+            lat = float(latitude)
+            lng = float(longitude)
+        except (TypeError, ValueError):
+            return
+        if -90 <= lat <= 90 and -180 <= lng <= 180:
+            target["customer_latitude"] = lat
+            target["customer_longitude"] = lng
 
     @staticmethod
     def _text(value: Any) -> str:

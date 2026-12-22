@@ -97,17 +97,18 @@ def test_catalog_answer_uses_real_rows_and_stays_on_one_company(monkeypatch):
         "backend.app.services.company_intelligence_service.CompanyIntelligenceService",
         Service,
     )
+    dummy_db = object()
     heard_a = resolve_direct_voice_answer(
-        None, company_id=company_a, transcript=question,
+        dummy_db, company_id=company_a, transcript=question,
         authenticated_staff=False, staff_role=None, locale="fr",
     )
     heard_b = resolve_direct_voice_answer(
-        None, company_id=company_b, transcript=question,
+        dummy_db, company_id=company_b, transcript=question,
         authenticated_staff=False, staff_role=None, locale="fr",
     )
     assert "Savon" in heard_a
     assert "12.5" in heard_a
-    assert "CAD" in heard_a
+    assert "$" in heard_a
     assert "Savon" not in heard_b
     assert "aucun produit" in heard_b
     disabled = spoken_catalog_answer([{"name": "Secret"}], retail_enabled=False, locale="fr")
@@ -133,15 +134,33 @@ def test_customer_cannot_hear_another_tenant_modules(monkeypatch):
 
     monkeypatch.setattr("backend.app.services.module_entitlement_service.ModuleEntitlementService", Entitlements)
     company_id = uuid4()
+    dummy_db = object()
     refused = resolve_direct_voice_answer(
-        None, company_id=company_id, transcript=question,
+        dummy_db, company_id=company_id, transcript=question,
         authenticated_staff=False, staff_role=None, locale="fr",
     )
     assert "réservée aux employés" in refused
     assert "company_id" not in seen
+    actor_id = uuid4()
+
+    class StaffDb:
+        def get(self, _model, uid):
+            if uid == actor_id:
+                return SimpleNamespace(
+                    id=actor_id, company_id=company_id, first_name="Owner",
+                    last_name="Test", role="owner", is_active=True, job_title="",
+                )
+            if uid == company_id:
+                return SimpleNamespace(id=company_id, name="Tenant")
+            return None
+
+        def scalar(self, _query):
+            return SimpleNamespace(role=SimpleNamespace(value="owner"), is_active=True)
+
     spoken = resolve_direct_voice_answer(
-        None, company_id=company_id, transcript=question,
+        StaffDb(), company_id=company_id, transcript=question,
         authenticated_staff=True, staff_role="owner", locale="fr",
+        user_id=actor_id,
     )
     assert seen["company_id"] == company_id
     assert "Retail" in spoken
@@ -156,11 +175,11 @@ def test_pronunciation_alias_is_spoken_and_stored_name_is_kept():
         custom_pronunciation=None,
         preferred_language="fr",
     )
-    assert voice_speech_name(stored) == "Produits, Ero"
+    assert voice_speech_name(stored) == "Produits Ero"
     assert stored.business_name == "Produits Ero"
     preview = pronunciation_preview(stored)
     assert preview["stored_name"] == "Produits Ero"
-    assert preview["spoken_name"] == "Produits, Ero"
+    assert preview["spoken_name"] == "Produits Ero"
     assert preview["telnyx_ivr"] == preview["gemini_live"] == preview["welcome"]
     assert "Zéro" not in preview["spoken_name"]
     assert "Hero" not in preview["spoken_name"]

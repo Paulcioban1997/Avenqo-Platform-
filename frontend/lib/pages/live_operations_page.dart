@@ -507,8 +507,8 @@ class _LiveOperationsPageState extends State<LiveOperationsPage> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Chip(
-          avatar: Icon(lost ? Icons.cloud_off : Icons.cloud_done_outlined, size: 16, color: lost ? Colors.red : Colors.green),
-          label: Text(lost ? 'Connexion perdue' : (serverLive ? 'Connecté · flux actif' : 'Connecté')),
+          avatar: Icon(lost ? Icons.cloud_off : Icons.cloud_done_outlined, size: 16, color: lost ? Colors.red : (serverLive ? Colors.green : Colors.orange)),
+          label: Text(lost ? 'Connexion perdue' : (serverLive ? 'Connecté · flux actif' : 'Connecté · pas de flux temps réel')),
         ),
         Text(syncText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
         Row(

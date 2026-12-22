@@ -20,7 +20,10 @@ it("platform sessions never fetch customer sources or credits, including on focu
   const view = render(<SessionProvider><Snapshot /></SessionProvider>);
   await screen.findByText("PMC:operator:internal:platform:::");
   act(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("avenqo:ai-credits-updated")); });
-  expect(fetch).toHaveBeenCalledTimes(1);
+  const paths = fetch.mock.calls.map((call) => String((call as unknown as [RequestInfo | URL])[0]));
+  expect(paths).toContain("/api/v1/auth/me");
+  expect(paths.every((path) => path === "/api/v1/auth/me" || path === "/api/v1/locale-preferences")).toBe(true);
+  expect(paths.some((path) => path.includes("ai-credits") || path.includes("sources"))).toBe(false);
   view.unmount();
 });
 

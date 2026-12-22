@@ -265,7 +265,7 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     schedule_base = CommercialReconciler.reconcile(company_base)
     assert schedule_base.reconciliation_status == "RECONCILED"
     assert not schedule_base.is_blocked
-    assert schedule_base.monthly_price == 29.99
+    assert schedule_base.monthly_price == 39.99
     assert schedule_base.max_selectable_modules == 2
     assert schedule_base.included_ai_credits == 6_500
     assert "Aucun dépassement" in schedule_base.extra_credits_terms
@@ -275,9 +275,9 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     schedule_pro = CommercialReconciler.reconcile(company_pro)
     assert schedule_pro.reconciliation_status == "RECONCILED"
     assert not schedule_pro.is_blocked
-    assert schedule_pro.monthly_price == 49.99
+    assert schedule_pro.monthly_price == 89.99
     assert schedule_pro.max_selectable_modules == 5
-    assert schedule_pro.included_ai_credits == 20_000
+    assert schedule_pro.included_ai_credits == 25_000
 
 
 def test_commercial_reconciler_detects_module_overrun_and_blocks(db_session: Session):
@@ -564,8 +564,11 @@ def test_challenge_is_sent_out_of_band_and_not_returned_to_browser(db_session: S
     assert notifier.deliveries[0][0] != company.email or owner.email == company.email
     challenge = db_session.get(ContractSigningChallenge, UUID(result["challenge_id"]))
     assert challenge is not None and challenge.code_hash not in notifier.deliveries[0][2]
-    assert re.search(r"\b\d{8}\b", notifier.deliveries[0][2])
-    assert not re.search(r"\b\d{8}\b", str(result))
+    otp_match = re.search(r"\b\d{8}\b", notifier.deliveries[0][2])
+    assert otp_match is not None
+    # A UUID in the browser payload can contain eight consecutive digits.
+    # The security check is that the emailed OTP itself is not returned.
+    assert otp_match.group(0) not in str(result)
 
 
 def test_ceo_financials_do_not_invent_paid_customers_or_mrr(db_session: Session):

@@ -42,6 +42,8 @@ class User(TimestampMixin, Base):
     mfa_secret_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
     mfa_recovery_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Last accepted TOTP counter. A code for this counter or an older one is a replay.
+    mfa_last_totp_counter: Mapped[int | None] = mapped_column(Integer, nullable=True)
     failed_login_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)

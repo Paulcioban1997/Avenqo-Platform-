@@ -423,10 +423,11 @@ void main() {
       expect(selector, findsOneWidget);
       expect(
         tester.widget<DropdownButtonFormField<String>>(selector).initialValue,
-        defaultCompanySectorCode,
+        isNull,
       );
+      expect(find.byKey(const ValueKey('signup-subsector-none')), findsOneWidget);
       final locale = AvenqoLocaleScope.of(tester.element(find.byType(AuthPage))).code;
-      expect(find.textContaining(companySectorLabel('retail', locale)), findsWidgets);
+      expect(find.textContaining(companySectorLabel('retail', locale)), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -447,6 +448,14 @@ void main() {
       await tester.enterText(fields.at(0), 'Avenqo Test');
       await tester.enterText(fields.at(2), '11-50');
       await tester.enterText(fields.at(5), 'billing@avenqo.test');
+      final sectorField = find.byKey(const ValueKey('signup-sector'));
+      await tester.ensureVisible(sectorField);
+      tester.state<FormFieldState<String>>(sectorField).didChange('retail');
+      await tester.pump();
+      final subsectorField = find.byKey(const ValueKey('signup-subsector-retail'));
+      await tester.ensureVisible(subsectorField);
+      tester.state<FormFieldState<String>>(subsectorField).didChange('retail.store');
+      await tester.pump();
       final continueButton = find.byType(FilledButton);
       await tester.ensureVisible(continueButton);
       await tester.tap(continueButton);

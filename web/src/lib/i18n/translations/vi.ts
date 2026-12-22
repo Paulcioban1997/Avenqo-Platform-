@@ -141,7 +141,7 @@ const vi: Translations = {
       {
         tier: "Professional",
         title: "Tăng tốc",
-        items: ["Chính xác 5 mô-đun AI tùy chọn", "Bao gồm 20.000 tín dụng AI / tháng", "Tối đa 10 người dùng (3 địa điểm)", "Bao gồm IA Central", "Hỗ trợ ưu tiên"],
+        items: ["Chính xác 5 mô-đun AI tùy chọn", "Bao gồm 25.000 tín dụng AI / tháng", "Tối đa 10 người dùng (3 địa điểm)", "Bao gồm IA Central", "Hỗ trợ ưu tiên"],
         action: "Chọn Professional",
       },
       {

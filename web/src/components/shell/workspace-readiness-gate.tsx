@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getContractsUi } from "@/lib/i18n/contracts-ui-copy";
 
-const REACHABLE = ["/settings", "/billing", "/onboarding", "/team", "/employees", "/legal", "/support"];
+const REACHABLE = ["/settings", "/billing", "/credits", "/onboarding", "/team", "/employees", "/legal", "/support"];
 
 type Access = {
   workspace_open?: boolean;

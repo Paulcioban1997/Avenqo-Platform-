@@ -112,9 +112,113 @@ _JOB_TASKS: dict[str, tuple[str, ...]] = {
 }
 
 
-def grants_for_responsibility(job_title: str, role: UserRole | str) -> tuple[str, ...]:
-    """Le poste ouvre ses tâches, jamais tout l'espace de l'entreprise."""
+# Stored FR/EN invitation titles from the international occupation registry.
+# Access follows the registry post, not a free-text title alone.
+_REGISTRY_ACCESS: dict[str, UserRole] = {
+    "adjoint à la direction": UserRole.ADMIN,
+    "deputy director": UserRole.ADMIN,
+    "responsable des opérations": UserRole.MANAGER,
+    "operations lead": UserRole.MANAGER,
+    "responsable des ventes": UserRole.MANAGER,
+    "sales lead": UserRole.MANAGER,
+    "comptable": UserRole.ANALYST,
+    "bookkeeper": UserRole.ANALYST,
+    "conseiller aux ventes": UserRole.USER,
+    "sales advisor": UserRole.USER,
+    "responsable du service à la clientèle": UserRole.MANAGER,
+    "customer service lead": UserRole.MANAGER,
+    "réceptionniste": UserRole.USER,
+    "receptionist": UserRole.USER,
+    "technicien de service": UserRole.USER,
+    "service technician": UserRole.USER,
+    "responsable marketing": UserRole.MANAGER,
+    "marketing lead": UserRole.MANAGER,
+    "magasinier": UserRole.USER,
+    "warehouse clerk": UserRole.USER,
+    "superviseur d'équipe": UserRole.MANAGER,
+    "team supervisor": UserRole.MANAGER,
+    "adjoint administratif": UserRole.USER,
+    "administrative assistant": UserRole.USER,
+    "responsable d'atelier": UserRole.MANAGER,
+    "shop supervisor": UserRole.MANAGER,
+    "préposé à la facturation": UserRole.ANALYST,
+    "billing clerk": UserRole.ANALYST,
+    "directeur général adjoint": UserRole.ADMIN,
+    "deputy general manager": UserRole.ADMIN,
+    "directeur des ventes": UserRole.MANAGER,
+    "sales director": UserRole.MANAGER,
+    "directeur des opérations": UserRole.MANAGER,
+    "operations director": UserRole.MANAGER,
+    "chef comptable": UserRole.MANAGER,
+    "chief accountant": UserRole.MANAGER,
+    "responsable des ressources humaines": UserRole.ADMIN,
+    "human resources lead": UserRole.ADMIN,
+    "responsable des technologies": UserRole.ADMIN,
+    "technology lead": UserRole.ADMIN,
+    "chef de produit": UserRole.MANAGER,
+    "product manager": UserRole.MANAGER,
+    "acheteur": UserRole.ANALYST,
+    "buyer": UserRole.ANALYST,
+    "représentant commercial": UserRole.USER,
+    "sales representative": UserRole.USER,
+    "analyste d'affaires": UserRole.ANALYST,
+    "business analyst": UserRole.ANALYST,
+    "coordonnateur de projet": UserRole.MANAGER,
+    "project coordinator": UserRole.MANAGER,
+    "responsable de la paie": UserRole.ANALYST,
+    "payroll lead": UserRole.ANALYST,
+    "adjoint de direction": UserRole.USER,
+    "executive assistant": UserRole.USER,
+    "superviseur de production": UserRole.MANAGER,
+    "production supervisor": UserRole.MANAGER,
+    "responsable logistique": UserRole.MANAGER,
+    "logistics lead": UserRole.MANAGER,
+    "responsable qualité": UserRole.ANALYST,
+    "quality lead": UserRole.ANALYST,
+    "vice-président": UserRole.ADMIN,
+    "vice president": UserRole.ADMIN,
+    "directeur financier": UserRole.ADMIN,
+    "chief financial officer": UserRole.ADMIN,
+    "directeur des ressources humaines": UserRole.ADMIN,
+    "human resources director": UserRole.ADMIN,
+    "directeur des systèmes d'information": UserRole.ADMIN,
+    "chief information officer": UserRole.ADMIN,
+    "directeur commercial": UserRole.MANAGER,
+    "commercial director": UserRole.MANAGER,
+    "directeur marketing": UserRole.MANAGER,
+    "marketing director": UserRole.MANAGER,
+    "directeur juridique": UserRole.ANALYST,
+    "general counsel": UserRole.ANALYST,
+    "chef de département": UserRole.MANAGER,
+    "department head": UserRole.MANAGER,
+    "gestionnaire d'équipe": UserRole.MANAGER,
+    "team manager": UserRole.MANAGER,
+    "contrôleur de gestion": UserRole.ANALYST,
+    "management controller": UserRole.ANALYST,
+    "auditeur interne": UserRole.VIEWER,
+    "internal auditor": UserRole.VIEWER,
+    "responsable conformité": UserRole.ANALYST,
+    "compliance lead": UserRole.ANALYST,
+    "chargé de grands comptes": UserRole.USER,
+    "key account manager": UserRole.USER,
+    "spécialiste au soutien": UserRole.USER,
+    "support specialist": UserRole.USER,
+    "membre du conseil, lecture seule": UserRole.VIEWER,
+    "board member, read only": UserRole.VIEWER,
+    "directeur de l'approvisionnement": UserRole.MANAGER,
+    "procurement director": UserRole.MANAGER,
+    "responsable de la sécurité de l'information": UserRole.ANALYST,
+    "information security lead": UserRole.ANALYST,
+}
 
+
+def registry_role_for_title(job_title: str) -> UserRole | None:
+    """Return the registry access for a stored occupation title, if known."""
+
+    return _REGISTRY_ACCESS.get(job_title.strip().casefold())
+
+
+def _functional_grants(job_title: str) -> tuple[str, ...]:
     key = job_title.strip().casefold()
     preset = _BY_TITLE.get(key)
     if preset is not None:
@@ -130,6 +234,42 @@ def grants_for_responsibility(job_title: str, role: UserRole | str) -> tuple[str
     if any(word in key for word in ("magasin", "entrepôt", "warehouse")):
         return _STOCK
     return _OFFICE
+
+
+_ACCESS_GRANTS: dict[UserRole, tuple[str, ...]] = {
+    UserRole.ADMIN: ("users:manage", "modules:manage", "data:read", "data:manage", "ai:use"),
+    UserRole.MANAGER: (
+        "data:read",
+        "crm:clients:read",
+        "crm:clients:write",
+        "crm:appointments:read",
+        "crm:appointments:write",
+        "live:read",
+        "live:write_ops",
+        "ai:use",
+        "tasks:own",
+    ),
+    UserRole.ANALYST: ("data:read", "ai:use", "live:read", "tasks:own"),
+    UserRole.VIEWER: ("data:read", "live:read", "tasks:own"),
+}
+
+
+def grants_for_responsibility(job_title: str, role: UserRole | str) -> tuple[str, ...]:
+    """Le poste ouvre ses tâches, jamais tout l'espace de l'entreprise.
+
+    Registry posts add the access attached to that post. A free-text title
+    keeps the functional preset and does not inherit a caller role.
+    Company and billing administration stay with the owner.
+    """
+
+    functional = _functional_grants(job_title)
+    access_role = registry_role_for_title(job_title)
+    extras = _ACCESS_GRANTS.get(access_role, ()) if access_role is not None else ()
+    merged: list[str] = []
+    for item in (*functional, *extras):
+        if item not in merged and item not in {"company:manage", "billing:manage"}:
+            merged.append(item)
+    return tuple(merged)
 
 
 def tasks_for_responsibility(job_title: str) -> tuple[str, ...]:

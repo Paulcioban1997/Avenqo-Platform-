@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "ผู้ช่วยไม่สามารถตอบได้ โปรดลองอีกครั้ง",
   assistantNoCredits: "เครดิต AI ไม่เพียงพอสำหรับคำขอนี้",
   assistantSource: "แหล่งข้อมูล",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "ปัญญาองค์กร",
   intelligenceSection: "ปัญญาองค์กร",
   planLabel: "แพ็กเกจ {plan}",
   notificationSync: "การซิงก์ต้องตรวจสอบ: {provider}",

@@ -242,7 +242,7 @@
           "ဦးစားပေးပံ့ပိုးမှု"
         ],
         "action": "ကျွန်ုပ်တို့ကို ဆက်သွယ်ပါ",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "ပြန်လည်စတင်ပါ။",
     "industry": "စက်မှု",
     "notProvided": "မပေးထားပါ။",
-    "humanResources": "လူ့စွမ်းအားအရင်းအမြစ်"
+    "humanResources": "လူ့စွမ်းအားအရင်းအမြစ်",
+    "enterpriseLabel": "လုပ်ငန်းဉာဏ်ရည်",
+    "predictiveLabel": "ခန့်မှန်းဆန်းစစ်ချက်",
+    "comparativeLabel": "နှိုင်းယှဉ်ဆန်းစစ်ချက်"
   }
 }

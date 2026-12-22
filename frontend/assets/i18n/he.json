@@ -242,7 +242,7 @@
           "תמיכה בעדיפות"
         ],
         "action": "צרו קשר",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "לְרַעֲנֵן",
     "industry": "תַעֲשִׂיָה",
     "notProvided": "לא מסופק",
-    "humanResources": "משאבי אנוש"
+    "humanResources": "משאבי אנוש",
+    "enterpriseLabel": "בינה עסקית",
+    "predictiveLabel": "ניתוחים חזויים",
+    "comparativeLabel": "ניתוחים השוואתיים"
   }
 }

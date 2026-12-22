@@ -30,3 +30,42 @@ it("keeps Connections and the global selection on the same server-confirmed data
   expect(selected).toBe("new");
   expect(request.mock.calls.some(([url]) => String(url).endsWith("/enabled"))).toBe(false);
 });
+
+it("shows a disconnected store as disconnected in sync history, not as ready", async () => {
+  const request = vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith("/auth/me")) return Response.json({ user: { id: "u", permissions: ["data:read"] }, company: { id: "t", name: "Tenant" } });
+    if (path.endsWith("/ai-credits")) return Response.json({});
+    if (path.includes("/connectors/connections")) {
+      return Response.json([{
+        id: "conn-studio",
+        provider: "woocommerce",
+        display_name: "Studio",
+        status: "DISCONNECTED",
+        connection_status: "DISCONNECTED",
+        last_successful_sync: "2026-12-19T17:00:00.000Z",
+        records_processed: 12,
+      }]);
+    }
+    if (path.includes("/connectors/sync/history")) {
+      return Response.json([{
+        id: "sync-conn-studio",
+        connection_id: "conn-studio",
+        provider: "woocommerce",
+        status: "DISCONNECTED",
+        timestamp: "2026-12-19T17:00:00.000Z",
+        records_synced: 12,
+        records_updated: 2,
+        records_failed: 0,
+      }]);
+    }
+    if (path.includes("/sources/context")) return Response.json({ state: "EMPTY", sources: [] });
+    return Response.json([]);
+  });
+  vi.stubGlobal("fetch", request);
+  render(<LocaleProvider><SessionProvider><ConnectionsView /></SessionProvider></LocaleProvider>);
+  const history = await screen.findByRole("table");
+  expect(history).toHaveTextContent("Déconnecté");
+  expect(history).toHaveTextContent("Dernière synchronisation réussie");
+  expect(history).not.toHaveTextContent("Prêt");
+});

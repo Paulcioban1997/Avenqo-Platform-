@@ -7,7 +7,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import inspect, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.models import (
@@ -67,14 +67,22 @@ class ConnectorAIEvaluationService:
             self._process(company_id, evaluation_id, lease_token)
         return len(claims)
 
+    def run_due_for_company(self, company_id: UUID) -> int:
+        """Run due evaluations for one tenant after an explicit owner request."""
+        claims = self._claim_company(company_id, self._batch_size)
+        for claimed_company_id, evaluation_id, lease_token in claims:
+            self._process(claimed_company_id, evaluation_id, lease_token)
+        return len(claims)
+
     def _company_ids(self) -> list[UUID]:
         session = self._session_factory()
         try:
-            ids = list(
-                session.scalars(
-                    select(Company.id).where(Company.status == CompanyStatus.ACTIVE)
-                ).all()
-            )
+            columns = {column["name"] for column in inspect(session.get_bind()).get_columns("companies")}
+            query = select(Company.id).where(Company.status == CompanyStatus.ACTIVE)
+            # Rolling-upgrade compatibility: pre-0118 schemas lack ai_analysis_mode.
+            if "ai_analysis_mode" in columns:
+                query = query.where(Company.ai_analysis_mode == "proactive")
+            ids = list(session.scalars(query).all())
         finally:
             session.close()
         # Fair share between tenants across runs when the batch is smaller than the backlog.

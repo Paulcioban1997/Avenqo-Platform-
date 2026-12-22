@@ -25,6 +25,8 @@ import {
 import { apiFetch, isModuleInactiveError } from "@/lib/api-request";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 
 interface HREmployeeItem {
   id: string;
@@ -36,6 +38,8 @@ interface HREmployeeItem {
   job_title: string;
   department: string;
   hierarchy_level: "executive" | "management" | "operational";
+  reports_to_user_id?: string | null;
+  reports_to_name?: string | null;
   is_active: boolean;
   has_voice_pin: boolean;
   open_tasks_count: number;
@@ -122,6 +126,7 @@ interface HRLeaveItem {
 
 export function HRWorkspace() {
   const { locale } = useLocale();
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
   const [activeTab, setActiveTab] = useState<"overview" | "team" | "sops" | "skills" | "leaves">("overview");
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<HROverview | null>(null);
@@ -258,10 +263,10 @@ export function HRWorkspace() {
             </div>
             <div>
               <h1 className="text-xl font-extrabold text-white">
-                Ressources Humaines & Hiérarchie d'Entreprise
+                {t("Ressources Humaines & Hiérarchie d'Entreprise", "Human Resources & Company Hierarchy")}
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                Organigramme, standards opératoires (SOP) métiers universels, gestion des compétences et coaching vocal.
+                {t("Organigramme, standards opératoires (SOP) métiers universels, gestion des compétences et coaching vocal.", "Organization chart, universal operating standards, skills management, and voice coaching.")}
               </p>
             </div>
           </div>
@@ -270,11 +275,11 @@ export function HRWorkspace() {
         <div className="flex items-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
             <Sparkles className="w-3.5 h-3.5" />
-            Voice Coach Intégré
+            {t("Voice Coach Intégré", "Integrated Voice Coach")}
           </span>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
             <ShieldCheck className="w-3.5 h-3.5" />
-            RBAC Strict Délimité
+            {t("RBAC Strict Délimité", "Strict scoped RBAC")}
           </span>
         </div>
       </div>
@@ -285,16 +290,15 @@ export function HRWorkspace() {
           <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-400 flex items-center justify-center mx-auto border border-blue-500/20">
             <Layers className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-bold text-white">Module HR AI non activé</h3>
+          <h3 className="text-lg font-bold text-white">{t("Module HR AI non activé", "HR AI module is not enabled")}</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Le module Ressources Humaines (Hiérarchie d'équipe, SOPs métiers universels, gestion des compétences et congés)
-            n'est pas activé pour cette entreprise. Vous pouvez l'activer directement dans vos paramètres selon vos quotas.
+            {t("Le module Ressources Humaines (Hiérarchie d'équipe, SOPs métiers universels, gestion des compétences et congés) n'est pas activé pour cette entreprise. Vous pouvez l'activer directement dans vos paramètres selon vos quotas.", "The Human Resources module (team hierarchy, universal SOPs, skills, and leave) is not enabled for this company. You can enable it in settings within your quotas.")}
           </p>
           <a
             href="/settings"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-[#0076FF] hover:bg-blue-600 text-white transition shadow-sm"
           >
-            <span>Gérer les modules dans Paramètres</span>
+            <span>{t("Gérer les modules dans Paramètres", "Manage modules in Settings")}</span>
             <ArrowRight className="w-4 h-4" />
           </a>
         </div>
@@ -302,11 +306,11 @@ export function HRWorkspace() {
         <>
           <div className="flex items-center gap-2 border-b border-white/[0.08] overflow-x-auto pb-px">
             {[
-              { key: "overview", label: "Vue d'ensemble", icon: Layers },
-              { key: "team", label: "Organigramme & Équipe", icon: Users },
-              { key: "sops", label: "Fiches de poste & SOPs", icon: Briefcase },
-              { key: "skills", label: "Matrice de Compétences", icon: Award },
-              { key: "leaves", label: "Congés & Absences", icon: Calendar },
+              { key: "overview", label: t("Vue d'ensemble", "Overview"), icon: Layers },
+              { key: "team", label: t("Organigramme & Équipe", "Organization chart & team"), icon: Users },
+              { key: "sops", label: t("Fiches de poste & SOPs", "Job descriptions & SOPs"), icon: Briefcase },
+              { key: "skills", label: t("Matrice de Compétences", "Skills matrix"), icon: Award },
+              { key: "leaves", label: t("Congés & Absences", "Leave & absences"), icon: Calendar },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.key;
@@ -338,20 +342,20 @@ export function HRWorkspace() {
           {/* Key Metrics Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] shadow-lg space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Effectif Total</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("Effectif Total", "Total headcount")}</span>
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-extrabold text-white">{overview?.total_employees || 0}</span>
                 <span className="text-xs font-bold text-emerald-400">
-                  {overview?.active_employees || 0} actifs
+                  {overview?.active_employees || 0} {t("actifs", "active")}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                {overview?.departments_count || 1} département(s) configuré(s)
+                {overview?.departments_count || 1} {t("département(s) configuré(s)", "configured department(s)")}
               </p>
             </div>
 
             <div className="p-5 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] shadow-lg space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Répartition Hiérarchique</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("Répartition Hiérarchique", "Hierarchy breakdown")}</span>
               <div className="flex items-baseline gap-2">
                 <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
                   {overview?.hierarchy_breakdown.executive || 0} Dir.
@@ -363,24 +367,24 @@ export function HRWorkspace() {
                   {overview?.hierarchy_breakdown.operational || 0} Opér.
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500">Isolation stricte des données selon le grade</p>
+              <p className="text-[11px] text-slate-500">{t("Isolation stricte des données selon le grade", "Data stays isolated by rank")}</p>
             </div>
 
             <div className="p-5 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] shadow-lg space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tâches d'Équipe</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("Tâches d'Équipe", "Team tasks")}</span>
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-extrabold text-white">{overview?.tasks_metrics.open || 0}</span>
                 <span className="text-xs font-bold text-blue-400">
-                  {overview?.tasks_metrics.completed || 0} clôturées
+                  {overview?.tasks_metrics.completed || 0} {t("clôturées", "completed")}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                {overview?.tasks_metrics.overdue || 0} en retard
+                {overview?.tasks_metrics.overdue || 0} {t("en retard", "overdue")}
               </p>
             </div>
 
             <div className="p-5 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] shadow-lg space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Congés en Attente</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("Congés en Attente", "Pending leave")}</span>
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-extrabold text-amber-400">{overview?.pending_leaves_count || 0}</span>
                 <button
@@ -388,10 +392,10 @@ export function HRWorkspace() {
                   onClick={() => setActiveTab("leaves")}
                   className="text-xs font-bold text-[#0076FF] hover:underline"
                 >
-                  Examiner →
+                  {t("Examiner →", "Review →")}
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500">Demandes soumises par les collaborateurs</p>
+              <p className="text-[11px] text-slate-500">{t("Demandes soumises par les collaborateurs", "Requests submitted by employees")}</p>
             </div>
           </div>
 
@@ -402,19 +406,17 @@ export function HRWorkspace() {
                 <div className="flex items-center gap-2">
                   <PhoneCall className="w-5 h-5 text-[#00D4FF]" />
                   <h3 className="text-sm font-extrabold text-white">
-                    Synergie Voice AI Coach & Ressources Humaines
+                    {t("Synergie Voice AI Coach & Ressources Humaines", "Voice AI Coach and Human Resources")}
                   </h3>
                 </div>
                 <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                  Chaque employé appelant le numéro d'entreprise avec son NIP vocal reçoit des conseils méthodologiques
-                  pas-à-pas pour optimiser ses tâches journalières (gain moyen de 25% de productivité), tout en étant
-                  motivé pour accélérer le chiffre d'affaires. L'employeur n'a plus besoin d'organiser des réunions de recadrage constantes.
+                  {t("Chaque employé appelant le numéro d'entreprise avec son NIP vocal reçoit des conseils méthodologiques pas-à-pas pour ses tâches journalières. Aucun indicateur de productivité n'est inventé ici.", "Each employee calling the company number with a voice PIN receives step-by-step guidance for daily tasks. No productivity figure is invented here.")}
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
                 <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-center">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Secteur Actif</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{t("Secteur Actif", "Active sector")}</span>
                   <span className="text-xs font-extrabold text-white">{overview?.company_sector_label || overview?.company_industry || "—"}</span>
                 </div>
               </div>
@@ -424,19 +426,19 @@ export function HRWorkspace() {
               <div className="flex items-start gap-2.5 text-xs text-slate-300">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Accompagnement continu :</strong> le collaborateur demande comment faire une tâche et Voice lui donne la meilleure méthode.
+                  {t("Accompagnement continu : le collaborateur demande comment faire une tâche et Voice lui donne la meilleure méthode.", "Ongoing guidance: the employee asks how to do a task and Voice gives the best method.")}
                 </span>
               </div>
               <div className="flex items-start gap-2.5 text-xs text-slate-300">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Isolation hiérarchique :</strong> l'employé n'a jamais accès aux marges nettes ou au salaire de la direction.
+                  {t("Isolation hiérarchique : l'employé n'a jamais accès aux marges nettes ou au salaire de la direction.", "Hierarchy isolation: employees never see net margins or leadership salaries.")}
                 </span>
               </div>
               <div className="flex items-start gap-2.5 text-xs text-slate-300">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Autonomie & Motivation :</strong> valorisation des accomplissements et rituels quotidiens de progression.
+                  {t("Autonomie et motivation : valorisation des accomplissements et rituels quotidiens de progression.", "Autonomy and motivation: recognition of accomplishments and daily progress routines.")}
                 </span>
               </div>
             </div>
@@ -455,17 +457,17 @@ export function HRWorkspace() {
                   type="text"
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}
-                  placeholder="Rechercher un collaborateur, poste ou courriel..."
+                  placeholder={t("Rechercher un collaborateur, poste ou courriel...", "Search an employee, role, or email...")}
                   className="pl-9 pr-4 py-2 rounded-xl text-xs bg-slate-900 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-[#0076FF]"
                 />
               </div>
 
               <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-white/10">
                 {[
-                  { id: "all", label: "Tous" },
-                  { id: "executive", label: "Direction" },
-                  { id: "management", label: "Encadrement" },
-                  { id: "operational", label: "Opérations" },
+                  { id: "all", label: t("Tous", "All") },
+                  { id: "executive", label: t("Direction", "Leadership") },
+                  { id: "management", label: t("Encadrement", "Management") },
+                  { id: "operational", label: t("Opérations", "Operations") },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -484,7 +486,7 @@ export function HRWorkspace() {
             </div>
 
             <span className="text-xs text-slate-400 font-medium">
-              {filteredEmployees.length} collaborateur(s)
+              {filteredEmployees.length} {t("collaborateur(s)", "employee(s)")}
             </span>
           </div>
 
@@ -493,10 +495,10 @@ export function HRWorkspace() {
             {filteredEmployees.map((emp) => {
               const hierBadge =
                 emp.hierarchy_level === "executive"
-                  ? { bg: "bg-purple-500/20 text-purple-300 border-purple-500/30", label: "Direction / Exécutif" }
+                  ? { bg: "bg-purple-500/20 text-purple-300 border-purple-500/30", label: t("Direction / Exécutif", "Leadership / Executive") }
                   : emp.hierarchy_level === "management"
-                  ? { bg: "bg-blue-500/20 text-blue-300 border-blue-500/30", label: "Management / Chef" }
-                  : { bg: "bg-slate-700/40 text-slate-300 border-slate-600/40", label: "Opérationnel / Terrain" };
+                  ? { bg: "bg-blue-500/20 text-blue-300 border-blue-500/30", label: t("Management / Chef", "Management / Lead") }
+                  : { bg: "bg-slate-700/40 text-slate-300 border-slate-600/40", label: t("Opérationnel / Terrain", "Operational / Field") };
 
               return (
                 <div
@@ -513,7 +515,7 @@ export function HRWorkspace() {
                           <h4 className="text-sm font-bold text-white">
                             {emp.first_name} {emp.last_name}
                           </h4>
-                          <span className="text-xs text-slate-400 block">{emp.job_title}</span>
+                          <span className="text-xs text-slate-400 block">{occupationTitleFromStored(emp.job_title, locale)}</span>
                         </div>
                       </div>
 
@@ -526,16 +528,20 @@ export function HRWorkspace() {
 
                     <div className="space-y-1 text-xs text-slate-400 pt-1">
                       <div className="flex items-center justify-between">
-                        <span>Département :</span>
+                        <span>{globalV3Text(locale, "Département", "Department")} :</span>
                         <span className="text-white font-medium">{emp.department}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Courriel :</span>
+                        <span>{globalV3Text(locale, "Relève de", "Reports to")} :</span>
+                        <span className="text-white font-medium">{emp.reports_to_name || globalV3Text(locale, "Non assigné", "Unassigned")}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>{t("Courriel", "Email")} :</span>
                         <span className="text-white font-mono">{emp.email}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Téléphone :</span>
-                        <span className="text-white font-mono">{emp.phone || "Non configuré"}</span>
+                        <span>{t("Téléphone", "Phone")} :</span>
+                        <span className="text-white font-mono">{emp.phone || t("Non configuré", "Not configured")}</span>
                       </div>
                     </div>
                   </div>
@@ -544,7 +550,7 @@ export function HRWorkspace() {
                     <div className="flex items-center gap-1.5">
                       <Lock className="w-3.5 h-3.5 text-blue-400" />
                       <span className={emp.has_voice_pin ? "text-emerald-400 font-bold" : "text-slate-500"}>
-                        {emp.has_voice_pin ? "NIP Vocal Actif" : "Sans NIP vocal"}
+                        {emp.has_voice_pin ? t("NIP Vocal Actif", "Voice PIN active") : t("Sans NIP vocal", "No voice PIN")}
                       </span>
                     </div>
                     <span className="text-slate-400">
@@ -564,10 +570,10 @@ export function HRWorkspace() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08]">
             <div className="space-y-0.5">
               <h3 className="text-sm font-bold text-white">
-                Standards Opératoires d'Excellence (SOPs) & Fiches de Poste
+                {t("Standards Opératoires d'Excellence (SOPs) & Fiches de Poste", "Operating standards (SOPs) & job descriptions")}
               </h3>
               <p className="text-xs text-slate-400">
-                Processus éprouvés par secteur d'activité, règles de sécurité, astuces de gain de temps et leviers de chiffre d'affaires.
+                {t("Processus par secteur d'activité, règles de sécurité, méthodes de travail et leviers d'activité.", "Sector processes, safety rules, work methods, and activity levers.")}
               </p>
             </div>
 
@@ -576,11 +582,11 @@ export function HRWorkspace() {
               onChange={(e) => setSelectedSector(e.target.value)}
               className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-white/10 text-white focus:outline-none focus:border-[#0076FF]"
             >
-              <option value="automobile">Automobile & Mécanique 🚗</option>
-              <option value="construction">Construction & Rénovation 🔨</option>
-              <option value="beaute">Coiffure & Esthétique ✂️</option>
-              <option value="commerce">Commerce & Vente au Détail 🛍️</option>
-              <option value="general">Services Généraux & Entreprises 🏢</option>
+              <option value="automobile">{t("Automobile & Mécanique", "Automotive & mechanical")}</option>
+              <option value="construction">{t("Construction & Rénovation", "Construction & renovation")}</option>
+              <option value="beaute">{t("Coiffure & Esthétique", "Hair & beauty")}</option>
+              <option value="commerce">{t("Commerce & Vente au Détail", "Retail & sales")}</option>
+              <option value="general">{t("Services Généraux & Entreprises", "General services & companies")}</option>
             </select>
           </div>
 
@@ -589,8 +595,7 @@ export function HRWorkspace() {
               data-testid="hr-generic-sops-note"
               className="text-xs text-amber-300 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3"
             >
-              Aucun référentiel SOP dédié n'existe encore pour le secteur « {sopsData.company_sector_label || sopsData.sector_name} » :
-              les standards ci-dessous sont les standards généraux d'entreprise, à adapter à votre activité.
+              {t("Aucun référentiel SOP dédié n'existe encore pour le secteur", "No dedicated SOP catalog exists yet for the sector")} « {sopsData.company_sector_label || sopsData.sector_name} » : {t("les standards ci-dessous sont les standards généraux d'entreprise, à adapter à votre activité.", "the standards below are general company standards, to adapt to your activity.")}
             </p>
           )}
 
@@ -607,7 +612,7 @@ export function HRWorkspace() {
                       <span className="text-xs text-[#0076FF] font-semibold">{role.department}</span>
                     </div>
                     <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      Niveau : {role.hierarchy_level}
+                      {t("Niveau", "Level")} : {role.hierarchy_level}
                     </span>
                   </div>
 
@@ -616,7 +621,7 @@ export function HRWorkspace() {
                     <div className="space-y-2">
                       <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                         <Briefcase className="w-3.5 h-3.5 text-blue-400" />
-                        <span>Missions & Responsabilités Clés</span>
+                        <span>{t("Missions & Responsabilités Clés", "Key missions & responsibilities")}</span>
                       </h5>
                       <ul className="space-y-1.5 text-xs text-slate-300">
                         {role.key_responsibilities.map((r, i) => (
@@ -632,7 +637,7 @@ export function HRWorkspace() {
                     <div className="space-y-2">
                       <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                         <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Procédure Opératoire Standard (SOP)</span>
+                        <span>{t("Procédure Opératoire Standard (SOP)", "Standard operating procedure (SOP)")}</span>
                       </h5>
                       <ol className="space-y-1.5 text-xs text-slate-300">
                         {role.standard_operating_procedure.map((p, i) => (
@@ -648,7 +653,7 @@ export function HRWorkspace() {
                     <div className="space-y-2 p-4 rounded-xl bg-blue-950/30 border border-blue-500/20">
                       <h5 className="text-xs font-bold text-[#00D4FF] flex items-center gap-2">
                         <Sparkles className="w-4 h-4" />
-                        <span>Astuces d'Optimisation du Temps (-25%)</span>
+                        <span>{t("Astuces d'optimisation du temps", "Time-saving tips")}</span>
                       </h5>
                       <ul className="space-y-1 text-xs text-slate-300">
                         {role.time_optimization_tips.map((tip, i) => (
@@ -664,7 +669,7 @@ export function HRWorkspace() {
                     <div className="space-y-2 p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/20">
                       <h5 className="text-xs font-bold text-emerald-400 flex items-center gap-2">
                         <Award className="w-4 h-4" />
-                        <span>Leviers d'Augmentation du Chiffre d'Affaires</span>
+                        <span>{t("Leviers d'activité", "Activity levers")}</span>
                       </h5>
                       <ul className="space-y-1 text-xs text-slate-300">
                         {role.revenue_booster_actions.map((act, i) => (
@@ -688,9 +693,9 @@ export function HRWorkspace() {
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-white">Matrice des Compétences & Certifications</h3>
+              <h3 className="text-sm font-bold text-white">{t("Matrice des Compétences & Certifications", "Skills & certifications matrix")}</h3>
               <p className="text-xs text-slate-400">
-                Cartographie des aptitudes techniques, relationnelles et de conformité par collaborateur.
+                {t("Cartographie des aptitudes techniques, relationnelles et de conformité par collaborateur.", "Technical, interpersonal, and compliance skills by employee.")}
               </p>
             </div>
           </div>
@@ -724,19 +729,19 @@ export function HRWorkspace() {
                     {skill.status === "verified" || skill.certified ? (
                       <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                         <Check className="w-3 h-3" />
-                        <span>Vérifié</span>
+                        <span>{t("Vérifié", "Verified")}</span>
                       </span>
                     ) : skill.status === "self_declared" ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                        Auto-déclaré
+                        {t("Auto-déclaré", "Self-declared")}
                       </span>
                     ) : skill.status === "ai_suggested" ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20">
-                        Suggéré IA
+                        {t("Suggéré IA", "AI suggested")}
                       </span>
                     ) : (
                       <span className="text-[10px] text-slate-400 px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.06]">
-                        Non Évalué
+                        {t("Non Évalué", "Not evaluated")}
                       </span>
                     )}
                   </div>
@@ -744,12 +749,12 @@ export function HRWorkspace() {
 
                 {skill.evidence_url_or_note && (
                   <p className="text-[11px] text-slate-400 bg-black/20 p-2 rounded-lg border border-white/[0.04] italic">
-                    Preuve : {skill.evidence_url_or_note}
+                    {t("Preuve", "Evidence")} : {skill.evidence_url_or_note}
                   </p>
                 )}
                 {skill.verified_by && (
                   <p className="text-[10px] text-emerald-400/80">
-                    Certifié par {skill.verified_by}
+                    {t("Certifié par", "Certified by")} {skill.verified_by}
                   </p>
                 )}
               </div>
@@ -763,9 +768,9 @@ export function HRWorkspace() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-white">Gestion des Congés & Absences</h3>
+              <h3 className="text-sm font-bold text-white">{t("Gestion des Congés & Absences", "Leave & absence management")}</h3>
               <p className="text-xs text-slate-400">
-                Validation des congés payés, maladies et autorisations d'absence.
+                {t("Validation des congés payés, maladies et autorisations d'absence.", "Review paid leave, sick leave, and absence requests.")}
               </p>
             </div>
             <button
@@ -774,14 +779,14 @@ export function HRWorkspace() {
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0076FF] hover:bg-blue-600 text-white transition shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Demander un congé</span>
+              <span>{t("Demander un congé", "Request leave")}</span>
             </button>
           </div>
 
           <div className="rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] overflow-hidden">
             {leaves.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
-                Aucune demande de congé enregistrée pour le moment.
+                {t("Aucune demande de congé enregistrée pour le moment.", "No leave requests recorded yet.")}
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
@@ -795,7 +800,7 @@ export function HRWorkspace() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-400">
-                        Du {new Date(l.start_date).toLocaleDateString()} au {new Date(l.end_date).toLocaleDateString()} ({l.days_count} jour(s))
+                        {t("Du", "From")} {new Date(l.start_date).toLocaleDateString(locale)} {t("au", "to")} {new Date(l.end_date).toLocaleDateString(locale)} ({l.days_count} {t("jour(s)", "day(s)")})
                         {l.reason ? ` · ${l.reason}` : ""}
                       </p>
                     </div>
@@ -810,7 +815,7 @@ export function HRWorkspace() {
                             : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                         }`}
                       >
-                        {l.status === "approved" ? "Approuvé" : l.status === "rejected" ? "Refusé" : "En attente"}
+                        {l.status === "approved" ? t("Approuvé", "Approved") : l.status === "rejected" ? t("Refusé", "Rejected") : t("En attente", "Pending")}
                       </span>
 
                       {l.status === "pending" && (
@@ -819,7 +824,7 @@ export function HRWorkspace() {
                             type="button"
                             onClick={() => handleLeaveStatusUpdate(l.id, "approved")}
                             className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white transition"
-                            title="Approuver"
+                            title={t("Approuver", "Approve")}
                           >
                             <Check className="w-4 h-4" />
                           </button>
@@ -827,7 +832,7 @@ export function HRWorkspace() {
                             type="button"
                             onClick={() => handleLeaveStatusUpdate(l.id, "rejected")}
                             className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white transition"
-                            title="Refuser"
+                            title={t("Refuser", "Reject")}
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -849,7 +854,7 @@ export function HRWorkspace() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#0B132B] border border-white/10 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <h4 className="text-sm font-bold text-white">Demande de Congé / Absence</h4>
+              <h4 className="text-sm font-bold text-white">{t("Demande de Congé / Absence", "Leave / absence request")}</h4>
               <button
                 type="button"
                 onClick={() => setIsLeaveModalOpen(false)}
@@ -861,23 +866,23 @@ export function HRWorkspace() {
 
             <form onSubmit={handleCreateLeave} className="space-y-4 text-xs">
               <div>
-                <label className="block text-slate-300 font-bold mb-1">Type de congé</label>
+                <label className="block text-slate-300 font-bold mb-1">{t("Type de congé", "Leave type")}</label>
                 <select
                   value={leaveForm.leave_type}
                   onChange={(e) => setLeaveForm((prev) => ({ ...prev, leave_type: e.target.value }))}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white"
                 >
-                  <option value="vacation">Congé payé / Vacances</option>
-                  <option value="sickness">Maladie</option>
-                  <option value="rtt">RTT / Repos compensatoire</option>
-                  <option value="training">Formation</option>
-                  <option value="unpaid">Congé sans solde</option>
+                  <option value="vacation">{t("Congé payé / Vacances", "Paid leave / vacation")}</option>
+                  <option value="sickness">{t("Maladie", "Sick leave")}</option>
+                  <option value="rtt">{t("RTT / Repos compensatoire", "Compensatory rest")}</option>
+                  <option value="training">{t("Formation", "Training")}</option>
+                  <option value="unpaid">{t("Congé sans solde", "Unpaid leave")}</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">Date début</label>
+                  <label className="block text-slate-300 font-bold mb-1">{t("Date début", "Start date")}</label>
                   <input
                     type="date"
                     required
@@ -887,7 +892,7 @@ export function HRWorkspace() {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">Date fin</label>
+                  <label className="block text-slate-300 font-bold mb-1">{t("Date fin", "End date")}</label>
                   <input
                     type="date"
                     required
@@ -899,7 +904,7 @@ export function HRWorkspace() {
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">Nombre de jours ouvrés</label>
+                <label className="block text-slate-300 font-bold mb-1">{t("Nombre de jours ouvrés", "Working days")}</label>
                 <input
                   type="number"
                   min="0.5"
@@ -912,12 +917,12 @@ export function HRWorkspace() {
               </div>
 
               <div>
-                <label className="block text-slate-300 font-bold mb-1">Motif / Commentaire (Optionnel)</label>
+                <label className="block text-slate-300 font-bold mb-1">{t("Motif / Commentaire (Optionnel)", "Reason / comment (optional)")}</label>
                 <textarea
                   rows={2}
                   value={leaveForm.reason}
                   onChange={(e) => setLeaveForm((prev) => ({ ...prev, reason: e.target.value }))}
-                  placeholder="Ex: Vacances familiales..."
+                  placeholder={t("Ex: Vacances familiales...", "e.g. Family vacation...")}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white resize-none"
                 />
               </div>
@@ -928,14 +933,14 @@ export function HRWorkspace() {
                   onClick={() => setIsLeaveModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-slate-400 hover:text-white font-bold"
                 >
-                  Annuler
+                  {t("Annuler", "Cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={leaveSubmitting}
                   className="px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-blue-600 text-white font-bold disabled:opacity-50"
                 >
-                  {leaveSubmitting ? "Envoi..." : "Soumettre la demande"}
+                  {leaveSubmitting ? t("Envoi...", "Sending...") : t("Soumettre la demande", "Submit request")}
                 </button>
               </div>
             </form>

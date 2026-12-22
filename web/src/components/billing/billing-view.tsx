@@ -85,6 +85,12 @@ interface AICreditBalance {
   purchased_remaining?: number;
   total_available?: number;
   total_remaining?: number;
+  reserved_credits?: number;
+  available_credits?: number;
+  consumed_percent?: number | null;
+  remaining_percent?: number | null;
+  billing_period_end?: string;
+  alert_level?: number | null;
 }
 
 interface CreditPack {
@@ -208,8 +214,8 @@ export function BillingView() {
       ]);
       if (version !== requestVersion.current) return;
 
-      if (!subRes?.ok || !credRes?.ok || !userRes?.ok) throw new Error("unavailable");
-      if (!packRes?.ok || !invRes?.ok || !entRes?.ok) setActionError(companyTranslations.billingUnavailable);
+      if (!credRes?.ok || !userRes?.ok) throw new Error("unavailable");
+      if (!subRes?.ok || !packRes?.ok || !invRes?.ok || !entRes?.ok) setActionError(companyTranslations.billingUnavailable);
       if (subRes && subRes.ok) {
         const subData = await subRes.json();
         setSubscription(subData);
@@ -545,7 +551,9 @@ export function BillingView() {
       const a = document.createElement("a");
       a.href = url;
       const num = invoice.number || invoice.id.slice(0, 8);
-      a.download = `facture-avenqo-${testDocument ? "TEST-" : ""}${num}.${format}`;
+      a.download = format === "pdf" && !testDocument
+        ? `copie-avenqo-${num}.pdf`
+        : `facture-avenqo-${testDocument ? "TEST-" : ""}${num}.${format}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -561,14 +569,15 @@ export function BillingView() {
   };
 
   const creditView = creditBalanceViewModel(credits);
-  const monthlyAlloc = credits.monthly_included ?? credits.monthly_allocation ?? creditView.monthlyAllocation ?? (subscription.plan_code === "professional" ? 20000 : 6500);
-  const monthlyUsed = credits.monthly_used ?? creditView.used ?? 0;
-  const monthlyRem = credits.monthly_remaining ?? (monthlyAlloc !== null ? Math.max(0, monthlyAlloc - monthlyUsed) : null);
+  const monthlyAlloc = credits.monthly_included ?? credits.monthly_allocation ?? creditView.monthlyAllocation ?? null;
+  const monthlyUsed = credits.monthly_used ?? creditView.used ?? null;
+  const monthlyRem = credits.monthly_remaining ?? (monthlyAlloc !== null && monthlyUsed !== null ? Math.max(0, monthlyAlloc - monthlyUsed) : null);
   const purchasedRem = credits.purchased_remaining ?? credits.purchased_total_available ?? creditView.purchasedRemaining ?? 0;
-  const totalAvail = credits.total_remaining ?? ((monthlyRem ?? 0) + purchasedRem);
-  const progressPercent = monthlyAlloc && monthlyRem !== null
-    ? Math.min(100, Math.max(0, Math.round((monthlyRem / monthlyAlloc) * 100)))
-    : 0;
+  const reservedCredits = credits.reserved_credits ?? 0;
+  const totalAvail = credits.available_credits ?? credits.total_available ?? creditView.remaining;
+  const consumedPercent = credits.consumed_percent ?? (monthlyAlloc && monthlyUsed !== null ? Math.round((monthlyUsed / monthlyAlloc) * 1000) / 10 : null);
+  const remainingPercent = credits.remaining_percent ?? null;
+  const progressPercent = remainingPercent === null ? 0 : Math.min(100, Math.max(0, remainingPercent));
 
   const totalHistoryPages = Math.ceil(historyTotal / historyPageSize) || 1;
 
@@ -702,6 +711,9 @@ export function BillingView() {
             <div className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1 capitalize">
               {subscription.plan_code === "enterprise" ? "" : "/ mois"}
             </div>
+            <a href="/billing/customize" className="text-xs text-[#0076FF] underline">
+              {locale.startsWith("fr") ? "Personnaliser mon abonnement" : "Customize my subscription"}
+            </a>
           </div>
 
           <div>
@@ -955,6 +967,15 @@ export function BillingView() {
             </div>
           </div>
 
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-100 dark:border-white/[0.06]">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+              {locale.startsWith("fr") ? "Réservés" : "Reserved"}
+            </div>
+            <div className="text-xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-1.5">
+              {reservedCredits.toLocaleString()}
+            </div>
+          </div>
+
           <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-[#172652] border border-blue-100 dark:border-[#0076FF]/30 col-span-2 sm:col-span-1">
             <div className="text-[11px] font-semibold text-blue-700 dark:text-[#00D4FF]">
               {billingTranslations.totalRemaining}
@@ -979,8 +1000,16 @@ export function BillingView() {
                 .replace("{used}", monthlyUsed?.toLocaleString(locale) ?? "—")
                 .replace("{included}", monthlyAlloc?.toLocaleString(locale) ?? "—")}
             </span>
-            <span className="font-bold text-slate-700 dark:text-slate-300">{progressPercent} %</span>
+            <span className="font-bold text-slate-700 dark:text-slate-300">
+              {remainingPercent === null ? "—" : `${remainingPercent} % ${locale.startsWith("fr") ? "restants" : "remaining"}`}
+              {consumedPercent === null ? "" : ` · ${consumedPercent} % ${locale.startsWith("fr") ? "consommés" : "used"}`}
+            </span>
           </div>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            {locale.startsWith("fr") ? "Renouvellement" : "Renewal"}: {credits.billing_period_end ? new Date(credits.billing_period_end).toLocaleDateString(locale) : "—"}
+            {" · "}
+            <a href="/credits" className="underline">{locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage"}</a>
+          </p>
         </div>
       </div>
 
@@ -1286,15 +1315,26 @@ export function BillingView() {
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* Real PDF Download */}
+                            {inv.invoice_pdf && (
+                              <a
+                                href={inv.invoice_pdf}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={locale.startsWith("fr") ? "Original Stripe" : "Stripe original"}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0076FF] hover:bg-blue-100 dark:bg-[#111D3D] dark:text-[#00D4FF] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors"
+                              >
+                                <Download size={13} />
+                                <span>{locale.startsWith("fr") ? "Original Stripe" : "Stripe original"}</span>
+                              </a>
+                            )}
                             <button
                               onClick={() => handleDownloadInvoice(inv, "pdf")}
                               disabled={downloadingId === `${inv.id}-pdf`}
-                              title={`${invoiceTranslations.downloadPdf} — ${invoiceTranslations.officialInvoice}`}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0076FF] hover:bg-blue-100 dark:bg-[#111D3D] dark:text-[#00D4FF] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors cursor-pointer"
+                              title={locale.startsWith("fr") ? "Copie générée par AVENQO, distincte de l’original Stripe" : "AVENQO-generated copy, distinct from the Stripe original"}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#111D3D] dark:text-[#94A3B8] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               <Download size={13} className={downloadingId === `${inv.id}-pdf` ? "animate-bounce" : ""} />
-                              <span>PDF Avenqo</span>
+                              <span>{locale.startsWith("fr") ? "Copie AVENQO" : "AVENQO copy"}</span>
                             </button>
                             {inv.hosted_invoice_url && <a href={inv.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#0076FF] underline">Stripe</a>}
 
@@ -1381,7 +1421,7 @@ export function BillingView() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/60 dark:border-white/[0.06] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 font-medium">{locale.startsWith("fr") ? "Prix de référence CAD" : "CAD reference price"}:</span>
-                <span className="text-base font-extrabold text-slate-900 dark:text-white">{new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(49.99)} / mois</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">{new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(89.99)} / mois</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500 font-medium">{billingTranslations.billingPeriod}:</span>

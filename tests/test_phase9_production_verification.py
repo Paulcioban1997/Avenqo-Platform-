@@ -1,10 +1,20 @@
 import os
+import pytest
 import requests
 import psycopg2
 
-BASE_URL = os.environ.get("BASE_URL", "https://avenqo.ca")
-SANDBOX_BACKEND = os.environ.get("SANDBOX_BACKEND", "https://avenqo-platform-sandbox.up.railway.app")
+from tests.remote_certification_guard import guarded_url, refuse_production_url, require_remote_opt_in
+
+BASE_URL = guarded_url("BASE_URL")
+SANDBOX_BACKEND = guarded_url("SANDBOX_BACKEND")
 DB_URL = os.environ.get("DATABASE_URL", "")
+
+
+def setup_module() -> None:
+    require_remote_opt_in("AVENQO_ALLOW_PHASE9")
+    if not BASE_URL:
+        pytest.skip("BASE_URL is required for Phase 9")
+    refuse_production_url(BASE_URL)
 
 GAUFFY_EMAIL = os.environ.get("TEST_USER_EMAIL", "gauffy95@gmail.com")
 GAUFFY_PW = os.environ.get("TEST_USER_PW", "")
@@ -17,7 +27,7 @@ def test_production_deployment():
     
     # 1. Domain & HTTPS & Redirection www -> root
     s = requests.Session()
-    r_www = s.get("https://www.avenqo.ca/", allow_redirects=False)
+    r_www = s.get(f"{BASE_URL.rstrip('/')}/", allow_redirects=False)
     assert r_www.status_code == 308, f"www redirect failed: {r_www.status_code}"
     assert r_www.headers.get("Location") in ["https://avenqo.ca/", "https://avenqo.ca"], f"Bad redirect: {r_www.headers.get('Location')}"
     print("[PASS] www.avenqo.ca -> https://avenqo.ca 308 redirect verified")

@@ -8,12 +8,20 @@ import { FormEvent, useEffect, useState } from "react";
 import { RegionLanguageSelector } from "./region-language-selector";
 import { ThemeToggle } from "./theme-toggle";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { resolveLocaleCode } from "@/lib/i18n/locales";
+import { writeSignupIntent } from "@/lib/signup-intent";
 import { hasExplicitLocaleThisSession, reconcileLoginLocale } from "@/lib/i18n/locale-persistence";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { resetBrowserSessionRecovery } from "@/lib/api-request";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
-import { DEFAULT_COMPANY_SECTOR, companySectorLabel, companySectorOptions, isCompanySectorCode } from "@/lib/sectors/company-sectors";
+import {
+  companySectorLabel,
+  companySectorOptions,
+  companySubsectorOptions,
+  isCompanySectorCode,
+  isCompanySubsectorCode,
+} from "@/lib/sectors/company-sectors";
 
 interface RegistrationPlan {
   code: string;
@@ -21,6 +29,7 @@ interface RegistrationPlan {
   module_limit: number | null;
   requires_sales_contact: boolean;
   monthly_price_cad?: number | null;
+  annual_price_cad?: number | null;
   monthly_price_usd: number | null;
   monthly_price?: number | null;
   modules: { key: string; display_name: string; description: string; selectable: boolean }[];
@@ -51,8 +60,17 @@ function isPasswordStrong(pw: string): boolean {
 }
 
 export function registrationSector(value: FormDataEntryValue | null, locale: string): { sector_code: string; industry: string } {
-  const sectorCode = isCompanySectorCode(value) ? value : DEFAULT_COMPANY_SECTOR;
-  return { sector_code: sectorCode, industry: companySectorLabel(sectorCode, locale) };
+  if (!isCompanySectorCode(value)) {
+    return { sector_code: "", industry: "" };
+  }
+  return { sector_code: value, industry: companySectorLabel(value, locale) };
+}
+
+export function registrationSubsector(value: FormDataEntryValue | null, sectorCode: string): { subsector_code: string } {
+  if (!isCompanySubsectorCode(value, sectorCode)) {
+    return { subsector_code: "" };
+  }
+  return { subsector_code: String(value) };
 }
 
 export function AuthForm({ mode }: { mode: AuthMode }) {
@@ -83,8 +101,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [plans, setPlans] = useState<RegistrationPlan[]>([]);
   const [chosenPlan, setChosenPlan] = useState("");
+  const [chosenInterval, setChosenInterval] = useState<"month" | "year">("month");
+  const [chosenCurrency, setChosenCurrency] = useState(localeDefaults?.currency || "CAD");
   const [chosenModules, setChosenModules] = useState<string[]>([]);
   const [timezone, setTimezone] = useState("");
+  const [chosenSector, setChosenSector] = useState("");
+  const [chosenSubsector, setChosenSubsector] = useState("");
   useEffect(() => {
     if (!isRegister) return;
     const controller = new AbortController();
@@ -96,7 +118,22 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         if (!response.ok) throw new Error('catalog_unavailable');
         const data: RegistrationPlan[] = await response.json();
         if (!controller.signal.aborted) {
-          const requestedPlan = new URLSearchParams(window.location.search).get("plan");
+          const requested = new URLSearchParams(window.location.search);
+          const requestedPlan = requested.get("plan");
+          const requestedInterval = requested.get("interval") === "year" ? "year" : "month";
+          const requestedCurrency = requested.get("currency") || "CAD";
+          const requestedLang = requested.get("lang");
+          const requestedPack = requested.get("pack");
+          setChosenInterval(requestedInterval);
+          setChosenCurrency(requestedCurrency);
+          if (requestedLang) setLocale(resolveLocaleCode(requestedLang), { explicit: true });
+          writeSignupIntent({
+            plan: requestedPlan,
+            interval: requestedInterval,
+            currency: requestedCurrency,
+            lang: requestedLang || locale,
+            pack: requestedPack,
+          });
           setPlans(data);
           setChosenPlan(current =>
             data.find(plan => plan.code === current)?.code ??
@@ -148,8 +185,22 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
     let payload: Record<string, unknown>;
     if (isRegister) {
-      if (!registrationPlan || registrationPlan.requires_sales_contact || registrationPlan.module_limit != null && chosenModules.length > registrationPlan.module_limit) {
+      if (!registrationPlan || registrationPlan.module_limit != null && chosenModules.length > registrationPlan.module_limit) {
         setIsError(true); setMessage(s.genericError); setBusy(false); return;
+      }
+      const chosen = registrationSector(form.get("sector_code") || chosenSector, locale);
+      const subsector = registrationSubsector(form.get("subsector_code") || chosenSubsector, chosen.sector_code);
+      if (!chosen.sector_code) {
+        setIsError(true);
+        setMessage(locale.startsWith("fr") ? "Choisissez le secteur de l’entreprise." : "Choose the company sector.");
+        setBusy(false);
+        return;
+      }
+      if (!subsector.subsector_code) {
+        setIsError(true);
+        setMessage(locale.startsWith("fr") ? "Choisissez le sous-secteur de l’entreprise." : "Choose the company subsector.");
+        setBusy(false);
+        return;
       }
       payload = {
         company_name: form.get("company_name"),
@@ -161,12 +212,14 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         country: form.get("country") || localeDefaults?.bcp47.split('-').at(-1),
         city: form.get("city"),
         timezone: timezone,
-        ...registrationSector(form.get("sector_code"), locale),
+        ...chosen,
+        ...subsector,
         currency_code: form.get("currency_code") || localeDefaults?.currency,
         preferred_language: locale,
         company_size: form.get("company_size") || "1-10",
         billing_email: form.get("company_email") || email,
         plan_code: chosenPlan,
+        billing_cycle: chosenInterval === "year" ? "annual" : "monthly",
         selected_modules: chosenModules,
       };
     } else if (isForgot) {
@@ -246,11 +299,11 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         const reconciled = reconcileLoginLocale(data.company?.preferred_language, locale, hasExplicitLocaleThisSession());
         if (reconciled.locale !== locale) setLocale(reconciled.locale, { explicit: false });
         if (reconciled.persistCompany) {
-          void fetch("/api/v1/auth/preferred-language", {
-            method: "PATCH",
+          void fetch("/api/v1/locale-preferences", {
+            method: "PUT",
             credentials: "include",
             headers: { "Content-Type": "application/json", "X-Requested-With": "avenqo-web" },
-            body: JSON.stringify({ preferred_language: reconciled.locale }),
+            body: JSON.stringify({ locale: reconciled.locale }),
           }).catch(() => undefined);
         }
         router.push("/dashboard");
@@ -383,8 +436,32 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     />
                     <label className="auth-field">
                       <span>{s.industry}</span>
-                      <select name="sector_code" defaultValue={DEFAULT_COMPANY_SECTOR} required>
+                      <select
+                        name="sector_code"
+                        value={chosenSector}
+                        required
+                        onChange={(event) => {
+                          setChosenSector(event.target.value);
+                          setChosenSubsector("");
+                        }}
+                      >
+                        <option value="" disabled>{locale === "en" ? "Choose a sector" : "Choisir un secteur"}</option>
                         {companySectorOptions(locale).map((option) => (
+                          <option key={option.code} value={option.code}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="auth-field">
+                      <span>{locale === "en" ? "Subsector" : "Sous-secteur"}</span>
+                      <select
+                        name="subsector_code"
+                        value={chosenSubsector}
+                        required
+                        disabled={!chosenSector}
+                        onChange={(event) => setChosenSubsector(event.target.value)}
+                      >
+                        <option value="" disabled>{locale === "en" ? "Choose a subsector" : "Choisir un sous-secteur"}</option>
+                        {companySubsectorOptions(chosenSector, locale).map((option) => (
                           <option key={option.code} value={option.code}>{option.label}</option>
                         ))}
                       </select>
@@ -406,7 +483,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     </label>
                     <label className="auth-field">
                       <span>{locale === "en" ? "Currency" : "Devise"}</span>
-                      <select name="currency_code" defaultValue={localeDefaults?.currency} required>
+                      <select name="currency_code" value={chosenCurrency} onChange={event => setChosenCurrency(event.target.value)} required>
                         {[...new Set(CANONICAL_LOCALES.map(item => item.currency))].map(currency => {
                           const name = currencyNames?.of(currency);
                           return <option key={currency} value={currency}>{name ? `${currency} – ${name}` : currency}</option>;
@@ -420,18 +497,25 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                       <span>{locale === "en" ? "Formula / Plan" : "Formule d'abonnement"}</span>
                       <select name="plan_code" value={chosenPlan} onChange={event => { setChosenPlan(event.target.value); setChosenModules([]); }} required>
                         {plans.map(plan => {
-                          if (plan.requires_sales_contact) {
-                            return <option key={plan.code} value={plan.code}>{plan.name} · {locale === "en" ? "Contact sales" : "Contacter les ventes"}</option>;
-                          }
-                          const cadPrice = plan.monthly_price_cad ?? plan.monthly_price ?? 29.99;
+                          const annual = chosenInterval === "year";
+                          const cadPrice = annual
+                            ? (plan.annual_price_cad ?? (plan.code === "base" ? 399.99 : plan.code === "professional" ? 899.99 : 2499.99))
+                            : (plan.monthly_price_cad ?? plan.monthly_price ?? 39.99);
                           const isFr = locale.startsWith("fr");
-                          const priceStr = isFr ? `${cadPrice.toFixed(2).replace(".", ",")} $ CAD / mois` : `$${cadPrice.toFixed(2)} CAD / month`;
+                          const period = annual ? (isFr ? "année" : "year") : (isFr ? "mois" : "month");
+                          const prefix = plan.requires_sales_contact ? (isFr ? "À partir de " : "From ") : "";
+                          const priceStr = isFr
+                            ? `${prefix}${cadPrice.toFixed(2).replace(".", ",")} $ CAD / ${period}`
+                            : `${prefix}$${cadPrice.toFixed(2)} CAD / ${period}`;
                           return <option key={plan.code} value={plan.code}>{plan.name} · {priceStr}</option>;
                         })}
                       </select>
                     </label>
                   </div>
-                  {registrationPlan?.requires_sales_contact && <Link href="/contact" className="text-sm underline">{locale === "en" ? "Contact sales" : "Contacter les ventes"}</Link>}
+                  <p className="text-sm text-slate-600">{locale.startsWith("fr")
+                    ? `Offre retenue: ${chosenPlan || "—"} · périodicité ${chosenInterval === "year" ? "annuelle" : "mensuelle"} · CAD. Le prix affiché est celui du catalogue approuvé.`
+                    : `Selected offer: ${chosenPlan || "—"} · ${chosenInterval === "year" ? "yearly" : "monthly"} · CAD. The displayed price is the approved catalog.`}</p>
+                  {registrationPlan?.requires_sales_contact && <p className="text-sm text-slate-600">{locale.startsWith("fr") ? "Enterprise: créez l’entreprise, puis validez le contrat avant toute facturation." : "Enterprise: create the company, then confirm the contract before any billing."}</p>}
                   <label className="auth-field"><span>{locale === "en" ? "Timezone" : "Fuseau horaire"}</span><input name="timezone" value={timezone} onChange={event => setTimezone(event.target.value)} required /></label>
                   <fieldset className="space-y-2"><legend className="text-sm font-semibold">{t.navigation.agentsAi} · {chosenModules.length}/{registrationPlan?.module_limit ?? '∞'}</legend><div className="grid gap-2 sm:grid-cols-2">{registrationPlan?.modules.map(module => <label key={module.key} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chosenModules.includes(module.key)} disabled={!module.selectable || !chosenModules.includes(module.key) && registrationPlan.module_limit != null && chosenModules.length >= registrationPlan.module_limit} onChange={event => setChosenModules(event.target.checked ? [...chosenModules, module.key] : chosenModules.filter(key => key !== module.key))} /><span>{module.display_name}</span></label>)}</div></fieldset>
                 </>

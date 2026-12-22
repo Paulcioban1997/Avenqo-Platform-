@@ -242,7 +242,7 @@
           "Supporto prioritario"
         ],
         "action": "Inizia",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Aggiorna",
     "industry": "Settore",
     "notProvided": "non fornito",
-    "humanResources": "Risorse umane"
+    "humanResources": "Risorse umane",
+    "enterpriseLabel": "Intelligenza aziendale",
+    "predictiveLabel": "Analisi predittive",
+    "comparativeLabel": "Analisi comparative"
   }
 }

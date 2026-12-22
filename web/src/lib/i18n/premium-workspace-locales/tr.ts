@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Asistan yanıt veremedi. Lütfen tekrar deneyin.",
   assistantNoCredits: "Bu istek için yeterli yapay zekâ kredisi yok.",
   assistantSource: "Kaynak",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Kurumsal zekâ",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "{plan} planı",
   notificationSync: "Senkronizasyon dikkat gerektiriyor: {provider}",

@@ -21,6 +21,8 @@ openpyxl>=3.1.0
 xlrd>=2.0.1
 pypdf>=5.0.0
 reportlab>=4.2.0
+# Official upstream fix for CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9 (PR #10641, 13.1.0.dev0) until Pillow 13.1.0 is published on PyPI
+pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz
 python-docx>=1.1.0
 pyarrow>=17.0.0
 openai>=1.50.0

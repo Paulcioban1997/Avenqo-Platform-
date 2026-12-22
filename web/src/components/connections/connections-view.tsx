@@ -111,7 +111,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Adobe Commerce (Magento)",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Clients", "Inventaire", "GraphQL"],
     description: "Connecteur haute performance pour instances Magento 2 / Adobe Commerce on-premise et Adobe Commerce Cloud.",
@@ -147,7 +147,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Squarespace Commerce",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Inventaire"],
     description: "Extraction des commandes et inventaires depuis Squarespace Commerce v1 API avec clés sécurisées.",
@@ -165,7 +165,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "PrestaShop",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Clients"],
     description: "Connexion Webservice XML/JSON pour PrestaShop 1.7 et 8.x avec token d'authentification dédié.",
@@ -419,7 +419,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "ShipStation",
     category: "fulfillment",
     categoryLabel: "Logistique & Expédition",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Expéditions", "Numéros de suivi", "Étiquettes d'envoi"],
     description: "Automatisation logistique : envoi des commandes aux transporteurs (Postes Canada, FedEx, UPS) et mise à jour des suivis.",
@@ -483,6 +483,7 @@ interface RetailSourceItem {
 
 interface SyncLogItem {
   id: string;
+  connection_id?: string;
   timestamp: string;
   provider: string;
   status: string;
@@ -499,14 +500,8 @@ export function ConnectionsView() {
   const company = getApplicationCatalog(locale).company;
   const connector = company.connectorHub;
   const session = useOptionalSession();
-  const currentPlan = session?.identity?.company.subscription_plan?.toLowerCase() || "base";
-  const planStorage = currentPlan.includes("enterprise")
-    ? { mb: 102400 * 1024, label: "100 To", desc: "100 To de stockage" }
-    : currentPlan.includes("pro")
-    ? { mb: 2048 * 1024, label: "2 To", desc: "2 To de stockage" }
-    : { mb: 500 * 1024, label: "500 Go", desc: "500 Go de stockage" };
-  const planMaxMb = planStorage.mb;
-  const maxFileBytes = planMaxMb * 1024 * 1024;
+  const commercialFileLimitMib = 250;
+  const maxFileBytes = commercialFileLimitMib * 1024 * 1024;
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
@@ -697,8 +692,8 @@ export function ConnectionsView() {
       if (file.size > maxFileBytes) {
         setAlertError(
           fr
-            ? `Le fichier "${file.name}" dépasse la limite autorisée de ${planStorage.label} pour votre forfait (${currentPlan.toUpperCase()}).`
-            : `File "${file.name}" exceeds the allowed limit of ${planStorage.label} for your plan (${currentPlan.toUpperCase()}).`
+            ? `Le fichier "${file.name}" dépasse la limite commerciale provisoire de ${commercialFileLimitMib} Mio par fichier.`
+            : `File "${file.name}" exceeds the provisional commercial limit of ${commercialFileLimitMib} MiB per file.`
         );
         return;
       }
@@ -1092,7 +1087,7 @@ export function ConnectionsView() {
             {company.connectionsNoDataFormats}
           </div>
           <div className="text-[11px] font-medium text-[#0076FF] dark:text-[#00D4FF] mt-1.5 flex items-center justify-center gap-1.5">
-            <span>💾 {fr ? `Quota de stockage autorisé (${currentPlan.toUpperCase()}) : ${planStorage.label}` : `Allowed storage quota (${currentPlan.toUpperCase()}): ${planStorage.label}`}</span>
+            <span>💾 {fr ? `Taille maximale par fichier : ${commercialFileLimitMib} Mio` : `Maximum size per file: ${commercialFileLimitMib} MiB`}</span>
           </div>
         </div>
 
@@ -1320,6 +1315,8 @@ export function ConnectionsView() {
                     >
                       {connector.sync}
                     </button>
+                  ) : item.availability === "coming_soon" ? (
+                    <span className="text-[11px] font-semibold text-slate-400">{connector.comingSoon}</span>
                   ) : item.key === "shopify" ? (
                     <button
                       onClick={async () => {
@@ -1547,11 +1544,34 @@ export function ConnectionsView() {
                   <th className="py-3 px-4">{connector.records}</th>
                   <th className="py-3 px-4">{connector.sync}</th>
                   <th className="py-3 px-4">{connector.error}</th>
-                  <th className="py-3 px-4 text-right">{t.integrations.statusConnected}</th>
+                  <th className="py-3 px-4">{fr ? "Résultat de synchro" : "Sync result"}</th>
+                  <th className="py-3 px-4 text-right">{fr ? "Connexion actuelle" : "Current connection"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-                {syncHistory.map((log) => (
+                {syncHistory.map((log) => {
+                  const connection = connections.find((item) => item.id === log.connection_id)
+                    || connections.find((item) => item.provider === log.provider);
+                  const currentStatus = String(
+                    connection?.connection_status || connection?.status || log.status || "",
+                  ).toUpperCase();
+                  const disconnected = currentStatus === "DISCONNECTED";
+                  const syncFailed = log.records_failed > 0
+                    || (!disconnected && ["ERROR", "FAILED"].includes(String(log.status || "").toUpperCase()));
+                  const syncSucceeded = !syncFailed && log.records_synced > 0;
+                  const syncResult = syncFailed
+                    ? (fr ? "Échec de la dernière synchronisation" : "Last sync failed")
+                    : syncSucceeded
+                      ? (fr ? "Dernière synchronisation réussie" : "Last sync succeeded")
+                      : (fr ? "Pas encore synchronisé" : "Not synced yet");
+                  const currentLabel = disconnected
+                    ? connector.disconnected
+                    : currentStatus === "CONNECTED"
+                      ? t.integrations.statusConnected
+                      : currentStatus === "READY"
+                        ? connector.ready
+                        : (currentStatus || (fr ? "État inconnu" : "Unknown"));
+                  return (
                   <tr key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02]">
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
                       {new Date(log.timestamp).toLocaleString(locale)}
@@ -1568,14 +1588,18 @@ export function ConnectionsView() {
                     <td className="py-3 px-4 font-mono text-rose-600">
                       {log.records_failed}
                     </td>
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
+                      {syncResult}
+                    </td>
                     <td className="py-3 px-4 text-right">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 size={12} />
-                        <span>{connector.ready}</span>
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold ${disconnected ? "text-slate-600 dark:text-slate-300" : "text-emerald-600 dark:text-emerald-400"}`}>
+                        {disconnected ? <AlertCircle size={12} /> : <CheckCircle2 size={12} />}
+                        <span>{currentLabel}</span>
                       </span>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

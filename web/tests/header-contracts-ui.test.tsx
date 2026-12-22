@@ -129,7 +129,7 @@ describe("header and contracts UI", () => {
       const path = String(input);
       if (path.includes("/wizard/status")) return Response.json({ current_step: 4 });
       if (path.includes("/legal-profile")) return Response.json({ legal_name: "Acme" });
-      if (path.includes("/commercial-order")) return Response.json({ plan_name: "Professional", is_blocked: false, monthly_price: 49.99, currency: "CAD", selected_modules: ["crm"], max_selectable_modules: 5, included_ai_credits: 20000, applicable_taxes: "TPS", renewal_terms: "mensuel" });
+      if (path.includes("/commercial-order")) return Response.json({ plan_name: "Professional", is_blocked: false, monthly_price: 49.99, currency: "CAD", selected_modules: ["crm"], max_selectable_modules: 5, included_ai_credits: 25000, applicable_taxes: "TPS", renewal_terms: "mensuel" });
       if (path.endsWith("/contracts")) return Response.json([{ id: "license", company_id: "c", contract_type: "PRIVATE_LICENSE", title: "Licence logicielle privée Avenqo", status: "PENDING_SIGNATURE", version: "1.0", language: "fr", signature_mode: null, signatory_name: null, signatory_title: null, signatory_email: null, signed_at: null, sha256_hash: "abc", has_pdf: false }]);
       return Response.json({});
     }));

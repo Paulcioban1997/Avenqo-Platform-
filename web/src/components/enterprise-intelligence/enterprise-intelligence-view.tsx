@@ -6,6 +6,8 @@ import { AlertTriangle, Compass, Lightbulb, MessageSquare, RefreshCw, Sparkles, 
 import { anomalyCounts } from "@/lib/enterprise-intelligence/model";
 import type { ForecastHorizon } from "@/lib/enterprise-intelligence/types";
 import { useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { useEnterpriseIntelligenceData } from "@/lib/enterprise-intelligence/use-enterprise-intelligence-data";
 import { EiPlate, EiRoot, EiSegmented } from "./cosmic-primitives";
 import { EiAssistantPanel } from "./assistant-panel";
@@ -23,6 +25,9 @@ export function parseEiTab(value: string | null | undefined): EiTab {
 
 export function EnterpriseIntelligenceView() {
   const { c, shared } = useEiCopy();
+  const { locale } = useLocale();
+  const enterpriseTitle = officialSpaceLabel(locale, "enterprise");
+  const predictiveTitle = officialSpaceLabel(locale, "predictive");
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -54,7 +59,7 @@ export function EnterpriseIntelligenceView() {
               <EiPlate icon={Sparkles} tone="blue" />
               <div className="min-w-0">
                 <h1 className="m-0 text-2xl font-extrabold leading-tight tracking-tight sm:text-[1.7rem]" style={{ color: "var(--ei-text)" }}>
-                  Enterprise Intelligence
+                  {enterpriseTitle}
                 </h1>
                 <p className="m-0 mt-1 max-w-3xl text-sm ei-muted" style={{ lineHeight: 1.5 }}>
                   {c.subtitle}
@@ -69,13 +74,13 @@ export function EnterpriseIntelligenceView() {
 
           <EiSegmented
             idPrefix="ei-tab"
-            ariaLabel="Enterprise Intelligence"
+            ariaLabel={enterpriseTitle}
             value={tab}
             onChange={selectTab}
             items={[
               { id: "overview", label: shared.overview, icon: LayoutDashboard },
               { id: "sector", label: c.tabSector, icon: Compass },
-              { id: "forecasts", label: shared.forecasts, icon: TrendingUp },
+              { id: "forecasts", label: predictiveTitle, icon: TrendingUp },
               { id: "anomalies", label: shared.anomalies, icon: AlertTriangle, count: alertCount },
               { id: "recommendations", label: shared.recommendations, icon: Lightbulb, count: recommendationCount },
             ]}

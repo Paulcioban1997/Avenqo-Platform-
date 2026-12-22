@@ -137,7 +137,9 @@ def test_storage_quota_enforcement_with_remote_s3_objects(db_session, monkeypatc
                 (),
                 {
                     "max_storage_gb": 6000 / (1024 * 1024 * 1024),
+                    "max_storage_bytes": 6000,
                     "max_file_mb": 10,
+                    "max_file_bytes": 10 * 1024 * 1024,
                     "max_storage_label": "6 KB",
                     "max_datasets": 10,
                 },
@@ -147,5 +149,5 @@ def test_storage_quota_enforcement_with_remote_s3_objects(db_session, monkeypatc
         # Attempting to upload 2000 bytes (5000 existing in S3 + 2000 incoming = 7000 > 6000)
         with pytest.raises(DataImportQuotaExceeded) as exc_info:
             policy.check_storage_quota(tenant, incoming_bytes=2000)
-        assert "Quota de stockage" in str(exc_info.value)
-        assert "dépassé" in str(exc_info.value)
+        assert "stockage cumulé" in str(exc_info.value)
+        assert "dépassée" in str(exc_info.value)

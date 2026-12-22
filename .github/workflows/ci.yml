@@ -81,6 +81,8 @@ jobs:
 
       - name: Install backend dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
           pip install "moto[s3]>=5.0.0" "pytest-timeout>=2.3,<3"
@@ -144,7 +146,7 @@ jobs:
 
       - name: Run Marketing dataset and quota regression suite
         timeout-minutes: 5
-        run: python -m pytest tests/backend/test_marketing_grounding.py tests/backend/test_workspace_os.py tests/backend/test_tenant_business_pages.py -q
+        run: python -m pytest tests/backend/test_marketing_grounding.py tests/backend/test_workspace_os.py tests/backend/test_tenant_business_pages.py tests/backend/test_import_quota_units.py tests/backend/test_storage_quotas_bytes_enforcement.py tests/backend/test_commerce_and_premium_p0_fixes.py tests/backend/test_multi_backend_storage_quotas.py tests/payments/test_candidate_commercial_policy.py -q
         env:
           PYTHONPATH: .
           ENVIRONMENT: test
@@ -364,6 +366,8 @@ jobs:
           python scripts/check_secrets.py
       - name: Verify connector re-encryption and PostgreSQL login transition
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
           pip install -r backend/requirements.txt
           python -m pytest tests/backend/test_calendar_fixture_repair.py tests/backend/test_connector_secret_cipher.py tests/backend/test_connector_secret_rotation.py tests/backend/test_connector_rotation_cli.py tests/backend/test_mfa_key_rotation.py tests/backend/test_mfa_secret_rotation.py tests/backend/test_backup_credential_privacy.py tests/backend/test_backup_db_detection.py tests/backend/test_backup_env_diagnostic.py tests/backend/test_backup_alembic_revision.py tests/backend/test_phase34_backup_restore.py tests/backend/test_operational_database_credentials.py tests/backend/test_secret_commit_guard.py tests/security/test_isolated_postgres_gate.py tests/security/test_postgres_credential_transition.py tests/security/test_rls_transaction_context.py tests/security/test_postgres_app_role.py tests/security/test_rls_0060_isolated.py tests/security/test_tenant_execution_reset.py tests/security/test_permissions_role_strings.py tests/security/test_voice_phone_resolver_rls.py tests/security/test_adversarial_rls_hardening.py -vv
         env:

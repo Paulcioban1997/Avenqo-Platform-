@@ -19,12 +19,14 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { LiveSectorSettings } from "@/components/dashboard/live-sector-settings";
 
 export default function OnboardingCompletePage() {
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isActivating, setIsActivating] = useState(false);
@@ -81,7 +83,7 @@ export default function OnboardingCompletePage() {
   if (isLoading || !state) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
-        Activation définitive de votre environnement d'affaires…
+        {t("Activation définitive de votre environnement d'affaires…", "Activating your business environment…")}
       </div>
     );
   }
@@ -91,7 +93,7 @@ export default function OnboardingCompletePage() {
   const selectedModules = activationResult?.activated_modules || state.modules?.selected_modules || ["retail", "crm"];
   const planCode = activationResult?.plan_code || state.subscription?.selected_plan || "professional";
   const planName = planCode === "base" ? "Base" : "Professional";
-  const monthlyCredits = planCode === "base" ? "6 500" : "20 000";
+  const monthlyCredits = planCode === "base" ? "6 500" : "25 000";
 
   return (
     <OnboardingWizardLayout
@@ -111,11 +113,10 @@ export default function OnboardingCompletePage() {
 
           <div className="space-y-1">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Votre Espace Entreprise est Actif
+              {t("Votre espace entreprise est actif", "Your company workspace is active")}
             </h2>
             <p className="text-sm text-slate-300 max-w-lg mx-auto">
-              L'infrastructure isolée, les permissions de rôles et vos modules autorisés sont
-              désormais prêts pour vos premières opérations.
+              {t("L'infrastructure isolée, les permissions de rôles et vos modules autorisés sont désormais prêts pour vos premières opérations.", "Isolated infrastructure, role permissions, and authorized modules are ready for your first operations.")}
             </p>
           </div>
 
@@ -154,10 +155,10 @@ export default function OnboardingCompletePage() {
               )}
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Organisation
+                  {t("Organisation", "Organization")}
                 </span>
                 <span className="text-sm font-bold text-white">
-                  {companyInfo.commercial_name || "Entreprise"}
+                  {companyInfo.commercial_name || t("Entreprise", "Company")}
                 </span>
               </div>
             </div>
@@ -169,10 +170,10 @@ export default function OnboardingCompletePage() {
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Abonnement
+                  {t("Abonnement", "Subscription")}
                 </span>
                 <span className="text-sm font-bold text-white">
-                  Plan {planName} · {monthlyCredits} crédits IA / mois
+                  {t("Plan", "Plan")} {planName} · {monthlyCredits} {t("crédits IA / mois", "AI credits / month")}
                 </span>
               </div>
             </div>
@@ -184,10 +185,10 @@ export default function OnboardingCompletePage() {
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Thème & Style
+                  {t("Thème et style", "Theme and style")}
                 </span>
                 <span className="text-sm font-bold text-white">
-                  {design.theme_id || "Avenqo Obsidian"} ({design.mode === "light" ? "Clair" : "Sombre"})
+                  {design.theme_id || "Avenqo Obsidian"} ({design.mode === "light" ? t("Clair", "Light") : t("Sombre", "Dark")})
                 </span>
               </div>
             </div>
@@ -199,10 +200,10 @@ export default function OnboardingCompletePage() {
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Conformité Légale
+                  {t("Conformité légale", "Legal compliance")}
                 </span>
                 <span className="text-sm font-bold text-white">
-                  Accords signés & horodatés UTC
+                  {t("Accords signés et horodatés UTC", "Agreements signed and timestamped in UTC")}
                 </span>
               </div>
             </div>
@@ -211,12 +212,12 @@ export default function OnboardingCompletePage() {
           {/* Activated Modules Badges */}
           <div className="pt-4 border-t border-white/[0.06]">
             <span className="text-xs font-semibold text-slate-400 block mb-3">
-              Modules Métier Activés :
+              {t("Modules métier activés :", "Activated business modules:")}
             </span>
             <div className="flex flex-wrap gap-2">
               <span className="px-3 py-1 rounded-xl bg-blue-500/20 text-[#00D4FF] border border-blue-500/30 text-xs font-bold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                Central AI (Inclus)
+                {t("Central AI (Inclus)", "Central AI (Included)")}
               </span>
               {selectedModules.map((m: string) => (
                 <span
@@ -226,7 +227,7 @@ export default function OnboardingCompletePage() {
                   {m === "retail"
                     ? "Retail Intelligence"
                     : m === "crm"
-                    ? "CRM IA"
+                    ? t("CRM IA", "CRM AI")
                     : m === "voice"
                     ? "Voice AI"
                     : m === "ocr"

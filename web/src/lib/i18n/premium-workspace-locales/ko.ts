@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "어시스턴트가 답변하지 못했습니다. 다시 시도해 주세요.",
   assistantNoCredits: "이 요청에 필요한 AI 크레딧이 부족합니다.",
   assistantSource: "소스",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "엔터프라이즈 인텔리전스",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "{plan} 플랜",
   notificationSync: "동기화 확인 필요: {provider}",

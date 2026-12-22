@@ -16,8 +16,8 @@ import {
 } from "../src/lib/i18n/voice-permissions-copy";
 import { MODULE_PREVIEW_COPY } from "../src/lib/i18n/module-preview-copy";
 import { COPILOT_CHIPS_COPY } from "../src/lib/i18n/copilot-chips-copy";
-import { reconcileLoginLocale } from "../src/lib/i18n/locale-persistence";
-import { dataModeLabel, globalV3Text } from "../src/lib/i18n/global-v3-copy";
+import { reconcileEmployeeLocale, reconcileLoginLocale } from "../src/lib/i18n/locale-persistence";
+import { dataModeLabel, globalV3Text, officialSpaceLabel } from "../src/lib/i18n/global-v3-copy";
 
 const requiredAppPaths = [
   "navigation.dashboard",
@@ -221,6 +221,30 @@ describe("Avenqo canonical localization", () => {
     }
   });
 
+  it("resolves official enterprise, predictive, and comparative names in all 44 locales", () => {
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    expect(officialSpaceLabel("fr", "enterprise")).toBe("Intelligence d'entreprise");
+    expect(officialSpaceLabel("en", "enterprise")).toBe("Enterprise Intelligence");
+    expect(officialSpaceLabel("fr", "predictive")).toBe("Analyses prédictives");
+    expect(officialSpaceLabel("en", "predictive")).toBe("Predictive Analytics");
+    expect(officialSpaceLabel("fr", "comparative")).toBe("Analyses comparatives");
+    expect(officialSpaceLabel("en", "comparative")).toBe("Comparative Analytics");
+    for (const locale of LOCALES) {
+      const catalog = globalV3Catalogs[locale.code];
+      for (const key of ["Enterprise Intelligence", "Predictive Analytics", "Comparative Analytics"] as const) {
+        expect(catalog[key]?.trim(), `${locale.code}:${key}`).toBeTruthy();
+        if (!locale.code.startsWith("en")) {
+          expect(catalog[key], `${locale.code}:${key}`).not.toBe(key);
+        }
+      }
+      expect(officialSpaceLabel(locale.code, "enterprise").trim(), locale.code).not.toBe("");
+      expect(officialSpaceLabel(locale.code, "predictive").trim(), locale.code).not.toBe("");
+      expect(officialSpaceLabel(locale.code, "comparative").trim(), locale.code).not.toBe("");
+    }
+  });
+
   it("keeps the Romanian CRM calendar surface fully localized", () => {
     const app = getAppTranslations("ro");
     expect(app.crm.newAppointment).toBe("Programare nouă");
@@ -298,5 +322,11 @@ describe("Avenqo canonical localization", () => {
     expect(reconcileLoginLocale("en", "ja", true)).toEqual({ locale: "ja", persistCompany: true });
     expect(reconcileLoginLocale(null, "fr", false)).toEqual({ locale: "fr", persistCompany: false });
     expect(reconcileLoginLocale("pt-BR", "fr", false)).toEqual({ locale: "pt", persistCompany: false });
+  });
+
+  it("prefers an employee locale over the company default", () => {
+    expect(reconcileEmployeeLocale("ja", "fr", "en", false)).toBe("ja");
+    expect(reconcileEmployeeLocale(null, "ro", "fr", false)).toBe("ro");
+    expect(reconcileEmployeeLocale("de", "fr", "ja", true)).toBe("ja");
   });
 });

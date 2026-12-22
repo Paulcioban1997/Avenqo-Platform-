@@ -55,7 +55,9 @@ class BillingProvider(Protocol):
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str: ...
+    def retrieve_price(self, price_id: str) -> dict[str, Any]: ...
     def create_credit_checkout(
         self,
         customer_id: str,
@@ -81,7 +83,7 @@ class StripeGateway:
         self._api_key = api_key
         self._automatic_tax_enabled = automatic_tax_enabled
 
-    def _tax_options(self) -> dict[str, Any]:
+    def _tax_options(self, *, subscription_price: dict[str, Any] | None = None) -> dict[str, Any]:
         if not self._automatic_tax_enabled:
             return {}
         client = stripe.StripeClient(self._api_key)
@@ -92,7 +94,24 @@ class StripeGateway:
             raise StripeTaxConfigurationError("Impossible de vérifier la configuration Stripe Tax ; aucun paiement créé.") from exc
         if tax_settings.get("status") != "active" or not registrations.data:
             raise StripeTaxConfigurationError("Stripe Tax exige une adresse fiscale et une inscription active avant la collecte.")
-        if not (tax_settings.get("defaults") or {}).get("tax_code"):
+        # A shared Stripe account may host other products. Do not require
+        # changing its default tax code to qualify an explicitly classified
+        # AVENQO SaaS subscription. Validate the actual Stripe product instead.
+        if subscription_price is not None:
+            product_id = subscription_price.get("product")
+            if not isinstance(product_id, str) or not product_id:
+                raise StripeTaxConfigurationError("Le produit du tarif Avenqo est introuvable.")
+            try:
+                product = client.v1.products.retrieve(product_id).to_dict()
+            except stripe.StripeError as exc:
+                raise StripeTaxConfigurationError("Impossible de vérifier la classification fiscale du produit Avenqo.") from exc
+            if product.get("tax_code") != "txcd_10103001":
+                raise StripeTaxConfigurationError("La classification fiscale SaaS approuvée doit être configurée sur le produit Avenqo.")
+            if subscription_price.get("tax_behavior") != "exclusive":
+                raise StripeTaxConfigurationError("Le nouvel abonnement Avenqo exige un tarif explicitement hors taxes.")
+        elif not (tax_settings.get("defaults") or {}).get("tax_code"):
+            # Keep the existing fail-closed guard for non-subscription offers.
+            # Credit packs and add-ons require their own fiscal certification.
             raise StripeTaxConfigurationError("La classification fiscale du service Avenqo doit être configurée dans Stripe Tax.")
         if (tax_settings.get("defaults") or {}).get("tax_behavior") != "exclusive":
             raise StripeTaxConfigurationError("Les tarifs hors taxes exigent un comportement fiscal exclusif dans Stripe Tax.")
@@ -113,7 +132,7 @@ class StripeGateway:
                 tax["_avenqo_tax_rate"] = cache[rate]
         return invoice
 
-    def _require_monthly_price(self, price_id: str) -> None:
+    def _require_monthly_price(self, price_id: str) -> dict[str, Any]:
         try:
             price = (stripe.StripeClient(self._api_key).v1.prices.retrieve(price_id).to_dict()
                      if self._automatic_tax_enabled else stripe.Price.retrieve(price_id, api_key=self._api_key))
@@ -128,10 +147,20 @@ class StripeGateway:
             cast(Any, price).to_dict() if hasattr(price, "to_dict") else dict(cast(Any, price))
         )
         recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
-        if not recurring or recurring.get("interval") != "month":
-            raise ValueError("Avenqo subscription prices must recur monthly")
+        if not recurring or recurring.get("interval") not in {"month", "year"}:
+            raise ValueError("Avenqo subscription prices must recur monthly or yearly")
         if self._automatic_tax_enabled and price_map.get("tax_behavior") == "inclusive":
             raise StripeTaxConfigurationError("Ce tarif Stripe inclut les taxes ; utilisez un nouveau tarif hors taxes.")
+        return price_map
+
+    def retrieve_price(self, price_id: str) -> dict[str, Any]:
+        price_map = self._require_monthly_price(price_id)
+        return {
+            "id": price_id,
+            "currency": str(price_map.get("currency") or "").lower(),
+            "unit_amount": price_map.get("unit_amount"),
+            "interval": (price_map.get("recurring") or {}).get("interval"),
+        }
 
     def find_customer_by_company(self, company_id: str) -> str | None:
         """Reuse one test customer already tagged for this tenant."""
@@ -170,9 +199,13 @@ class StripeGateway:
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str:
-        self._require_monthly_price(price_id)
-        tax_options = self._tax_options()
+        price_map = self._require_monthly_price(price_id)
+        recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
+        if interval in {"month", "year"} and recurring and recurring.get("interval") != interval:
+            raise ValueError("Stripe price interval does not match the displayed billing period")
+        tax_options = self._tax_options(subscription_price=price_map)
         subscription_data: dict[str, Any] = {
             "metadata": {"avenqo_company_id": company_id},
         }
@@ -197,7 +230,7 @@ class StripeGateway:
             **tax_options,
         )
         if self._api_key.startswith("sk_test_") and trial_days is not None:
-            params["payment_method_collection"] = "if_required"
+            params["payment_method_collection"] = "always"
         extra_kwargs = {"idempotency_key": idempotency_key} if idempotency_key else {}
         try:
             checkout = (
@@ -244,7 +277,7 @@ class StripeGateway:
             product = price["product"]
             if not isinstance(product, str) or price["recurring"]:
                 raise ValueError("A one-time credit product is required")
-            amount = pack.price_cad * 100
+            amount = int(round(float(pack.price_cad) * 100))
             line_item = {"price": price_id, "quantity": 1} if (
                 price["currency"] == "cad" and price["unit_amount"] == amount
             ) else {"price_data": {"currency": "cad", "unit_amount": amount, "product": product}, "quantity": 1}
@@ -277,6 +310,33 @@ class StripeGateway:
         )
         invoices: list[dict[str, Any]] = [_stripe_obj_to_dict(invoice, recursive=True) for invoice in result.data]
         return [self.enrich_invoice_taxes(invoice) for invoice in invoices]
+
+    def add_subscription_item(
+        self,
+        subscription_id: str,
+        price_id: str,
+        quantity: int,
+        metadata: dict[str, str],
+    ) -> dict[str, Any]:
+        """Add or update one recurring add-on item. Rights stay pending until invoice payment."""
+
+        self._require_monthly_price(price_id)
+        subscription = stripe.Subscription.retrieve(subscription_id, api_key=self._api_key)
+        items = subscription["items"]["data"]
+        existing = next((item for item in items if str(item["price"]["id"]) == price_id), None)
+        payload: dict[str, Any]
+        if existing is not None:
+            payload = {"id": existing["id"], "quantity": max(int(quantity), 0), "metadata": metadata}
+        else:
+            payload = {"price": price_id, "quantity": max(int(quantity), 1), "metadata": metadata}
+        updated = stripe.Subscription.modify(
+            subscription_id,
+            items=cast(Any, [payload]),
+            proration_behavior="create_prorations",
+            payment_behavior="pending_if_incomplete",
+            api_key=self._api_key,
+        )
+        return _stripe_obj_to_dict(updated, recursive=True)
 
     def change_subscription(self, subscription_id: str, price_id: str) -> None:
         self._require_monthly_price(price_id)

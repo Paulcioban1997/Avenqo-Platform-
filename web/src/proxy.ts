@@ -101,7 +101,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(`https://sandbox.avenqo.ca${pathname}${search}`, { status: 308 });
   }
 
-  const isProtected = PROTECTED_ROUTES.some(
+  const isProtected = pathname !== "/billing/customize" && PROTECTED_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(route + "/")
   );
   const isApiRoute = pathname.startsWith("/api/v1/") || pathname.startsWith("/api/auth/");

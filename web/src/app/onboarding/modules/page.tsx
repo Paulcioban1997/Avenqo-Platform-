@@ -26,6 +26,7 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { preselectRecommendedModules, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
 
 interface BusinessModuleItem {
@@ -43,45 +44,45 @@ const AVAILABLE_MODULES: BusinessModuleItem[] = [
   {
     key: "retail",
     name: "Retail Intelligence",
-    description: "Analyse prédictive des ventes, gestion intelligente des stocks et alertes d'anomalies en temps réel.",
-    category: "Commerce",
+    description: "Analyse prédictive des ventes, gestion intelligente des stocks et alertes d'anomalies en temps réel.|Predictive sales analysis, intelligent inventory, and real-time anomaly alerts.",
+    category: "Commerce|Commerce",
     icon: ShoppingBag,
     isAvailable: true,
     integrations: "Shopify, WooCommerce, CSV, Parquet",
   },
   {
     key: "crm",
-    name: "CRM IA & Relations Clients",
-    description: "Fiches clients unifiées, historique commercial, scoring et copilot commercial automatisé.",
-    category: "Clients",
+    name: "CRM IA & Relations Clients|CRM AI and client relationships",
+    description: "Fiches clients unifiées, historique commercial, scoring et copilot commercial automatisé.|Unified client records, sales history, scoring, and an automated sales copilot.",
+    category: "Clients|Clients",
     icon: Users,
     isAvailable: true,
     integrations: "Google Calendar, Outlook, Hubspot",
   },
   {
     key: "voice",
-    name: "Voice AI & Standard Téléphonique",
-    description: "Agent vocal conversationnel 24/7 capable de répondre, filtrer les appels et assister les employés au travail.",
-    category: "Communication",
+    name: "Voice AI & Standard Téléphonique|Voice AI and phone switchboard",
+    description: "Agent vocal conversationnel 24/7 capable de répondre, filtrer les appels et assister les employés au travail.|24/7 conversational voice agent that answers, filters calls, and assists employees at work.",
+    category: "Communication|Communication",
     icon: PhoneCall,
     isAvailable: true,
-    integrations: "Telnyx, Retell, Numéros locaux dédiés",
+    integrations: "Telnyx, Retell, Numéros locaux dédiés|Telnyx, Retell, dedicated local numbers",
     isPremium: true,
   },
   {
     key: "hr",
-    name: "Ressources Humaines (HR AI)",
-    description: "Organigramme d'équipe, fiches de poste & SOPs métiers, compétences, congés et coaching vocal.",
-    category: "Ressources Humaines",
+    name: "Ressources Humaines (HR AI)|Human resources (HR AI)",
+    description: "Organigramme d'équipe, fiches de poste & SOPs métiers, compétences, congés et coaching vocal.|Team chart, job descriptions and trade SOPs, skills, leave, and voice coaching.",
+    category: "Ressources Humaines|Human resources",
     icon: Users,
     isAvailable: true,
-    integrations: "Hiérarchie d'entreprise, NIP vocal, Rituels d'équipe, Suivi des tâches",
+    integrations: "Hiérarchie d'entreprise, NIP vocal, Rituels d'équipe, Suivi des tâches|Company hierarchy, voice PIN, team rituals, task tracking",
   },
   {
     key: "ocr",
-    name: "OCR & Traitement Documentaire",
-    description: "Numérisation et extraction intelligente des factures, contrats, reçus et bordereaux d'expédition.",
-    category: "Documents",
+    name: "OCR & Traitement Documentaire|OCR and document processing",
+    description: "Numérisation et extraction intelligente des factures, contrats, reçus et bordereaux d'expédition.|Scan and extract invoices, contracts, receipts, and shipping slips.",
+    category: "Documents|Documents",
     icon: FileSearch,
     isAvailable: true,
     integrations: "PDF, Scans, Multi-pages, JSON",
@@ -89,8 +90,8 @@ const AVAILABLE_MODULES: BusinessModuleItem[] = [
   {
     key: "marketing",
     name: "Marketing AI",
-    description: "Génération automatique de campagnes ciblées, newsletters et fiches produits indexées sur votre catalogue.",
-    category: "Croissance",
+    description: "Génération automatique de campagnes ciblées, newsletters et fiches produits indexées sur votre catalogue.|Automatic targeted campaigns, newsletters, and product sheets indexed on your catalog.",
+    category: "Croissance|Growth",
     icon: Megaphone,
     isAvailable: true,
     integrations: "Meta Ads, Google Ads, Mailchimp",
@@ -98,17 +99,17 @@ const AVAILABLE_MODULES: BusinessModuleItem[] = [
   {
     key: "accounting",
     name: "Accounting AI",
-    description: "Rapprochement bancaire intelligent, pré-comptabilisation et détection automatique des écarts fiscaux.",
-    category: "Finance",
+    description: "Rapprochement bancaire intelligent, pré-comptabilisation et détection automatique des écarts fiscaux.|Intelligent bank matching, pre-accounting, and automatic tax-gap detection.",
+    category: "Finance|Finance",
     icon: Calculator,
     isAvailable: true,
-    integrations: "QuickBooks, Xero, Formats bancaires",
+    integrations: "QuickBooks, Xero, Formats bancaires|QuickBooks, Xero, bank formats",
   },
   {
     key: "workflow",
     name: "Automations & Workflows",
-    description: "Déclencheurs, conditions et actions automatisées entre vos données, le CRM et vos applications externes.",
-    category: "Opérations",
+    description: "Déclencheurs, conditions et actions automatisées entre vos données, le CRM et vos applications externes.|Triggers, conditions, and automated actions across your data, CRM, and external apps.",
+    category: "Opérations|Operations",
     icon: Workflow,
     isAvailable: true,
     integrations: "Webhooks, API REST, Central Avenqo",
@@ -116,17 +117,17 @@ const AVAILABLE_MODULES: BusinessModuleItem[] = [
   {
     key: "legal",
     name: "Legal AI",
-    description: "Analyse assistée de conformité contractuelle, clauses sensibles et révision documentaire rapide.",
-    category: "Juridique",
+    description: "Analyse assistée de conformité contractuelle, clauses sensibles et révision documentaire rapide.|Assisted contract compliance review, sensitive clauses, and fast document review.",
+    category: "Juridique|Legal",
     icon: Scale,
     isAvailable: true,
-    integrations: "Accords SaaS, NDA, Loi 25 / RGPD",
+    integrations: "Accords SaaS, NDA, Loi 25 / RGPD|SaaS agreements, NDA, Law 25 / GDPR",
   },
   {
     key: "ai_agents",
-    name: "Agents Spécialisés",
-    description: "Flotte d'assistants autonomes affectés aux opérations quotidiennes de votre entreprise.",
-    category: "IA Avancée",
+    name: "Agents Spécialisés|Specialized agents",
+    description: "Flotte d'assistants autonomes affectés aux opérations quotidiennes de votre entreprise.|A fleet of autonomous assistants assigned to your company's daily operations.",
+    category: "IA Avancée|Advanced AI",
     icon: Bot,
     isAvailable: true,
     integrations: "Central AI, Workspace Tools",
@@ -135,20 +136,20 @@ const AVAILABLE_MODULES: BusinessModuleItem[] = [
   {
     key: "media",
     name: "Media & Studio AI",
-    description: "Génération de contenus multimodaux et scripts de présentation de marque sécurisés.",
-    category: "Contenu",
+    description: "Génération de contenus multimodaux et scripts de présentation de marque sécurisés.|Multimodal content generation and secured brand presentation scripts.",
+    category: "Contenu|Content",
     icon: Video,
     isAvailable: true,
-    integrations: "Banque d'actifs, Historique",
+    integrations: "Banque d'actifs, Historique|Asset library, history",
   },
   {
     key: "appointments",
-    name: "Prise de Rendez-vous Avancée",
-    description: "Module dédié à la réservation de consultations. Actuellement disponible dans le CRM IA.",
-    category: "Opérations",
+    name: "Prise de Rendez-vous Avancée|Advanced appointment booking",
+    description: "Module dédié à la réservation de consultations. Actuellement disponible dans le CRM IA.|Module for consultation booking. Currently available inside CRM AI.",
+    category: "Opérations|Operations",
     icon: Calendar,
     isAvailable: false,
-    integrations: "Inclus dans CRM IA",
+    integrations: "Inclus dans CRM IA|Included in CRM AI",
   },
 ];
 
@@ -156,10 +157,15 @@ export default function OnboardingModulesPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
+  const localize = (value: string) => {
+    const [french, english] = value.split("|");
+    return t(french, english ?? french);
+  };
 
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
-  const [industryName, setIndustryName] = useState<string>("Commerce & Détail");
+  const [industryName, setIndustryName] = useState<string>("");
   const [recommendedKeys, setRecommendedKeys] = useState<string[]>([]);
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm", "voice", "hr"]);
 
@@ -170,7 +176,7 @@ export default function OnboardingModulesPage() {
         const res = await apiFetch("/api/v1/onboarding/state", { headers });
         if (res.ok) {
           const data = await res.json();
-          const ind = data.company_info?.industry || "Commerce & Détail";
+          const ind = data.company_info?.industry || "";
           setIndustryName(ind);
 
           const selectable = AVAILABLE_MODULES.filter((m) => m.isAvailable).map((m) => m.key);
@@ -223,7 +229,7 @@ export default function OnboardingModulesPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
-        Chargement des modules…
+        {t("Chargement des modules…", "Loading modules…")}
       </div>
     );
   }
@@ -247,15 +253,17 @@ export default function OnboardingModulesPage() {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="text-sm font-bold text-white">
-                  Recommandations IA pour votre secteur : <span className="text-[#00D4FF]">{industryName}</span>
+                  {t("Recommandations IA pour votre secteur", "AI recommendations for your sector")}: <span className="text-[#00D4FF]">{industryName}</span>
                 </h4>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  Adapté à votre métier
+                  {t("Adapté à votre métier", "Adapted to your trade")}
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                Les modules ci-dessous ont été pré-sélectionnés pour maximiser la rentabilité de votre entreprise,
-                automatiser le support téléphonique et outiller vos collaborateurs sans alourdir vos coûts.
+                {t(
+                  "Les modules ci-dessous ont été pré-sélectionnés pour maximiser la rentabilité de votre entreprise, automatiser le support téléphonique et outiller vos collaborateurs sans alourdir vos coûts.",
+                  "The modules below were preselected to improve business results, automate phone support, and equip your team without adding unnecessary cost.",
+                )}
               </p>
             </div>
           </div>
@@ -264,7 +272,7 @@ export default function OnboardingModulesPage() {
             onClick={() => setSelectedModules(recommendedKeys)}
             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0076FF] hover:bg-blue-600 text-white transition shrink-0"
           >
-            Activer la sélection recommandée ({recommendedKeys.length})
+            {t("Activer la sélection recommandée", "Enable the recommended selection")} ({recommendedKeys.length})
           </button>
         </div>
 
@@ -301,7 +309,7 @@ export default function OnboardingModulesPage() {
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-bold text-white">{mod.name}</h4>
+                          <h4 className="text-sm font-bold text-white">{localize(mod.name)}</h4>
                           {mod.isPremium && (
                             <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                               Pro
@@ -309,7 +317,7 @@ export default function OnboardingModulesPage() {
                           )}
                         </div>
                         <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                          {mod.category}
+                          {localize(mod.category)}
                         </span>
                       </div>
                     </div>
@@ -317,7 +325,7 @@ export default function OnboardingModulesPage() {
                     <div className="flex items-center gap-1.5">
                       {isRecommended && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                          Recommandé
+                          {t("Recommandé", "Recommended")}
                         </span>
                       )}
                       <div
@@ -332,12 +340,12 @@ export default function OnboardingModulesPage() {
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-400 leading-relaxed">{mod.description}</p>
+                  <p className="text-xs text-slate-400 leading-relaxed">{localize(mod.description)}</p>
                 </div>
 
                 <div className="pt-4 border-t border-white/[0.06] mt-4 flex items-center justify-between text-[11px] text-slate-500">
-                  <span>Intégrations : {mod.integrations}</span>
-                  {!mod.isAvailable && <span className="italic">Bientôt disponible</span>}
+                  <span>{t("Intégrations", "Integrations")}: {localize(mod.integrations)}</span>
+                  {!mod.isAvailable && <span className="italic">{t("Bientôt disponible", "Coming soon")}</span>}
                 </div>
               </div>
             );

@@ -11,6 +11,7 @@ class PlanResponse(BaseModel):
     name: str
     requires_sales_contact: bool
     monthly_price_cad: float | int | None = None
+    annual_price_cad: float | int | None = None
     monthly_price_usd: float | int | None
     monthly_price: float | int | None = None
     currency: str = "CAD"
@@ -20,6 +21,7 @@ class PlanResponse(BaseModel):
 
 class CheckoutRequest(BaseModel):
     plan_code: str = Field(min_length=2, max_length=64)
+    interval: str = Field(default="month", pattern="^(month|year)$")
 
 
 class ChangePlanRequest(CheckoutRequest):
@@ -58,6 +60,14 @@ class AICreditBalanceResponse(BaseModel):
     purchased_remaining: int
     total_available: int | None
     total_remaining: int | None
+    reserved_credits: int = 0
+    included_reserved: int = 0
+    purchased_reserved: int = 0
+    available_credits: int | None = None
+    consumed_percent: float | None = None
+    remaining_percent: float | None = None
+    alert_level: int | None = None
+    alert_thresholds: list[int] = [50, 75, 90, 100]
 
 
 class PaymentMethodSummary(BaseModel):

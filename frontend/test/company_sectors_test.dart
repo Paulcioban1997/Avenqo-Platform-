@@ -32,10 +32,25 @@ void main() {
   });
 
   test('only canonical codes are accepted and custom stays last', () {
-    expect(isCompanySectorCode(defaultCompanySectorCode), isTrue);
+    expect(isCompanySectorCode('retail'), isTrue);
     expect(isCompanySectorCode('Retail'), isFalse);
     expect(isCompanySectorCode(null), isFalse);
     expect(companySectorsFor('ja').last.code, 'custom');
     expect(companySector('fitness_gym')?.engineSector, 'wellness_beauty');
+  });
+
+  test('every sector exposes a closed subsector list', () {
+    expect(companySubsectors, isNotEmpty);
+    for (final sector in companySectors) {
+      final nested = companySubsectorsFor(sector.code, 'en');
+      expect(nested, isNotEmpty, reason: sector.code);
+      for (final item in nested) {
+        expect(item.sectorCode, sector.code);
+        expect(isCompanySubsectorCode(item.code, sector.code), isTrue);
+      }
+    }
+    expect(isCompanySubsectorCode('retail.store', 'retail'), isTrue);
+    expect(isCompanySubsectorCode('retail.store', 'auto'), isFalse);
+    expect(isCompanySubsectorCode('unknown', 'retail'), isFalse);
   });
 }

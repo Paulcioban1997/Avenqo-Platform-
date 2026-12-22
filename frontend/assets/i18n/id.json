@@ -242,7 +242,7 @@
           "Dukungan prioritas"
         ],
         "action": "Hubungi kami",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Segarkan",
     "industry": "Industri",
     "notProvided": "tidak disediakan",
-    "humanResources": "Sumber daya manusia"
+    "humanResources": "Sumber daya manusia",
+    "enterpriseLabel": "Intelijen perusahaan",
+    "predictiveLabel": "Analitik prediktif",
+    "comparativeLabel": "Analitik komparatif"
   }
 }

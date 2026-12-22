@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BusinessGlobalIntelligence } from "@/components/global-intelligence/business-global-intelligence";
 
@@ -55,8 +55,9 @@ describe("company site globe", () => {
 
     render(<BusinessGlobalIntelligence />);
 
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/global-intelligence/stream"), expect.anything()));
     fireEvent.click(await screen.findByRole("button", { name: "Atelier Montréal" }));
-    expect(screen.getByText("Canada")).toBeInTheDocument();
+    expect(screen.getAllByText("Canada").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Montréal").length).toBeGreaterThan(0);
     expect(screen.getByText("America/Toronto")).toBeInTheDocument();
     expect(screen.getByText("Heure locale")).toBeInTheDocument();
@@ -70,6 +71,7 @@ describe("company site globe", () => {
         scope: "tenant_company_sites",
         generated_at: "2026-12-05T18:00:00Z",
         workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
+        source_state: { state: "READY", freshness: "LIVE" },
         markers: [{
           id: "company-1",
           name: "Atelier Montréal",
@@ -94,6 +96,32 @@ describe("company site globe", () => {
     expect(onOpenMode).toHaveBeenLastCalledWith("history");
   });
 
+  it("hides live markers until a fresh connection is proven", async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        scope: "tenant_company_sites",
+        generated_at: "2026-12-05T18:00:00Z",
+        workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
+        source_state: { state: "READY", freshness: "STALE" },
+        markers: [{
+          id: "company-1",
+          name: "Atelier Montréal",
+          city: "Montréal",
+          country: "Canada",
+          timezone: "America/Toronto",
+          latitude: 45.5017,
+          longitude: -73.5673,
+        }],
+      }),
+    });
+
+    render(<BusinessGlobalIntelligence />);
+    fireEvent.click(await screen.findByRole("button", { name: "Données en temps réel" }));
+    expect(await screen.findByText(/aucune connexion fraîche/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
+  });
+
   it("shows no marker when the company has no stored site", async () => {
     apiFetch.mockResolvedValue({
       ok: true,
@@ -113,8 +141,47 @@ describe("company site globe", () => {
     render(<BusinessGlobalIntelligence />);
 
     expect(await screen.findByText(/Retail/)).toBeInTheDocument();
-    expect(screen.getByText(/Aucun marqueur fictif/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Aucun marqueur fictif/).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
     expect(screen.getByText("Sites enregistrés").parentElement?.parentElement).toHaveTextContent("0");
+  });
+
+  it("renders the 3D Earth globe before the 2D activity map as the hero centerpiece", async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        scope: "tenant_company_sites",
+        generated_at: "2026-12-05T18:00:00Z",
+        workspace: {
+          industry: "Retail",
+          timezone: "America/Toronto",
+          city: "Montréal",
+          country: "Canada",
+        },
+        markers: [{
+          id: "company-1",
+          name: "Atelier Montréal",
+          city: "Montréal",
+          country: "Canada",
+          timezone: "America/Toronto",
+          latitude: 45.5017,
+          longitude: -73.5673,
+        }],
+        arcs: [{
+          id: "arc-1",
+          fromLat: 45.5017,
+          fromLng: -73.5673,
+          toLat: 43.6532,
+          toLng: -79.3832,
+          kind: "delivery",
+        }],
+      }),
+    });
+
+    render(<BusinessGlobalIntelligence />);
+
+    const globe = await screen.findByLabelText("Test globe");
+    const flatMap = screen.getByLabelText("Carte interactive des activités autorisées");
+    expect(globe.compareDocumentPosition(flatMap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

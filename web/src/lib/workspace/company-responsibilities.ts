@@ -5,6 +5,9 @@ département, et elle pointe vers un accès déjà existant. Le propriétaire
 n'est pas proposé : il ne s'attribue pas par invitation.
 */
 
+import occupationCatalog from "./occupation-display.generated.json";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+
 export type CompanyAccess = "admin" | "manager" | "analyst" | "user" | "viewer";
 export type CompanySize = "small" | "medium" | "large";
 
@@ -124,11 +127,62 @@ export function responsibilityById(id: string): CompanyResponsibility {
   return COMPANY_RESPONSIBILITIES.find((item) => item.id === id) ?? COMPANY_RESPONSIBILITIES.find((item) => item.id === DEFAULT_RESPONSIBILITY_ID)!;
 }
 
+const OCCUPATION_TITLES = occupationCatalog.titles as Record<string, Record<string, string>>;
+const OCCUPATION_DEPARTMENTS = occupationCatalog.departments as Record<string, Record<string, string>>;
+
+function catalogLocale(locale: string): string {
+  if (OCCUPATION_TITLES.receptionniste?.[locale]) return locale;
+  const base = locale.split("-")[0];
+  if (OCCUPATION_TITLES.receptionniste?.[base]) return base;
+  return locale.startsWith("fr") ? "fr" : "en";
+}
+
+/** Display titles follow the employee interface language. */
+export function occupationTitle(item: CompanyResponsibility, locale: string): string {
+  const key = catalogLocale(locale);
+  return OCCUPATION_TITLES[item.id]?.[key] || (locale.startsWith("fr") ? item.title.fr : item.title.en);
+}
+
+export function occupationDepartment(item: CompanyResponsibility, locale: string): string {
+  const key = catalogLocale(locale);
+  return OCCUPATION_DEPARTMENTS[item.department.en]?.[key] || (locale.startsWith("fr") ? item.department.fr : item.department.en);
+}
+
+/** Stored invitation titles stay French or English because permission presets match those strings. */
+export function storedOccupationTitle(item: CompanyResponsibility, locale: string): string {
+  return locale.startsWith("fr") ? item.title.fr : item.title.en;
+}
+
+export function storedOccupationDepartment(item: CompanyResponsibility, locale: string): string {
+  return locale.startsWith("fr") ? item.department.fr : item.department.en;
+}
+
+const ROLE_DISPLAY: Record<string, readonly [string, string]> = {
+  owner: ["Propriétaire", "Owner"],
+  admin: ["Administrateur", "Admin"],
+  manager: ["Gestionnaire", "Manager"],
+  analyst: ["Analyste", "Analyst"],
+  user: ["Utilisateur", "User"],
+  viewer: ["Lecteur", "Viewer"],
+};
+
+/** Display a stored FR/EN invitation title in the employee interface language. */
+export function occupationTitleFromStored(jobTitle: string, locale: string): string {
+  const match = COMPANY_RESPONSIBILITIES.find(
+    (item) => item.title.fr === jobTitle || item.title.en === jobTitle,
+  );
+  if (match) return occupationTitle(match, locale);
+  const role = ROLE_DISPLAY[jobTitle.trim().toLowerCase()];
+  if (!role) return jobTitle;
+  return globalV3Text(locale, role[0], role[1]);
+}
+
 export function invitationFromResponsibility(id: string, locale: string): { role: CompanyAccess; job_title: string; department: string } {
   const item = responsibilityById(id);
-  const lang = locale.startsWith("fr") ? "fr" : "en";
+  const job_title = storedOccupationTitle(item, locale);
+  const department = storedOccupationDepartment(item, locale);
   if (!ACCESS.includes(item.access)) {
-    return { role: "user", job_title: item.title[lang], department: item.department[lang] };
+    return { role: "user", job_title, department };
   }
-  return { role: item.access, job_title: item.title[lang], department: item.department[lang] };
+  return { role: item.access, job_title, department };
 }

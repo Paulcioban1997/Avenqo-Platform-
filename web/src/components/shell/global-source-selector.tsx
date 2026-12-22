@@ -7,6 +7,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { SOURCE_SELECTOR_COPY } from "@/lib/i18n/source-selector-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
   const session = useSession();
@@ -38,10 +39,9 @@ export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
   const context = session.sourceContext;
   const selected = context?.sources.find(source => source.source_type === context.source_type && source.source_id === context.source_id);
   const ready = (context?.sources ?? session.sourceChoices ?? []).filter(source => source.status.toUpperCase() === "READY" && !!source.dataset_id);
-  const isFr = locale.toLowerCase().startsWith("fr");
   const isNoneSelected = context?.source_type === "none" || context?.state === "NO_SELECTION";
   const state = session.loading || !context && !session.sourceError ? "LOADING" : session.sourceError ? "SOURCE_ERROR" : context?.state || "NO_SOURCES";
-  const noneLabel = isFr ? "Aucune source active" : "No active source";
+  const noneLabel = globalV3Text(locale, "Aucune source active", "No active source");
   const label = state === "LOADING" ? catalog.connectionsLoading : isNoneSelected ? noneLabel : context?.source_type === "all" ? all : selected?.display_name ? `${selected.provider ? `${selected.provider} — ` : ""}${selected.display_name}` : (state === "NO_SOURCES" ? noneLabel : labels.unavailable);
   const SourceIcon = isNoneSelected ? Ban : context?.source_type === "all" ? Globe : selected?.source_type === "connector" ? Store : selected?.source_type === "dataset" ? File : Database;
   const status = state === "READY" ? labels.ready : isNoneSelected ? noneLabel : state === "SOURCE_DISCONNECTED" ? labels.disconnected : state === "SOURCE_ERROR" ? labels.error : labels.unavailable;
@@ -63,7 +63,7 @@ export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
       {failed && <p role="alert" className="px-2 py-2 text-xs text-red-600">{labels.unavailable}</p>}
       {session.sourceError?.requestId && (
         <p role="status" data-correlation-id={session.sourceError.requestId} className="px-2 py-2 text-xs text-slate-600 dark:text-slate-300">
-          {isFr ? `Référence ${session.sourceError.requestId}` : `Reference ${session.sourceError.requestId}`}
+          {globalV3Text(locale, `Référence ${session.sourceError.requestId}`, `Reference ${session.sourceError.requestId}`)}
         </p>
       )}
       {(session.sourceError || session.sourceSelectionState === "unconfirmed") && (
@@ -75,7 +75,7 @@ export function GlobalSourceSelector({ wide = false }: { wide?: boolean }) {
         {type === "dataset" ? <File size={16} className="shrink-0" /> : <Store size={16} className="shrink-0" />}<span className="min-w-0 flex-1 break-words">{source.provider && <span className="capitalize">{source.provider} — </span>}{source.display_name}</span>{context?.source_id === source.source_id && <Check size={16} className="shrink-0" />}
       </button>)}</div>)}
       <button type="button" role="menuitemradio" aria-checked={context?.source_type === "all"} disabled={busy || !ready.some(source => source.enabled)} onClick={() => void choose("all", null)} className="mt-2 flex w-full items-center gap-2 border-t border-gray-200 px-2 py-3 text-start text-sm disabled:opacity-50 dark:border-gray-700"><Globe size={16} /><span className="flex-1">{all}</span>{context?.source_type === "all" && <Check size={16} />}</button>
-      <button type="button" role="menuitemradio" aria-checked={isNoneSelected} disabled={busy} onClick={() => void choose("none", null)} className="flex w-full items-center gap-2 border-t border-gray-200 px-2 py-2.5 text-start text-xs text-slate-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-slate-300 dark:hover:bg-white/10"><Ban size={15} className="shrink-0" /><span className="flex-1">{isFr ? "Désélectionner toutes les sources" : "Deselect all sources"}</span>{isNoneSelected && <Check size={15} className="shrink-0" />}</button>
+      <button type="button" role="menuitemradio" aria-checked={isNoneSelected} disabled={busy} onClick={() => void choose("none", null)} className="flex w-full items-center gap-2 border-t border-gray-200 px-2 py-2.5 text-start text-xs text-slate-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-slate-300 dark:hover:bg-white/10"><Ban size={15} className="shrink-0" /><span className="flex-1">{globalV3Text(locale, "Désélectionner toutes les sources", "Deselect all sources")}</span>{isNoneSelected && <Check size={15} className="shrink-0" />}</button>
     </div>}
   </div>;
 }

@@ -141,3 +141,8 @@ def test_canonical_connectors_catalog_endpoint():
     assert result["categories"]["voice"] == 1
     assert result["categories"]["billing"] == 1
     assert result["categories"]["fulfillment"] == 1
+    unproven = {"adobe_commerce", "squarespace_commerce", "prestashop", "shipstation"}
+    for connector in result["connectors"]:
+        if connector["key"] in unproven:
+            assert connector["availability"] == "coming_soon"
+    assert result["coming_soon_count"] == 4

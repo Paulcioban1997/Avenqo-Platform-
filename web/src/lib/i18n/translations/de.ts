@@ -141,7 +141,7 @@ const de: Translations = {
       {
         tier: "Professional",
         title: "Zur Beschleunigung",
-        items: ["Genau 5 KI-Module nach Wahl", "20.000 KI-Credits inklusive / Monat", "Bis zu 10 Benutzer (3 Standorte)", "IA Central inklusive", "Prioritäts-Support"],
+        items: ["Genau 5 KI-Module nach Wahl", "25.000 KI-Credits inklusive / Monat", "Bis zu 10 Benutzer (3 Standorte)", "IA Central inklusive", "Prioritäts-Support"],
         action: "Professional wählen",
       },
       {

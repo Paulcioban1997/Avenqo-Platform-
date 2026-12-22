@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Ο βοηθός δεν μπόρεσε να απαντήσει. Δοκιμάστε ξανά.",
   assistantNoCredits: "Δεν υπάρχουν αρκετές πιστώσεις ΤΝ για αυτό το αίτημα.",
   assistantSource: "Πηγή",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Επιχειρηματική νοημοσύνη",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Πλάνο {plan}",
   notificationSync: "Ο συγχρονισμός χρειάζεται προσοχή: {provider}",

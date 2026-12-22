@@ -27,6 +27,7 @@ from backend.app.services.platform_overview_stats import (
     CompanyScope,
     build_platform_overview,
 )
+from backend.app.services.platform_profitability import build_platform_profitability
 from backend.app.services.platform_reports import ReportKind, export_csv
 from payments.plans import platform_catalog_view
 
@@ -247,6 +248,19 @@ def commercial_catalog(
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
     return platform_catalog_view()
+
+
+@router.get("/profitability")
+def platform_profitability(
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """SaaS profitability aggregates. Missing invoices stay unavailable."""
+
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    return build_platform_profitability(db)
 
 
 @router.get("/command")

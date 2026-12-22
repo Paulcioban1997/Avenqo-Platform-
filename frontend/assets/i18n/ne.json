@@ -242,7 +242,7 @@
           "प्राथमिकता सहयोग"
         ],
         "action": "हामीलाई सम्पर्क गर्नुहोस्",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "रिफ्रेश",
     "industry": "उद्योग",
     "notProvided": "प्रदान गरिएको छैन",
-    "humanResources": "मानव संसाधन"
+    "humanResources": "मानव संसाधन",
+    "enterpriseLabel": "उद्यम बुद्धिमत्ता",
+    "predictiveLabel": "पूर्वानुमान विश्लेषण",
+    "comparativeLabel": "तुलनात्मक विश्लेषण"
   }
 }

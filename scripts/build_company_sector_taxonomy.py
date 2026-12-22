@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from shared.company_sectors import COMPANY_SECTORS  # noqa: E402
+from shared.company_subsectors import subsectors_for  # noqa: E402
 
 LOCALES = [entry["code"] for entry in json.loads((ROOT / "shared/locales/canonical_locales.json").read_text(encoding="utf-8"))]
 VOICE_CATALOG = ROOT / "web/src/lib/i18n/voice-industry-catalogs.generated.json"
@@ -93,6 +94,18 @@ def build() -> dict:
     sectors = []
     for sector in COMPANY_SECTORS:
         labels = {locale: voice[locale]["industries"][sector.code]["name"] for locale in LOCALES}
+        nested = []
+        for item in subsectors_for(sector.code):
+            nested.append({
+                "code": item.code,
+                "sector_code": item.sector_code,
+                "labels": {
+                    locale: item.labels.get(locale) or item.labels.get(locale.split("-")[0]) or item.labels["en"]
+                    for locale in LOCALES
+                },
+            })
+        if not nested:
+            raise SystemExit(f"Missing subsectors for {sector.code}")
         sectors.append({
             "code": sector.code,
             "engine_sector": sector.engine_sector,
@@ -100,9 +113,10 @@ def build() -> dict:
             "category": voice["en"]["industries"][sector.code].get("category", "other"),
             "recommended_modules": list(sector.recommended_modules),
             "labels": labels,
+            "subsectors": nested,
         })
     ui = {locale: dict(zip(UI_KEYS, UI_STRINGS[locale], strict=True)) for locale in LOCALES}
-    return {"version": 1, "locales": LOCALES, "sectors": sectors, "ui": ui}
+    return {"version": 2, "locales": LOCALES, "sectors": sectors, "ui": ui}
 
 
 def render_json(payload: dict) -> str:

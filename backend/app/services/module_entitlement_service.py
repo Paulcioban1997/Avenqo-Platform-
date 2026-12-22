@@ -101,7 +101,12 @@ class ModuleEntitlementService:
 
     def get_module_limit(self, tenant: TenantContext) -> int | None:
         limit = self.get_company_plan(tenant).max_selectable_modules
-        return None if limit is None else limit + self._additional_module_slots
+        if limit is None:
+            return None
+        from backend.app.services.addon_entitlements import paid_capacity_bonus
+
+        bonus = paid_capacity_bonus(self._session, tenant.company_id).get("max_selectable_modules", 0)
+        return limit + self._additional_module_slots + bonus
 
     def get_remaining_module_slots(self, tenant: TenantContext) -> int | None:
         limit = self.get_module_limit(tenant)

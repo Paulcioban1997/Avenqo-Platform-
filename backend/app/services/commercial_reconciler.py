@@ -68,14 +68,14 @@ class CommercialReconciler:
         # 2. Validation des prix de référence
         monthly_price = plan.monthly_price_cad if currency == "CAD" else plan.monthly_price_usd
         if plan.code == PlanCode.BASE:
-            expected_cad = 29.99
+            expected_cad = 39.99
             expected_credits = 6_500
             expected_max_modules = 2
             if currency == "CAD" and plan.monthly_price_cad != expected_cad:
                 mismatches.append(f"Prix Base divergent : {plan.monthly_price_cad} CAD attendu {expected_cad} CAD")
         elif plan.code == PlanCode.PROFESSIONAL:
-            expected_cad = 49.99
-            expected_credits = 20_000
+            expected_cad = 89.99
+            expected_credits = 25_000
             expected_max_modules = 5
             if currency == "CAD" and plan.monthly_price_cad != expected_cad:
                 mismatches.append(f"Prix Professional divergent : {plan.monthly_price_cad} CAD attendu {expected_cad} CAD")

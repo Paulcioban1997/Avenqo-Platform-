@@ -38,7 +38,7 @@ function apiResponse(path, theme) {
   if (path === "/api/v1/billing/ai-credits") return json({ remaining: 6200, limit: 20000, used: 13800 });
   if (path.startsWith("/api/v1/datasets/sources") || path.startsWith("/api/v1/retail/sources")) return json([]);
   if (path === "/api/v1/workspace/sources/selection") return json({ selected_source_ids: [], sources: [] });
-  if (path === "/api/v1/crm/global-intelligence/markers") {
+  if (path === "/api/v1/global-intelligence/snapshot" || path === "/api/v1/crm/global-intelligence/markers") {
     return json({
       scope: "tenant_company_sites",
       generated_at: new Date().toISOString(),

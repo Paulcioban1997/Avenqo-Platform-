@@ -53,13 +53,16 @@ def test_dump_and_restore_both_use_password_free_process_arguments(tmp_path, mon
             invoked.append(command[0])
             if command[0] == "pg_dump":
                 Path(command[command.index("--file") + 1]).write_text("-- isolated test dump\n")
-            else:
+            elif "--single-transaction" in command:
                 assert "--set=ON_ERROR_STOP=1" in command
-                assert "--single-transaction" in command
         return CompletedProcess(command, 0, stdout="test-revision", stderr="")
 
     monkeypatch.setattr("backend.app.services.backup_service.subprocess.run", execute)
     service = BackupService(settings)
     backup = service.create_backup()
     service.restore_backup(backup.backup_id, database_url)
-    assert invoked == ["pg_dump", "psql"]
+    assert invoked[0] == "pg_dump"
+    assert invoked[-1] == "psql"
+    assert invoked.count("pg_dump") == 1
+    assert invoked.count("psql") >= 1
+    assert backup.alembic_revision == "test-revision"

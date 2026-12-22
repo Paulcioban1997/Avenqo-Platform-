@@ -242,7 +242,7 @@
           "Accompagnement prioritaire"
         ],
         "action": "Commencer",
-        "creditAllowance": "20 000 crédits IA inclus par mois",
+        "creditAllowance": "25 000 crédits IA inclus par mois",
         "creditExtra": "Supplément avant renouvellement : +25 000 crédits pour 25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Actualiser",
     "industry": "Secteur",
     "notProvided": "non renseigné",
-    "humanResources": "Ressources humaines"
+    "humanResources": "Ressources humaines",
+    "enterpriseLabel": "Intelligence d'entreprise",
+    "predictiveLabel": "Analyses prédictives",
+    "comparativeLabel": "Analyses comparatives"
   }
 }

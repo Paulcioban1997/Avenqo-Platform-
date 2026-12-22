@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "असिस्टेंट उत्तर नहीं दे सका। कृपया पुनः प्रयास करें।",
   assistantNoCredits: "इस अनुरोध के लिए पर्याप्त एआई क्रेडिट नहीं हैं।",
   assistantSource: "स्रोत",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "उद्यम बुद्धिमत्ता",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "{plan} प्लान",
   notificationSync: "सिंक पर ध्यान देना आवश्यक है: {provider}",

@@ -75,12 +75,12 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                     onClick={() => {
                       setLocale(entry.code);
                       setOpen(false);
-                      if (identity?.company.id) {
-                        void fetch("/api/v1/auth/preferred-language", {
-                          method: "PATCH",
+                      if (identity?.user.id) {
+                        void fetch("/api/v1/locale-preferences", {
+                          method: "PUT",
                           credentials: "include",
                           headers: { "Content-Type": "application/json", "X-Requested-With": "avenqo-web" },
-                          body: JSON.stringify({ preferred_language: entry.code }),
+                          body: JSON.stringify({ locale: entry.code }),
                         }).catch(() => undefined);
                       }
                     }}

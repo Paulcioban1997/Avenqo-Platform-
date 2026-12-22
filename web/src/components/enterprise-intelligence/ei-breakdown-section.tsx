@@ -4,6 +4,7 @@ import { BarChart3, Info, MapPin, Percent } from "lucide-react";
 import { DisplayAmount } from "@/components/common/display-amount";
 import type { DimensionSplit, EnterpriseIntelligenceData } from "@/lib/enterprise-intelligence/types";
 import { fillCount, useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
+import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { EiCard, EiEmpty, EiGauge, EiNotice, EiPlate, EiSkeleton } from "./cosmic-primitives";
 
 const MAX_ROWS = 6;
@@ -156,7 +157,7 @@ function ChangeRow({ label, value }: { label: string; value: number | null | und
  * tenant's own current period against its previous period, taken from the real sales summary.
  */
 export function BenchmarkCard({ data }: { data: EnterpriseIntelligenceData }) {
-  const { c } = useEiCopy();
+  const { locale, c } = useEiCopy();
   const summary = data.sales.data?.summary;
   const hasComparison = typeof summary?.revenue_change_percent === "number" || typeof summary?.orders_change_percent === "number";
   return (
@@ -164,7 +165,7 @@ export function BenchmarkCard({ data }: { data: EnterpriseIntelligenceData }) {
       title={
         <span className="inline-flex items-center gap-2">
           <EiPlate icon={Info} tone="blue" />
-          {c.benchmarkTitle}
+          {officialSpaceLabel(locale, "comparative")}
         </span>
       }
       data-testid="ei-benchmark-card"

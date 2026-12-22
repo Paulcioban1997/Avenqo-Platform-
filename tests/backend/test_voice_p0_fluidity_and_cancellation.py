@@ -529,6 +529,16 @@ async def test_twenty_consecutive_questions_no_silent_drops():
     )
     bridge.stream_id = "test-stream-20"
 
+    async def finish_playback():
+        while True:
+            bridge.pending_epoch = None
+            bridge.response_id = None
+            bridge._playback_active = False
+            while not bridge._output.empty():
+                bridge._output.get_nowait()
+            await asyncio.sleep(0.01)
+
+    playback_task = asyncio.create_task(finish_playback())
     turns_task = asyncio.create_task(bridge._execute_turns())
 
     # Feed 20 questions sequentially as consumer processes them
@@ -550,3 +560,4 @@ async def test_twenty_consecutive_questions_no_silent_drops():
     assert executed[19][0] == "item-20"
 
     turns_task.cancel()
+    playback_task.cancel()

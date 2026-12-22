@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "アシスタントが回答できませんでした。もう一度お試しください。",
   assistantNoCredits: "このリクエストに必要なAIクレジットが不足しています。",
   assistantSource: "ソース",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "エンタープライズインテリジェンス",
   intelligenceSection: "エンタープライズインテリジェンス",
   planLabel: "{plan}プラン",
   notificationSync: "同期の確認が必要です：{provider}",

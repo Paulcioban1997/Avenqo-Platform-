@@ -25,6 +25,8 @@ from backend.app.routers.cross_agent import router as cross_agent_router
 from backend.app.routers.dashboard import router as dashboard_router
 from backend.app.routers.kpi_preferences import router as kpi_preferences_router
 from backend.app.routers.theme_preferences import router as theme_preferences_router
+from backend.app.routers.locale_preferences import router as locale_preferences_router
+from backend.app.routers.global_intelligence import router as global_intelligence_router
 from backend.app.routers.dataset_archives import router as dataset_archives_router
 from backend.app.routers.datasets import router as datasets_router
 from backend.app.routers.employees import router as employees_router
@@ -46,6 +48,7 @@ from backend.app.routers.sectors import router as sectors_router
 from backend.app.routers.security import router as security_router
 from backend.app.routers.tenant_locale import router as tenant_locale_router
 from backend.app.routers.company_sector import router as company_sector_router
+from backend.app.routers.company_ai_analysis import router as company_ai_analysis_router
 from backend.app.routers.trading import router as trading_router
 from backend.app.routers.training import router as training_router
 from backend.app.routers.voice import router as voice_router
@@ -102,7 +105,10 @@ api_router.include_router(auth_router, prefix="/api/v1")
 api_router.include_router(fx_display_router, prefix="/api/v1", dependencies=[Depends(require_active_subscription)])
 api_router.include_router(tenant_locale_router, prefix="/api/v1")
 api_router.include_router(company_sector_router, prefix="/api/v1")
+api_router.include_router(company_ai_analysis_router, prefix="/api/v1")
 api_router.include_router(billing_router, prefix="/api/v1")
+from backend.app.routers.addons import router as addons_router
+api_router.include_router(addons_router, prefix="/api/v1")
 api_router.include_router(commerce_router, prefix="/api/v1")
 api_router.include_router(
 	dashboard_router,
@@ -116,6 +122,12 @@ api_router.include_router(
 )
 # Personal chrome preferences (available to tenant users and platform operators).
 api_router.include_router(theme_preferences_router, prefix="/api/v1")
+api_router.include_router(locale_preferences_router, prefix="/api/v1")
+api_router.include_router(
+	global_intelligence_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
 api_router.include_router(
 	sales_router,
 	prefix="/api/v1",

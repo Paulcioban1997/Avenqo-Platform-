@@ -34,7 +34,13 @@ def isolated_db_url(monkeypatch):
     """Create an isolated temporary SQLite database for migration rehearsal."""
     pg_url = os.environ.get("AVENQO_TEST_POSTGRES_URL")
     if pg_url:
-        yield pg_url
+        from tests.backend.alembic_rehearsal import finish_postgres_rehearsal, prepare_postgres_rehearsal
+
+        prepare_postgres_rehearsal(pg_url)
+        try:
+            yield pg_url
+        finally:
+            finish_postgres_rehearsal(pg_url)
         return
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
@@ -56,7 +62,7 @@ def test_alembic_0085_linear_head():
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected 1 linear Alembic head, got {heads}"
-    assert heads[0] == "0085_reconcile_legacy_demo_stores"
+    assert heads[0] == "0119_company_subsector_code"
     rev = script.get_revision("0085_reconcile_legacy_demo_stores")
     assert rev.down_revision == "0084_commerce_demo_isolation"
 
@@ -86,22 +92,24 @@ def test_alembic_0085_reconciliation_and_real_store_protection(isolated_db_url, 
     legacy_demo_prod2_id = uuid4().hex if "sqlite" in isolated_db_url else uuid4()
 
     fake_now = datetime.now(timezone.utc)
+    # PostgreSQL company_status enum labels are uppercase; SQLite stores the same text.
+    company_status = "ACTIVE" if "postgresql" in isolated_db_url else "active"
 
     with engine.begin() as conn:
         # Seed companies
         conn.execute(
             sa.text(
                 "INSERT INTO companies (id, name, slug, email, country, timezone, industry, subscription_plan, currency_code, status) "
-                "VALUES (:id, 'Real Customer Co', 'real-co', 'customer@example.com', 'CA', 'America/Toronto', 'Retail', 'professional', 'CAD', 'active')"
+                "VALUES (:id, 'Real Customer Co', 'real-co', 'customer@example.com', 'CA', 'America/Toronto', 'Retail', 'professional', 'CAD', :status)"
             ),
-            {"id": company_a_id},
+            {"id": company_a_id, "status": company_status},
         )
         conn.execute(
             sa.text(
                 "INSERT INTO companies (id, name, slug, email, country, timezone, industry, subscription_plan, currency_code, status) "
-                "VALUES (:id, 'Demo User Co', 'demo-co', 'demo@example.com', 'CA', 'America/Toronto', 'Retail', 'base', 'CAD', 'active')"
+                "VALUES (:id, 'Demo User Co', 'demo-co', 'demo@example.com', 'CA', 'America/Toronto', 'Retail', 'base', 'CAD', :status)"
             ),
-            {"id": company_b_id},
+            {"id": company_b_id, "status": company_status},
         )
 
         # Real store in Company A

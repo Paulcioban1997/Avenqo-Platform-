@@ -393,6 +393,17 @@ class HRService:
                 )
             ) or 0
 
+            membership = self._session.scalar(
+                select(CompanyMembership).where(
+                    CompanyMembership.user_id == u.id,
+                    CompanyMembership.company_id == company_id,
+                )
+            )
+            manager_id = membership.reports_to_user_id if membership is not None else None
+            manager = self._session.get(User, manager_id) if manager_id else None
+            manager_name = None
+            if manager is not None and manager.company_id == company_id:
+                manager_name = f"{manager.first_name} {manager.last_name}".strip()
             results.append(
                 HREmployeeItem(
                     id=u.id,
@@ -404,6 +415,8 @@ class HRService:
                     job_title=u.job_title or "Collaborateur",
                     department=u.department or "Général",
                     hierarchy_level=hier,
+                    reports_to_user_id=manager_id,
+                    reports_to_name=manager_name,
                     is_active=getattr(u, "is_active", True),
                     has_voice_pin=has_voice_pin,
                     open_tasks_count=open_tasks,

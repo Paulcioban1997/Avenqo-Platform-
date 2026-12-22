@@ -464,7 +464,7 @@ async def test_max_pin_retries_exits_cleanly_without_loop(db_session: Session):
     assert cancel_invoked is True
     assert bridge._pin_turn is None
     assert bridge.input_paused is False
-    assert any("Nombre maximal de tentatives atteint" in t for t in adapter.spoken_texts)
+    assert any("mode accueil public" in t for t in adapter.spoken_texts)
 
     reloaded = db_session.get(VoiceCall, call.id)
     assert reloaded.source_context.get("handover_revoked") is None

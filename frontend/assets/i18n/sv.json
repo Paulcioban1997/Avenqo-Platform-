@@ -242,7 +242,7 @@
           "Prioriterad support"
         ],
         "action": "Kom igång",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Uppdatera",
     "industry": "Bransch",
     "notProvided": "inte angivet",
-    "humanResources": "Personalavdelning"
+    "humanResources": "Personalavdelning",
+    "enterpriseLabel": "Företagsintelligens",
+    "predictiveLabel": "Prediktiva analyser",
+    "comparativeLabel": "Jämförande analyser"
   }
 }

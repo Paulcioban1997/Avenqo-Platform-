@@ -140,7 +140,7 @@ const zh: Translations = {
       {
         tier: "Professional",
         title: "加速成长",
-        items: ["任选恰好5个AI模块", "每月包含20,000点AI额度", "最多10位用户（3个站点）", "包含IA Central", "优先技术支持"],
+        items: ["任选恰好5个AI模块", "每月包含25,000点AI额度", "最多10位用户（3个站点）", "包含IA Central", "优先技术支持"],
         action: "选择 Professional",
       },
       {

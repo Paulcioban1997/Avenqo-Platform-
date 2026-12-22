@@ -19,6 +19,7 @@ from backend.app.services.totp import (
     generate_totp_secret,
     hash_recovery_code,
     provisioning_uri,
+    matching_totp_counter,
     verify_totp,
 )
 
@@ -174,13 +175,16 @@ def confirm_mfa(payload: MfaConfirm, identity: CurrentIdentity = Depends(get_cur
     user = identity.user
     if not user.mfa_secret_encrypted:
         raise HTTPException(400, "Enrollment MFA requis")
-    if not verify_totp(decrypt_mfa_secret(user.mfa_secret_encrypted), payload.code):
+    counter = matching_totp_counter(decrypt_mfa_secret(user.mfa_secret_encrypted), payload.code)
+    last = getattr(user, "mfa_last_totp_counter", None)
+    if counter is None or (last is not None and counter <= int(last)):
         raise HTTPException(400, "Code d'authentification invalide")
     import json
 
     codes = generate_recovery_codes()
     user.mfa_recovery_hashes = json.dumps([hash_recovery_code(code) for code in codes])
     user.mfa_enabled = True
+    user.mfa_last_totp_counter = counter
     db.add(AuditLogEntry(actor_user_id=user.id, company_id=user.company_id, action="mfa_enabled", target_type="user", target_id=str(user.id)))
     db.commit()
     return {"mfa_enabled": True, "recovery_codes": codes}
@@ -191,11 +195,14 @@ def disable_mfa(payload: MfaConfirm, identity: CurrentIdentity = Depends(get_cur
     user = identity.user
     if not user.mfa_enabled or not user.mfa_secret_encrypted:
         return {"mfa_enabled": False}
-    if not verify_totp(decrypt_mfa_secret(user.mfa_secret_encrypted), payload.code):
+    counter = matching_totp_counter(decrypt_mfa_secret(user.mfa_secret_encrypted), payload.code)
+    last = getattr(user, "mfa_last_totp_counter", None)
+    if counter is None or (last is not None and counter <= int(last)):
         raise HTTPException(400, "Code d'authentification invalide")
     user.mfa_enabled = False
     user.mfa_secret_encrypted = None
     user.mfa_recovery_hashes = None
+    user.mfa_last_totp_counter = None
     db.add(AuditLogEntry(actor_user_id=user.id, company_id=user.company_id, action="mfa_disabled", target_type="user", target_id=str(user.id)))
     db.commit()
     return {"mfa_enabled": False}

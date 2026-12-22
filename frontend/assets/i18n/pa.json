@@ -242,7 +242,7 @@
           "ਤਰਜੀਹੀ ਸਹਾਇਤਾ"
         ],
         "action": "ਸਾਡੇ ਨਾਲ ਸੰਪਰਕ ਕਰੋ",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "ਤਾਜ਼ਾ ਕਰੋ",
     "industry": "ਉਦਯੋਗ",
     "notProvided": "ਉਪਲਬਧ ਨਹੀਂ",
-    "humanResources": "ਮਨੁੱਖੀ ਸਰੋਤ"
+    "humanResources": "ਮਨੁੱਖੀ ਸਰੋਤ",
+    "enterpriseLabel": "ਐਂਟਰਪ੍ਰਾਈਜ਼ ਇੰਟੈਲੀਜੈਂਸ",
+    "predictiveLabel": "ਭਵਿੱਖਬਾਣੀ ਵਿਸ਼ਲੇਸ਼ਣ",
+    "comparativeLabel": "ਤੁਲਨਾਤਮਕ ਵਿਸ਼ਲੇਸ਼ਣ"
   }
 }

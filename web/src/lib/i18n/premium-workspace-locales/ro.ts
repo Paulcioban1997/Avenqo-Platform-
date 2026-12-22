@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Asistentul nu a putut răspunde. Încercați din nou.",
   assistantNoCredits: "Credite IA insuficiente pentru această solicitare.",
   assistantSource: "Sursă",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Inteligență de întreprindere",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Planul {plan}",
   notificationSync: "Sincronizarea necesită atenție: {provider}",

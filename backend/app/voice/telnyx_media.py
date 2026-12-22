@@ -2312,7 +2312,7 @@ class TelnyxMediaBridge:
                     await self._handle_provider_tts_interruption(event, source_event="response.done")
                     continue
                 completed = self._responses.pop(completed_id, None)
-                is_function_call_only = bool(getattr(event, "function_call_only", False))
+                is_function_call_only = getattr(event, "function_call_only", False) is True
                 has_emitted_audio = bool(completed_id and str(completed_id) in self._responses_with_first_audio)
                 if completed is not None and self.interruption_manager is not None and not is_function_call_only:
                     self.interruption_manager.complete_turn(str(self.stream_id or "default"), str(completed[0]))

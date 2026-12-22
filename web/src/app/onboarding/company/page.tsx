@@ -6,13 +6,10 @@ import {
   Building2,
   MapPin,
   Users,
-  Briefcase,
   UserCheck,
   Search,
   Check,
-  Sparkles,
   ShieldCheck,
-  ArrowRight,
   Bookmark,
 } from "lucide-react";
 import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizard-layout";
@@ -21,92 +18,100 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import {
   INDUSTRY_CATALOG,
   INDUSTRY_CATEGORIES,
   IndustryItem,
+  getLocalizedCategory,
+  getLocalizedIndustryItem,
 } from "@/components/voice/voice-industry-catalog";
-import { isCompanySectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
+import { companySubsectorOptions, isCompanySectorCode, isCompanySubsectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
 
-const MODULE_BADGES: Record<string, string> = {
-  retail: "Retail IA",
-  crm: "CRM IA",
-  voice: "Voice IA",
-  accounting: "Comptabilité IA",
-  marketing: "Marketing IA",
-  ocr: "OCR IA",
-  hr: "HR AI",
+const MODULE_BADGES: Record<string, readonly [string, string]> = {
+  retail: ["Retail IA", "Retail AI"],
+  crm: ["CRM IA", "CRM AI"],
+  voice: ["Voice IA", "Voice AI"],
+  accounting: ["Comptabilité IA", "Accounting AI"],
+  marketing: ["Marketing IA", "Marketing AI"],
+  ocr: ["OCR IA", "OCR AI"],
+  hr: ["HR AI", "HR AI"],
 };
 
-function getSectorRecommendations(sectorName: string) {
+type LocalizedPair = readonly [string, string];
+
+function getSectorRecommendations(sectorName: string): {
+  benefits: LocalizedPair[];
+  compliance: LocalizedPair;
+} {
   const s = sectorName.toLowerCase();
   if (s.includes("auto") || s.includes("mécani") || s.includes("garage")) {
     return {
       benefits: [
-        "Réception d'appels 24/7 et qualification de pannes pendant que les mécaniciens sont sous les ponts",
-        "Vérification instantanée de compatibilité des pièces par numéro VIN ou modèle",
-        "Numérisation OCR immédiate des factures de pièces fournisseurs et bons de livraison",
+        ["Réception d'appels 24/7 et qualification de pannes pendant que les mécaniciens sont sous les ponts", "24/7 call answering and breakdown qualification while mechanics are under the lifts"],
+        ["Vérification instantanée de compatibilité des pièces par numéro VIN ou modèle", "Instant parts compatibility checks by VIN or model"],
+        ["Numérisation OCR immédiate des factures de pièces fournisseurs et bons de livraison", "Immediate OCR of supplier parts invoices and delivery notes"],
       ],
-      compliance: "Normes environnementales de recyclage des huiles et pièces usagées, devis écrits obligatoires.",
+      compliance: ["Normes environnementales de recyclage des huiles et pièces usagées, devis écrits obligatoires.", "Environmental rules for used oil and parts recycling, written quotes required."],
     };
   }
-  if (s.includes("construct") || s.includes("bâtiment") || s.includes("rénov")) {
+  if (s.includes("construct") || s.includes("bâtiment") || s.includes("rénov") || s.includes("renov") || s.includes("building")) {
     return {
       benefits: [
-        "Ne manquez aucun appel client pendant que vous êtes sur un chantier avec du bruit",
-        "Qualification des demandes de devis et planification des visites d'estimation",
-        "Extraction OCR immédiate des factures de quincaillerie et matériaux",
+        ["Ne manquez aucun appel client pendant que vous êtes sur un chantier avec du bruit", "Do not miss a client call while you are on a noisy job site"],
+        ["Qualification des demandes de devis et planification des visites d'estimation", "Qualify quote requests and schedule estimate visits"],
+        ["Extraction OCR immédiate des factures de quincaillerie et matériaux", "Immediate OCR of hardware and materials invoices"],
       ],
-      compliance: "Licences RBQ / CCQ (Québec) et obligations légales sur les soumissions écrites.",
+      compliance: ["Licences RBQ / CCQ (Québec) et obligations légales sur les soumissions écrites.", "RBQ / CCQ licences (Quebec) and legal duties for written bids."],
     };
   }
-  if (s.includes("beaut") || s.includes("coiff") || s.includes("esthét") || s.includes("spa")) {
+  if (s.includes("beaut") || s.includes("coiff") || s.includes("esthét") || s.includes("spa") || s.includes("hair")) {
     return {
       benefits: [
-        "Réception d'appels et réservation de soins pendant que les coiffeurs sont occupés",
-        "Fiches clientes détaillées avec historique des prestations et formules de coloration",
-        "Campagnes automatiques de rappel après 6 à 8 semaines d'intervalle",
+        ["Réception d'appels et réservation de soins pendant que les coiffeurs sont occupés", "Answer calls and book treatments while stylists are busy"],
+        ["Fiches clientes détaillées avec historique des prestations et formules de coloration", "Detailed client records with service history and colour formulas"],
+        ["Campagnes automatiques de rappel après 6 à 8 semaines d'intervalle", "Automatic recall campaigns after a 6 to 8 week interval"],
       ],
-      compliance: "Consentement pour les relances promotionnelles par SMS.",
+      compliance: ["Consentement pour les relances promotionnelles par SMS.", "Consent required for promotional SMS follow-ups."],
     };
   }
-  if (s.includes("santé") || s.includes("médic") || s.includes("clinique")) {
+  if (s.includes("santé") || s.includes("médic") || s.includes("clinique") || s.includes("health") || s.includes("clinic") || s.includes("medical")) {
     return {
       benefits: [
-        "Prise et modification de rendez-vous médicaux sans saturer le standard",
-        "Rappels automatiques de rendez-vous pour réduire le taux d'absentéisme",
-        "Transfert prioritaire vers le personnel soignant qualifié selon protocole",
+        ["Prise et modification de rendez-vous médicaux sans saturer le standard", "Book and change medical appointments without overloading the front desk"],
+        ["Rappels automatiques de rendez-vous pour réduire le taux d'absentéisme", "Automatic appointment reminders to reduce no-shows"],
+        ["Transfert prioritaire vers le personnel soignant qualifié selon protocole", "Priority transfer to qualified care staff according to protocol"],
       ],
-      compliance: "Conformité stricte Loi 25 / HIPAA sur la confidentialité des dossiers médicaux.",
+      compliance: ["Conformité stricte Loi 25 / HIPAA sur la confidentialité des dossiers médicaux.", "Strict Law 25 / HIPAA confidentiality for medical records."],
     };
   }
-  if (s.includes("restau") || s.includes("traiteur") || s.includes("hôtel")) {
+  if (s.includes("restau") || s.includes("traiteur") || s.includes("hôtel") || s.includes("hotel") || s.includes("cater")) {
     return {
       benefits: [
-        "Prise de réservations de tables et gestion des arrivées en plein coup de feu",
-        "Gestion automatique des allergies alimentaires et régimes spécifiques",
-        "Relance de fidélisation pour événements et banquets privés",
+        ["Prise de réservations de tables et gestion des arrivées en plein coup de feu", "Take table bookings and manage arrivals during peak service"],
+        ["Gestion automatique des allergies alimentaires et régimes spécifiques", "Automatic handling of food allergies and special diets"],
+        ["Relance de fidélisation pour événements et banquets privés", "Loyalty follow-up for private events and banquets"],
       ],
-      compliance: "Normes MAPAQ d'hygiène et salubrité alimentaire.",
+      compliance: ["Normes MAPAQ d'hygiène et salubrité alimentaire.", "MAPAQ food hygiene and sanitation standards."],
     };
   }
   if (s.includes("transport") || s.includes("logist")) {
     return {
       benefits: [
-        "Suivi des livraisons et statut des expéditions communiqué par téléphone aux clients",
-        "Extraction OCR automatique des bordereaux de transport (CMR, connaissements)",
-        "Affectation optimisée des tournées et disponibilité des chauffeurs",
+        ["Suivi des livraisons et statut des expéditions communiqué par téléphone aux clients", "Share delivery tracking and shipment status with clients by phone"],
+        ["Extraction OCR automatique des bordereaux de transport (CMR, connaissements)", "Automatic OCR of transport documents (CMR, bills of lading)"],
+        ["Affectation optimisée des tournées et disponibilité des chauffeurs", "Optimized route assignment and driver availability"],
       ],
-      compliance: "Respect des temps de repos réglementaires et contrôle des licences de transport.",
+      compliance: ["Respect des temps de repos réglementaires et contrôle des licences de transport.", "Respect regulated rest times and check transport licences."],
     };
   }
   return {
     benefits: [
-      "Disponibilité des articles en boutique, suivi de commande et prise de messages",
-      "Analyse prédictive des ventes et anticipation des ruptures de stock",
-      "Réconciliation bancaire automatisée et relances clients intelligentes",
+      ["Disponibilité des articles en boutique, suivi de commande et prise de messages", "In-store item availability, order tracking, and message taking"],
+      ["Analyse prédictive des ventes et anticipation des ruptures de stock", "Predictive sales analysis and stock-out anticipation"],
+      ["Réconciliation bancaire automatisée et relances clients intelligentes", "Automated bank reconciliation and intelligent client follow-ups"],
     ],
-    compliance: "Conformité taxes de vente (TPS/TVQ) et protection des données clients (Loi 25 / RGPD).",
+    compliance: ["Conformité taxes de vente (TPS/TVQ) et protection des données clients (Loi 25 / RGPD).", "Sales tax compliance (GST/QST) and client data protection (Law 25 / GDPR)."],
   };
 }
 
@@ -114,7 +119,8 @@ export default function OnboardingCompanyPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
-  const isFr = locale?.startsWith("fr") ?? true;
+  const isFr = locale?.startsWith("fr") ?? false;
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
@@ -128,8 +134,9 @@ export default function OnboardingCompanyPage() {
     country: "Canada",
     region: "Québec",
     timezone: "America/Montreal",
-    industry: "Commerce & Détail",
+    industry: "",
     sector_code: "",
+    subsector_code: "",
     team_size: "1-10",
     website: "",
     description: "",
@@ -153,8 +160,11 @@ export default function OnboardingCompanyPage() {
               country: data.company_info.country || prev.country,
               region: data.company_info.region || prev.region,
               timezone: data.company_info.timezone || prev.timezone,
-              industry: data.company_info.industry || prev.industry,
+              industry: data.company_info.industry || "",
               sector_code: isCompanySectorCode(data.company_info.sector_code) ? data.company_info.sector_code : prev.sector_code,
+              subsector_code: isCompanySubsectorCode(data.company_info.subsector_code, data.company_info.sector_code)
+                ? data.company_info.subsector_code
+                : prev.subsector_code,
               team_size: data.company_info.team_size || prev.team_size,
               website: data.company_info.website || prev.website,
               description: data.company_info.description || prev.description,
@@ -183,6 +193,7 @@ export default function OnboardingCompanyPage() {
       ...prev,
       industry: isFr ? item.nameFr : item.nameEn,
       sector_code: isCompanySectorCode(item.id) ? item.id : "",
+      subsector_code: "",
     }));
   };
 
@@ -211,38 +222,40 @@ export default function OnboardingCompanyPage() {
     }
     if (industrySearch.trim()) {
       const q = industrySearch.trim().toLowerCase();
+      const localized = getLocalizedIndustryItem(item.id, locale);
       return (
         item.nameFr.toLowerCase().includes(q) ||
         item.nameEn.toLowerCase().includes(q) ||
-        item.descFr.toLowerCase().includes(q)
+        item.descFr.toLowerCase().includes(q) ||
+        item.descEn.toLowerCase().includes(q) ||
+        Boolean(localized?.name.toLowerCase().includes(q)) ||
+        Boolean(localized?.desc.toLowerCase().includes(q))
       );
     }
     return true;
   });
 
-  const activeSector =
-    INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ||
-    INDUSTRY_CATALOG.find(
-      (item) =>
-        item.nameFr.toLowerCase() === formData.industry.toLowerCase() ||
-        item.nameEn.toLowerCase() === formData.industry.toLowerCase() ||
-        formData.industry.toLowerCase().includes(item.id.toLowerCase())
-    ) || INDUSTRY_CATALOG[3]; // default to Retail
+  const activeSector = INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ?? null;
 
   const recommendations = getSectorRecommendations(formData.industry);
-  const recommendedModules = recommendedModulesForSectors([formData.sector_code || activeSector.id])
-    .map((key) => MODULE_BADGES[key] ?? key);
+  const recommendedModules = recommendedModulesForSectors([formData.sector_code])
+    .map((key) => {
+      const badge = MODULE_BADGES[key];
+      return badge ? t(badge[0], badge[1]) : key;
+    });
 
   const isFormValid =
     formData.commercial_name.trim().length >= 2 &&
     formData.authorized_rep_first_name.trim().length >= 1 &&
     formData.authorized_rep_last_name.trim().length >= 1 &&
+    isCompanySectorCode(formData.sector_code) &&
+    isCompanySubsectorCode(formData.subsector_code, formData.sector_code) &&
     formData.industry.trim().length >= 2;
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
-        Chargement de l'environnement…
+        {t("Chargement de l'environnement…", "Loading the workspace…")}
       </div>
     );
   }
@@ -257,11 +270,10 @@ export default function OnboardingCompanyPage() {
       saveStatus={saveStatus}
     >
       <div className="bg-[#0B132B]/80 border border-white/[0.08] rounded-2xl p-6 sm:p-8 space-y-8 shadow-xl">
-        {/* Section: Identité commerciale & légale */}
         <div className="border-b border-white/[0.08] pb-6 space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
             <Building2 className="w-4 h-4 text-[#0076FF]" />
-            <span>Identité de l'Organisation</span>
+            <span>{t("Identité de l'Organisation", "Organization identity")}</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -276,7 +288,7 @@ export default function OnboardingCompanyPage() {
                 required
                 value={formData.commercial_name}
                 onChange={handleChange}
-                placeholder="Ex. Produits Ero Inc."
+                placeholder={t("Ex. Produits Ero Inc.", "e.g. Ero Products Inc.")}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF] transition-colors"
               />
             </div>
@@ -291,18 +303,17 @@ export default function OnboardingCompanyPage() {
                 type="text"
                 value={formData.legal_name}
                 onChange={handleChange}
-                placeholder="Ex. 9488-0000 Québec Inc."
+                placeholder={t("Ex. 9488-0000 Québec Inc.", "e.g. 9488-0000 Quebec Inc.")}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF] transition-colors"
               />
             </div>
           </div>
         </div>
 
-        {/* Section: Territoire & Emplacement */}
         <div className="border-b border-white/[0.08] pb-6 space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
             <MapPin className="w-4 h-4 text-emerald-400" />
-            <span>Territoire & Fuseau Horaire</span>
+            <span>{t("Territoire & Fuseau Horaire", "Territory and time zone")}</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -318,10 +329,10 @@ export default function OnboardingCompanyPage() {
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
                 <option value="Canada">Canada 🇨🇦</option>
-                <option value="États-Unis">États-Unis 🇺🇸</option>
+                <option value="États-Unis">{t("États-Unis 🇺🇸", "United States 🇺🇸")}</option>
                 <option value="France">France 🇫🇷</option>
-                <option value="Royaume-Uni">Royaume-Uni 🇬🇧</option>
-                <option value="International">Autre / International 🌐</option>
+                <option value="Royaume-Uni">{t("Royaume-Uni 🇬🇧", "United Kingdom 🇬🇧")}</option>
+                <option value="International">{t("Autre / International 🌐", "Other / International 🌐")}</option>
               </select>
             </div>
 
@@ -335,7 +346,7 @@ export default function OnboardingCompanyPage() {
                 type="text"
                 value={formData.region}
                 onChange={handleChange}
-                placeholder="Québec, Ontario, etc."
+                placeholder={t("Québec, Ontario, etc.", "Quebec, Ontario, etc.")}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               />
             </div>
@@ -351,10 +362,10 @@ export default function OnboardingCompanyPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
-                <option value="America/Montreal">Amérique/Montréal (EST/EDT)</option>
-                <option value="America/Toronto">Amérique/Toronto (EST/EDT)</option>
-                <option value="America/Vancouver">Amérique/Vancouver (PST/PDT)</option>
-                <option value="America/New_York">Amérique/New York (EST/EDT)</option>
+                <option value="America/Montreal">{t("Amérique/Montréal (EST/EDT)", "America/Montreal (EST/EDT)")}</option>
+                <option value="America/Toronto">{t("Amérique/Toronto (EST/EDT)", "America/Toronto (EST/EDT)")}</option>
+                <option value="America/Vancouver">{t("Amérique/Vancouver (PST/PDT)", "America/Vancouver (PST/PDT)")}</option>
+                <option value="America/New_York">{t("Amérique/New York (EST/EDT)", "America/New York (EST/EDT)")}</option>
                 <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
                 <option value="UTC">UTC</option>
               </select>
@@ -362,29 +373,27 @@ export default function OnboardingCompanyPage() {
           </div>
         </div>
 
-        {/* ========================================================
-            SECTION: CATALOGUE VISUEL DES SECTEURS D'ACTIVITÉ MONDE
-            ======================================================== */}
         <div className="border-b border-white/[0.08] pb-8 space-y-5">
           <div className="space-y-1">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-lg">🏢</span>
                 <h3 className="text-sm font-extrabold text-white uppercase tracking-wider">
-                  Secteur d'Activité & Métier (Universel pour le monde entier)
+                  {t("Secteur d'Activité & Métier (Universel pour le monde entier)", "Industry and trade (worldwide)")}
                 </h3>
               </div>
               <span className="text-xs font-bold text-[#0076FF] bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20">
-                Secteur sélectionné : {formData.industry}
+                {t("Secteur sélectionné", "Selected sector")}: {activeSector ? (getLocalizedIndustryItem(activeSector.id, locale)?.name ?? formData.industry) : t("Aucun secteur choisi", "No sector chosen")}
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Choisissez votre domaine d'activité. Avenqo adapte automatiquement le vocabulaire, les
-              standards opératoires (SOP), le Voice Coach et les recommandations de modules.
+              {t(
+                "Choisissez votre domaine d'activité. Avenqo adapte automatiquement le vocabulaire, les standards opératoires (SOP), le Voice Coach et les recommandations de modules.",
+                "Choose your field of activity. Avenqo automatically adapts the vocabulary, operating standards (SOPs), Voice Coach, and module recommendations.",
+              )}
             </p>
           </div>
 
-          {/* Search & Category Filter Pills */}
           <div className="space-y-3">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -392,7 +401,10 @@ export default function OnboardingCompanyPage() {
                 type="text"
                 value={industrySearch}
                 onChange={(e) => setIndustrySearch(e.target.value)}
-                placeholder="Rechercher une industrie, mot-clé ou profession (ex: Automobile, Plomberie, Coiffure, Clinique)..."
+                placeholder={t(
+                  "Rechercher une industrie, mot-clé ou profession (ex: Automobile, Plomberie, Coiffure, Clinique)...",
+                  "Search an industry, keyword, or trade (e.g. Automotive, Plumbing, Hair, Clinic)...",
+                )}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl text-xs bg-slate-900 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-[#0076FF]"
               />
             </div>
@@ -409,21 +421,18 @@ export default function OnboardingCompanyPage() {
                       : "bg-slate-900 text-slate-400 hover:text-white border border-white/[0.06] hover:border-white/20"
                   }`}
                 >
-                  {isFr ? cat.labelFr : cat.labelEn}
+                  {getLocalizedCategory(cat.id, locale)}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Responsive 16-Cards Photography Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-h-[480px] overflow-y-auto pr-1">
             {filteredIndustries.map((ind) => {
-              const title = isFr ? ind.nameFr : ind.nameEn;
-              const desc = isFr ? ind.descFr : ind.descEn;
-              const isSelected = formData.sector_code
-                ? ind.id === formData.sector_code
-                : formData.industry.toLowerCase() === title.toLowerCase() ||
-                  formData.industry.toLowerCase().includes(ind.id.toLowerCase());
+              const localized = getLocalizedIndustryItem(ind.id, locale);
+              const title = localized?.name ?? (isFr ? ind.nameFr : ind.nameEn);
+              const desc = localized?.desc ?? (isFr ? ind.descFr : ind.descEn);
+              const isSelected = ind.id === formData.sector_code;
               const isImgFailed = failedImages[ind.id] || false;
 
               return (
@@ -473,7 +482,7 @@ export default function OnboardingCompanyPage() {
             })}
           </div>
 
-          {/* ACTIVE SECTOR REASSURANCE & RECOMMENDED MODULES PANEL */}
+          {activeSector ? (
           <div className="p-5 rounded-2xl bg-gradient-to-br from-[#0B1536] to-[#0A1026] border border-blue-500/20 space-y-4 shadow-lg">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
@@ -482,21 +491,20 @@ export default function OnboardingCompanyPage() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                    <span>{formData.industry}</span>
+                    <span>{getLocalizedIndustryItem(activeSector.id, locale)?.name ?? formData.industry}</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      Vérifié
+                      {t("Vérifié", "Verified")}
                     </span>
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {isFr ? activeSector.descFr : activeSector.descEn}
+                    {getLocalizedIndustryItem(activeSector.id, locale)?.desc ?? (isFr ? activeSector.descFr : activeSector.descEn)}
                   </p>
                 </div>
               </div>
 
-              {/* Badges Modules recommandés */}
               <div className="space-y-1.5 sm:text-right">
                 <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 block">
-                  Modules Recommandés pour votre secteur
+                  {t("Modules Recommandés pour votre secteur", "Recommended modules for your sector")}
                 </span>
                 <div className="flex flex-wrap sm:justify-end gap-1.5">
                   {recommendedModules.map((m) => (
@@ -511,29 +519,57 @@ export default function OnboardingCompanyPage() {
               </div>
             </div>
 
-            {/* Bénéfices métiers concrets */}
             <div className="border-t border-white/[0.06] pt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
               {recommendations.benefits.map((benefit, idx) => (
                 <div key={idx} className="flex items-start gap-2 text-xs text-slate-300">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span className="leading-snug">{benefit}</span>
+                  <span className="leading-snug">{t(benefit[0], benefit[1])}</span>
                 </div>
               ))}
             </div>
 
-            {/* Conformité & Sécurité */}
             <div className="border-t border-white/[0.06] pt-3 flex items-center gap-2 text-xs text-emerald-400/90 font-medium">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Conformité & Sécurité : {recommendations.compliance}</span>
+              <span>{t("Conformité & Sécurité", "Compliance and security")}: {t(recommendations.compliance[0], recommendations.compliance[1])}</span>
             </div>
           </div>
+          ) : (
+            <p className="text-xs text-slate-400">
+              {t("Choisissez un secteur avant de continuer. Aucun secteur n’est présélectionné.", "Choose a sector before continuing. No sector is preselected.")}
+            </p>
+          )}
+          {isCompanySectorCode(formData.sector_code) ? (
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-slate-300">
+                {t("Choisissez le sous-secteur de l’entreprise. Aucun sous-secteur n’est présélectionné.", "Choose the company subsector. No subsector is preselected.")}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {companySubsectorOptions(formData.sector_code, locale).map((option) => {
+                  const selected = formData.subsector_code === option.code;
+                  return (
+                    <button
+                      key={option.code}
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, subsector_code: option.code }))}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                        selected
+                          ? "bg-[#0076FF] text-white"
+                          : "bg-slate-900 text-slate-300 border border-white/10 hover:border-white/20"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
 
-        {/* Section: Taille d'équipe, site et description */}
         <div className="border-b border-white/[0.08] pb-6 space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
             <Users className="w-4 h-4 text-amber-400" />
-            <span>Équipe & Présentation</span>
+            <span>{t("Équipe & Présentation", "Team and presentation")}</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -548,10 +584,10 @@ export default function OnboardingCompanyPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
-                <option value="1-5">1 à 5 employés</option>
-                <option value="6-20">6 à 20 employés</option>
-                <option value="21-50">21 à 50 employés</option>
-                <option value="50+">Plus de 50 employés</option>
+                <option value="1-5">{t("1 à 5 employés", "1 to 5 employees")}</option>
+                <option value="6-20">{t("6 à 20 employés", "6 to 20 employees")}</option>
+                <option value="21-50">{t("21 à 50 employés", "21 to 50 employees")}</option>
+                <option value="50+">{t("Plus de 50 employés", "More than 50 employees")}</option>
               </select>
             </div>
 
@@ -581,17 +617,19 @@ export default function OnboardingCompanyPage() {
               rows={2}
               value={formData.description}
               onChange={handleChange}
-              placeholder="Présentez brièvement vos activités et les processus que vous souhaitez accélérer avec Avenqo IA."
+              placeholder={t(
+                "Présentez brièvement vos activités et les processus que vous souhaitez accélérer avec Avenqo IA.",
+                "Briefly describe your activities and the processes you want to speed up with Avenqo AI.",
+              )}
               className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF] resize-none"
             />
           </div>
         </div>
 
-        {/* Section: Représentant légal autorisé */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-white uppercase tracking-wider">
             <UserCheck className="w-4 h-4 text-purple-400" />
-            <span>Responsable Autorisé (Signataire)</span>
+            <span>{t("Responsable Autorisé (Signataire)", "Authorized representative (signatory)")}</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -606,7 +644,7 @@ export default function OnboardingCompanyPage() {
                 required
                 value={formData.authorized_rep_first_name}
                 onChange={handleChange}
-                placeholder="Prénom"
+                placeholder={t("Prénom", "First name")}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF]"
               />
             </div>
@@ -622,7 +660,7 @@ export default function OnboardingCompanyPage() {
                 required
                 value={formData.authorized_rep_last_name}
                 onChange={handleChange}
-                placeholder="Nom"
+                placeholder={t("Nom", "Last name")}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF]"
               />
             </div>
@@ -637,7 +675,7 @@ export default function OnboardingCompanyPage() {
                 type="text"
                 value={formData.authorized_rep_title}
                 onChange={handleChange}
-                placeholder="Ex. Président, Propriétaire"
+                placeholder={t("Ex. Président, Propriétaire", "e.g. President, Owner")}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               />
             </div>

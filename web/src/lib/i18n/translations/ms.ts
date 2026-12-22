@@ -141,7 +141,7 @@ const ms: Translations = {
       {
         tier: "Professional",
         title: "Untuk mempercepat",
-        items: ["Tepat 5 modul AI pilihan anda", "Termasuk 20,000 kredit AI / bulan", "Sehingga 10 pengguna (3 lokasi)", "Termasuk IA Central", "Sokongan keutamaan"],
+        items: ["Tepat 5 modul AI pilihan anda", "Termasuk 25,000 kredit AI / bulan", "Sehingga 10 pengguna (3 lokasi)", "Termasuk IA Central", "Sokongan keutamaan"],
         action: "Pilih Professional",
       },
       {

@@ -141,7 +141,7 @@ const ro: Translations = {
       {
         tier: "Professional",
         title: "Pentru accelerare",
-        items: ["Exact 5 module IA la alegere", "20.000 credite IA incluse / lună", "Până la 10 utilizatori (3 locații)", "IA Central inclus", "Asistență prioritară"],
+        items: ["Exact 5 module IA la alegere", "25.000 credite IA incluse / lună", "Până la 10 utilizatori (3 locații)", "IA Central inclus", "Asistență prioritară"],
         action: "Alege Professional",
       },
       {

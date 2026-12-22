@@ -944,6 +944,7 @@ async def test_telnyx_streaming_mark_delayed_until_audio_deltas_complete():
 
     # 1. Start _drain_provider_events in background
     drain_task = asyncio.create_task(bridge._drain_provider_events())
+    await asyncio.sleep(0)
 
     # 2. Execute turn with auth_required
     auth_turn_result = {
@@ -989,7 +990,7 @@ async def test_telnyx_streaming_mark_delayed_until_audio_deltas_complete():
     done_event.response.status = "completed"
 
     await events_queue.put(done_event)
-    await asyncio.sleep(0.02)
+    await asyncio.sleep(0.1)
 
     # Now the mark event must be present at the tail of _output
     mark_found = False

@@ -33,6 +33,7 @@ export function LiveSetupAssistant({
   ops,
   hasLiveSource,
   hasRealOps,
+  isLive = false,
   canManage = true,
   canEnter = true,
   onRefresh,
@@ -42,6 +43,7 @@ export function LiveSetupAssistant({
   ops: LiveOpsCopy;
   hasLiveSource?: boolean;
   hasRealOps?: boolean;
+  isLive?: boolean;
   canManage?: boolean;
   canEnter?: boolean;
   onRefresh?: () => void;
@@ -119,8 +121,12 @@ export function LiveSetupAssistant({
         <Sparkles size={15} className="text-[#0076FF]" aria-hidden />
         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{ops.wizardTitle}</h3>
         {(hasLiveSource || hasRealOps) && (
-          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-            {hasRealOps ? copy.statusConnected : copy.statusIdle}
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            isLive
+              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+              : "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+          }`}>
+            {isLive ? copy.statusConnected : hasRealOps ? copy.statusDelayed : copy.statusIdle}
           </span>
         )}
       </summary>
@@ -269,11 +275,11 @@ export function LiveSetupAssistant({
         <div className="mt-4 space-y-3 text-xs">
           <p
             className={`flex items-center gap-2 font-semibold ${
-              hasRealOps ? "text-emerald-600 dark:text-emerald-400" : "text-slate-600 dark:text-slate-300"
+              isLive ? "text-emerald-600 dark:text-emerald-400" : "text-slate-600 dark:text-slate-300"
             }`}
           >
             <CheckCircle2 size={14} aria-hidden />
-            {hasRealOps ? ops.feedActive : ops.waitingFirstOp}
+            {isLive ? ops.feedActive : hasRealOps ? copy.statusDelayed : ops.waitingFirstOp}
           </p>
           <div className="flex flex-wrap gap-2">
             <button

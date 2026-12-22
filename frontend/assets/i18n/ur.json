@@ -242,7 +242,7 @@
           "ترجیحی مدد"
         ],
         "action": "ہم سے رابطہ کریں",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "تازہ کریں",
     "industry": "صنعت",
     "notProvided": "فراہم نہیں کیا گیا",
-    "humanResources": "انسانی وسائل"
+    "humanResources": "انسانی وسائل",
+    "enterpriseLabel": "ادارہ جاتی ذہانت",
+    "predictiveLabel": "پیش گوئی تجزیات",
+    "comparativeLabel": "تقابلی تجزیات"
   }
 }

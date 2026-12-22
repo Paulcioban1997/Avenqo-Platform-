@@ -242,7 +242,7 @@
           "Υποστήριξη προτεραιότητας"
         ],
         "action": "Ξεκινήστε",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "????????",
     "industry": "??????",
     "notProvided": "??? ?????????",
-    "humanResources": "Ανθρώπινο δυναμικό"
+    "humanResources": "Ανθρώπινο δυναμικό",
+    "enterpriseLabel": "Επιχειρηματική νοημοσύνη",
+    "predictiveLabel": "Προγνωστικές αναλύσεις",
+    "comparativeLabel": "Συγκριτικές αναλύσεις"
   }
 }

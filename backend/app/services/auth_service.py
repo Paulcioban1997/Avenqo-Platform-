@@ -119,6 +119,7 @@ class AuthService:
             or currency_for_country(request.country),
             subscription_plan=request.plan_code,
             status=CompanyStatus.ACTIVE,
+            ai_analysis_mode="classic",
         )
         user = User(
             company=company,
@@ -149,38 +150,57 @@ class AuthService:
         from backend.app.services.company_sector_profile import declare_company_sectors
         from shared.company_sectors import resolve_company_sector_code
 
-        sector_code = request.sector_code or resolve_company_sector_code(request.industry)[0]
-        declare_company_sectors(
-            self._session,
-            company.id,
-            primary_code=sector_code,
-            secondary_codes=request.secondary_sector_codes,
-            source="signup",
-            custom_name=request.industry.strip(),
-            actor_user_id=user.id,
-        )
+        sector_code = request.sector_code
+        if not sector_code:
+            resolved, method = resolve_company_sector_code(request.industry)
+            if method != "fallback":
+                sector_code = resolved
+        if request.subsector_code:
+            from shared.company_subsectors import is_company_subsector_code
+
+            if not sector_code or not is_company_subsector_code(request.subsector_code, sector_code):
+                from backend.app.services.company_sector_profile import CompanySectorError
+
+                raise CompanySectorError("unknown_subsector_code")
+        if sector_code:
+            declare_company_sectors(
+                self._session,
+                company.id,
+                primary_code=sector_code,
+                secondary_codes=request.secondary_sector_codes,
+                source="signup",
+                custom_name=request.industry.strip(),
+                actor_user_id=user.id,
+                subsector_code=request.subsector_code,
+            )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
+        enterprise = plan_code == "enterprise"
         billing_account = BillingAccount(
             company_id=company.id,
             plan_code=plan_code,
-            status="trialing",
+            status="pending_contract" if enterprise else "trialing",
             cancel_at_period_end=False,
-            current_period_end=datetime.now(timezone.utc) + timedelta(days=14),
+            current_period_end=None if enterprise else datetime.now(timezone.utc) + timedelta(days=14),
         )
         self._session.add(billing_account)
         self._session.flush()
-        if request.business_goals or request.current_tools or request.selected_modules:
-            self._session.add(
-                CompanyOnboarding(
-                    company_id=company.id,
-                    status=OnboardingStatus.PENDING,
-                    business_goals=request.business_goals,
-                    current_tools=request.current_tools,
-                    team_size=request.company_size,
-                    refined_industry=request.industry.strip(),
-                )
-            )
-            self._session.flush()
+        onboarding = CompanyOnboarding(
+            company_id=company.id,
+            status=OnboardingStatus.PENDING,
+            business_goals=request.business_goals,
+            current_tools=request.current_tools,
+            team_size=request.company_size,
+            refined_industry=request.industry.strip(),
+            draft_payload={
+                "selected_plan": {
+                    "plan_code": plan_code,
+                    "billing_cycle": request.billing_cycle,
+                    "currency": company.currency_code,
+                }
+            },
+        )
+        self._session.add(onboarding)
+        self._session.flush()
         OnboardingService(self._session).activate_selected_modules(
             TenantContext(company.id),
             tuple(request.selected_modules),
@@ -278,11 +298,17 @@ class AuthService:
         if user.email_verified_at is None:
             raise AuthenticationError("L'adresse email doit être vérifiée")
         if getattr(user, "mfa_enabled", False):
-            from backend.app.services.totp import consume_recovery_code, decrypt_mfa_secret, verify_totp
+            from backend.app.services.totp import consume_recovery_code, decrypt_mfa_secret, matching_totp_counter
 
             if not otp:
                 raise AuthenticationError("mfa_required")
-            totp_ok = bool(user.mfa_secret_encrypted) and verify_totp(decrypt_mfa_secret(user.mfa_secret_encrypted), otp)
+            totp_ok = False
+            if user.mfa_secret_encrypted:
+                counter = matching_totp_counter(decrypt_mfa_secret(user.mfa_secret_encrypted), otp)
+                last = getattr(user, "mfa_last_totp_counter", None)
+                if counter is not None and (last is None or counter > int(last)):
+                    totp_ok = True
+                    user.mfa_last_totp_counter = counter
             recovered, remaining = consume_recovery_code(user.mfa_recovery_hashes, otp)
             if recovered:
                 user.mfa_recovery_hashes = remaining

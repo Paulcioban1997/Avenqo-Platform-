@@ -242,7 +242,7 @@
           "优先支持"
         ],
         "action": "联系我们",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "刷新",
     "industry": "行业",
     "notProvided": "未提供",
-    "humanResources": "人力资源"
+    "humanResources": "人力资源",
+    "enterpriseLabel": "企业智能",
+    "predictiveLabel": "预测分析",
+    "comparativeLabel": "对比分析"
   }
 }

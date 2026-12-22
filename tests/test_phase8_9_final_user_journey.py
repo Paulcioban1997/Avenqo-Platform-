@@ -25,8 +25,10 @@ import stripe
 sys.path.insert(0, ".")
 from backend.app.services.connector_secret_cipher import ConnectorSecretCipher
 
-GATEWAY_URL = os.environ.get("GATEWAY_URL", "https://web-mudxgew9c-paulmircea15-9488s-projects.vercel.app").strip()
-SANDBOX_URL = os.environ.get("BACKEND_URL", "https://avenqo-platform-sandbox.up.railway.app").strip()
+from tests.remote_certification_guard import guarded_url, require_remote_opt_in
+
+GATEWAY_URL = guarded_url("GATEWAY_URL")
+SANDBOX_URL = guarded_url("BACKEND_URL")
 DB_URL = os.environ.get("DATABASE_URL", "").strip()
 
 STRIPE_TEST_KEY = os.environ.get("STRIPE_TEST_KEY", "")
@@ -46,6 +48,16 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("AVENQO_LIVE_E2E") != "1",
     reason="Live sandbox suite: set AVENQO_LIVE_E2E=1 and provide credentials via environment",
 )
+
+
+def setup_module() -> None:
+    require_remote_opt_in("AVENQO_ALLOW_PHASE8")
+    if GATEWAY_URL:
+        from tests.remote_certification_guard import refuse_production_url
+        refuse_production_url(GATEWAY_URL)
+    if SANDBOX_URL:
+        from tests.remote_certification_guard import refuse_production_url
+        refuse_production_url(SANDBOX_URL)
 
 
 def _connector_keys_from_env() -> list[str]:

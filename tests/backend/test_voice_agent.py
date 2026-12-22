@@ -1506,9 +1506,12 @@ def test_calls_below_the_concurrency_limit_are_answered(signed_telnyx_webhook):
 
 def test_exhausted_phone_announces_unavailable_without_starting_ai_and_handles_replays(signed_telnyx_webhook):
     from backend.app.models import TenantAICreditBalance
+    from payments.plans import get_plan
     env = signed_telnyx_webhook
     env.settings.retell_api_key = "test-retell-key"
-    env.session.add(TenantAICreditBalance(company_id=env.company.id, monthly_period="2026-10", monthly_used=20000, purchased_balance=0))
+    current_period = datetime.now(timezone.utc).strftime("%Y-%m")
+    allowance = get_plan(env.company.subscription_plan).monthly_ai_credits or 25_000
+    env.session.add(TenantAICreditBalance(company_id=env.company.id, monthly_period=current_period, monthly_used=allowance, purchased_balance=0))
     env.session.commit()
     initiated = env.event()
     result = env.send(initiated)

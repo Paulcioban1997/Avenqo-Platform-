@@ -278,6 +278,57 @@ describe("LiveDashboardPanel real-time extension", () => {
     expect(within(wizard).getByText(en.entryDenied)).toBeInTheDocument();
   });
 
+  it("does not claim Live in the setup assistant unless the dashboard proves is_live", async () => {
+    stubApi(undefined, () => dashboard({
+      is_live: false,
+      live_status: "delayed",
+      setup_assistant: { has_live_source: true, has_real_ops: true },
+    }));
+    render(<LiveDashboardPanel locale="fr" />);
+    const wizard = await screen.findByTestId("live-setup-assistant");
+    await waitFor(() => {
+      expect(within(wizard).queryByText(LIVE_BI_COPY.fr.statusConnected)).not.toBeInTheDocument();
+      expect(within(wizard).getAllByText(LIVE_BI_COPY.fr.statusDelayed).length).toBeGreaterThan(0);
+    });
+    const details = wizard as HTMLDetailsElement;
+    if (!details.open) fireEvent.click(within(wizard).getByText(LIVE_OPS_COPY.fr.wizardTitle));
+    fireEvent.click(within(wizard).getByRole("button", { name: new RegExp(LIVE_OPS_COPY.fr.stepVerify) }));
+    expect(within(wizard).queryByText(LIVE_OPS_COPY.fr.feedActive)).not.toBeInTheDocument();
+    expect(within(wizard).getAllByText(LIVE_BI_COPY.fr.statusDelayed).length).toBeGreaterThan(1);
+  });
+
+  it("shows Connected · Real-Time in the setup assistant only when is_live is true", async () => {
+    stubApi(undefined, () => dashboard({
+      is_live: true,
+      live_status: "connected",
+      setup_assistant: { has_live_source: true, has_real_ops: true },
+    }));
+    render(<LiveDashboardPanel locale="fr" />);
+    const wizard = await screen.findByTestId("live-setup-assistant");
+    await waitFor(() => {
+      expect(within(wizard).getByText(LIVE_BI_COPY.fr.statusConnected)).toBeInTheDocument();
+    });
+    const details = wizard as HTMLDetailsElement;
+    if (!details.open) fireEvent.click(within(wizard).getByText(LIVE_OPS_COPY.fr.wizardTitle));
+    fireEvent.click(within(wizard).getByRole("button", { name: new RegExp(LIVE_OPS_COPY.fr.stepVerify) }));
+    expect(within(wizard).getByText(LIVE_OPS_COPY.fr.feedActive)).toBeInTheDocument();
+  });
+
+  it("does not mark the live connection emerald unless the dashboard proves is_live", async () => {
+    stubApi(undefined, () => dashboard({
+      is_live: false,
+      live_status: "delayed",
+      setup_assistant: { has_live_source: true, has_real_ops: true },
+    }));
+    render(<LiveDashboardPanel locale="fr" />);
+    const indicator = await screen.findByTestId("live-connection-indicator");
+    await waitFor(() => {
+      expect(screen.getAllByText(LIVE_BI_COPY.fr.statusDelayed).length).toBeGreaterThan(0);
+    });
+    expect(indicator).not.toHaveTextContent(LIVE_OPS_COPY.fr.connStream);
+    expect(screen.queryByText(LIVE_BI_COPY.fr.statusConnected)).not.toBeInTheDocument();
+  });
+
   it("links to the other data views with the technical mode ids preserved", async () => {
     stubApi();
     const opened: string[] = [];

@@ -2,7 +2,7 @@
 
 Vérifie :
 1. Calcul réel de la consommation par tenant (octets, Mo, Go).
-2. Contrôle pré-import et pendant import avec rejet explicite si dépassement de quota d'offre (Base 500 Go, Pro 2 To, Enterprise 100 To).
+2. Le fichier individuel est plafonné à 250 Mio. Les cibles cumulées Base 10 Gio et Professional 50 Gio ne sont pas activées tant que le stockage objet n'est pas validé. 500 Gio, 2 Tio et 100 Tio ne sont pas des offres.
 3. Limite de taille unitaire par fichier.
 4. Récupération immédiate du quota après suppression de dataset (delete_dataset) et réimportation réussie.
 5. Contrôle de la capacité physique du volume de stockage hôte (Railway / disque).
@@ -71,13 +71,21 @@ def test_storage_quota_calculation_in_bytes(test_db):
     artifacts_root.mkdir()
     policy = DataImportPolicy(session=session, artifact_root=artifacts_root)
 
-    # Initially empty
+    # Initially empty. File size and cumulative target stay separate, and the
+    # commercial cumulative capacity is not activated.
     quota = policy.storage_quota_for_tenant(tenant)
     assert quota["plan"] == "base"
-    assert quota["max_storage_gb"] == 500
-    assert quota["max_storage_bytes"] == 500 * 1024 * 1024 * 1024
+    assert quota["max_file_mb"] == 250
+    assert quota["max_file_bytes"] == 250 * 1024 * 1024
+    assert quota["commercial_storage_target_gib"] == 10
+    assert quota["commercial_storage_target_bytes"] == 10 * 1024 * 1024 * 1024
+    assert quota["max_storage_gb"] == 10
+    assert quota["max_storage_gb"] not in {500, 2048, 102400}
+    assert quota["storage_commercially_approved"] is False
+    assert quota["cumulative_quota_enforced"] is False
+    assert quota["max_storage_bytes"] is None
     assert quota["used_storage_bytes"] == 0
-    assert quota["available_storage_bytes"] == 500 * 1024 * 1024 * 1024
+    assert quota["available_storage_bytes"] is None
 
     # Simulate stored files for this tenant
     tenant_dir = artifacts_root / str(company.id) / "datasets" / "ds1"
@@ -88,7 +96,8 @@ def test_storage_quota_calculation_in_bytes(test_db):
     quota_after = policy.storage_quota_for_tenant(tenant)
     assert quota_after["used_storage_bytes"] == 1024 * 1024
     assert quota_after["used_storage_mb"] == 1.0
-    assert quota_after["available_storage_bytes"] == (500 * 1024 * 1024 * 1024) - (1024 * 1024)
+    assert quota_after["available_storage_bytes"] is None
+    assert quota_after["commercial_storage_target_bytes"] == 10 * 1024 * 1024 * 1024
 
 
 def test_file_too_large_rejection(test_db):
@@ -100,12 +109,11 @@ def test_file_too_large_rejection(test_db):
     artifacts_root.mkdir()
     policy = DataImportPolicy(session=session, artifact_root=artifacts_root)
 
-    # Base plan max_file_mb is 500 * 1024 = 512 000 Mo (500 Go)
-    # Check that a file exceeding max_file_mb is strictly rejected
-    too_large_bytes = (500 * 1024 + 1) * 1024 * 1024
+    # Commercial per-file ceiling is 250 MiB for every plan.
+    too_large_bytes = (250 + 1) * 1024 * 1024
     with pytest.raises(DataImportFileTooLargeError) as exc_info:
         policy.check_storage_quota(tenant, incoming_bytes=too_large_bytes)
-    assert "dépasse le plafond autorisé" in str(exc_info.value)
+    assert "dépasse le plafond commercial provisoire de 250 Mio" in str(exc_info.value)
 
 
 def test_cumulative_storage_quota_rejection(test_db):
@@ -117,13 +125,30 @@ def test_cumulative_storage_quota_rejection(test_db):
     artifacts_root.mkdir()
     policy = DataImportPolicy(session=session, artifact_root=artifacts_root)
 
-    # Mock used storage right near the 500 GB ceiling
-    max_bytes = 500 * 1024 * 1024 * 1024
-    with patch.object(policy, "current_storage_bytes", return_value=max_bytes - 1000):
-        # 2000 bytes will push over 500 GB
-        with pytest.raises(DataImportQuotaExceeded) as exc_info:
-            policy.check_storage_quota(tenant, incoming_bytes=2000)
-        assert "Quota de stockage de l'offre 500 GB dépassé" in str(exc_info.value)
+    # The 10 GiB commercial target is recorded but not activated, so usage above
+    # that target and above the retired 500 GiB figure is not a plan rejection.
+    retired_ceiling = 500 * 1024 * 1024 * 1024
+    with patch.object(policy, "current_storage_bytes", return_value=retired_ceiling - 1000):
+        policy.check_storage_quota(tenant, incoming_bytes=2000)
+
+    # Activation is the only switch that turns the 10 GiB target into a quota.
+    activated = type(
+        "Limits",
+        (),
+        {
+            "max_file_mb": 250,
+            "max_file_bytes": 250 * 1024 * 1024,
+            "max_storage_gb": 10,
+            "max_storage_bytes": 10 * 1024 * 1024 * 1024,
+            "storage_commercially_approved": True,
+            "cumulative_quota_enforced": True,
+        },
+    )()
+    with patch("backend.app.services.data_import_policy.data_import_limits_for", return_value=activated):
+        with patch.object(policy, "current_storage_bytes", return_value=(10 * 1024 * 1024 * 1024) - 1000):
+            with pytest.raises(DataImportQuotaExceeded) as exc_info:
+                policy.check_storage_quota(tenant, incoming_bytes=2000)
+            assert "Capacité de stockage cumulé dépassée" in str(exc_info.value)
 
 
 def test_host_disk_capacity_check(test_db):

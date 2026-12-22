@@ -58,7 +58,8 @@ class _AuthPageState extends State<AuthPage> {
   final _phone = TextEditingController();
   final _passwordConfirmation = TextEditingController();
   int _signupStep = 0;
-  String _signupSectorCode = defaultCompanySectorCode;
+  String? _signupSectorCode;
+  String? _signupSubsectorCode;
   String get _localeCode => AvenqoLocaleScope.of(context).code;
   String _signupPlan = 'demo';
   String _billingCurrency = 'CAD';
@@ -129,8 +130,24 @@ class _AuthPageState extends State<AuthPage> {
             );
           }
         case AuthMode.register:
+          if (_signupStep == 0 &&
+              (!isCompanySectorCode(_signupSectorCode) ||
+                  !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
+            _show(
+              _localeCode.startsWith('fr')
+                  ? 'Choisissez le secteur et le sous-secteur de l’entreprise.'
+                  : 'Choose the company sector and subsector.',
+              isError: true,
+            );
+            return;
+          }
           if (_signupStep < 4) {
             setState(() => _signupStep++);
+            return;
+          }
+          if (!isCompanySectorCode(_signupSectorCode) ||
+              !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)) {
+            _show(t.genericError, isError: true);
             return;
           }
           final response = await widget.auth.register(_signupPayload());
@@ -176,6 +193,7 @@ class _AuthPageState extends State<AuthPage> {
         'preferred_language': Localizations.localeOf(context).languageCode,
         'timezone': 'America/Toronto',
         'sector_code': _signupSectorCode,
+        'subsector_code': _signupSubsectorCode,
         'industry': companySectorLabel(_signupSectorCode, _localeCode),
         'plan_code': _signupPlan,
         'selected_modules': _signupModules.toList(),
@@ -467,9 +485,36 @@ class _AuthPageState extends State<AuthPage> {
                       child: Text('${sector.icon} ${sector.label(_localeCode)}', overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
-            onChanged: (value) => setState(
-              () => _signupSectorCode = isCompanySectorCode(value) ? value! : _signupSectorCode,
+            validator: (value) => isCompanySectorCode(value)
+                ? null
+                : (_localeCode.startsWith('fr') ? 'Choisissez un secteur' : 'Choose a sector'),
+            onChanged: (value) => setState(() {
+              _signupSectorCode = isCompanySectorCode(value) ? value : null;
+              _signupSubsectorCode = null;
+            }),
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            key: ValueKey('signup-subsector-${_signupSectorCode ?? 'none'}'),
+            initialValue: _signupSubsectorCode,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur' : 'Subsector',
             ),
+            items: companySubsectorsFor(_signupSectorCode, _localeCode)
+                .map((item) => DropdownMenuItem(
+                      value: item.code,
+                      child: Text(item.label(_localeCode), overflow: TextOverflow.ellipsis),
+                    ))
+                .toList(),
+            validator: (value) => isCompanySubsectorCode(value, _signupSectorCode)
+                ? null
+                : (_localeCode.startsWith('fr') ? 'Choisissez un sous-secteur' : 'Choose a subsector'),
+            onChanged: _signupSectorCode == null
+                ? null
+                : (value) => setState(
+                      () => _signupSubsectorCode = isCompanySubsectorCode(value, _signupSectorCode) ? value : null,
+                    ),
           ),
           const SizedBox(height: 14),
           _field(_companySize, onboarding.teamSizeLabel, t: t),
@@ -656,7 +701,7 @@ class _AuthPageState extends State<AuthPage> {
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${_signupPlan.toUpperCase()}'),
+          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan.toUpperCase()}'),
           Text('${_firstName.text} ${_lastName.text} · ${_email.text}'),
           const SizedBox(height: 4),
           Text(

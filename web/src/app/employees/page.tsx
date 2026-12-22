@@ -1,8 +1,12 @@
 import { AppShell } from "@/components/shell/app-shell";
 import { TeamWorkspace } from "@/components/workspace/team-workspace";
-import type { Metadata } from "next";
+import { localizedPageMetadata } from "@/lib/i18n/page-metadata";
 
-export const metadata: Metadata = { title: "Équipe | Avenqo", robots: { index: false, follow: false } };
+export async function generateMetadata() {
+  return localizedPageMetadata("Équipe & Responsabilités", "Team & Responsibilities", {
+    robots: { index: false, follow: false },
+  });
+}
 
 export default function EmployeesPage() {
   return (

@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     )
     artifact_root: str = Field(default="var/artifacts", alias="ARTIFACT_ROOT")
     model_registry_root: str = Field(default="var/models", alias="MODEL_REGISTRY_ROOT")
-    dataset_max_upload_mb: int = Field(default=100 * 1024 * 1024, alias="DATASET_MAX_UPLOAD_MB")
+    dataset_max_upload_mb: int = Field(default=250, alias="DATASET_MAX_UPLOAD_MB")
     training_execution_mode: str = Field(default="auto", alias="TRAINING_EXECUTION_MODE")
     training_search_max_rows: int = Field(default=50_000, ge=1, alias="TRAINING_SEARCH_MAX_ROWS")
     training_final_fit_max_rows: int = Field(default=120_000, ge=1, alias="TRAINING_FINAL_FIT_MAX_ROWS")
@@ -221,6 +221,9 @@ class Settings(BaseSettings):
     auth_jwt_algorithm: str = Field(default="HS256", alias="AUTH_JWT_ALGORITHM")
     auth_jwt_issuer: str = Field(default="avenqo-api", alias="AUTH_JWT_ISSUER")
     auth_jwt_audience: str = Field(default="avenqo-clients", alias="AUTH_JWT_AUDIENCE")
+    # Shared secret that lets the first-party BFF assert a client IP. Empty means
+    # forwarded IP headers are ignored and rate limits use the TCP peer.
+    bff_client_ip_secret: str = Field(default="", alias="AVENQO_BFF_CLIENT_IP_SECRET")
     auth_cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
     frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
     city_geocoding_enabled: bool = Field(default=False, alias="CITY_GEOCODING_ENABLED")
@@ -275,9 +278,17 @@ class Settings(BaseSettings):
     stripe_price_base: str | None = Field(default=None, alias="STRIPE_PRICE_BASE")
     stripe_price_demo: str | None = Field(default=None, alias="STRIPE_PRICE_DEMO")
     stripe_price_professional: str | None = Field(default=None, alias="STRIPE_PRICE_PROFESSIONAL")
+    stripe_price_base_annual: str | None = Field(default=None, alias="STRIPE_PRICE_BASE_ANNUAL")
+    stripe_price_professional_annual: str | None = Field(default=None, alias="STRIPE_PRICE_PROFESSIONAL_ANNUAL")
     stripe_prices_by_currency: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
         default_factory=dict,
         alias="STRIPE_PRICES_BY_CURRENCY",
+    )
+    # Historical Stripe prices are recognized on incoming webhooks only.
+    # They must never be selected by a new checkout.
+    stripe_legacy_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
+        default_factory=dict,
+        alias="STRIPE_LEGACY_PLAN_PRICES",
     )
     stripe_price_credit_demo: str | None = Field(default=None, alias="STRIPE_PRICE_CREDIT_DEMO")
     stripe_price_credit_professional: str | None = Field(
@@ -305,6 +316,10 @@ class Settings(BaseSettings):
         alias="STRIPE_PRICE_CREDIT_PROFESSIONAL_25000",
     )
     stripe_price_enterprise: str | None = Field(default=None, alias="STRIPE_PRICE_ENTERPRISE")
+    stripe_addon_prices: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
+        default_factory=dict,
+        alias="STRIPE_ADDON_PRICES",
+    )
     connector_encryption_keys: Annotated[List[str], NoDecode] = Field(
         default_factory=list,
         alias="CONNECTOR_ENCRYPTION_KEYS",
@@ -607,7 +622,7 @@ class Settings(BaseSettings):
     # Independent release switch: provider verification alone never activates signatures.
     legal_signing_enabled: bool = Field(default=False, alias="LEGAL_SIGNING_ENABLED")
 
-    @field_validator("stripe_prices_by_currency", mode="before")
+    @field_validator("stripe_prices_by_currency", "stripe_addon_prices", mode="before")
     @classmethod
     def parse_stripe_prices_by_currency(cls, value: object) -> object:
         """Tolerate missing or corrupted Railway JSON; fall back to STRIPE_PRICE_*."""
@@ -626,6 +641,24 @@ class Settings(BaseSettings):
                 return {}
             return parsed if isinstance(parsed, dict) else {}
         return {}
+
+    @field_validator("stripe_legacy_plan_prices", mode="before")
+    @classmethod
+    def parse_stripe_legacy_plan_prices(cls, value: object) -> object:
+        if value in (None, ""):
+            return {}
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, dict):
+            raise ValueError("STRIPE_LEGACY_PLAN_PRICES must map price IDs to plan codes")
+        result: dict[str, str] = {}
+        for price_id, plan_code in value.items():
+            if not isinstance(price_id, str) or not price_id.startswith("price_"):
+                raise ValueError("Invalid legacy Stripe price ID")
+            if plan_code not in ("base", "demo", "professional"):
+                raise ValueError("Invalid legacy Stripe plan code")
+            result[price_id] = "base" if plan_code == "demo" else plan_code
+        return result
 
     @field_validator("cors_origins", "allowed_hosts", mode="before")
     @classmethod
@@ -952,7 +985,15 @@ class Settings(BaseSettings):
     def app_title(self) -> str:
         return self.app_name
 
-    def stripe_price_id(self, plan_code: str, currency_code: str | None = None) -> str | None:
+    def stripe_price_id(self, plan_code: str, currency_code: str | None = None, interval: str = "month") -> str | None:
+        if interval == "year":
+            normalized_plan = plan_code.strip().lower()
+            if normalized_plan == "demo":
+                normalized_plan = "base"
+            return {
+                "base": self.stripe_price_base_annual,
+                "professional": self.stripe_price_professional_annual,
+            }.get(normalized_plan)
         currency = (currency_code or "USD").strip().upper()
         normalized_plan = plan_code.strip().lower()
         if normalized_plan == "demo":
@@ -979,11 +1020,29 @@ class Settings(BaseSettings):
             base_price: "base",
             self.stripe_price_demo: "base",
             self.stripe_price_professional: "professional",
+            self.stripe_price_base_annual: "base",
+            self.stripe_price_professional_annual: "professional",
         }
         for plans in self.stripe_prices_by_currency.values():
             for plan_code, configured_price_id in plans.items():
                 prices[configured_price_id] = "base" if plan_code == "demo" else plan_code
-        return prices.get(price_id)
+        return prices.get(price_id) or self.stripe_legacy_plan_prices.get(price_id)
+
+    def stripe_addon_price_id(self, addon_code: str, interval: str = "month") -> str | None:
+        configured = self.stripe_addon_prices.get(addon_code) or self.stripe_addon_prices.get(addon_code.lower())
+        if not isinstance(configured, dict):
+            return None
+        key = "year" if interval == "year" else "month"
+        price_id = configured.get(key) or configured.get("one_time")
+        return str(price_id) if price_id else None
+
+    def stripe_addon_code(self, price_id: str) -> str | None:
+        for addon_code, configured in self.stripe_addon_prices.items():
+            if not isinstance(configured, dict):
+                continue
+            if price_id in {str(value) for value in configured.values() if value}:
+                return str(addon_code)
+        return None
 
     def stripe_credit_price_id(self, pack_code: str) -> str | None:
         return {

@@ -22,8 +22,10 @@ import {
 } from "lucide-react";
 import { useSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
+import { apiFetch } from "@/lib/api-request";
 import { useWorkspacePreference, isPreferenceString, isLiveWindow } from "@/lib/use-workspace-preference";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
+import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import {
   liveEventLabel,
   liveModeLabel,
@@ -37,6 +39,7 @@ import type { LocaleCode } from "@/lib/i18n/types";
 import { LiveSetupAssistant } from "@/components/dashboard/live-setup-assistant";
 import { LiveDemoWorkspace } from "@/components/dashboard/live-demo-workspace";
 import { LiveDrilldownPanel, type LiveDrilldownRequest } from "@/components/dashboard/live-drilldown-panel";
+import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import {
   LiveComparisonBars,
   LiveDistributionBars,
@@ -563,7 +566,12 @@ export function LiveDashboardPanel({
   const connection = (() => {
     if (!data) return { cls: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300", dot: "bg-slate-400", text: ops.noSyncYet };
     if (errorMsg) return { cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300", dot: "bg-rose-500", text: ops.connOffline };
-    if (sseState === "connected") return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", text: ops.connStream };
+    if (sseState === "connected" && data.is_live) {
+      return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", text: ops.connStream };
+    }
+    if (sseState === "connected") {
+      return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: copy.statusDelayed };
+    }
     return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: ops.connPolling };
   })();
 
@@ -583,6 +591,27 @@ export function LiveDashboardPanel({
   );
 
   const sectorCode = data?.primary_sector?.sector_code || "";
+  const retailLive = Boolean(data?.is_live) && sectorCode === "retail";
+  const [siteMarkers, setSiteMarkers] = useState<EarthMarker[]>([]);
+  useEffect(() => {
+    if (!retailLive) {
+      setSiteMarkers([]);
+      return;
+    }
+    let active = true;
+    void apiFetch("/api/v1/global-intelligence/snapshot?mode=live&layers=sites", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const payload = await response.json() as { markers?: EarthMarker[]; source_state?: { freshness?: string | null } };
+        const freshness = String(payload.source_state?.freshness || "").toUpperCase();
+        const liveFresh = ["LIVE", "NEAR_REALTIME", "SYNCED"].includes(freshness);
+        if (active) setSiteMarkers(liveFresh && Array.isArray(payload.markers) ? payload.markers : []);
+      })
+      .catch(() => {
+        if (active) setSiteMarkers([]);
+      });
+    return () => { active = false; };
+  }, [retailLive]);
   const hideRetail = RETAIL_HIDE_SECTORS.has(sectorCode);
   const suppliedKpis = (data?.kpis || []).filter((k) => {
     if (
@@ -609,7 +638,7 @@ export function LiveDashboardPanel({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Radio size={17} className="shrink-0 text-emerald-500" aria-hidden />
+              <Radio size={17} className={`shrink-0 ${data?.is_live ? "text-emerald-500" : "text-slate-400"}`} aria-hidden />
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">{copy.liveHeaderTitle}</h2>
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.cls}`}>{pill.text}</span>
             </div>
@@ -870,6 +899,7 @@ export function LiveDashboardPanel({
           ops={ops}
           hasLiveSource={data?.setup_assistant?.has_live_source}
           hasRealOps={data?.setup_assistant?.has_real_ops}
+          isLive={data?.is_live === true}
           canManage={canManageLive}
           canEnter={canEnterOps}
           onRefresh={() => void fetchLive(true)}
@@ -884,10 +914,62 @@ export function LiveDashboardPanel({
       {!demoEnabled && (
         <>
 
+      {retailLive && data && (
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]" data-testid="live-retail-view">
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{isFr ? "Ventes en direct" : "Live sales"}</h3>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Ventes brutes" : "Gross sales"}</div>
+              <div className="text-lg font-extrabold">{data.financial_lifecycle.sales_recorded.toLocaleString(localeTag)} {data.currency}</div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Remboursements" : "Refunds"}</div>
+              <div className="text-lg font-extrabold">{data.financial_lifecycle.refunds.toLocaleString(localeTag)} {data.currency}</div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Ventes nettes" : "Net sales"}</div>
+              <div className="text-lg font-extrabold">{(data.financial_lifecycle.sales_recorded - data.financial_lifecycle.refunds).toLocaleString(localeTag)} {data.currency}</div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Transactions" : "Transactions"}</div>
+              <div className="text-lg font-extrabold">{data.financial_lifecycle.operations_count.toLocaleString(localeTag)}</div>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="text-slate-500">
+                  <th className="py-2">{isFr ? "Transaction" : "Transaction"}</th>
+                  <th className="py-2">{isFr ? "Produit" : "Product"}</th>
+                  <th className="py-2 text-right">{isFr ? "Montant" : "Amount"}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {realEvents.map((event) => (
+                  <tr key={event.id} className="border-t border-slate-100 dark:border-white/10">
+                    <td className="py-2">{liveEventLabel(event.event_type, locale)}</td>
+                    <td className="py-2">{event.product_or_service || "—"}</td>
+                    <td className="py-2 text-right">{event.amount != null ? `${event.amount.toLocaleString(localeTag)} ${event.currency || data.currency}` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {realEvents.length === 0 && <p className="text-xs text-slate-500">{copy.noEventsYet}</p>}
+          </div>
+          <EarthGlobe
+            markers={siteMarkers}
+            ariaLabel={isFr ? "Globe des établissements enregistrés" : "Globe of stored establishments"}
+            emptyMessage={isFr ? "Aucun établissement n’a de coordonnées enregistrées." : "No establishment has stored coordinates."}
+            fallbackMessage={isFr ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
+          />
+        </section>
+      )}
+
       {/* Comparisons */}
       {data?.comparisons && (
         <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Comparisons">
+          <h2 className="mb-3 text-sm font-bold">{officialSpaceLabel(String(locale), "comparative")}</h2>
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={officialSpaceLabel(String(locale), "comparative")}>
             {(["hour", "day", "week", "month"] as const).map((period) => (
               <button
                 key={period}

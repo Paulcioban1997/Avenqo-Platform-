@@ -188,7 +188,7 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
       >
         {data.live.state === "forbidden" ? (
           <EiNotice kind="forbidden" message={c.forbidden} retryLabel={shared.retry} />
-        ) : live && live.kpis.length > 0 ? (
+        ) : live?.is_live === true && live.kpis.length > 0 ? (
           <ul className="m-0 grid list-none gap-2.5 p-0" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(11rem, 1fr))" }}>
             {live.kpis.map((kpi) => (
               <li key={kpi.key} className="ei-row" style={{ flexDirection: "column", gap: "0.25rem" }}>

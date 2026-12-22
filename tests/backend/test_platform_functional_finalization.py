@@ -32,7 +32,7 @@ def test_cad_subscription_price_uses_cad_catalog_not_usd() -> None:
     plan = get_plan("base")
     usd, cad_display = _plan_display_price(plan, "CAD")
     assert usd == 21.99
-    assert cad_display == 29.99
+    assert cad_display == 39.99
     response = subscription_response(
         SimpleNamespace(
             plan_code="base",
@@ -43,7 +43,7 @@ def test_cad_subscription_price_uses_cad_catalog_not_usd() -> None:
         ),
         SimpleNamespace(name="Boutique", currency_code="CAD"),
     )
-    assert response.monthly_price == 29.99
+    assert response.monthly_price == 39.99
     assert response.currency == "CAD"
 
 

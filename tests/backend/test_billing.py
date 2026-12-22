@@ -94,7 +94,7 @@ def test_subscription_response_hides_unlinked_period_and_uses_tenant_currency() 
     response = subscription_response(account, company)
 
     assert response.plan_name == "Base"
-    assert response.monthly_price == 29.99
+    assert response.monthly_price == 39.99
     assert response.currency == "CAD"
     assert response.stripe_subscription_linked is False
     assert response.current_period_end is None
@@ -563,7 +563,7 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
     assert [plan["code"] for plan in catalog] == [
         "base", "professional", "enterprise"
     ]
-    assert [plan["monthly_price_cad"] for plan in catalog] == [29.99, 49.99, None]
+    assert [plan["monthly_price_cad"] for plan in catalog] == [39.99, 89.99, 249.99]
     assert [plan["monthly_price_usd"] for plan in catalog] == [21.99, 36.99, None]
     assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, True]
 
@@ -675,7 +675,7 @@ def test_credit_pack_checkout_requires_subscription_and_fulfills_once(billing_en
     packs = client.get("/api/v1/billing/credit-packs", headers=headers)
     assert packs.status_code == 200
     assert packs.json() == [
-        {"code": "credits_6500", "credits": 6500, "price_usd": 10, "price_cad": 10, "price_cents": 1000, "currency": "CAD"},
+        {"code": "credits_6500", "credits": 6500, "price_usd": 19.99, "price_cad": 19.99, "price_cents": 1999, "currency": "CAD"},
     ]
     assert "price_id" not in packs.text
 
@@ -838,10 +838,43 @@ def test_active_plan_wallet_uses_catalog_allowance_without_quota_environment(
         headers={"Stripe-Signature": "valid_signature"},
     ).status_code == 200
     professional = client.get("/api/v1/billing/ai-credits", headers=headers).json()
-    assert professional["monthly_included"] == 20000
-    assert professional["monthly_remaining"] == 20000
+    assert professional["monthly_included"] == 25000
+    assert professional["monthly_remaining"] == 25000
     assert professional["purchased_remaining"] == 0
-    assert professional["total_remaining"] == 20000
+    assert professional["total_remaining"] == 25000
+
+
+def test_existing_professional_subscription_keeps_acquired_credits(
+    billing_environment,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    client, provider, notifier = billing_environment
+    login = create_owner(client, notifier, email="acquired-wallet@acme.ca")
+    headers = auth_headers(login)
+    company_id = login["company"]["id"]
+    provider.events.append(
+        subscription_event(company_id, event_id="evt_acquired_professional", plan_code="professional")
+    )
+    assert client.post(
+        "/api/v1/billing/webhook",
+        content=b"{}",
+        headers={"Stripe-Signature": "valid_signature"},
+    ).status_code == 200
+    monkeypatch.delenv("AI_QUOTA_LIMITS")
+    get_settings.cache_clear()
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'billing.db'}")
+    with Session(engine) as session:
+        account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == UUID(company_id)))
+        assert account is not None
+        account.acquired_monthly_ai_credits = 20000
+        session.commit()
+    engine.dispose()
+
+    kept = client.get("/api/v1/billing/ai-credits", headers=headers).json()
+    assert kept["monthly_included"] == 20000
+    assert kept["monthly_remaining"] == 20000
 
 
 def test_credit_api_excludes_active_reservations_from_displayed_usage(
@@ -872,7 +905,12 @@ def test_credit_api_excludes_active_reservations_from_displayed_usage(
     assert balance["monthly_used"] == 0
     assert balance["monthly_remaining"] == 6_500
     assert balance["purchased_total_available"] == 2
-    assert balance["total_available"] == 6_502
+    assert balance["reserved_credits"] == 6_501
+    assert balance["available_credits"] == 1
+    assert balance["total_available"] == 1
+    assert balance["total_remaining"] == 6_502
+    assert balance["consumed_percent"] == 0
+    assert balance["remaining_percent"] != 100
 
 
 def test_credit_webhook_rejects_unpaid_or_tenant_mismatched_metadata(billing_environment) -> None:
@@ -1001,8 +1039,8 @@ def test_professional_packs_accumulate_then_survive_subscription_renewal(
     ).status_code == 200
 
     assert client.get("/api/v1/billing/credit-packs", headers=headers).json() == [
-        {"code": "credits_25000", "credits": 25000, "price_usd": 35, "price_cad": 35, "price_cents": 3500, "currency": "CAD"},
-        {"code": "credits_65000", "credits": 65000, "price_usd": 80, "price_cad": 80, "price_cents": 8000, "currency": "CAD"},
+        {"code": "credits_25000", "credits": 25000, "price_usd": 69.99, "price_cad": 69.99, "price_cents": 6999, "currency": "CAD"},
+        {"code": "credits_65000", "credits": 65000, "price_usd": 129.99, "price_cad": 129.99, "price_cents": 12999, "currency": "CAD"},
     ]
     assert client.post(
         "/api/v1/billing/credit-packs/checkout",
@@ -1332,7 +1370,7 @@ def test_stripe_credit_checkout_uses_approved_cad_amount(monkeypatch: pytest.Mon
     monkeypatch.setattr(
         "backend.app.services.stripe_gateway.stripe.StripeClient",
         lambda key: SimpleNamespace(v1=SimpleNamespace(
-            prices=SimpleNamespace(retrieve=lambda price_id: {"currency": configured_currency, "unit_amount": 1000, "product": "prod_credits", "recurring": None}),
+            prices=SimpleNamespace(retrieve=lambda price_id: {"currency": configured_currency, "unit_amount": 1999, "product": "prod_credits", "recurring": None}),
             checkout=SimpleNamespace(sessions=SimpleNamespace(create=create_session)),
         )),
     )
@@ -1362,7 +1400,7 @@ def test_stripe_credit_checkout_uses_approved_cad_amount(monkeypatch: pytest.Mon
     if configured_currency == "cad":
         assert captured["line_items"] == [{"price": "price_credit_professional", "quantity": 1}]
     else:
-        assert captured["line_items"] == [{"price_data": {"currency": "cad", "unit_amount": 1000, "product": "prod_credits"}, "quantity": 1}]
+        assert captured["line_items"] == [{"price_data": {"currency": "cad", "unit_amount": 1999, "product": "prod_credits"}, "quantity": 1}]
     assert captured["metadata"] == metadata
     assert captured["payment_intent_data"] == {"metadata": metadata}
 
@@ -1407,10 +1445,10 @@ def test_stripe_subscription_checkout_rejects_non_monthly_price(
 ) -> None:
     monkeypatch.setattr(
         "backend.app.services.stripe_gateway.stripe.Price.retrieve",
-        lambda *_args, **_kwargs: {"recurring": {"interval": "year"}},
+        lambda *_args, **_kwargs: {"recurring": {"interval": "week"}},
     )
 
-    with pytest.raises(ValueError, match="must recur monthly"):
+    with pytest.raises(ValueError, match="must recur monthly or yearly"):
         StripeGateway("sk_test").create_checkout(
             "cus_company_1",
             "price_yearly",
@@ -1707,6 +1745,47 @@ def test_avenqo_pdf_contains_actual_addons_and_paid_balance(billing_environment)
     assert "39,99 CAD" in text and "Solde à payer" in text and "0,00 CAD" in text
     assert "PAYÉE" in text and "illimité" not in text
     assert client.get(f"/api/v1/billing/invoices/{invoice_id}/avenqo-pdf", headers=auth_headers(other)).status_code == 404
+    original = client.get(
+        f"/api/v1/billing/invoices/{invoice_id}/pdf",
+        headers=auth_headers(owner),
+        follow_redirects=False,
+    )
+    assert original.status_code == 307
+    assert original.headers["location"] == "https://invoice.stripe.test/original.pdf"
+
+
+def test_official_pdf_does_not_fall_back_to_an_avenqo_copy(billing_environment):
+    from backend.app.models import BillingInvoice
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="nopdf@example.ca", company_name="No PDF Client")
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        invoice = BillingInvoice(
+            id=uuid4(),
+            company_id=UUID(owner["company"]["id"]),
+            stripe_invoice_id="in_pdf_missing",
+            number="AVQ-PDF-02",
+            status="paid",
+            currency="cad",
+            plan_code="base",
+            subtotal=3999,
+            total=3999,
+            tax_total=0,
+            discount_total=0,
+            amount_paid=3999,
+            amount_due=0,
+            issued_at=datetime.now(timezone.utc),
+            line_items=[{"description": "Avenqo Base", "quantity": 1, "amount": 3999}],
+            invoice_pdf=None,
+        )
+        db.add(invoice)
+        db.commit()
+        invoice_id = invoice.id
+    official = client.get(f"/api/v1/billing/invoices/{invoice_id}/pdf", headers=auth_headers(owner), follow_redirects=False)
+    assert official.status_code == 404
+    copy = client.get(f"/api/v1/billing/invoices/{invoice_id}/avenqo-pdf", headers=auth_headers(owner))
+    assert copy.status_code == 200
+    assert copy.content.startswith(b"%PDF")
 
 
 def test_new_pack_catalog_is_shared_but_cannot_sell_before_validation(billing_environment):

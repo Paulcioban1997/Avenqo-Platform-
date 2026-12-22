@@ -109,6 +109,8 @@ def list_company_employees(
             job_title=e.job_title,
             department=e.department,
             hierarchy_level=e.hierarchy_level,
+            reports_to_user_id=e.reports_to_user_id,
+            reports_to_name=e.reports_to_name,
             is_active=e.is_active,
             has_voice_pin=False,
             open_tasks_count=0,

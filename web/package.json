@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "i18n:generate": "node scripts/generate-app-catalogs.mjs",
-    "i18n:check": "npm run i18n:generate && git diff --exit-code -- src/lib/i18n/application-catalogs.generated.json src/lib/i18n/generated-app-catalogs.ts"
+    "i18n:check": "npm run i18n:generate && git diff --exit-code -- src/lib/i18n/application-catalogs.generated.json src/lib/i18n/generated-app-catalogs.ts src/lib/workspace/occupation-display.generated.json"
   },
   "dependencies": {
     "framer-motion": "^13.0.0",

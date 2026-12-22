@@ -247,9 +247,9 @@ def test_catalog_prices_are_reference_only_and_enterprise_has_no_invented_amount
     db, *_ = metrics_db
     history = build_mrr_history(db, months=3, now=NOW)
     reference = {item["plan_code"]: item for item in history["catalog_reference"]}
-    assert reference["base"]["monthly_price_minor"] == {"CAD": 2999}
-    assert reference["professional"]["monthly_price_minor"] == {"CAD": 4999}
-    assert reference["enterprise"]["monthly_price_minor"] is None
+    assert reference["base"]["monthly_price_minor"] == {"CAD": 3999}
+    assert reference["professional"]["monthly_price_minor"] == {"CAD": 8999}
+    assert reference["enterprise"]["monthly_price_minor"] == {"CAD": 24999}
     assert all(item["used_in_mrr"] is False for item in reference.values())
     assert history["enterprise"]["status"] == "contract_amount_not_stored"
     assert history["definition"]["monthly_revenue_is_not_mrr"] is True

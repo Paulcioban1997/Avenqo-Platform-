@@ -242,7 +242,7 @@
           "Hỗ trợ ưu tiên"
         ],
         "action": "Liên hệ với chúng tôi",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Làm mới",
     "industry": "Công nghiệp",
     "notProvided": "không được cung cấp",
-    "humanResources": "Nhân sự"
+    "humanResources": "Nhân sự",
+    "enterpriseLabel": "Trí tuệ doanh nghiệp",
+    "predictiveLabel": "Phân tích dự báo",
+    "comparativeLabel": "Phân tích so sánh"
   }
 }

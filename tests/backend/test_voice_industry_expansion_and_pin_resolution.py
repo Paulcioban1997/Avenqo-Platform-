@@ -255,11 +255,16 @@ def test_active_employee_phone_cannot_be_claimed_by_owner_or_admin(tmp_path):
     session.commit()
     assert cred_emp.principal_id == employee_user.id
 
-    # 3. OWNER (user_a) attempts to take over the active employee's number -> MUST BE REJECTED
+    # 3. The tenant OWNER may reclaim a number held by a non-owner collaborator.
     tenant_owner = TenantContext(company_id=company_a.id, user_id=user_a.id)
-    with pytest.raises(PermissionError) as exc_owner:
-        auth.set_pin(tenant_owner, "USER", user_a.id, "928301", phone_number=emp_phone)
-    assert "collaborateur actif" in str(exc_owner.value).lower()
+    reclaimed = auth.set_pin(tenant_owner, "USER", user_a.id, "928301", phone_number=emp_phone)
+    session.commit()
+    assert reclaimed.phone_number == emp_phone
+    auth.set_pin(tenant_owner, "USER", user_a.id, "928301", phone_number="+15145550999")
+    session.commit()
+    restored = auth.set_pin(tenant_emp, "USER", employee_user.id, "183920", phone_number=emp_phone)
+    session.commit()
+    assert restored.principal_id == employee_user.id
 
     # 4. ADMIN attempts to take over the active employee's number -> MUST BE REJECTED
     tenant_admin = TenantContext(company_id=company_a.id, user_id=admin_user.id)
@@ -295,8 +300,10 @@ def test_active_employee_phone_cannot_be_claimed_by_owner_or_admin(tmp_path):
     # 6. The original employee can rotate their own PIN without collision
     cred_emp_rotated = auth.set_pin(tenant_emp, "USER", employee_user.id, "739102", phone_number=emp_phone)
     session.commit()
-    assert cred_emp_rotated.id == cred_emp.id
+    # Owner reclaim reassigns the original credential row; the employee can
+    # still rotate a restored PIN on the same phone without a collision.
     assert cred_emp_rotated.principal_id == employee_user.id
+    assert cred_emp_rotated.phone_number == emp_phone
 
 
 def test_regular_employee_cannot_reassign_inactive_user_phone(tmp_path):

@@ -143,6 +143,15 @@ def test_taxonomy_has_30_sectors_labelled_in_all_44_locales() -> None:
     for locale in LOCALES:
         assert all(value.strip() for value in taxonomy["ui"][locale].values()), locale
     assert taxonomy["ui"]["ar"]["title"] != taxonomy["ui"]["en"]["title"]
+    assert taxonomy["version"] == 2
+    for entry in taxonomy["sectors"]:
+        nested = entry.get("subsectors") or []
+        assert nested, entry["code"]
+        for item in nested:
+            assert item["sector_code"] == entry["code"]
+            assert item["code"].startswith(f"{entry['code']}.")
+            assert set(item["labels"]) == set(LOCALES)
+            assert all(label.strip() for label in item["labels"].values()), item["code"]
 
 
 def test_generated_taxonomy_is_identical_for_backend_web_and_flutter() -> None:
@@ -220,6 +229,10 @@ def test_signup_declares_the_canonical_sector_and_rejects_unknown_codes(api) -> 
     assert profile["primary"]["declared_source"] == "signup"
     assert profile["needs_confirmation"] is False
     assert profile["can_edit"] is True
+    assert profile["taxonomy_version"] == 2
+    assert profile["subsector"] is None
+    assert profile["config_pack"]["activates_unsubscribed_modules"] is False
+    assert profile["config_pack"]["taxonomy_version"] == 2
     assert profile["primary"]["label"] == load_taxonomy()["sectors"][0]["labels"]["fr"]
     company = _company_for(sessions, "garage@sector.ca")
     assert company.sector_code == "auto"
@@ -231,6 +244,31 @@ def test_signup_declares_the_canonical_sector_and_rejects_unknown_codes(api) -> 
 
     bad_status, _ = _register(client, notifier, "bad@sector.ca", sector_code="lingerie_spatiale")
     assert bad_status == 422
+
+    unknown_status, unknown_token = _register(client, notifier, "unknown@sector.ca", industry="Atelier lunaire XYZ")
+    assert unknown_status == 201 and unknown_token
+    unknown_profile = client.get("/api/v1/company/sector-profile", headers=_auth(unknown_token)).json()
+    assert unknown_profile["needs_confirmation"] is True
+    assert unknown_profile["primary"]["declared_source"] == "inferred"
+    assert _company_for(sessions, "unknown@sector.ca").sector_code is None
+    assert _company_for(sessions, "unknown@sector.ca").subsector_code is None
+
+
+def test_signup_persists_a_matching_subsector_and_rejects_a_mismatch(api) -> None:
+    client, sessions, notifier = api
+    status_code, token = _register(
+        client, notifier, "store@sector.ca", industry="Commerce", sector_code="retail", subsector_code="retail.store",
+    )
+    assert status_code == 201 and token
+    profile = client.get("/api/v1/company/sector-profile", headers=_auth(token)).json()
+    assert profile["subsector"]["code"] == "retail.store"
+    assert profile["subsector"]["sector_code"] == "retail"
+    assert _company_for(sessions, "store@sector.ca").subsector_code == "retail.store"
+
+    mismatch, _ = _register(
+        client, notifier, "mismatch@sector.ca", sector_code="retail", subsector_code="auto.dealership",
+    )
+    assert mismatch == 422
 
 
 def test_company_admin_edits_sectors_and_members_cannot(api) -> None:
@@ -310,7 +348,7 @@ def test_onboarding_updates_the_declared_sector(api) -> None:
     res = client.put(
         "/api/v1/onboarding/step/company",
         headers=_auth(token),
-        json={"company_info": {"industry": "Centres sportifs / Gym", "sector_code": "fitness_gym"}},
+        json={"company_info": {"industry": "Centres sportifs / Gym", "sector_code": "fitness_gym", "subsector_code": "fitness_gym.gym"}},
     )
     assert res.status_code == 200, res.text
     profile = client.get("/api/v1/company/sector-profile", headers=_auth(token)).json()
@@ -318,6 +356,16 @@ def test_onboarding_updates_the_declared_sector(api) -> None:
     assert profile["primary"]["declared_source"] == "onboarding"
     state = client.get("/api/v1/onboarding/state", headers=_auth(token)).json()
     assert state["company_info"]["sector_code"] == "fitness_gym"
+    assert state["company_info"]["subsector_code"] == "fitness_gym.gym"
+    assert profile["subsector"]["code"] == "fitness_gym.gym"
+
+    inferred = client.put(
+        "/api/v1/onboarding/step/company",
+        headers=_auth(token),
+        json={"company_info": {"industry": "Boutique Shopify"}},
+    )
+    assert inferred.status_code == 200, inferred.text
+    assert client.get("/api/v1/company/sector-profile", headers=_auth(token)).json()["primary"]["code"] == "fitness_gym"
 
 
 # --- Source evidence never overrides the declaration -------------------------

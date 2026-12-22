@@ -242,7 +242,7 @@
           "Suport prioritar"
         ],
         "action": "Începe",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Actualizeaz?",
     "industry": "Domeniu de activitate",
     "notProvided": "nefurnizat",
-    "humanResources": "Resurse umane"
+    "humanResources": "Resurse umane",
+    "enterpriseLabel": "Inteligență de întreprindere",
+    "predictiveLabel": "Analize predictive",
+    "comparativeLabel": "Analize comparative"
   }
 }

@@ -242,7 +242,7 @@
           "Öncelikli destek"
         ],
         "action": "Başlayın",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Yenile",
     "industry": "Sekt?r",
     "notProvided": "sa?lanmad?",
-    "humanResources": "İnsan kaynakları"
+    "humanResources": "İnsan kaynakları",
+    "enterpriseLabel": "Kurumsal zekâ",
+    "predictiveLabel": "Öngörücü analizler",
+    "comparativeLabel": "Karşılaştırmalı analizler"
   }
 }

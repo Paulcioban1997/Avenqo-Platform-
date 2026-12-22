@@ -186,16 +186,19 @@ class VoiceToolGuard:
             return
 
         effective = TenantContext(tenant.company_id, user_id if user_id is not None else tenant.user_id)
+        public_caller = is_public_voice_caller(permissions)
         resolution = resolve_authorized_selected_sources(
             self._session,
             effective,
-            require_data_read=True,
+            require_data_read=not public_caller and effective.user_id is not None,
         )
         # Tool guard enforces selection/authorization presence. Transcript-aware
         # excel-vs-calendar routing is applied in the media turn executor.
+        # A selected retail connector has no dataset id, but it is still a
+        # selected private-tool source for general catalog questions.
         intent = classify_voice_data_intent(
             "",
-            has_selected_dataset=bool(resolution.dataset_ids),
+            has_selected_dataset=resolution.state == "READY" and bool(resolution.selected_source_ids),
         )
         try:
             assert_tool_allowed_for_selected_sources(

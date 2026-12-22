@@ -242,7 +242,7 @@
           "Msaada wa kipaumbele"
         ],
         "action": "Wasiliana nasi",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "Onyesha upya",
     "industry": "Viwanda",
     "notProvided": "haijatolewa",
-    "humanResources": "Rasilimali watu"
+    "humanResources": "Rasilimali watu",
+    "enterpriseLabel": "Akili ya biashara",
+    "predictiveLabel": "Uchambuzi wa utabiri",
+    "comparativeLabel": "Uchambuzi linganishi"
   }
 }

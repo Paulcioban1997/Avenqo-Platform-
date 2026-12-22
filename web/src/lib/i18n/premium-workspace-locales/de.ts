@@ -97,7 +97,7 @@ const copy: Record<PremiumKey, string> = {
   assistantError: "Der Assistent konnte nicht antworten. Bitte erneut versuchen.",
   assistantNoCredits: "Nicht genug KI-Guthaben für diese Anfrage.",
   assistantSource: "Quelle",
-  intelligenceTitle: "Enterprise Intelligence",
+  intelligenceTitle: "Unternehmensintelligenz",
   intelligenceSection: "Enterprise Intelligence",
   planLabel: "Tarif {plan}",
   notificationSync: "Synchronisierung erfordert Aufmerksamkeit: {provider}",

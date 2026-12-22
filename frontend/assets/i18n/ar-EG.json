@@ -242,7 +242,7 @@
           "دعم بأولوية"
         ],
         "action": "كلمنا",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -1071,6 +1071,9 @@
     "refresh": "ينعش",
     "industry": "صناعة",
     "notProvided": "غير متوفر",
-    "humanResources": "الموارد البشرية"
+    "humanResources": "الموارد البشرية",
+    "enterpriseLabel": "ذكاء المؤسسة",
+    "predictiveLabel": "التحليلات التنبؤية",
+    "comparativeLabel": "التحليلات المقارنة"
   }
 }

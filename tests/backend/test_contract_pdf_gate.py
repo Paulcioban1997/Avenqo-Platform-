@@ -253,8 +253,8 @@ def test_invalid_expired_and_reused_codes_do_not_sign(db_session, tmp_path):
 
 
 def test_private_license_is_not_required_and_prices_stay_put(db_session, tmp_path):
-    assert PLANS_BY_CODE[PlanCode.BASE].monthly_price_cad == 29.99
-    assert PLANS_BY_CODE[PlanCode.PROFESSIONAL].monthly_price_cad == 49.99
+    assert PLANS_BY_CODE[PlanCode.BASE].monthly_price_cad == 39.99
+    assert PLANS_BY_CODE[PlanCode.PROFESSIONAL].monthly_price_cad == 89.99
     company = _company(db_session, plan="base")
     owner = _user(db_session, company)
     service = ContractSignatureService(db_session, settings=_settings(tmp_path))
