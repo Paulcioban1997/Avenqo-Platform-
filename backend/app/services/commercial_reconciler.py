@@ -75,7 +75,7 @@ class CommercialReconciler:
                 mismatches.append(f"Prix Base divergent : {plan.monthly_price_cad} CAD attendu {expected_cad} CAD")
         elif plan.code == PlanCode.PROFESSIONAL:
             expected_cad = 89.99
-            expected_credits = 20_000
+            expected_credits = 25_000
             expected_max_modules = 5
             if currency == "CAD" and plan.monthly_price_cad != expected_cad:
                 mismatches.append(f"Prix Professional divergent : {plan.monthly_price_cad} CAD attendu {expected_cad} CAD")

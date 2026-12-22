@@ -141,7 +141,7 @@ const tl: Translations = {
       {
         tier: "Professional",
         title: "Para mapabilis",
-        items: ["Eksaktong 5 AI module na gusto mo", "May kasamang 20,000 AI credits / buwan", "Hanggang 10 user (3 lokasyon)", "Kasama ang IA Central", "Priyoridad na suporta"],
+        items: ["Eksaktong 5 AI module na gusto mo", "May kasamang 25,000 AI credits / buwan", "Hanggang 10 user (3 lokasyon)", "Kasama ang IA Central", "Priyoridad na suporta"],
         action: "Piliin ang Professional",
       },
       {

@@ -1119,6 +1119,13 @@ class AIUsageService:
         configured = self._policy.limit_for(plan_code, metric)
         if configured is not None or metric != MONTHLY_AI_REQUESTS or plan_code is None:
             return configured
+        acquired = self._db.scalar(
+            select(BillingAccount.acquired_monthly_ai_credits).where(
+                BillingAccount.company_id == company_id
+            )
+        )
+        if acquired is not None:
+            return int(acquired)
         try:
             return get_plan(plan_code).monthly_ai_credits
         except ValueError:

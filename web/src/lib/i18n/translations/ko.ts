@@ -140,7 +140,7 @@ const ko: Translations = {
       {
         tier: "Professional",
         title: "도약하기",
-        items: ["선택 가능한 AI 모듈 정확히 5개", "월 20,000 AI 크레딧 기본 제공", "최대 10명 사용자 (3개 사이트)", "IA Central 포함", "우선 지원"],
+        items: ["선택 가능한 AI 모듈 정확히 5개", "월 25,000 AI 크레딧 기본 제공", "최대 10명 사용자 (3개 사이트)", "IA Central 포함", "우선 지원"],
         action: "Professional 선택",
       },
       {

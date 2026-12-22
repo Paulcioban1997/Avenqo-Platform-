@@ -52,8 +52,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["5 modules IA", "20 000 crédits IA / mois", "10 utilisateurs · 3 sites"]
-          : ["5 AI modules", "20,000 AI credits / month", "10 users · 3 sites"],
+          ? ["5 modules IA", "25 000 crédits IA / mois", "10 utilisateurs · 3 sites"]
+          : ["5 AI modules", "25,000 AI credits / month", "10 users · 3 sites"],
         href: signupHref("professional", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: true,
@@ -83,7 +83,7 @@ export function PricingContent() {
         ["Le sélecteur change-t-il le prix facturé ?", "Oui. Mensuel affiche et prépare 39,99 $ ou 89,99 $. Annuel affiche et prépare 399,99 $ ou 899,99 $. Un tarif Stripe différent est refusé."],
         ["Quelles sont les économies annuelles ?", "Base économise 79,89 $ par année. Professional économise 179,89 $. Enterprise, à partir du tarif affiché, économise 499,89 $."],
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
-        ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 20 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle."],
+        ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 25 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle. Le pack Growth de 25 000 crédits est un achat séparé et ne remplace pas l’inclusion mensuelle."],
         ["Puis-je ajouter un utilisateur, un site ou un module ?", "Oui, depuis Personnaliser mon abonnement : 7,99 $, 14,99 $ et 19,99 $ par mois, CAD avant taxes. Si Base plus options atteint Professional, un changement d’offre est recommandé et jamais appliqué sans votre accord."],
         ["Enterprise est-il facturé tout de suite ?", "Non. Vous créez l’entreprise et configurez l’espace, puis les conditions contractuelles sont validées avant facturation."],
         ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements déjà liés à Stripe à 29,99 $ ou 49,99 $ conservent leur tarif acquis."],
@@ -95,7 +95,7 @@ export function PricingContent() {
         ["Does the selector change the billed price?", "Yes. Monthly prepares 39.99 or 89.99. Yearly prepares 399.99 or 899.99. A different Stripe price is refused."],
         ["What are the yearly savings?", "Base saves 79.89 per year. Professional saves 179.89. Enterprise, from the displayed price, saves 499.89."],
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
-        ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 20,000. Starter, Growth and Scale packs are added later, with no yearly discount."],
+        ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 25,000. Starter, Growth and Scale packs are added later, with no yearly discount. The 25,000 Growth pack is a separate purchase and does not replace the monthly inclusion."],
         ["Can I add a user, a site or a module?", "Yes, from Customize my subscription: 7.99, 14.99 and 19.99 per month, CAD before tax. If Base plus options reaches Professional, a plan change is recommended and never applied without your consent."],
         ["Is Enterprise billed immediately?", "No. You create the company and configure the workspace, then contractual terms are confirmed before billing."],
         ["Do existing subscriptions change price?", "No. Subscriptions already linked to Stripe at 29.99 or 49.99 keep their acquired price."],

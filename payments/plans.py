@@ -91,7 +91,7 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         monthly_price_usd=36.99,
         monthly_price_cad=89.99,
         annual_price_cad=899.99,
-        monthly_ai_credits=20_000,
+        monthly_ai_credits=25_000,
     ),
     SubscriptionPlan(
         PlanCode.ENTERPRISE,

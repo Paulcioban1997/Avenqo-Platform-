@@ -117,7 +117,7 @@ const catalogFixture = {
   business_access: false as const,
   plans: [
     { code: "base", name: "Base", monthly_price_cad: 39.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: 3, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
-    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 20000, max_selectable_modules: 5, max_users: 10, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
+    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 25000, max_selectable_modules: 5, max_users: 10, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
     { code: "enterprise", name: "Enterprise", monthly_price_cad: 249.99, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
   ],
   credit_add_ons: [
@@ -245,8 +245,7 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   expect(normalizeSpaces(base.textContent)).toContain("39,99 CAD");
   expect(normalizeSpaces(base.textContent)).toContain("6 500");
   expect(normalizeSpaces(professional.textContent)).toContain("89,99 CAD");
-  expect(normalizeSpaces(professional.textContent)).toContain("20 000");
-  expect(normalizeSpaces(professional.textContent)).not.toContain("25 000");
+  expect(normalizeSpaces(professional.textContent)).toContain("25 000");
   expect(enterprise).toHaveTextContent("249,99");
   expect(enterprise.textContent).toContain("CAD");
   const currentPack = within(addons).getByRole("row", { name: /credits_25000/ });
@@ -255,18 +254,18 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   expect(legacyPack).toHaveTextContent("Complément");
   expect(normalizeSpaces(currentPack.textContent)).toContain("69,99 CAD");
   expect(normalizeSpaces(legacyPack.textContent)).toContain("25,00 CAD");
-  expect(catalog).toHaveTextContent("ne remplace pas les 20 000");
+  expect(catalog).toHaveTextContent("ne remplace pas les 25 000");
   expect(within(catalog).queryByRole("button")).not.toBeInTheDocument();
   expect(within(catalog).queryByRole("textbox")).not.toBeInTheDocument();
   expect(within(catalog).queryByRole("combobox")).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Owner Console" })).not.toBeInTheDocument();
 });
 
-it("refuses a catalog that presents 25000 as the Professional monthly inclusion", async () => {
+it("refuses a catalog that still presents 20000 as the Professional monthly inclusion", async () => {
   const tampered = structuredClone(catalogFixture);
   const professional = tampered.plans.find((plan) => plan.code === "professional");
   if (!professional) throw new Error("missing professional plan");
-  professional.included_monthly_credits = 25000;
+  professional.included_monthly_credits = 20000;
   vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(
     input.includes("/platform/notifications") ? notificationHistory
       : input.includes("/platform/catalog") ? tampered
@@ -278,7 +277,7 @@ it("refuses a catalog that presents 25000 as the Professional monthly inclusion"
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   expect(await within(catalog).findByRole("alert")).toHaveTextContent("ne correspond pas");
   expect(within(catalog).queryByRole("table")).not.toBeInTheDocument();
-  expect(catalog.textContent).not.toMatch(/25[\s\u00a0\u202f]?000/);
+  expect(catalog.textContent).not.toMatch(/20[\s\u00a0\u202f]?000/);
   expect(catalog.textContent).not.toContain("29,99");
 });
 

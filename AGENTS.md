@@ -36,10 +36,10 @@ Exigent une autorisation explicite séparée :
 | Offre | Prix | Modules | Crédits / mois | Utilisateurs | Sites | Voice |
 |---|---|---|---|---|---|---|
 | Base | 39,99 CAD / mois, 399,99 CAD / année | 2 max | 6 500 | 3 | 1 | 1 agent, 1 appel |
-| Professional | 89,99 CAD / mois, 899,99 CAD / année | 5 max | 20 000 | 10 | 3 | 3 agents, 2 appels |
+| Professional | 89,99 CAD / mois, 899,99 CAD / année | 5 max | 25 000 | 10 | 3 | 3 agents, 2 appels |
 | Enterprise | À partir de 249,99 CAD / mois | Contrat | Contrat | Contrat | Contrat | Contrat |
 
-Les abonnements déjà liés à Stripe conservent leur barème acquis (`price_schedule=legacy_2026`).
+Les abonnements déjà liés à Stripe conservent leur barème acquis (`price_schedule=legacy_2026`) et les crédits déjà acquis. Les nouveaux abonnements Professional incluent 25 000 crédits. Le pack de 25 000 crédits reste un achat séparé.
 
 IA Central est inclus. La limite de modules est un maximum, pas une obligation.
 

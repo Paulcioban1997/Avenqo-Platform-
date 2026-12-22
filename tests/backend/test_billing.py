@@ -838,10 +838,43 @@ def test_active_plan_wallet_uses_catalog_allowance_without_quota_environment(
         headers={"Stripe-Signature": "valid_signature"},
     ).status_code == 200
     professional = client.get("/api/v1/billing/ai-credits", headers=headers).json()
-    assert professional["monthly_included"] == 20000
-    assert professional["monthly_remaining"] == 20000
+    assert professional["monthly_included"] == 25000
+    assert professional["monthly_remaining"] == 25000
     assert professional["purchased_remaining"] == 0
-    assert professional["total_remaining"] == 20000
+    assert professional["total_remaining"] == 25000
+
+
+def test_existing_professional_subscription_keeps_acquired_credits(
+    billing_environment,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    client, provider, notifier = billing_environment
+    login = create_owner(client, notifier, email="acquired-wallet@acme.ca")
+    headers = auth_headers(login)
+    company_id = login["company"]["id"]
+    provider.events.append(
+        subscription_event(company_id, event_id="evt_acquired_professional", plan_code="professional")
+    )
+    assert client.post(
+        "/api/v1/billing/webhook",
+        content=b"{}",
+        headers={"Stripe-Signature": "valid_signature"},
+    ).status_code == 200
+    monkeypatch.delenv("AI_QUOTA_LIMITS")
+    get_settings.cache_clear()
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'billing.db'}")
+    with Session(engine) as session:
+        account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == UUID(company_id)))
+        assert account is not None
+        account.acquired_monthly_ai_credits = 20000
+        session.commit()
+    engine.dispose()
+
+    kept = client.get("/api/v1/billing/ai-credits", headers=headers).json()
+    assert kept["monthly_included"] == 20000
+    assert kept["monthly_remaining"] == 20000
 
 
 def test_credit_api_excludes_active_reservations_from_displayed_usage(

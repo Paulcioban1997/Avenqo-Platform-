@@ -84,27 +84,40 @@ describe("canonical company sector taxonomy", () => {
 });
 
 describe("company sector settings", () => {
-  it("lets an admin change the primary and secondary sectors", async () => {
-    request.mockResolvedValueOnce(Response.json(profile()))
+  it("hides the permanent sector selector once the company has declared a sector", async () => {
+    request.mockResolvedValueOnce(Response.json(profile()));
+    const { container } = render(<CompanySectorSettings />);
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("lets the owner complete a missing sector without preselecting an inferred one", async () => {
+    request.mockResolvedValueOnce(Response.json(profile({
+      needs_confirmation: true,
+      primary: { code: "retail", engine_sector: "retail", declared_source: "inferred" },
+    })))
       .mockResolvedValueOnce(Response.json(profile({
+        needs_confirmation: false,
         primary: { code: "wholesale", engine_sector: "retail", declared_source: "settings" },
         secondary: [{ code: "medical", engine_sector: "healthcare_services", declared_source: "settings" }],
       })));
     render(<CompanySectorSettings />);
     const select = await screen.findByLabelText(companySectorCopy("fr").primary);
+    expect(select).toHaveValue("");
     fireEvent.change(select, { target: { value: "wholesale" } });
     fireEvent.click(screen.getByRole("button", { name: new RegExp(companySectorLabel("medical", "fr")) }));
     fireEvent.click(screen.getByRole("button", { name: companySectorCopy("fr").save }));
-    await screen.findByText(companySectorCopy("fr").saved);
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     const [url, options] = request.mock.calls[1];
     expect(url).toBe("/api/v1/company/sector-profile");
     expect(options.method).toBe("PUT");
     expect(JSON.parse(options.body)).toEqual({ primary_code: "wholesale", secondary_codes: ["medical"] });
   });
 
-  it("shows detected sectors as suggestions that the admin accepts", async () => {
-    request.mockResolvedValueOnce(Response.json(profile()))
+  it("shows detected sectors as suggestions during profile completion", async () => {
+    request.mockResolvedValueOnce(Response.json(profile({ needs_confirmation: true })))
       .mockResolvedValueOnce(Response.json(profile({
+        needs_confirmation: true,
         secondary: [{ code: "transport", engine_sector: "transport_logistics", declared_source: "suggestion_accepted" }],
         suggestions: [],
       })));
@@ -115,12 +128,11 @@ describe("company sector settings", () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(request.mock.calls[1]).toEqual(["/api/v1/company/sector-profile/suggestions/ev-1/accept", { method: "POST" }]);
     await waitFor(() => expect(screen.queryByText(/Livraisons\.csv/)).toBeNull());
-    expect(screen.getByLabelText(companySectorCopy("fr").primary)).toHaveValue("retail");
   });
 
-  it("is read-only for members", async () => {
+  it("is read-only for members during profile completion", async () => {
     localeState.locale = "ar";
-    request.mockResolvedValueOnce(Response.json(profile({ can_edit: false })));
+    request.mockResolvedValueOnce(Response.json(profile({ can_edit: false, needs_confirmation: true })));
     render(<CompanySectorSettings />);
     expect(await screen.findByText(companySectorCopy("ar").adminOnly)).toBeVisible();
     expect(screen.getByLabelText(companySectorCopy("ar").primary)).toBeDisabled();

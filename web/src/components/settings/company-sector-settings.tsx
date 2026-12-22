@@ -62,8 +62,8 @@ export function CompanySectorSettings() {
 
   const apply = useCallback((next: CompanySectorProfile) => {
     setProfile(next);
-    setPrimary(next.primary.code);
-    setSecondary(next.secondary.map((item) => item.code));
+    setPrimary(next.needs_confirmation ? "" : next.primary.code);
+    setSecondary(next.needs_confirmation ? [] : next.secondary.map((item) => item.code));
   }, []);
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export function CompanySectorSettings() {
     }
   };
 
-  if (!profile) return null;
+  if (!profile || !profile.needs_confirmation) return null;
   const options = companySectorOptions(locale);
   const canEdit = profile.can_edit;
 
@@ -127,6 +127,7 @@ export function CompanySectorSettings() {
           }}
           className="w-full max-w-md px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white"
         >
+          <option value="">{locale.startsWith("fr") ? "Choisir le secteur" : "Choose the sector"}</option>
           {options.map((option) => (
             <option key={option.code} value={option.code}>{option.label}</option>
           ))}
@@ -164,7 +165,7 @@ export function CompanySectorSettings() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            disabled={status === "saving"}
+            disabled={status === "saving" || !primary}
             onClick={() => void send("/api/v1/company/sector-profile", {
               method: "PUT",
               body: JSON.stringify({ primary_code: primary, secondary_codes: secondary }),

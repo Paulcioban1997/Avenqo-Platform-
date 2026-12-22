@@ -171,9 +171,12 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
 
     // 1. Exact 5 top workspace tabs are present (including Tax & Filings)
     await screen.findByText("Ventes mensuelles 2026-11");
-    expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Transactions & Factures/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Grand Livre & Export/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Mode Comptable/i }));
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Audit/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Fiscalité & Déclarations/i })).toBeInTheDocument();
@@ -225,7 +228,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
       expect(calls.some((c) => c.url.includes("/api/v1/accounting/export?format=fec"))).toBe(true);
     });
 
-    // 5. Clicking Import Invoice (OCR) reveals the OCR inbox cleanly under Transactions & Factures
+    // 5. Clicking Import Invoice (OCR) reveals the OCR inbox cleanly under Transactions & Reçus
     fireEvent.click(screen.getByRole("button", { name: /Importer une facture \(OCR\)/i }));
     await waitFor(() => {
       expect(screen.getByText(/Documents OCR de l.entreprise/i).closest(".hidden")).toBeNull();
@@ -429,6 +432,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     expect(screen.queryByText(/^Ventes :/)).not.toBeInTheDocument();
 
     // 2. Switch to Grand Livre & Export tab and verify contextual source_dossier, scope toggle, CPA Class column, and Client PDF export
+    fireEvent.click(screen.getByRole("button", { name: /Mode Comptable/i }));
     fireEvent.click(screen.getByRole("tab", { name: /Grand Livre & Export/i }));
     const issuerMatches = await screen.findAllByText(/CIM TRANS Inc\./);
     expect(issuerMatches.length).toBeGreaterThanOrEqual(2);

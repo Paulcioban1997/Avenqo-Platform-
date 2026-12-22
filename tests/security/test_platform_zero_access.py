@@ -229,7 +229,7 @@ def test_platform_catalog_is_read_only_and_locks_canonical_figures(platform_clie
         "included_monthly_credits": 6500,
     }
     assert plans["professional"]["monthly_price_cad"] == 89.99
-    assert plans["professional"]["included_monthly_credits"] == 20000
+    assert plans["professional"]["included_monthly_credits"] == 25000
     assert plans["enterprise"]["monthly_price_cad"] == 249.99
     assert plans["enterprise"]["included_monthly_credits"] is None
     add_ons = {pack["code"]: pack for pack in body["credit_add_ons"]}
@@ -241,7 +241,7 @@ def test_platform_catalog_is_read_only_and_locks_canonical_figures(platform_clie
     assert add_ons["professional_25000"]["credits"] == 25000
     assert add_ons["professional_25000"]["price_cad"] == 25
     assert add_ons["professional_25000"]["included_in_monthly_plan"] is False
-    assert all(plan["included_monthly_credits"] != 25000 for plan in body["plans"])
+    assert plans["base"]["included_monthly_credits"] != 25000
     assert body["read_only"] is True and body["business_access"] is False
     catalog_routes = [
         route for route in platform_admin.router.routes

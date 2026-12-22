@@ -40,7 +40,7 @@ def test_catalogue_public_ne_contient_pas_custom_enterprise() -> None:
 
 def test_allocations_mensuelles_de_credits_sont_centralisees_par_offre() -> None:
     assert get_plan("demo").monthly_ai_credits == 6_500
-    assert get_plan("professional").monthly_ai_credits == 20_000
+    assert get_plan("professional").monthly_ai_credits == 25_000
     assert get_plan("enterprise").monthly_ai_credits is None
 
 
@@ -95,7 +95,7 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     assert plans["base"]["max_voice_agents"] == 1
     assert plans["base"]["max_concurrent_calls"] == 1
     assert plans["professional"]["monthly_price_cad"] == 89.99
-    assert plans["professional"]["included_monthly_credits"] == 20_000
+    assert plans["professional"]["included_monthly_credits"] == 25_000
     assert plans["professional"]["max_selectable_modules"] == 5
     assert plans["professional"]["max_users"] == 10
     assert plans["professional"]["max_sites"] == 3
@@ -104,7 +104,8 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     assert plans["enterprise"]["monthly_price_cad"] == 249.99
     assert plans["enterprise"]["included_monthly_credits"] is None
     assert plans["enterprise"]["requires_sales_contact"] is True
-    assert all(plan["included_monthly_credits"] != 25_000 for plan in catalog["plans"])
+    assert plans["professional"]["included_monthly_credits"] == 25_000
+    assert plans["base"]["included_monthly_credits"] != 25_000
 
     assert {
         (pack["code"], pack["credits"], pack["price_cad"], pack["kind"], pack["included_in_monthly_plan"])

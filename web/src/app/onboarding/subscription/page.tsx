@@ -304,7 +304,7 @@ export default function OnboardingSubscriptionPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span><strong>{t("20 000 crédits IA inclus", "20,000 AI credits included")}</strong> {t("chaque mois", "each month")}</span>
+                  <span><strong>{t("25 000 crédits IA inclus", "25,000 AI credits included")}</strong> {t("chaque mois", "each month")}</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />

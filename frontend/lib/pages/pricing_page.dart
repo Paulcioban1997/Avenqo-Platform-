@@ -397,7 +397,7 @@ class _PricingContent extends StatelessWidget {
       return switch (language) {
         'fr' => const [
           'Jusqu\'à 5 modules IA au choix',
-          '20 000 crédits IA / mois',
+          '25 000 crédits IA / mois',
           'Jusqu\'à 10 utilisateurs',
           'IA Central incluse',
           'Jusqu\'à 2 appels Voice simultanés',
@@ -406,7 +406,7 @@ class _PricingContent extends StatelessWidget {
         ],
         'ro' => const [
           'Până la 5 module AI la alegere',
-          '20 000 credite AI / lună',
+          '25 000 credite AI / lună',
           'Până la 10 utilizatori',
           'IA Central inclus',
           'Până la 2 apeluri Voice simultane',
@@ -415,7 +415,7 @@ class _PricingContent extends StatelessWidget {
         ],
         _ => const [
           'Up to 5 AI modules of your choice',
-          '20,000 AI credits / month',
+          '25,000 AI credits / month',
           'Up to 10 users',
           'Central AI included',
           'Up to 2 concurrent Voice calls',

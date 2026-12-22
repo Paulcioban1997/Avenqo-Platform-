@@ -93,7 +93,7 @@ export default function OnboardingCompletePage() {
   const selectedModules = activationResult?.activated_modules || state.modules?.selected_modules || ["retail", "crm"];
   const planCode = activationResult?.plan_code || state.subscription?.selected_plan || "professional";
   const planName = planCode === "base" ? "Base" : "Professional";
-  const monthlyCredits = planCode === "base" ? "6 500" : "20 000";
+  const monthlyCredits = planCode === "base" ? "6 500" : "25 000";
 
   return (
     <OnboardingWizardLayout

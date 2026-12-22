@@ -570,7 +570,7 @@ export function AccountingView() {
 
   // 4 Simple Tabs + Sub-views
   const [mainTab, setMainTab] = useState<MainTab>("overview");
-  const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">("accountant");
+  const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">("entrepreneur");
   useEffect(() => {
     if (["ledger", "audit", "tax"].includes(mainTab)) setAccountingExperience("accountant");
   }, [mainTab]);
@@ -3840,8 +3840,8 @@ export function AccountingView() {
                 </div>
                 <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
                   {isFr
-                    ? "Approuvez les propositions dans « Transactions & Factures » ou ajoutez une écriture manuelle pour alimenter vos états financiers."
-                    : "Approve proposals in 'Transactions & Invoices' or add a manual entry to populate your official statements."}
+                    ? "Approuvez les propositions dans « Transactions & Reçus » ou ajoutez une écriture manuelle pour alimenter vos états financiers."
+                    : "Approve proposals in 'Transactions & Reçus' or add a manual entry to populate your official statements."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {totalPendingCount > 0 && (

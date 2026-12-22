@@ -475,8 +475,8 @@ describe("Retail inventory rendering", () => {
     fireEvent.click(screen.getByRole("button", { name: /Vue d.ensemble/ }));
     expect(screen.queryByText(/\d{2} \/ 100/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Prévisions" })[0]);
-    expect(await screen.findByText(/Aucune prévision n’est disponible/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prévisions" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aucune prévision n’est disponible/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Modèle Arima-Ensemble v2")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Recommandations" }));
@@ -542,13 +542,13 @@ describe("Retail inventory rendering", () => {
 
     render(
       <LocaleProvider>
-        <RetailIntelligenceView defaultTab="forecasts" />
+        <RetailIntelligenceView defaultTab="overview" />
       </LocaleProvider>,
     );
 
-    expect(await screen.findByText("Moyenne historique hebdomadaire")).toBeInTheDocument();
-    expect(screen.getByText("Week A")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Recommandations" }));
+    expect(screen.queryByRole("button", { name: /Prévisions|Forecasts/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Moyenne historique hebdomadaire")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Recommandations" }));
     expect(await screen.findByText("Les revenus de ce produit progressent — Seasonal item")).toBeInTheDocument();
     expect(screen.getByText("Shopify · Avenqo Retail Test")).toBeInTheDocument();
     expect(screen.queryByText(/product_growth|product_revenue_changed|Review the next purchase order/)).not.toBeInTheDocument();

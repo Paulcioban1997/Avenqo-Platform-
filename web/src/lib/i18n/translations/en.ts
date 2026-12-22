@@ -141,7 +141,7 @@ const en: Translations = {
       {
         tier: "Professional",
         title: "To accelerate",
-        items: ["Exactly 5 AI modules of your choice", "20,000 AI credits included / mo", "Up to 10 users (3 sites)", "IA Central included", "Priority support"],
+        items: ["Exactly 5 AI modules of your choice", "25,000 AI credits included / mo", "Up to 10 users (3 sites)", "IA Central included", "Priority support"],
         action: "Select Professional",
       },
       {

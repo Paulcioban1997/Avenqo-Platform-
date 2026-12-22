@@ -277,7 +277,7 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     assert not schedule_pro.is_blocked
     assert schedule_pro.monthly_price == 89.99
     assert schedule_pro.max_selectable_modules == 5
-    assert schedule_pro.included_ai_credits == 20_000
+    assert schedule_pro.included_ai_credits == 25_000
 
 
 def test_commercial_reconciler_detects_module_overrun_and_blocks(db_session: Session):

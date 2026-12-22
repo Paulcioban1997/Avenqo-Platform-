@@ -141,7 +141,7 @@ const af: Translations = {
       {
         tier: "Professional",
         title: "Om te versnel",
-        items: ["Presies 5 KI-modules van u keuse", "20 000 KI-krediete ingesluit / md", "Tot 10 gebruikers (3 liggings)", "IA Central ingesluit", "Prioriteit ondersteuning"],
+        items: ["Presies 5 KI-modules van u keuse", "25 000 KI-krediete ingesluit / md", "Tot 10 gebruikers (3 liggings)", "IA Central ingesluit", "Prioriteit ondersteuning"],
         action: "Kies Professional",
       },
       {

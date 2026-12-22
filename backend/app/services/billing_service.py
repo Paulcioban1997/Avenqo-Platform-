@@ -290,11 +290,22 @@ class BillingService:
             self._session.add(account)
             self._session.flush()
         elif account.plan_code == "demo":
+            self._retain_acquired_credits_on_plan_change(account, "base")
             account.plan_code = "base"
             if account.company and account.company.subscription_plan == "demo":
                 account.company.subscription_plan = "base"
             self._session.commit()
         return account
+
+    def _retain_acquired_credits_on_plan_change(self, account: BillingAccount, new_plan: str) -> None:
+        """A plan change adopts the new catalog allowance. The same plan keeps acquired credits."""
+
+        if account.plan_code == new_plan or account.acquired_monthly_ai_credits is None:
+            return
+        try:
+            account.acquired_monthly_ai_credits = get_plan(new_plan).monthly_ai_credits
+        except ValueError:
+            account.acquired_monthly_ai_credits = None
 
     def create_checkout(self, company: Company, plan_code: str, interval: str = "month") -> str:
         plan = get_plan(plan_code)
@@ -927,6 +938,7 @@ class BillingService:
                     price_id = str((item.get("price") or {}).get("id") or "")
                     mapped_plan = self._settings.stripe_plan_code(price_id)
                     if mapped_plan:
+                        self._retain_acquired_credits_on_plan_change(account, mapped_plan)
                         account.plan_code = mapped_plan
                         account.company.subscription_plan = mapped_plan
                         break
@@ -967,6 +979,7 @@ class BillingService:
             raise BillingConfigurationError("Exactly one known Avenqo core plan is required")
         account.stripe_customer_id = str(subscription["customer"])
         account.stripe_subscription_id = sub_id
+        self._retain_acquired_credits_on_plan_change(account, plan_code)
         account.plan_code = plan_code
         account.status = str(subscription["status"])
         self._record_trial_start(account, subscription)
@@ -1083,6 +1096,7 @@ class BillingService:
             if account.status not in {"active", "trialing"}:
                 account.status = "active"
             if plan_code:
+                self._retain_acquired_credits_on_plan_change(account, plan_code)
                 account.plan_code = plan_code
                 account.company.subscription_plan = plan_code
             if account.current_period_end is None and values["period_end"] is not None:

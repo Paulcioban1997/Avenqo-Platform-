@@ -39,6 +39,9 @@ class BillingAccount(TimestampMixin, Base):
     cancel_at_period_end: Mapped[bool] = mapped_column(nullable=False, default=False)
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     price_schedule: Mapped[str] = mapped_column(String(32), nullable=False, default="current")
+    # Credits already acquired by an existing Stripe subscription. Null means the
+    # current catalog allowance applies. Existing Professional rows keep 20,000.
+    acquired_monthly_ai_credits: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     company: Mapped["Company"] = relationship()
 

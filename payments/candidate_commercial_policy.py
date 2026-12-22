@@ -31,7 +31,7 @@ class CandidatePlan:
 
 CANDIDATE_PLANS: tuple[CandidatePlan, ...] = (
     CandidatePlan("base", Decimal("39.99"), Decimal("399.99"), 2, 6_500, 10, 3, 1, 2, 250, "standard"),
-    CandidatePlan("professional", Decimal("89.99"), Decimal("899.99"), 5, 20_000, 50, 10, 3, 5, 250, "priority"),
+    CandidatePlan("professional", Decimal("89.99"), Decimal("899.99"), 5, 25_000, 50, 10, 3, 5, 250, "priority"),
     CandidatePlan("enterprise", Decimal("249.99"), Decimal("2499.99"), None, None, None, None, None, None, 250, "contract"),
 )
 

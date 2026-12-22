@@ -141,7 +141,7 @@ const sv: Translations = {
       {
         tier: "Professional",
         title: "För att accelerera",
-        items: ["Exakt 5 valfria AI-moduler", "20 000 AI-krediter ingår / mån", "Upp till 10 användare (3 platser)", "IA Central ingår", "Prioriterad support"],
+        items: ["Exakt 5 valfria AI-moduler", "25 000 AI-krediter ingår / mån", "Upp till 10 användare (3 platser)", "IA Central ingår", "Prioriterad support"],
         action: "Välj Professional",
       },
       {

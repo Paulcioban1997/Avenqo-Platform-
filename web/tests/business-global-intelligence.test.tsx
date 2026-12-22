@@ -57,7 +57,7 @@ describe("company site globe", () => {
 
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/global-intelligence/stream"), expect.anything()));
     fireEvent.click(await screen.findByRole("button", { name: "Atelier Montréal" }));
-    expect(screen.getByText("Canada")).toBeInTheDocument();
+    expect(screen.getAllByText("Canada").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Montréal").length).toBeGreaterThan(0);
     expect(screen.getByText("America/Toronto")).toBeInTheDocument();
     expect(screen.getByText("Heure locale")).toBeInTheDocument();
@@ -71,6 +71,7 @@ describe("company site globe", () => {
         scope: "tenant_company_sites",
         generated_at: "2026-12-05T18:00:00Z",
         workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
+        source_state: { state: "READY", freshness: "LIVE" },
         markers: [{
           id: "company-1",
           name: "Atelier Montréal",

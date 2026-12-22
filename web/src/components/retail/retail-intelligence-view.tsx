@@ -35,6 +35,7 @@ import { SOURCE_SELECTOR_COPY } from "@/lib/i18n/source-selector-copy";
 import { RETAIL_ANOMALY_COPY } from "@/lib/i18n/retail-anomaly-copy";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
+import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { DisplayAmount } from "@/components/common/display-amount";
 import { formatMoney } from "@/lib/money";
@@ -186,7 +187,7 @@ export function RetailIntelligenceView({
   const company = getApplicationCatalog(locale).company;
   const connector = company.connectorHub;
 
-  const [activeTab, setActiveTab] = useState<RetailSubTab>(defaultTab);
+  const [activeTab, setActiveTab] = useState<RetailSubTab>(defaultTab === "forecasts" ? "overview" : defaultTab);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
   const loadRevision = useRef(0);
@@ -204,6 +205,7 @@ export function RetailIntelligenceView({
   const [recommendationsCurrency, setRecommendationsCurrency] = useState<string | null>(null);
   const [recommendationState, setRecommendationState] = useState<string | null>(null);
   const [forecastHorizon, setForecastHorizon] = useState<"7d" | "30d" | "90d">("30d");
+  const [siteMarkers, setSiteMarkers] = useState<EarthMarker[]>([]);
 
   // Search filter
   const [searchFilter, setSearchFilter] = useState("");
@@ -220,7 +222,6 @@ export function RetailIntelligenceView({
         "products",
         "customers",
         "inventory",
-        "forecasts",
         "anomalies",
         "recommendations",
       ].includes(tabParam)
@@ -349,13 +350,26 @@ export function RetailIntelligenceView({
     return () => { disposed = true; loadRevision.current++; window.removeEventListener("avenqo:sources-changed", changed); };
   }, [loadData, tenantName, forecastHorizon]);
 
+  useEffect(() => {
+    let active = true;
+    void apiFetch("/api/v1/global-intelligence/snapshot?mode=global&layers=sites", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const payload = await response.json() as { markers?: EarthMarker[] };
+        if (active) setSiteMarkers(Array.isArray(payload.markers) ? payload.markers : []);
+      })
+      .catch(() => {
+        if (active) setSiteMarkers([]);
+      });
+    return () => { active = false; };
+  }, []);
+
   const navTabs = [
     { id: "overview", label: t.retail.overview, icon: ShoppingBag },
     { id: "sales", label: t.retail.sales, icon: TrendingUp },
     { id: "products", label: t.retail.products, icon: Package },
     { id: "customers", label: t.retail.customers, icon: Users },
     { id: "inventory", label: t.retail.inventory, icon: Warehouse },
-    { id: "forecasts", label: t.retail.forecasts, icon: Sparkles },
     { id: "anomalies", label: t.retail.anomalies, icon: AlertTriangle },
     { id: "recommendations", label: t.retail.recommendations, icon: Lightbulb },
   ];
@@ -396,7 +410,7 @@ export function RetailIntelligenceView({
       } else if (url.pathname.includes("/inventory") || url.searchParams.get("tab") === "inventory") {
         setActiveTab("inventory");
       } else if (url.pathname.includes("/forecasts") || url.searchParams.get("tab") === "forecasts") {
-        setActiveTab("forecasts");
+        setActiveTab("overview");
       } else if (url.pathname.includes("/anomalies") || url.searchParams.get("tab") === "anomalies") {
         setActiveTab("anomalies");
       } else if (url.pathname.includes("/recommendations") || url.searchParams.get("tab") === "recommendations") {
@@ -645,13 +659,6 @@ export function RetailIntelligenceView({
             );
           })()}
 
-          <button
-            onClick={() => setActiveTab("forecasts")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#00D4FF]" />
-            <span>{retail.forecasts}</span>
-          </button>
         </div>
       </div>
 
@@ -724,6 +731,32 @@ export function RetailIntelligenceView({
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4">
+              <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
+                <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Ventes brutes" : "Gross sales"}</div>
+                <div className="mt-1 text-xl font-bold">{salesSummary?.summary ? formatSourceMoney(salesSummary.summary.revenue) : "—"}</div>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
+                <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Remboursements" : "Refunds"}</div>
+                <div className="mt-1 text-sm font-semibold">{locale.startsWith("fr") ? "Non fournis par la source" : "Not provided by the source"}</div>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
+                <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Ventes nettes" : "Net sales"}</div>
+                <div className="mt-1 text-sm font-semibold">{locale.startsWith("fr") ? "Indisponibles sans remboursements" : "Unavailable without refunds"}</div>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
+                <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Transactions" : "Transactions"}</div>
+                <div className="mt-1 text-xl font-bold">{salesSummary?.summary ? salesSummary.summary.orders.toLocaleString(locale) : "—"}</div>
+              </div>
+            </div>
+            <div className="pt-4">
+              <EarthGlobe
+                markers={siteMarkers}
+                ariaLabel={locale.startsWith("fr") ? "Globe des établissements enregistrés" : "Globe of stored establishments"}
+                emptyMessage={locale.startsWith("fr") ? "Aucun établissement n’a de coordonnées enregistrées." : "No establishment has stored coordinates."}
+                fallbackMessage={locale.startsWith("fr") ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
+              />
             </div>
           </AvenqoCard>
         </div>

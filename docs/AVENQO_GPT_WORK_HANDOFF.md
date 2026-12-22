@@ -178,3 +178,50 @@ Failed to type check.
 - Stripe Test Mode non certifié dans cette VM.
 - Login Produits Ero: incident traité par un autre worker, reproduit à 08:47 America/Toronto selon la coordination. Cette passe n’a pas retouché ce compte.
 - NO-GO publication commerciale. NO-GO Production. FULL GREEN non déclaré.
+
+## 33. Reprise du 22 décembre 2026 — sécurité, crédits 25 000 et Cosmic
+
+HEAD de départ de cette passe: `5b38cb4e91f48c9294ed9ed5c09a03e5dfc790f4`. PR mergeable contre `fcf547c1`, état `unstable`. Aucun déploiement. Aucune fusion.
+
+### Pourquoi les Actions n’avaient pas démarré sur `dc6a13c8`
+
+Les workflows `pull_request` vérifient `refs/pull/252/merge`. Tant que la PR était `dirty`, GitHub ne pouvait pas créer cette ref de fusion, donc les runs Actions restaient à zéro. Vercel et GitGuardian, eux, tournent sur le SHA de tête. Après la fusion de Sandbox dans la branche de la PR (`5b38cb4e`), la PR est devenue mergeable et les Actions ont démarré. Aucun workflow n’a été désactivé.
+
+### Native Security Scans sur `5b38cb4e`
+
+Job: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51075951493/job/157708338152
+
+Le journal réel montre `pip-audit -r backend/requirements.txt` : `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
+
+Pillow 13.1.0 est la version corrigée annoncée par l’avis, mais au contrôle du 22 décembre 2026 elle n’est publiée ni sur PyPI ni comme tag GitHub. Le dernier artefact est `13.0.0`. `main` est `13.1.0.dev0`, ce qui reste antérieur à `13.1.0` pour un audit de version. Aucun bump ni ignore n’a été appliqué. Le scan restera en échec tant que Pillow 13.1.0 n’est pas publié.
+
+CrowdStrike Falcon est resté `skipped` faute de licence. Ce n’est pas un PASS Falcon.
+
+Contrôles déjà terminés sur `5b38cb4e` au dernier recontrôle de cette passe: Frontend Web succès, Flutter succès, Secret guard succès, cron Railway succès, SBOM succès, GitGuardian succès (aucun secret, 34 commits). Backend Core était encore en cours sur la suite de validation. Native Security Scans en échec pour la cause Pillow ci-dessus.
+
+### Crédits Professional
+
+Paul a confirmé 25 000 crédits IA inclus dans Professional. Base reste à 6 500. Les prix CAD n’ont pas changé. Le pack `credits_25000` à 69,99 CAD reste un achat séparé, `included_in_monthly_plan=false`.
+
+Les abonnements Stripe déjà liés conservent les crédits déjà acquis via `billing_accounts.acquired_monthly_ai_credits` (migration additive `0117`). Un changement de forfait adopte ensuite l’allocation du nouveau catalogue. Les nouveaux comptes sans valeur acquise utilisent le catalogue, donc 25 000 pour Professional.
+
+### Cosmic Premium Global
+
+Les captures de référence restent illustratives. Aucun chiffre de ces captures n’a été copié dans un écran locataire.
+
+Implémenté dans cette passe, sans déclarer le chantier terminé:
+- le globe 3D existant est conservé;
+- exploration géographique à partir des pays et villes déjà enregistrés, sans coordonnée inventée;
+- le mode Live et le bouton temps réel restent fermés sans fraîcheur `LIVE` ou `NEAR_REALTIME`;
+- le registre comptable s’appelle exactement `Transactions & Reçus`;
+- le grand livre reste dans le mode comptable avancé; le mode entrepreneur est le défaut;
+- Retail n’affiche plus l’onglet de prévisions; les remboursements et le net restent marqués indisponibles tant que la source ne les fournit pas; un mini globe n’affiche que des sites déjà géolocalisés;
+- le sélecteur de secteur permanent a été retiré des paramètres; l’étape de complètement n’apparaît que si le profil doit encore être confirmé, sans présélection d’un secteur inféré.
+
+Restent incomplets: drill-down continent / région / établissement au-delà des champs déjà stockés, séparation complète Historical/Live sur toutes les surfaces, configuration sectorielle automatique versionnée, modes IA classique / à la demande / proactif, et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé.
+
+### Blocages
+
+- Pillow 13.1.0 non publié: le scan CVE Python ne peut pas passer sans affaiblir la porte.
+- Stripe Test Mode non certifié: noms de secrets absents de cette VM.
+- NO-GO publication commerciale. NO-GO Production. FULL GREEN non déclaré.

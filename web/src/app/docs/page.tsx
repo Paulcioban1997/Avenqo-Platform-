@@ -36,8 +36,8 @@ export default function DocsPage() {
       icon: Cpu,
       title: isEn ? "4. AI Credits & Usage Quotas" : "4. Crédits IA & Quotas d'utilisation",
       desc: isEn
-        ? "Every subscription tier includes an AI credit allowance (6,500 credits for Base, 20,000 credits for Professional, custom for Enterprise). Credits power model inference, predictive forecasting, and autonomous workflow actions."
-        : "Chaque formule comprend un volume mensuel de crédits IA (6 500 crédits en Base, 20 000 crédits en Professional, sur mesure en Enterprise). Ces crédits alimentent l'inférence des modèles, les prédictions et les actions automatisées.",
+        ? "Every subscription tier includes an AI credit allowance (6,500 credits for Base, 25,000 credits for Professional, custom for Enterprise). Credits power model inference, predictive forecasting, and autonomous workflow actions."
+        : "Chaque formule comprend un volume mensuel de crédits IA (6 500 crédits en Base, 25 000 crédits en Professional, sur mesure en Enterprise). Ces crédits alimentent l'inférence des modèles, les prédictions et les actions automatisées.",
     },
     {
       icon: Shield,

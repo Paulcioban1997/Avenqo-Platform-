@@ -141,7 +141,7 @@ const id: Translations = {
       {
         tier: "Professional",
         title: "Untuk akselerasi",
-        items: ["Tepat 5 modul AI pilihan Anda", "Termasuk 20.000 kredit AI / bulan", "Hingga 10 pengguna (3 lokasi)", "Termasuk IA Central", "Dukungan prioritas"],
+        items: ["Tepat 5 modul AI pilihan Anda", "Termasuk 25.000 kredit AI / bulan", "Hingga 10 pengguna (3 lokasi)", "Termasuk IA Central", "Dukungan prioritas"],
         action: "Pilih Professional",
       },
       {

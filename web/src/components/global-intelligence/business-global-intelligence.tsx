@@ -98,6 +98,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [heatmap, setHeatmap] = useState(false);
   const [overlays, setOverlays] = useState<OverlayLayer[]>([]);
   const [streamConnected, setStreamConnected] = useState(false);
+  const [countryFocus, setCountryFocus] = useState<string | null>(null);
+  const [cityFocus, setCityFocus] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,8 +159,21 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const markers = useMemo(() => {
     const base = data?.markers ?? [];
     const extra = overlays.flatMap((layer) => data?.overlays?.[layer] ?? []);
-    return [...base, ...extra];
-  }, [data, overlays]);
+    return [...base, ...extra].filter((marker) => {
+      if (countryFocus && marker.country !== countryFocus) return false;
+      if (cityFocus && marker.city !== cityFocus) return false;
+      return true;
+    });
+  }, [cityFocus, countryFocus, data, overlays]);
+  const countriesInScope = useMemo(
+    () => [...new Set((data?.markers ?? []).map((marker) => marker.country).filter(Boolean))].sort(),
+    [data],
+  );
+  const citiesInScope = useMemo(
+    () => [...new Set((data?.markers ?? []).filter((marker) => !countryFocus || marker.country === countryFocus).map((marker) => marker.city).filter((city): city is string => Boolean(city)))].sort(),
+    [countryFocus, data],
+  );
+  const liveFresh = data?.source_state?.freshness === "LIVE" || data?.source_state?.freshness === "NEAR_REALTIME";
   const countries = useMemo(
     () => data?.kpis?.countries ?? new Set(markers.flatMap((marker) => marker.country ? [marker.country] : [])).size,
     [data, markers],
@@ -258,6 +273,30 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       {streamConnected && (
         <p role="status" className="text-xs text-slate-500">{t("Flux cartographique connecté", "Map stream connected")}</p>
       )}
+      {mode === "live" && !liveFresh && (
+        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
+          {t(
+            "Les données en temps réel ne sont pas affichées : aucune connexion fraîche n’est prouvée.",
+            "Real-time data is not shown: no fresh connection is proven.",
+          )}
+        </p>
+      )}
+
+      <nav aria-label={t("Exploration géographique", "Geographic exploration")} className="flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10" onClick={() => { setCountryFocus(null); setCityFocus(null); }}>
+          {t("Monde", "World")}
+        </button>
+        {countriesInScope.map((country) => (
+          <button key={country} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setCityFocus(null); }}>
+            {country}
+          </button>
+        ))}
+        {countryFocus && citiesInScope.map((city) => (
+          <button key={city} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => setCityFocus(city)}>
+            {city}
+          </button>
+        ))}
+      </nav>
 
       <div className="flex flex-wrap gap-2">
         {(["global", "live", "history"] as MapMode[]).map((item) => (
@@ -363,10 +402,14 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               </div>
               <nav aria-label={t("Données de ce site", "Data for this site")} className="space-y-2 pt-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Données de ce site", "Data for this site")}</p>
+                {liveFresh ? (
                 <button type="button" onClick={() => openMode("live")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400">
                   <Radio aria-hidden size={16} className="shrink-0" />
                   <span>{t("Ouvrir les données en temps réel", "Open real-time data")}</span>
                 </button>
+                ) : (
+                  <p className="text-xs text-slate-500">{t("Les données en temps réel restent fermées sans connexion fraîche.", "Real-time data stays closed without a fresh connection.")}</p>
+                )}
                 <button type="button" onClick={() => openMode("history")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
                   <ChartNoAxesCombined aria-hidden size={16} className="shrink-0" />
                   <span>{t("Ouvrir les données historiques", "Open historical data")}</span>

@@ -64,7 +64,7 @@ import {
 
 const LOCKED_PLAN_FIGURES: Record<string, { price: number | null; credits: number | null }> = {
   base: { price: 39.99, credits: 6500 },
-  professional: { price: 89.99, credits: 20000 },
+  professional: { price: 89.99, credits: 25000 },
   enterprise: { price: 249.99, credits: null },
 };
 
@@ -95,7 +95,7 @@ function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
   if (currentPack.credits !== 25000 || currentPack.price_cad !== 69.99) return false;
   if (legacyPack.credits !== 25000 || legacyPack.price_cad !== 25) return false;
   if (catalog.credit_add_ons.some((pack) => pack.credits === 25000 && pack.code !== "credits_25000" && pack.code !== "professional_25000")) return false;
-  if (catalog.plans.some((plan) => plan.included_monthly_credits === 25000)) return false;
+  if (catalog.plans.some((plan) => plan.code !== "professional" && plan.included_monthly_credits === 25000)) return false;
   const alias = catalog.credit_add_on_aliases.find((item) => item.code === "professional_extra");
   if (!alias || alias.canonical_code !== "credits_25000" || alias.kind !== "add_on" || alias.included_in_monthly_plan !== false) return false;
   return catalog.credit_add_on_aliases.every((item) => item.kind === "add_on" && item.included_in_monthly_plan === false);
@@ -1338,8 +1338,8 @@ function CommercialCatalogPanel({
           </div>
           <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
             {t(
-              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les 20 000 crédits inclus chaque mois dans Professional.",
-              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the 20,000 credits included each month in Professional.",
+              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les 25 000 crédits inclus chaque mois dans Professional.",
+              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the 25,000 credits included each month in Professional.",
             )}
           </p>
           {catalog.credit_add_on_aliases.map((alias) => (

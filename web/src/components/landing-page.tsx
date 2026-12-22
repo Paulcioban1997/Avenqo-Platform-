@@ -71,7 +71,7 @@ export function LandingPage() {
       price: proPrice.formatted,
       conversionNote: proPrice.conversionNote,
       period: isEn ? "/ month" : "/ mois",
-      credits: isEn ? "20,000 AI credits included" : "20 000 crédits IA inclus",
+      credits: isEn ? "25,000 AI credits included" : "25 000 crédits IA inclus",
       action: isEn ? "Choose Professional" : "Choisir Professional",
       href: "/signup?plan=professional",
       featured: true,

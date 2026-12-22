@@ -21,7 +21,7 @@ from payments.plans import get_plan
 _PLAN_CREDITS = {
     "base": 6_500,
     "demo": 6_500,
-    "professional": 20_000,
+    "professional": 25_000,
 }
 
 

@@ -141,7 +141,7 @@ const sw: Translations = {
       {
         tier: "Professional",
         title: "Kuharakisha",
-        items: ["Moduli 5 kamili za AI unazochagua", "Salio 20,000 za AI kwa mwezi", "Hadi watumiaji 10 (maeneo 3)", "IA Central imejumuishwa", "Msaada wa kipaumbele"],
+        items: ["Moduli 5 kamili za AI unazochagua", "Salio 25,000 za AI kwa mwezi", "Hadi watumiaji 10 (maeneo 3)", "IA Central imejumuishwa", "Msaada wa kipaumbele"],
         action: "Chagua Professional",
       },
       {
