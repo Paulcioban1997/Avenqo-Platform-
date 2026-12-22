@@ -8,10 +8,12 @@ import {
   companySectorCopy,
   companySectorLabel,
   companySectorOptions,
+  companySubsectorOptions,
+  isCompanySubsectorCode,
   preselectRecommendedModules,
   recommendedModulesForSectors,
 } from "@/lib/sectors/company-sectors";
-import { registrationSector } from "@/components/auth-form";
+import { registrationSector, registrationSubsector } from "@/components/auth-form";
 import { CompanySectorSettings } from "@/components/settings/company-sector-settings";
 import { SectorEmptyGuidance } from "@/components/dashboard/sector-empty-guidance";
 import { INDUSTRY_CATALOG } from "@/components/voice/voice-industry-catalog";
@@ -87,6 +89,18 @@ describe("canonical company sector taxonomy", () => {
     expect(registrationSector("<script>", "fr")).toEqual({ sector_code: "", industry: "" });
     expect(registrationSector("", "fr")).toEqual({ sector_code: "", industry: "" });
     expect(registrationSector(null, "en")).toEqual({ sector_code: "", industry: "" });
+  });
+
+  it("nests a closed subsector list under every sector and requires an explicit choice", () => {
+    for (const sector of COMPANY_SECTORS) {
+      expect(sector.subsectors.length).toBeGreaterThan(0);
+      expect(companySubsectorOptions(sector.code, "fr").length).toBe(sector.subsectors.length);
+    }
+    expect(isCompanySubsectorCode("retail.store", "retail")).toBe(true);
+    expect(isCompanySubsectorCode("retail.store", "auto")).toBe(false);
+    expect(registrationSubsector("retail.store", "retail")).toEqual({ subsector_code: "retail.store" });
+    expect(registrationSubsector("retail.store", "auto")).toEqual({ subsector_code: "" });
+    expect(registrationSubsector("", "retail")).toEqual({ subsector_code: "" });
   });
 });
 

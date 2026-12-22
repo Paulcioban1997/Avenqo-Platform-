@@ -111,6 +111,25 @@ describe("Enterprise Intelligence view", () => {
     expect(dashboardCalls).toHaveLength(1);
   });
 
+  it("hides live alerts and live KPIs unless freshness is proven", async () => {
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/v1/live/dashboard")) {
+        return json({
+          is_live: false,
+          live_status: "idle",
+          kpis: [{ key: "revenue", label_en: "Revenue", label_fr: "Revenus", value: 1200, unit: "currency", currency: "CAD" }],
+          triggered_alerts: [{ id: "alert-1", name: "Live stock drop" }],
+        });
+      }
+      return emptyApi(url);
+    });
+    render(<EnterpriseIntelligenceView />);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    expect(await screen.findByTestId("ei-data-modes")).toBeInTheDocument();
+    expect(screen.queryByText("Live stock drop")).not.toBeInTheDocument();
+    expect(screen.queryByText("1200")).not.toBeInTheDocument();
+  });
+
   it("shows the breakdown empty state when the tenant has no regional or category data", async () => {
     apiFetch.mockImplementation(async (url: string) => emptyApi(url));
     render(<EnterpriseIntelligenceView />);

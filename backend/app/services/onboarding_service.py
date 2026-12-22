@@ -36,7 +36,8 @@ from backend.app.schemas.onboarding import (
     OnboardingStatusResponse,
     OnboardingSubmitRequest,
 )
-from backend.app.services.company_sector_profile import declare_company_sectors, primary_company_sector_code
+from backend.app.services.company_sector_profile import CompanySectorError, declare_company_sectors
+from shared.company_sectors import is_company_sector_code
 from .contract_signature_service import REQUIRED_SAAS_CONTRACTS, ContractSignatureService
 from backend.app.services.module_entitlement_service import (
     ModuleEntitlementError,
@@ -72,21 +73,29 @@ class OnboardingService:
 
     # --- Méthodes existantes préservées pour compatibilité 100% ---
 
-    def _declare_sector(self, tenant: TenantContext, sector_code: object, industry: object) -> None:
-        from shared.company_sectors import is_company_sector_code
-
+    def _declare_sector(
+        self,
+        tenant: TenantContext,
+        sector_code: object,
+        industry: object,
+        subsector_code: object = None,
+    ) -> None:
         text = str(industry or "").strip()
         code = str(sector_code or "").strip().lower()
         if not is_company_sector_code(code):
             return
-        declare_company_sectors(
-            self._session,
-            tenant.company_id,
-            primary_code=code,
-            source="onboarding",
-            custom_name=text or None,
-            actor_user_id=tenant.user_id,
-        )
+        try:
+            declare_company_sectors(
+                self._session,
+                tenant.company_id,
+                primary_code=code,
+                source="onboarding",
+                custom_name=text or None,
+                actor_user_id=tenant.user_id,
+                subsector_code=str(subsector_code or "").strip() or None,
+            )
+        except CompanySectorError as exc:
+            raise ValueError(str(exc)) from exc
 
     def get_status(self, tenant: TenantContext) -> OnboardingStatusResponse:
         return self._to_response(self._get_or_create(tenant), tenant)
@@ -101,7 +110,9 @@ class OnboardingService:
         record.refined_industry = request.refined_industry
         company = self._session.get(Company, tenant.company_id)
         if request.sector_code and not (company and company.sector_code):
-            self._declare_sector(tenant, request.sector_code, request.refined_industry)
+            self._declare_sector(tenant, request.sector_code, request.refined_industry, request.subsector_code)
+        elif request.subsector_code and company and company.sector_code:
+            self._declare_sector(tenant, company.sector_code, request.refined_industry or company.industry, request.subsector_code)
         record.current_step = request.current_step or "complete"
         record.status = OnboardingStatus.COMPLETED
         record.completed_at = datetime.now(timezone.utc)
@@ -373,7 +384,10 @@ class OnboardingService:
             "region": stored_company_info.get("region") or (company.region if company else "Quebec"),
             "timezone": stored_company_info.get("timezone") or (company.timezone if company else "America/Montreal"),
             "industry": (company.industry if company else None) or stored_company_info.get("industry") or "",
-            "sector_code": primary_company_sector_code(self._session, company),
+            "sector_code": company.sector_code if company and is_company_sector_code(company.sector_code) else (
+                stored_company_info.get("sector_code") if is_company_sector_code(stored_company_info.get("sector_code")) else None
+            ),
+            "subsector_code": company.subsector_code if company and company.subsector_code else stored_company_info.get("subsector_code"),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
             "description": stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
@@ -551,7 +565,19 @@ class OnboardingService:
                 if company_info.get("timezone"):
                     company.timezone = str(company_info["timezone"]).strip()
                 if company_info.get("sector_code"):
-                    self._declare_sector(tenant, company_info.get("sector_code"), company_info.get("industry"))
+                    self._declare_sector(
+                        tenant,
+                        company_info.get("sector_code"),
+                        company_info.get("industry"),
+                        company_info.get("subsector_code"),
+                    )
+                elif company_info.get("subsector_code") and company.sector_code:
+                    self._declare_sector(
+                        tenant,
+                        company.sector_code,
+                        company_info.get("industry") or company.industry,
+                        company_info.get("subsector_code"),
+                    )
                     record.refined_industry = company.industry
                 if company_info.get("website"):
                     company.website = str(company_info["website"]).strip()

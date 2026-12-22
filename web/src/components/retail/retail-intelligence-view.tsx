@@ -601,7 +601,7 @@ export function RetailIntelligenceView({
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60">
                     <AlertTriangle size={13} className="text-amber-600" />
-                    <span>{locale.startsWith("fr") ? "Données périmées (Historique CSV)" : "Stale Data (Historical CSV)"}</span>
+                    <span>{locale.startsWith("fr") ? "Données périmées" : "Stale data"}</span>
                   </div>
                   <Link
                     href="/integrations"

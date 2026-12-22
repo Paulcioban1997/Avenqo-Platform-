@@ -2,6 +2,12 @@ import taxonomy from "./company-sector-taxonomy.generated.json";
 
 export type CompanySectorCode = string;
 
+export interface CompanySubsectorDefinition {
+  code: string;
+  sector_code: string;
+  labels: Record<string, string>;
+}
+
 export interface CompanySectorDefinition {
   code: CompanySectorCode;
   engine_sector: string;
@@ -9,6 +15,7 @@ export interface CompanySectorDefinition {
   category: string;
   recommended_modules: string[];
   labels: Record<string, string>;
+  subsectors: CompanySubsectorDefinition[];
 }
 
 export type CompanySectorUiKey = keyof (typeof taxonomy.ui)["en"];
@@ -39,6 +46,34 @@ export function companySectorLabel(code: string | null | undefined, locale: stri
   const sector = getCompanySector(code);
   if (!sector) return code ?? "";
   return sector.labels[catalogLocale(locale)] ?? sector.labels.en;
+}
+
+export function isCompanySubsectorCode(value: unknown, sectorCode?: string | null): boolean {
+  if (typeof value !== "string") return false;
+  for (const sector of COMPANY_SECTORS) {
+    if (sectorCode && sector.code !== sectorCode) continue;
+    if (sector.subsectors.some((item) => item.code === value)) return true;
+  }
+  return false;
+}
+
+export function companySubsectorOptions(sectorCode: string | null | undefined, locale: string): { code: string; label: string }[] {
+  const sector = getCompanySector(sectorCode);
+  if (!sector) return [];
+  const lang = catalogLocale(locale);
+  return sector.subsectors.map((item) => ({
+    code: item.code,
+    label: item.labels[lang] ?? item.labels.en,
+  }));
+}
+
+export function companySubsectorLabel(code: string | null | undefined, locale: string): string {
+  if (!code) return "";
+  for (const sector of COMPANY_SECTORS) {
+    const item = sector.subsectors.find((entry) => entry.code === code);
+    if (item) return item.labels[catalogLocale(locale)] ?? item.labels.en;
+  }
+  return code;
 }
 
 export function companySectorOptions(locale: string): { code: string; label: string; icon: string }[] {

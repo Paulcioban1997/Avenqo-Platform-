@@ -56,7 +56,8 @@ describe("Retail live freshness", () => {
   it("keeps a stale connector out of the Live synchronized badge", async () => {
     stubRetail(retailStatus({ data_freshness: { freshness_status: "STALE" } }));
     render(<LocaleProvider><RetailIntelligenceView /></LocaleProvider>);
-    expect(await screen.findByText("Données périmées (Historique CSV)")).toBeInTheDocument();
+    expect(await screen.findByText("Données périmées")).toBeInTheDocument();
+    expect(screen.queryByText("Données périmées (Historique CSV)")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByText("Connecté et synchronisé")).not.toBeInTheDocument();
     });

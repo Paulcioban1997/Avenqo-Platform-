@@ -155,6 +155,13 @@ class AuthService:
             resolved, method = resolve_company_sector_code(request.industry)
             if method != "fallback":
                 sector_code = resolved
+        if request.subsector_code:
+            from shared.company_subsectors import is_company_subsector_code
+
+            if not sector_code or not is_company_subsector_code(request.subsector_code, sector_code):
+                from backend.app.services.company_sector_profile import CompanySectorError
+
+                raise CompanySectorError("unknown_subsector_code")
         if sector_code:
             declare_company_sectors(
                 self._session,
@@ -164,6 +171,7 @@ class AuthService:
                 source="signup",
                 custom_name=request.industry.strip(),
                 actor_user_id=user.id,
+                subsector_code=request.subsector_code,
             )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
         enterprise = plan_code == "enterprise"

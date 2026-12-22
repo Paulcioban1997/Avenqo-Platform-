@@ -107,6 +107,7 @@ def declare_company_sectors(
     source: str,
     custom_name: str | None = None,
     actor_user_id: UUID | None = None,
+    subsector_code: str | None = None,
 ) -> None:
     """Persist the company's declared sectors. ``secondary_codes=None`` keeps the current ones."""
     if source not in DECLARED_SOURCES:
@@ -165,6 +166,15 @@ def declare_company_sectors(
             row.declared_source = source
 
     company.sector_code = primary_code
+    from shared.company_subsectors import is_company_subsector_code
+
+    chosen_subsector = str(subsector_code or "").strip().lower() or None
+    if chosen_subsector:
+        if not is_company_subsector_code(chosen_subsector, primary_code):
+            raise CompanySectorError("unknown_subsector_code")
+        company.subsector_code = chosen_subsector
+    elif company.subsector_code and not is_company_subsector_code(company.subsector_code, primary_code):
+        company.subsector_code = None
     if declared_text:
         company.industry = declared_text[:120]
     elif resolve_company_sector_code(company.industry)[0] != primary_code:
@@ -181,6 +191,7 @@ def declare_company_sectors(
             safe_metadata={
                 "primary": primary_code,
                 "secondary": [code for code, _engine, primary in desired if not primary],
+                "subsector": company.subsector_code,
                 "source": source,
             },
         ))
@@ -377,8 +388,18 @@ def company_sector_profile(session: Session, company_id: UUID, *, locale: str | 
             kpis.append({**definition, "sector_code": item["engine_sector"]})
 
     taxonomy_version = int(load_taxonomy().get("version") or 1)
+    from shared.company_subsectors import company_subsector_label, is_company_subsector_code
+
+    stored_subsector = (company.subsector_code if company is not None else None) or None
+    if stored_subsector and not is_company_subsector_code(stored_subsector, primary["code"]):
+        stored_subsector = None
     return {
         "primary": primary,
+        "subsector": None if not stored_subsector else {
+            "code": stored_subsector,
+            "sector_code": primary["code"],
+            "label": company_subsector_label(stored_subsector, locale),
+        },
         "secondary": secondary,
         "suggestions": list(suggestions.values()),
         "recommended_modules": modules,

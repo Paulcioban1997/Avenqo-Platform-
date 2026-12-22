@@ -1,9 +1,11 @@
 """Schémas HTTP publics de l'authentification Avenqo."""
 
+from __future__ import annotations
+
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from backend.app.models.base import UserRole
 
@@ -23,6 +25,7 @@ class RegisterRequest(BaseModel):
     industry: str = Field(min_length=2, max_length=120)
     # Canonical code from shared/company_sectors.py; older clients only send `industry`.
     sector_code: str | None = Field(default=None, max_length=64)
+    subsector_code: str | None = Field(default=None, max_length=80)
     secondary_sector_codes: list[str] = Field(default_factory=list, max_length=4)
     website: str | None = Field(default=None, max_length=255)
     public_description: str | None = Field(default=None, max_length=500)
@@ -62,6 +65,26 @@ class RegisterRequest(BaseModel):
         if not is_company_sector_code(code):
             raise ValueError("Unknown sector code")
         return code
+
+    @field_validator("subsector_code", mode="before")
+    @classmethod
+    def validate_subsector_code(cls, value: str | None) -> str | None:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_subsector_code(code):
+            raise ValueError("Unknown subsector code")
+        return code
+
+    @model_validator(mode="after")
+    def validate_subsector_belongs_to_sector(self) -> RegisterRequest:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if self.subsector_code and self.sector_code and not is_company_subsector_code(self.subsector_code, self.sector_code):
+            raise ValueError("Subsector does not belong to the selected sector")
+        return self
 
     @field_validator("secondary_sector_codes", mode="before")
     @classmethod

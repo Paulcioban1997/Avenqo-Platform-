@@ -21,7 +21,20 @@ class CompanySector {
       labels[companySectorLocale(locale)] ?? labels['en'] ?? code;
 }
 
-const String defaultCompanySectorCode = 'retail';
+class CompanySubsector {
+  const CompanySubsector({
+    required this.code,
+    required this.sectorCode,
+    required this.labels,
+  });
+
+  final String code;
+  final String sectorCode;
+  final Map<String, String> labels;
+
+  String label(String locale) =>
+      labels[companySectorLocale(locale)] ?? labels['en'] ?? code;
+}
 
 final Map<String, dynamic> _taxonomy =
     jsonDecode(companySectorTaxonomyJson) as Map<String, dynamic>;
@@ -40,6 +53,20 @@ final List<CompanySector> companySectors = [
     ),
 ];
 
+final List<CompanySubsector> companySubsectors = [
+  for (final raw in (_taxonomy['sectors'] as List<dynamic>).cast<Map<String, dynamic>>())
+    for (final item in ((raw['subsectors'] as List<dynamic>?) ?? const <dynamic>[]).cast<Map<String, dynamic>>())
+      CompanySubsector(
+        code: item['code'] as String,
+        sectorCode: item['sector_code'] as String,
+        labels: (item['labels'] as Map<String, dynamic>).cast<String, String>(),
+      ),
+];
+
+final Map<String, CompanySubsector> _subByCode = {
+  for (final item in companySubsectors) item.code: item,
+};
+
 final Map<String, CompanySector> _byCode = {
   for (final sector in companySectors) sector.code: sector,
 };
@@ -57,6 +84,22 @@ CompanySector? companySector(String? code) => code == null ? null : _byCode[code
 
 String companySectorLabel(String? code, String locale) =>
     companySector(code)?.label(locale) ?? (code ?? '');
+
+bool isCompanySubsectorCode(String? code, [String? sectorCode]) {
+  final item = code == null ? null : _subByCode[code];
+  if (item == null) return false;
+  if (sectorCode == null || sectorCode.isEmpty) return true;
+  return item.sectorCode == sectorCode;
+}
+
+String companySubsectorLabel(String? code, String locale) =>
+    (code == null ? null : _subByCode[code])?.label(locale) ?? (code ?? '');
+
+List<CompanySubsector> companySubsectorsFor(String? sectorCode, String locale) {
+  final items = companySubsectors.where((item) => item.sectorCode == sectorCode).toList();
+  items.sort((a, b) => a.label(locale).toLowerCase().compareTo(b.label(locale).toLowerCase()));
+  return items;
+}
 
 String companySectorCopy(String locale, String key) {
   final ui = _taxonomy['ui'] as Map<String, dynamic>;

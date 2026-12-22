@@ -66,6 +66,8 @@ class Company(TimestampMixin, Base):
     # Canonical primary sector code (shared/company_sectors.py): SaaS metadata
     # readable by the platform role; `industry` keeps the declared wording.
     sector_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Nested under sector_code. Null means the company has not chosen a subsector.
+    subsector_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # classic: no automatic connector analysis. on_demand: owner-triggered only.
     # proactive: scheduler may evaluate due connector datasets.
     ai_analysis_mode: Mapped[str] = mapped_column(

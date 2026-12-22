@@ -15,7 +15,13 @@ import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { resetBrowserSessionRecovery } from "@/lib/api-request";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
-import { companySectorLabel, companySectorOptions, isCompanySectorCode } from "@/lib/sectors/company-sectors";
+import {
+  companySectorLabel,
+  companySectorOptions,
+  companySubsectorOptions,
+  isCompanySectorCode,
+  isCompanySubsectorCode,
+} from "@/lib/sectors/company-sectors";
 
 interface RegistrationPlan {
   code: string;
@@ -60,6 +66,13 @@ export function registrationSector(value: FormDataEntryValue | null, locale: str
   return { sector_code: value, industry: companySectorLabel(value, locale) };
 }
 
+export function registrationSubsector(value: FormDataEntryValue | null, sectorCode: string): { subsector_code: string } {
+  if (!isCompanySubsectorCode(value, sectorCode)) {
+    return { subsector_code: "" };
+  }
+  return { subsector_code: String(value) };
+}
+
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter();
   const isRegister = mode === "register";
@@ -92,6 +105,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [chosenCurrency, setChosenCurrency] = useState(localeDefaults?.currency || "CAD");
   const [chosenModules, setChosenModules] = useState<string[]>([]);
   const [timezone, setTimezone] = useState("");
+  const [chosenSector, setChosenSector] = useState("");
+  const [chosenSubsector, setChosenSubsector] = useState("");
   useEffect(() => {
     if (!isRegister) return;
     const controller = new AbortController();
@@ -173,10 +188,17 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       if (!registrationPlan || registrationPlan.module_limit != null && chosenModules.length > registrationPlan.module_limit) {
         setIsError(true); setMessage(s.genericError); setBusy(false); return;
       }
-      const chosenSector = registrationSector(form.get("sector_code"), locale);
-      if (!chosenSector.sector_code) {
+      const chosen = registrationSector(form.get("sector_code") || chosenSector, locale);
+      const subsector = registrationSubsector(form.get("subsector_code") || chosenSubsector, chosen.sector_code);
+      if (!chosen.sector_code) {
         setIsError(true);
         setMessage(locale.startsWith("fr") ? "Choisissez le secteur de l’entreprise." : "Choose the company sector.");
+        setBusy(false);
+        return;
+      }
+      if (!subsector.subsector_code) {
+        setIsError(true);
+        setMessage(locale.startsWith("fr") ? "Choisissez le sous-secteur de l’entreprise." : "Choose the company subsector.");
         setBusy(false);
         return;
       }
@@ -190,7 +212,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         country: form.get("country") || localeDefaults?.bcp47.split('-').at(-1),
         city: form.get("city"),
         timezone: timezone,
-        ...chosenSector,
+        ...chosen,
+        ...subsector,
         currency_code: form.get("currency_code") || localeDefaults?.currency,
         preferred_language: locale,
         company_size: form.get("company_size") || "1-10",
@@ -413,9 +436,32 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     />
                     <label className="auth-field">
                       <span>{s.industry}</span>
-                      <select name="sector_code" defaultValue="" required>
+                      <select
+                        name="sector_code"
+                        value={chosenSector}
+                        required
+                        onChange={(event) => {
+                          setChosenSector(event.target.value);
+                          setChosenSubsector("");
+                        }}
+                      >
                         <option value="" disabled>{locale === "en" ? "Choose a sector" : "Choisir un secteur"}</option>
                         {companySectorOptions(locale).map((option) => (
+                          <option key={option.code} value={option.code}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="auth-field">
+                      <span>{locale === "en" ? "Subsector" : "Sous-secteur"}</span>
+                      <select
+                        name="subsector_code"
+                        value={chosenSubsector}
+                        required
+                        disabled={!chosenSector}
+                        onChange={(event) => setChosenSubsector(event.target.value)}
+                      >
+                        <option value="" disabled>{locale === "en" ? "Choose a subsector" : "Choisir un sous-secteur"}</option>
+                        {companySubsectorOptions(chosenSector, locale).map((option) => (
                           <option key={option.code} value={option.code}>{option.label}</option>
                         ))}
                       </select>

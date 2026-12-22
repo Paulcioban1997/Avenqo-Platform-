@@ -148,6 +148,7 @@ def test_platform_role_reads_sector_code_but_no_business_rows(sector_pg):
             "SELECT * FROM company_sector_evidence",
             "SELECT industry_code FROM live_industry_profiles",
             "SELECT email FROM companies",
+            "SELECT subsector_code FROM companies",
         ):
             with pytest.raises(DBAPIError) as denied:
                 db.execute(text(forbidden))

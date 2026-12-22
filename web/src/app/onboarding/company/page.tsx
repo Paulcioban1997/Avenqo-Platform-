@@ -26,7 +26,7 @@ import {
   getLocalizedCategory,
   getLocalizedIndustryItem,
 } from "@/components/voice/voice-industry-catalog";
-import { isCompanySectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
+import { companySubsectorOptions, isCompanySectorCode, isCompanySubsectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
 
 const MODULE_BADGES: Record<string, readonly [string, string]> = {
   retail: ["Retail IA", "Retail AI"],
@@ -136,6 +136,7 @@ export default function OnboardingCompanyPage() {
     timezone: "America/Montreal",
     industry: "",
     sector_code: "",
+    subsector_code: "",
     team_size: "1-10",
     website: "",
     description: "",
@@ -161,6 +162,9 @@ export default function OnboardingCompanyPage() {
               timezone: data.company_info.timezone || prev.timezone,
               industry: data.company_info.industry || "",
               sector_code: isCompanySectorCode(data.company_info.sector_code) ? data.company_info.sector_code : prev.sector_code,
+              subsector_code: isCompanySubsectorCode(data.company_info.subsector_code, data.company_info.sector_code)
+                ? data.company_info.subsector_code
+                : prev.subsector_code,
               team_size: data.company_info.team_size || prev.team_size,
               website: data.company_info.website || prev.website,
               description: data.company_info.description || prev.description,
@@ -189,6 +193,7 @@ export default function OnboardingCompanyPage() {
       ...prev,
       industry: isFr ? item.nameFr : item.nameEn,
       sector_code: isCompanySectorCode(item.id) ? item.id : "",
+      subsector_code: "",
     }));
   };
 
@@ -244,6 +249,7 @@ export default function OnboardingCompanyPage() {
     formData.authorized_rep_first_name.trim().length >= 1 &&
     formData.authorized_rep_last_name.trim().length >= 1 &&
     isCompanySectorCode(formData.sector_code) &&
+    isCompanySubsectorCode(formData.subsector_code, formData.sector_code) &&
     formData.industry.trim().length >= 2;
 
   if (isLoading) {
@@ -532,6 +538,32 @@ export default function OnboardingCompanyPage() {
               {t("Choisissez un secteur avant de continuer. Aucun secteur n’est présélectionné.", "Choose a sector before continuing. No sector is preselected.")}
             </p>
           )}
+          {isCompanySectorCode(formData.sector_code) ? (
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-slate-300">
+                {t("Choisissez le sous-secteur de l’entreprise. Aucun sous-secteur n’est présélectionné.", "Choose the company subsector. No subsector is preselected.")}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {companySubsectorOptions(formData.sector_code, locale).map((option) => {
+                  const selected = formData.subsector_code === option.code;
+                  return (
+                    <button
+                      key={option.code}
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, subsector_code: option.code }))}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                        selected
+                          ? "bg-[#0076FF] text-white"
+                          : "bg-slate-900 text-slate-300 border border-white/10 hover:border-white/20"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <div className="border-b border-white/[0.08] pb-6 space-y-4">

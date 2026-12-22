@@ -80,7 +80,7 @@ function DataModesCard({ data }: { data: EnterpriseIntelligenceData }) {
           </Link>
         ))}
       </div>
-      {live && live.triggered_alerts.length > 0 ? (
+      {live?.is_live === true && live.triggered_alerts.length > 0 ? (
         <div className="mt-3">
           <div className="mb-1 text-xs font-semibold">{c.triggeredAlerts}</div>
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">

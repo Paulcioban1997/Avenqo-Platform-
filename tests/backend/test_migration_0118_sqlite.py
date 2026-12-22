@@ -29,8 +29,8 @@ def test_0118_defaults_new_rows_to_classic_and_backfills_existing_as_proactive(s
             "VALUES ('00000000-0000-0000-0000-0000000000bb', 'Existing', 'existing-0118', 'existing@example.test', 'Canada', "
             "'America/Toronto', 'Retail', 'professional', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         ))
-    command.upgrade(config, "head")
-    command.upgrade(config, "head")
+    command.upgrade(config, REVISION)
+    command.upgrade(config, REVISION)
     inspector = inspect(engine)
     assert "ai_analysis_mode" in {column["name"] for column in inspector.get_columns("companies")}
     with engine.connect() as connection:
