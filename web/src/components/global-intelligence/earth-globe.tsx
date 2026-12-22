@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Expand, Minus, Moon, Pause, Play, Plus, Sun } from "lucide-react";
+import { Crosshair, Expand, Minus, Moon, Pause, Play, Plus, Sun } from "lucide-react";
 import * as THREE from "three";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -18,13 +18,40 @@ export interface EarthMarker {
   timezone?: string | null;
 }
 
+export interface EarthArc {
+  id: string;
+  fromLat: number;
+  fromLng: number;
+  toLat: number;
+  toLng: number;
+  kind?: "delivery" | "relation";
+  label?: string;
+  color?: string;
+}
+
+export interface EarthFocusTarget {
+  latitude: number;
+  longitude: number;
+  zoom?: number;
+}
+
 interface EarthGlobeProps {
   markers: EarthMarker[];
+  arcs?: EarthArc[];
+  focusTarget?: EarthFocusTarget | null;
+  showLegend?: boolean;
   ariaLabel: string;
   emptyMessage: string;
   fallbackMessage?: string;
   onSelect?: (marker: EarthMarker) => void;
   className?: string;
+}
+
+function focusAngles(latitude: number, longitude: number) {
+  const direction = earthFixedDirection(latitude, longitude);
+  const yaw = -Math.atan2(direction.x, direction.z);
+  const pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -0.92, 0.92));
+  return { x: THREE.MathUtils.clamp(pitch, -1.15, 1.15), y: yaw };
 }
 
 function globePosition(latitude: number, longitude: number, radius: number) {
@@ -39,6 +66,9 @@ function currentSunDirection(now: Date) {
 
 export function EarthGlobe({
   markers,
+  arcs = [],
+  focusTarget = null,
+  showLegend = false,
   ariaLabel,
   emptyMessage,
   fallbackMessage = "3D rendering is unavailable on this device.",
@@ -47,6 +77,8 @@ export function EarthGlobe({
 }: EarthGlobeProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const globeRef = useRef<THREE.Group | null>(null);
+  const targetRotationRef = useRef<{ x: number; y: number } | null>(null);
   const fittedDistanceRef = useRef(3.25);
   const zoomFactorRef = useRef(1);
   const rotatingRef = useRef(true);
@@ -60,6 +92,18 @@ export function EarthGlobe({
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
+
+  useEffect(() => {
+    if (!focusTarget) {
+      targetRotationRef.current = null;
+      return;
+    }
+    targetRotationRef.current = focusAngles(focusTarget.latitude, focusTarget.longitude);
+    if (typeof focusTarget.zoom === "number" && cameraRef.current) {
+      zoomFactorRef.current = THREE.MathUtils.clamp(focusTarget.zoom, 0.72, 1.65);
+      cameraRef.current.position.z = fittedDistanceRef.current * zoomFactorRef.current;
+    }
+  }, [focusTarget?.latitude, focusTarget?.longitude, focusTarget?.zoom]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
@@ -102,6 +146,7 @@ export function EarthGlobe({
 
     const globe = new THREE.Group();
     globe.rotation.x = THREE.MathUtils.degToRad(-8);
+    globeRef.current = globe;
     scene.add(globe);
 
     const loader = new THREE.TextureLoader();
@@ -200,6 +245,40 @@ export function EarthGlobe({
       markerMeshes.push(halo);
     }
 
+    const arcLines: THREE.Line[] = [];
+    for (const arc of arcs) {
+      if (
+        !Number.isFinite(arc.fromLat) ||
+        !Number.isFinite(arc.fromLng) ||
+        !Number.isFinite(arc.toLat) ||
+        !Number.isFinite(arc.toLng)
+      ) {
+        continue;
+      }
+      const start = globePosition(arc.fromLat, arc.fromLng, 1.025);
+      const end = globePosition(arc.toLat, arc.toLng, 1.025);
+      const distance = start.distanceTo(end);
+      if (distance < 0.001) continue;
+      const mid = start
+        .clone()
+        .add(end)
+        .multiplyScalar(0.5)
+        .normalize()
+        .multiplyScalar(1.025 + Math.min(0.32, distance * 0.24));
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+      const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(48));
+      const arcColor = arc.color ?? (arc.kind === "delivery" ? "#a855f7" : "#22d3ee");
+      const material = new THREE.LineBasicMaterial({
+        color: arcColor,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const line = new THREE.Line(geometry, material);
+      line.userData.arc = arc;
+      globe.add(line);
+      arcLines.push(line);
+    }
+
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let dragging = false;
@@ -275,7 +354,19 @@ export function EarthGlobe({
     let frame = 0;
     let lastSunUpdate = 0;
     const render = (time: number) => {
-      if (rotatingRef.current && !dragging) globe.rotation.y += 0.0007;
+      if (targetRotationRef.current && !dragging) {
+        globe.rotation.x += (targetRotationRef.current.x - globe.rotation.x) * 0.08;
+        const dy = Math.atan2(
+          Math.sin(targetRotationRef.current.y - globe.rotation.y),
+          Math.cos(targetRotationRef.current.y - globe.rotation.y),
+        );
+        globe.rotation.y += dy * 0.08;
+        if (Math.abs(targetRotationRef.current.x - globe.rotation.x) < 0.004 && Math.abs(dy) < 0.004) {
+          targetRotationRef.current = null;
+        }
+      } else if (rotatingRef.current && !dragging) {
+        globe.rotation.y += 0.0007;
+      }
       if (time - lastSunUpdate > 60_000) {
         earthMaterial.uniforms.sunDirection.value.copy(currentSunDirection(new Date()));
         lastSunUpdate = time;
@@ -301,10 +392,15 @@ export function EarthGlobe({
         mesh.geometry.dispose();
         (mesh.material as THREE.Material).dispose();
       }
+      for (const line of arcLines) {
+        line.geometry.dispose();
+        (line.material as THREE.Material).dispose();
+      }
       host.removeChild(renderer.domElement);
       cameraRef.current = null;
+      globeRef.current = null;
     };
-  }, [markers]);
+  }, [markers, arcs]);
 
   const zoom = (delta: number) => {
     const camera = cameraRef.current;
@@ -315,6 +411,16 @@ export function EarthGlobe({
       1.65,
     );
     camera.position.z = fittedDistanceRef.current * zoomFactorRef.current;
+  };
+
+  const recenter = () => {
+    zoomFactorRef.current = 1;
+    if (cameraRef.current) {
+      cameraRef.current.position.z = fittedDistanceRef.current;
+    }
+    targetRotationRef.current = focusTarget
+      ? focusAngles(focusTarget.latitude, focusTarget.longitude)
+      : { x: THREE.MathUtils.degToRad(-8), y: 0 };
   };
 
   return (
@@ -378,6 +484,7 @@ export function EarthGlobe({
       {!webglFailed && <div className="absolute end-4 top-4 flex gap-2">
         <button type="button" onClick={() => zoom(-0.12)} aria-label={label("Zoom avant", "Zoom in")} title={label("Zoom avant", "Zoom in")} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Plus size={16} /></button>
         <button type="button" onClick={() => zoom(0.12)} aria-label={label("Zoom arrière", "Zoom out")} title={label("Zoom arrière", "Zoom out")} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Minus size={16} /></button>
+        <button type="button" onClick={recenter} aria-label={label("Recentrer le globe", "Recenter globe")} title={label("Recentrer le globe", "Recenter globe")} className="rounded-xl border border-white/10 bg-slate-950/70 p-2 text-white backdrop-blur hover:bg-blue-600"><Crosshair size={16} /></button>
         <button type="button" onClick={() => setRotating((value) => {
           rotatingRef.current = !value;
           return !value;
@@ -405,6 +512,30 @@ export function EarthGlobe({
                 : <><Moon aria-hidden className="ms-1.5 inline h-3 w-3 text-indigo-200" /><span className="sr-only"> · {label("Nuit", "Night-time")}</span></>}
             </button>
           ))}
+        </div>
+      )}
+      {showLegend && !webglFailed && (
+        <div
+          aria-label={label("Légende cartographique", "Map legend")}
+          className="absolute bottom-11 start-4 rounded-2xl border border-cyan-300/20 bg-slate-950/75 px-3 py-2 text-[11px] text-cyan-50 backdrop-blur"
+        >
+          <p className="mb-1 font-semibold tracking-wide text-cyan-200">
+            {label("Ventes · Paiements · Livraisons", "Sales · Payments · Deliveries")}
+          </p>
+          <ul className="space-y-1">
+            <li className="flex items-center gap-2">
+              <span aria-hidden className="inline-block size-2 rounded-full bg-cyan-400" />
+              <span>{label("Ventes (transactions)", "Sales (transactions)")}</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span aria-hidden className="inline-block size-2 rounded-full border-2 border-teal-300 bg-transparent" />
+              <span>{label("Paiements (confirmés)", "Payments (confirmed)")}</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span aria-hidden className="inline-block h-0.5 w-3 rounded bg-purple-400" />
+              <span>{label("Livraisons (trajets)", "Deliveries (routes)")}</span>
+            </li>
+          </ul>
         </div>
       )}
       <p className="absolute bottom-3 start-4 rounded-full bg-slate-950/75 px-2 py-0.5 text-[11px] text-slate-300">

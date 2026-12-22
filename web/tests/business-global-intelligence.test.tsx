@@ -145,4 +145,43 @@ describe("company site globe", () => {
     expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
     expect(screen.getByText("Sites enregistrés").parentElement?.parentElement).toHaveTextContent("0");
   });
+
+  it("renders the 3D Earth globe before the 2D activity map as the hero centerpiece", async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        scope: "tenant_company_sites",
+        generated_at: "2026-12-05T18:00:00Z",
+        workspace: {
+          industry: "Retail",
+          timezone: "America/Toronto",
+          city: "Montréal",
+          country: "Canada",
+        },
+        markers: [{
+          id: "company-1",
+          name: "Atelier Montréal",
+          city: "Montréal",
+          country: "Canada",
+          timezone: "America/Toronto",
+          latitude: 45.5017,
+          longitude: -73.5673,
+        }],
+        arcs: [{
+          id: "arc-1",
+          fromLat: 45.5017,
+          fromLng: -73.5673,
+          toLat: 43.6532,
+          toLng: -79.3832,
+          kind: "delivery",
+        }],
+      }),
+    });
+
+    render(<BusinessGlobalIntelligence />);
+
+    const globe = await screen.findByLabelText("Test globe");
+    const flatMap = screen.getByLabelText("Carte interactive des activités autorisées");
+    expect(globe.compareDocumentPosition(flatMap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

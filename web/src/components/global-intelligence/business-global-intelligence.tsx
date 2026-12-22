@@ -6,7 +6,7 @@ import { Building2, ChartNoAxesCombined, Download, Globe2, Moon, Radio, RefreshC
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { EarthGlobe, type EarthMarker } from "./earth-globe";
+import { EarthGlobe, type EarthArc, type EarthMarker } from "./earth-globe";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
 import { TenantActivityMap } from "./tenant-activity-map";
 import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
@@ -38,6 +38,7 @@ interface MarkerResponse {
     country: string;
   };
   markers: CompanySiteMarker[];
+  arcs?: EarthArc[];
   unavailable_layers?: Record<string, string>;
   overlays?: {
     revenue?: CompanySiteMarker[];
@@ -380,27 +381,12 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         <RealMetric icon={<RefreshCw size={18} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
       </div>
 
-      <TenantActivityMap
-        markers={markers.map((marker) => ({
-          id: marker.id,
-          name: marker.name,
-          latitude: marker.latitude,
-          longitude: marker.longitude,
-          layer: marker.layer ?? "sites",
-        }))}
-        selectedId={selected?.id}
-        heatmap={heatmap}
-        ariaLabel={t("Carte interactive des activités autorisées", "Interactive map of authorized activity")}
-        emptyMessage={t(
-          "Aucune coordonnée enregistrée n’est disponible. Aucun marqueur fictif n’est affiché.",
-          "No stored coordinates are available. No fictional marker is displayed.",
-        )}
-        onSelect={(marker) => setSelected(markers.find((item) => item.id === marker.id) ?? null)}
-      />
-
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.7fr)]">
         <EarthGlobe
           markers={markers}
+          arcs={data?.arcs ?? []}
+          focusTarget={selected ? { latitude: selected.latitude, longitude: selected.longitude } : null}
+          showLegend
           ariaLabel={t("Globe interactif des sites de votre entreprise", "Interactive globe of your company’s sites")}
           emptyMessage={t(
             "Aucun site de votre entreprise n’a encore de coordonnées enregistrées. Aucun marqueur fictif n’est affiché.",
@@ -470,6 +456,24 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           )}
         </aside>
       </div>
+
+      <TenantActivityMap
+        markers={markers.map((marker) => ({
+          id: marker.id,
+          name: marker.name,
+          latitude: marker.latitude,
+          longitude: marker.longitude,
+          layer: marker.layer ?? "sites",
+        }))}
+        selectedId={selected?.id}
+        heatmap={heatmap}
+        ariaLabel={t("Carte interactive des activités autorisées", "Interactive map of authorized activity")}
+        emptyMessage={t(
+          "Aucune coordonnée enregistrée n’est disponible. Aucun marqueur fictif n’est affiché.",
+          "No stored coordinates are available. No fictional marker is displayed.",
+        )}
+        onSelect={(marker) => setSelected(markers.find((item) => item.id === marker.id) ?? null)}
+      />
     </section>
   );
 }

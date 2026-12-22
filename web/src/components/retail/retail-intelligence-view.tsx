@@ -753,40 +753,43 @@ export function RetailIntelligenceView({
                 <div className="mt-1 text-xl font-bold">{salesSummary?.summary ? salesSummary.summary.orders.toLocaleString(locale) : "—"}</div>
               </div>
             </div>
-            <div className="pt-4">
-              <EarthGlobe
-                markers={siteMarkers}
-                ariaLabel={locale.startsWith("fr") ? "Globe des établissements enregistrés" : "Globe of stored establishments"}
-                emptyMessage={locale.startsWith("fr") ? "Aucun établissement n’a de coordonnées enregistrées." : "No establishment has stored coordinates."}
-                fallbackMessage={locale.startsWith("fr") ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
-              />
-            </div>
-            <div className="overflow-x-auto pt-4">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="text-slate-500">
-                    <th className="py-2">{locale.startsWith("fr") ? "Commande" : "Order"}</th>
-                    <th className="py-2">{retail.customers}</th>
-                    <th className="py-2 text-right">{retail.sales}</th>
-                    <th className="py-2">{locale.startsWith("fr") ? "Statut" : "Status"}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map((order) => (
-                    <tr key={order.id} className="border-t border-slate-100 dark:border-white/10">
-                      <td className="py-2 font-mono">#{order.order_number}</td>
-                      <td className="py-2">{order.customer_name}</td>
-                      <td className="py-2 text-right">
-                        <DisplayAmount amount={order.total_amount} currency={order.currency} locale={locale} onDate={order.created_at ? order.created_at.slice(0, 10) : null} align="end" />
-                      </td>
-                      <td className="py-2">{order.status}</td>
+            <div className="grid gap-4 pt-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)] xl:items-start">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="text-slate-500">
+                      <th className="py-2">{locale.startsWith("fr") ? "Commande" : "Order"}</th>
+                      <th className="py-2">{retail.customers}</th>
+                      <th className="py-2 text-right">{retail.sales}</th>
+                      <th className="py-2">{locale.startsWith("fr") ? "Statut" : "Status"}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {orders.length === 0 && (
-                <p className="text-xs text-slate-500">{locale.startsWith("fr") ? "Aucune transaction enregistrée." : "No stored transaction."}</p>
-              )}
+                  </thead>
+                  <tbody>
+                    {orders.map((order) => (
+                      <tr key={order.id} className="border-t border-slate-100 dark:border-white/10">
+                        <td className="py-2 font-mono">#{order.order_number}</td>
+                        <td className="py-2">{order.customer_name}</td>
+                        <td className="py-2 text-right">
+                          <DisplayAmount amount={order.total_amount} currency={order.currency} locale={locale} onDate={order.created_at ? order.created_at.slice(0, 10) : null} align="end" />
+                        </td>
+                        <td className="py-2">{order.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {orders.length === 0 && (
+                  <p className="text-xs text-slate-500">{locale.startsWith("fr") ? "Aucune transaction enregistrée." : "No stored transaction."}</p>
+                )}
+              </div>
+              <div className="min-w-0">
+                <EarthGlobe
+                  markers={siteMarkers}
+                  className="h-[320px]"
+                  ariaLabel={locale.startsWith("fr") ? "Globe des établissements enregistrés" : "Globe of stored establishments"}
+                  emptyMessage={locale.startsWith("fr") ? "Aucun établissement n’a de coordonnées enregistrées." : "No establishment has stored coordinates."}
+                  fallbackMessage={locale.startsWith("fr") ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
+                />
+              </div>
             </div>
           </AvenqoCard>
         </div>
