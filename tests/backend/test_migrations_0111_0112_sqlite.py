@@ -78,5 +78,5 @@ def test_downgrade_keeps_business_tables_and_notifications(sqlite_config):
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0117_acquired_monthly_ai_credits"
+            "0118_company_ai_analysis_mode"
         )

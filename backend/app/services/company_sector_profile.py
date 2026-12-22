@@ -30,6 +30,7 @@ from shared.company_sectors import (
     company_sector,
     company_sector_label,
     is_company_sector_code,
+    load_taxonomy,
     resolve_company_sector_code,
 )
 
@@ -375,6 +376,7 @@ def company_sector_profile(session: Session, company_id: UUID, *, locale: str | 
             seen_kpis.add(definition["key"])
             kpis.append({**definition, "sector_code": item["engine_sector"]})
 
+    taxonomy_version = int(load_taxonomy().get("version") or 1)
     return {
         "primary": primary,
         "secondary": secondary,
@@ -383,4 +385,11 @@ def company_sector_profile(session: Session, company_id: UUID, *, locale: str | 
         "suggested_kpis": kpis,
         "needs_confirmation": primary["declared_source"] in {"backfill", "inferred"},
         "max_secondary_sectors": MAX_SECONDARY_SECTORS,
+        "taxonomy_version": taxonomy_version,
+        "config_pack": {
+            "taxonomy_version": taxonomy_version,
+            "recommended_modules": modules,
+            "suggested_kpis": kpis,
+            "activates_unsubscribed_modules": False,
+        },
     }

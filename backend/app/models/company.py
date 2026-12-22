@@ -38,6 +38,10 @@ class Company(TimestampMixin, Base):
             "longitude IS NULL OR longitude BETWEEN -180 AND 180",
             name="ck_company_longitude",
         ),
+        CheckConstraint(
+            "ai_analysis_mode IN ('classic', 'on_demand', 'proactive')",
+            name="ck_company_ai_analysis_mode",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -62,6 +66,14 @@ class Company(TimestampMixin, Base):
     # Canonical primary sector code (shared/company_sectors.py): SaaS metadata
     # readable by the platform role; `industry` keeps the declared wording.
     sector_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # classic: no automatic connector analysis. on_demand: owner-triggered only.
+    # proactive: scheduler may evaluate due connector datasets.
+    ai_analysis_mode: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="classic",
+        server_default=text("'classic'"),
+    )
     website: Mapped[str | None] = mapped_column(String(255), nullable=True)
     public_description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)

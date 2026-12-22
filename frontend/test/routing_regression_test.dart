@@ -447,6 +447,10 @@ void main() {
       await tester.enterText(fields.at(0), 'Avenqo Test');
       await tester.enterText(fields.at(2), '11-50');
       await tester.enterText(fields.at(5), 'billing@avenqo.test');
+      final sectorField = find.byKey(const ValueKey('signup-sector'));
+      await tester.ensureVisible(sectorField);
+      tester.state<FormFieldState<String>>(sectorField).didChange('retail');
+      await tester.pump();
       final continueButton = find.byType(FilledButton);
       await tester.ensureVisible(continueButton);
       await tester.tap(continueButton);

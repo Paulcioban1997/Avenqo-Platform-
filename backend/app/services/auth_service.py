@@ -119,6 +119,7 @@ class AuthService:
             or currency_for_country(request.country),
             subscription_plan=request.plan_code,
             status=CompanyStatus.ACTIVE,
+            ai_analysis_mode="classic",
         )
         user = User(
             company=company,

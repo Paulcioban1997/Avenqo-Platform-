@@ -220,6 +220,9 @@ def test_signup_declares_the_canonical_sector_and_rejects_unknown_codes(api) -> 
     assert profile["primary"]["declared_source"] == "signup"
     assert profile["needs_confirmation"] is False
     assert profile["can_edit"] is True
+    assert profile["taxonomy_version"] == 1
+    assert profile["config_pack"]["activates_unsubscribed_modules"] is False
+    assert profile["config_pack"]["taxonomy_version"] == 1
     assert profile["primary"]["label"] == load_taxonomy()["sectors"][0]["labels"]["fr"]
     company = _company_for(sessions, "garage@sector.ca")
     assert company.sector_code == "auto"

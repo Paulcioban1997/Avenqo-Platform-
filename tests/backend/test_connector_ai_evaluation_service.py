@@ -70,6 +70,7 @@ def _seed_companies(factory, *company_ids) -> None:
                     timezone="America/Toronto",
                     industry="Retail",
                     subscription_plan="professional",
+                    ai_analysis_mode="proactive",
                 )
             )
         session.commit()
@@ -270,6 +271,39 @@ class _ForbiddenDispatcher:
 
     def __getattr__(self, name):
         raise AssertionError(f"dispatcher.{name} must not be touched when nothing is eligible")
+
+
+def test_classic_company_is_not_evaluated_automatically() -> None:
+    factory = _session_factory()
+    company_id = uuid4()
+    _seed_companies(factory, company_id)
+    with factory() as session:
+        session.get(Company, company_id).ai_analysis_mode = "classic"
+        session.add(_evaluation(company_id=company_id, connection_id=uuid4(), dataset_id=uuid4(), generation=1))
+        session.commit()
+
+    assert ConnectorAIEvaluationService(factory, _ForbiddenDispatcher()).run_due() == 0
+    with factory() as session:
+        evaluation = session.scalar(select(ConnectorDatasetEvaluation))
+        assert evaluation is not None
+        assert evaluation.status == DatasetEvaluationStatus.PENDING
+
+
+def test_on_demand_company_runs_only_when_explicitly_requested() -> None:
+    factory = _session_factory()
+    dispatcher = _Dispatcher()
+    company_id = uuid4()
+    _seed_companies(factory, company_id)
+    with factory() as session:
+        session.get(Company, company_id).ai_analysis_mode = "on_demand"
+        session.add(_evaluation(company_id=company_id, connection_id=uuid4(), dataset_id=uuid4(), generation=1))
+        session.commit()
+
+    service = ConnectorAIEvaluationService(factory, dispatcher)
+    assert service.run_due() == 0
+    assert dispatcher.calls == []
+    assert service.run_due_for_company(company_id) == 1
+    assert len(dispatcher.calls) == 1
 
 
 def test_no_company_and_no_work_means_zero_claims_and_no_ai_call() -> None:

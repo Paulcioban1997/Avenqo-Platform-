@@ -107,6 +107,7 @@ def _new_company(session: Session, label: str):
         timezone="America/Toronto",
         industry="Retail",
         subscription_plan="professional",
+        ai_analysis_mode="proactive",
     )
     session.add(company)
     session.flush()

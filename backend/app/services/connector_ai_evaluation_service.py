@@ -67,12 +67,22 @@ class ConnectorAIEvaluationService:
             self._process(company_id, evaluation_id, lease_token)
         return len(claims)
 
+    def run_due_for_company(self, company_id: UUID) -> int:
+        """Run due evaluations for one tenant after an explicit owner request."""
+        claims = self._claim_company(company_id, self._batch_size)
+        for claimed_company_id, evaluation_id, lease_token in claims:
+            self._process(claimed_company_id, evaluation_id, lease_token)
+        return len(claims)
+
     def _company_ids(self) -> list[UUID]:
         session = self._session_factory()
         try:
             ids = list(
                 session.scalars(
-                    select(Company.id).where(Company.status == CompanyStatus.ACTIVE)
+                    select(Company.id).where(
+                        Company.status == CompanyStatus.ACTIVE,
+                        Company.ai_analysis_mode == "proactive",
+                    )
                 ).all()
             )
         finally:

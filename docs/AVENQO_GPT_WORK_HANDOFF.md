@@ -195,7 +195,9 @@ Job `9e9771a6`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/
 
 Job `0eb2a57a`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51080292022/job/157723352560
 
-Les trois journaux réels montrent l’échec de l’étape `Python dependency CVE audit & Bandit High SAST` : `pip-audit -r backend/requirements.txt` rapporte `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Les annotations d’échec sont `Process completed with exit code 1`. L’avertissement Node.js 20 n’est pas la cause. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
+Job `45894833`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51082658366/job/157731610707
+
+Les journaux réels montrent l’échec de l’étape `Python dependency CVE audit & Bandit High SAST` : `pip-audit -r backend/requirements.txt` rapporte `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Les annotations d’échec sont `Process completed with exit code 1`. L’avertissement Node.js 20 n’est pas la cause. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
 
 L’avis GHSA-rr9w-vmjp-9cg9 marque toutes les versions `<= 13.0.0` comme vulnérables. Un retour à Pillow 12 ne corrige donc pas la cause. La version corrigée annoncée est 13.1.0. Au recontrôle du 22 décembre 2026, PyPI et les tags GitHub s’arrêtent à `13.0.0`. `main` est `13.1.0.dev0`, un instantané de développement non publié. Aucun bump vers cet instantané, aucun ignore pip-audit, et aucun affaiblissement du scan n’ont été appliqués.
 
@@ -223,6 +225,19 @@ HEAD live au recontrôle de cette passe: `0eb2a57a`, et non `9e9771a6`. PR merge
 - Vercel `web`, `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox`: succès.
 - CrowdStrike Falcon: `skipped`, pas un PASS.
 - Backend Core: encore en cours sur `Run backend validation suite` au dernier recontrôle de ce SHA. Un nouveau commit remplacera ce HEAD.
+
+### CI sur `45894833`
+
+HEAD live au recontrôle Native Security Scans: `45894833`. PR mergeable contre `fcf547c1`, état `unstable`.
+
+- Native Security Scans: échec. Journal réel du job 157731610707: `pillow 13.0.0` / `CVE-2026-137940`, Fix Versions vide, exit 1. PyPI latest reste `13.0.0`; `https://pypi.org/pypi/Pillow/13.1.0/json` répond 404; le tag GitHub `13.1.0` répond 404. Le scan n’a pas été désactivé, sauté ni affaibli.
+- SBOM, Railway cron, GitGuardian: succès. GitGuardian: aucun secret, 37 commits.
+- Vercel `web`, `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox`: succès.
+- CrowdStrike Falcon: `skipped`, pas un PASS.
+- Frontend Web: succès.
+- Secret guard: succès.
+- Flutter: échec. Journal réel du job 157731830824: `routing_regression_test.dart` cherche `signup-module-retail` après deux clics Continuer, alors que le secteur n’est plus présélectionné et que la validation bloque l’étape. 392 tests ont réussi, 1 a échoué. Le test choisit maintenant un secteur canonique avant de continuer. Aucun secteur par défaut n’a été rétabli.
+- Backend Core était encore en cours au recontrôle de ce SHA. Un commit ultérieur remplacera ce HEAD.
 
 ### Suite Cosmic de cette passe
 
@@ -253,7 +268,9 @@ Implémenté, sans déclarer le chantier terminé:
 - Adobe Commerce, Squarespace, PrestaShop et ShipStation sont `coming_soon` dans le catalogue canonique et le marketplace; le bouton Connecter n’est plus proposé pour ces quatre fiches;
 - le sélecteur de secteur permanent a été retiré des paramètres; l’étape de complètement n’apparaît que si le profil doit encore être confirmé, sans présélection d’un secteur inféré.
 
-Restent incomplets: sous-secteur (la taxonomie n’en a pas), séparation complète Historical/Live sur toutes les surfaces, configuration sectorielle automatique versionnée au-delà de la taxonomie actuelle, modes IA classique / à la demande / proactif avec analyse automatique désactivée par défaut pour les nouvelles entreprises (`CONNECTOR_AI_SCHEDULER_ENABLED` reste vrai par défaut), et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé.
+Les nouvelles entreprises démarrent en mode IA `classic`: aucune analyse automatique des jeux connecteurs. Le propriétaire peut passer à `on_demand` ou `proactive` dans les paramètres. Les entreprises déjà présentes au moment de la migration `0118` restent `proactive` pour conserver le comportement automatique déjà en place. Le profil secteur expose maintenant `taxonomy_version` et un pack de configuration versionné qui recommande des modules sans les activer.
+
+Restent incomplets: sous-secteur (la taxonomie n’en a pas), séparation complète Historical/Live sur toutes les surfaces, et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé. Les paramètres IA ne sont visibles qu’après connexion.
 
 ### Blocages
 
