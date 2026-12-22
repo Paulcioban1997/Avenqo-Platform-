@@ -146,7 +146,7 @@ def test_snapshot_never_invents_coordinates_or_cross_tenant_rows(tmp_path: Path)
     assert "46.8139" not in str(payload)
 
 
-def test_crm_layers_use_stored_addresses_and_live_history_filters(tmp_path: Path):
+def test_crm_layers_use_stored_addresses_and_live_history_filters(tmp_path: Path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'gi-crm.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -198,6 +198,28 @@ def test_crm_layers_use_stored_addresses_and_live_history_filters(tmp_path: Path
         db.commit()
         service = GlobalIntelligenceService(db)
         tenant = TenantContext(company_id=company.id, user_id=uuid4())
+
+        class _Source:
+            source_id = "src-live"
+            last_synchronized_at = now
+
+        class _Retail:
+            def __init__(self, _session):
+                pass
+
+            def context(self, _tenant):
+                return {
+                    "state": "READY",
+                    "source_type": "connector",
+                    "source_id": "src-live",
+                    "selected_source_ids": ["src-live"],
+                    "sources": [_Source()],
+                }
+
+        monkeypatch.setattr(
+            "backend.app.services.global_intelligence_service.RetailSourceService",
+            _Retail,
+        )
         live = service.snapshot(tenant, mode="live", crm_allowed=True)
         history = service.snapshot(tenant, mode="history", crm_allowed=True)
 

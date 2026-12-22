@@ -96,6 +96,32 @@ describe("company site globe", () => {
     expect(onOpenMode).toHaveBeenLastCalledWith("history");
   });
 
+  it("hides live markers until a fresh connection is proven", async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        scope: "tenant_company_sites",
+        generated_at: "2026-12-05T18:00:00Z",
+        workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
+        source_state: { state: "READY", freshness: "STALE" },
+        markers: [{
+          id: "company-1",
+          name: "Atelier Montréal",
+          city: "Montréal",
+          country: "Canada",
+          timezone: "America/Toronto",
+          latitude: 45.5017,
+          longitude: -73.5673,
+        }],
+      }),
+    });
+
+    render(<BusinessGlobalIntelligence />);
+    fireEvent.click(await screen.findByRole("button", { name: "Données en temps réel" }));
+    expect(await screen.findByText(/aucune connexion fraîche/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
+  });
+
   it("shows no marker when the company has no stored site", async () => {
     apiFetch.mockResolvedValue({
       ok: true,

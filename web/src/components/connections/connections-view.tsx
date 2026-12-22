@@ -111,7 +111,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Adobe Commerce (Magento)",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Clients", "Inventaire", "GraphQL"],
     description: "Connecteur haute performance pour instances Magento 2 / Adobe Commerce on-premise et Adobe Commerce Cloud.",
@@ -147,7 +147,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Squarespace Commerce",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Inventaire"],
     description: "Extraction des commandes et inventaires depuis Squarespace Commerce v1 API avec clés sécurisées.",
@@ -165,7 +165,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "PrestaShop",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Clients"],
     description: "Connexion Webservice XML/JSON pour PrestaShop 1.7 et 8.x avec token d'authentification dédié.",
@@ -419,7 +419,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "ShipStation",
     category: "fulfillment",
     categoryLabel: "Logistique & Expédition",
-    availability: "available",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Expéditions", "Numéros de suivi", "Étiquettes d'envoi"],
     description: "Automatisation logistique : envoi des commandes aux transporteurs (Postes Canada, FedEx, UPS) et mise à jour des suivis.",
@@ -1315,6 +1315,8 @@ export function ConnectionsView() {
                     >
                       {connector.sync}
                     </button>
+                  ) : item.availability === "coming_soon" ? (
+                    <span className="text-[11px] font-semibold text-slate-400">{connector.comingSoon}</span>
                   ) : item.key === "shopify" ? (
                     <button
                       onClick={async () => {

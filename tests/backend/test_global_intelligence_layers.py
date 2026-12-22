@@ -203,11 +203,33 @@ def test_shopify_and_woocommerce_keep_provider_coordinates_and_drop_invalid_ones
     assert "customer_latitude" not in country_only
 
 
-def test_history_mode_excludes_fresh_orders_and_live_excludes_old_orders(tmp_path: Path):
+def test_history_mode_excludes_fresh_orders_and_live_excludes_old_orders(tmp_path: Path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'gi-modes.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     now = datetime.now(timezone.utc)
+
+    class _Source:
+        source_id = "src-live"
+        last_synchronized_at = now
+
+    class _Retail:
+        def __init__(self, _session):
+            pass
+
+        def context(self, _tenant):
+            return {
+                "state": "READY",
+                "source_type": "connector",
+                "source_id": "src-live",
+                "selected_source_ids": ["src-live"],
+                "sources": [_Source()],
+            }
+
+    monkeypatch.setattr(
+        "backend.app.services.global_intelligence_service.RetailSourceService",
+        _Retail,
+    )
     with factory() as db:
         company = _company()
         db.add(company)
@@ -294,6 +316,15 @@ def test_ready_source_with_old_sync_is_marked_stale(tmp_path: Path, monkeypatch)
     assert payload["source_state"]["state"] == "READY"
     assert payload["source_state"]["freshness"] == "STALE"
     assert payload["source_state"]["last_synchronized_at"]
+
+    with factory() as db:
+        live = GlobalIntelligenceService(db).snapshot(
+            TenantContext(company_id=company.id, user_id=uuid4()),
+            mode="live",
+            layers=["sites"],
+        )
+    assert live["markers"] == []
+    assert live["kpis"]["marker_count"] == 0
 
 
 def test_overlays_use_stored_coordinates_and_amounts_only(tmp_path: Path):

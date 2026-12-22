@@ -8,7 +8,6 @@ import {
   Package,
   Users,
   Warehouse,
-  Sparkles,
   AlertTriangle,
   Lightbulb,
   ArrowRight,
@@ -24,8 +23,8 @@ import {
   ExternalLink,
   Store,
 } from "lucide-react";
-import { AvenqoCard, MetricCard, StatusBadge } from "@/components/ui/avenqo-card";
-import { TableSkeleton, KPISkeleton, ChartSkeleton } from "@/components/ui/skeleton";
+import { AvenqoCard, StatusBadge } from "@/components/ui/avenqo-card";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { EmptyState } from "@/components/ui/status-states";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -46,7 +45,6 @@ export type RetailSubTab =
   | "products"
   | "customers"
   | "inventory"
-  | "forecasts"
   | "anomalies"
   | "recommendations";
 
@@ -187,7 +185,7 @@ export function RetailIntelligenceView({
   const company = getApplicationCatalog(locale).company;
   const connector = company.connectorHub;
 
-  const [activeTab, setActiveTab] = useState<RetailSubTab>(defaultTab === "forecasts" ? "overview" : defaultTab);
+  const [activeTab, setActiveTab] = useState<RetailSubTab>(defaultTab);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
   const loadRevision = useRef(0);
@@ -204,7 +202,6 @@ export function RetailIntelligenceView({
   const [recommendations, setRecommendations] = useState<RetailRecommendation[]>([]);
   const [recommendationsCurrency, setRecommendationsCurrency] = useState<string | null>(null);
   const [recommendationState, setRecommendationState] = useState<string | null>(null);
-  const [forecastHorizon, setForecastHorizon] = useState<"7d" | "30d" | "90d">("30d");
   const [siteMarkers, setSiteMarkers] = useState<EarthMarker[]>([]);
 
   // Search filter
@@ -256,7 +253,7 @@ export function RetailIntelligenceView({
           return null;
         }
       };
-      const salesPeriodKey = forecastHorizon === "7d" ? "last_7_days" : forecastHorizon === "90d" ? "last_90_days" : "last_30_days";
+      const salesPeriodKey = "last_30_days";
       const [statusRes, prodRes, ordRes, custRes, invRes, salesRes, recommendationsRes] = await Promise.all([
         loadResource("/api/v1/retail/status"),
         loadResource("/api/v1/retail/products?limit=100"),
@@ -340,7 +337,7 @@ export function RetailIntelligenceView({
     } finally {
       if (revision === loadRevision.current) setIsLoading(false);
     }
-  }, [forecastHorizon]);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -348,7 +345,7 @@ export function RetailIntelligenceView({
     const changed = () => { void loadData(); };
     window.addEventListener("avenqo:sources-changed", changed);
     return () => { disposed = true; loadRevision.current++; window.removeEventListener("avenqo:sources-changed", changed); };
-  }, [loadData, tenantName, forecastHorizon]);
+  }, [loadData, tenantName]);
 
   useEffect(() => {
     let active = true;
@@ -409,8 +406,6 @@ export function RetailIntelligenceView({
         setActiveTab("sales");
       } else if (url.pathname.includes("/inventory") || url.searchParams.get("tab") === "inventory") {
         setActiveTab("inventory");
-      } else if (url.pathname.includes("/forecasts") || url.searchParams.get("tab") === "forecasts") {
-        setActiveTab("overview");
       } else if (url.pathname.includes("/anomalies") || url.searchParams.get("tab") === "anomalies") {
         setActiveTab("anomalies");
       } else if (url.pathname.includes("/recommendations") || url.searchParams.get("tab") === "recommendations") {
@@ -421,8 +416,6 @@ export function RetailIntelligenceView({
       if (route.includes("products")) setActiveTab("products");
     }
   };
-  const forecast = salesSummary?.forecast ?? null;
-  const forecastPoints = forecast?.points ?? [];
   const catalog = getApplicationCatalog(locale);
   const anomalyCopy = RETAIL_ANOMALY_COPY[locale];
 
@@ -514,14 +507,6 @@ export function RetailIntelligenceView({
     }
     return anomalyCopy.explanation;
   };
-  const maxForecastValue = Math.max(1, ...forecastPoints.map((point) => Math.abs(point.value)));
-  const forecastMethodLabel = forecast?.method === "trained_model"
-    ? retail.forecastMethodModel
-    : forecast?.method === "historical_weekly_mean"
-      ? retail.forecastMethodHistorical
-      : forecast?.method === "historical_chronological_forecast"
-        ? (locale.startsWith("fr") ? "Projection chronologique (historique importé)" : "Chronological projection (historical dataset)")
-        : retail.forecasts;
   const sourceCurrency = salesSummary?.currency || recommendationsCurrency || "";
   const formatSourceMoney = (value: number) => sourceCurrency
     ? formatMoney(value, sourceCurrency, locale, 0)
@@ -550,7 +535,7 @@ export function RetailIntelligenceView({
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
-            {t.retail.forecastDescription}
+            {locale.startsWith("fr") ? "Ventes, stocks et transactions enregistrés de votre entreprise." : "Stored sales, inventory, and transactions for your company."}
           </p>
           {retailStatus?.source_context?.state === "READY" && selectedSourceName && (
             <p className="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
@@ -758,6 +743,33 @@ export function RetailIntelligenceView({
                 fallbackMessage={locale.startsWith("fr") ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
               />
             </div>
+            <div className="overflow-x-auto pt-4">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-slate-500">
+                    <th className="py-2">{locale.startsWith("fr") ? "Commande" : "Order"}</th>
+                    <th className="py-2">{retail.customers}</th>
+                    <th className="py-2 text-right">{retail.sales}</th>
+                    <th className="py-2">{locale.startsWith("fr") ? "Statut" : "Status"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => (
+                    <tr key={order.id} className="border-t border-slate-100 dark:border-white/10">
+                      <td className="py-2 font-mono">#{order.order_number}</td>
+                      <td className="py-2">{order.customer_name}</td>
+                      <td className="py-2 text-right">
+                        <DisplayAmount amount={order.total_amount} currency={order.currency} locale={locale} onDate={order.created_at ? order.created_at.slice(0, 10) : null} align="end" />
+                      </td>
+                      <td className="py-2">{order.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {orders.length === 0 && (
+                <p className="text-xs text-slate-500">{locale.startsWith("fr") ? "Aucune transaction enregistrée." : "No stored transaction."}</p>
+              )}
+            </div>
           </AvenqoCard>
         </div>
       )}
@@ -890,7 +902,7 @@ export function RetailIntelligenceView({
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50/80 dark:bg-[#060B13]/60 border-b border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-semibold">
-                      <th className="py-3 px-4">{t.crm.tabs.appointments}</th>
+                      <th className="py-3 px-4">{locale.startsWith("fr") ? "Commande" : "Order"}</th>
                       <th className="py-3 px-4">{retail.customers}</th>
                       <th className="py-3 px-4 text-right">{retail.sales}</th>
                       <th className="py-3 px-4 text-center">{integrations.statusConnected}</th>
@@ -925,7 +937,7 @@ export function RetailIntelligenceView({
             <AvenqoCard variant="default" className="p-8">
               <EmptyState
                 title={retail.noData}
-                description="Connectez votre boutique en ligne pour importer vos ventes et calculer vos prévisions d'encaissements."
+                description="Connectez votre boutique en ligne pour importer vos ventes enregistrées."
                 actionLabel="Connecter ma boutique"
                 onAction={() => {
                   window.location.href = "/integrations";
@@ -1071,152 +1083,6 @@ export function RetailIntelligenceView({
             </AvenqoCard>
           )}
         </div>
-      )}
-
-      {/* Tab 6: Demand Forecast Module */}
-      {activeTab === "forecasts" && (
-        isLoading ? (
-          <ChartSkeleton />
-        ) : forecast ? (
-          <AvenqoCard variant="default" className="space-y-5 p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 dark:border-white/[0.06] pb-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-[#F4F7FB]">
-                  {retail.forecasts}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {forecastMethodLabel}
-                </p>
-              </div>
-
-              {/* Horizon Switcher (7j, 30j, 90j) */}
-              <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-[#111D3D] border border-slate-200/80 dark:border-white/[0.08] text-xs">
-                  <button
-                    onClick={() => setForecastHorizon("7d")}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                      forecastHorizon === "7d"
-                        ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                        : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    7 {locale.startsWith("fr") ? "jours" : "days"}
-                  </button>
-                  <button
-                    onClick={() => setForecastHorizon("30d")}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                      forecastHorizon === "30d"
-                        ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                        : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    30 {locale.startsWith("fr") ? "jours" : "days"}
-                  </button>
-                  <button
-                    onClick={() => setForecastHorizon("90d")}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                      forecastHorizon === "90d"
-                        ? "bg-white dark:bg-[#172652] text-slate-900 dark:text-[#F4F7FB] shadow-2xs"
-                        : "text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    90 {locale.startsWith("fr") ? "jours" : "days"}
-                  </button>
-                </div>
-              </div>
-
-              {/* Forecast Totals (Revenue + Orders) */}
-              <div className="flex items-center gap-6">
-                <div className="text-right">
-                  <div className="text-xl font-bold text-slate-900 dark:text-[#F4F7FB]">
-                    {sourceCurrency
-                      ? <DisplayAmount amount={forecast.forecasted_total} currency={sourceCurrency} locale={locale} align="end" />
-                      : formatSourceMoney(forecast.forecasted_total)}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                    {retail.sales}
-                  </div>
-                </div>
-                {forecast.forecasted_orders != null && (
-                  <div className="text-right pl-4 border-l border-slate-200 dark:border-white/[0.08]">
-                    <div className="text-xl font-bold text-[#0076FF] dark:text-[#00D4FF]">
-                      {forecast.forecasted_orders.toLocaleString(locale)}
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                      {locale.startsWith("fr") ? "Commandes prévues" : "Projected orders"}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Historical Context Badge / Alert */}
-            {forecast.historical_context && (
-              <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 text-blue-800 dark:text-blue-300 text-xs">
-                <Sparkles className="w-4 h-4 text-[#0076FF] shrink-0" />
-                <span className="font-medium">{forecast.historical_context}</span>
-              </div>
-            )}
-
-            {forecastPoints.length > 0 ? (
-              <div className="space-y-4">
-                <div className="flex h-56 items-end gap-3 pt-6">
-                  {forecastPoints.map((point) => {
-                    const hasBounds = point.lower_bound != null && point.upper_bound != null;
-                    const isNumericPeriod = /^\d+$/.test(point.period);
-                    const isWeekGranularity = forecast?.granularity === "week";
-                    const periodLabel = isWeekGranularity && isNumericPeriod
-                      ? (locale.startsWith("fr") ? `Semaine ${point.period}` : `Week ${point.period}`)
-                      : point.period;
-                    const tooltipText = [
-                      periodLabel,
-                      `${locale.startsWith("fr") ? "Chiffre d'affaires prévu, devise d'origine" : "Forecast sales, original currency"}: ${formatSourceMoney(point.value)}`,
-                      hasBounds ? `${locale.startsWith("fr") ? "Intervalle estimé (±1.96 σ), devise d'origine" : "Estimated interval (±1.96 σ), original currency"}: [${formatSourceMoney(point.lower_bound!)} – ${formatSourceMoney(point.upper_bound!)}]` : null,
-                      point.orders_volume != null ? `Volume: ${point.orders_volume} commandes` : null,
-                    ].filter(Boolean).join("\n");
-
-                    return (
-                      <div key={point.period} className="flex h-full flex-1 flex-col items-center justify-end gap-2 group relative">
-                        <div
-                          className="w-full max-w-14 rounded-t bg-gradient-to-t from-[#0076FF] to-[#00D4FF] hover:opacity-90 transition-all cursor-pointer relative"
-                          style={{ height: `${Math.max(8, Math.abs(point.value) / maxForecastValue * 100)}%` }}
-                          title={tooltipText}
-                        >
-                          {point.orders_volume != null && (
-                            <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-mono font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {point.orders_volume} cmd
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-xs font-medium text-slate-600 dark:text-[#94A3B8] text-center whitespace-nowrap">
-                          {periodLabel}
-                        </span>
-                        {hasBounds && (
-                          <span className="text-[9px] text-slate-400 font-mono -mt-1 hidden sm:inline">
-                            ±{formatSourceMoney(Math.round((point.upper_bound! - point.lower_bound!) / 2))}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-500 dark:text-[#94A3B8]">
-                {retail.forecastUnavailable}
-              </p>
-            )}
-          </AvenqoCard>
-        ) : (
-          <EmptyState
-            title={retail.forecasts}
-            description={
-              salesSummary?.forecast_unavailable_reason === "insufficient_weekly_history"
-                ? retail.forecastNeedHistory
-                : retail.forecastUnavailable
-            }
-          />
-        )
       )}
 
       {/* Tab 7: Anomalies & Stock Alerts */}

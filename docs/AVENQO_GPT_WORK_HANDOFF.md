@@ -187,17 +187,25 @@ HEAD de départ de cette passe: `5b38cb4e91f48c9294ed9ed5c09a03e5dfc790f4`. PR m
 
 Les workflows `pull_request` vérifient `refs/pull/252/merge`. Tant que la PR était `dirty`, GitHub ne pouvait pas créer cette ref de fusion, donc les runs Actions restaient à zéro. Vercel et GitGuardian, eux, tournent sur le SHA de tête. Après la fusion de Sandbox dans la branche de la PR (`5b38cb4e`), la PR est devenue mergeable et les Actions ont démarré. Aucun workflow n’a été désactivé.
 
-### Native Security Scans sur `5b38cb4e`
+### Native Security Scans
 
-Job: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51075951493/job/157708338152
+Job `5b38cb4e`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51075951493/job/157708338152
 
-Le journal réel montre `pip-audit -r backend/requirements.txt` : `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
+Job `9e9771a6`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51078035305/job/157715514121
 
-Pillow 13.1.0 est la version corrigée annoncée par l’avis, mais au contrôle du 22 décembre 2026 elle n’est publiée ni sur PyPI ni comme tag GitHub. Le dernier artefact est `13.0.0`. `main` est `13.1.0.dev0`, ce qui reste antérieur à `13.1.0` pour un audit de version. Aucun bump ni ignore n’a été appliqué. Le scan restera en échec tant que Pillow 13.1.0 n’est pas publié.
+Les deux journaux réels montrent l’échec de l’étape `Python dependency CVE audit & Bandit High SAST` : `pip-audit -r backend/requirements.txt` rapporte `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Les annotations d’échec sont `Process completed with exit code 1`. L’avertissement Node.js 20 n’est pas la cause. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
+
+L’avis GHSA-rr9w-vmjp-9cg9 marque toutes les versions `<= 13.0.0` comme vulnérables. Un retour à Pillow 12 ne corrige donc pas la cause. La version corrigée annoncée est 13.1.0. Au recontrôle du 22 décembre 2026, PyPI et les tags GitHub s’arrêtent à `13.0.0`. `main` est `13.1.0.dev0`, un instantané de développement non publié. Aucun bump vers cet instantané, aucun ignore pip-audit, et aucun affaiblissement du scan n’ont été appliqués.
 
 CrowdStrike Falcon est resté `skipped` faute de licence. Ce n’est pas un PASS Falcon.
 
-Contrôles déjà terminés sur `5b38cb4e` au dernier recontrôle de cette passe: Frontend Web succès, Flutter succès, Secret guard succès, cron Railway succès, SBOM succès, GitGuardian succès (aucun secret, 34 commits). Backend Core était encore en cours sur la suite de validation. Native Security Scans en échec pour la cause Pillow ci-dessus.
+### CI sur `9e9771a6`
+
+- Native Security Scans: échec, cause Pillow ci-dessus.
+- Frontend Web: échec. Journal réel: `web/tests/accounting-mode-resume.test.tsx` cherche l’onglet `General Ledger` alors que le mode Entrepreneur, devenu le défaut, masque le grand livre. Le test ouvre maintenant le mode Comptable avant cet onglet. Le grand livre n’a pas été supprimé.
+- Flutter, Secret guard, cron Railway, SBOM, GitGuardian: succès. GitGuardian: aucun secret, 35 commits.
+- Vercel `web`, `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox`: succès.
+- Backend Core était encore en cours (Pyright) au recontrôle. Ce SHA sera remplacé par le commit suivant. Ne pas traiter Backend Core de `9e9771a6` comme preuve du nouveau HEAD.
 
 ### Crédits Professional
 
@@ -209,16 +217,18 @@ Les abonnements Stripe déjà liés conservent les crédits déjà acquis via `b
 
 Les captures de référence restent illustratives. Aucun chiffre de ces captures n’a été copié dans un écran locataire.
 
-Implémenté dans cette passe, sans déclarer le chantier terminé:
+Implémenté, sans déclarer le chantier terminé:
 - le globe 3D existant est conservé;
-- exploration géographique à partir des pays et villes déjà enregistrés, sans coordonnée inventée;
-- le mode Live et le bouton temps réel restent fermés sans fraîcheur `LIVE` ou `NEAR_REALTIME`;
+- exploration Monde → continent dérivé du pays enregistré → pays → région seulement si une province ou un état est déjà stocké → ville → établissement;
+- le mode Live de la carte n’affiche plus de marqueur sans fraîcheur prouvée (`LIVE`, `NEAR_REALTIME` ou `SYNCED`); une source `STALE` vide la carte côté serveur et côté écran;
 - le registre comptable s’appelle exactement `Transactions & Reçus`;
 - le grand livre reste dans le mode comptable avancé; le mode entrepreneur est le défaut;
-- Retail n’affiche plus l’onglet de prévisions; les remboursements et le net restent marqués indisponibles tant que la source ne les fournit pas; un mini globe n’affiche que des sites déjà géolocalisés;
+- `/retail` n’a plus de surface de prévisions; la vue d’ensemble montre ventes brutes, remboursements et net seulement si la source les fournit, le nombre de transactions, une table des commandes enregistrées, et un mini globe des sites déjà géolocalisés;
+- le tableau de bord Live Retail, seulement si `is_live` est vrai, montre ventes brutes, remboursements, ventes nettes, transactions, une table des événements réels, et le mini globe;
+- Adobe Commerce, Squarespace, PrestaShop et ShipStation sont `coming_soon` dans le catalogue canonique et le marketplace; le bouton Connecter n’est plus proposé pour ces quatre fiches;
 - le sélecteur de secteur permanent a été retiré des paramètres; l’étape de complètement n’apparaît que si le profil doit encore être confirmé, sans présélection d’un secteur inféré.
 
-Restent incomplets: drill-down continent / région / établissement au-delà des champs déjà stockés, séparation complète Historical/Live sur toutes les surfaces, configuration sectorielle automatique versionnée, modes IA classique / à la demande / proactif, et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé.
+Restent incomplets: sous-secteur, séparation complète Historical/Live sur toutes les surfaces, configuration sectorielle automatique versionnée au-delà de la taxonomie actuelle, modes IA classique / à la demande / proactif avec analyse automatique désactivée par défaut, et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé.
 
 ### Blocages
 

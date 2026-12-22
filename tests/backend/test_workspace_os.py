@@ -282,6 +282,8 @@ def test_marketplace_marks_etsy_partner_approval_and_outlook_available(auth_envi
     assert etsy["availability"] == "partner_approval_pending"
     assert outlook["availability"] == "available"
     assert next(item for item in catalog["connectors"] if item["key"] == "shopify")["availability"] == "available"
+    for key in ("adobe_commerce", "squarespace_commerce", "prestashop", "shipstation"):
+        assert next(item for item in catalog["connectors"] if item["key"] == key)["availability"] == "coming_soon"
 
 
 def test_mfa_enroll_confirm_and_login(auth_environment, non_sensitive_test_password):

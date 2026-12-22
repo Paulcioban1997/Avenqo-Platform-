@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models.company import Company
+from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.commerce_connection import NormalizedCommerceRecord
 from backend.app.models.crm import CRMAddress, CRMAppointment, CRMClient, CRMLead
 from backend.app.models.tax_intelligence import TaxEstablishment
@@ -72,7 +73,16 @@ def stored_coords_from_mapping(payload: Any) -> tuple[float, float] | None:
     return None
 
 
-def stored_company_site_marker(company: Company) -> dict[str, Any] | None:
+def _stored_region(*values: object) -> str | None:
+    for value in values:
+        if isinstance(value, str):
+            text = value.strip()
+            if text:
+                return text
+    return None
+
+
+def stored_company_site_marker(company: Company, region: str | None = None) -> dict[str, Any] | None:
     coords = _finite_coord(company.latitude, company.longitude)
     if coords is None:
         return None
@@ -88,6 +98,7 @@ def stored_company_site_marker(company: Company) -> dict[str, Any] | None:
         "longitude": longitude,
         "precision": company.location_precision or "city_center",
         "street": None,
+        "region": region,
     }
 
 
@@ -114,6 +125,7 @@ def _address_marker(
         "longitude": longitude,
         "precision": "stored_address",
         "street": address.street,
+        "region": _stored_region(address.state_province),
     }
 
 
@@ -136,6 +148,7 @@ def _lead_marker(lead: CRMLead, timezone_name: str | None) -> dict[str, Any] | N
         "longitude": longitude,
         "precision": "stored_address",
         "street": extra.get("street") if isinstance(extra.get("street"), str) else None,
+        "region": _stored_region(extra.get("region"), extra.get("state"), extra.get("province"), extra.get("state_province")),
     }
 
 
@@ -216,7 +229,16 @@ class GlobalIntelligenceService:
         unavailable: dict[str, str] = {}
 
         if "sites" in requested:
-            site = stored_company_site_marker(company)
+            legal = self._session.scalar(
+                select(CompanyLegalProfile).where(CompanyLegalProfile.company_id == company.id)
+            )
+            site = stored_company_site_marker(
+                company,
+                _stored_region(
+                    legal.registered_address_state_province if legal is not None else None,
+                    legal.province_state if legal is not None else None,
+                ),
+            )
             if site:
                 markers.append(site)
 
@@ -247,6 +269,48 @@ class GlobalIntelligenceService:
                 unavailable[layer] = "no_stored_coordinates"
 
         source_state = self._source_state(tenant)
+        live_fresh = source_state.get("freshness") in {"LIVE", "NEAR_REALTIME", "SYNCED"}
+        if normalized_mode == "live" and not live_fresh:
+            markers = []
+            overlays = {
+                "revenue": [],
+                "sales": [],
+                "zones": [],
+                "unavailable": {
+                    "revenue": "live_connection_not_fresh",
+                    "sales": "live_connection_not_fresh",
+                    "zones": "live_connection_not_fresh",
+                },
+            }
+            view = suggest_scale(markers)
+            return {
+                "scope": "tenant_authorized_geography",
+                "mode": normalized_mode,
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "workspace": {
+                    "industry": company.industry,
+                    "timezone": company.timezone,
+                    "city": company.city,
+                    "country": company.country,
+                },
+                "layers": requested,
+                "unavailable_layers": unavailable,
+                "overlays": overlays,
+                "source_state": source_state,
+                "view": view,
+                "markers": markers,
+                "kpis": {
+                    "marker_count": 0,
+                    "site_count": 0,
+                    "client_count": 0,
+                    "prospect_count": 0,
+                    "appointment_count": 0,
+                    "order_count": 0,
+                    "delivery_count": 0,
+                    "branch_count": 0,
+                    "countries": 0,
+                },
+            }
         view = suggest_scale(markers)
         overlays = self._overlays(tenant.company_id, company, markers, normalized_mode, crm_allowed)
         return {
@@ -457,6 +521,12 @@ class GlobalIntelligenceService:
                     "precision": "stored_provider_coordinates",
                     "street": data.get("customer_street") if isinstance(data.get("customer_street"), str) else None,
                     "amount": stored_amount,
+                    "region": _stored_region(
+                        data.get("customer_province"),
+                        data.get("customer_state"),
+                        data.get("shipping_province"),
+                        data.get("shipping_state"),
+                    ),
                 })
             status = str(data.get("fulfillment_status") or "").strip().lower()
             if "deliveries" in layers and status in _DELIVERY_STATUSES:
@@ -472,6 +542,12 @@ class GlobalIntelligenceService:
                     "precision": "stored_provider_coordinates",
                     "street": data.get("customer_street") if isinstance(data.get("customer_street"), str) else None,
                     "amount": stored_amount,
+                    "region": _stored_region(
+                        data.get("customer_province"),
+                        data.get("customer_state"),
+                        data.get("shipping_province"),
+                        data.get("shipping_state"),
+                    ),
                 })
         return markers
 
@@ -497,6 +573,12 @@ class GlobalIntelligenceService:
                 "longitude": longitude,
                 "precision": "stored_address",
                 "street": metadata.get("street") if isinstance(metadata.get("street"), str) else None,
+                "region": _stored_region(
+                    metadata.get("region"),
+                    metadata.get("state"),
+                    metadata.get("province"),
+                    metadata.get("state_province"),
+                ),
             })
         return markers
 

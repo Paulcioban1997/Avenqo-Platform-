@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useSession } from "@/lib/session-context";
 import { getAuthHeaders } from "@/lib/api-headers";
+import { apiFetch } from "@/lib/api-request";
 import { useWorkspacePreference, isPreferenceString, isLiveWindow } from "@/lib/use-workspace-preference";
 import { getLiveBiCopy } from "@/lib/i18n/live-bi-copy";
 import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
@@ -38,6 +39,7 @@ import type { LocaleCode } from "@/lib/i18n/types";
 import { LiveSetupAssistant } from "@/components/dashboard/live-setup-assistant";
 import { LiveDemoWorkspace } from "@/components/dashboard/live-demo-workspace";
 import { LiveDrilldownPanel, type LiveDrilldownRequest } from "@/components/dashboard/live-drilldown-panel";
+import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/earth-globe";
 import {
   LiveComparisonBars,
   LiveDistributionBars,
@@ -584,6 +586,25 @@ export function LiveDashboardPanel({
   );
 
   const sectorCode = data?.primary_sector?.sector_code || "";
+  const retailLive = Boolean(data?.is_live) && sectorCode === "retail";
+  const [siteMarkers, setSiteMarkers] = useState<EarthMarker[]>([]);
+  useEffect(() => {
+    if (!retailLive) {
+      setSiteMarkers([]);
+      return;
+    }
+    let active = true;
+    void apiFetch("/api/v1/global-intelligence/snapshot?mode=global&layers=sites", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const payload = await response.json() as { markers?: EarthMarker[] };
+        if (active) setSiteMarkers(Array.isArray(payload.markers) ? payload.markers : []);
+      })
+      .catch(() => {
+        if (active) setSiteMarkers([]);
+      });
+    return () => { active = false; };
+  }, [retailLive]);
   const hideRetail = RETAIL_HIDE_SECTORS.has(sectorCode);
   const suppliedKpis = (data?.kpis || []).filter((k) => {
     if (
@@ -884,6 +905,57 @@ export function LiveDashboardPanel({
 
       {!demoEnabled && (
         <>
+
+      {retailLive && data && (
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]" data-testid="live-retail-view">
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{isFr ? "Ventes en direct" : "Live sales"}</h3>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Ventes brutes" : "Gross sales"}</div>
+              <div className="text-lg font-extrabold">{data.financial_lifecycle.sales_recorded.toLocaleString(localeTag)} {data.currency}</div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Remboursements" : "Refunds"}</div>
+              <div className="text-lg font-extrabold">{data.financial_lifecycle.refunds.toLocaleString(localeTag)} {data.currency}</div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Ventes nettes" : "Net sales"}</div>
+              <div className="text-lg font-extrabold">{(data.financial_lifecycle.sales_recorded - data.financial_lifecycle.refunds).toLocaleString(localeTag)} {data.currency}</div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#111D3D]">
+              <div className="text-[11px] text-slate-500">{isFr ? "Transactions" : "Transactions"}</div>
+              <div className="text-lg font-extrabold">{data.financial_lifecycle.operations_count.toLocaleString(localeTag)}</div>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="text-slate-500">
+                  <th className="py-2">{isFr ? "Transaction" : "Transaction"}</th>
+                  <th className="py-2">{isFr ? "Produit" : "Product"}</th>
+                  <th className="py-2 text-right">{isFr ? "Montant" : "Amount"}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {realEvents.map((event) => (
+                  <tr key={event.id} className="border-t border-slate-100 dark:border-white/10">
+                    <td className="py-2">{liveEventLabel(event.event_type, locale)}</td>
+                    <td className="py-2">{event.product_or_service || "—"}</td>
+                    <td className="py-2 text-right">{event.amount != null ? `${event.amount.toLocaleString(localeTag)} ${event.currency || data.currency}` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {realEvents.length === 0 && <p className="text-xs text-slate-500">{copy.noEventsYet}</p>}
+          </div>
+          <EarthGlobe
+            markers={siteMarkers}
+            ariaLabel={isFr ? "Globe des établissements enregistrés" : "Globe of stored establishments"}
+            emptyMessage={isFr ? "Aucun établissement n’a de coordonnées enregistrées." : "No establishment has stored coordinates."}
+            fallbackMessage={isFr ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
+          />
+        </section>
+      )}
 
       {/* Comparisons */}
       {data?.comparisons && (

@@ -10,6 +10,7 @@ import { EarthGlobe, type EarthMarker } from "./earth-globe";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
 import { TenantActivityMap } from "./tenant-activity-map";
 import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
+import { continentForStoredCountry } from "@/lib/geo/country-continent";
 
 type MapLayer = "sites" | "clients" | "prospects" | "appointments" | "orders" | "deliveries" | "branches" | "employees" | "warehouses" | "suppliers";
 type OverlayLayer = "revenue" | "sales" | "zones";
@@ -23,6 +24,7 @@ interface CompanySiteMarker extends EarthMarker {
   street?: string | null;
   precision?: string | null;
   amount?: string | null;
+  region?: string | null;
 }
 
 interface MarkerResponse {
@@ -98,8 +100,11 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [heatmap, setHeatmap] = useState(false);
   const [overlays, setOverlays] = useState<OverlayLayer[]>([]);
   const [streamConnected, setStreamConnected] = useState(false);
+  const [continentFocus, setContinentFocus] = useState<string | null>(null);
   const [countryFocus, setCountryFocus] = useState<string | null>(null);
+  const [regionFocus, setRegionFocus] = useState<string | null>(null);
   const [cityFocus, setCityFocus] = useState<string | null>(null);
+  const [establishmentFocus, setEstablishmentFocus] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -156,24 +161,44 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     return () => window.clearInterval(timer);
   }, []);
 
+  const liveFresh = ["LIVE", "NEAR_REALTIME", "SYNCED"].includes(data?.source_state?.freshness || "");
+
+  useEffect(() => {
+    if (mode === "live" && !liveFresh) setSelected(null);
+  }, [liveFresh, mode]);
   const markers = useMemo(() => {
+    if (mode === "live" && !liveFresh) return [];
     const base = data?.markers ?? [];
     const extra = overlays.flatMap((layer) => data?.overlays?.[layer] ?? []);
     return [...base, ...extra].filter((marker) => {
+      if (continentFocus && continentForStoredCountry(marker.country) !== continentFocus) return false;
       if (countryFocus && marker.country !== countryFocus) return false;
+      if (regionFocus && marker.region !== regionFocus) return false;
       if (cityFocus && marker.city !== cityFocus) return false;
+      if (establishmentFocus && marker.id !== establishmentFocus) return false;
       return true;
     });
-  }, [cityFocus, countryFocus, data, overlays]);
-  const countriesInScope = useMemo(
-    () => [...new Set((data?.markers ?? []).map((marker) => marker.country).filter(Boolean))].sort(),
+  }, [cityFocus, continentFocus, countryFocus, data, establishmentFocus, liveFresh, mode, overlays, regionFocus]);
+  const continentsInScope = useMemo(
+    () => [...new Set((data?.markers ?? []).map((marker) => continentForStoredCountry(marker.country)).filter((item): item is string => Boolean(item)))].sort(),
     [data],
   );
-  const citiesInScope = useMemo(
-    () => [...new Set((data?.markers ?? []).filter((marker) => !countryFocus || marker.country === countryFocus).map((marker) => marker.city).filter((city): city is string => Boolean(city)))].sort(),
-    [countryFocus, data],
+  const countriesInScope = useMemo(
+    () => [...new Set((data?.markers ?? []).filter((marker) => !continentFocus || continentForStoredCountry(marker.country) === continentFocus).map((marker) => marker.country).filter(Boolean))].sort(),
+    [continentFocus, data],
   );
-  const liveFresh = data?.source_state?.freshness === "LIVE" || data?.source_state?.freshness === "NEAR_REALTIME";
+  const regionsInScope = useMemo(
+    () => [...new Set((data?.markers ?? []).filter((marker) => (!continentFocus || continentForStoredCountry(marker.country) === continentFocus) && (!countryFocus || marker.country === countryFocus)).map((marker) => marker.region).filter((region): region is string => Boolean(region)))].sort(),
+    [continentFocus, countryFocus, data],
+  );
+  const citiesInScope = useMemo(
+    () => [...new Set((data?.markers ?? []).filter((marker) => (!countryFocus || marker.country === countryFocus) && (!regionFocus || marker.region === regionFocus)).map((marker) => marker.city).filter((city): city is string => Boolean(city)))].sort(),
+    [countryFocus, data, regionFocus],
+  );
+  const establishmentsInScope = useMemo(
+    () => (data?.markers ?? []).filter((marker) => (!cityFocus || marker.city === cityFocus) && (!countryFocus || marker.country === countryFocus)),
+    [cityFocus, countryFocus, data],
+  );
   const countries = useMemo(
     () => data?.kpis?.countries ?? new Set(markers.flatMap((marker) => marker.country ? [marker.country] : [])).size,
     [data, markers],
@@ -283,17 +308,32 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       )}
 
       <nav aria-label={t("Exploration géographique", "Geographic exploration")} className="flex flex-wrap items-center gap-2 text-sm">
-        <button type="button" className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10" onClick={() => { setCountryFocus(null); setCityFocus(null); }}>
+        <button type="button" className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10" onClick={() => { setContinentFocus(null); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
           {t("Monde", "World")}
         </button>
-        {countriesInScope.map((country) => (
-          <button key={country} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setCityFocus(null); }}>
+        {continentsInScope.map((continent) => (
+          <button key={continent} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${continentFocus === continent ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setContinentFocus(continent); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
+            {continent}
+          </button>
+        ))}
+        {(continentFocus || countriesInScope.length > 0) && countriesInScope.map((country) => (
+          <button key={country} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
             {country}
           </button>
         ))}
-        {countryFocus && citiesInScope.map((city) => (
-          <button key={city} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => setCityFocus(city)}>
+        {countryFocus && regionsInScope.map((region) => (
+          <button key={region} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${regionFocus === region ? "bg-indigo-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setRegionFocus(region); setCityFocus(null); setEstablishmentFocus(null); }}>
+            {region}
+          </button>
+        ))}
+        {(countryFocus || regionFocus) && citiesInScope.map((city) => (
+          <button key={city} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCityFocus(city); setEstablishmentFocus(null); }}>
             {city}
+          </button>
+        ))}
+        {cityFocus && establishmentsInScope.map((marker) => (
+          <button key={marker.id} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${establishmentFocus === marker.id ? "bg-emerald-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setEstablishmentFocus(marker.id); setSelected(marker); }}>
+            {marker.name}
           </button>
         ))}
       </nav>

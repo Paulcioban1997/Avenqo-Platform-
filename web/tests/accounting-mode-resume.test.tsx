@@ -23,6 +23,7 @@ it("retains company ledger scope and mounted tax filters when History resumes", 
     return Response.json({});
   }));
   const { rerender } = render(<Activity mode="visible"><AccountingView /></Activity>);
+  fireEvent.click(await screen.findByRole("button", { name: "Accountant mode" }));
   fireEvent.click(await screen.findByRole("tab", { name: /General Ledger/ }));
   fireEvent.click(screen.getByRole("button", { name: "Company Ledger" }));
   await waitFor(() => expect(requests).toContain("/api/v1/accounting/statements?scope=company"));
