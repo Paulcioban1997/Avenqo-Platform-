@@ -174,6 +174,14 @@ interface RetailStatus {
   };
 }
 
+const LIVE_PROVEN_FRESHNESS = new Set(["LIVE", "NEAR_REALTIME", "SYNCED"]);
+
+function retailFreshnessStatus(status: RetailStatus | null): string {
+  const reported = status?.data_freshness?.freshness_status?.trim().toUpperCase();
+  if (reported) return reported;
+  return status?.is_connected ? "UNAVAILABLE" : "DISCONNECTED";
+}
+
 export function RetailIntelligenceView({
   tenantName = "",
   defaultTab = "overview",
@@ -558,7 +566,8 @@ export function RetailIntelligenceView({
         <div className="flex flex-wrap items-center gap-2.5">
           {/* 5-State Clear Data Freshness & Connection Status Indicator */}
           {(() => {
-            const freshnessStatus = retailStatus?.data_freshness?.freshness_status?.toUpperCase() || (retailStatus?.is_connected ? "LIVE" : "DISCONNECTED");
+            const freshnessStatus = retailFreshnessStatus(retailStatus);
+            const liveFresh = LIVE_PROVEN_FRESHNESS.has(freshnessStatus);
 
             if (historicalFile) {
               return (
@@ -606,7 +615,7 @@ export function RetailIntelligenceView({
               );
             }
 
-            if (retailStatus?.is_connected) {
+            if (retailStatus?.is_connected && liveFresh) {
               return (
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
@@ -623,6 +632,15 @@ export function RetailIntelligenceView({
                       <ExternalLink size={11} />
                     </button>
                   )}
+                </div>
+              );
+            }
+
+            if (retailStatus?.is_connected) {
+              return (
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                  <Database size={13} className="text-slate-500" />
+                  <span>{locale.startsWith("fr") ? "Connecté — fraîcheur non prouvée" : "Connected — freshness not proven"}</span>
                 </div>
               );
             }

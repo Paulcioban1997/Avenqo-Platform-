@@ -237,7 +237,22 @@ HEAD live au recontrôle Native Security Scans: `45894833`. PR mergeable contre 
 - Frontend Web: succès.
 - Secret guard: succès.
 - Flutter: échec. Journal réel du job 157731830824: `routing_regression_test.dart` cherche `signup-module-retail` après deux clics Continuer, alors que le secteur n’est plus présélectionné et que la validation bloque l’étape. 392 tests ont réussi, 1 a échoué. Le test choisit maintenant un secteur canonique avant de continuer. Aucun secteur par défaut n’a été rétabli.
-- Backend Core était encore en cours au recontrôle de ce SHA. Un commit ultérieur remplacera ce HEAD.
+- Backend Core était encore en cours au recontrôle de ce SHA. Un commit ultérieur a remplacé ce HEAD.
+
+### CI sur `2dae8328`
+
+HEAD live au recontrôle Native Security Scans: `2dae8328`.
+
+- Native Security Scans: échec. Journal réel du job 157744311218: `pillow 13.0.0` / `CVE-2026-137940`, Fix Versions vide, exit 1. PyPI latest reste `13.0.0`; `https://pypi.org/pypi/Pillow/13.1.0/json` répond 404; le tag GitHub `13.1.0` répond 404. Le scan n’a pas été désactivé, sauté ni affaibli.
+- Frontend Web: succès.
+- Flutter: succès. Le correctif du test d’inscription sans secteur par défaut a tenu.
+- Secret guard: succès.
+- Railway cron: succès.
+- SBOM: succès.
+- GitGuardian: succès.
+- Vercel `web`, `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox`: succès. Ce sont des aperçus, pas un déploiement Sandbox ou Production.
+- CrowdStrike Falcon: `skipped`, pas un PASS.
+- Backend Core était encore en cours au dernier recontrôle de ce SHA. Ne pas le traiter comme un succès ni comme un échec de validation tant qu’il n’est pas terminé. Un commit Cosmic ultérieur peut le remplacer.
 
 ### Suite Cosmic de cette passe
 
@@ -270,7 +285,13 @@ Implémenté, sans déclarer le chantier terminé:
 
 Les nouvelles entreprises démarrent en mode IA `classic`: aucune analyse automatique des jeux connecteurs. Le propriétaire peut passer à `on_demand` ou `proactive` dans les paramètres. Les entreprises déjà présentes au moment de la migration `0118` restent `proactive` pour conserver le comportement automatique déjà en place. Le profil secteur expose maintenant `taxonomy_version` et un pack de configuration versionné qui recommande des modules sans les activer.
 
-Restent incomplets: sous-secteur (la taxonomie n’en a pas), séparation complète Historical/Live sur toutes les surfaces, et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé. Les paramètres IA ne sont visibles qu’après connexion.
+Suite de cette passe:
+- `/retail` n’annonce plus « Connecté et synchronisé » seulement parce qu’une boutique est connectée. Sans fraîcheur `LIVE`, `NEAR_REALTIME` ou `SYNCED`, le badge reste « Connecté — fraîcheur non prouvée ».
+- le mini globe du tableau de bord Live Retail demande `mode=live` et masque les marqueurs si la fraîcheur n’est pas prouvée.
+- le registre Flutter Comptabilité s’appelle exactement `Transactions & Reçus`.
+- `DEFAULT_COMPANY_SECTOR = "retail"` a été retiré du catalogue web; il n’était plus utilisé à l’inscription.
+
+Restent incomplets: sous-secteur (la taxonomie n’en a pas), séparation complète Historical/Live sur toutes les surfaces restantes, et captures des écrans authentifiés. `/retail`, `/accounting`, `/dashboard` et `/settings` locaux redirigent vers la connexion; aucun compte n’a été utilisé. Les paramètres IA ne sont visibles qu’après connexion.
 
 ### Blocages
 

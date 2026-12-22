@@ -21,6 +21,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("@/components/global-intelligence/earth-globe", () => ({
+  EarthGlobe: ({ markers, emptyMessage }: { markers: Array<{ name: string }>; emptyMessage: string }) => (
+    <div data-testid="live-retail-globe">
+      {markers.length === 0 ? emptyMessage : markers.map((marker) => <span key={marker.name}>{marker.name}</span>)}
+    </div>
+  ),
+}));
+
 function baseDashboard(overrides: Record<string, unknown> = {}) {
   return {
     company_id: sessionIdentity.company.id,
@@ -345,6 +353,88 @@ describe("LiveDashboardPanel (professional live BI + offline queue + 44 locales)
     expect(diagnostics).toBeTruthy();
     fireEvent.click(within(diagnostics as HTMLElement).getByText(/Diagnostics techniques/i));
     expect(await screen.findByText("#2")).toBeInTheDocument();
+  });
+
+  it("hides live retail globe markers unless snapshot freshness is proven", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/live/stream")) return new Response(null, { status: 204 });
+      if (url.includes("/api/v1/live/sectors")) {
+        return Response.json({
+          catalog: [{ sector_code: "retail", name_fr: "Commerce", name_en: "Retail" }],
+          company_sectors: [],
+        });
+      }
+      if (url.includes("/api/v1/live/dashboard")) {
+        return Response.json(
+          baseDashboard({
+            is_live: true,
+            empty: false,
+            primary_sector: { sector_code: "retail", name_fr: "Commerce", name_en: "Retail", default_event_types: ["SaleCreated"] },
+            active_sectors: [{ sector_code: "retail", name_fr: "Commerce", name_en: "Retail" }],
+            company_sector_profile: {
+              primary: { code: "retail", label_fr: "Commerce", label_en: "Retail" },
+              secondary: [],
+              recommended_modules: ["retail"],
+              needs_confirmation: false,
+            },
+            kpis: [],
+          }),
+        );
+      }
+      if (url.includes("/api/v1/global-intelligence/snapshot")) {
+        expect(url).toContain("mode=live");
+        expect(url).not.toContain("mode=global");
+        return Response.json({
+          source_state: { freshness: "STALE" },
+          markers: [{ id: "site-1", name: "Boutique stale", latitude: 45.5, longitude: -73.6 }],
+        });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<LiveDashboardPanel locale="fr" />);
+    expect(await screen.findByTestId("live-retail-view")).toBeInTheDocument();
+    expect(await screen.findByText("Aucun établissement n’a de coordonnées enregistrées.")).toBeInTheDocument();
+    expect(screen.queryByText("Boutique stale")).not.toBeInTheDocument();
+  });
+
+  it("shows live retail globe markers when snapshot freshness is SYNCED", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/live/stream")) return new Response(null, { status: 204 });
+        if (url.includes("/api/v1/live/sectors")) {
+          return Response.json({
+            catalog: [{ sector_code: "retail", name_fr: "Commerce", name_en: "Retail" }],
+            company_sectors: [],
+          });
+        }
+        if (url.includes("/api/v1/live/dashboard")) {
+          return Response.json(
+            baseDashboard({
+              is_live: true,
+              empty: false,
+              primary_sector: { sector_code: "retail", name_fr: "Commerce", name_en: "Retail", default_event_types: ["SaleCreated"] },
+              active_sectors: [{ sector_code: "retail", name_fr: "Commerce", name_en: "Retail" }],
+              kpis: [],
+            }),
+          );
+        }
+        if (url.includes("/api/v1/global-intelligence/snapshot")) {
+          return Response.json({
+            source_state: { freshness: "SYNCED" },
+            markers: [{ id: "site-1", name: "Boutique fraîche", latitude: 45.5, longitude: -73.6 }],
+          });
+        }
+        return Response.json({});
+      }),
+    );
+
+    render(<LiveDashboardPanel locale="fr" />);
+    expect(await screen.findByText("Boutique fraîche")).toBeInTheDocument();
   });
 
   it("provides full 44-locale coverage for LiveBiCopy and LiveLabels", () => {

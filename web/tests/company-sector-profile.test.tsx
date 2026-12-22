@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
+import * as companySectors from "@/lib/sectors/company-sectors";
 import {
   COMPANY_SECTORS,
   COMPANY_SECTOR_LOCALES,
@@ -54,6 +55,10 @@ describe("canonical company sector taxonomy", () => {
   it("uses the same codes as the voice onboarding catalog", () => {
     const voiceIds = new Set(INDUSTRY_CATALOG.map((item) => item.id));
     for (const sector of COMPANY_SECTORS) expect(voiceIds.has(sector.code)).toBe(true);
+  });
+
+  it("does not export a silent retail default sector", () => {
+    expect("DEFAULT_COMPANY_SECTOR" in companySectors).toBe(false);
   });
 
   it("localizes labels with a base-language fallback, including RTL locales", () => {

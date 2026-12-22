@@ -594,11 +594,13 @@ export function LiveDashboardPanel({
       return;
     }
     let active = true;
-    void apiFetch("/api/v1/global-intelligence/snapshot?mode=global&layers=sites", { cache: "no-store" })
+    void apiFetch("/api/v1/global-intelligence/snapshot?mode=live&layers=sites", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) return;
-        const payload = await response.json() as { markers?: EarthMarker[] };
-        if (active) setSiteMarkers(Array.isArray(payload.markers) ? payload.markers : []);
+        const payload = await response.json() as { markers?: EarthMarker[]; source_state?: { freshness?: string | null } };
+        const freshness = String(payload.source_state?.freshness || "").toUpperCase();
+        const liveFresh = ["LIVE", "NEAR_REALTIME", "SYNCED"].includes(freshness);
+        if (active) setSiteMarkers(liveFresh && Array.isArray(payload.markers) ? payload.markers : []);
       })
       .catch(() => {
         if (active) setSiteMarkers([]);

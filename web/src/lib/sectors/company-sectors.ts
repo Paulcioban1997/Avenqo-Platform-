@@ -15,7 +15,6 @@ export type CompanySectorUiKey = keyof (typeof taxonomy.ui)["en"];
 
 export const COMPANY_SECTORS: CompanySectorDefinition[] = taxonomy.sectors as CompanySectorDefinition[];
 export const COMPANY_SECTOR_LOCALES: string[] = taxonomy.locales;
-export const DEFAULT_COMPANY_SECTOR = "retail";
 export const MAX_SECONDARY_SECTORS = 4;
 
 const BY_CODE = new Map(COMPANY_SECTORS.map((sector) => [sector.code, sector]));
