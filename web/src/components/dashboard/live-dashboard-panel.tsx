@@ -894,6 +894,7 @@ export function LiveDashboardPanel({
           ops={ops}
           hasLiveSource={data?.setup_assistant?.has_live_source}
           hasRealOps={data?.setup_assistant?.has_real_ops}
+          isLive={data?.is_live === true}
           canManage={canManageLive}
           canEnter={canEnterOps}
           onRefresh={() => void fetchLive(true)}
