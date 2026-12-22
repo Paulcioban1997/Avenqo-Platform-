@@ -178,7 +178,8 @@ def update_ocr_fields(
         analysis = {}
     if not isinstance(analysis, dict):
         analysis = {}
-    existing_fields = analysis.get("fields") if isinstance(analysis.get("fields"), dict) else {}
+    raw_fields = analysis.get("fields")
+    existing_fields = raw_fields if isinstance(raw_fields, dict) else {}
     clean_updates = {
         str(k)[:80]: (None if v is None else str(v)[:1000])
         for k, v in list(body.fields.items())[:50]
