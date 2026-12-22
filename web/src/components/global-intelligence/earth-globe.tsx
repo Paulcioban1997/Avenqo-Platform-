@@ -35,9 +35,28 @@ export interface EarthFocusTarget {
   zoom?: number;
 }
 
+export interface EarthPulse {
+  id: string;
+  latitude: number;
+  longitude: number;
+  kind?: "sale" | "payment" | "delivery" | "warning" | "error";
+  label?: string;
+  createdAt?: number;
+}
+
+const PULSE_COLORS: Record<NonNullable<EarthPulse["kind"]>, string> = {
+  sale: "#22d3ee",
+  payment: "#10b981",
+  delivery: "#a855f7",
+  warning: "#f59e0b",
+  error: "#ef4444",
+};
+
 interface EarthGlobeProps {
   markers: EarthMarker[];
   arcs?: EarthArc[];
+  pulses?: EarthPulse[];
+  paused?: boolean;
   focusTarget?: EarthFocusTarget | null;
   showLegend?: boolean;
   ariaLabel: string;
@@ -67,6 +86,8 @@ function currentSunDirection(now: Date) {
 export function EarthGlobe({
   markers,
   arcs = [],
+  pulses = [],
+  paused = false,
   focusTarget = null,
   showLegend = false,
   ariaLabel,
@@ -79,15 +100,22 @@ export function EarthGlobe({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const globeRef = useRef<THREE.Group | null>(null);
   const targetRotationRef = useRef<{ x: number; y: number } | null>(null);
+  const targetZoomRef = useRef<number | null>(null);
   const fittedDistanceRef = useRef(3.25);
   const zoomFactorRef = useRef(1);
-  const rotatingRef = useRef(true);
+  const rotatingRef = useRef(!paused);
+  const pausedRef = useRef(paused);
   const onSelectRef = useRef(onSelect);
-  const [rotating, setRotating] = useState(true);
+  const [rotating, setRotating] = useState(!paused);
   const [clock, setClock] = useState(() => new Date());
   const [webglFailed, setWebglFailed] = useState(false);
   const { locale } = useLocale();
   const label = (french: string, english: string) => globalV3Text(locale, french, english);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    rotatingRef.current = !paused;
+  }, [paused]);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -96,14 +124,14 @@ export function EarthGlobe({
   useEffect(() => {
     if (!focusTarget) {
       targetRotationRef.current = null;
+      targetZoomRef.current = null;
       return;
     }
     targetRotationRef.current = focusAngles(focusTarget.latitude, focusTarget.longitude);
-    if (typeof focusTarget.zoom === "number" && cameraRef.current) {
-      zoomFactorRef.current = THREE.MathUtils.clamp(focusTarget.zoom, 0.72, 1.65);
-      cameraRef.current.position.z = fittedDistanceRef.current * zoomFactorRef.current;
+    if (typeof focusTarget.zoom === "number") {
+      targetZoomRef.current = THREE.MathUtils.clamp(focusTarget.zoom, 0.72, 1.65);
     }
-  }, [focusTarget?.latitude, focusTarget?.longitude, focusTarget?.zoom]);
+  }, [focusTarget]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
@@ -279,6 +307,25 @@ export function EarthGlobe({
       arcLines.push(line);
     }
 
+    // Animated real-time geographic pulse waves (capped at 16 active for WebGL perf)
+    const activePulses = pulses.slice(0, 16);
+    const pulseMeshes: Array<{ mesh: THREE.Mesh; phase: number; mat: THREE.MeshBasicMaterial }> = [];
+    activePulses.forEach((pulse, idx) => {
+      if (!Number.isFinite(pulse.latitude) || !Number.isFinite(pulse.longitude)) return;
+      const color = PULSE_COLORS[pulse.kind ?? "sale"] ?? "#22d3ee";
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.022, 0.036, 32), mat);
+      ring.position.copy(globePosition(pulse.latitude, pulse.longitude, 1.028));
+      ring.lookAt(new THREE.Vector3(0, 0, 0));
+      globe.add(ring);
+      pulseMeshes.push({ mesh: ring, phase: (idx * 0.37) % 1, mat });
+    });
+
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let dragging = false;
@@ -364,8 +411,25 @@ export function EarthGlobe({
         if (Math.abs(targetRotationRef.current.x - globe.rotation.x) < 0.004 && Math.abs(dy) < 0.004) {
           targetRotationRef.current = null;
         }
-      } else if (rotatingRef.current && !dragging) {
+      } else if (rotatingRef.current && !pausedRef.current && !dragging) {
         globe.rotation.y += 0.0007;
+      }
+      if (targetZoomRef.current !== null && !dragging) {
+        zoomFactorRef.current += (targetZoomRef.current - zoomFactorRef.current) * 0.08;
+        camera.position.z = fittedDistanceRef.current * zoomFactorRef.current;
+        if (Math.abs(targetZoomRef.current - zoomFactorRef.current) < 0.004) {
+          zoomFactorRef.current = targetZoomRef.current;
+          targetZoomRef.current = null;
+        }
+      }
+      if (!pausedRef.current && pulseMeshes.length > 0) {
+        const tSec = time * 0.001;
+        for (const p of pulseMeshes) {
+          const cycle = (tSec / 3.2 + p.phase) % 1;
+          const scale = 1 + cycle * 4.2;
+          p.mesh.scale.set(scale, scale, 1);
+          p.mat.opacity = Math.max(0, (1 - cycle) * 0.9);
+        }
       }
       if (time - lastSunUpdate > 60_000) {
         earthMaterial.uniforms.sunDirection.value.copy(currentSunDirection(new Date()));
@@ -396,11 +460,15 @@ export function EarthGlobe({
         line.geometry.dispose();
         (line.material as THREE.Material).dispose();
       }
+      for (const p of pulseMeshes) {
+        p.mesh.geometry.dispose();
+        p.mat.dispose();
+      }
       host.removeChild(renderer.domElement);
       cameraRef.current = null;
       globeRef.current = null;
     };
-  }, [markers, arcs]);
+  }, [markers, arcs, pulses]);
 
   const zoom = (delta: number) => {
     const camera = cameraRef.current;

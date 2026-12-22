@@ -26,6 +26,13 @@ describe("EarthGlobe", () => {
           toLng: -79.3832,
           kind: "delivery",
         }]}
+        pulses={[{
+          id: "pulse-tyo",
+          latitude: 35.6762,
+          longitude: 139.6503,
+          kind: "sale",
+          label: "Sale Tokyo",
+        }]}
         focusTarget={{ latitude: 45.5017, longitude: -73.5673, zoom: 0.9 }}
         showLegend
         ariaLabel="Globe test"

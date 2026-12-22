@@ -634,7 +634,7 @@ export function LiveDashboardPanel({
   return (
     <div className="space-y-4 sm:space-y-5" data-testid="live-dashboard-panel" dir="auto">
       {/* Header */}
-      <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
+      <div className="space-y-3 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-white via-slate-50 to-cyan-50/40 p-4 sm:p-5 dark:border-cyan-400/20 dark:bg-gradient-to-r dark:from-[#06152c] dark:via-[#09295b]/80 dark:to-[#07152b] shadow-lg shadow-blue-950/10">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -691,6 +691,12 @@ export function LiveDashboardPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Link
+              href="/accounting#transactions-receipts"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-100"
+            >
+              {localeTag.startsWith("fr") ? "Transactions & Reçus" : "Transactions & Receipts"}
+            </Link>
             <button
               type="button"
               onClick={() => setDemoMode(demoEnabled ? "0" : "1")}

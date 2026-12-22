@@ -947,6 +947,38 @@ export function HRWorkspace() {
           </div>
         </div>
       )}
+
+      {/* Connecteurs RH & Paie — catalogue transparent sans fausse disponibilité */}
+      <section className="rounded-2xl border border-cyan-400/20 bg-white p-5 dark:bg-[#08172c] space-y-3" aria-label={t("Connecteurs RH et paie", "HR and payroll connectors")}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{t("Connecteurs RH & Paie", "HR & Payroll Connectors")}</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t("Données salariales protégées par RBAC. Aucune décision automatisée d’embauche ou de licenciement.", "Salary data is protected by RBAC. No automated hiring or termination decisions.")}
+            </p>
+          </div>
+          <a href="/integrations" className="text-xs font-semibold text-cyan-600 hover:underline dark:text-cyan-300">
+            {t("Voir le catalogue complet", "View full catalog")}
+          </a>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          {[
+            ["Workday", t("Partenaire requis", "Partner required")],
+            ["BambooHR", t("En développement", "In development")],
+            ["ADP", t("Partenaire requis", "Partner required")],
+            ["UKG", t("Partenaire requis", "Partner required")],
+            ["Dayforce", t("Partenaire requis", "Partner required")],
+            ["Personio", t("En développement", "In development")],
+            ["HiBob", t("En développement", "In development")],
+            ["Deel", t("En développement", "In development")],
+          ].map(([name, statusLabel]) => (
+            <div key={name} className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950/70 px-3 py-2 flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-900 dark:text-white">{name}</span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400">{statusLabel}</span>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

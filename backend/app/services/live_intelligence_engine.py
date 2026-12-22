@@ -486,13 +486,59 @@ class LiveIntelligenceEngine:
         )
         return int(cur_max or 0) + 1
 
+    @staticmethod
+    def _wave_kind(event_type: str, status: str) -> str:
+        st = (status or "").lower()
+        if st in {"failed", "error", "cancelled", "rejected"} or event_type == "EventCancelled":
+            return "error"
+        if st in {"warning", "delayed", "pending_review", "attention"} or event_type in {"PaymentRefunded", "InventoryUpdated"}:
+            return "warning"
+        if event_type in {"PaymentReceived", "PaymentSettled", "PaymentAuthorized"}:
+            return "payment"
+        if event_type in {"DeliveryCompleted", "ShipmentDispatched"}:
+            return "delivery"
+        return "sale"
+
+    @staticmethod
+    def _extract_optional_geo(payload: Any) -> dict[str, Any] | None:
+        if not isinstance(payload, dict):
+            return None
+        country = payload.get("country")
+        region = payload.get("region")
+        city = payload.get("city")
+        lat = payload.get("latitude")
+        lng = payload.get("longitude")
+        loc_kind = payload.get("location_kind")
+        allowed_kinds = {"establishment", "delivery", "shipment", "customer_authorized", "other"}
+        geo: dict[str, Any] = {}
+        if isinstance(country, str) and country.strip():
+            geo["country"] = country.strip()[:80]
+        if isinstance(region, str) and region.strip():
+            geo["region"] = region.strip()[:120]
+        if isinstance(city, str) and city.strip():
+            geo["city"] = city.strip()[:120]
+        if lat is not None and lng is not None:
+            try:
+                lat_f, lng_f = float(lat), float(lng)
+                if math.isfinite(lat_f) and math.isfinite(lng_f) and -90.0 <= lat_f <= 90.0 and -180.0 <= lng_f <= 180.0:
+                    geo["latitude"] = lat_f
+                    geo["longitude"] = lng_f
+            except (TypeError, ValueError):
+                pass
+        if isinstance(loc_kind, str) and loc_kind in allowed_kinds:
+            geo["location_kind"] = loc_kind
+        return geo or None
+
     def _serialize_event(self, ev: LiveBusinessEvent) -> dict[str, Any]:
+        payload = ev.payload_json if isinstance(ev.payload_json, dict) else {}
+        doc_ref = payload.get("document_ref")
         return {
             "id": str(ev.id),
             "seq_id": ev.seq_id,
             "company_id": str(ev.company_id),
             "source_id": str(ev.source_id) if ev.source_id else None,
             "event_type": ev.event_type,
+            "wave_kind": self._wave_kind(ev.event_type, ev.status),
             "sector_code": ev.sector_code,
             "source_mode": ev.source_mode,
             "external_id": ev.external_id,
@@ -509,6 +555,9 @@ class LiveIntelligenceEngine:
             "parent_event_id": str(ev.parent_event_id) if ev.parent_event_id else None,
             "out_of_order": ev.out_of_order,
             "provenance": ev.provenance,
+            "geo": self._extract_optional_geo(payload),
+            "document_ref": str(doc_ref)[:160] if isinstance(doc_ref, str) and doc_ref.strip() else None,
+            "schema_version": "2.0",
             "validation_info": ev.validation_info_json,
             "payload": ev.payload_json,
             "accounting_transaction_id": str(ev.accounting_transaction_id) if ev.accounting_transaction_id else None,
@@ -784,10 +833,10 @@ class LiveIntelligenceEngine:
         tenant_cache.invalidate_tenant(tenant.company_id)
         latency_ms = (perf_counter() - t0) * 1000.0
         if not simulate_outbox_failure:
-            self.dispatch_pending(tenant.company_id)
+            self.dispatch_pending(tenant.company_id, latency_ms=latency_ms)
         return {"duplicate": False, "event": ser, "latency_ms": round(latency_ms, 2)}
 
-    def dispatch_pending(self, company_id: UUID) -> int:
+    def dispatch_pending(self, company_id: UUID, *, latency_ms: float = 0.0) -> int:
         """Retry committed outbox work; crashes leave pending rows, never false receipts.
 
         SSE also reads the durable event log, so process-local bus loss is recoverable.
@@ -801,7 +850,7 @@ class LiveIntelligenceEngine:
         for row in rows:
             row.attempts = int(row.attempts or 0) + 1
             try:
-                LIVE_EVENT_BUS.publish(company_id, row.payload_json)
+                LIVE_EVENT_BUS.publish(company_id, row.payload_json, latency_ms=latency_ms)
             except Exception as exc:
                 row.last_error = type(exc).__name__
             else:

@@ -121,6 +121,8 @@ async def stream_global_intelligence(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
+    from backend.app.services.live_event_bus import LIVE_EVENT_BUS
+
     payload = global_intelligence_snapshot(
         response=Response(),
         mode=mode,
@@ -129,14 +131,27 @@ async def stream_global_intelligence(
         tenant=tenant,
         db=db,
     )
+    company_id = tenant.company_id
 
     async def _gen():
         yield f"event: snapshot\ndata: {json.dumps(payload, default=str)}\n\n"
         if once:
             return
-        while True:
-            await asyncio.sleep(15)
-            yield f"event: heartbeat\ndata: {json.dumps({'connected': True})}\n\n"
+        queue = LIVE_EVENT_BUS.subscribe(company_id)
+        try:
+            while True:
+                try:
+                    activity = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    yield f"event: heartbeat\ndata: {json.dumps({'connected': True})}\n\n"
+                    continue
+                if isinstance(activity, dict):
+                    ev_company = activity.get("company_id")
+                    if ev_company and str(ev_company) != str(company_id):
+                        continue
+                yield f"event: activity\ndata: {json.dumps(activity, default=str)}\n\n"
+        finally:
+            LIVE_EVENT_BUS.unsubscribe(company_id, queue)
 
     return StreamingResponse(
         _gen(),

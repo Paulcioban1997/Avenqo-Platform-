@@ -1,12 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, ChartNoAxesCombined, Download, Globe2, Moon, Radio, RefreshCw, Sun } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Bell,
+  Building2,
+  ChartNoAxesCombined,
+  Download,
+  Globe2,
+  Moon,
+  Pause,
+  Play,
+  Radio,
+  Receipt,
+  RefreshCw,
+  Search,
+  Sun,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { EarthGlobe, type EarthArc, type EarthMarker } from "./earth-globe";
+import { EarthGlobe, type EarthArc, type EarthMarker, type EarthPulse } from "./earth-globe";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
 import { TenantActivityMap } from "./tenant-activity-map";
 import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
@@ -15,6 +30,25 @@ import { continentForStoredCountry } from "@/lib/geo/country-continent";
 type MapLayer = "sites" | "clients" | "prospects" | "appointments" | "orders" | "deliveries" | "branches" | "employees" | "warehouses" | "suppliers";
 type OverlayLayer = "revenue" | "sales" | "zones";
 type MapMode = "global" | "live" | "history";
+type DrillLevel = "world" | "country" | "city" | "establishment";
+type WatchMode = "world" | "local" | "auto_follow";
+
+interface GlobalActivityNotification {
+  id: string;
+  event_type: string;
+  wave_kind: NonNullable<EarthPulse["kind"]>;
+  city: string | null;
+  country: string | null;
+  region?: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  amount: number | null;
+  currency: string;
+  provenance: string;
+  status: string;
+  occurred_at: string;
+  document_ref?: string | null;
+}
 
 interface CompanySiteMarker extends EarthMarker {
   city: string | null;
@@ -85,6 +119,14 @@ const OVERLAY_COPY: Record<OverlayLayer, readonly [string, string]> = {
   zones: ["Zones", "Zones"],
 };
 
+const WAVE_BADGE: Record<NonNullable<EarthPulse["kind"]>, string> = {
+  sale: "bg-cyan-500/20 text-cyan-200 border-cyan-400/40",
+  payment: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
+  delivery: "bg-purple-500/20 text-purple-200 border-purple-400/40",
+  warning: "bg-amber-500/20 text-amber-200 border-amber-400/40",
+  error: "bg-rose-500/20 text-rose-200 border-rose-400/40",
+};
+
 export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode: Exclude<DataMode, "global">) => void } = {}) {
   const { locale } = useLocale();
   const t = useCallback(
@@ -93,10 +135,19 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   );
   const [data, setData] = useState<MarkerResponse | null>(null);
   const [selected, setSelected] = useState<CompanySiteMarker | null>(null);
+  const [previousFocus, setPreviousFocus] = useState<CompanySiteMarker | null>(null);
+  const [activeNotification, setActiveNotification] = useState<GlobalActivityNotification | null>(null);
+  const [notifications, setNotifications] = useState<GlobalActivityNotification[]>([]);
+  const [pulses, setPulses] = useState<EarthPulse[]>([]);
+  const [liveCountDelta, setLiveCountDelta] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
   const [mode, setMode] = useState<MapMode>("global");
+  const [drillLevel, setDrillLevel] = useState<DrillLevel>("world");
+  const [watchMode, setWatchMode] = useState<WatchMode>("world");
+  const [animationsPaused, setAnimationsPaused] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches"]);
   const [heatmap, setHeatmap] = useState(false);
   const [overlays, setOverlays] = useState<OverlayLayer[]>([]);
@@ -106,6 +157,64 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [regionFocus, setRegionFocus] = useState<string | null>(null);
   const [cityFocus, setCityFocus] = useState<string | null>(null);
   const [establishmentFocus, setEstablishmentFocus] = useState<string | null>(null);
+  const [zoomTarget, setZoomTarget] = useState<number | undefined>(undefined);
+  const watchModeRef = useRef<WatchMode>(watchMode);
+  const selectedRef = useRef<CompanySiteMarker | null>(selected);
+
+  useEffect(() => { watchModeRef.current = watchMode; }, [watchMode]);
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
+
+  const handleIncomingActivity = useCallback((raw: Record<string, unknown>) => {
+    const geo = raw.geo && typeof raw.geo === "object" ? (raw.geo as Record<string, unknown>) : null;
+    const lat = geo && typeof geo.latitude === "number" ? geo.latitude : null;
+    const lng = geo && typeof geo.longitude === "number" ? geo.longitude : null;
+    const kindRaw = String(raw.wave_kind || "sale");
+    const wave_kind: NonNullable<EarthPulse["kind"]> =
+      kindRaw === "payment" || kindRaw === "delivery" || kindRaw === "warning" || kindRaw === "error"
+        ? kindRaw
+        : "sale";
+    const notif: GlobalActivityNotification = {
+      id: String(raw.id || `${Date.now()}`),
+      event_type: String(raw.event_type || "Activity"),
+      wave_kind,
+      city: geo && typeof geo.city === "string" ? geo.city : null,
+      country: geo && typeof geo.country === "string" ? geo.country : null,
+      region: geo && typeof geo.region === "string" ? geo.region : null,
+      latitude: lat,
+      longitude: lng,
+      amount: typeof raw.amount === "number" ? raw.amount : null,
+      currency: typeof raw.currency === "string" ? raw.currency : "CAD",
+      provenance: String(raw.provenance || "live"),
+      status: String(raw.status || "received"),
+      occurred_at: String(raw.occurred_at || new Date().toISOString()),
+      document_ref: typeof raw.document_ref === "string" ? raw.document_ref : null,
+    };
+    setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)].slice(0, 25));
+    setLiveCountDelta((c) => c + 1);
+    if (lat !== null && lng !== null) {
+      setPulses((prev) => [
+        { id: notif.id, latitude: lat, longitude: lng, kind: wave_kind, label: notif.city || notif.event_type, createdAt: Date.now() },
+        ...prev.filter((p) => p.id !== notif.id),
+      ].slice(0, 16));
+      if (watchModeRef.current === "auto_follow") {
+        setPreviousFocus((cur) => cur ?? selectedRef.current);
+        setActiveNotification(notif);
+        setZoomTarget(0.86);
+        setSelected({
+          id: `evt-${notif.id}`,
+          name: notif.city || notif.event_type,
+          city: notif.city,
+          country: notif.country || "",
+          region: notif.region ?? null,
+          timezone: "UTC",
+          latitude: lat,
+          longitude: lng,
+          amount: notif.amount !== null ? `${notif.amount.toFixed(2)} ${notif.currency}` : null,
+          layer: "orders",
+        });
+      }
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,6 +266,56 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     };
   }, [load]);
 
+  // Persistent real-time SSE subscription for live geographic waves & notifications
+  useEffect(() => {
+    if (mode === "history") return;
+    if (typeof ReadableStream === "undefined") return;
+    const controller = new AbortController();
+    let active = true;
+    const query = new URLSearchParams({ mode, layers: layers.join(","), once: "false" });
+    void (async () => {
+      try {
+        const res = await apiFetch(`/api/v1/global-intelligence/stream?${query.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res || !res.ok || !res.body || typeof res.body.getReader !== "function") return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let currentEvent = "message";
+        while (active) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split("\n\n");
+          buffer = blocks.pop() ?? "";
+          for (const block of blocks) {
+            const lines = block.split("\n");
+            currentEvent = "message";
+            for (const line of lines) {
+              if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
+              if (line.startsWith("data:") && currentEvent === "activity") {
+                try {
+                  const parsed = JSON.parse(line.slice(5).trim()) as Record<string, unknown>;
+                  if (active) handleIncomingActivity(parsed);
+                } catch {
+                  // Ignore malformed event chunk
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking fallback when stream closes or is aborted
+      }
+    })();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [handleIncomingActivity, layers, mode]);
+
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 30_000);
     return () => window.clearInterval(timer);
@@ -167,6 +326,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   useEffect(() => {
     if (mode === "live" && !liveFresh) setSelected(null);
   }, [liveFresh, mode]);
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   const markers = useMemo(() => {
     if (mode === "live" && !liveFresh) return [];
     const base = data?.markers ?? [];
@@ -177,9 +338,14 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       if (regionFocus && marker.region !== regionFocus) return false;
       if (cityFocus && marker.city !== cityFocus) return false;
       if (establishmentFocus && marker.id !== establishmentFocus) return false;
+      if (normalizedSearch) {
+        const hay = `${marker.name} ${marker.city ?? ""} ${marker.region ?? ""} ${marker.country ?? ""}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
       return true;
     });
-  }, [cityFocus, continentFocus, countryFocus, data, establishmentFocus, liveFresh, mode, overlays, regionFocus]);
+  }, [cityFocus, continentFocus, countryFocus, data, establishmentFocus, liveFresh, mode, normalizedSearch, overlays, regionFocus]);
+
   const continentsInScope = useMemo(
     () => [...new Set((data?.markers ?? []).map((marker) => continentForStoredCountry(marker.country)).filter((item): item is string => Boolean(item)))].sort(),
     [data],
@@ -219,6 +385,37 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     else window.location.assign(dataModeHref("/dashboard", next));
   };
 
+  const focusNotification = (notif: GlobalActivityNotification) => {
+    if (notif.latitude === null || notif.longitude === null) return;
+    setPreviousFocus((cur) => cur ?? selected);
+    setActiveNotification(notif);
+    setZoomTarget(0.84);
+    setSelected({
+      id: `evt-${notif.id}`,
+      name: notif.city || notif.event_type,
+      city: notif.city,
+      country: notif.country || "",
+      region: notif.region ?? null,
+      timezone: "UTC",
+      latitude: notif.latitude,
+      longitude: notif.longitude,
+      amount: notif.amount !== null ? `${notif.amount.toFixed(2)} ${notif.currency}` : null,
+      layer: "orders",
+    });
+    setPulses((prev) => [
+      { id: notif.id, latitude: notif.latitude!, longitude: notif.longitude!, kind: notif.wave_kind, label: notif.city || notif.event_type, createdAt: Date.now() },
+      ...prev.filter((p) => p.id !== notif.id),
+    ].slice(0, 16));
+  };
+
+  const returnToPrevious = () => {
+    if (!previousFocus) return;
+    setSelected(previousFocus);
+    setActiveNotification(null);
+    setZoomTarget(1.0);
+    setPreviousFocus(null);
+  };
+
   const exportCsv = async () => {
     const query = new URLSearchParams({ mode, layers: layers.join(",") });
     const response = await apiFetch(`/api/v1/global-intelligence/export?${query.toString()}`, { cache: "no-store" });
@@ -241,7 +438,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       <div className="flex flex-col gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-4 text-white sm:p-6 shadow-2xl shadow-blue-950/30 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">
-            AVENQO · {t("Espace client", "Client workspace")}
+            AVENQO · {t("Espace client", "Client workspace")} · Cosmic Global Live
           </p>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
           <p className="mt-2 max-w-3xl text-sm text-blue-100/70">
@@ -250,11 +447,21 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               "Your company’s sites whose location is already stored.",
             )} {t("Aucune coordonnée n’est inventée.", "No coordinates are invented.")}
           </p>
-          <p className="mt-3 inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-3 py-1 text-xs font-semibold text-cyan-100">
-            {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
-          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <p className="inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-3 py-1 text-xs font-semibold text-cyan-100">
+              {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
+            </p>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${liveFresh ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200" : "border-amber-300/30 bg-amber-500/15 text-amber-100"}`}>
+              <span className={`size-2 rounded-full ${liveFresh ? "bg-emerald-400 animate-pulse" : "bg-amber-300"}`} />
+              {liveFresh ? t("Flux temps réel vérifié", "Verified real-time stream") : t("En attente de fraîcheur Live", "Awaiting Live freshness")}
+            </span>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setAnimationsPaused((p) => !p)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15">
+            {animationsPaused ? <Play size={15} /> : <Pause size={15} />}
+            {animationsPaused ? t("Reprendre", "Resume") : t("Pause", "Pause")}
+          </button>
           <button type="button" onClick={() => void exportCsv()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15">
             <Download size={16} />
             {t("Exporter", "Export")}
@@ -263,6 +470,62 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             {t("Actualiser", "Refresh")}
           </button>
+        </div>
+      </div>
+
+      {/* Hierarchical drill bar + direct search + 3 monitoring modes */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#08172c] lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Niveau d’exploration", "Drill level")}>
+          {([
+            ["world", t("Vue mondiale", "World view")],
+            ["country", t("Par pays", "By country")],
+            ["city", t("Par ville", "By city")],
+            ["establishment", t("Par établissement", "By site")],
+          ] as const).map(([lvl, label]) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => {
+                setDrillLevel(lvl);
+                if (lvl === "world") {
+                  setContinentFocus(null); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null);
+                  setZoomTarget(1.0);
+                }
+              }}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                drillLevel === lvl
+                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-white/10 dark:bg-slate-950/70">
+            <Search size={14} className="text-slate-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("Rechercher ville, pays, site...", "Search city, country, site...")}
+              aria-label={t("Rechercher une localisation autorisée", "Search authorized location")}
+              className="w-44 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
+            />
+          </div>
+
+          <select
+            value={watchMode}
+            onChange={(e) => setWatchMode(e.target.value as WatchMode)}
+            aria-label={t("Mode de surveillance", "Monitoring mode")}
+            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-950/70 dark:text-cyan-100"
+          >
+            <option value="world">{t("Surveillance : Mondiale", "Watch: World")}</option>
+            <option value="local">{t("Surveillance : Suivi local", "Watch: Local focus")}</option>
+            <option value="auto_follow">{t("Surveillance : Suivi auto (opt-in)", "Watch: Auto-follow (opt-in)")}</option>
+          </select>
         </div>
       </div>
 
@@ -318,7 +581,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           </button>
         ))}
         {(continentFocus || countriesInScope.length > 0) && countriesInScope.map((country) => (
-          <button key={country} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
+          <button key={country} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); setDrillLevel("country"); }}>
             {country}
           </button>
         ))}
@@ -328,12 +591,12 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           </button>
         ))}
         {(countryFocus || regionFocus) && citiesInScope.map((city) => (
-          <button key={city} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCityFocus(city); setEstablishmentFocus(null); }}>
+          <button key={city} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCityFocus(city); setEstablishmentFocus(null); setDrillLevel("city"); }}>
             {city}
           </button>
         ))}
         {cityFocus && establishmentsInScope.map((marker) => (
-          <button key={marker.id} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${establishmentFocus === marker.id ? "bg-emerald-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setEstablishmentFocus(marker.id); setSelected(marker); }}>
+          <button key={marker.id} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${establishmentFocus === marker.id ? "bg-emerald-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setEstablishmentFocus(marker.id); setSelected(marker); setDrillLevel("establishment"); }}>
             {marker.name}
           </button>
         ))}
@@ -375,17 +638,38 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      {/* Return to previous location banner after clicking a global notification */}
+      {previousFocus && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-400/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-950 dark:text-cyan-100">
+          <span>
+            {t("Événement mondial affiché :", "Viewing global event:")}{" "}
+            <strong>{activeNotification?.city || selected?.name}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={returnToPrevious}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1.5 font-semibold text-white shadow-sm"
+          >
+            <ArrowLeft size={14} />
+            {t(`Retour à ${previousFocus.city || previousFocus.name}`, `Back to ${previousFocus.city || previousFocus.name}`)}
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <RealMetric icon={<Building2 size={18} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(data.kpis?.site_count ?? markers.filter((item) => !item.layer || item.layer === "sites").length) : "—"} />
         <RealMetric icon={<Globe2 size={18} />} label={t("Pays avec coordonnées", "Countries with coordinates")} value={data ? new Intl.NumberFormat(locale).format(countries) : "—"} />
+        <RealMetric icon={<Bell size={18} />} label={t("Événements reçus (session)", "Events received (session)")} value={new Intl.NumberFormat(locale).format(liveCountDelta)} compact />
         <RealMetric icon={<RefreshCw size={18} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.7fr)]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(290px,0.75fr)]">
         <EarthGlobe
           markers={markers}
           arcs={data?.arcs ?? []}
-          focusTarget={selected ? { latitude: selected.latitude, longitude: selected.longitude } : null}
+          pulses={pulses}
+          paused={animationsPaused}
+          focusTarget={selected ? { latitude: selected.latitude, longitude: selected.longitude, zoom: zoomTarget } : null}
           showLegend
           ariaLabel={t("Globe interactif des sites de votre entreprise", "Interactive globe of your company’s sites")}
           emptyMessage={t(
@@ -396,9 +680,12 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             "Le rendu terrestre 3D n’est pas disponible sur cet appareil.",
             "3D Earth rendering is unavailable on this device.",
           )}
-          onSelect={(marker) => setSelected(marker as CompanySiteMarker)}
+          onSelect={(marker) => {
+            setZoomTarget(undefined);
+            setSelected(marker as CompanySiteMarker);
+          }}
         />
-        <aside aria-live="polite" className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-cyan-400/15 dark:bg-[#08172c]">
+        <aside aria-live="polite" className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-cyan-400/15 dark:bg-[#08172c]">
           {selected ? (
             <div className="space-y-4">
               <div className="flex items-start gap-3">
@@ -429,10 +716,10 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               <nav aria-label={t("Données de ce site", "Data for this site")} className="space-y-2 pt-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Données de ce site", "Data for this site")}</p>
                 {liveFresh ? (
-                <button type="button" onClick={() => openMode("live")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400">
-                  <Radio aria-hidden size={16} className="shrink-0" />
-                  <span>{t("Ouvrir les données en temps réel", "Open real-time data")}</span>
-                </button>
+                  <button type="button" onClick={() => openMode("live")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400">
+                    <Radio aria-hidden size={16} className="shrink-0" />
+                    <span>{t("Ouvrir les données en temps réel", "Open real-time data")}</span>
+                  </button>
                 ) : (
                   <p className="text-xs text-slate-500">{t("Les données en temps réel restent fermées sans connexion fraîche.", "Real-time data stays closed without a fresh connection.")}</p>
                 )}
@@ -440,6 +727,10 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                   <ChartNoAxesCombined aria-hidden size={16} className="shrink-0" />
                   <span>{t("Ouvrir les données historiques", "Open historical data")}</span>
                 </button>
+                <Link href="/accounting#transactions-receipts" className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-start text-sm font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-100">
+                  <Receipt aria-hidden size={16} className="shrink-0" />
+                  <span>{t("Transactions & Reçus", "Transactions & Receipts")}</span>
+                </Link>
               </nav>
             </div>
           ) : (
@@ -452,6 +743,38 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                   {t("Renseigner la ville officielle", "Enter the official city")}
                 </Link>
               )}
+            </div>
+          )}
+
+          {/* Global Event Notifications Center */}
+          {notifications.length > 0 && (
+            <div className="border-t border-slate-200 pt-4 dark:border-white/10" aria-label={t("Notifications mondiales", "Global notifications")}>
+              <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
+                <Bell size={13} />
+                {t("Notifications mondiales", "Global notifications")}
+              </h3>
+              <ul className="max-h-56 space-y-2 overflow-y-auto">
+                {notifications.slice(0, 8).map((n) => (
+                  <li key={n.id} className={`rounded-xl border p-2.5 text-xs ${WAVE_BADGE[n.wave_kind]}`}>
+                    <div className="flex items-center justify-between gap-2 font-semibold">
+                      <span>{n.event_type}</span>
+                      {n.amount !== null && <span>{n.amount.toFixed(2)} {n.currency}</span>}
+                    </div>
+                    <p className="mt-0.5 text-[11px] opacity-85">
+                      {[n.city, n.country].filter(Boolean).join(", ") || t("Sans localisation", "No location")} · {n.provenance}
+                    </p>
+                    {n.latitude !== null && n.longitude !== null && (
+                      <button
+                        type="button"
+                        onClick={() => focusNotification(n)}
+                        className="mt-1.5 rounded-lg bg-slate-950/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-950"
+                      >
+                        {t("Voir la transaction", "View transaction")}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </aside>
