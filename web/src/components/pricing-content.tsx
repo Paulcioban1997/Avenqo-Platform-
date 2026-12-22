@@ -191,7 +191,7 @@ export function PricingContent() {
             ))}
           </div>
           <p style={{ marginTop: 18 }}>
-            <Link className="text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : "Customize my subscription"}</Link>
+            <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : "Customize my subscription"}</Link>
           </p>
         </div>
       </section>

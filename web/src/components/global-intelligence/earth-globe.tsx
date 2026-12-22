@@ -517,7 +517,7 @@ export function EarthGlobe({
       {showLegend && !webglFailed && (
         <div
           aria-label={label("Légende cartographique", "Map legend")}
-          className="absolute bottom-11 start-4 rounded-2xl border border-cyan-300/20 bg-slate-950/75 px-3 py-2 text-[11px] text-cyan-50 backdrop-blur"
+          className="absolute start-4 top-14 rounded-2xl border border-cyan-300/20 bg-slate-950/75 px-3 py-2 text-[11px] text-cyan-50 backdrop-blur"
         >
           <p className="mb-1 font-semibold tracking-wide text-cyan-200">
             {label("Ventes · Paiements · Livraisons", "Sales · Payments · Deliveries")}

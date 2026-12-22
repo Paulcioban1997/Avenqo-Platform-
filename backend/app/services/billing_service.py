@@ -489,7 +489,13 @@ class BillingService:
         company_id: UUID,
         fallback_plan_code: str,
     ) -> list[dict[str, Any]]:
-        offers = list(self._session.scalars(select(AICreditPackOffer).order_by(AICreditPackOffer.credits)))
+        offers = list(
+            self._session.scalars(
+                select(AICreditPackOffer)
+                .where(AICreditPackOffer.enabled.is_(True))
+                .order_by(AICreditPackOffer.credits)
+            )
+        )
         if offers:
             return self._unique_credit_packs([{
                 "code": offer.code, "name": offer.name, "credits": offer.credits,
@@ -503,8 +509,8 @@ class BillingService:
         return self._unique_credit_packs([{
             "code": pack.code, "credits": pack.credits, "price_usd": pack.price_usd,
             "price_cad": pack.price_cad, "price_cents": int(round(float(pack.price_cad) * 100)), "currency": "CAD",
-        } for pack in AI_CREDIT_PACKS if pack.plan_code.value == ("base" if plan_code == "demo" else plan_code)
-            and pack.code.startswith("credits_")])
+        } for pack in AI_CREDIT_PACKS if pack.code.startswith("credits_")
+            and (pack.plan_code.value == ("base" if plan_code == "demo" else plan_code) or plan_code in {"base", "professional", "enterprise", "demo"})])
 
     @staticmethod
     def _unique_credit_packs(packs: list[dict[str, Any]]) -> list[dict[str, Any]]:

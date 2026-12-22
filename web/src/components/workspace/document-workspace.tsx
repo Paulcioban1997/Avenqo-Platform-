@@ -331,8 +331,48 @@ function TenantDocumentWorkspace({
         </div>
       </div>
 
-      {preview && <DocumentInspection key={preview.id} row={preview} endpoint={endpoint} fr={fr}
-        onClose={() => setPreview(null)} onDownload={kind === "ocr" ? () => void downloadOriginal(preview) : undefined} />}
+      {preview && (
+        <DocumentInspection
+          key={preview.id}
+          row={preview}
+          endpoint={endpoint}
+          fr={fr}
+          kind={kind}
+          accountingProposed={Boolean(proposed[preview.id])}
+          onPrepareAccounting={kind === "ocr" ? () => void prepareAccounting(preview.id) : undefined}
+          onSaveFields={
+            kind === "ocr"
+              ? async (fields) => {
+                  const res = await apiFetch(`${endpoint}/${preview.id}/fields`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ fields }),
+                  });
+                  const updated = (await res.json()) as DocumentRow;
+                  setPreview(updated);
+                  setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+                }
+              : undefined
+          }
+          onExport={
+            kind === "ocr"
+              ? async (format) => {
+                  const res = await apiFetch(`${endpoint}/${preview.id}/export?format=${format}`);
+                  const blob = await res.blob();
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  const stem = preview.filename.replace(/\.[^.]+$/, "");
+                  link.download = `${stem}_ocr.${format}`;
+                  link.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }
+              : undefined
+          }
+          onClose={() => setPreview(null)}
+          onDownload={kind === "ocr" ? () => void downloadOriginal(preview) : undefined}
+        />
+      )}
 
       {/* DOCUMENT LIST */}
       <div className="space-y-4">
@@ -433,31 +473,132 @@ function TenantDocumentWorkspace({
   );
 }
 
-function DocumentInspection({ row, endpoint, fr, onClose, onDownload }: {
-  row: DocumentRow; endpoint: string; fr: boolean; onClose: () => void; onDownload?: () => void;
+function DocumentInspection({
+  row,
+  endpoint,
+  fr,
+  kind,
+  accountingProposed,
+  onPrepareAccounting,
+  onSaveFields,
+  onExport,
+  onClose,
+  onDownload,
+}: {
+  row: DocumentRow;
+  endpoint: string;
+  fr: boolean;
+  kind: "ocr" | "legal";
+  accountingProposed: boolean;
+  onPrepareAccounting?: () => void;
+  onSaveFields?: (fields: Record<string, string>) => Promise<void>;
+  onExport?: (format: "docx" | "pdf" | "txt") => Promise<void>;
+  onClose: () => void;
+  onDownload?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
+    if (element && !element.open && typeof element.showModal === "function") {
+      element.showModal();
+    }
+    return () => {
+      if (element && element.open && typeof element.close === "function") {
+        element.close();
+      }
+    };
   }, []);
-  return <dialog ref={dialog} onCancel={onClose} aria-label={fr ? "Document original et extraction" : "Original document and extraction"}
-    className="fixed inset-0 m-auto h-[94dvh] w-[96vw] max-w-7xl overflow-auto rounded-2xl border border-slate-300 bg-white p-4 text-slate-900 shadow-2xl backdrop:bg-black/60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 sm:p-6">
-    <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-700">
-      <h2 className="min-w-0 break-all text-lg font-bold">{row.filename}</h2>
-      <div className="flex flex-wrap gap-4 text-sm">
-        {onDownload && <button type="button" onClick={onDownload}>{fr ? "Télécharger l’original" : "Download original"}</button>}
-        <button type="button" autoFocus onClick={onClose} className="rounded-lg border px-3 py-2">{fr ? "Fermer" : "Close"}</button>
+
+  const steps = fr
+    ? ["Document importé", "Analyse OCR", "Champs extraits", "Validation", "Comptabilisation"]
+    : ["Imported", "OCR Analysis", "Fields Extracted", "Validation", "Accounting"];
+
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={onClose}
+      onClick={(e) => {
+        if (e.target === dialog.current) onClose();
+      }}
+      aria-label={fr ? "Document original et extraction" : "Original document and extraction"}
+      className="fixed inset-0 m-auto h-[94dvh] w-[96vw] max-w-7xl overflow-auto rounded-2xl border border-cyan-500/30 bg-white p-4 text-slate-900 shadow-2xl backdrop:bg-slate-950/80 dark:bg-[#060D1F] dark:text-slate-100 sm:p-6"
+    >
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-white/10">
+        <div className="min-w-0">
+          <h2 className="min-w-0 break-all text-lg font-bold">{row.filename}</h2>
+          <p className="text-xs text-slate-500 dark:text-cyan-200/70">
+            {row.classification || (fr ? "Document général" : "General document")}
+            {typeof row.byte_size === "number" ? ` · ${(row.byte_size / 1024).toFixed(1)} Ko` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          {onDownload && (
+            <button
+              type="button"
+              onClick={onDownload}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold hover:border-cyan-400 dark:border-white/15"
+            >
+              {fr ? "Télécharger l’original" : "Download original"}
+            </button>
+          )}
+          <button
+            type="button"
+            autoFocus
+            onClick={onClose}
+            className="rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-semibold hover:bg-slate-200 dark:border-white/15 dark:bg-slate-900 dark:hover:bg-slate-800"
+          >
+            {fr ? "Fermer" : "Close"}
+          </button>
+        </div>
+      </header>
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="min-w-0">
+          <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-cyan-100">
+            {fr ? "Document original" : "Original document"}
+          </h3>
+          {endpoint.includes("/ocr/") ? (
+            <OriginalDocumentPreview endpoint={`${endpoint}/${row.id}/original`} filename={row.filename} fr={fr} />
+          ) : (
+            <p>{fr ? "Aperçu original non disponible pour ce type de document." : "Original preview unavailable for this document type."}</p>
+          )}
+        </section>
+        <aside className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 lg:max-h-[72vh] lg:overflow-auto dark:border-white/10 dark:bg-slate-950/60">
+          <DocumentExtractionDetails
+            analysis={row.analysis}
+            text={row.extracted_text}
+            fr={fr}
+            onSaveFields={onSaveFields}
+            onExport={onExport}
+            onPrepareAccounting={onPrepareAccounting}
+            accountingProposed={accountingProposed}
+          />
+        </aside>
       </div>
-    </header>
-    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section className="min-w-0">
-        <h3 className="mb-3 font-semibold">{fr ? "Document original" : "Original document"}</h3>
-        {endpoint.includes("/ocr/") ? <OriginalDocumentPreview endpoint={`${endpoint}/${row.id}/original`} filename={row.filename} fr={fr} />
-          : <p>{fr ? "Aperçu original non disponible pour ce type de document." : "Original preview unavailable for this document type."}</p>}
-      </section>
-      <aside className="min-w-0 lg:max-h-[74vh] lg:overflow-auto"><DocumentExtractionDetails analysis={row.analysis} text={row.extracted_text} fr={fr} /></aside>
-    </div>
-  </dialog>;
+      {kind === "ocr" && (
+        <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] dark:border-white/10">
+          <ol className="flex flex-wrap items-center gap-2">
+            {steps.map((step, i) => {
+              const done = i <= 2 || (i === 3 && accountingProposed) || (i === 4 && accountingProposed);
+              return (
+                <li key={step} className="flex items-center gap-1.5">
+                  <span
+                    className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
+                      done ? "bg-emerald-500 text-white" : "border border-slate-400 text-slate-400"
+                    }`}
+                  >
+                    {done ? "✓" : i + 1}
+                  </span>
+                  <span className={done ? "font-semibold text-emerald-600 dark:text-emerald-300" : "text-slate-500"}>
+                    {step}
+                  </span>
+                  {i < steps.length - 1 && <span className="text-slate-400">→</span>}
+                </li>
+              );
+            })}
+          </ol>
+          <span className="text-slate-400">{fr ? "Original préservé intégralement" : "Original preserved intact"}</span>
+        </footer>
+      )}
+    </dialog>
+  );
 }
