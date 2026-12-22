@@ -659,6 +659,43 @@ export function MarketingView() {
         </>
         )}
       </div>
+
+      {/* Plateformes Médias & Marketing — statuts honnêtes sans aucune dépense ni publication automatique */}
+      <section className="rounded-2xl border border-cyan-400/20 bg-white p-5 dark:bg-[#08172c] space-y-3" aria-label={locale.startsWith("fr") ? "Plateformes médias et marketing" : "Media and marketing platforms"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {locale.startsWith("fr") ? "Plateformes Médias & Marketing" : "Media & Marketing Platforms"}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {locale.startsWith("fr")
+                ? "ROAS et CPA calculés uniquement si l’attribution est démontrée. Aucune publication ni dépense sans votre autorisation."
+                : "ROAS and CPA are computed only with proven attribution. No posting or ad spend without your approval."}
+            </p>
+          </div>
+          <Link href="/integrations" className="text-xs font-semibold text-cyan-600 hover:underline dark:text-cyan-300">
+            {locale.startsWith("fr") ? "Voir les connecteurs" : "View connectors"}
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
+          {[
+            ["Meta (FB / IG)", locale.startsWith("fr") ? "Configurable" : "Configurable"],
+            ["Google Ads", locale.startsWith("fr") ? "Configurable" : "Configurable"],
+            ["Google Analytics", locale.startsWith("fr") ? "En développement" : "In development"],
+            ["YouTube", locale.startsWith("fr") ? "En développement" : "In development"],
+            ["TikTok", locale.startsWith("fr") ? "En développement" : "In development"],
+            ["LinkedIn", locale.startsWith("fr") ? "En développement" : "In development"],
+            ["Pinterest", locale.startsWith("fr") ? "En développement" : "In development"],
+            ["Snapchat", locale.startsWith("fr") ? "Partenaire requis" : "Partner required"],
+            ["X", locale.startsWith("fr") ? "Partenaire requis" : "Partner required"],
+          ].map(([name, statusLabel]) => (
+            <div key={name} className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950/70 px-3 py-2 flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-900 dark:text-white truncate">{name}</span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{statusLabel}</span>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

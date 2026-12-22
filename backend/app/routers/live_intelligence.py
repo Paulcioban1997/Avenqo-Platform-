@@ -438,6 +438,24 @@ def get_live_metrics(
     return LIVE_EVENT_BUS.snapshot_metrics(identity.user.company_id)
 
 
+@router.get("/universal-connectors")
+def get_universal_connectors_catalog(
+    _identity: CurrentIdentity = Depends(_require_live_perm("live:read")),
+    category: str | None = Query(default=None),
+) -> dict[str, Any]:
+    from backend.app.services.canonical_connectors import UNIVERSAL_CONNECTOR_CATALOG
+
+    items = [
+        item for item in UNIVERSAL_CONNECTOR_CATALOG
+        if not category or item["category"] == category
+    ]
+    counts: dict[str, int] = {}
+    for item in items:
+        st = item["status"]
+        counts[st] = counts.get(st, 0) + 1
+    return {"connectors": items, "counts": counts, "total": len(items)}
+
+
 @router.get("/connectors-catalog")
 def get_international_connectors_catalog(
     _identity: CurrentIdentity = Depends(_require_live_perm("live:read")),

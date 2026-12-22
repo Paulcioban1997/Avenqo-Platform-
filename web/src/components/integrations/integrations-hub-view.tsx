@@ -24,6 +24,7 @@ import {
   Link2,
 } from "lucide-react";
 import { AvenqoCard, StatusBadge, StatusBadgeType } from "@/components/ui/avenqo-card";
+import { UniversalConnectorCatalogPanel } from "@/components/integrations/universal-connector-catalog-panel";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
@@ -1583,6 +1584,8 @@ export function IntegrationsHubView() {
           </div>
         </div>
       )}
+
+      <UniversalConnectorCatalogPanel />
     </div>
   );
 }
