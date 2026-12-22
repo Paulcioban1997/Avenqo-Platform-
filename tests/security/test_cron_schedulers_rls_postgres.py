@@ -26,7 +26,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event, select, text
+from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -99,19 +99,49 @@ def app_factory(pg):
 def _new_company(session: Session, label: str):
     from backend.app.models import Company
 
-    company = Company(
-        name=f"Cron {label}",
-        slug=f"cron-{label}-{uuid4().hex[:8]}",
-        email=f"{label}-{uuid4().hex[:6]}@example.test",
-        country="Canada",
-        timezone="America/Toronto",
-        industry="Retail",
-        subscription_plan="professional",
-        ai_analysis_mode="proactive",
-    )
-    session.add(company)
+    columns = {column["name"] for column in inspect(session.get_bind()).get_columns("companies")}
+    if {"subsector_code", "ai_analysis_mode"} <= columns:
+        company = Company(
+            name=f"Cron {label}",
+            slug=f"cron-{label}-{uuid4().hex[:8]}",
+            email=f"{label}-{uuid4().hex[:6]}@example.test",
+            country="Canada",
+            timezone="America/Toronto",
+            industry="Retail",
+            subscription_plan="professional",
+            ai_analysis_mode="proactive",
+        )
+        session.add(company)
+        session.flush()
+        return company
+
+    company_id = uuid4()
+    values = {
+        "id": company_id,
+        "name": f"Cron {label}",
+        "slug": f"cron-{label}-{uuid4().hex[:8]}",
+        "email": f"{label}-{uuid4().hex[:6]}@example.test",
+        "billing_email": "",
+        "country": "Canada",
+        "timezone": "America/Toronto",
+        "business_hours": "{}",
+        "industry": "Retail",
+        "platform_globe_visible": False,
+        "region": "North America",
+        "company_size": "1-10",
+        "preferred_language": "fr",
+        "currency_code": "USD",
+        "subscription_plan": "professional",
+        "status": "ACTIVE",
+    }
+    if "ai_analysis_mode" in columns:
+        values["ai_analysis_mode"] = "proactive"
+    keys = [key for key in values if key in columns]
+    col_sql = ", ".join(keys)
+    param_sql = ", ".join(f":{key}" for key in keys)
+    session.execute(text(f"INSERT INTO companies ({col_sql}) VALUES ({param_sql})"), {k: values[k] for k in keys})
     session.flush()
-    return company
+    return SimpleNamespace(id=company_id)
 
 
 def _seed_company(pg, label: str, *, evaluations: int = 1, connection_status: str = "READY") -> SimpleNamespace:

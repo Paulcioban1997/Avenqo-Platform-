@@ -1,11 +1,13 @@
-"""Add per-company AI analysis mode. New companies stay classic.
+"""Add per-company AI analysis mode. New companies and unconsented companies stay classic.
 
 Revision ID: 0118_company_ai_analysis_mode
 Revises: 0117_acquired_monthly_ai_credits
 
-Additive. Existing companies keep automatic connector analysis via a
-``proactive`` backfill. New rows default to ``classic``. Downgrade leaves the
-column so the recorded mode is not dropped.
+Additive. New rows and existing companies without an explicit scheduler opt-in
+default to ``classic``. Only companies with an explicit
+``company_scheduler_opt_ins`` row for ``connector_ai_evaluation`` keep
+``proactive`` mode. Downgrade leaves the column so the recorded mode is not
+dropped.
 """
 
 from __future__ import annotations
@@ -34,7 +36,14 @@ def upgrade() -> None:
                 server_default="classic",
             ),
         )
-        op.execute("UPDATE companies SET ai_analysis_mode = 'proactive'")
+        if inspector.has_table("company_scheduler_opt_ins"):
+            op.execute(
+                "UPDATE companies SET ai_analysis_mode = 'proactive' "
+                "WHERE id IN ("
+                "SELECT company_id FROM company_scheduler_opt_ins "
+                "WHERE job = 'connector_ai_evaluation'"
+                ")"
+            )
     if bind.dialect.name == "postgresql":
         existing = {constraint["name"] for constraint in inspector.get_check_constraints("companies")}
         if "ck_company_ai_analysis_mode" not in existing:

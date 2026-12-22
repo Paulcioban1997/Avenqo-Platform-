@@ -6,9 +6,10 @@ automatically. ``on_demand`` keeps automatic evaluation off and lets an owner
 or admin start due evaluations. ``proactive`` is the only mode that the
 connector AI scheduler processes.
 
-Existing companies keep the previous automatic behaviour: migration 0118
-backfills them to ``proactive``. Unknown or missing values fail closed to
-``classic``.
+Existing companies without explicit consent start in ``classic``; migration 0118
+only preserves ``proactive`` for companies with an explicit
+``company_scheduler_opt_ins`` row for ``connector_ai_evaluation``. Unknown or
+missing values fail closed to ``classic``.
 """
 
 from __future__ import annotations

@@ -99,6 +99,8 @@ jobs:
 
       - name: Python dependency CVE audit & Bandit High SAST
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
           python -m pip install --upgrade pip pip-audit bandit
           pip-audit -r backend/requirements.txt --progress-spinner off
           bandit -r backend/app -lll -q

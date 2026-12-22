@@ -83,7 +83,7 @@ class StripeGateway:
         self._api_key = api_key
         self._automatic_tax_enabled = automatic_tax_enabled
 
-    def _tax_options(self) -> dict[str, Any]:
+    def _tax_options(self, *, subscription_price: dict[str, Any] | None = None) -> dict[str, Any]:
         if not self._automatic_tax_enabled:
             return {}
         client = stripe.StripeClient(self._api_key)
@@ -94,7 +94,24 @@ class StripeGateway:
             raise StripeTaxConfigurationError("Impossible de vérifier la configuration Stripe Tax ; aucun paiement créé.") from exc
         if tax_settings.get("status") != "active" or not registrations.data:
             raise StripeTaxConfigurationError("Stripe Tax exige une adresse fiscale et une inscription active avant la collecte.")
-        if not (tax_settings.get("defaults") or {}).get("tax_code"):
+        # A shared Stripe account may host other products. Do not require
+        # changing its default tax code to qualify an explicitly classified
+        # AVENQO SaaS subscription. Validate the actual Stripe product instead.
+        if subscription_price is not None:
+            product_id = subscription_price.get("product")
+            if not isinstance(product_id, str) or not product_id:
+                raise StripeTaxConfigurationError("Le produit du tarif Avenqo est introuvable.")
+            try:
+                product = client.v1.products.retrieve(product_id).to_dict()
+            except stripe.StripeError as exc:
+                raise StripeTaxConfigurationError("Impossible de vérifier la classification fiscale du produit Avenqo.") from exc
+            if product.get("tax_code") != "txcd_10103001":
+                raise StripeTaxConfigurationError("La classification fiscale SaaS approuvée doit être configurée sur le produit Avenqo.")
+            if subscription_price.get("tax_behavior") != "exclusive":
+                raise StripeTaxConfigurationError("Le nouvel abonnement Avenqo exige un tarif explicitement hors taxes.")
+        elif not (tax_settings.get("defaults") or {}).get("tax_code"):
+            # Keep the existing fail-closed guard for non-subscription offers.
+            # Credit packs and add-ons require their own fiscal certification.
             raise StripeTaxConfigurationError("La classification fiscale du service Avenqo doit être configurée dans Stripe Tax.")
         if (tax_settings.get("defaults") or {}).get("tax_behavior") != "exclusive":
             raise StripeTaxConfigurationError("Les tarifs hors taxes exigent un comportement fiscal exclusif dans Stripe Tax.")
@@ -188,7 +205,7 @@ class StripeGateway:
         recurring = price_map.get("recurring") if hasattr(price_map, "get") else None
         if interval in {"month", "year"} and recurring and recurring.get("interval") != interval:
             raise ValueError("Stripe price interval does not match the displayed billing period")
-        tax_options = self._tax_options()
+        tax_options = self._tax_options(subscription_price=price_map)
         subscription_data: dict[str, Any] = {
             "metadata": {"avenqo_company_id": company_id},
         }
