@@ -56,10 +56,29 @@ def cron_env(monkeypatch):
 
 
 @pytest.fixture
-def posts(monkeypatch):
+def readiness(monkeypatch):
+    """Supply the connector readiness wire contract without any external network."""
+    calls: list[str] = []
+
+    def fake_get(url, *, timeout):
+        assert timeout <= 5
+        calls.append(url)
+        if url.endswith("/api/v1/health"):
+            return 200, {"status": "healthy", "environment": "sandbox"}
+        assert url.endswith("/api/v1/ready")
+        return 200, {"status": "ready", "database": "ok", "artifact_storage": "ok"}
+
+    monkeypatch.setattr("backend.app.services.scheduler_http._http_get_json", fake_get)
+    return calls
+
+
+@pytest.fixture
+def posts(monkeypatch, readiness):
     calls: list[tuple[str, str, int]] = []
 
-    def fake_post(url, token, *, timeout, attempts=4, deadline_seconds=None, stats=None):
+    def fake_post(url, token, *, timeout, attempts=4, deadline_seconds=None, stats=None, body=None):
+        if body is not None:
+            assert body == {}
         calls.append((url, token, timeout))
         if stats is not None:
             stats.update(attempts=1, http_status=200)
@@ -137,8 +156,8 @@ def test_connector_cron_disabled_in_sandbox_without_http_target(cron_env, posts,
     assert posts == []
 
 
-def test_cron_failure_exits_nonzero_without_leaking_url_or_token(cron_env, monkeypatch, capsys) -> None:
-    url = "https://user:pw@sandbox-api.test/internal/connector-ai/evaluate"
+def test_cron_failure_exits_nonzero_without_leaking_url_or_token(cron_env, readiness, monkeypatch, capsys) -> None:
+    url = "https://sandbox-api.test/internal/connector-ai/evaluate"
     cron_env.setenv("ENVIRONMENT", "sandbox")
     cron_env.setenv("CONNECTOR_AI_SCHEDULER_URL", url)
 
@@ -157,8 +176,46 @@ def test_cron_failure_exits_nonzero_without_leaking_url_or_token(cron_env, monke
     assert TOKEN not in captured.err and "sandbox-api.test" not in captured.err and "pw@" not in captured.err
 
 
+def test_connector_cron_refuses_credentials_in_url_before_network(cron_env, readiness, posts, capsys) -> None:
+    cron_env.setenv("ENVIRONMENT", "sandbox")
+    cron_env.setenv("CONNECTOR_AI_SCHEDULER_URL", "https://user:pw@sandbox-api.test/internal/connector-ai/evaluate")
+    assert connector_cron.main() == 1
+    output = capsys.readouterr().out
+    assert "reason=invalid_target" in output
+    assert "status=failed" in output
+    assert TOKEN not in output and "pw@" not in output
+    assert readiness == [] and posts == []
+
+
 class _SchedulerHandler(BaseHTTPRequestHandler):
     received: list[tuple[str, str | None]] = []
+    probes: list[tuple[str, str | None]] = []
+    health_failures = 0
+    ready_failures = 0
+
+    def do_GET(self) -> None:  # noqa: N802
+        cls = type(self)
+        cls.probes.append((self.path, self.headers.get("X-Avenqo-Scheduler-Token")))
+        if self.path == "/api/v1/health":
+            if cls.health_failures:
+                cls.health_failures -= 1
+                status, payload = 502, {}
+            else:
+                status, payload = 200, {"status": "healthy", "environment": "sandbox"}
+        elif self.path == "/api/v1/ready":
+            if cls.ready_failures:
+                cls.ready_failures -= 1
+                status, payload = 200, {"status": "degraded", "database": "unavailable", "artifact_storage": "ok"}
+            else:
+                status, payload = 200, {"status": "ready", "database": "ok", "artifact_storage": "ok"}
+        else:
+            status, payload = 404, {}
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802
         type(self).received.append((self.path, self.headers.get("X-Avenqo-Scheduler-Token")))
@@ -193,6 +250,10 @@ def test_cron_image_contents_run_with_stdlib_only(name, tmp_path) -> None:
         shutil.copy2(ROOT / source, target)
 
     _SchedulerHandler.received = []
+    _SchedulerHandler.probes = []
+    # Exercise actual stdlib recovery from HTTP 502 followed by PostgreSQL not ready.
+    _SchedulerHandler.health_failures = int(name == "connector_ai")
+    _SchedulerHandler.ready_failures = int(name == "connector_ai")
     server = HTTPServer(("127.0.0.1", 0), _SchedulerHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -219,6 +280,15 @@ def test_cron_image_contents_run_with_stdlib_only(name, tmp_path) -> None:
     assert result.returncode == 0, result.stderr
     assert "completed claimed=2" in result.stdout
     assert _SchedulerHandler.received == [(cron["path"], TOKEN)]
+    if name == "connector_ai":
+        assert _SchedulerHandler.probes == [
+            ("/api/v1/health", None),
+            ("/api/v1/health", None), ("/api/v1/ready", None),
+            ("/api/v1/health", None), ("/api/v1/ready", None),
+        ]
+        assert "readiness confirmed attempts=3" in result.stdout
+    else:
+        assert _SchedulerHandler.probes == []
     assert TOKEN not in result.stdout + result.stderr
 
 
@@ -317,7 +387,7 @@ def test_strict_config_turns_missing_variables_into_a_failed_run(cron_env, posts
     ("status_code", "hint"),
     [(401, "token_mismatch_with_api"), (404, "wrong_url_path"), (503, "api_scheduler_not_configured_or_restarting")],
 )
-def test_failed_run_reports_status_and_hint_without_secrets(cron_env, monkeypatch, capsys, status_code, hint) -> None:
+def test_failed_run_reports_status_and_hint_without_secrets(cron_env, readiness, monkeypatch, capsys, status_code, hint) -> None:
     cron_env.setenv("ENVIRONMENT", "sandbox")
     url = "https://sandbox-api.test/internal/connector-ai/evaluate"
     cron_env.setenv("CONNECTOR_AI_SCHEDULER_URL", url)

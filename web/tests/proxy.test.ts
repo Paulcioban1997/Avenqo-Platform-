@@ -45,6 +45,11 @@ it("reports refresh outage as 503 and preserves the existing session", async () 
   expect(response.headers.get("set-cookie")).toBeNull();
 });
 
+it("keeps the public customize page reachable without a session", async () => {
+  const response = await proxy(new NextRequest("https://avenqo.ca/billing/customize"));
+  expect(response.headers.get("location")).toBeNull();
+});
+
 it("allows the expired-session login page without redirecting on a revoked token", async () => {
   const response = await proxy(new NextRequest("https://avenqo.ca/login?session_expired=1", {
     headers: { cookie: `avenqo_access_token=${token(Math.floor(Date.now() / 1000) + 1800)}` },
@@ -71,3 +76,17 @@ it("redirects onrender sandbox page traffic to sandbox.avenqo.ca while preservin
     else process.env.AVENQO_ENVIRONMENT = prevEnv;
   }
 });
+
+it.each(["/api/auth/login", "/api/auth/me", "/api/auth/logout", "/api/auth/refresh", "/login?session_expired=1"])(
+  "does not rotate a stale cookie before %s",
+  async (path) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await proxy(new NextRequest(`https://sandbox.avenqo.ca${path}`, {
+      headers: { cookie: `avenqo_access_token=${token(1)}; avenqo_refresh_token=stale-refresh` },
+    }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("location")).toBeNull();
+  },
+);
