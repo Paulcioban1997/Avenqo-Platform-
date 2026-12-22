@@ -37,7 +37,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantStyles = {
       primary:
-        "bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-100 shadow-sm",
+        "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white hover:from-[#0066E0] hover:to-[#009FC2] shadow-md shadow-cyan-500/20",
       secondary:
         "bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700",
       outline:

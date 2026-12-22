@@ -489,22 +489,30 @@ class BillingService:
         company_id: UUID,
         fallback_plan_code: str,
     ) -> list[dict[str, Any]]:
-        offers = list(self._session.scalars(select(AICreditPackOffer).order_by(AICreditPackOffer.credits)))
+        offers = list(
+            self._session.scalars(
+                select(AICreditPackOffer)
+                .order_by(AICreditPackOffer.credits)
+            )
+        )
         if offers:
+            # An existing catalog is authoritative, even while all offers are disabled.
+            # Never fall back to purchasable legacy packs in that case.
+            visible_offers = [offer for offer in offers if offer.enabled] or offers
             return self._unique_credit_packs([{
                 "code": offer.code, "name": offer.name, "credits": offer.credits,
                 "price_usd": offer.price_cents / 100, "price_cad": offer.price_cents / 100,
                 "price_cents": offer.price_cents, "currency": "CAD", "enabled": offer.enabled,
                 "tax_exclusive": True,
-            } for offer in offers])
+            } for offer in visible_offers])
         # Existing test installations and delayed checkouts retain their legacy terms.
         account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
         plan_code = account.plan_code if account is not None else fallback_plan_code
         return self._unique_credit_packs([{
             "code": pack.code, "credits": pack.credits, "price_usd": pack.price_usd,
             "price_cad": pack.price_cad, "price_cents": int(round(float(pack.price_cad) * 100)), "currency": "CAD",
-        } for pack in AI_CREDIT_PACKS if pack.plan_code.value == ("base" if plan_code == "demo" else plan_code)
-            and pack.code.startswith("credits_")])
+        } for pack in AI_CREDIT_PACKS if pack.code.startswith("credits_")
+            and pack.plan_code.value == ("base" if plan_code == "demo" else plan_code)])
 
     @staticmethod
     def _unique_credit_packs(packs: list[dict[str, Any]]) -> list[dict[str, Any]]:

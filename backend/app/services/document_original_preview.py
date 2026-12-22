@@ -39,6 +39,8 @@ def _image(raw: bytes) -> tuple[str, int, int]:
 
 def render_office_original(path: Path) -> str:
     suffix = path.suffix.lower()
+    if suffix in {".tiff", ".tif", ".webp"}:
+        return _raster_preview(path)
     if suffix not in {".docx", ".xlsx", ".xlsm", ".xls"}:
         raise ValueError("unsupported_preview")
     if path.stat().st_size > MAX_SOURCE:
@@ -60,6 +62,31 @@ def render_office_original(path: Path) -> str:
             'table{border-collapse:collapse}td,th{border:1px solid #cbd5e1;padding:5px;white-space:pre-wrap}'
             'th{background:#f1f5f9}img{max-width:100%;height:auto}p{white-space:pre-wrap;min-height:1em}'
             '</style></head><body>' + content + '</body></html>')
+
+
+def render_image_preview_png(path: Path) -> bytes:
+    """Safely convert TIFF/WEBP/PNG/JPEG raster originals to PNG bytes for browser preview."""
+    from PIL import Image, ImageSequence
+    if path.stat().st_size > MAX_SOURCE:
+        raise ValueError("preview_too_large")
+    with Image.open(path) as image:
+        frames = list(ImageSequence.Iterator(image))[:1]
+        frame = frames[0] if frames else image
+        if frame.width * frame.height > MAX_WORD_IMAGE_PIXELS:
+            raise ValueError("preview_too_large")
+        output = BytesIO()
+        frame.convert("RGB").save(output, format="PNG")
+        return output.getvalue()
+
+
+def _raster_preview(path: Path) -> str:
+    encoded = b64encode(render_image_preview_png(path)).decode("ascii")
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+        '<style>body{margin:0;padding:16px;background:#0f172a;display:flex;justify-content:center}'
+        'img{max-width:100%;height:auto;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.4)}</style>'
+        '</head><body><img alt="preview" src="data:image/png;base64,' + encoded + '"></body></html>'
+    )
 
 
 def _word(path: Path) -> str:

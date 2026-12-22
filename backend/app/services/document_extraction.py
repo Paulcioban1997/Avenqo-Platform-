@@ -30,7 +30,7 @@ import re
 from typing import Any, Callable
 
 
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".webp"}
 EXCEL_OPENPYXL_SUFFIXES = {".xlsx", ".xlsm"}
 EXCEL_SUFFIXES = {*EXCEL_OPENPYXL_SUFFIXES, ".xls"}
 
