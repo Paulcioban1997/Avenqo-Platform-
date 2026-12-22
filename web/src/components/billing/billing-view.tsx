@@ -551,7 +551,9 @@ export function BillingView() {
       const a = document.createElement("a");
       a.href = url;
       const num = invoice.number || invoice.id.slice(0, 8);
-      a.download = `facture-avenqo-${testDocument ? "TEST-" : ""}${num}.${format}`;
+      a.download = format === "pdf" && !testDocument
+        ? `copie-avenqo-${num}.pdf`
+        : `facture-avenqo-${testDocument ? "TEST-" : ""}${num}.${format}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -1313,15 +1315,26 @@ export function BillingView() {
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* Real PDF Download */}
+                            {inv.invoice_pdf && (
+                              <a
+                                href={inv.invoice_pdf}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={locale.startsWith("fr") ? "Original Stripe" : "Stripe original"}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0076FF] hover:bg-blue-100 dark:bg-[#111D3D] dark:text-[#00D4FF] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors"
+                              >
+                                <Download size={13} />
+                                <span>{locale.startsWith("fr") ? "Original Stripe" : "Stripe original"}</span>
+                              </a>
+                            )}
                             <button
                               onClick={() => handleDownloadInvoice(inv, "pdf")}
                               disabled={downloadingId === `${inv.id}-pdf`}
-                              title={`${invoiceTranslations.downloadPdf} — ${invoiceTranslations.officialInvoice}`}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0076FF] hover:bg-blue-100 dark:bg-[#111D3D] dark:text-[#00D4FF] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors cursor-pointer"
+                              title={locale.startsWith("fr") ? "Copie générée par AVENQO, distincte de l’original Stripe" : "AVENQO-generated copy, distinct from the Stripe original"}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#111D3D] dark:text-[#94A3B8] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               <Download size={13} className={downloadingId === `${inv.id}-pdf` ? "animate-bounce" : ""} />
-                              <span>PDF Avenqo</span>
+                              <span>{locale.startsWith("fr") ? "Copie AVENQO" : "AVENQO copy"}</span>
                             </button>
                             {inv.hosted_invoice_url && <a href={inv.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#0076FF] underline">Stripe</a>}
 

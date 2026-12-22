@@ -58,7 +58,7 @@ class _AuthPageState extends State<AuthPage> {
   final _phone = TextEditingController();
   final _passwordConfirmation = TextEditingController();
   int _signupStep = 0;
-  String _signupSectorCode = defaultCompanySectorCode;
+  String? _signupSectorCode;
   String get _localeCode => AvenqoLocaleScope.of(context).code;
   String _signupPlan = 'demo';
   String _billingCurrency = 'CAD';
@@ -131,6 +131,10 @@ class _AuthPageState extends State<AuthPage> {
         case AuthMode.register:
           if (_signupStep < 4) {
             setState(() => _signupStep++);
+            return;
+          }
+          if (!isCompanySectorCode(_signupSectorCode)) {
+            _show(t.genericError, isError: true);
             return;
           }
           final response = await widget.auth.register(_signupPayload());
@@ -467,8 +471,11 @@ class _AuthPageState extends State<AuthPage> {
                       child: Text('${sector.icon} ${sector.label(_localeCode)}', overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
+            validator: (value) => isCompanySectorCode(value)
+                ? null
+                : (_localeCode.startsWith('fr') ? 'Choisissez un secteur' : 'Choose a sector'),
             onChanged: (value) => setState(
-              () => _signupSectorCode = isCompanySectorCode(value) ? value! : _signupSectorCode,
+              () => _signupSectorCode = isCompanySectorCode(value) ? value : null,
             ),
           ),
           const SizedBox(height: 14),

@@ -1745,6 +1745,47 @@ def test_avenqo_pdf_contains_actual_addons_and_paid_balance(billing_environment)
     assert "39,99 CAD" in text and "Solde à payer" in text and "0,00 CAD" in text
     assert "PAYÉE" in text and "illimité" not in text
     assert client.get(f"/api/v1/billing/invoices/{invoice_id}/avenqo-pdf", headers=auth_headers(other)).status_code == 404
+    original = client.get(
+        f"/api/v1/billing/invoices/{invoice_id}/pdf",
+        headers=auth_headers(owner),
+        follow_redirects=False,
+    )
+    assert original.status_code == 307
+    assert original.headers["location"] == "https://invoice.stripe.test/original.pdf"
+
+
+def test_official_pdf_does_not_fall_back_to_an_avenqo_copy(billing_environment):
+    from backend.app.models import BillingInvoice
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="nopdf@example.ca", company_name="No PDF Client")
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        invoice = BillingInvoice(
+            id=uuid4(),
+            company_id=UUID(owner["company"]["id"]),
+            stripe_invoice_id="in_pdf_missing",
+            number="AVQ-PDF-02",
+            status="paid",
+            currency="cad",
+            plan_code="base",
+            subtotal=3999,
+            total=3999,
+            tax_total=0,
+            discount_total=0,
+            amount_paid=3999,
+            amount_due=0,
+            issued_at=datetime.now(timezone.utc),
+            line_items=[{"description": "Avenqo Base", "quantity": 1, "amount": 3999}],
+            invoice_pdf=None,
+        )
+        db.add(invoice)
+        db.commit()
+        invoice_id = invoice.id
+    official = client.get(f"/api/v1/billing/invoices/{invoice_id}/pdf", headers=auth_headers(owner), follow_redirects=False)
+    assert official.status_code == 404
+    copy = client.get(f"/api/v1/billing/invoices/{invoice_id}/avenqo-pdf", headers=auth_headers(owner))
+    assert copy.status_code == 200
+    assert copy.content.startswith(b"%PDF")
 
 
 def test_new_pack_catalog_is_shared_but_cannot_sell_before_validation(billing_environment):

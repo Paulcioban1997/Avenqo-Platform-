@@ -165,7 +165,7 @@ export default function OnboardingModulesPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
-  const [industryName, setIndustryName] = useState<string>("Commerce & Détail");
+  const [industryName, setIndustryName] = useState<string>("");
   const [recommendedKeys, setRecommendedKeys] = useState<string[]>([]);
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm", "voice", "hr"]);
 
@@ -176,7 +176,7 @@ export default function OnboardingModulesPage() {
         const res = await apiFetch("/api/v1/onboarding/state", { headers });
         if (res.ok) {
           const data = await res.json();
-          const ind = data.company_info?.industry || "Commerce & Détail";
+          const ind = data.company_info?.industry || "";
           setIndustryName(ind);
 
           const selectable = AVAILABLE_MODULES.filter((m) => m.isAvailable).map((m) => m.key);

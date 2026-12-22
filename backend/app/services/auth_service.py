@@ -149,16 +149,21 @@ class AuthService:
         from backend.app.services.company_sector_profile import declare_company_sectors
         from shared.company_sectors import resolve_company_sector_code
 
-        sector_code = request.sector_code or resolve_company_sector_code(request.industry)[0]
-        declare_company_sectors(
-            self._session,
-            company.id,
-            primary_code=sector_code,
-            secondary_codes=request.secondary_sector_codes,
-            source="signup",
-            custom_name=request.industry.strip(),
-            actor_user_id=user.id,
-        )
+        sector_code = request.sector_code
+        if not sector_code:
+            resolved, method = resolve_company_sector_code(request.industry)
+            if method != "fallback":
+                sector_code = resolved
+        if sector_code:
+            declare_company_sectors(
+                self._session,
+                company.id,
+                primary_code=sector_code,
+                secondary_codes=request.secondary_sector_codes,
+                source="signup",
+                custom_name=request.industry.strip(),
+                actor_user_id=user.id,
+            )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
         enterprise = plan_code == "enterprise"
         billing_account = BillingAccount(

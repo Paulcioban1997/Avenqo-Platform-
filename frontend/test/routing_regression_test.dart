@@ -423,10 +423,10 @@ void main() {
       expect(selector, findsOneWidget);
       expect(
         tester.widget<DropdownButtonFormField<String>>(selector).initialValue,
-        defaultCompanySectorCode,
+        isNull,
       );
       final locale = AvenqoLocaleScope.of(tester.element(find.byType(AuthPage))).code;
-      expect(find.textContaining(companySectorLabel('retail', locale)), findsWidgets);
+      expect(find.textContaining(companySectorLabel('retail', locale)), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

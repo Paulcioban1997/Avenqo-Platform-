@@ -15,7 +15,7 @@ import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { resetBrowserSessionRecovery } from "@/lib/api-request";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
-import { DEFAULT_COMPANY_SECTOR, companySectorLabel, companySectorOptions, isCompanySectorCode } from "@/lib/sectors/company-sectors";
+import { companySectorLabel, companySectorOptions, isCompanySectorCode } from "@/lib/sectors/company-sectors";
 
 interface RegistrationPlan {
   code: string;
@@ -54,8 +54,10 @@ function isPasswordStrong(pw: string): boolean {
 }
 
 export function registrationSector(value: FormDataEntryValue | null, locale: string): { sector_code: string; industry: string } {
-  const sectorCode = isCompanySectorCode(value) ? value : DEFAULT_COMPANY_SECTOR;
-  return { sector_code: sectorCode, industry: companySectorLabel(sectorCode, locale) };
+  if (!isCompanySectorCode(value)) {
+    return { sector_code: "", industry: "" };
+  }
+  return { sector_code: value, industry: companySectorLabel(value, locale) };
 }
 
 export function AuthForm({ mode }: { mode: AuthMode }) {
@@ -171,6 +173,13 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       if (!registrationPlan || registrationPlan.module_limit != null && chosenModules.length > registrationPlan.module_limit) {
         setIsError(true); setMessage(s.genericError); setBusy(false); return;
       }
+      const chosenSector = registrationSector(form.get("sector_code"), locale);
+      if (!chosenSector.sector_code) {
+        setIsError(true);
+        setMessage(locale.startsWith("fr") ? "Choisissez le secteur de l’entreprise." : "Choose the company sector.");
+        setBusy(false);
+        return;
+      }
       payload = {
         company_name: form.get("company_name"),
         company_email: form.get("company_email") || email,
@@ -181,7 +190,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         country: form.get("country") || localeDefaults?.bcp47.split('-').at(-1),
         city: form.get("city"),
         timezone: timezone,
-        ...registrationSector(form.get("sector_code"), locale),
+        ...chosenSector,
         currency_code: form.get("currency_code") || localeDefaults?.currency,
         preferred_language: locale,
         company_size: form.get("company_size") || "1-10",
@@ -404,7 +413,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     />
                     <label className="auth-field">
                       <span>{s.industry}</span>
-                      <select name="sector_code" defaultValue={DEFAULT_COMPANY_SECTOR} required>
+                      <select name="sector_code" defaultValue="" required>
+                        <option value="" disabled>{locale === "en" ? "Choose a sector" : "Choisir un secteur"}</option>
                         {companySectorOptions(locale).map((option) => (
                           <option key={option.code} value={option.code}>{option.label}</option>
                         ))}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.app.models.base import OnboardingStatus
 
@@ -34,6 +34,7 @@ class OnboardingSubmitRequest(BaseModel):
     current_tools: tuple[str, ...] = Field(default=(), max_length=20)
     team_size: str = Field(default="1-10", max_length=50)
     refined_industry: str | None = Field(default=None, max_length=120)
+    sector_code: str | None = Field(default=None, max_length=64)
     # Modules Avenqo optionnels sélectionnés pendant l'onboarding
     selected_modules: tuple[str, ...] = Field(default=(), max_length=11)
     current_step: str | None = Field(default=None, max_length=64)
@@ -41,6 +42,18 @@ class OnboardingSubmitRequest(BaseModel):
     company_logo_url: str | None = Field(default=None, max_length=1024)
     theme_mode: str | None = Field(default="system", max_length=32)
     brand_color: str | None = Field(default="#0076FF", max_length=32)
+
+    @field_validator("sector_code", mode="before")
+    @classmethod
+    def validate_onboarding_sector_code(cls, value: str | None) -> str | None:
+        from shared.company_sectors import is_company_sector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_sector_code(code):
+            raise ValueError("Unknown sector code")
+        return code
 
 
 class OnboardingDraftRequest(BaseModel):
@@ -64,7 +77,8 @@ class CompanyInfoStepPayload(BaseModel):
     country: str = Field(default="Canada", min_length=2, max_length=100)
     region: str = Field(default="Quebec", min_length=2, max_length=100)
     timezone: str = Field(default="America/Montreal", min_length=2, max_length=100)
-    industry: str = Field(default="Technologies", min_length=2, max_length=120)
+    industry: str = Field(default="", max_length=120)
+    sector_code: str | None = Field(default=None, max_length=64)
     team_size: str = Field(default="1-10", max_length=50)
     website: str | None = Field(default=None, max_length=255)
     description: str | None = Field(default=None, max_length=2000)

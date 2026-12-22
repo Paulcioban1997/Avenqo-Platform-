@@ -134,7 +134,7 @@ export default function OnboardingCompanyPage() {
     country: "Canada",
     region: "Québec",
     timezone: "America/Montreal",
-    industry: "Commerce & Détail",
+    industry: "",
     sector_code: "",
     team_size: "1-10",
     website: "",
@@ -159,7 +159,7 @@ export default function OnboardingCompanyPage() {
               country: data.company_info.country || prev.country,
               region: data.company_info.region || prev.region,
               timezone: data.company_info.timezone || prev.timezone,
-              industry: data.company_info.industry || prev.industry,
+              industry: data.company_info.industry || "",
               sector_code: isCompanySectorCode(data.company_info.sector_code) ? data.company_info.sector_code : prev.sector_code,
               team_size: data.company_info.team_size || prev.team_size,
               website: data.company_info.website || prev.website,
@@ -230,17 +230,10 @@ export default function OnboardingCompanyPage() {
     return true;
   });
 
-  const activeSector =
-    INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ||
-    INDUSTRY_CATALOG.find(
-      (item) =>
-        item.nameFr.toLowerCase() === formData.industry.toLowerCase() ||
-        item.nameEn.toLowerCase() === formData.industry.toLowerCase() ||
-        formData.industry.toLowerCase().includes(item.id.toLowerCase())
-    ) || INDUSTRY_CATALOG[3];
+  const activeSector = INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ?? null;
 
   const recommendations = getSectorRecommendations(formData.industry);
-  const recommendedModules = recommendedModulesForSectors([formData.sector_code || activeSector.id])
+  const recommendedModules = recommendedModulesForSectors([formData.sector_code])
     .map((key) => {
       const badge = MODULE_BADGES[key];
       return badge ? t(badge[0], badge[1]) : key;
@@ -250,6 +243,7 @@ export default function OnboardingCompanyPage() {
     formData.commercial_name.trim().length >= 2 &&
     formData.authorized_rep_first_name.trim().length >= 1 &&
     formData.authorized_rep_last_name.trim().length >= 1 &&
+    isCompanySectorCode(formData.sector_code) &&
     formData.industry.trim().length >= 2;
 
   if (isLoading) {
@@ -383,7 +377,7 @@ export default function OnboardingCompanyPage() {
                 </h3>
               </div>
               <span className="text-xs font-bold text-[#0076FF] bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20">
-                {t("Secteur sélectionné", "Selected sector")}: {getLocalizedIndustryItem(activeSector.id, locale)?.name ?? formData.industry}
+                {t("Secteur sélectionné", "Selected sector")}: {activeSector ? (getLocalizedIndustryItem(activeSector.id, locale)?.name ?? formData.industry) : t("Aucun secteur choisi", "No sector chosen")}
               </span>
             </div>
             <p className="text-xs text-slate-400">
@@ -432,10 +426,7 @@ export default function OnboardingCompanyPage() {
               const localized = getLocalizedIndustryItem(ind.id, locale);
               const title = localized?.name ?? (isFr ? ind.nameFr : ind.nameEn);
               const desc = localized?.desc ?? (isFr ? ind.descFr : ind.descEn);
-              const isSelected = formData.sector_code
-                ? ind.id === formData.sector_code
-                : formData.industry.toLowerCase() === title.toLowerCase() ||
-                  formData.industry.toLowerCase().includes(ind.id.toLowerCase());
+              const isSelected = ind.id === formData.sector_code;
               const isImgFailed = failedImages[ind.id] || false;
 
               return (
@@ -485,6 +476,7 @@ export default function OnboardingCompanyPage() {
             })}
           </div>
 
+          {activeSector ? (
           <div className="p-5 rounded-2xl bg-gradient-to-br from-[#0B1536] to-[#0A1026] border border-blue-500/20 space-y-4 shadow-lg">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
@@ -535,6 +527,11 @@ export default function OnboardingCompanyPage() {
               <span>{t("Conformité & Sécurité", "Compliance and security")}: {t(recommendations.compliance[0], recommendations.compliance[1])}</span>
             </div>
           </div>
+          ) : (
+            <p className="text-xs text-slate-400">
+              {t("Choisissez un secteur avant de continuer. Aucun secteur n’est présélectionné.", "Choose a sector before continuing. No sector is preselected.")}
+            </p>
+          )}
         </div>
 
         <div className="border-b border-white/[0.08] pb-6 space-y-4">

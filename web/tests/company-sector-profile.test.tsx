@@ -79,7 +79,9 @@ describe("canonical company sector taxonomy", () => {
     const form = new FormData();
     form.set("sector_code", "fitness_gym");
     expect(registrationSector(form.get("sector_code"), "en")).toEqual({ sector_code: "fitness_gym", industry: companySectorLabel("fitness_gym", "en") });
-    expect(registrationSector("<script>", "fr").sector_code).toBe("retail");
+    expect(registrationSector("<script>", "fr")).toEqual({ sector_code: "", industry: "" });
+    expect(registrationSector("", "fr")).toEqual({ sector_code: "", industry: "" });
+    expect(registrationSector(null, "en")).toEqual({ sector_code: "", industry: "" });
   });
 });
 

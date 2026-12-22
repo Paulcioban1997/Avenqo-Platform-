@@ -232,6 +232,13 @@ def test_signup_declares_the_canonical_sector_and_rejects_unknown_codes(api) -> 
     bad_status, _ = _register(client, notifier, "bad@sector.ca", sector_code="lingerie_spatiale")
     assert bad_status == 422
 
+    unknown_status, unknown_token = _register(client, notifier, "unknown@sector.ca", industry="Atelier lunaire XYZ")
+    assert unknown_status == 201 and unknown_token
+    unknown_profile = client.get("/api/v1/company/sector-profile", headers=_auth(unknown_token)).json()
+    assert unknown_profile["needs_confirmation"] is True
+    assert unknown_profile["primary"]["declared_source"] == "inferred"
+    assert _company_for(sessions, "unknown@sector.ca").sector_code is None
+
 
 def test_company_admin_edits_sectors_and_members_cannot(api) -> None:
     client, sessions, notifier = api
@@ -318,6 +325,14 @@ def test_onboarding_updates_the_declared_sector(api) -> None:
     assert profile["primary"]["declared_source"] == "onboarding"
     state = client.get("/api/v1/onboarding/state", headers=_auth(token)).json()
     assert state["company_info"]["sector_code"] == "fitness_gym"
+
+    inferred = client.put(
+        "/api/v1/onboarding/step/company",
+        headers=_auth(token),
+        json={"company_info": {"industry": "Boutique Shopify"}},
+    )
+    assert inferred.status_code == 200, inferred.text
+    assert client.get("/api/v1/company/sector-profile", headers=_auth(token)).json()["primary"]["code"] == "fitness_gym"
 
 
 # --- Source evidence never overrides the declaration -------------------------

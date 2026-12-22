@@ -193,7 +193,9 @@ Job `5b38cb4e`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/
 
 Job `9e9771a6`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51078035305/job/157715514121
 
-Les deux journaux réels montrent l’échec de l’étape `Python dependency CVE audit & Bandit High SAST` : `pip-audit -r backend/requirements.txt` rapporte `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Les annotations d’échec sont `Process completed with exit code 1`. L’avertissement Node.js 20 n’est pas la cause. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
+Job `0eb2a57a`: https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/51080292022/job/157723352560
+
+Les trois journaux réels montrent l’échec de l’étape `Python dependency CVE audit & Bandit High SAST` : `pip-audit -r backend/requirements.txt` rapporte `pillow 13.0.0` / `CVE-2026-137940`, colonne Fix Versions vide. Les annotations d’échec sont `Process completed with exit code 1`. L’avertissement Node.js 20 n’est pas la cause. Bandit n’a pas tourné parce que `bash -e` s’est arrêté après pip-audit. npm audit et Trivy ont été sautés. Le scan n’a pas été désactivé, sauté ni affaibli.
 
 L’avis GHSA-rr9w-vmjp-9cg9 marque toutes les versions `<= 13.0.0` comme vulnérables. Un retour à Pillow 12 ne corrige donc pas la cause. La version corrigée annoncée est 13.1.0. Au recontrôle du 22 décembre 2026, PyPI et les tags GitHub s’arrêtent à `13.0.0`. `main` est `13.1.0.dev0`, un instantané de développement non publié. Aucun bump vers cet instantané, aucun ignore pip-audit, et aucun affaiblissement du scan n’ont été appliqués.
 
@@ -205,7 +207,30 @@ CrowdStrike Falcon est resté `skipped` faute de licence. Ce n’est pas un PASS
 - Frontend Web: échec. Journal réel: `web/tests/accounting-mode-resume.test.tsx` cherche l’onglet `General Ledger` alors que le mode Entrepreneur, devenu le défaut, masque le grand livre. Le test ouvre maintenant le mode Comptable avant cet onglet. Le grand livre n’a pas été supprimé.
 - Flutter, Secret guard, cron Railway, SBOM, GitGuardian: succès. GitGuardian: aucun secret, 35 commits.
 - Vercel `web`, `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox`: succès.
-- Backend Core était encore en cours (Pyright) au recontrôle. Ce SHA sera remplacé par le commit suivant. Ne pas traiter Backend Core de `9e9771a6` comme preuve du nouveau HEAD.
+- Backend Core de `9e9771a6` a été `cancelled` après le push de `0eb2a57a`. Ne pas le traiter comme un succès ni comme un échec de validation.
+
+### CI sur `0eb2a57a`
+
+HEAD live au recontrôle de cette passe: `0eb2a57a`, et non `9e9771a6`. PR mergeable contre `fcf547c1`, état `unstable`.
+
+- Native Security Scans: échec. Journal réel du job 157723352560: `pillow 13.0.0` / `CVE-2026-137940`, Fix Versions vide, exit 1. PyPI latest reste `13.0.0`; `13.1.0` n’est pas publié.
+- Frontend Web: succès.
+- Flutter: succès.
+- Secret guard: succès.
+- Railway cron: succès.
+- SBOM: succès.
+- GitGuardian: succès, aucun secret, 36 commits.
+- Vercel `web`, `avenqo_platform`, `avenqo-platform-ohw6` et `avenqo-release-sandbox`: succès.
+- CrowdStrike Falcon: `skipped`, pas un PASS.
+- Backend Core: encore en cours sur `Run backend validation suite` au dernier recontrôle de ce SHA. Un nouveau commit remplacera ce HEAD.
+
+### Suite Cosmic de cette passe
+
+- L’inscription web et Flutter n’assigne plus `retail` par défaut. Le secteur doit être choisi explicitement.
+- L’onboarding entreprise n’utilise plus le repli `Commerce & Détail` / `INDUSTRY_CATALOG[3]`.
+- Un texte d’industrie inconnu n’assigne plus un secteur. Le propriétaire complète ensuite le profil.
+- L’onboarding Flutter choisit un code canonique plutôt qu’un texte libre qui réécrivait le secteur.
+- `/invoices/{id}/pdf` ne sert plus une copie AVENQO à la place de l’original Stripe. La copie reste sur `/avenqo-pdf` et le bouton est libellé `Copie AVENQO`.
 
 ### Crédits Professional
 
@@ -228,7 +253,7 @@ Implémenté, sans déclarer le chantier terminé:
 - Adobe Commerce, Squarespace, PrestaShop et ShipStation sont `coming_soon` dans le catalogue canonique et le marketplace; le bouton Connecter n’est plus proposé pour ces quatre fiches;
 - le sélecteur de secteur permanent a été retiré des paramètres; l’étape de complètement n’apparaît que si le profil doit encore être confirmé, sans présélection d’un secteur inféré.
 
-Restent incomplets: sous-secteur, séparation complète Historical/Live sur toutes les surfaces, configuration sectorielle automatique versionnée au-delà de la taxonomie actuelle, modes IA classique / à la demande / proactif avec analyse automatique désactivée par défaut, et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé.
+Restent incomplets: sous-secteur (la taxonomie n’en a pas), séparation complète Historical/Live sur toutes les surfaces, configuration sectorielle automatique versionnée au-delà de la taxonomie actuelle, modes IA classique / à la demande / proactif avec analyse automatique désactivée par défaut pour les nouvelles entreprises (`CONNECTOR_AI_SCHEDULER_ENABLED` reste vrai par défaut), et captures des écrans authentifiés. `/retail` et `/accounting` locaux redirigent vers la connexion; aucun compte n’a été utilisé.
 
 ### Blocages
 

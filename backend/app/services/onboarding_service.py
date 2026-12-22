@@ -73,12 +73,12 @@ class OnboardingService:
     # --- Méthodes existantes préservées pour compatibilité 100% ---
 
     def _declare_sector(self, tenant: TenantContext, sector_code: object, industry: object) -> None:
-        from shared.company_sectors import is_company_sector_code, resolve_company_sector_code
+        from shared.company_sectors import is_company_sector_code
 
         text = str(industry or "").strip()
         code = str(sector_code or "").strip().lower()
         if not is_company_sector_code(code):
-            code = resolve_company_sector_code(text)[0]
+            return
         declare_company_sectors(
             self._session,
             tenant.company_id,
@@ -99,8 +99,9 @@ class OnboardingService:
         record.current_tools = list(request.current_tools)
         record.team_size = request.team_size
         record.refined_industry = request.refined_industry
-        if request.refined_industry and request.refined_industry.strip():
-            self._declare_sector(tenant, None, request.refined_industry)
+        company = self._session.get(Company, tenant.company_id)
+        if request.sector_code and not (company and company.sector_code):
+            self._declare_sector(tenant, request.sector_code, request.refined_industry)
         record.current_step = request.current_step or "complete"
         record.status = OnboardingStatus.COMPLETED
         record.completed_at = datetime.now(timezone.utc)
@@ -371,7 +372,7 @@ class OnboardingService:
             "country": stored_company_info.get("country") or (company.country if company else "Canada"),
             "region": stored_company_info.get("region") or (company.region if company else "Quebec"),
             "timezone": stored_company_info.get("timezone") or (company.timezone if company else "America/Montreal"),
-            "industry": (company.industry if company else None) or stored_company_info.get("industry") or "Technologies",
+            "industry": (company.industry if company else None) or stored_company_info.get("industry") or "",
             "sector_code": primary_company_sector_code(self._session, company),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
@@ -549,7 +550,7 @@ class OnboardingService:
                     company.country = str(company_info["country"]).strip()
                 if company_info.get("timezone"):
                     company.timezone = str(company_info["timezone"]).strip()
-                if company_info.get("sector_code") or company_info.get("industry"):
+                if company_info.get("sector_code"):
                     self._declare_sector(tenant, company_info.get("sector_code"), company_info.get("industry"))
                     record.refined_industry = company.industry
                 if company_info.get("website"):

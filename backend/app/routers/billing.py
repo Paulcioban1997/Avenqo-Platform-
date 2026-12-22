@@ -625,12 +625,9 @@ def official_invoice_pdf(
     if invoice.invoice_pdf and invoice.invoice_pdf.startswith("http"):
         return HTTPRedirectResponse(invoice.invoice_pdf, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
-    # Génération officielle PDF déterministe via ReportLab si Stripe PDF indisponible
-    content, media_type, file_name = service.generate_invoice_pdf(invoice)
-    return Response(
-        content=content,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Stripe original PDF unavailable. Download the AVENQO copy from /avenqo-pdf.",
     )
 
 
