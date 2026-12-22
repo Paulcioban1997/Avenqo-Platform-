@@ -162,6 +162,21 @@ void main() {
       expect(find.textContaining('Opérations : 5 vs 5 (0.0 %)'), findsOneWidget);
     });
 
+    testWidgets('does not claim an active live feed unless the dashboard proves is_live', (tester) async {
+      final api = await buildApi(MockClient((req) async {
+        if (req.url.path.endsWith('/live/dashboard')) {
+          return http.Response(jsonEncode(dashboard(empty: true)), 200, headers: {'content-type': 'application/json'});
+        }
+        return http.Response('{}', 200);
+      }));
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: LiveOperationsPage(api: api))));
+      await tester.pumpAndSettle();
+      expect(find.text('Connecté · flux actif'), findsNothing);
+      expect(find.text('Connecté · pas de flux temps réel'), findsOneWidget);
+    });
+
     testWidgets('flags a lost connection instead of showing stale data as live', (tester) async {
       var fail = false;
       final api = await buildApi(MockClient((req) async {

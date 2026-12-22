@@ -566,7 +566,12 @@ export function LiveDashboardPanel({
   const connection = (() => {
     if (!data) return { cls: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300", dot: "bg-slate-400", text: ops.noSyncYet };
     if (errorMsg) return { cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300", dot: "bg-rose-500", text: ops.connOffline };
-    if (sseState === "connected") return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", text: ops.connStream };
+    if (sseState === "connected" && data.is_live) {
+      return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", text: ops.connStream };
+    }
+    if (sseState === "connected") {
+      return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: copy.statusDelayed };
+    }
     return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: ops.connPolling };
   })();
 
@@ -633,7 +638,7 @@ export function LiveDashboardPanel({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Radio size={17} className="shrink-0 text-emerald-500" aria-hidden />
+              <Radio size={17} className={`shrink-0 ${data?.is_live ? "text-emerald-500" : "text-slate-400"}`} aria-hidden />
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">{copy.liveHeaderTitle}</h2>
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.cls}`}>{pill.text}</span>
             </div>
