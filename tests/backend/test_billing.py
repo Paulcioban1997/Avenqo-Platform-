@@ -1797,13 +1797,45 @@ def test_new_pack_catalog_is_shared_but_cannot_sell_before_validation(billing_en
     with next(factory()) as db:
         db.add(AICreditPackOffer(code="starter_1000_v1", name="Starter", credits=1000, price_cents=1000, enabled=False))
         account = db.scalar(select(BillingAccount).where(BillingAccount.company_id==UUID(owner["company"]["id"])))
-        account.status="active"; db.commit()
+        account.status="active"
+        account.stripe_customer_id=f"cus_{owner['company']['id']}"
+        db.commit()
     response=client.get("/api/v1/billing/credit-packs",headers=auth_headers(owner))
     assert response.status_code==200
+    assert len(response.json()) == 1
+    assert response.json()[0]["code"] == "starter_1000_v1"
     assert response.json()[0]["credits"]==1000 and response.json()[0]["enabled"] is False
     checkout=client.post("/api/v1/billing/credit-packs/checkout",json={"pack_code":"starter_1000_v1"},headers=auth_headers(owner))
     assert checkout.status_code==400 and provider.credit_checkouts==[]
+    legacy_fallback = client.post("/api/v1/billing/credit-packs/checkout", json={"pack_code": "credits_6500"}, headers=auth_headers(owner))
+    assert legacy_fallback.status_code == 400 and provider.credit_checkouts == []
     assert client.get("/api/v1/admin/credit-packs",headers=auth_headers(owner)).status_code==403
+
+
+def test_enabled_canonical_catalog_supersedes_disabled_legacy_offers(billing_environment):
+    from backend.app.models import AICreditPackOffer
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="canonical-packs@example.ca", company_name="Canonical Catalogue")
+    headers = auth_headers(owner)
+    client.get("/api/v1/billing/subscription", headers=headers)
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        db.add_all([
+            AICreditPackOffer(code="starter_1000_v1", name="Legacy", credits=1000, price_cents=1000, enabled=False),
+            AICreditPackOffer(code="credits_6500", name="Starter", credits=6500, price_cents=1999, enabled=True),
+            AICreditPackOffer(code="credits_25000", name="Growth", credits=25000, price_cents=6999, enabled=True),
+            AICreditPackOffer(code="credits_65000", name="Scale", credits=65000, price_cents=12999, enabled=True),
+        ])
+        db.commit()
+    response = client.get("/api/v1/billing/credit-packs", headers=headers)
+    assert response.status_code == 200
+    assert [(p["code"], p["credits"], p["price_cents"], p["enabled"]) for p in response.json()] == [
+        ("credits_6500", 6500, 1999, True),
+        ("credits_25000", 25000, 6999, True),
+        ("credits_65000", 65000, 12999, True),
+    ]
+    assert provider.credit_checkouts == []
 
 
 def test_versioned_pack_fulfills_server_terms_once_and_rejects_wrong_subtotal(billing_environment):
