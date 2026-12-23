@@ -1,0 +1,399 @@
+"""Phase 5B.1: Universal Document Storage Center service.
+
+SECURITY & INFRASTRUCTURE INVARIANTS:
+- Strictly separates Sandbox and Production storage prefixes.
+- Private S3-compatible storage (DOCUMENT_S3_* / DATASET_S3_*) — EXPLICITLY REFUSES BACKUP_S3_BUCKET.
+- Isolated persistent volume fallback when S3 vars are not yet provisioned.
+- Enforces plan storage quotas server-side (Base: 500 GiB, Professional: 2 TiB, Enterprise: 100 TiB).
+- Blocks dangerous upload formats (executables, scripts, HTML, SVG) & validates magic bytes.
+- Generates HMAC-signed expiring download tokens (never exposes raw paths).
+- ZERO AI credits consumed for storage, browsing, downloading, or ZIP export.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import io
+import os
+import re
+import time
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from backend.app.config.settings import get_settings
+from backend.app.models.base import UserRole
+from backend.app.models.commercial_documents import CompanyVaultDocument
+from backend.app.models.company import Company
+from backend.app.models.user import User
+
+GIB = 1024 ** 3
+TIB = 1024 ** 4
+
+PLAN_STORAGE_QUOTA_BYTES: dict[str, int] = {
+    "base": 500 * GIB,
+    "demo": 500 * GIB,
+    "professional": 2 * TIB,
+    "enterprise": 100 * TIB,
+}
+
+BLOCKED_EXTENSIONS = frozenset({
+    ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".bash", ".js", ".mjs",
+    ".cjs", ".vbs", ".hta", ".scr", ".jar", ".msi", ".html", ".htm", ".svg", ".php",
+})
+
+ALLOWED_MIME_PREFIXES = (
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/tiff",
+    "text/csv",
+    "text/plain",
+    "application/json",
+    "application/vnd.openxmlformats-officedocument",
+    "application/vnd.ms-excel",
+)
+
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB per single file upload
+
+
+def _safe_filename(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", (name or "document.pdf").strip())
+    return cleaned.strip("._")[:160] or "document.pdf"
+
+
+def validate_upload_security(filename: str, mime_type: str, content: bytes) -> None:
+    if not content:
+        raise ValueError("Le fichier est vide.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise ValueError("Le fichier dépasse la limite maximale de 50 Mo.")
+    ext = Path(filename or "").suffix.lower()
+    if ext in BLOCKED_EXTENSIONS:
+        raise ValueError(f"Type de fichier refusé pour des raisons de sécurité ({ext}).")
+    mime_l = (mime_type or "").strip().lower()
+    if mime_l in {"text/html", "image/svg+xml", "application/javascript", "text/javascript"}:
+        raise ValueError(f"Type MIME refusé pour des raisons de sécurité ({mime_l}).")
+    if mime_l and not any(mime_l.startswith(p) for p in ALLOWED_MIME_PREFIXES):
+        raise ValueError(f"Type MIME non autorisé ({mime_l}).")
+    head = content[:64].lstrip().lower()
+    if head.startswith((b"mz", b"\x7felf", b"<!doctype html", b"<html", b"<script", b"<svg")):
+        raise ValueError("Contenu binaire ou script potentiellement dangereux détecté.")
+
+
+class DocumentVaultService:
+    def __init__(self, db: Session) -> None:
+        self._db = db
+        self._settings = get_settings()
+
+    def _environment_prefix(self) -> str:
+        env = (os.getenv("ENVIRONMENT") or self._settings.environment or "sandbox").strip().lower()
+        return "production" if env == "production" else "sandbox"
+
+    def _s3_config(self) -> dict[str, str] | None:
+        bucket = (os.getenv("DOCUMENT_S3_BUCKET") or self._settings.dataset_s3_bucket or "").strip()
+        backup_bucket = (os.getenv("BACKUP_S3_BUCKET") or "").strip()
+        if not bucket:
+            return None
+        if backup_bucket and bucket == backup_bucket:
+            # Strict invariant: never store customer documents in the PostgreSQL backup bucket!
+            raise RuntimeError("DOCUMENT_S3_BUCKET ne doit jamais pointer vers BACKUP_S3_BUCKET.")
+        endpoint = (os.getenv("DOCUMENT_S3_ENDPOINT_URL") or self._settings.dataset_s3_endpoint_url or "").strip()
+        ak = (os.getenv("DOCUMENT_S3_ACCESS_KEY") or self._settings.dataset_s3_access_key or "").strip()
+        sk = (os.getenv("DOCUMENT_S3_SECRET_KEY") or self._settings.dataset_s3_secret_key or "").strip()
+        region = (os.getenv("DOCUMENT_S3_REGION") or self._settings.dataset_s3_region or "auto").strip()
+        if ak and sk:
+            return {"bucket": bucket, "endpoint": endpoint, "ak": ak, "sk": sk, "region": region}
+        return None
+
+    def _local_root(self) -> Path:
+        return Path(self._settings.artifact_root) / "company_documents" / self._environment_prefix()
+
+    def storage_quota(self, company_id: UUID) -> dict[str, Any]:
+        company = self._db.get(Company, company_id)
+        plan_code = (company.subscription_plan or "base").strip().lower() if company else "base"
+        quota_bytes = PLAN_STORAGE_QUOTA_BYTES.get(plan_code, PLAN_STORAGE_QUOTA_BYTES["base"])
+        used_bytes = int(
+            self._db.scalar(
+                select(func.coalesce(func.sum(CompanyVaultDocument.byte_size), 0)).where(
+                    CompanyVaultDocument.company_id == company_id,
+                )
+            )
+            or 0
+        )
+        doc_count = int(
+            self._db.scalar(
+                select(func.count(CompanyVaultDocument.id)).where(
+                    CompanyVaultDocument.company_id == company_id,
+                )
+            )
+            or 0
+        )
+        s3_cfg = self._s3_config()
+        return {
+            "plan_code": plan_code,
+            "quota_bytes": quota_bytes,
+            "used_bytes": used_bytes,
+            "available_bytes": max(0, quota_bytes - used_bytes),
+            "used_percent": round((used_bytes / quota_bytes) * 100, 4) if quota_bytes > 0 else 0.0,
+            "documents_count": doc_count,
+            "storage_backend": "s3" if s3_cfg else "local_volume",
+            "environment_prefix": self._environment_prefix(),
+            "ai_credits_consumed": 0,
+        }
+
+    def _store_bytes(self, company_id: UUID, sha256_hex: str, filename: str, content: bytes, mime_type: str) -> tuple[str, str]:
+        safe_name = _safe_filename(filename)[:64]
+        short_hash = sha256_hex[:16]
+        key = f"{self._environment_prefix()}/{company_id}/{sha256_hex[:2]}/{short_hash}_{safe_name}"
+        s3_cfg = self._s3_config()
+        if s3_cfg:
+            import boto3  # type: ignore[import-untyped]
+
+            kwargs: dict[str, Any] = {
+                "aws_access_key_id": s3_cfg["ak"],
+                "aws_secret_access_key": s3_cfg["sk"],
+                "region_name": s3_cfg["region"],
+            }
+            if s3_cfg["endpoint"]:
+                kwargs["endpoint_url"] = s3_cfg["endpoint"]
+            client = boto3.client("s3", **kwargs)
+            client.put_object(Bucket=s3_cfg["bucket"], Key=key, Body=content, ContentType=mime_type)
+            return "s3", key
+        path = self._local_root() / str(company_id) / sha256_hex[:2] / f"{short_hash}_{safe_name}"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        return "local_volume", str(path)
+
+    def _read_bytes(self, doc: CompanyVaultDocument) -> bytes:
+        if doc.storage_backend == "s3":
+            s3_cfg = self._s3_config()
+            if not s3_cfg:
+                raise RuntimeError("Stockage S3 non configuré pour lire ce document.")
+            import boto3  # type: ignore[import-untyped]
+
+            kwargs: dict[str, Any] = {
+                "aws_access_key_id": s3_cfg["ak"],
+                "aws_secret_access_key": s3_cfg["sk"],
+                "region_name": s3_cfg["region"],
+            }
+            if s3_cfg["endpoint"]:
+                kwargs["endpoint_url"] = s3_cfg["endpoint"]
+            client = boto3.client("s3", **kwargs)
+            resp = client.get_object(Bucket=s3_cfg["bucket"], Key=doc.storage_key)
+            return bytes(resp["Body"].read())
+        path = Path(doc.storage_key)
+        if not path.exists():
+            raise FileNotFoundError("Fichier introuvable dans le coffre documentaire.")
+        return path.read_bytes()
+
+    def store_document(
+        self,
+        *,
+        company_id: UUID,
+        source_module: str,
+        category: str,
+        title: str,
+        filename: str,
+        content: bytes,
+        mime_type: str = "application/pdf",
+        document_kind: str | None = None,
+        linked_sale_id: UUID | None = None,
+        linked_payment_id: UUID | None = None,
+        linked_entity_type: str | None = None,
+        linked_entity_id: str | None = None,
+        is_original: bool = False,
+        parent_document_id: UUID | None = None,
+        visibility_roles: list[str] | None = None,
+        metadata: dict[str, Any] | None = None,
+        uploaded_by_user_id: UUID | None = None,
+        skip_upload_scan: bool = False,
+    ) -> CompanyVaultDocument:
+        if not skip_upload_scan:
+            validate_upload_security(filename, mime_type, content)
+        quota = self.storage_quota(company_id)
+        if quota["used_bytes"] + len(content) > quota["quota_bytes"]:
+            raise ValueError("Quota de stockage de votre abonnement dépassé.")
+
+        sha256_hex = hashlib.sha256(content).hexdigest()
+        # Deduplicate identical canonical references within the same company + linked entity
+        if linked_sale_id and document_kind:
+            existing = self._db.scalar(
+                select(CompanyVaultDocument).where(
+                    CompanyVaultDocument.company_id == company_id,
+                    CompanyVaultDocument.linked_sale_id == linked_sale_id,
+                    CompanyVaultDocument.document_kind == document_kind,
+                    CompanyVaultDocument.sha256_hex == sha256_hex,
+                )
+            )
+            if existing is not None:
+                return existing
+
+        version = 1
+        if parent_document_id:
+            parent = self._db.scalar(
+                select(CompanyVaultDocument).where(
+                    CompanyVaultDocument.id == parent_document_id,
+                    CompanyVaultDocument.company_id == company_id,
+                )
+            )
+            if parent:
+                version = int(parent.version_number or 1) + 1
+
+        backend, storage_key = self._store_bytes(company_id, sha256_hex, filename, content, mime_type)
+        doc = CompanyVaultDocument(
+            company_id=company_id,
+            source_module=source_module,
+            category=category,
+            document_kind=document_kind,
+            title=title.strip()[:255],
+            filename=_safe_filename(filename),
+            mime_type=mime_type,
+            byte_size=len(content),
+            sha256_hex=sha256_hex,
+            storage_backend=backend,
+            storage_key=storage_key,
+            version_number=version,
+            parent_document_id=parent_document_id,
+            linked_sale_id=linked_sale_id,
+            linked_payment_id=linked_payment_id,
+            linked_entity_type=linked_entity_type,
+            linked_entity_id=linked_entity_id,
+            is_original=is_original,
+            visibility_roles_json=list(visibility_roles or []),
+            metadata_json=dict(metadata or {}),
+            uploaded_by_user_id=uploaded_by_user_id,
+        )
+        self._db.add(doc)
+        self._db.commit()
+        self._db.refresh(doc)
+        return doc
+
+    def list_documents(
+        self,
+        *,
+        user: User,
+        search: str | None = None,
+        category: str | None = None,
+        source_module: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        stmt = select(CompanyVaultDocument).where(CompanyVaultDocument.company_id == user.company_id)
+        if category and category != "all":
+            stmt = stmt.where(CompanyVaultDocument.category == category)
+        if source_module and source_module != "all":
+            stmt = stmt.where(CompanyVaultDocument.source_module == source_module)
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            stmt = stmt.where(
+                CompanyVaultDocument.title.ilike(term) | CompanyVaultDocument.filename.ilike(term)
+            )
+        rows = self._db.scalars(
+            stmt.order_by(CompanyVaultDocument.created_at.desc()).offset(max(0, offset)).limit(min(200, max(1, limit)))
+        ).all()
+        visible = [r for r in rows if self._can_view(user, r)]
+        return {
+            "items": [self.serialize(r) for r in visible],
+            "count": len(visible),
+            "quota": self.storage_quota(user.company_id),
+        }
+
+    def _can_view(self, user: User, doc: CompanyVaultDocument) -> bool:
+        if doc.company_id != user.company_id:
+            return False
+        if user.role in {UserRole.OWNER, UserRole.ADMIN}:
+            return True
+        allowed = [str(r).lower() for r in (doc.visibility_roles_json or [])]
+        if not allowed:
+            return True
+        return user.role.value.lower() in allowed
+
+    def get_document_bytes(self, user: User, document_id: UUID) -> tuple[CompanyVaultDocument, bytes]:
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == document_id,
+                CompanyVaultDocument.company_id == user.company_id,
+            )
+        )
+        if doc is None or not self._can_view(user, doc):
+            raise FileNotFoundError("Document introuvable ou accès refusé.")
+        return doc, self._read_bytes(doc)
+
+    def build_zip(self, user: User, document_ids: list[UUID]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+            used_names: set[str] = set()
+            for doc_id in document_ids[:50]:
+                try:
+                    doc, raw = self.get_document_bytes(user, doc_id)
+                except FileNotFoundError:
+                    continue
+                arcname = _safe_filename(doc.filename)
+                if arcname in used_names:
+                    arcname = f"{doc.id.hex[:6]}_{arcname}"
+                used_names.add(arcname)
+                zf.writestr(arcname, raw)
+        return buf.getvalue()
+
+    def _signing_secret(self) -> bytes:
+        secret = (self._settings.auth_jwt_secret or os.getenv("AUTH_JWT_SECRET") or "").encode("utf-8")
+        if not secret:
+            raise RuntimeError("AUTH_JWT_SECRET manquant pour signer les URL de téléchargement.")
+        return secret
+
+    def create_signed_download_token(self, user: User, document_id: UUID, ttl_seconds: int = 300) -> str:
+        exp = int(time.time()) + min(max(ttl_seconds, 30), 3600)
+        payload = f"{user.company_id}:{document_id}:{exp}"
+        sig = hmac.new(self._signing_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+        return f"{payload}:{sig}"
+
+    def resolve_signed_token(self, token: str) -> tuple[CompanyVaultDocument, bytes]:
+        parts = (token or "").split(":")
+        if len(parts) != 4:
+            raise PermissionError("Jeton de téléchargement invalide.")
+        company_str, doc_str, exp_str, sig = parts
+        expected = hmac.new(
+            self._signing_secret(),
+            f"{company_str}:{doc_str}:{exp_str}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, sig):
+            raise PermissionError("Signature de téléchargement invalide.")
+        if int(exp_str) < int(time.time()):
+            raise PermissionError("Lien de téléchargement expiré.")
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == UUID(doc_str),
+                CompanyVaultDocument.company_id == UUID(company_str),
+            )
+        )
+        if doc is None:
+            raise FileNotFoundError("Document introuvable.")
+        return doc, self._read_bytes(doc)
+
+    @staticmethod
+    def serialize(doc: CompanyVaultDocument) -> dict[str, Any]:
+        return {
+            "id": str(doc.id),
+            "source_module": doc.source_module,
+            "category": doc.category,
+            "document_kind": doc.document_kind,
+            "title": doc.title,
+            "filename": doc.filename,
+            "mime_type": doc.mime_type,
+            "byte_size": int(doc.byte_size or 0),
+            "sha256_hex": doc.sha256_hex,
+            "storage_backend": doc.storage_backend,
+            "version_number": int(doc.version_number or 1),
+            "is_original": bool(doc.is_original),
+            "linked_sale_id": str(doc.linked_sale_id) if doc.linked_sale_id else None,
+            "created_at": doc.created_at.isoformat() if doc.created_at else None,
+            "metadata": dict(doc.metadata_json or {}),
+        }
