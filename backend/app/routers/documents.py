@@ -18,6 +18,7 @@ from backend.app.dependencies.auth import CurrentIdentity, get_current_identity,
 from backend.app.dependencies.subscription import require_active_subscription
 from backend.app.services.document_ai_service import DocumentAIService, UnsupportedDocumentError
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
+from backend.app.services.tesseract_ocr import build_default_image_ocr
 from shared.ai_engine.contracts import TenantContext
 
 ocr_router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -25,7 +26,7 @@ legal_router = APIRouter(prefix="/legal", tags=["legal"])
 
 
 def _service(db: Session = Depends(get_db)) -> DocumentAIService:
-    return DocumentAIService(db)
+    return DocumentAIService(db, image_ocr=build_default_image_ocr())
 
 
 def _require_module(db: Session, tenant: TenantContext, key: str) -> None:
