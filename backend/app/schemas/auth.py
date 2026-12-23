@@ -10,6 +10,28 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 from backend.app.models.base import UserRole
 
 
+class EnterpriseConfigDraft(BaseModel):
+    """Phase 5A: Optional company organizational structure chosen during step 5 of 9."""
+
+    org_structure: str = Field(
+        default="hierarchical_departments",
+        pattern="^(solo|team_manager|hierarchical_departments|multidivisional)$",
+    )
+    departments: list[str] = Field(default_factory=list, max_length=20)
+    divisions: list[str] = Field(default_factory=list, max_length=20)
+    site_organization: str = Field(
+        default="single_site",
+        pattern="^(single_site|multi_site|international)$",
+    )
+    work_mode: str = Field(
+        default="hybrid_mobile",
+        pattern="^(onsite|remote|hybrid_mobile)$",
+    )
+    approval_workflows: list[str] = Field(default_factory=list, max_length=20)
+    business_processes: list[str] = Field(default_factory=list, max_length=20)
+    deferred_setup: bool = Field(default=False)
+
+
 class RegisterRequest(BaseModel):
     """Informations nécessaires pour créer une entreprise et son propriétaire."""
 
@@ -47,6 +69,7 @@ class RegisterRequest(BaseModel):
     business_goals: list[str] = Field(default_factory=list, max_length=20)
     current_tools: list[str] = Field(default_factory=list, max_length=20)
     selected_modules: list[str] = Field(default_factory=list, max_length=11)
+    enterprise_config: EnterpriseConfigDraft | None = None
 
     @field_validator("company_logo_data_url", mode="before")
     @classmethod

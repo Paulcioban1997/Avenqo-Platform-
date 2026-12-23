@@ -150,3 +150,48 @@ class PharmacyPrepTask(TimestampMixin, Base):
     is_synthetic_prototype: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     reviewed_by_pharmacist_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CompanyEnterpriseConfiguration(TimestampMixin, Base):
+    """Phase 5A: Versioned, per-company organizational configuration (distinct from industry sector).
+
+    NEVER stores a manual team size override — seat quotas always derive from BillingAccount/PlanLimitsService.
+    NEVER auto-grants sensitive RBAC privileges without explicit owner approval.
+    """
+
+    __tablename__ = "company_enterprise_configurations"
+    __table_args__ = (
+        UniqueConstraint("company_id", name="uq_company_enterprise_cfg_company"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    sector_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    template_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    template_version: Mapped[str] = mapped_column(String(16), nullable=False, default="v1")
+    config_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    org_structure: Mapped[str] = mapped_column(String(48), nullable=False, default="hierarchical_departments")
+    departments_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    divisions_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    sites_json: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
+    site_organization: Mapped[str] = mapped_column(String(32), nullable=False, default="single_site")
+    work_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="hybrid_mobile")
+    approval_workflows_json: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
+    business_processes_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    deferred_setup: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    customizations_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    updated_by_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class CompanyEnterpriseConfigAudit(TimestampMixin, Base):
+    """Immutable audit log of every enterprise configuration change."""
+
+    __tablename__ = "company_enterprise_config_audits"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    config_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("company_enterprise_configurations.id", ondelete="CASCADE"), nullable=False, index=True)
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)  # created | updated | template_applied
+    changes_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
