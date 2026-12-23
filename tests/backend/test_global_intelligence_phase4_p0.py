@@ -460,3 +460,8 @@ def test_city_geocoding_service_fallback_raises_on_unknown():
     with pytest.raises(CityGeocodingError):
         svc.geocode("NoSuchPlaceXYZ", "NowhereLand")
     assert resolve_place("Paris", country="JP") is None
+    # State disambiguation: Henderson, Kentucky must NEVER match Henderson, Nevada!
+    henderson_ky = resolve_place("Henderson", "Kentucky", "United States")
+    assert henderson_ky is not None
+    assert henderson_ky.region == "Kentucky"
+    assert henderson_ky.timezone == "America/New_York"
