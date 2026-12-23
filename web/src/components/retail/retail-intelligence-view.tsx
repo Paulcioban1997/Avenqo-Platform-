@@ -758,21 +758,21 @@ export function RetailIntelligenceView({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="text-slate-500">
-                      <th className="py-2">{locale.startsWith("fr") ? "Commande" : "Order"}</th>
-                      <th className="py-2">{retail.customers}</th>
-                      <th className="py-2 text-right">{retail.sales}</th>
-                      <th className="py-2">{locale.startsWith("fr") ? "Statut" : "Status"}</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">{locale.startsWith("fr") ? "Commande" : "Order"}</th>
+                      <th className="py-2 px-3 whitespace-nowrap">{retail.customers}</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">{retail.sales}</th>
+                      <th className="py-2 pl-4 whitespace-nowrap">{locale.startsWith("fr") ? "Statut" : "Status"}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {orders.map((order) => (
                       <tr key={order.id} className="border-t border-slate-100 dark:border-white/10">
-                        <td className="py-2 font-mono">#{order.order_number}</td>
-                        <td className="py-2">{order.customer_name}</td>
-                        <td className="py-2 text-right">
+                        <td className="py-2 pr-3 font-mono whitespace-nowrap">#{order.order_number}</td>
+                        <td className="py-2 px-3">{order.customer_name}</td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
                           <DisplayAmount amount={order.total_amount} currency={order.currency} locale={locale} onDate={order.created_at ? order.created_at.slice(0, 10) : null} align="end" />
                         </td>
-                        <td className="py-2">{order.status}</td>
+                        <td className="py-2 pl-4 whitespace-nowrap">{order.status}</td>
                       </tr>
                     ))}
                   </tbody>
