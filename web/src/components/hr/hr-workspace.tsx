@@ -266,7 +266,7 @@ export function HRWorkspace() {
                 {t("Ressources Humaines & Hiérarchie d'Entreprise", "Human Resources & Company Hierarchy")}
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                {t("Organigramme, standards opératoires (SOP) métiers universels, gestion des compétences et coaching vocal.", "Organization chart, universal operating standards, skills management, and voice coaching.")}
+                {t("Équipe, standards opératoires (SOP) métiers universels, gestion des compétences et coaching vocal.", "Team, universal operating standards, skills management, and voice coaching.")}
               </p>
             </div>
           </div>
@@ -307,7 +307,7 @@ export function HRWorkspace() {
           <div className="flex items-center gap-2 border-b border-white/[0.08] overflow-x-auto pb-px">
             {[
               { key: "overview", label: t("Vue d'ensemble", "Overview"), icon: Layers },
-              { key: "team", label: t("Organigramme & Équipe", "Organization chart & team"), icon: Users },
+              { key: "team", label: t("Employés & Équipe", "Employees & team"), icon: Users },
               { key: "sops", label: t("Fiches de poste & SOPs", "Job descriptions & SOPs"), icon: Briefcase },
               { key: "skills", label: t("Matrice de Compétences", "Skills matrix"), icon: Award },
               { key: "leaves", label: t("Congés & Absences", "Leave & absences"), icon: Calendar },
@@ -446,7 +446,7 @@ export function HRWorkspace() {
         </div>
       )}
 
-      {/* TAB 2: ORGANIGRAMME & TEAM */}
+      {/* TAB 2: EMPLOYEES & TEAM */}
       {activeTab === "team" && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

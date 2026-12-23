@@ -102,20 +102,17 @@ export function BrandingSettingsView() {
 
     setErrorMessage(null);
     try {
-      const headers = getAuthHeaders() as Record<string, string>;
       const body = new FormData();
       body.append("file", file);
 
-      const res = await fetch("/api/v1/onboarding/upload-asset", {
+      const res = await apiFetch("/api/v1/onboarding/upload-asset", {
         method: "POST",
-        headers: {
-          Authorization: headers["Authorization"] || headers["authorization"] || "",
-        },
         body,
       });
 
       if (!res.ok) {
-        throw new Error("Échec du téléversement");
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.detail || errData?.error?.message || "Échec du téléversement");
       }
 
       const resData = await res.json();
@@ -326,7 +323,7 @@ export function BrandingSettingsView() {
               <input
                 type="file"
                 ref={logoInputRef}
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => void handleFileUpload(e, "company_logo_url")}
                 className="hidden"
               />
@@ -339,11 +336,25 @@ export function BrandingSettingsView() {
                 <span>Téléverser logo</span>
               </button>
               {designState.company_logo_url && (
-                <img
-                  src={designState.company_logo_url}
-                  alt="Logo"
-                  className="w-8 h-8 rounded-lg object-contain border border-slate-200 dark:border-white/10 p-0.5"
-                />
+                <>
+                  <img
+                    src={designState.company_logo_url}
+                    alt="Logo"
+                    className="w-8 h-8 rounded-lg object-contain border border-slate-200 dark:border-white/10 p-0.5"
+                  />
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      const next = { ...designState, company_logo_url: "" };
+                      setDesignState(next);
+                      void persistDesign(next);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-rose-300/60 dark:border-rose-500/40 text-xs font-semibold text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer disabled:opacity-50"
+                  >
+                    Supprimer le logo
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -356,7 +367,7 @@ export function BrandingSettingsView() {
               <input
                 type="file"
                 ref={emblemInputRef}
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => void handleFileUpload(e, "company_emblem_url")}
                 className="hidden"
               />

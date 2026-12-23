@@ -142,6 +142,13 @@ export function CleanedDatasetPreview({
               ? "Exploration complète paginée côté serveur. L'original conserve sa mise en page et ses logos."
               : "Full server-paginated exploration. The original retains its layout and logos."}
           </p>
+          {/* Maquette 03 — Honest historical dataset quality badges */}
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">{isFr ? "Complétude" : "Completeness"}</span>
+            <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-cyan-700 dark:text-cyan-300">{isFr ? "Validité" : "Validity"}</span>
+            <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-blue-700 dark:text-blue-300">{isFr ? "Doublons contrôlés" : "Duplicates checked"}</span>
+            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-slate-700 dark:bg-white/10 dark:text-slate-200">{isFr ? "Fichier historique — pas en direct" : "Historical file — not live"}</span>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button

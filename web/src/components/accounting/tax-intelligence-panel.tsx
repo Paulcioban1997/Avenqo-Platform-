@@ -628,6 +628,31 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
 
   return (
     <div className="space-y-5">
+      {/* Maquette 05 — 4-Step Cosmic Preparation Stepper */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-3 text-white lg:grid-cols-4">
+        {[
+          { step: "1", title: isFr ? "Informations entreprise" : "Company information", sub: isFr ? "Identité, exercice et paramètres" : "Identity, fiscal year & setup", active: true },
+          { step: "2", title: isFr ? "Renseignements financiers" : "Financial figures", sub: isFr ? "Revenus, dépenses et ajustements" : "Revenue, expenses & adjustments", active: Boolean(overview?.kpis?.prepared_documents) },
+          { step: "3", title: isFr ? "Vérification" : "Verification", sub: isFr ? "Contrôle et éléments manquants" : "Checks & missing items", active: Boolean(overview?.kpis?.to_validate) },
+          { step: "4", title: isFr ? "Export" : "Export", sub: isFr ? "Documents pour le comptable" : "Accountant-ready pack", active: Boolean(overview?.kpis?.applicable_documents && overview.kpis.missing_information === 0) },
+        ].map((s) => (
+          <div
+            key={s.step}
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2 ${
+              s.active ? "bg-blue-500/25 ring-1 ring-cyan-300/40" : "bg-white/[0.04]"
+            }`}
+          >
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${s.active ? "bg-cyan-400 text-slate-950" : "bg-white/15 text-blue-100"}`}>
+              {s.step}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold">{s.title}</div>
+              <div className="truncate text-[10px] text-blue-100/75">{s.sub}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Header + Jurisdiction Selectors */}
       <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

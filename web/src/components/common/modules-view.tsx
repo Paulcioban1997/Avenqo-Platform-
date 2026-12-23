@@ -19,6 +19,7 @@ import {
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/lib/session-context";
+import { ModulesConnectionsTabs } from "@/components/common/modules-connections-tabs";
 
 type ModuleRow = {
   key: string;
@@ -158,6 +159,7 @@ export function ModulesView() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      <ModulesConnectionsTabs active="modules" />
       {/* Cosmic Header + Capacity Meter */}
       <div className="rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-6 text-white shadow-xl shadow-blue-950/25">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
