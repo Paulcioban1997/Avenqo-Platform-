@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
@@ -193,37 +195,75 @@ async def upload_asset(
     file: UploadFile = File(...),
     tenant: TenantContext = Depends(get_tenant_context),
     _: object = Depends(require_permission("company:manage")),
-) -> dict[str, str]:
-    """Téléchargement sécurisé de logo ou emblème d'entreprise avec validation de type et taille."""
+) -> dict[str, Any]:
+    """Téléversement sécurisé de logo/emblème entreprise (PNG, JPEG, WebP) normalisé via Pillow."""
     allowed_content_types = {
         "image/png": "png",
         "image/jpeg": "jpg",
         "image/jpg": "jpg",
         "image/webp": "webp",
-        "image/svg+xml": "svg",
     }
-    content_type = file.content_type or ""
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
     if content_type not in allowed_content_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Format de fichier non autorisé. Formats acceptés : PNG, JPEG, WebP, SVG.",
+            detail="Format non autorisé. Formats acceptés : PNG, JPEG, WebP (SVG refusé pour sécurité).",
         )
 
-    # Limite 5 Mo
-    MAX_SIZE = 5 * 1024 * 1024
+    max_upload_bytes = 5 * 1024 * 1024
+    max_encoded_bytes = 512 * 1024
     content = await file.read()
-    if len(content) > MAX_SIZE:
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Fichier image vide.")
+    if len(content) > max_upload_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="L'image ne doit pas dépasser 5 Mo.",
         )
 
-    # Convertir en Data URL sécurisé pour un affichage universel instantané
-    encoded = base64.b64encode(content).decode("ascii")
-    data_url = f"data:{content_type};base64,{encoded}"
+    try:
+        with Image.open(io.BytesIO(content)) as raw_img:
+            normalized = ImageOps.exif_transpose(raw_img)
+            if content_type in {"image/jpeg", "image/jpg"}:
+                processed = normalized.convert("RGB")
+                out_format = "JPEG"
+                out_mime = "image/jpeg"
+                save_kwargs: dict[str, Any] = {"quality": 88, "optimize": True}
+            else:
+                processed = normalized.convert("RGBA")
+                out_format = "PNG"
+                out_mime = "image/png"
+                save_kwargs = {"optimize": True}
+            processed.thumbnail((512, 512), Image.Resampling.LANCZOS)
+            out_buf = io.BytesIO()
+            processed.save(out_buf, format=out_format, **save_kwargs)
+            encoded_bytes = out_buf.getvalue()
+            if len(encoded_bytes) > max_encoded_bytes and out_format == "PNG":
+                # Downscale smoothly to keep tenant branding compact inside PostgreSQL.
+                processed.thumbnail((320, 320), Image.Resampling.LANCZOS)
+                out_buf = io.BytesIO()
+                processed.save(out_buf, format="PNG", optimize=True)
+                encoded_bytes = out_buf.getvalue()
+            if len(encoded_bytes) > max_encoded_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Le logo compressé dépasse 512 Ko.",
+                )
+            width, height = processed.size
+    except HTTPException:
+        raise
+    except (Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image invalide ou corrompue.",
+        ) from exc
 
+    encoded = base64.b64encode(encoded_bytes).decode("ascii")
+    data_url = f"data:{out_mime};base64,{encoded}"
     return {
         "asset_url": data_url,
-        "filename": file.filename or "asset",
-        "content_type": content_type,
+        "filename": file.filename or f"logo.{allowed_content_types[content_type]}",
+        "content_type": out_mime,
+        "width": width,
+        "height": height,
     }

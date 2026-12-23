@@ -13,6 +13,7 @@ from backend.app.routers.platform_admin import router as platform_admin_router
 from backend.app.routers.ceo_command_center import router as ceo_command_center_router
 from backend.app.routers.assistants import router as assistants_router
 from backend.app.routers.auth import router as auth_router
+from backend.app.routers.account_settings import router as account_settings_router
 from backend.app.routers.billing import router as billing_router
 from backend.app.routers.voice_provisioning import router as voice_provisioning_router
 from backend.app.routers.central_ai import router as central_ai_router
@@ -102,6 +103,7 @@ api_router.include_router(
 	dependencies=[Depends(require_active_subscription)],
 )
 api_router.include_router(auth_router, prefix="/api/v1")
+api_router.include_router(account_settings_router, prefix="/api/v1")
 api_router.include_router(fx_display_router, prefix="/api/v1", dependencies=[Depends(require_active_subscription)])
 api_router.include_router(tenant_locale_router, prefix="/api/v1")
 api_router.include_router(company_sector_router, prefix="/api/v1")

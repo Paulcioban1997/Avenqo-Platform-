@@ -418,12 +418,59 @@ class BillingService:
         )
         return account
 
-    def cancel(self, company_id: UUID) -> BillingAccount:
+    def cancel(self, company_id: UUID, *, actor_user_id: UUID | None = None) -> BillingAccount:
         account = self.get_account(company_id)
-        if not account.stripe_subscription_id:
+        if account.stripe_subscription_id:
+            self.provider.cancel_subscription(account.stripe_subscription_id)
+        elif str(account.status or "").lower() not in {"active", "trialing"}:
             raise BillingOperationError("Aucun abonnement Stripe actif")
-        self.provider.cancel_subscription(account.stripe_subscription_id)
         account.cancel_at_period_end = True
+        from backend.app.models.audit_log import AuditLogEntry
+        self._session.add(AuditLogEntry(
+            actor_user_id=actor_user_id,
+            company_id=company_id,
+            action="billing.auto_renew_disabled",
+            target_type="billing_account",
+            target_id=str(account.id),
+            safe_metadata={
+                "plan_code": account.plan_code,
+                "stripe_synced": bool(account.stripe_subscription_id),
+                "current_period_end": account.current_period_end.isoformat() if account.current_period_end else None,
+            },
+        ))
+        self._session.commit()
+        return account
+
+    def reactivate(self, company_id: UUID, *, actor_user_id: UUID | None = None) -> BillingAccount:
+        account = self.get_account(company_id)
+        status_norm = str(account.status or "").lower()
+        if status_norm not in {"active", "trialing"}:
+            raise BillingOperationError("L'abonnement ne peut pas être réactivé dans son état actuel.")
+        if not account.cancel_at_period_end:
+            return account
+        if account.current_period_end is not None:
+            period_end = account.current_period_end
+            if period_end.tzinfo is None:
+                period_end = period_end.replace(tzinfo=timezone.utc)
+            if period_end <= datetime.now(timezone.utc):
+                raise BillingOperationError("La période payée est déjà expirée.")
+        if account.stripe_subscription_id:
+            if hasattr(self.provider, "reactivate_subscription"):
+                self.provider.reactivate_subscription(account.stripe_subscription_id)
+        account.cancel_at_period_end = False
+        from backend.app.models.audit_log import AuditLogEntry
+        self._session.add(AuditLogEntry(
+            actor_user_id=actor_user_id,
+            company_id=company_id,
+            action="billing.auto_renew_reactivated",
+            target_type="billing_account",
+            target_id=str(account.id),
+            safe_metadata={
+                "plan_code": account.plan_code,
+                "stripe_synced": bool(account.stripe_subscription_id),
+                "current_period_end": account.current_period_end.isoformat() if account.current_period_end else None,
+            },
+        ))
         self._session.commit()
         return account
 
