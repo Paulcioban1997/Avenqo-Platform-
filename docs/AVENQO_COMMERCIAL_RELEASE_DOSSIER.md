@@ -9,7 +9,7 @@ Commit Production actuel (`api.avenqo.ca`) : `50f74479145cdd537c370baf0614d5f205
 
 - **CI native & sécurité native** : **PASS** (14/14 sur PR #256 & #257 ; re-validation Phase 3C requise avant merge)
 - **CrowdStrike Falcon Cloud Security** : **BLOCKED** — licence externe payante absente (`FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET`, `FALCON_CID`). Dérogation accordée pour Sandbox uniquement. **Blocage explicite à trancher par Paul avant déploiement Production.**
-- **Sandbox (`sandbox.avenqo.ca` / `avenqo-platform-sandbox.up.railway.app`)** : **PRÊT / EN CERTIFICATION PHASE 3C** (base `54 PASS / 0 FAIL`, Alembic `0120_align_ai_credit_pack_offers`, 5 entreprises préservées, webhook Stripe Test certifié).
+- **Sandbox (`sandbox.avenqo.ca` / `avenqo-platform-sandbox.up.railway.app`)** : **PRÊT & CERTIFIÉ PHASE 3D + PHASE 4** (base `54 PASS / 0 FAIL`, Alembic `0120_align_ai_credit_pack_offers`, 5 entreprises préservées, SSE mondial 12 villes / 6 continents certifié en navigateur, Tesseract OCR ajouté dans `backend/Dockerfile`, webhook Stripe Test certifié).
 - **Production (`avenqo.ca` / `api.avenqo.ca`)** : **NO-GO — EN ATTENTE DU GO EXPLICITE DE PAUL** (+ décision sur le gate CrowdStrike et la configuration Railway Production).
 
 ---

@@ -1,7 +1,6 @@
 import React from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { ConnectionsView } from "@/components/connections/connections-view";
-import { LiveDataModeLink } from "@/components/dashboard/live-sector-settings";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -12,7 +11,6 @@ export const metadata: Metadata = {
 export default function ConnectionsPage() {
   return (
     <AppShell>
-      <LiveDataModeLink placement="connections" />
       <ConnectionsView />
     </AppShell>
   );

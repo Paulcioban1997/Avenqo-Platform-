@@ -511,6 +511,126 @@ export function ContractsView() {
         </button>
       </div>
 
+      {/* Cosmic Mandatory Contracts Center Overview (NDA, Subscription, Private License) */}
+      <section className="space-y-3 rounded-3xl border border-cyan-400/20 bg-gradient-to-b from-[#07152c] to-[#0b1c3a] p-5 text-white shadow-xl">
+        {(() => {
+          const isFr = locale.startsWith("fr");
+          const targetTypes = [
+            { type: "MUTUAL_NDA", label: isFr ? "Accord de confidentialité — NDA" : "Mutual Non-Disclosure Agreement — NDA" },
+            { type: "SAAS_SUBSCRIPTION", label: isFr ? "Contrat d'abonnement AVENQO" : "AVENQO Subscription Agreement" },
+            { type: "PRIVATE_LICENSE", label: isFr ? "Licence privée d'utilisation" : "Private Software License" },
+          ];
+          const rows = targetTypes.map((def) => ({
+            ...def,
+            item: contracts.find((c) => c.contract_type === def.type) ?? null,
+          }));
+          const signedCount = rows.filter((r) => r.item && documentSigned(r.item)).length;
+          return (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold">
+                    {isFr ? "Contrats de mon entreprise" : "Company contracts"}
+                  </h2>
+                  <p className="text-xs text-cyan-100/75">
+                    {isFr ? "Documents obligatoires" : "Mandatory documents"}
+                  </p>
+                </div>
+                <span className="rounded-full border border-cyan-300/30 bg-white/10 px-3 py-1 text-xs font-extrabold text-cyan-100">
+                  {signedCount} / 3
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#0076FF] to-[#00D4FF] transition-all"
+                  style={{ width: `${Math.round((signedCount / 3) * 100)}%` }}
+                />
+              </div>
+              <div className="space-y-2.5">
+                {rows.map(({ type, label, item }) => {
+                  const signed = item ? documentSigned(item) : false;
+                  const pendingReview = item ? underReview(item) || item.status === "PENDING_REVIEW" : false;
+                  return (
+                    <div
+                      key={type}
+                      className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="rounded-xl bg-cyan-400/15 p-2 text-cyan-300">
+                          <FileText size={16} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-white">{label}</p>
+                          <p className="text-xs text-blue-100/70">
+                            {signed
+                              ? isFr ? "Signé et archivé" : "Signed and archived"
+                              : pendingReview
+                                ? isFr ? "Vérification humaine requise" : "Human review required"
+                                : isFr ? "Signature requise" : "Signature required"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            signed
+                              ? "border border-emerald-400/40 bg-emerald-500/20 text-emerald-200"
+                              : pendingReview
+                                ? "border border-blue-400/40 bg-blue-500/20 text-blue-200"
+                                : "border border-amber-400/40 bg-amber-500/20 text-amber-200"
+                          }`}
+                        >
+                          {signed ? (isFr ? "Signé" : "Signed") : pendingReview ? (isFr ? "En révision" : "In review") : (isFr ? "À signer" : "To sign")}
+                        </span>
+                        {item && canSignDocument(item) && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenReview(item, "sign")}
+                            className="rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:opacity-95"
+                          >
+                            {isFr ? "Ouvrir et signer" : "Open & sign"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDownload(type)}
+                          className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20"
+                        >
+                          {isFr ? "Imprimer / PDF" : "Print / PDF"}
+                        </button>
+                        {item && !signed && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWetInkContract(item);
+                              setWetInkFile(null);
+                            }}
+                            className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20"
+                          >
+                            {isFr ? "Importer signé" : "Upload signed"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-xs text-amber-100">
+                <p className="flex items-center gap-2 font-bold text-amber-200">
+                  <Clock size={14} />
+                  {isFr ? "Période de régularisation : 15 jours" : "Regularization period: 15 days"}
+                </p>
+                <p className="mt-1 leading-relaxed text-amber-100/85">
+                  {isFr
+                    ? "Distinction de l'essai gratuit de 7 jours. Non rétroactif pour les clients existants. Un import manuscrit n'est jamais validé automatiquement par simple OCR ; une vérification humaine et l'archivage de la version signée sont requis. Aucune donnée n'est supprimée en cas de dépassement."
+                    : "Distinct from the 7-day free trial. Non-retroactive for existing customers. Handwritten uploads are never auto-validated by OCR alone; human verification and archiving of the signed version are required. No data is deleted after expiration."}
+                </p>
+              </div>
+            </>
+          );
+        })()}
+      </section>
+
       {/* Main Tab Switcher */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-white/[0.08] pb-1">
         <button

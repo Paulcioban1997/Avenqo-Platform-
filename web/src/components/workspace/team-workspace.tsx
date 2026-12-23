@@ -89,6 +89,7 @@ export function TeamWorkspace() {
   const [error, setError] = useState("");
   const [successNotice, setSuccessNotice] = useState("");
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
+  const [capacity, setCapacity] = useState<{ active_users: number; max_users: number | null; plan_code?: string } | null>(null);
 
   // MODALS
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -120,6 +121,14 @@ export function TeamWorkspace() {
       if (inviteRes.ok) {
         const payload = await inviteRes.json();
         setPendingInvites(Array.isArray(payload?.invitations) ? payload.invitations : []);
+      }
+      try {
+        const capRes = await apiFetch("/api/v1/billing/addons/capacity");
+        if (capRes && capRes.ok) {
+          setCapacity(await capRes.json());
+        }
+      } catch {
+        // Optional capacity card fallback
       }
       setError("");
     } catch {
@@ -329,6 +338,45 @@ export function TeamWorkspace() {
           <span>{successNotice}</span>
         </div>
       )}
+
+      {/* PLAN LIMITS CAPACITY CARD */}
+      <section className="grid gap-3 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-5 text-white shadow-lg sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+            {t("Places utilisées", "Seats used")}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold">{capacity ? capacity.active_users : team.length}</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+            {t("Invitations en attente", "Pending invites")}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold">{pendingInvites.length}</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+            {t("Places disponibles", "Seats available")}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold">
+            {capacity && capacity.max_users !== null
+              ? Math.max(0, capacity.max_users - capacity.active_users - pendingInvites.length)
+              : t("Selon contrat", "Per contract")}
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+            {t("Plafond du forfait", "Plan ceiling")}
+          </p>
+          <p className="mt-1 text-lg font-extrabold">
+            {capacity && capacity.max_users !== null
+              ? `${capacity.max_users} ${t("utilisateurs", "users")}`
+              : t("Base 3 · Pro 10 · Ent.", "Base 3 · Pro 10 · Ent.")}
+          </p>
+          <p className="mt-0.5 text-[11px] text-blue-100/75">
+            {t("Aucun utilisateur supprimé lors d'un changement de forfait.", "No user deleted on plan change.")}
+          </p>
+        </div>
+      </section>
 
       {/* BRIEFING IA */}
       {briefing && (

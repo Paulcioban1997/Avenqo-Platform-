@@ -38,6 +38,7 @@ RUN apt-get -o Acquire::Retries=5 update \
     && apt-get -o Acquire::Retries=5 upgrade -y --no-install-recommends \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
         ca-certificates curl gosu zlib1g libjpeg62-turbo libfreetype6 \
+        tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra \
     && install -d /usr/share/postgresql-common/pgdg \
     && (curl --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 -fsSL \
         -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
