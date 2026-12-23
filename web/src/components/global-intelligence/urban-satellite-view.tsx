@@ -111,7 +111,7 @@ export function UrbanSatelliteView({
           : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${wrappedX}`;
         const labelUrl = useOsmFallback
           ? null
-          : `https://a.basemaps.cartocdn.com/dark_only_labels/${zoom}/${wrappedX}/${ty}.png`;
+          : `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${zoom}/${ty}/${wrappedX}`;
         list.push({ key: `${zoom}-${tx}-${ty}-${useOsmFallback ? "osm" : "sat"}`, left, top, imgUrl, labelUrl });
       }
     }
@@ -358,7 +358,7 @@ export function UrbanSatelliteView({
           </span>
           <span aria-hidden>·</span>
           <span>
-            {useOsmFallback ? "© OpenStreetMap contributors" : "Esri World Imagery · © CARTO"}
+            {useOsmFallback ? "© OpenStreetMap contributors" : "Esri World Imagery & Labels"}
           </span>
         </div>
       </div>

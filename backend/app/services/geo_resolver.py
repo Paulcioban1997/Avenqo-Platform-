@@ -842,10 +842,13 @@ def resolve_place(
                 by_region = [c for c in filtered if _norm(c[1]) == norm_region]
                 if by_region:
                     filtered = by_region
-            chosen = filtered[0]
+                else:
+                    # Region was explicitly provided (e.g. Henderson, Kentucky) — do NOT pick a city in another state!
+                    filtered = []
+            chosen = filtered[0] if filtered else None
             # Respect explicit country filter: if user requested CA and only GB London matched, reject!
-            if country_code and chosen[2] != country_code:
-                chosen = None  # type: ignore[assignment]
+            if chosen is not None and country_code and chosen[2] != country_code:
+                chosen = None
             if chosen is not None:
                 city_disp, reg_disp, cc, lat, lng, tz = chosen
                 country_fr, continent, _default_tz = _COUNTRY_INFO[cc]

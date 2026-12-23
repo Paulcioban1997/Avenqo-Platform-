@@ -571,13 +571,16 @@ export function EarthGlobe({
     const meshes: THREE.Mesh[] = [];
     const pulseEntries: Array<{ mesh: THREE.Mesh; phase: number; mat: THREE.MeshBasicMaterial }> = [];
 
+    const denseMode = markers.length > 40;
     for (const marker of markers) {
       if (!Number.isFinite(marker.latitude) || !Number.isFinite(marker.longitude)) continue;
       const dotColor =
         marker.color ?? (marker.layer === "deliveries" ? "#a855f7" : marker.layer === "sites" ? "#10b981" : "#22d3ee");
-      const sizeScale = marker.marker_count && marker.marker_count > 100 ? 1.45 : marker.marker_count && marker.marker_count > 10 ? 1.2 : 1;
+      const sizeScale = denseMode
+        ? (marker.marker_count && marker.marker_count > 100 ? 0.65 : marker.marker_count && marker.marker_count > 20 ? 0.48 : 0.34)
+        : (marker.marker_count && marker.marker_count > 100 ? 1.25 : marker.marker_count && marker.marker_count > 10 ? 1.1 : 1);
       const markerMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.021 * sizeScale, 16, 16),
+        new THREE.SphereGeometry(0.02 * sizeScale, denseMode ? 10 : 16, denseMode ? 10 : 16),
         new THREE.MeshBasicMaterial({ color: dotColor }),
       );
       markerMesh.position.copy(globePosition(marker.latitude, marker.longitude, 1.028));
@@ -585,20 +588,22 @@ export function EarthGlobe({
       markersGroup.add(markerMesh);
       meshes.push(markerMesh);
 
-      const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.028 * sizeScale, 0.048 * sizeScale, 28),
-        new THREE.MeshBasicMaterial({
-          color: dotColor,
-          transparent: true,
-          opacity: 0.72,
-          side: THREE.DoubleSide,
-        }),
-      );
-      halo.position.copy(markerMesh.position);
-      halo.lookAt(new THREE.Vector3(0, 0, 0));
-      halo.userData.marker = marker;
-      markersGroup.add(halo);
-      meshes.push(halo);
+      if (!denseMode || (marker.marker_count && marker.marker_count > 120)) {
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.027 * sizeScale, 0.044 * sizeScale, 24),
+          new THREE.MeshBasicMaterial({
+            color: dotColor,
+            transparent: true,
+            opacity: denseMode ? 0.48 : 0.72,
+            side: THREE.DoubleSide,
+          }),
+        );
+        halo.position.copy(markerMesh.position);
+        halo.lookAt(new THREE.Vector3(0, 0, 0));
+        halo.userData.marker = marker;
+        markersGroup.add(halo);
+        meshes.push(halo);
+      }
     }
     markerMeshesRef.current = meshes;
 

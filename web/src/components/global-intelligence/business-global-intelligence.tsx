@@ -291,6 +291,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [streamConnected, setStreamConnected] = useState(false);
   const lastSeqIdRef = useRef<number | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 30_000);
@@ -519,8 +520,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 
   const isLiveConnected = useMemo(() => {
     if (activeTab !== "live") return false;
-    return Boolean(data?.source_state?.is_live) || notifications.length > 0;
-  }, [activeTab, data?.source_state?.is_live, notifications.length]);
+    return (data?.operations?.items?.length ?? 0) > 0 || notifications.length > 0;
+  }, [activeTab, data?.operations?.items?.length, notifications.length]);
 
   const markers = data?.markers ?? [];
   const operations = data?.operations?.items ?? [];
@@ -861,7 +862,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               {kpiIcon(kpi.key)}
               <span>{kpi.label}</span>
             </div>
-            <p className="mt-2 truncate text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+            <p className="mt-2 text-base font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white sm:text-lg xl:text-xl">
               {formatKpiValue(kpi, locale)}
             </p>
           </div>
@@ -869,7 +870,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       </div>
 
       {/* Main 2-column Stage: Single Interactive Globe / Urban Satellite Zoom + Right Panel */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(310px,0.85fr)]">
+      <div ref={stageRef} className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(310px,0.85fr)]">
         {urbanMode && selected ? (
           <UrbanSatelliteView
             locale={locale}
@@ -1227,6 +1228,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                           longitude: op.longitude,
                         });
                         setUrbanMode(true);
+                        stageRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
                       }
                     }}
                     className="cursor-pointer transition hover:bg-cyan-50/60 dark:hover:bg-cyan-500/10"
