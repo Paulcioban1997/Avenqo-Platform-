@@ -207,21 +207,6 @@ class AuthService:
         self._session.add(billing_account)
         self._session.flush()
 
-        from backend.app.models.ai_usage import TenantAICreditBalance
-
-        if self._session.get(TenantAICreditBalance, company.id) is None:
-            self._session.add(
-                TenantAICreditBalance(
-                    company_id=company.id,
-                    monthly_period=now.strftime("%Y-%m"),
-                    monthly_used=0,
-                    purchased_balance=0,
-                    included_reserved=0,
-                    purchased_reserved=0,
-                )
-            )
-            self._session.flush()
-
         draft_payload: dict = {
             "selected_plan": {
                 "plan_code": plan_code,
