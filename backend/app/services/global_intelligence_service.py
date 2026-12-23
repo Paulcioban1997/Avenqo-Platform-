@@ -732,13 +732,14 @@ class GlobalIntelligenceService:
         lat_key = _find_col(lower_map, ("latitude", "lat", "delivery_lat", "dest_lat", "customer_latitude"), ("latitude", "_lat"))
         lng_key = _find_col(lower_map, ("longitude", "lng", "lon", "delivery_lng", "delivery_lon", "dest_lng", "customer_longitude"), ("longitude", "_lng", "_lon"))
         city_key = _find_col(lower_map, ("city", "ville", "customer_city", "delivery_city"))
-        region_key = _find_col(lower_map, ("region", "state", "province", "state_province", "customer_state"))
+        region_key = _find_col(lower_map, ("state", "province", "state_province", "customer_state", "region"))
         country_key = _find_col(lower_map, ("country", "pays", "customer_country", "country_code"))
         date_key = _find_col(
             lower_map,
             ("order date", "order_date", "delivery_date", "accept_time", "delivered_at", "date", "timestamp", "created_at", "ship date", "ship_date"),
             ("accept_time", "delivery_time", "date", "time"),
         )
+        ship_date_key = _find_col(lower_map, ("ship date", "ship_date", "delivery_time"))
         ref_key = _find_col(
             lower_map,
             ("order id", "order_id", "delivery_id", "reference", "ref", "tracking_id", "id"),
@@ -770,6 +771,8 @@ class GlobalIntelligenceService:
 
         for idx, row in enumerate(rows):
             dt = _parse_timestamp(row.get(date_key)) if date_key else None
+            if dt is None and ship_date_key and ship_date_key != date_key:
+                dt = _parse_timestamp(row.get(ship_date_key))
             if cutoff is not None and dt is not None and dt < cutoff:
                 continue
             if dt is not None:
@@ -1260,14 +1263,16 @@ class GlobalIntelligenceService:
             latitude, longitude = coords
             geo = resolve_coordinates(latitude, longitude)
             name = str(data.get("order_id") or record.source_record_id)
+            raw_country = data.get("customer_country")
             country = (
-                data.get("customer_country")
-                if isinstance(data.get("customer_country"), str) and data.get("customer_country").strip()
+                raw_country
+                if isinstance(raw_country, str) and raw_country.strip()
                 else (geo.country if geo else UNKNOWN_LOCATION_LABEL)
             )
+            raw_city = data.get("customer_city")
             city = (
-                data.get("customer_city")
-                if isinstance(data.get("customer_city"), str) and data.get("customer_city").strip()
+                raw_city
+                if isinstance(raw_city, str) and raw_city.strip()
                 else (geo.city if geo else None)
             )
             tz = geo.timezone if geo else None
