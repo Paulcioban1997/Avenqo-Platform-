@@ -432,6 +432,248 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
       "Enregistrer les clés pour la synchronisation automatique des expéditions",
     ],
   },
+  {
+    key: "samsara",
+    name: "Samsara",
+    category: "fulfillment",
+    categoryLabel: "Transport & Flotte",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Véhicules", "Trajets GPS", "Livraisons", "Alertes flotte"],
+    description: "Connexion API officielle Samsara pour le suivi des flottes, trajets vérifiés et opérations de livraison.",
+    authMethod: "api_key",
+    docLink: "https://developers.samsara.com/",
+    setupInstructions: [
+      "Dans Samsara, créer un token API en lecture seule avec les scopes Vehicles, Routes et Addresses",
+      "Saisir votre token API ci-dessous (stocké chiffré en attente de vérification)",
+    ],
+  },
+  {
+    key: "poc_connect",
+    name: "POC Connect",
+    category: "fulfillment",
+    categoryLabel: "Transport & Logistique",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Expéditions", "Statuts livraison", "Événements webhook"],
+    description: "Adaptateur configurable POC Connect. En attente de vérification de l'accès API partenaire.",
+    authMethod: "api_key",
+    setupInstructions: ["Renseigner vos identifiants API officiels fournis par POC Connect"],
+  },
+  {
+    key: "quickbooks",
+    name: "QuickBooks Online",
+    category: "billing",
+    categoryLabel: "Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Factures", "Paiements", "Clients", "Écritures"],
+    description: "Synchronisation comptable QuickBooks Online (API officielle Intuit).",
+    authMethod: "api_key",
+    docLink: "https://developer.intuit.com/",
+    setupInstructions: ["Générer vos identifiants dans Intuit Developer Portal et les enregistrer ci-dessous"],
+  },
+  {
+    key: "xero",
+    name: "Xero",
+    category: "billing",
+    categoryLabel: "Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Factures", "Comptes", "Contacts", "Paiements"],
+    description: "Synchronisation comptable Xero via API officielle.",
+    authMethod: "api_key",
+    docLink: "https://developer.xero.com/",
+    setupInstructions: ["Créer une application dans Xero Developer Center et enregistrer vos clés"],
+  },
+  {
+    key: "sage",
+    name: "Sage Business Cloud",
+    category: "billing",
+    categoryLabel: "Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Écritures", "Factures", "Taxes", "Clients"],
+    description: "Intégration comptable Sage Business Cloud Accounting.",
+    authMethod: "api_key",
+    docLink: "https://developer.sage.com/",
+    setupInstructions: ["Renseigner vos clés API Sage Business Cloud"],
+  },
+  {
+    key: "odoo",
+    name: "Odoo ERP & POS",
+    category: "billing",
+    categoryLabel: "ERP & Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["POS", "Comptabilité", "Inventaire", "Commandes"],
+    description: "Connexion Odoo XML-RPC / JSON-RPC avec clé API dédiée.",
+    authMethod: "api_key",
+    docLink: "https://www.odoo.com/documentation/",
+    setupInstructions: ["Générer une clé API dans votre profil utilisateur Odoo"],
+  },
+  {
+    key: "toast",
+    name: "Toast POS",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Ventes restaurant", "Commandes", "Paiements"],
+    description: "Connecteur Toast POS (accès partenaire requis pour activation temps réel).",
+    authMethod: "api_key",
+    docLink: "https://doc.toasttab.com/",
+  },
+  {
+    key: "lightspeed_restaurant",
+    name: "Lightspeed Restaurant",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Commandes", "Tables", "Paiements", "Reçus"],
+    description: "Synchronisation des caisses Lightspeed Restaurant (K-Series / L-Series).",
+    authMethod: "api_key",
+    docLink: "https://developers.lightspeedhq.com/",
+  },
+  {
+    key: "touchbistro",
+    name: "TouchBistro",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Paiements", "Menus"],
+    description: "Connecteur TouchBistro configurable (approbation partenaire requise).",
+    authMethod: "api_key",
+  },
+  {
+    key: "revel",
+    name: "Revel Systems",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Ventes", "Inventaire", "Clients"],
+    description: "Intégration API Revel Systems POS.",
+    authMethod: "api_key",
+  },
+  {
+    key: "sumup",
+    name: "SumUp",
+    category: "pos",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Transactions", "Reçus"],
+    description: "Suivi des encaissements SumUp via API REST.",
+    authMethod: "api_key",
+    docLink: "https://developer.sumup.com/",
+  },
+  {
+    key: "loyverse",
+    name: "Loyverse POS",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Tickets de caisse", "Articles", "Inventaire"],
+    description: "Connexion directe via Access Token Loyverse.",
+    authMethod: "api_key",
+    docLink: "https://developer.loyverse.com/",
+  },
+  {
+    key: "stripe_terminal",
+    name: "Stripe Terminal",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Terminaux", "Paiements", "Remboursements"],
+    description: "Rapprochement des paiements physiques Stripe Terminal.",
+    authMethod: "api_key",
+    docLink: "https://docs.stripe.com/terminal",
+  },
+  {
+    key: "moneris",
+    name: "Moneris",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Remboursements", "Rapprochement"],
+    description: "Connexion Moneris Gateway (Canada) par clés API marchands.",
+    authMethod: "api_key",
+    docLink: "https://developer.moneris.com/",
+  },
+  {
+    key: "adyen",
+    name: "Adyen",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Webhooks", "Multi-devises"],
+    description: "Intégration paiements mondiaux Adyen via API Key sécurisée.",
+    authMethod: "api_key",
+    docLink: "https://docs.adyen.com/",
+  },
+  {
+    key: "paypal",
+    name: "PayPal",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Remboursements", "Factures"],
+    description: "Connexion PayPal REST API (Client ID / Secret).",
+    authMethod: "api_key",
+    docLink: "https://developer.paypal.com/",
+  },
+  {
+    key: "shein",
+    name: "SHEIN Marketplace",
+    category: "marketplace",
+    categoryLabel: "Place de marché",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Catalogue", "Fulfillment"],
+    description: "Connecteur SHEIN Open Platform (accès partenaire requis).",
+    authMethod: "api_key",
+  },
+  {
+    key: "temu",
+    name: "Temu",
+    category: "marketplace",
+    categoryLabel: "Place de marché",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Expéditions", "Stocks"],
+    description: "Connecteur Temu Seller API (approbation partenaire requise).",
+    authMethod: "api_key",
+  },
+  {
+    key: "aliexpress",
+    name: "AliExpress",
+    category: "marketplace",
+    categoryLabel: "Place de marché",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Suivis", "Catalogue"],
+    description: "Connecteur AliExpress Open Platform (accès partenaire requis).",
+    authMethod: "api_key",
+  },
+  {
+    key: "custom_api",
+    name: "API & Webhook AVENQO",
+    category: "commerce",
+    categoryLabel: "Connecteur universel",
+    availability: "available",
+    route: "/connections",
+    capabilities: ["Webhooks signés", "API REST", "Événements temps réel"],
+    description: "Connectez n'importe quel système interne (POS, ERP, TMS, WMS) via votre clé API ou webhook signé.",
+    authMethod: "webhook",
+  },
 ];
 
 interface DatasetItem {
@@ -1315,8 +1557,6 @@ export function ConnectionsView() {
                     >
                       {connector.sync}
                     </button>
-                  ) : item.availability === "coming_soon" ? (
-                    <span className="text-[11px] font-semibold text-slate-400">{connector.comingSoon}</span>
                   ) : item.key === "shopify" ? (
                     <button
                       onClick={async () => {
@@ -1356,26 +1596,29 @@ export function ConnectionsView() {
                     >
                       {connector.connect}
                     </button>
-                  ) : item.route && item.route !== "/connections" ? (
-                    <Link
-                      href={item.route}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.12] text-[#0076FF] dark:text-[#00D4FF] text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      <span>Module</span>
-                      <ArrowUpRight size={12} />
-                    </Link>
                   ) : (
-                    <button
-                      onClick={() => {
-                        setApiAccount("");
-                        setApiKey("");
-                        setApiSecret("");
-                        setSelectedConnectorDetails(item);
-                      }}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                    >
-                      {connector.connect}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {item.route && item.route !== "/connections" && (
+                        <Link
+                          href={item.route}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.12] text-[#0076FF] dark:text-[#00D4FF] text-[11px] font-semibold transition-colors cursor-pointer"
+                        >
+                          <span>Module</span>
+                          <ArrowUpRight size={12} />
+                        </Link>
+                      )}
+                      <button
+                        onClick={() => {
+                          setApiAccount("");
+                          setApiKey("");
+                          setApiSecret("");
+                          setSelectedConnectorDetails(item);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                      >
+                        {fr ? "Clés API" : "API Keys"}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
