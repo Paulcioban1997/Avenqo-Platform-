@@ -29,9 +29,10 @@ def test_0109_and_0110_extend_the_single_linear_chain():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0120_align_ai_credit_pack_offers"]
+    assert script.get_heads() == ["0121_phase5_sector_engine_transport_pharmacy"]
     chain = [r.revision for r in script.walk_revisions(base="0108_platform_statistics_provenance", head="heads")]
-    assert chain[:13] == [
+    assert chain[:14] == [
+        "0121_phase5_sector_engine_transport_pharmacy",
         "0120_align_ai_credit_pack_offers",
         "0119_company_subsector_code",
         "0118_company_ai_analysis_mode",
@@ -76,7 +77,7 @@ def test_downgrade_is_non_destructive_and_reupgrade_is_idempotent(sqlite_config)
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0120_align_ai_credit_pack_offers"
+            "0121_phase5_sector_engine_transport_pharmacy"
         )
 
 
