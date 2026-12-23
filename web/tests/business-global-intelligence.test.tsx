@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BusinessGlobalIntelligence } from "@/components/global-intelligence/business-global-intelligence";
 
@@ -10,178 +10,174 @@ vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }
 vi.mock("@/components/global-intelligence/earth-globe", () => ({
   EarthGlobe: ({ markers, onSelect, emptyMessage }: {
     markers: Array<{ id: string; name: string }>;
-    onSelect: (marker: unknown) => void;
+    onSelect?: (marker: unknown) => void;
     emptyMessage: string;
   }) => (
-    <div aria-label="Test globe">
+    <div data-testid="test-earth-globe" aria-label="Test globe">
       {markers.length === 0 && <p>{emptyMessage}</p>}
       {markers.map((marker) => (
-        <button key={marker.id} type="button" onClick={() => onSelect(marker)}>
+        <button key={marker.id} type="button" onClick={() => onSelect?.(marker)}>
           {marker.name}
         </button>
       ))}
     </div>
   ),
 }));
+vi.mock("@/components/global-intelligence/urban-satellite-view", () => ({
+  UrbanSatelliteView: ({ city, country, onBackToWorld }: {
+    city: string | null;
+    country: string;
+    onBackToWorld: () => void;
+  }) => (
+    <div data-testid="urban-satellite-view">
+      <span>{city} / {country}</span>
+      <button type="button" onClick={onBackToWorld}>Retour au monde</button>
+    </div>
+  ),
+}));
 
-describe("company site globe", () => {
+describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("shows country, city, timezone, and local time for a stored site", async () => {
+  it("renders exactly two tabs, no second TenantActivityMap, and exclusive dataset selector", async () => {
     apiFetch.mockResolvedValue({
       ok: true,
       json: async () => ({
-        scope: "tenant_company_sites",
-        generated_at: "2026-12-05T18:00:00Z",
-        workspace: {
-          industry: "Retail",
-          timezone: "America/Toronto",
-          city: "Montréal",
-          country: "Canada",
+        scope: "tenant_authorized_geography",
+        generated_at: "2026-12-23T06:00:00Z",
+        workspace: { industry: "Transport", timezone: "America/Toronto", city: "Montréal", country: "CA" },
+        available_datasets: [
+          { id: "ds-jl", name: "delivery_jl.csv", rows_count: 31415, status: "ready", dataset_kind: "delivery" },
+          { id: "ds-ss", name: "Superstore-utf8.csv", rows_count: 9994, status: "ready", dataset_kind: "commerce" },
+        ],
+        selected_dataset: {
+          id: "ds-jl",
+          name: "delivery_jl.csv",
+          rows_count: 31415,
+          valid_coords_count: 31415,
+          dataset_kind: "delivery",
         },
+        summary_kpis: [
+          { key: "rows_imported", label: "Lignes importées", value: 31415, kind: "count" },
+          { key: "valid_coords", label: "Coordonnées valides", value: 31415, kind: "count" },
+          { key: "source_type", label: "Source", value: "Fichier importé", kind: "text" },
+          { key: "period_span", label: "Période", value: "À confirmer", kind: "text" },
+        ],
         markers: [{
-          id: "company-1",
-          name: "Atelier Montréal",
-          city: "Montréal",
-          country: "Canada",
-          timezone: "America/Toronto",
-          latitude: 45.5017,
-          longitude: -73.5673,
+          id: "ds:ds-jl:deliveries:CN:jilin",
+          name: "Jilin",
+          city: "Jilin",
+          country: "Chine",
+          region: "Jilin",
+          timezone: "Asia/Shanghai",
+          latitude: 43.84,
+          longitude: 126.55,
+          layer: "deliveries",
+          operations_count: 31415,
+          source_dataset: "delivery_jl.csv",
         }],
+        operations: {
+          items: [{
+            id: "op-1",
+            reference: "DLV-8F3A21",
+            occurred_at: "2024-12-28T10:14:00Z",
+            city: "Jilin",
+            country: "Chine",
+            timezone: "Asia/Shanghai",
+            status: "Livrée",
+            operation_type: "Livraison (historique)",
+            amount: null,
+            currency: null,
+            latitude: 43.84,
+            longitude: 126.55,
+          }],
+          total: 31415,
+          page: 1,
+          page_size: 20,
+          has_more: true,
+        },
       }),
     });
 
     render(<BusinessGlobalIntelligence />);
 
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/v1/global-intelligence/stream"), expect.anything()));
-    fireEvent.click(await screen.findByRole("button", { name: "Atelier Montréal" }));
-    expect(screen.getAllByText("Canada").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Montréal").length).toBeGreaterThan(0);
-    expect(screen.getByText("America/Toronto")).toBeInTheDocument();
-    expect(screen.getByText("Heure locale")).toBeInTheDocument();
-    expect(screen.getByText("Fuseau horaire")).toBeInTheDocument();
+    const historyTab = await screen.findByTestId("global-tab-history");
+    const liveTab = screen.getByTestId("global-tab-live");
+    expect(historyTab).toHaveAttribute("aria-pressed", "true");
+    expect(liveTab).toHaveAttribute("aria-pressed", "false");
+
+    // Second redundant map is permanently deleted
+    expect(screen.queryByLabelText("Carte interactive des activités autorisées")).not.toBeInTheDocument();
+
+    // Jilin is Chine / Asia/Shanghai — NEVER Canada
+    expect(await screen.findByText("Jilin · Chine")).toBeInTheDocument();
+    expect(screen.getAllByText("Asia/Shanghai").length).toBeGreaterThan(0);
+
+    // Click marker -> transitions IN-PLACE to UrbanSatelliteView with Back to world
+    fireEvent.click(screen.getByRole("button", { name: "Jilin" }));
+    expect(await screen.findByTestId("urban-satellite-view")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Retour au monde/i }));
+    expect(await screen.findByTestId("test-earth-globe")).toBeInTheDocument();
   });
 
-  it("selects the authorized site, shows day or night and opens its real-time or historical data", async () => {
+  it("shows honest non-live banner in Real-time tab when no connector stream is connected", async () => {
     apiFetch.mockResolvedValue({
       ok: true,
       json: async () => ({
-        scope: "tenant_company_sites",
-        generated_at: "2026-12-05T18:00:00Z",
+        scope: "tenant_authorized_geography",
+        generated_at: "2026-12-23T06:00:00Z",
         workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
-        source_state: { state: "READY", freshness: "LIVE" },
-        markers: [{
-          id: "company-1",
-          name: "Atelier Montréal",
-          city: "Montréal",
-          country: "Canada",
-          timezone: "America/Toronto",
-          latitude: 45.5017,
-          longitude: -73.5673,
-        }],
-      }),
-    });
-    const onOpenMode = vi.fn();
-    render(<BusinessGlobalIntelligence onOpenMode={onOpenMode} />);
-
-    expect(await screen.findByText("America/Toronto")).toBeInTheDocument();
-    expect(screen.getByText("Jour / nuit")).toBeInTheDocument();
-    expect(screen.getAllByText(/^(Jour|Nuit)$/).length).toBeGreaterThan(0);
-    const siteData = screen.getByRole("navigation", { name: "Données de ce site" });
-    fireEvent.click(within(siteData).getByRole("button", { name: "Ouvrir les données en temps réel" }));
-    expect(onOpenMode).toHaveBeenLastCalledWith("live");
-    fireEvent.click(within(siteData).getByRole("button", { name: "Ouvrir les données historiques" }));
-    expect(onOpenMode).toHaveBeenLastCalledWith("history");
-  });
-
-  it("hides live markers until a fresh connection is proven", async () => {
-    apiFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        scope: "tenant_company_sites",
-        generated_at: "2026-12-05T18:00:00Z",
-        workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
-        source_state: { state: "READY", freshness: "STALE" },
-        markers: [{
-          id: "company-1",
-          name: "Atelier Montréal",
-          city: "Montréal",
-          country: "Canada",
-          timezone: "America/Toronto",
-          latitude: 45.5017,
-          longitude: -73.5673,
-        }],
-      }),
-    });
-
-    render(<BusinessGlobalIntelligence />);
-    fireEvent.click(await screen.findByRole("button", { name: "Données en temps réel" }));
-    expect(await screen.findByText(/aucune connexion fraîche/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
-  });
-
-  it("shows no marker when the company has no stored site", async () => {
-    apiFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        scope: "tenant_company_sites",
-        generated_at: "2026-12-05T18:00:00Z",
-        workspace: {
-          industry: "Retail",
-          timezone: "America/Toronto",
-          city: null,
-          country: "Canada",
-        },
+        source_state: { state: "READY", freshness: "STALE", is_live: false },
+        available_connectors: [],
         markers: [],
+        operations: { items: [], total: 0, page: 1, page_size: 20, has_more: false },
       }),
     });
 
     render(<BusinessGlobalIntelligence />);
-
-    expect(await screen.findByText(/Retail/)).toBeInTheDocument();
-    expect(screen.getAllByText(/Aucun marqueur fictif/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Atelier Montréal" })).not.toBeInTheDocument();
-    expect(screen.getByText("Sites enregistrés").parentElement?.parentElement).toHaveTextContent("0");
+    fireEvent.click(await screen.findByTestId("global-tab-live"));
+    expect(await screen.findByTestId("live-honest-banner")).toHaveTextContent(/Aucun flux temps réel connecté/);
   });
 
-  it("renders the 3D Earth globe before the 2D activity map as the hero centerpiece", async () => {
-    apiFetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        scope: "tenant_company_sites",
-        generated_at: "2026-12-05T18:00:00Z",
-        workspace: {
-          industry: "Retail",
-          timezone: "America/Toronto",
-          city: "Montréal",
-          country: "Canada",
-        },
-        markers: [{
-          id: "company-1",
-          name: "Atelier Montréal",
-          city: "Montréal",
-          country: "Canada",
-          timezone: "America/Toronto",
-          latitude: 45.5017,
-          longitude: -73.5673,
-        }],
-        arcs: [{
-          id: "arc-1",
-          fromLat: 45.5017,
-          fromLng: -73.5673,
-          toLat: 43.6532,
-          toLng: -79.3832,
-          kind: "delivery",
-        }],
-      }),
+  it("opens the in-place Company Location modal instead of redirecting to legal-profile", async () => {
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.includes("/company-location")) {
+        return {
+          ok: true,
+          json: async () => ({
+            company_name: "Demo Co",
+            street: null,
+            city: null,
+            province_state: null,
+            postal_code: null,
+            country: "Canada",
+            latitude: null,
+            longitude: null,
+            timezone: "America/Toronto",
+            location_precision: null,
+            geocoding_source: null,
+            geolocation_status: "saved",
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          scope: "tenant_authorized_geography",
+          generated_at: "2026-12-23T06:00:00Z",
+          workspace: { industry: "Retail", timezone: "America/Toronto", city: null, country: "Canada" },
+          markers: [],
+          operations: { items: [], total: 0, page: 1, page_size: 20, has_more: false },
+        }),
+      };
     });
 
     render(<BusinessGlobalIntelligence />);
-
-    const globe = await screen.findByLabelText("Test globe");
-    const flatMap = screen.getByLabelText("Carte interactive des activités autorisées");
-    expect(globe.compareDocumentPosition(flatMap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const openBtn = await screen.findByTestId("open-company-location-btn");
+    fireEvent.click(openBtn);
+    expect(await screen.findByTestId("company-location-modal")).toBeInTheDocument();
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/v1/global-intelligence/company-location", expect.anything()));
   });
 });

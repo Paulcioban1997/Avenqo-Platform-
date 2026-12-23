@@ -4,35 +4,112 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Bell,
-  Building2,
-  ChartNoAxesCombined,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  Database,
   Download,
+  FileText,
   Globe2,
+  History,
+  List,
+  MapPin,
   Moon,
-  Pause,
-  Play,
+  Package,
   Radio,
   Receipt,
   RefreshCw,
-  Search,
-  SlidersHorizontal,
   Sun,
+  Truck,
+  Zap,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { dataModeLabel, globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { EarthGlobe, type EarthArc, type EarthMarker, type EarthPulse } from "./earth-globe";
+import { UrbanSatelliteView } from "./urban-satellite-view";
+import { CompanyLocationModal, type CompanyLocationState } from "./company-location-modal";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
-import { TenantActivityMap } from "./tenant-activity-map";
-import { dataModeHref, type DataMode } from "@/lib/intelligence-mode-context";
-import { continentForStoredCountry } from "@/lib/geo/country-continent";
+import type { DataMode } from "@/lib/intelligence-mode-context";
 
-type MapLayer = "sites" | "clients" | "prospects" | "appointments" | "orders" | "deliveries" | "branches" | "employees" | "warehouses" | "suppliers";
-type OverlayLayer = "revenue" | "sales" | "zones";
-type MapMode = "global" | "live" | "history";
-type DrillLevel = "world" | "country" | "city" | "establishment";
-type WatchMode = "world" | "local" | "auto_follow";
+type ActiveTab = "history" | "live";
+type PeriodKey = "all" | "30d" | "7d" | "24h" | "today";
+
+interface DatasetOption {
+  id: string;
+  name: string;
+  rows_count: number;
+  columns_count?: number;
+  uploaded_at?: string | null;
+  status: string;
+  dataset_kind?: "delivery" | "commerce" | "operations";
+}
+
+interface ConnectorOption {
+  id: string;
+  provider: string;
+  display_name: string;
+  status: string;
+  connection_status: string;
+  is_live: boolean;
+  is_demo?: boolean;
+  last_successful_sync?: string | null;
+  records_processed?: number;
+}
+
+interface SummaryKpi {
+  key: string;
+  label: string;
+  value: string | number | null;
+  kind: "count" | "currency" | "text" | "timestamp";
+  currency?: string;
+}
+
+interface OperationRow {
+  id: string;
+  reference: string;
+  occurred_at: string | null;
+  city: string | null;
+  country: string;
+  region?: string | null;
+  timezone: string | null;
+  status: string;
+  operation_type: string;
+  wave_kind?: NonNullable<EarthPulse["kind"]>;
+  amount: number | null;
+  currency: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  season?: string | null;
+  has_receipt?: boolean;
+  receipt_id?: string | null;
+  source_name?: string | null;
+}
+
+interface CompanySiteMarker extends EarthMarker {
+  city: string | null;
+  country: string;
+  country_code?: string | null;
+  timezone: string | null;
+  layer?: string;
+  street?: string | null;
+  precision?: string | null;
+  amount?: string | null;
+  region?: string | null;
+  continent?: string | null;
+  source_dataset?: string | null;
+  operations_count?: number;
+  distinct_orders?: number;
+  revenue_total?: number | null;
+  currency?: string | null;
+  last_occurred_at?: string | null;
+  wave_kind?: NonNullable<EarthPulse["kind"]>;
+}
 
 interface GlobalActivityNotification {
   id: string;
@@ -41,6 +118,7 @@ interface GlobalActivityNotification {
   city: string | null;
   country: string | null;
   region?: string | null;
+  timezone?: string | null;
   latitude: number | null;
   longitude: number | null;
   amount: number | null;
@@ -51,121 +129,230 @@ interface GlobalActivityNotification {
   document_ref?: string | null;
 }
 
-interface CompanySiteMarker extends EarthMarker {
-  city: string | null;
-  country: string;
-  timezone: string;
-  layer?: string;
-  street?: string | null;
-  precision?: string | null;
-  amount?: string | null;
-  region?: string | null;
-}
-
-interface MarkerResponse {
+interface SnapshotResponse {
   scope: "tenant_company_sites" | "tenant_authorized_geography";
   generated_at: string;
-  mode?: MapMode;
+  mode?: "global" | "live" | "history";
   workspace: {
+    company_name?: string;
     industry: string | null;
     timezone: string;
     city: string | null;
     country: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    geolocation_status?: string;
   };
   markers: CompanySiteMarker[];
   arcs?: EarthArc[];
-  unavailable_layers?: Record<string, string>;
-  overlays?: {
-    revenue?: CompanySiteMarker[];
-    sales?: CompanySiteMarker[];
-    zones?: CompanySiteMarker[];
-    unavailable?: Record<string, string>;
+  available_datasets?: DatasetOption[];
+  selected_dataset?: {
+    id: string;
+    name: string;
+    rows_count: number;
+    valid_coords_count: number;
+    distinct_orders?: number;
+    total_revenue?: number | null;
+    period_start?: string | null;
+    period_end?: string | null;
+    dataset_kind?: "delivery" | "commerce" | "operations";
+  } | null;
+  available_connectors?: ConnectorOption[];
+  selected_connector_id?: string;
+  summary_kpis?: SummaryKpi[];
+  operations?: {
+    items: OperationRow[];
+    total: number;
+    page: number;
+    page_size: number;
+    has_more: boolean;
   };
   source_state?: {
     state?: string | null;
-    source_type?: string | null;
-    source_id?: string | null;
     freshness?: string | null;
+    is_live?: boolean;
     last_synchronized_at?: string | null;
   };
   kpis?: {
     marker_count: number;
     site_count: number;
-    client_count: number;
-    prospect_count: number;
-    appointment_count: number;
     countries: number;
   };
-  view?: { scale: string };
 }
 
-const LAYERS: MapLayer[] = ["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches", "employees", "warehouses", "suppliers"];
-
-const LAYER_COPY: Record<MapLayer, readonly [string, string]> = {
-  sites: ["Sites", "Sites"],
-  clients: ["Clients", "Clients"],
-  prospects: ["Prospects", "Prospects"],
-  appointments: ["Rendez-vous", "Appointments"],
-  orders: ["Commandes", "Orders"],
-  deliveries: ["Livraisons", "Deliveries"],
-  branches: ["Succursales", "Branches"],
-  employees: ["Employés", "Employees"],
-  warehouses: ["Entrepôts", "Warehouses"],
-  suppliers: ["Fournisseurs", "Suppliers"],
-};
-
-const OVERLAY_COPY: Record<OverlayLayer, readonly [string, string]> = {
-  revenue: ["Revenus", "Revenue"],
-  sales: ["Ventes", "Sales"],
-  zones: ["Zones", "Zones"],
-};
-
 const WAVE_BADGE: Record<NonNullable<EarthPulse["kind"]>, string> = {
-  sale: "bg-cyan-500/20 text-cyan-200 border-cyan-400/40",
-  payment: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
-  delivery: "bg-purple-500/20 text-purple-200 border-purple-400/40",
-  warning: "bg-amber-500/20 text-amber-200 border-amber-400/40",
-  error: "bg-rose-500/20 text-rose-200 border-rose-400/40",
+  sale: "border-cyan-400/35 bg-cyan-500/15 text-cyan-200",
+  payment: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+  delivery: "border-purple-400/35 bg-purple-500/15 text-purple-200",
+  warning: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+  error: "border-rose-400/35 bg-rose-500/15 text-rose-200",
 };
+
+function statusChipClass(status: string): string {
+  const s = (status || "").toLowerCase();
+  if (/(livr|deliver|paid|pay|confirm|complet|valid|settled|reçu)/.test(s)) {
+    return "border-emerald-400/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200";
+  }
+  if (/(transit|cours|ship|en_cours|progress)/.test(s)) {
+    return "border-cyan-400/35 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200";
+  }
+  if (/(fail|error|erreur|cancel|annul|reject)/.test(s)) {
+    return "border-rose-400/35 bg-rose-500/15 text-rose-700 dark:text-rose-200";
+  }
+  return "border-slate-300/60 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200";
+}
+
+function seasonLabel(date: Date, lat: number | null | undefined, t: (fr: string, en: string) => string): string {
+  if (lat == null || !Number.isFinite(lat)) return "—";
+  const md = (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
+  const north =
+    md >= 320 && md < 621
+      ? t("Printemps", "Spring")
+      : md >= 621 && md < 922
+        ? t("Été", "Summer")
+        : md >= 922 && md < 1221
+          ? t("Automne", "Autumn")
+          : t("Hiver", "Winter");
+  if (lat >= 0) return north;
+  if (north === t("Hiver", "Winter")) return t("Été", "Summer");
+  if (north === t("Été", "Summer")) return t("Hiver", "Winter");
+  if (north === t("Printemps", "Spring")) return t("Automne", "Autumn");
+  return t("Printemps", "Spring");
+}
+
+function formatKpiValue(kpi: SummaryKpi, locale: string): string {
+  if (kpi.value === null || kpi.value === undefined || kpi.value === "") return "—";
+  if (kpi.kind === "count" && typeof kpi.value === "number") {
+    return new Intl.NumberFormat(locale).format(kpi.value);
+  }
+  if (kpi.kind === "currency" && typeof kpi.value === "number") {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: kpi.currency || "USD",
+      maximumFractionDigits: 2,
+    }).format(kpi.value);
+  }
+  if (kpi.kind === "timestamp" && typeof kpi.value === "string") {
+    try {
+      return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(kpi.value));
+    } catch {
+      return kpi.value;
+    }
+  }
+  return String(kpi.value);
+}
+
+function kpiIcon(key: string) {
+  switch (key) {
+    case "rows_imported":
+      return <FileText size={16} className="text-cyan-400" />;
+    case "valid_coords":
+      return <CheckCircle2 size={16} className="text-emerald-400" />;
+    case "source_type":
+      return <Database size={16} className="text-sky-400" />;
+    case "period_span":
+      return <Calendar size={16} className="text-indigo-400" />;
+    case "distinct_orders":
+    case "orders":
+      return <Package size={16} className="text-cyan-400" />;
+    case "deliveries":
+      return <Truck size={16} className="text-purple-400" />;
+    case "payments":
+      return <CreditCard size={16} className="text-emerald-400" />;
+    case "last_event":
+      return <Zap size={16} className="text-amber-400" />;
+    default:
+      return <Globe2 size={16} className="text-cyan-400" />;
+  }
+}
 
 export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode: Exclude<DataMode, "global">) => void } = {}) {
   const { locale } = useLocale();
-  const t = useCallback(
-    (french: string, english: string) => globalV3Text(locale, french, english),
-    [locale],
-  );
-  const [data, setData] = useState<MarkerResponse | null>(null);
+  const t = useCallback((fr: string, en: string) => globalV3Text(locale, fr, en), [locale]);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("history");
+  const [selectedDatasetId, setSelectedDatasetId] = useState<string>("");
+  const [selectedConnectorId, setSelectedConnectorId] = useState<string>("all");
+  const [period, setPeriod] = useState<PeriodKey>("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+
+  const [data, setData] = useState<SnapshotResponse | null>(null);
   const [selected, setSelected] = useState<CompanySiteMarker | null>(null);
+  const [selectedOp, setSelectedOp] = useState<OperationRow | null>(null);
   const [previousFocus, setPreviousFocus] = useState<CompanySiteMarker | null>(null);
-  const [activeNotification, setActiveNotification] = useState<GlobalActivityNotification | null>(null);
+  const [urbanMode, setUrbanMode] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [notifications, setNotifications] = useState<GlobalActivityNotification[]>([]);
   const [pulses, setPulses] = useState<EarthPulse[]>([]);
-  const [liveCountDelta, setLiveCountDelta] = useState(0);
+  const [zoomTarget, setZoomTarget] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
-  const [mode, setMode] = useState<MapMode>("global");
-  const [drillLevel, setDrillLevel] = useState<DrillLevel>("world");
-  const [watchMode, setWatchMode] = useState<WatchMode>("world");
-  const [animationsPaused, setAnimationsPaused] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
-  const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches"]);
-  const [heatmap, setHeatmap] = useState(false);
-  const [overlays, setOverlays] = useState<OverlayLayer[]>([]);
   const [streamConnected, setStreamConnected] = useState(false);
-  const [continentFocus, setContinentFocus] = useState<string | null>(null);
-  const [countryFocus, setCountryFocus] = useState<string | null>(null);
-  const [regionFocus, setRegionFocus] = useState<string | null>(null);
-  const [cityFocus, setCityFocus] = useState<string | null>(null);
-  const [establishmentFocus, setEstablishmentFocus] = useState<string | null>(null);
-  const [zoomTarget, setZoomTarget] = useState<number | undefined>(undefined);
-  const watchModeRef = useRef<WatchMode>(watchMode);
-  const selectedRef = useRef<CompanySiteMarker | null>(selected);
   const lastSeqIdRef = useRef<number | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { watchModeRef.current = watchMode; }, [watchMode]);
-  useEffect(() => { selectedRef.current = selected; }, [selected]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const load = useCallback(
+    async (opts?: { datasetId?: string; connectorId?: string; tab?: ActiveTab; nextPage?: number; nextPeriod?: PeriodKey }) => {
+      const tab = opts?.tab ?? activeTab;
+      const dsId = opts?.datasetId !== undefined ? opts.datasetId : selectedDatasetId;
+      const connId = opts?.connectorId !== undefined ? opts.connectorId : selectedConnectorId;
+      const p = opts?.nextPeriod ?? period;
+      const pg = opts?.nextPage ?? page;
+
+      setLoading(true);
+      setError("");
+      try {
+        const query = new URLSearchParams({
+          mode: tab,
+          period: tab === "live" && p === "all" ? "today" : p,
+          page: String(pg),
+          page_size: String(pageSize),
+        });
+        if (tab === "history" && dsId) query.set("dataset_id", dsId);
+        if (tab === "live" && connId) query.set("connector_id", connId);
+
+        const res = await apiFetch(`/api/v1/global-intelligence/snapshot?${query.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("global_intelligence_unavailable");
+        const payload = (await res.json()) as SnapshotResponse;
+        setData(payload);
+
+        // Sync dataset selector cleanly when backend chose default single dataset
+        if (tab === "history" && !dsId && payload.selected_dataset?.id) {
+          setSelectedDatasetId(payload.selected_dataset.id);
+        }
+
+        const nextMarkers = payload.markers ?? [];
+        setSelected((current) => {
+          if (current && nextMarkers.some((m) => m.id === current.id)) {
+            return nextMarkers.find((m) => m.id === current.id) ?? nextMarkers[0] ?? null;
+          }
+          return nextMarkers[0] ?? null;
+        });
+      } catch {
+        setError(
+          t(
+            "Impossible de charger les données géographiques autorisées.",
+            "Unable to load authorized geographic data.",
+          ),
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeTab, page, period, selectedConnectorId, selectedDatasetId, t],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const handleIncomingActivity = useCallback((raw: Record<string, unknown>) => {
     const geo = raw.geo && typeof raw.geo === "object" ? (raw.geo as Record<string, unknown>) : null;
@@ -183,6 +370,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       city: geo && typeof geo.city === "string" ? geo.city : null,
       country: geo && typeof geo.country === "string" ? geo.country : null,
       region: geo && typeof geo.region === "string" ? geo.region : null,
+      timezone: geo && typeof geo.timezone === "string" ? geo.timezone : null,
       latitude: lat,
       longitude: lng,
       amount: typeof raw.amount === "number" ? raw.amount : null,
@@ -193,92 +381,70 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       document_ref: typeof raw.document_ref === "string" ? raw.document_ref : null,
     };
     setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)].slice(0, 25));
-    setLiveCountDelta((c) => c + 1);
     if (lat !== null && lng !== null) {
-      setPulses((prev) => [
-        { id: notif.id, latitude: lat, longitude: lng, kind: wave_kind, label: notif.city || notif.event_type, createdAt: Date.now() },
-        ...prev.filter((p) => p.id !== notif.id),
-      ].slice(0, 16));
-      if (watchModeRef.current === "auto_follow") {
-        setPreviousFocus((cur) => cur ?? selectedRef.current);
-        setActiveNotification(notif);
-        setZoomTarget(0.86);
-        setSelected({
-          id: `evt-${notif.id}`,
-          name: notif.city || notif.event_type,
-          city: notif.city,
-          country: notif.country || "",
-          region: notif.region ?? null,
-          timezone: "UTC",
-          latitude: lat,
-          longitude: lng,
-          amount: notif.amount !== null ? `${notif.amount.toFixed(2)} ${notif.currency}` : null,
-          layer: "orders",
-        });
-      }
-    }
-  }, []);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const query = new URLSearchParams({ mode, layers: layers.join(","), once: "true" });
-      const stream = await apiFetch(`/api/v1/global-intelligence/stream?${query.toString()}`, {
-        cache: "no-store",
+      setPulses((prev) =>
+        [
+          {
+            id: notif.id,
+            latitude: lat,
+            longitude: lng,
+            kind: wave_kind,
+            label: notif.city || notif.event_type,
+            createdAt: Date.now(),
+          },
+          ...prev.filter((p) => p.id !== notif.id),
+        ].slice(0, 16),
+      );
+      setData((prev) => {
+        if (!prev) return prev;
+        const already = prev.markers.some((m) => m.city && notif.city && m.city.toLowerCase() === notif.city.toLowerCase());
+        const nextMarkers = already
+          ? prev.markers.map((m) =>
+              m.city && notif.city && m.city.toLowerCase() === notif.city.toLowerCase()
+                ? { ...m, operations_count: (m.operations_count ?? 1) + 1, wave_kind }
+                : m,
+            )
+          : [
+              ...prev.markers,
+              {
+                id: `sse-${notif.id}`,
+                layer: wave_kind === "delivery" ? "deliveries" : "orders",
+                name: notif.city || notif.event_type,
+                city: notif.city,
+                country: notif.country || t("Localisation non déterminée", "Undetermined location"),
+                region: notif.region ?? null,
+                timezone: notif.timezone ?? null,
+                latitude: lat,
+                longitude: lng,
+                operations_count: 1,
+                wave_kind,
+              },
+            ];
+        return {
+          ...prev,
+          source_state: { ...(prev.source_state ?? {}), is_live: true },
+          markers: nextMarkers,
+        };
       });
-      let payload: MarkerResponse | null = null;
-      if (stream.ok && typeof stream.text === "function") {
-        const body = await stream.text();
-        const dataLine = body.split("\n").find((line) => line.startsWith("data: "));
-        if (dataLine) {
-          payload = JSON.parse(dataLine.slice(6)) as MarkerResponse;
-          setStreamConnected(true);
-        }
-      }
-      if (!payload) {
-        const snapshot = await apiFetch(`/api/v1/global-intelligence/snapshot?${query.toString()}`, {
-          cache: "no-store",
-        });
-        if (!snapshot.ok) throw new Error("global_intelligence_unavailable");
-        payload = await snapshot.json() as MarkerResponse;
-        setStreamConnected(false);
-      }
-      if (payload.scope !== "tenant_company_sites" && payload.scope !== "tenant_authorized_geography") {
-        throw new Error("invalid_scope");
-      }
-      setData(payload);
-      setSelected((current) => payload.markers.find((item) => item.id === current?.id) ?? payload.markers[0] ?? null);
-    } catch {
-      setStreamConnected(false);
-      setError(t(
-        "La cartographie des sites enregistrés est indisponible.",
-        "The stored-site map is unavailable.",
-      ));
-    } finally {
-      setLoading(false);
     }
-  }, [layers, mode, t]);
+  }, [t]);
 
+  // Persistent SSE stream in Live tab — updates pulses/markers in-place WITHOUT tearing down WebGL!
   useEffect(() => {
-    const initialLoad = window.setTimeout(() => void load(), 0);
-    const timer = window.setInterval(() => void load(), 60 * 60 * 1000);
-    return () => {
-      window.clearTimeout(initialLoad);
-      window.clearInterval(timer);
-    };
-  }, [load]);
-
-  // Persistent real-time SSE subscription with auto-reconnect & cursor catch-up
-  useEffect(() => {
-    if (mode === "history") return;
+    if (activeTab !== "live") {
+      setStreamConnected(false);
+      return;
+    }
     if (typeof ReadableStream === "undefined") return;
     const controller = new AbortController();
     let active = true;
     const connect = async () => {
       let delayMs = 1000;
       while (active && !controller.signal.aborted) {
-        const query = new URLSearchParams({ mode, layers: layers.join(","), once: "false" });
+        const query = new URLSearchParams({ mode: "live", once: "false" });
+        if (selectedConnectorId && selectedConnectorId !== "all") {
+          query.set("connector_id", selectedConnectorId);
+        }
         if (lastSeqIdRef.current !== null) {
           query.set("after_seq_id", String(lastSeqIdRef.current));
         }
@@ -349,110 +515,102 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       active = false;
       controller.abort();
     };
-  }, [handleIncomingActivity, layers, mode]);
+  }, [activeTab, handleIncomingActivity, selectedConnectorId]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(new Date()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const isLiveConnected = useMemo(() => {
+    if (activeTab !== "live") return false;
+    return Boolean(data?.source_state?.is_live) || notifications.length > 0;
+  }, [activeTab, data?.source_state?.is_live, notifications.length]);
 
-  const liveFresh = ["LIVE", "NEAR_REALTIME", "SYNCED"].includes(data?.source_state?.freshness || "");
+  const markers = data?.markers ?? [];
+  const operations = data?.operations?.items ?? [];
+  const totalOps = data?.operations?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalOps / pageSize));
+  const summaryKpis: SummaryKpi[] = useMemo(() => {
+    if (data?.summary_kpis && data.summary_kpis.length > 0) return data.summary_kpis;
+    if (activeTab === "history") {
+      return [
+        { key: "rows_imported", label: t("Lignes importées", "Imported rows"), value: 0, kind: "count" },
+        { key: "valid_coords", label: t("Coordonnées valides", "Valid coordinates"), value: 0, kind: "count" },
+        { key: "source_type", label: t("Source", "Source"), value: t("Fichier importé", "Imported file"), kind: "text" },
+        { key: "period_span", label: t("Période", "Period"), value: t("À confirmer", "Pending"), kind: "text" },
+      ];
+    }
+    return [
+      { key: "orders", label: t("Commandes", "Orders"), value: 0, kind: "count" },
+      { key: "deliveries", label: t("Livraisons en cours", "Active deliveries"), value: 0, kind: "count" },
+      { key: "payments", label: t("Paiements confirmés", "Confirmed payments"), value: 0, kind: "count" },
+      { key: "last_event", label: t("Dernier événement", "Last event"), value: t("En attente", "Waiting"), kind: "text" },
+    ];
+  }, [activeTab, data?.summary_kpis, t]);
 
-  useEffect(() => {
-    if (mode === "live" && !liveFresh) setSelected(null);
-  }, [liveFresh, mode]);
-
-  const normalizedSearch = searchQuery.trim().toLowerCase();
-  const markers = useMemo(() => {
-    if (mode === "live" && !liveFresh) return [];
-    const base = data?.markers ?? [];
-    const extra = overlays.flatMap((layer) => data?.overlays?.[layer] ?? []);
-    return [...base, ...extra].filter((marker) => {
-      if (continentFocus && continentForStoredCountry(marker.country) !== continentFocus) return false;
-      if (countryFocus && marker.country !== countryFocus) return false;
-      if (regionFocus && marker.region !== regionFocus) return false;
-      if (cityFocus && marker.city !== cityFocus) return false;
-      if (establishmentFocus && marker.id !== establishmentFocus) return false;
-      if (normalizedSearch) {
-        const hay = `${marker.name} ${marker.city ?? ""} ${marker.region ?? ""} ${marker.country ?? ""}`.toLowerCase();
-        if (!hay.includes(normalizedSearch)) return false;
-      }
-      return true;
-    });
-  }, [cityFocus, continentFocus, countryFocus, data, establishmentFocus, liveFresh, mode, normalizedSearch, overlays, regionFocus]);
-
-  const continentsInScope = useMemo(
-    () => [...new Set((data?.markers ?? []).map((marker) => continentForStoredCountry(marker.country)).filter((item): item is string => Boolean(item)))].sort(),
-    [data],
-  );
-  const countriesInScope = useMemo(
-    () => [...new Set((data?.markers ?? []).filter((marker) => !continentFocus || continentForStoredCountry(marker.country) === continentFocus).map((marker) => marker.country).filter(Boolean))].sort(),
-    [continentFocus, data],
-  );
-  const regionsInScope = useMemo(
-    () => [...new Set((data?.markers ?? []).filter((marker) => (!continentFocus || continentForStoredCountry(marker.country) === continentFocus) && (!countryFocus || marker.country === countryFocus)).map((marker) => marker.region).filter((region): region is string => Boolean(region)))].sort(),
-    [continentFocus, countryFocus, data],
-  );
-  const citiesInScope = useMemo(
-    () => [...new Set((data?.markers ?? []).filter((marker) => (!countryFocus || marker.country === countryFocus) && (!regionFocus || marker.region === regionFocus)).map((marker) => marker.city).filter((city): city is string => Boolean(city)))].sort(),
-    [countryFocus, data, regionFocus],
-  );
-  const establishmentsInScope = useMemo(
-    () => (data?.markers ?? []).filter((marker) => (!cityFocus || marker.city === cityFocus) && (!countryFocus || marker.country === countryFocus)),
-    [cityFocus, countryFocus, data],
-  );
-  const countries = useMemo(
-    () => data?.kpis?.countries ?? new Set(markers.flatMap((marker) => marker.country ? [marker.country] : [])).size,
-    [data, markers],
-  );
-  const generatedAt = data?.generated_at
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generated_at))
-    : "—";
-  const selectedLocalTime = selected?.timezone
-    ? formatZonedDateTime(clock, selected.timezone, locale)
-    : null;
-  const selectedPlace = selected
-    ? [selected.street, selected.city, selected.country].filter(Boolean).join(", ")
-    : "";
+  const selectedLocalTime = selected?.timezone ? formatZonedDateTime(clock, selected.timezone, locale) : null;
   const selectedDaylight = selected ? isDaylightAt(clock, selected.latitude, selected.longitude) : null;
-  const openMode = (next: Exclude<DataMode, "global">) => {
-    if (onOpenMode) onOpenMode(next);
-    else window.location.assign(dataModeHref("/dashboard", next));
-  };
 
   const focusNotification = (notif: GlobalActivityNotification) => {
     if (notif.latitude === null || notif.longitude === null) return;
     setPreviousFocus((cur) => cur ?? selected);
-    setActiveNotification(notif);
-    setZoomTarget(0.84);
-    setSelected({
+    const target: CompanySiteMarker = {
       id: `evt-${notif.id}`,
       name: notif.city || notif.event_type,
       city: notif.city,
-      country: notif.country || "",
+      country: notif.country || t("Localisation non déterminée", "Undetermined location"),
       region: notif.region ?? null,
-      timezone: "UTC",
+      timezone: notif.timezone ?? null,
       latitude: notif.latitude,
       longitude: notif.longitude,
+      layer: notif.wave_kind === "delivery" ? "deliveries" : "orders",
+      wave_kind: notif.wave_kind,
       amount: notif.amount !== null ? `${notif.amount.toFixed(2)} ${notif.currency}` : null,
-      layer: "orders",
-    });
-    setPulses((prev) => [
-      { id: notif.id, latitude: notif.latitude!, longitude: notif.longitude!, kind: notif.wave_kind, label: notif.city || notif.event_type, createdAt: Date.now() },
-      ...prev.filter((p) => p.id !== notif.id),
-    ].slice(0, 16));
+    };
+    setSelected(target);
+    setZoomTarget(0.84);
+    setPulses((prev) =>
+      [
+        {
+          id: notif.id,
+          latitude: notif.latitude!,
+          longitude: notif.longitude!,
+          kind: notif.wave_kind,
+          label: notif.city || notif.event_type,
+          createdAt: Date.now(),
+        },
+        ...prev.filter((p) => p.id !== notif.id),
+      ].slice(0, 16),
+    );
   };
 
-  const returnToPrevious = () => {
-    if (!previousFocus) return;
-    setSelected(previousFocus);
-    setActiveNotification(null);
-    setZoomTarget(1.0);
-    setPreviousFocus(null);
+  const handleMarkerSelect = (marker: EarthMarker) => {
+    const full = markers.find((m) => m.id === marker.id) ?? (marker as CompanySiteMarker);
+    setPreviousFocus((cur) => (cur && cur.id !== full.id ? cur : selected && selected.id !== full.id ? selected : null));
+    setSelected(full);
+    setUrbanMode(true);
+    setZoomTarget(0.82);
+  };
+
+  const handleLocationSaved = (saved: CompanyLocationState) => {
+    if (saved.latitude !== null && saved.longitude !== null) {
+      const marker: CompanySiteMarker = {
+        id: "company-hq",
+        name: saved.company_name,
+        city: saved.city,
+        country: saved.country,
+        region: saved.province_state,
+        timezone: saved.timezone,
+        latitude: saved.latitude,
+        longitude: saved.longitude,
+        layer: "sites",
+      };
+      setSelected(marker);
+      setZoomTarget(0.82);
+    }
+    void load({ nextPage: 1 });
   };
 
   const exportCsv = async () => {
-    const query = new URLSearchParams({ mode, layers: layers.join(",") });
+    const query = new URLSearchParams({ mode: activeTab });
+    if (activeTab === "history" && selectedDatasetId) query.set("dataset_id", selectedDatasetId);
+    if (activeTab === "live" && selectedConnectorId) query.set("connector_id", selectedConnectorId);
     const response = await apiFetch(`/api/v1/global-intelligence/export?${query.toString()}`, { cache: "no-store" });
     if (!response.ok) return;
     const blob = await response.blob();
@@ -464,246 +622,227 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     URL.revokeObjectURL(url);
   };
 
-  const toggleLayer = (layer: MapLayer) => {
-    setLayers((current) => current.includes(layer) ? current.filter((item) => item !== layer) : [...current, layer]);
-  };
-
   return (
-    <section className="space-y-3">
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] px-4 py-3 text-white shadow-xl shadow-blue-950/25 lg:flex-row lg:items-center lg:justify-between">
+    <section className="space-y-4" data-testid="global-intelligence-page">
+      {/* Header matching Maquettes A & B */}
+      <div className="flex flex-col gap-3 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#041226] via-[#072149] to-[#051226] px-5 py-4 text-white shadow-xl shadow-blue-950/30 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
-            <p className="inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-100">
-              {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
-            </p>
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${liveFresh ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200" : "border-amber-300/30 bg-amber-500/15 text-amber-100"}`}>
-              <span className={`size-1.5 rounded-full ${liveFresh ? "bg-emerald-400 animate-pulse" : "bg-amber-300"}`} />
-              {liveFresh ? t("Flux temps réel vérifié", "Verified real-time stream") : t("En attente de fraîcheur Live", "Awaiting Live freshness")}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-400/30">
+              <Globe2 size={20} />
             </span>
+            <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+              {t("Données globales", "Global Data")}
+            </h1>
+            {data?.selected_dataset?.period_start && data?.selected_dataset?.period_end && activeTab === "history" && (
+              <span className="rounded-full border border-cyan-300/25 bg-white/10 px-3 py-0.5 text-[11px] font-semibold text-cyan-100">
+                {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(data.selected_dataset.period_start))}
+                {" — "}
+                {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(data.selected_dataset.period_end))}
+              </span>
+            )}
           </div>
-          <p className="mt-1 truncate text-xs text-blue-100/75">
-            {t(
-              "Sites de votre entreprise dont l’emplacement est déjà enregistré.",
-              "Your company’s sites whose location is already stored.",
-            )} {t("Aucune coordonnée n’est inventée.", "No coordinates are invented.")}
+          <p className="mt-1 text-xs text-blue-100/75">
+            {activeTab === "history"
+              ? t(
+                  "Analyse exclusive de la source importée sélectionnée. Aucune donnée n'est mélangée ni inventée.",
+                  "Exclusive analysis of the selected imported source. No data is mixed or invented.",
+                )
+              : t(
+                  "Suivi opérationnel mondial de vos connecteurs autorisés. Aucun import historique n'est présenté comme Live.",
+                  "Global operational monitoring of your authorized connectors. Historical imports are never shown as Live.",
+                )}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-1.5">
-          <button type="button" onClick={() => setAnimationsPaused((p) => !p)} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/15">
-            {animationsPaused ? <Play size={14} /> : <Pause size={14} />}
-            {animationsPaused ? t("Reprendre", "Resume") : t("Pause", "Pause")}
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLocationModalOpen(true)}
+            data-testid="open-company-location-btn"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25"
+          >
+            <MapPin size={14} />
+            {t("Localisation entreprise", "Company location")}
           </button>
-          <button type="button" onClick={() => void exportCsv()} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/20 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15">
+          <button
+            type="button"
+            onClick={() => void exportCsv()}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15"
+          >
             <Download size={14} />
             {t("Exporter", "Export")}
           </button>
-          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/20 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-50">
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-50"
+          >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             {t("Actualiser", "Refresh")}
           </button>
         </div>
       </div>
 
-      {/* Compact single-row controls: drill level + mode + search + watch mode + collapsible filters */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 dark:border-cyan-400/15 dark:bg-[#08172c]">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Niveau d’exploration", "Drill level")}>
-          {([
-            ["world", t("Vue mondiale", "World view")],
-            ["country", t("Par pays", "By country")],
-            ["city", t("Par ville", "By city")],
-            ["establishment", t("Par établissement", "By site")],
-          ] as const).map(([lvl, label]) => (
+      {/* EXACTLY TWO TABS: Données historiques | Données en temps réel */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#07152a]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1 dark:border-cyan-400/20 dark:bg-[#040d1b]" role="group" aria-label={t("Mode des données globales", "Global data mode")}>
             <button
-              key={lvl}
               type="button"
+              data-testid="global-tab-history"
+              aria-pressed={activeTab === "history"}
               onClick={() => {
-                setDrillLevel(lvl);
-                if (lvl === "world") {
-                  setContinentFocus(null); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null);
-                  setZoomTarget(1.0);
-                }
+                setActiveTab("history");
+                setUrbanMode(false);
+                setPage(1);
+                setPeriod("all");
               }}
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                drillLevel === lvl
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                activeTab === "history"
                   ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
-              {label}
+              <History size={14} />
+              {t("Données historiques", "Historical data")}
             </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("Mode de données", "Data mode")}>
-          {(["global", "live", "history"] as MapMode[]).map((item) => (
             <button
-              key={item}
               type="button"
-              onClick={() => setMode(item)}
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${mode === item ? "bg-cyan-500 text-slate-950" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-cyan-50 dark:hover:bg-white/15"}`}
+              data-testid="global-tab-live"
+              aria-pressed={activeTab === "live"}
+              onClick={() => {
+                setActiveTab("live");
+                setUrbanMode(false);
+                setPage(1);
+                setPeriod("today");
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                activeTab === "live"
+                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
             >
-              {item === "global" ? dataModeLabel(locale, "global") : item === "live" ? dataModeLabel(locale, "live") : dataModeLabel(locale, "history")}
+              <Radio size={14} />
+              {t("Données en temps réel", "Real-time data")}
             </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-white/10 dark:bg-slate-950/70">
-            <Search size={13} className="text-slate-400" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("Rechercher ville, pays, site...", "Search city, country, site...")}
-              aria-label={t("Rechercher une localisation autorisée", "Search authorized location")}
-              className="w-36 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white xl:w-44"
-            />
           </div>
 
-          <select
-            value={watchMode}
-            onChange={(e) => setWatchMode(e.target.value as WatchMode)}
-            aria-label={t("Mode de surveillance", "Monitoring mode")}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-950/70 dark:text-cyan-100"
-          >
-            <option value="world">{t("Surveillance : Mondiale", "Watch: World")}</option>
-            <option value="local">{t("Surveillance : Suivi local", "Watch: Local focus")}</option>
-            <option value="auto_follow">{t("Surveillance : Suivi auto (opt-in)", "Watch: Auto-follow (opt-in)")}</option>
-          </select>
+          {/* Single-source selector matching Maquette A (dataset) or Maquette B (connector) */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {activeTab === "history" ? (
+              <label className="flex items-center gap-2">
+                <span className="font-semibold text-slate-500 dark:text-slate-300">{t("Source", "Source")}</span>
+                <select
+                  aria-label={t("Dataset importé", "Imported dataset")}
+                  value={selectedDatasetId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedDatasetId(nextId);
+                    setUrbanMode(false);
+                    setPage(1);
+                  }}
+                  className="min-h-9 min-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900 dark:border-cyan-400/25 dark:bg-[#0c1d38] dark:text-white"
+                >
+                  {(data?.available_datasets ?? []).length === 0 ? (
+                    <option value="">{t("Aucun dataset importé", "No imported dataset")}</option>
+                  ) : (
+                    (data?.available_datasets ?? []).map((ds) => (
+                      <option key={ds.id} value={ds.id}>
+                        {ds.name} ({new Intl.NumberFormat(locale).format(ds.rows_count)})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+            ) : (
+              <label className="flex items-center gap-2">
+                <span className="font-semibold text-slate-500 dark:text-slate-300">{t("Connecteur", "Connector")}</span>
+                <select
+                  aria-label={t("Connecteur autorisé", "Authorized connector")}
+                  value={selectedConnectorId}
+                  onChange={(e) => {
+                    setSelectedConnectorId(e.target.value);
+                    setUrbanMode(false);
+                    setPage(1);
+                  }}
+                  className="min-h-9 min-w-[220px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900 dark:border-cyan-400/25 dark:bg-[#0c1d38] dark:text-white"
+                >
+                  <option value="all">{t("Tous les connecteurs autorisés", "All authorized connectors")}</option>
+                  {(data?.available_connectors ?? []).map((conn) => (
+                    <option key={conn.id} value={conn.id}>
+                      {conn.display_name} ({conn.provider})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-          <button
-            type="button"
-            aria-expanded={showFilters}
-            onClick={() => setShowFilters((open) => !open)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-              showFilters
-                ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-800 dark:text-cyan-100"
-                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
-            }`}
-          >
-            <SlidersHorizontal size={13} />
-            {t("Filtres", "Filters")} ({layers.length + overlays.length})
-          </button>
+            <label className="flex items-center gap-2">
+              <span className="font-semibold text-slate-500 dark:text-slate-300">{t("Période", "Period")}</span>
+              <select
+                aria-label={t("Période", "Period")}
+                value={period}
+                onChange={(e) => {
+                  setPeriod(e.target.value as PeriodKey);
+                  setPage(1);
+                }}
+                className="min-h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900 dark:border-cyan-400/25 dark:bg-[#0c1d38] dark:text-white"
+              >
+                {activeTab === "history" && <option value="all">{t("Toute la période", "All time")}</option>}
+                <option value="today">{t("Aujourd'hui", "Today")}</option>
+                <option value="24h">{t("24 dernières heures", "Last 24 hours")}</option>
+                <option value="7d">{t("7 derniers jours", "Last 7 days")}</option>
+                <option value="30d">{t("30 derniers jours", "Last 30 days")}</option>
+              </select>
+            </label>
+          </div>
         </div>
+
+        {/* Honest non-live banner in Real-time tab matching Maquette B */}
+        {activeTab === "live" && !isLiveConnected && (
+          <div
+            role="status"
+            data-testid="live-honest-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-900 dark:text-cyan-100"
+          >
+            <span className="font-semibold">
+              {t(
+                "Aucun flux temps réel connecté — aucune opération simulée n'est affichée.",
+                "No real-time stream connected — no simulated operation is displayed.",
+              )}
+            </span>
+            <Link
+              href="/connections"
+              className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-bold hover:bg-cyan-500/25"
+            >
+              {t("Configurer un connecteur", "Configure a connector")}
+            </Link>
+          </div>
+        )}
       </div>
 
-      {showFilters && (
-        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#08172c]">
-          <div className="flex flex-wrap gap-1.5">
-            {LAYERS.map((layer) => (
-              <button
-                key={layer}
-                type="button"
-                onClick={() => toggleLayer(layer)}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${layers.includes(layer) ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
-              >
-                {globalV3Text(locale, LAYER_COPY[layer][0], LAYER_COPY[layer][1])}
-              </button>
-            ))}
-            <button type="button" onClick={() => setHeatmap((value) => !value)} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${heatmap ? "bg-purple-600 text-white" : "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200"}`}>
-              {heatmap ? t("Masquer la densité", "Hide density") : t("Afficher la densité", "Show density")}
-            </button>
-            {(Object.keys(OVERLAY_COPY) as OverlayLayer[]).map((layer) => (
-              <button
-                key={layer}
-                type="button"
-                onClick={() => setOverlays((current) => current.includes(layer) ? current.filter((item) => item !== layer) : [...current, layer])}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${overlays.includes(layer) ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
-              >
-                {globalV3Text(locale, OVERLAY_COPY[layer][0], OVERLAY_COPY[layer][1])}
-              </button>
-            ))}
-          </div>
-          {(data?.unavailable_layers && Object.keys(data.unavailable_layers).length > 0) && (
-            <p role="status" className="text-[11px] text-slate-500">
-              {t("Couches sans coordonnées enregistrées :", "Layers without stored coordinates:")} {Object.keys(data.unavailable_layers).join(", ")}
-            </p>
-          )}
-          {(data?.overlays?.unavailable && Object.keys(data.overlays.unavailable).length > 0) && (
-            <p role="status" className="text-[11px] text-slate-500">
-              {t("Superpositions sans coordonnées ou montants enregistrés :", "Overlays without stored coordinates or amounts:")} {Object.keys(data.overlays.unavailable).join(", ")}
-            </p>
-          )}
-          {streamConnected && (
-            <p role="status" className="text-[11px] text-emerald-600 dark:text-emerald-300">{t("Flux cartographique connecté", "Map stream connected")}</p>
-          )}
-        </div>
-      )}
-
-      {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
-      {data?.source_state?.state && data.source_state.state !== "READY" && (
-        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
-          {data.source_state.state === "SOURCE_DISCONNECTED"
-            ? t("La source sélectionnée est déconnectée. Les marqueurs restent limités aux coordonnées déjà enregistrées.", "The selected source is disconnected. Markers stay limited to coordinates already stored.")
-            : data.source_state.state === "SOURCE_ERROR"
-              ? t("La source sélectionnée est en erreur. Aucune position n’est inventée.", "The selected source is in error. No position is invented.")
-              : data.source_state.state === "NO_SELECTION" || data.source_state.state === "NO_SOURCES"
-                ? t("Aucune source active n’est sélectionnée.", "No active source is selected.")
-                : t("La source sélectionnée n’est pas prête.", "The selected source is not ready.")}
-        </p>
-      )}
-      {data?.source_state?.state === "READY" && data.source_state.freshness === "STALE" && (
-        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
-          {t(
-            "La source sélectionnée est périmée. Les marqueurs restent limités aux coordonnées déjà enregistrées.",
-            "The selected source is stale. Markers stay limited to coordinates already stored.",
-          )}
-        </p>
-      )}
-      {mode === "live" && !liveFresh && (
-        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
-          {t(
-            "Les données en temps réel ne sont pas affichées : aucune connexion fraîche n’est prouvée.",
-            "Real-time data is not shown: no fresh connection is proven.",
-          )}
+      {error && (
+        <p role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-200">
+          {error}
         </p>
       )}
 
-      {(markers.length > 0 || continentFocus || countryFocus || regionFocus || cityFocus || establishmentFocus) && (
-        <nav aria-label={t("Exploration géographique", "Geographic exploration")} className="flex flex-wrap items-center gap-1.5 text-xs">
-          <button type="button" className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold dark:bg-white/10" onClick={() => { setContinentFocus(null); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
-            {t("Monde", "World")}
-          </button>
-          {continentsInScope.map((continent) => (
-            <button key={continent} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${continentFocus === continent ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setContinentFocus(continent); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
-              {continent}
-            </button>
-          ))}
-          {(continentFocus || countriesInScope.length > 0) && countriesInScope.map((country) => (
-            <button key={country} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); setDrillLevel("country"); }}>
-              {country}
-            </button>
-          ))}
-          {countryFocus && regionsInScope.map((region) => (
-            <button key={region} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${regionFocus === region ? "bg-indigo-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setRegionFocus(region); setCityFocus(null); setEstablishmentFocus(null); }}>
-              {region}
-            </button>
-          ))}
-          {(countryFocus || regionFocus) && citiesInScope.map((city) => (
-            <button key={city} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCityFocus(city); setEstablishmentFocus(null); setDrillLevel("city"); }}>
-              {city}
-            </button>
-          ))}
-          {cityFocus && establishmentsInScope.map((marker) => (
-            <button key={marker.id} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${establishmentFocus === marker.id ? "bg-emerald-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setEstablishmentFocus(marker.id); setSelected(marker); setDrillLevel("establishment"); }}>
-              {marker.name}
-            </button>
-          ))}
-        </nav>
-      )}
-
-      {/* Return to previous location banner after clicking a global notification */}
-      {previousFocus && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-950 dark:text-cyan-100">
+      {/* Return banner when jumped via notification */}
+      {previousFocus && !urbanMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-950 dark:text-cyan-100">
           <span>
-            {t("Événement mondial affiché :", "Viewing global event:")}{" "}
-            <strong>{activeNotification?.city || selected?.name}</strong>
+            {t("Localisation active :", "Active location:")} <strong>{selected?.city || selected?.name}</strong>
           </span>
           <button
             type="button"
-            onClick={returnToPrevious}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1 font-semibold text-white shadow-sm"
+            onClick={() => {
+              setSelected(previousFocus);
+              setPreviousFocus(null);
+              setZoomTarget(1);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1 font-bold text-white"
           >
             <ArrowLeft size={13} />
             {t(`Retour à ${previousFocus.city || previousFocus.name}`, `Back to ${previousFocus.city || previousFocus.name}`)}
@@ -711,158 +850,463 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <RealMetric icon={<Building2 size={15} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(data.kpis?.site_count ?? markers.filter((item) => !item.layer || item.layer === "sites").length) : "—"} />
-        <RealMetric icon={<Globe2 size={15} />} label={t("Pays avec coordonnées", "Countries with coordinates")} value={data ? new Intl.NumberFormat(locale).format(countries) : "—"} />
-        <RealMetric icon={<Bell size={15} />} label={t("Événements reçus (session)", "Events received (session)")} value={new Intl.NumberFormat(locale).format(liveCountDelta)} compact />
-        <RealMetric icon={<RefreshCw size={15} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
+      {/* 4 Cosmic Premium KPI Cards matching Maquettes A & B */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {summaryKpis.slice(0, 4).map((kpi) => (
+          <div
+            key={kpi.key}
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-cyan-400/20 dark:bg-gradient-to-br dark:from-[#081b36] dark:to-[#061326]"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-300">
+              {kpiIcon(kpi.key)}
+              <span>{kpi.label}</span>
+            </div>
+            <p className="mt-2 truncate text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+              {formatKpiValue(kpi, locale)}
+            </p>
+          </div>
+        ))}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(290px,0.75fr)]">
-        <EarthGlobe
-          markers={markers}
-          arcs={data?.arcs ?? []}
-          pulses={pulses}
-          paused={animationsPaused}
-          focusTarget={selected ? { latitude: selected.latitude, longitude: selected.longitude, zoom: zoomTarget } : null}
-          showLegend
-          ariaLabel={t("Globe interactif des sites de votre entreprise", "Interactive globe of your company’s sites")}
-          emptyMessage={t(
-            "Aucun site de votre entreprise n’a encore de coordonnées enregistrées. Aucun marqueur fictif n’est affiché.",
-            "No company site has stored coordinates yet. No fictional marker is displayed.",
-          )}
-          fallbackMessage={t(
-            "Le rendu terrestre 3D n’est pas disponible sur cet appareil.",
-            "3D Earth rendering is unavailable on this device.",
-          )}
-          onSelect={(marker) => {
-            setZoomTarget(undefined);
-            setSelected(marker as CompanySiteMarker);
-          }}
-        />
-        <aside aria-live="polite" className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-cyan-400/15 dark:bg-[#08172c]">
-          {selected ? (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="rounded-xl bg-cyan-400/10 p-2 text-cyan-500"><Building2 size={20} /></div>
-                <div>
-                  <h2 className="font-bold">{selected.name}</h2>
-                  <p className="text-sm text-slate-500">{selectedPlace}</p>
-                </div>
-              </div>
-              <Detail label={t("Pays", "Country")} value={selected.country} />
-              <Detail label={t("Ville", "City")} value={selected.city || t("non renseigné", "not provided")} />
-              {selected.street ? <Detail label={t("Adresse", "Address")} value={selected.street} /> : null}
-              {selected.amount ? <Detail label={t("Montant enregistré", "Stored amount")} value={selected.amount} /> : null}
-              <Detail label={t("Fuseau horaire", "Timezone")} value={selected.timezone} />
-              <Detail
-                label={t("Heure locale", "Local time")}
-                value={selectedLocalTime ?? t("Fuseau horaire invalide", "Invalid timezone")}
-              />
-              <div className="border-b border-slate-200 pb-3 dark:border-white/10">
-                <p className="text-xs text-slate-500">{t("Jour / nuit", "Day / night")}</p>
-                <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold">
-                  {selectedDaylight
-                    ? <Sun aria-hidden size={15} className="text-amber-500" />
-                    : <Moon aria-hidden size={15} className="text-indigo-400" />}
-                  {selectedDaylight ? t("Jour", "Daytime") : t("Nuit", "Night-time")}
-                </p>
-              </div>
-              <nav aria-label={t("Données de ce site", "Data for this site")} className="space-y-2 pt-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Données de ce site", "Data for this site")}</p>
-                {liveFresh ? (
-                  <button type="button" onClick={() => openMode("live")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400">
-                    <Radio aria-hidden size={16} className="shrink-0" />
-                    <span>{t("Ouvrir les données en temps réel", "Open real-time data")}</span>
-                  </button>
-                ) : (
-                  <p className="text-xs text-slate-500">{t("Les données en temps réel restent fermées sans connexion fraîche.", "Real-time data stays closed without a fresh connection.")}</p>
-                )}
-                <button type="button" onClick={() => openMode("history")} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-start text-sm font-bold text-white hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
-                  <ChartNoAxesCombined aria-hidden size={16} className="shrink-0" />
-                  <span>{t("Ouvrir les données historiques", "Open historical data")}</span>
-                </button>
-                <Link href="/accounting#transactions-receipts" className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-start text-sm font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-100">
-                  <Receipt aria-hidden size={16} className="shrink-0" />
-                  <span>{t("Transactions & Reçus", "Transactions & Receipts")}</span>
-                </Link>
-              </nav>
-            </div>
-          ) : (
-            <div className="flex min-h-56 flex-col items-center justify-center text-center sm:min-h-72">
-              <Globe2 size={34} className="text-cyan-500" />
-              <h2 className="mt-4 font-bold">{t("Sélectionnez un marqueur", "Select a marker")}</h2>
-              <p className="mt-2 text-sm text-slate-500">{t("Seuls les sites de votre entreprise dont l’emplacement est enregistré peuvent apparaître ici.", "Only your company’s sites with a stored location can appear here.")}</p>
-              {markers.length === 0 && (
-                <Link href="/settings/legal-profile" className="mt-5 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-500">
-                  {t("Renseigner la ville officielle", "Enter the official city")}
-                </Link>
-              )}
-            </div>
-          )}
+      {/* Main 2-column Stage: Single Interactive Globe / Urban Satellite Zoom + Right Panel */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(310px,0.85fr)]">
+        {urbanMode && selected ? (
+          <UrbanSatelliteView
+            locale={locale}
+            center={{ latitude: selected.latitude, longitude: selected.longitude }}
+            city={selected.city}
+            region={selected.region}
+            country={selected.country}
+            markers={markers}
+            arcs={data?.arcs ?? []}
+            selectedMarkerId={selected.id}
+            onSelectMarker={handleMarkerSelect}
+            onBackToWorld={() => setUrbanMode(false)}
+          />
+        ) : (
+          <EarthGlobe
+            markers={markers}
+            arcs={data?.arcs ?? []}
+            pulses={activeTab === "live" ? pulses : []}
+            focusTarget={selected ? { latitude: selected.latitude, longitude: selected.longitude, zoom: zoomTarget } : null}
+            showLegend
+            ariaLabel={t("Planète interactive 3D AVENQO", "AVENQO 3D interactive planet")}
+            emptyMessage={
+              activeTab === "history"
+                ? t(
+                    "Aucune coordonnée vérifiée dans cette source. Configurez votre localisation ou importez un fichier géolocalisé.",
+                    "No verified coordinates in this source. Set your company location or import a geolocated file.",
+                  )
+                : t(
+                    "Aucun événement temps réel géolocalisé reçu pour le moment.",
+                    "No geolocated real-time event received yet.",
+                  )
+            }
+            fallbackMessage={t(
+              "Le rendu 3D n'est pas disponible sur cet appareil.",
+              "3D rendering is unavailable on this device.",
+            )}
+            onSelect={handleMarkerSelect}
+          />
+        )}
 
-          {/* Global Event Notifications Center */}
-          {notifications.length > 0 && (
-            <div className="border-t border-slate-200 pt-4 dark:border-white/10" aria-label={t("Notifications mondiales", "Global notifications")}>
-              <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
-                <Bell size={13} />
-                {t("Notifications mondiales", "Global notifications")}
-              </h3>
-              <ul className="max-h-56 space-y-2 overflow-y-auto">
-                {notifications.slice(0, 8).map((n) => (
-                  <li key={n.id} className={`rounded-xl border p-2.5 text-xs ${WAVE_BADGE[n.wave_kind]}`}>
-                    <div className="flex items-center justify-between gap-2 font-semibold">
-                      <span>{n.event_type}</span>
-                      {n.amount !== null && <span>{n.amount.toFixed(2)} {n.currency}</span>}
-                    </div>
-                    <p className="mt-0.5 text-[11px] opacity-85">
-                      {[n.city, n.country].filter(Boolean).join(", ") || t("Sans localisation", "No location")} · {n.provenance}
-                    </p>
-                    {n.latitude !== null && n.longitude !== null && (
+        {/* Right Inspector Panel matching Maquettes A, B, and C */}
+        <aside
+          aria-live="polite"
+          className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 dark:border-cyan-400/20 dark:bg-[#07152a]"
+        >
+          {activeTab === "live" && !urbanMode ? (
+            <>
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-white/10">
+                <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                  <Bell size={15} className="text-cyan-400" />
+                  {t("Activité mondiale", "Global activity")}
+                </h2>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {streamConnected ? t("Flux SSE actif", "SSE stream ready") : t("Hors ligne", "Offline")}
+                </span>
+              </div>
+
+              {notifications.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 p-6 text-center dark:border-white/10">
+                  <Radio size={26} className="text-cyan-400/70" />
+                  <p className="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {t("En attente d'opérations réelles", "Waiting for real operations")}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    {t(
+                      "Dès qu'un connecteur transmet un événement géolocalisé, il apparaît ici avec une onde sur la planète.",
+                      "As soon as a connector sends a geolocated event, it appears here with a wave on the globe.",
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <ul className="max-h-64 space-y-2 overflow-y-auto">
+                  {notifications.slice(0, 8).map((n) => (
+                    <li key={n.id}>
                       <button
                         type="button"
                         onClick={() => focusNotification(n)}
-                        className="mt-1.5 rounded-lg bg-slate-950/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-950"
+                        className={`w-full rounded-xl border p-2.5 text-start text-xs transition hover:brightness-110 ${WAVE_BADGE[n.wave_kind]}`}
                       >
-                        {t("Voir la transaction", "View transaction")}
+                        <div className="flex items-center justify-between gap-2 font-bold">
+                          <span>
+                            {n.city || t("Sans ville", "No city")} — {n.event_type}
+                          </span>
+                          {n.amount !== null && (
+                            <span className="font-mono">
+                              {n.amount.toFixed(2)} {n.currency}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] opacity-80">
+                          {[n.country, n.timezone].filter(Boolean).join(" · ")} · {n.provenance}
+                        </p>
                       </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {selected && (
+                <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/5 p-3.5 text-xs dark:bg-slate-950/50">
+                  <p className="font-bold text-slate-900 dark:text-white">
+                    {selected.city || selected.name} — {selected.country}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-cyan-200/80">
+                    {selected.timezone || t("Fuseau non déterminé", "Timezone undetermined")}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setUrbanMode(true)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-2 font-bold text-white"
+                    >
+                      <MapPin size={13} />
+                      {t("Voir sur la carte", "View on map")}
+                    </button>
+                    <Link
+                      href="/accounting#transactions-receipts"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 px-3 py-2 font-semibold text-cyan-800 hover:bg-cyan-500/10 dark:text-cyan-100"
+                    >
+                      <Receipt size={13} />
+                      {t("Transactions & Reçus", "Transactions & Receipts")}
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : selected ? (
+            <div className="flex flex-1 flex-col gap-3.5">
+              <div className="flex items-start gap-3 border-b border-slate-200 pb-3 dark:border-white/10">
+                <div className="rounded-xl bg-cyan-500/15 p-2 text-cyan-500">
+                  <MapPin size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="truncate text-base font-extrabold text-slate-900 dark:text-white">
+                    {[selected.city || selected.name, selected.country].filter(Boolean).join(" · ")}
+                  </h2>
+                  <p className="font-mono text-xs text-slate-500 dark:text-cyan-200/80">
+                    {selected.timezone || t("Fuseau non déterminé", "Timezone undetermined")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/50">
+                  <p className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <Clock size={12} />
+                    {t("Heure locale", "Local time")}
+                  </p>
+                  <p className="mt-1 font-bold text-slate-900 dark:text-white">
+                    {selectedLocalTime ?? "—"}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/50">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {urbanMode ? t("Saison", "Season") : t("Jour / nuit", "Day / night")}
+                  </p>
+                  <p className="mt-1 inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white">
+                    {urbanMode ? (
+                      seasonLabel(clock, selected.latitude, t)
+                    ) : selectedDaylight ? (
+                      <>
+                        <Sun size={13} className="text-amber-400" />
+                        {t("Jour", "Daytime")}
+                      </>
+                    ) : (
+                      <>
+                        <Moon size={13} className="text-indigo-400" />
+                        {t("Nuit", "Night-time")}
+                      </>
                     )}
-                  </li>
-                ))}
-              </ul>
+                  </p>
+                </div>
+              </div>
+
+              <Detail
+                label={
+                  data?.selected_dataset?.dataset_kind === "delivery"
+                    ? t("Livraisons (historique)", "Deliveries (historical)")
+                    : t("Opérations enregistrées", "Stored operations")
+                }
+                value={new Intl.NumberFormat(locale).format(selected.operations_count ?? selected.marker_count ?? 1)}
+              />
+              {selected.revenue_total != null && (
+                <Detail
+                  label={t("Chiffre d'affaires", "Revenue")}
+                  value={new Intl.NumberFormat(locale, {
+                    style: "currency",
+                    currency: selected.currency || "USD",
+                  }).format(selected.revenue_total)}
+                />
+              )}
+              {selected.source_dataset && (
+                <Detail label={t("Source sélectionnée", "Selected source")} value={selected.source_dataset} />
+              )}
+
+              {/* Maquette C timeline section when in urban zoom */}
+              {urbanMode && (
+                <div className="rounded-2xl border border-cyan-400/20 bg-slate-50 p-3 dark:bg-slate-950/50">
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                    {t("Chronologie de l'opération", "Operation timeline")}
+                  </p>
+                  {selectedOp ? (
+                    <ol className="space-y-1.5 text-xs">
+                      <li className="flex items-center gap-2">
+                        <span className="size-2 rounded-full bg-emerald-400" />
+                        <span>{selectedOp.operation_type} — {selectedOp.reference}</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="size-2 rounded-full bg-cyan-400" />
+                        <span>
+                          {selectedOp.occurred_at
+                            ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                                new Date(selectedOp.occurred_at),
+                              )
+                            : t("Date non précisée", "Date unspecified")}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="size-2 rounded-full bg-purple-400" />
+                        <span>{selectedOp.status}</span>
+                      </li>
+                    </ol>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {t(
+                        "Sélectionnez une ligne dans le tableau ci-dessous pour afficher sa chronologie détaillée.",
+                        "Select a row in the table below to display its detailed timeline.",
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-auto space-y-2 pt-2">
+                {urbanMode ? (
+                  <>
+                    <Link
+                      href="/accounting#transactions-receipts"
+                      className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white"
+                    >
+                      <Receipt size={14} />
+                      {t("Ouvrir la transaction", "Open transaction")}
+                    </Link>
+                    <Link
+                      href="/accounting#transactions-receipts"
+                      className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
+                    >
+                      <FileText size={14} />
+                      {t("Voir le reçu si disponible", "View receipt if available")}
+                    </Link>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => tableRef.current?.scrollIntoView({ behavior: "smooth" })}
+                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95"
+                  >
+                    <List size={14} />
+                    {t("Consulter les opérations", "View operations")}
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+                {onOpenMode && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMode(activeTab === "history" ? "history" : "live")}
+                    className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-400/25 px-3 py-1.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-500/10 dark:text-cyan-200"
+                  >
+                    {t("Ouvrir l'espace dédié", "Open dedicated view")}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+              <Globe2 size={32} className="text-cyan-400" />
+              <h2 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
+                {t("Aucune localisation confirmée", "No confirmed location")}
+              </h2>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {t(
+                  "Configurez l'adresse de votre entreprise pour l'afficher sur la planète interactive.",
+                  "Configure your company address to display it on the interactive planet.",
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => setLocationModalOpen(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white shadow-sm"
+              >
+                <MapPin size={14} />
+                {t("Configurer la localisation", "Configure location")}
+              </button>
             </div>
           )}
         </aside>
       </div>
 
-      <TenantActivityMap
-        markers={markers.map((marker) => ({
-          id: marker.id,
-          name: marker.name,
-          latitude: marker.latitude,
-          longitude: marker.longitude,
-          layer: marker.layer ?? "sites",
-        }))}
-        selectedId={selected?.id}
-        heatmap={heatmap}
-        ariaLabel={t("Carte interactive des activités autorisées", "Interactive map of authorized activity")}
-        emptyMessage={t(
-          "Aucune coordonnée enregistrée n’est disponible. Aucun marqueur fictif n’est affiché.",
-          "No stored coordinates are available. No fictional marker is displayed.",
+      {/* Bottom Operations Table matching Maquette A (Livraisons / Transactions) & Maquette B (Flux des opérations) */}
+      <div
+        ref={tableRef}
+        className="overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-cyan-400/20 dark:bg-[#07152a]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-white/10">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+            {activeTab === "history" ? <Package size={16} className="text-cyan-400" /> : <List size={16} className="text-cyan-400" />}
+            {activeTab === "history"
+              ? data?.selected_dataset?.dataset_kind === "delivery"
+                ? t("Livraisons (extrait)", "Deliveries (excerpt)")
+                : t("Transactions (extrait)", "Transactions (excerpt)")
+              : t("Flux des opérations", "Operations feed")}
+          </h2>
+          <span className="font-mono text-xs font-semibold text-slate-500 dark:text-cyan-200/80">
+            {new Intl.NumberFormat(locale).format(totalOps)} {t("lignes", "rows")}
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:bg-[#040e1d] dark:text-slate-300">
+              <tr>
+                <th className="px-4 py-2.5">{t("Référence", "Reference")}</th>
+                <th className="px-4 py-2.5">{t("Date", "Date")}</th>
+                <th className="px-4 py-2.5">{t("Ville", "City")}</th>
+                <th className="px-4 py-2.5">{t("Pays", "Country")}</th>
+                <th className="px-4 py-2.5">{t("Fuseau horaire", "Timezone")}</th>
+                {activeTab === "live" && <th className="px-4 py-2.5">{t("Type", "Type")}</th>}
+                <th className="px-4 py-2.5">{t("Statut", "Status")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+              {operations.length === 0 ? (
+                <tr>
+                  <td colSpan={activeTab === "live" ? 7 : 6} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                    {activeTab === "history"
+                      ? t("Aucune opération disponible pour cette source.", "No operations available for this source.")
+                      : t("Aucune opération temps réel reçue pour la période sélectionnée.", "No real-time operation received for the selected period.")}
+                  </td>
+                </tr>
+              ) : (
+                operations.map((op) => (
+                  <tr
+                    key={op.id}
+                    onClick={() => {
+                      setSelectedOp(op);
+                      if (op.latitude !== null && op.longitude !== null) {
+                        setSelected({
+                          id: op.id,
+                          name: op.city || op.reference,
+                          city: op.city,
+                          country: op.country,
+                          region: op.region,
+                          timezone: op.timezone,
+                          latitude: op.latitude,
+                          longitude: op.longitude,
+                        });
+                        setUrbanMode(true);
+                      }
+                    }}
+                    className="cursor-pointer transition hover:bg-cyan-50/60 dark:hover:bg-cyan-500/10"
+                  >
+                    <td className="px-4 py-2.5 font-mono font-semibold text-slate-900 dark:text-white">
+                      {op.reference}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">
+                      {op.occurred_at
+                        ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                            new Date(op.occurred_at),
+                          )
+                        : "—"}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{op.city || "—"}</td>
+                    <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{op.country}</td>
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500 dark:text-cyan-200/80">
+                      {op.timezone || "—"}
+                    </td>
+                    {activeTab === "live" && (
+                      <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">{op.operation_type}</td>
+                    )}
+                    <td className="px-4 py-2.5">
+                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusChipClass(op.status)}`}>
+                        {op.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Server pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs dark:border-white/10">
+            <span className="text-slate-500 dark:text-slate-400 font-mono">
+              {page} / {totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-white/15 dark:hover:bg-white/10"
+              >
+                <ChevronLeft size={14} />
+                {t("Précédent", "Previous")}
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-100 disabled:opacity-40 dark:border-white/15 dark:hover:bg-white/10"
+              >
+                {t("Suivant", "Next")}
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
         )}
-        onSelect={(marker) => setSelected(markers.find((item) => item.id === marker.id) ?? null)}
+      </div>
+
+      {/* P0 In-Place Company Geolocation Modal */}
+      <CompanyLocationModal
+        open={locationModalOpen}
+        locale={locale}
+        onClose={() => setLocationModalOpen(false)}
+        onSaved={handleLocationSaved}
       />
     </section>
   );
 }
 
-function RealMetric({ icon, label, value, compact = false, wide = false }: { icon: React.ReactNode; label: string; value: string; compact?: boolean; wide?: boolean }) {
-  return <div className={`min-w-0 rounded-2xl border border-slate-200 bg-white px-3 py-2 dark:border-cyan-400/10 dark:bg-[#08172c] ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
-    <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span className="shrink-0">{icon}</span><span className="min-w-0 [overflow-wrap:anywhere]">{label}</span></div>
-    <p className={`mt-1 font-extrabold ${compact ? "text-xs sm:text-sm" : "text-lg sm:text-xl"}`}>{value}</p>
-  </div>;
-}
-
 function Detail({ label, value }: { label: string; value: string }) {
-  return <div className="border-b border-slate-200 pb-3 last:border-0 dark:border-white/10"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>;
+  return (
+    <div className="border-b border-slate-200 pb-2.5 last:border-0 dark:border-white/10">
+      <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{value}</p>
+    </div>
+  );
 }

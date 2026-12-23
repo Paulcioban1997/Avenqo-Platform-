@@ -570,9 +570,9 @@ export function LiveDashboardPanel({
       return { cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", text: ops.connStream };
     }
     if (sseState === "connected") {
-      return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: copy.statusDelayed };
+      return { cls: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-200", dot: "bg-cyan-400", text: isFr ? "En attente de flux connecté" : "Awaiting connected stream" };
     }
-    return { cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", dot: "bg-amber-500", text: ops.connPolling };
+    return { cls: "bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300", dot: "bg-slate-400", text: isFr ? "En attente de flux connecté" : "Awaiting connected stream" };
   })();
 
   const pill = statusPill();
@@ -650,44 +650,16 @@ export function LiveDashboardPanel({
                   `${copy.refreshedAt} ${lastUpdatedAt.toLocaleTimeString(localeTag)}`}
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]" data-testid="live-connection-indicator">
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-bold ${connection.cls}`}>
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ${connection.cls}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${connection.dot}`} aria-hidden />
                 {connection.text}
               </span>
-              <span className="text-slate-500 dark:text-[#94A3B8]">
-                {data?.last_sync_at
-                  ? `${copy.lastSync} ${new Date(data.last_sync_at).toLocaleString(localeTag)}`
-                  : ops.noSyncYet}
-              </span>
-              <button
-                type="button"
-                aria-pressed={autoRefresh}
-                onClick={() => setAutoRefreshPref(autoRefresh ? "0" : "1")}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-0.5 font-semibold dark:border-white/10"
-              >
-                <RefreshCw size={11} aria-hidden />
-                {ops.autoRefresh}:{" "}
-                {!autoRefresh ? (
-                  ops.autoOff
-                ) : !tabVisible ? (
-                  ops.autoPaused
-                ) : (
-                  <CountdownLabel nextAt={nextRefreshAt} template={ops.nextIn} fallback="…" />
-                )}
-              </button>
-            </div>
-            {profile && (
-              <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
-                <span className="rounded-full bg-[#0076FF]/10 px-2 py-0.5 font-semibold text-[#0076FF]">
-                  {copy.sectorPrimary}: {companySectorLabel(profile.primary.code, localeTag) || profile.primary.label || profile.primary.code}
+              {data?.last_sync_at && (
+                <span className="text-slate-500 dark:text-[#94A3B8]">
+                  {`${copy.lastSync} ${new Date(data.last_sync_at).toLocaleString(localeTag)}`}
                 </span>
-                {profile.secondary?.map((sec) => (
-                  <span key={sec.code} className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
-                    {companySectorLabel(sec.code, localeTag) || sec.label || sec.code}
-                  </span>
-                ))}
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -744,20 +716,7 @@ export function LiveDashboardPanel({
         {/* Filters — stack on mobile */}
         {!demoEnabled && (
           <div className="space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-white/[0.06]" data-testid="live-filters">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <select
-                aria-label={copy.sectorsLabel}
-                value={selectedSector}
-                onChange={(e) => setSelectedSector(e.target.value)}
-                className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-semibold dark:border-white/10 dark:bg-[#111D3D]"
-              >
-                <option value="">{data?.primary_sector ? sectorName(data.primary_sector, isFr) : copy.sectorsLabel}</option>
-                {(data?.active_sectors || []).map((s) => (
-                  <option key={s.sector_code} value={s.sector_code}>
-                    {sectorName(s, isFr)}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <select
                 aria-label={copy.establishmentFilterAll}
                 value={selectedEst}

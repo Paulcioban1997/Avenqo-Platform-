@@ -149,7 +149,7 @@ describe("LiveDashboardPanel real-time extension", () => {
     const calls = stubApi();
     render(<LiveDashboardPanel locale="en" />);
     const indicator = await screen.findByTestId("live-connection-indicator");
-    expect(indicator).toHaveTextContent(/Polling|Stream connected|Offline|No sync yet/);
+    expect(indicator).toHaveTextContent(/Awaiting connected stream|Stream connected|Offline|No sync yet|Polling/);
     await waitFor(() => expect(indicator).toHaveTextContent(/Last sync|Dernière/i));
 
     fireEvent.change(screen.getByLabelText("By product / service"), { target: { value: "Livraison A" } });
@@ -161,7 +161,7 @@ describe("LiveDashboardPanel real-time extension", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: LIVE_OPS_COPY.en.clearFilters })).not.toBeInTheDocument());
   });
 
-  it("auto-refreshes the dashboard on a timer, can be paused, and stops when the tab is hidden", async () => {
+  it("silently auto-refreshes the dashboard on a timer without noisy countdown badges", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     const calls = stubApi();
     render(<LiveDashboardPanel locale="en" />);
@@ -176,15 +176,7 @@ describe("LiveDashboardPanel real-time extension", () => {
       await vi.advanceTimersByTimeAsync(21_000);
     });
     expect(dashboardCalls()).toBeGreaterThan(initial);
-
-    const toggle = screen.getByRole("button", { name: /Auto-refresh/i });
-    fireEvent.click(toggle);
-    expect(toggle).toHaveTextContent(LIVE_OPS_COPY.en.autoOff);
-    const paused = dashboardCalls();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(70_000);
-    });
-    expect(dashboardCalls()).toBe(paused);
+    expect(screen.queryByRole("button", { name: /Auto-refresh/i })).not.toBeInTheDocument();
   });
 
   it("drills down from a histogram bar into the real operations behind it", async () => {

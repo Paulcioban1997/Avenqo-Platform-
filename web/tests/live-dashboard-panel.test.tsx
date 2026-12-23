@@ -186,6 +186,8 @@ describe("LiveDashboardPanel (professional live BI + offline queue + 44 locales)
     await waitFor(() => expect(refreshButton).toBeEnabled());
     expect(screen.getByRole("status")).toHaveTextContent(/Actualisé à/);
     expect(screen.queryByText(/18.4 ms/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Retardé \(> 5 min\)/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Actualisation auto:/)).not.toBeInTheDocument();
 
     failRefresh = true;
     fireEvent.click(refreshButton);
