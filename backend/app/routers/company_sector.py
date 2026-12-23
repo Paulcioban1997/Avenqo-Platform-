@@ -34,6 +34,7 @@ class CompanySectorProfileUpdate(BaseModel):
     primary_code: str = Field(min_length=2, max_length=64)
     secondary_codes: list[str] = Field(default_factory=list, max_length=MAX_SECONDARY_SECTORS)
     custom_name: str | None = Field(default=None, max_length=120)
+    subsector_code: str | None = Field(default=None, max_length=80)
 
 
 def _identity_for(tenant: TenantContext, identity: CurrentIdentity) -> CurrentIdentity:
@@ -87,6 +88,7 @@ def write_sector_profile(
             source="settings",
             custom_name=payload.custom_name,
             actor_user_id=identity.user.id,
+            subsector_code=payload.subsector_code,
         )
     except CompanySectorError as exc:
         db.rollback()

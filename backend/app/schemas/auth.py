@@ -31,6 +31,12 @@ class RegisterRequest(BaseModel):
     public_description: str | None = Field(default=None, max_length=500)
     region: str = Field(default="North America", min_length=2, max_length=100)
     company_size: str = Field(default="1-10", min_length=1, max_length=50)
+    trade_name: str | None = Field(default=None, max_length=255)
+    address_street: str | None = Field(default=None, max_length=255)
+    province_state: str | None = Field(default=None, max_length=120)
+    postal_code: str | None = Field(default=None, max_length=32)
+    company_logo_data_url: str | None = Field(default=None, max_length=2_800_000)
+    trial_terms_accepted: bool = Field(default=True)
     preferred_language: str = Field(default="fr", min_length=2, max_length=10)
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: EmailStr | None = None
@@ -41,6 +47,19 @@ class RegisterRequest(BaseModel):
     business_goals: list[str] = Field(default_factory=list, max_length=20)
     current_tools: list[str] = Field(default_factory=list, max_length=20)
     selected_modules: list[str] = Field(default_factory=list, max_length=11)
+
+    @field_validator("company_logo_data_url", mode="before")
+    @classmethod
+    def validate_company_logo_data_url(cls, value: str | None) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        raw = str(value).strip()
+        allowed_prefixes = ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
+        if not raw.startswith(allowed_prefixes):
+            raise ValueError("Logo must be a valid PNG, JPEG or WebP data URL (SVG/HTML disallowed)")
+        if len(raw) > 2_800_000:
+            raise ValueError("Logo exceeds the 2 MB maximum size")
+        return raw
 
     @field_validator("website", mode="before")
     @classmethod
@@ -143,6 +162,26 @@ class ResetPasswordRequest(TokenRequest):
 
 class PreferredLanguageRequest(BaseModel):
     preferred_language: str = Field(min_length=2, max_length=16)
+
+
+class GeocodePreviewRequest(BaseModel):
+    city: str = Field(min_length=1, max_length=120)
+    country: str = Field(min_length=2, max_length=100)
+    region: str | None = Field(default=None, max_length=120)
+    street: str | None = Field(default=None, max_length=255)
+    postal_code: str | None = Field(default=None, max_length=32)
+
+
+class GeocodePreviewResponse(BaseModel):
+    status: str
+    city: str | None = None
+    country: str | None = None
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    timezone: str | None = None
+    source: str | None = None
+    precision: str | None = None
 
 
 class DisplayCurrencyRequest(BaseModel):

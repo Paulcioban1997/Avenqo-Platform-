@@ -476,6 +476,10 @@ class Settings(BaseSettings):
     # catalogue commercial; ces valeurs permettent de la remplacer, ainsi que
     # les limites techniques des autres métriques.
     ai_quota_limits: dict[str, dict[str, int]] = Field(default_factory=dict, alias="AI_QUOTA_LIMITS")
+    # Essai gratuit de 7 jours (configurable, sans affecter les clients existants).
+    trial_duration_days: int = Field(default=7, ge=1, le=30, alias="TRIAL_DURATION_DAYS")
+    trial_ai_credits_base: int = Field(default=1500, ge=0, le=50000, alias="TRIAL_AI_CREDITS_BASE")
+    trial_ai_credits_professional: int = Field(default=5000, ge=0, le=100000, alias="TRIAL_AI_CREDITS_PROFESSIONAL")
     # Politique de fraîcheur des modèles/prédictions (Phase 31.1) : défaut TECHNIQUE
     # configurable (pas un engagement commercial) — voir backend/app/services/prediction_freshness.py.
     ai_freshness_stale_after_days: int = Field(default=7, ge=0, alias="AI_FRESHNESS_STALE_AFTER_DAYS")
