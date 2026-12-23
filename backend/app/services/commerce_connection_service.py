@@ -331,6 +331,10 @@ class CommerceConnectionService:
             "meta_ads": "meta-ads",
             # Transport / logistics / ERP / accounting / POS / payment / custom API keys
             "samsara": "samsara",
+            "isaac": "isaac-instruments",
+            "isaac_instruments": "isaac-instruments",
+            "isaac-instruments": "isaac-instruments",
+            "geotab": "geotab",
             "poc_connect": "poc-connect",
             "poc-connect": "poc-connect",
             "quickbooks": "quickbooks",

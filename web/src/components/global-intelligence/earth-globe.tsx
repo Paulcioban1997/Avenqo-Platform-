@@ -10,6 +10,8 @@ import { earthFixedDirection, formatZonedDateTime, isDaylightAt, solarDirectionF
 declare global {
   interface Window {
     __AVENQO_WEBGL_CREATES__?: number;
+    __AVENQO_GLOBE_ROTATION_Y__?: number;
+    __AVENQO_GLOBE_HEADING_DEG__?: number;
   }
 }
 
@@ -41,7 +43,10 @@ export interface EarthFocusTarget {
   latitude: number;
   longitude: number;
   zoom?: number;
+  requestId?: number;
 }
+
+export const DEFAULT_AUTO_ROTATE_RAD_PER_SEC = (2 * Math.PI) / 48;
 
 export interface EarthPulse {
   id: string;
@@ -66,6 +71,7 @@ interface EarthGlobeProps {
   pulses?: EarthPulse[];
   paused?: boolean;
   focusTarget?: EarthFocusTarget | null;
+  autoRotateSpeedRadPerSec?: number;
   showLegend?: boolean;
   ariaLabel: string;
   emptyMessage: string;
@@ -168,6 +174,7 @@ export function EarthGlobe({
   pulses = [],
   paused = false,
   focusTarget = null,
+  autoRotateSpeedRadPerSec = DEFAULT_AUTO_ROTATE_RAD_PER_SEC,
   showLegend = false,
   ariaLabel,
   emptyMessage,
@@ -185,6 +192,8 @@ export function EarthGlobe({
   const pulseEntriesRef = useRef<Array<{ mesh: THREE.Mesh; phase: number; mat: THREE.MeshBasicMaterial }>>([]);
   const targetRotationRef = useRef<{ x: number; y: number } | null>(null);
   const targetZoomRef = useRef<number | null>(null);
+  const lastAppliedFocusKeyRef = useRef<string | null>(null);
+  const autoRotateSpeedRef = useRef(autoRotateSpeedRadPerSec);
   const fittedDistanceRef = useRef(3.15);
   const zoomFactorRef = useRef(1);
   const rotatingRef = useRef(!paused);
@@ -209,11 +218,29 @@ export function EarthGlobe({
   }, [onSelect]);
 
   useEffect(() => {
+    autoRotateSpeedRef.current =
+      Number.isFinite(autoRotateSpeedRadPerSec) && autoRotateSpeedRadPerSec >= 0
+        ? autoRotateSpeedRadPerSec
+        : DEFAULT_AUTO_ROTATE_RAD_PER_SEC;
+  }, [autoRotateSpeedRadPerSec]);
+
+  useEffect(() => {
     if (!focusTarget) {
+      lastAppliedFocusKeyRef.current = null;
       targetRotationRef.current = null;
       targetZoomRef.current = null;
       return;
     }
+    const focusKey =
+      focusTarget.requestId !== undefined
+        ? `id:${focusTarget.requestId}`
+        : `${focusTarget.latitude.toFixed(5)}:${focusTarget.longitude.toFixed(5)}:${
+            typeof focusTarget.zoom === "number" ? focusTarget.zoom.toFixed(3) : ""
+          }`;
+    if (lastAppliedFocusKeyRef.current === focusKey) {
+      return;
+    }
+    lastAppliedFocusKeyRef.current = focusKey;
     targetRotationRef.current = focusAngles(focusTarget.latitude, focusTarget.longitude);
     if (typeof focusTarget.zoom === "number") {
       targetZoomRef.current = THREE.MathUtils.clamp(focusTarget.zoom, 0.72, 1.65);
@@ -261,6 +288,7 @@ export function EarthGlobe({
     renderer.domElement.style.display = "block";
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
+    renderer.domElement.style.touchAction = "none";
     host.appendChild(renderer.domElement);
 
     const globe = new THREE.Group();
@@ -477,30 +505,38 @@ export function EarthGlobe({
     resize();
 
     let frame = 0;
+    let lastFrameTime = 0;
     let lastSunUpdate = 0;
     let lastHeadingUpdate = 0;
     const render = (time: number) => {
+      const dt = lastFrameTime > 0 ? Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.1) : 0;
+      lastFrameTime = time;
+
       if (targetRotationRef.current && !dragging) {
-        globe.rotation.x += (targetRotationRef.current.x - globe.rotation.x) * 0.08;
+        const lerpAlpha = dt > 0 ? 1 - Math.exp(-5.5 * dt) : 0.08;
+        globe.rotation.x += (targetRotationRef.current.x - globe.rotation.x) * lerpAlpha;
         const dy = Math.atan2(
           Math.sin(targetRotationRef.current.y - globe.rotation.y),
           Math.cos(targetRotationRef.current.y - globe.rotation.y),
         );
-        globe.rotation.y += dy * 0.08;
+        globe.rotation.y += dy * lerpAlpha;
         if (Math.abs(targetRotationRef.current.x - globe.rotation.x) < 0.004 && Math.abs(dy) < 0.004) {
           targetRotationRef.current = null;
         }
       } else if (rotatingRef.current && !pausedRef.current && !dragging) {
-        globe.rotation.y += 0.00055;
+        // Continuous monotonic rotation independent of display refresh rate (never wraps backward)
+        globe.rotation.y += autoRotateSpeedRef.current * dt;
       }
       if (targetZoomRef.current !== null && !dragging) {
-        zoomFactorRef.current += (targetZoomRef.current - zoomFactorRef.current) * 0.08;
+        const zoomAlpha = dt > 0 ? 1 - Math.exp(-5.5 * dt) : 0.08;
+        zoomFactorRef.current += (targetZoomRef.current - zoomFactorRef.current) * zoomAlpha;
         camera.position.z = fittedDistanceRef.current * zoomFactorRef.current;
         if (Math.abs(targetZoomRef.current - zoomFactorRef.current) < 0.004) {
           zoomFactorRef.current = targetZoomRef.current;
           targetZoomRef.current = null;
         }
       }
+      window.__AVENQO_GLOBE_ROTATION_Y__ = globe.rotation.y;
       if (!pausedRef.current && pulseEntriesRef.current.length > 0) {
         const tSec = time * 0.001;
         for (const p of pulseEntriesRef.current) {
@@ -512,7 +548,9 @@ export function EarthGlobe({
       }
       if (time - lastHeadingUpdate > 120) {
         const rawDeg = ((-THREE.MathUtils.radToDeg(globe.rotation.y)) % 360 + 360) % 360;
-        setHeadingDeg(Math.round(rawDeg));
+        const rounded = Math.round(rawDeg) % 360;
+        setHeadingDeg(rounded);
+        window.__AVENQO_GLOBE_HEADING_DEG__ = rounded;
         lastHeadingUpdate = time;
       }
       if (time - lastSunUpdate > 60_000) {

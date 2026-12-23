@@ -439,13 +439,45 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     categoryLabel: "Transport & Flotte",
     availability: "configuration_required",
     route: "/connections",
-    capabilities: ["Véhicules", "Trajets GPS", "Livraisons", "Alertes flotte"],
-    description: "Connexion API officielle Samsara pour le suivi des flottes, trajets vérifiés et opérations de livraison.",
+    capabilities: ["Véhicules", "Trajets GPS", "HOS / ELD", "Livraisons", "Alertes flotte"],
+    description: "Connexion API officielle Samsara pour le suivi des flottes, heures de service ELD, trajets vérifiés et opérations de livraison.",
     authMethod: "api_key",
     docLink: "https://developers.samsara.com/",
     setupInstructions: [
-      "Dans Samsara, créer un token API en lecture seule avec les scopes Vehicles, Routes et Addresses",
+      "Dans Samsara, créer un token API en lecture seule avec les scopes Vehicles, Routes, HOS et Addresses",
       "Saisir votre token API ci-dessous (stocké chiffré en attente de vérification)",
+    ],
+  },
+  {
+    key: "isaac_instruments",
+    name: "ISAAC Instruments",
+    category: "fulfillment",
+    categoryLabel: "Transport & Flotte",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Tablette embarquée", "HOS / ELD", "Statuts chauffeurs", "Dispatch"],
+    description: "Adaptateur configurable ISAAC Instruments pour la télémétrie, les statuts chauffeurs et les déplacements (accès partenaire requis).",
+    authMethod: "api_key",
+    docLink: "https://www.isaacinstruments.com/",
+    setupInstructions: [
+      "Obtenir les identifiants API officiels auprès d'ISAAC Instruments",
+      "Saisir vos identifiants ci-dessous (statut CONNECTING tant que non vérifié)",
+    ],
+  },
+  {
+    key: "geotab",
+    name: "Geotab",
+    category: "fulfillment",
+    categoryLabel: "Transport & Flotte",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Flotte GPS", "HOS / ELD", "Conduite restante", "Repos & cycle"],
+    description: "Adaptateur configurable MyGeotab API pour le suivi de flotte et les heures de conduite certifiées ELD (accès partenaire requis).",
+    authMethod: "api_key",
+    docLink: "https://developers.geotab.com/",
+    setupInstructions: [
+      "Créer un compte API dédié dans MyGeotab avec permissions lecture seule sur Device/DutyStatusLog",
+      "Saisir vos identifiants ci-dessous (statut CONNECTING tant que non vérifié)",
     ],
   },
   {
@@ -1349,7 +1381,7 @@ export function ConnectionsView() {
         )}
       </div>
 
-      {/* Section B: Écosystème des 22 connecteurs Avenqo */}
+      {/* Section B: Catalogue dynamique des connecteurs Avenqo */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-100 dark:border-white/[0.06]">
           <div>
@@ -1358,12 +1390,15 @@ export function ConnectionsView() {
                 <Store size={18} className="text-[#0076FF]" />
                 <span>{connector.commerceSources}</span>
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#0076FF] dark:bg-blue-950/40 dark:text-[#00D4FF] border border-blue-200/50 dark:border-blue-800/40">
-                22 connecteurs au catalogue
+              <span
+                data-testid="connector-catalog-count"
+                className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#0076FF] dark:bg-blue-950/40 dark:text-[#00D4FF] border border-blue-200/50 dark:border-blue-800/40"
+              >
+                {CANONICAL_22_CONNECTORS.length} connecteurs au catalogue
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
-              Plateformes e-commerce, places de marché, points de vente, CRM, marketing et voix IA intégrés à l'architecture Avenqo.
+              Plateformes e-commerce, places de marché, points de vente, transport & flotte, comptabilité, CRM, marketing et voix IA intégrés à l'architecture Avenqo.
             </p>
           </div>
 
@@ -1388,15 +1423,16 @@ export function ConnectionsView() {
           </div>
         </div>
 
-        {/* Category Filter Pills */}
+        {/* Category Filter Pills (dynamic counts matching rendered cards) */}
         <div className="flex flex-wrap items-center gap-1.5 pb-1">
           {[
-            { id: "all", label: "Tous (22)" },
-            { id: "commerce", label: "E-Commerce (7)" },
-            { id: "marketplace", label: "Places de marché (5)" },
-            { id: "pos", label: "Points de vente (3)" },
-            { id: "crm_marketing", label: "CRM & Marketing (4)" },
-            { id: "voice_billing", label: "Voix & Facturation (3)" },
+            { id: "all", label: `Tous (${CANONICAL_22_CONNECTORS.length})` },
+            { id: "commerce", label: `E-Commerce (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "commerce").length})` },
+            { id: "marketplace", label: `Places de marché (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "marketplace").length})` },
+            { id: "pos", label: `Points de vente (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "pos").length})` },
+            { id: "fulfillment", label: `Transport & Flotte (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "fulfillment").length})` },
+            { id: "billing", label: `Comptabilité & Facturation (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "billing" || c.category === "voice").length})` },
+            { id: "crm_marketing", label: `CRM & Marketing (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "crm" || c.category === "marketing").length})` },
           ].map((cat) => {
             const isActive = connectorCategoryFilter === cat.id;
             return (
@@ -1422,8 +1458,9 @@ export function ConnectionsView() {
             if (connectorCategoryFilter === "commerce" && item.category !== "commerce") return false;
             if (connectorCategoryFilter === "marketplace" && item.category !== "marketplace") return false;
             if (connectorCategoryFilter === "pos" && item.category !== "pos") return false;
+            if (connectorCategoryFilter === "fulfillment" && item.category !== "fulfillment") return false;
+            if (connectorCategoryFilter === "billing" && item.category !== "billing" && item.category !== "voice") return false;
             if (connectorCategoryFilter === "crm_marketing" && item.category !== "crm" && item.category !== "marketing") return false;
-            if (connectorCategoryFilter === "voice_billing" && item.category !== "voice" && item.category !== "billing" && item.category !== "fulfillment") return false;
 
             // Filter by search query
             if (connectorSearchQuery.trim()) {

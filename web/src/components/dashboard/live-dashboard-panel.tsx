@@ -1155,17 +1155,25 @@ export function LiveDashboardPanel({
       {/* Financial funnel */}
       {data && (
         <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#0B132B]">
-          <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-            <ShieldCheck size={15} className="text-emerald-500" />
-            <span>{copy.funnelTitle}</span>
-          </h3>
-          <div className="grid grid-cols-2 gap-2.5 text-xs md:grid-cols-3 lg:grid-cols-6">
+          <div className="space-y-1">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+              <ShieldCheck size={15} className="text-emerald-500" />
+              <span>{copy.funnelTitle}</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {isFr
+                ? "Paiements reçus = événements de paiement transmis par les sources ; Encaisse bancaire confirmée = montants effectivement rapprochés en banque."
+                : "Payments received = payment events reported by connected sources; Confirmed bank settlement = funds reconciled against bank statements."}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 text-xs md:grid-cols-4 lg:grid-cols-7">
             {[
               { label: isFr ? "Opérations" : "Operations", val: data.financial_lifecycle.operations_count, cur: "" },
               { label: isFr ? "Ventes enregistrées" : "Recorded Sales", val: data.financial_lifecycle.sales_recorded, cur: data.currency, retail: true },
               { label: isFr ? "Factures émises" : "Invoices Issued", val: data.financial_lifecycle.invoices_issued, cur: data.currency },
               { label: isFr ? "Paiements autorisés" : "Authorized", val: data.financial_lifecycle.payment_authorized, cur: data.currency },
-              { label: isFr ? "Encaisse confirmée" : "Confirmed Cash", val: data.financial_lifecycle.confirmed_bank_settlement, cur: data.currency, hi: true },
+              { label: isFr ? "Paiements reçus" : "Payments Received", val: data.financial_lifecycle.payment_received, cur: data.currency, info: true },
+              { label: isFr ? "Encaisse bancaire confirmée" : "Confirmed Bank Settlement", val: data.financial_lifecycle.confirmed_bank_settlement, cur: data.currency, hi: true },
               { label: isFr ? "Remboursements" : "Refunds", val: data.financial_lifecycle.refunds, cur: data.currency },
             ]
               .filter((step) => !(hideRetail && step.retail))
@@ -1175,11 +1183,13 @@ export function LiveDashboardPanel({
                   className={`rounded-xl border p-3 ${
                     step.hi
                       ? "border-emerald-500/30 bg-emerald-500/10"
-                      : "border-slate-200/60 bg-slate-50 dark:border-white/[0.06] dark:bg-[#111D3D]"
+                      : step.info
+                        ? "border-cyan-500/30 bg-cyan-500/10"
+                        : "border-slate-200/60 bg-slate-50 dark:border-white/[0.06] dark:bg-[#111D3D]"
                   }`}
                 >
-                  <div className="text-[11px] text-slate-500">{step.label}</div>
-                  <div className="mt-0.5 text-sm font-extrabold">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-300">{step.label}</div>
+                  <div className="mt-0.5 text-sm font-extrabold tabular-nums">
                     {step.val.toLocaleString(isFr ? "fr-CA" : "en-US")} {step.cur}
                   </div>
                 </div>
