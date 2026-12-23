@@ -53,6 +53,8 @@ from backend.app.routers.sector_engine import router as sector_engine_router
 from backend.app.routers.transport import router as transport_router
 from backend.app.routers.pharmacy import router as pharmacy_router
 from backend.app.routers.my_day import router as my_day_router
+from backend.app.routers.commercial_receipts import router as commercial_receipts_router
+from backend.app.routers.document_vault import router as document_vault_router
 from backend.app.routers.company_ai_analysis import router as company_ai_analysis_router
 from backend.app.routers.trading import router as trading_router
 from backend.app.routers.training import router as training_router
@@ -245,6 +247,15 @@ api_router.include_router(
 	my_day_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	commercial_receipts_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	document_vault_router,
+	prefix="/api/v1",
 )
 
 # Routeur interne (Auto Retraining Enterprise, Phase 8) : jamais sous

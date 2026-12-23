@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 R0110 = "0110_platform_health_probes"
 R0111 = "0111_platform_notifications_rls"
 R0112 = "0112_crm_reservation_tables"
-R_HEAD = "0122_phase5a_enterprise_config_my_day"
+R_HEAD = "0123_phase5b_whitelabel_receipts_document_vault"
 CRM_TABLES = ("crm_leads", "crm_contacts", "crm_opportunities", "crm_activities", "product_reservations")
 DENIED = (ProgrammingError, DBAPIError)
 

@@ -1,3 +1,8 @@
+from backend.app.models.commercial_documents import (
+    CommercialSale,
+    CommercialSalePayment,
+    CompanyVaultDocument,
+)
 from backend.app.models.company_contract import CompanyContract, ContractLifecycleStatus, ContractExecutionPartyState
 from backend.app.models.contract_signing_challenge import ContractSigningChallenge
 from backend.app.models.company_legal_profile import CompanyLegalProfile
