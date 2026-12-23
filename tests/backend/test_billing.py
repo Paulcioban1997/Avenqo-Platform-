@@ -106,6 +106,7 @@ class FakeStripeProvider:
         self.events: list[dict[str, Any]] = []
         self.changed_prices: list[str] = []
         self.cancelled_subscriptions: list[str] = []
+        self.reactivated_subscriptions: list[str] = []
         self.credit_checkouts: list[dict[str, Any]] = []
 
     def create_customer(self, email: str, name: str, company_id: str) -> str:
@@ -150,6 +151,9 @@ class FakeStripeProvider:
 
     def cancel_subscription(self, subscription_id: str) -> None:
         self.cancelled_subscriptions.append(subscription_id)
+
+    def reactivate_subscription(self, subscription_id: str) -> None:
+        self.reactivated_subscriptions.append(subscription_id)
 
     def create_portal(self, customer_id: str, return_url: str) -> str:
         return "https://billing.stripe.test/session"

@@ -405,7 +405,22 @@ def cancel(
     service: BillingService = Depends(get_billing_service),
 ) -> SubscriptionResponse:
     try:
-        return subscription_response(service.cancel(identity.user.company_id))
+        return subscription_response(service.cancel(identity.user.company_id, actor_user_id=identity.user.id))
+    except StripeCustomerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BillingConfigurationError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except (BillingOperationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/reactivate", response_model=SubscriptionResponse)
+def reactivate(
+    identity: CurrentIdentity = Depends(manage_billing),
+    service: BillingService = Depends(get_billing_service),
+) -> SubscriptionResponse:
+    try:
+        return subscription_response(service.reactivate(identity.user.company_id, actor_user_id=identity.user.id))
     except StripeCustomerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BillingConfigurationError as exc:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -13,11 +13,26 @@ from backend.app.core.permission_grants import effective_permissions
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
 from backend.app.services.dynamic_kpi_engine import KPIPreferencesService
+from backend.app.services.kpi_intelligence_service import KPIIntelligenceService
 from shared.ai_engine.contracts import TenantContext
 
 router = APIRouter(prefix="/kpi-preferences", tags=["kpi-preferences"])
 
-SupportedModule = Literal["dashboard", "accounting"]
+SupportedModule = Literal[
+    "dashboard",
+    "global",
+    "live",
+    "retail",
+    "accounting",
+    "hr",
+    "crm",
+    "marketing",
+    "voice",
+    "ocr",
+    "team",
+    "contracts",
+    "connections",
+]
 
 
 class UpdateKPIPreferencesRequest(BaseModel):
@@ -36,11 +51,28 @@ def _ensure_module_access(identity: CurrentIdentity, module_name: SupportedModul
     if module_name == "accounting":
         if not ({"accounting:read", "accounting:write"} & held):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission comptabilité requise")
-    elif module_name == "dashboard":
-        if "data:read" not in held:
+    elif module_name in {"dashboard", "global", "live", "retail", "connections"}:
+        if "data:read" not in held and str(getattr(identity.user.role, "value", identity.user.role)).lower() not in {"owner", "admin"}:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission lecture requise")
-    if write and False:  # Every authorized module reader may customize their own personal KPI layout
-        pass
+    # Personal layout updates are allowed for authorized module viewers.
+    _ = write
+
+
+@router.get("/{module_name}/snapshot")
+def get_kpi_snapshot(
+    module_name: SupportedModule,
+    period: Literal["7d", "30d", "90d", "all"] = Query(default="30d"),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    _ensure_module_access(identity, module_name, write=False)
+    return KPIIntelligenceService(db).build_snapshot(
+        tenant.company_id,
+        identity.user.id,
+        module_name,
+        period=period,
+    )
 
 
 @router.get("/{module_name}")

@@ -221,8 +221,13 @@ def test_asset_upload_security(multistep_env):
     token = register_user(client, notifier, "owner2@entreprise-beta.ca", "Entreprise Beta")
     headers = {"Authorization": f"Bearer {token}"}
 
-    # Upload valide PNG
-    png_data = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    import io
+    from PIL import Image
+
+    # Upload valide PNG (image réelle générée via Pillow)
+    png_buf = io.BytesIO()
+    Image.new("RGBA", (1, 1), (0, 120, 255, 255)).save(png_buf, format="PNG")
+    png_data = png_buf.getvalue()
     res_valid = client.post(
         "/api/v1/onboarding/upload-asset",
         headers=headers,
@@ -231,7 +236,9 @@ def test_asset_upload_security(multistep_env):
     assert res_valid.status_code == 200, res_valid.text
     assert res_valid.json()["asset_url"].startswith("data:image/png;base64,")
 
-    jpeg_data = b"\xff\xd8\xff\xe0" + b"\x00" * 16 + b"\xff\xd9"
+    jpeg_buf = io.BytesIO()
+    Image.new("RGB", (1, 1), (0, 120, 255)).save(jpeg_buf, format="JPEG")
+    jpeg_data = jpeg_buf.getvalue()
     res_jpeg = client.post(
         "/api/v1/onboarding/upload-asset",
         headers=headers,
