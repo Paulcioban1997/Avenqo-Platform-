@@ -256,10 +256,10 @@ export function CreditUsageView() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <UsageTable title={fr ? "Répartition par module" : "By module"} rows={usage?.by_module} />
+        <UsageTable title={fr ? "Répartition par module" : "By module"} rows={remapLabels(usage?.by_module, fr)} />
         <UsageTable title={fr ? "Par fonctionnalité" : "By feature"} rows={remapLabels(usage?.by_operation, fr)} />
         <UsageTable title={fr ? "Par assistant" : "By assistant"} rows={remapLabels(usage?.by_agent, fr)} />
-        <UsageTable title={fr ? "Par collaborateur" : "By team member"} rows={usage?.by_employee} />
+        <UsageTable title={fr ? "Par collaborateur" : "By team member"} rows={remapLabels(usage?.by_employee, fr)} />
         <UsageTable title={fr ? "Par journée" : "By day"} rows={usage?.by_day} />
         <UsageTable title={fr ? "Par semaine" : "By week"} rows={usage?.by_week} />
       </div>
@@ -280,7 +280,7 @@ export function CreditUsageView() {
             {history.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="text-slate-700 dark:text-slate-200">
-                  {new Date(item.date).toLocaleString(locale)} · <strong>{item.module}</strong> · {friendlyLabel(item.operation, fr)} · {item.user}
+                  {new Date(item.date).toLocaleString(locale)} · <strong>{item.module}</strong> · {friendlyLabel(item.operation, fr)} · {friendlyLabel(item.user, fr)}
                 </span>
                 <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-bold text-cyan-700 dark:text-cyan-200">
                   {item.credits_used} {fr ? "cr." : "cr."}
