@@ -49,6 +49,9 @@ from backend.app.routers.sectors import router as sectors_router
 from backend.app.routers.security import router as security_router
 from backend.app.routers.tenant_locale import router as tenant_locale_router
 from backend.app.routers.company_sector import router as company_sector_router
+from backend.app.routers.sector_engine import router as sector_engine_router
+from backend.app.routers.transport import router as transport_router
+from backend.app.routers.pharmacy import router as pharmacy_router
 from backend.app.routers.company_ai_analysis import router as company_ai_analysis_router
 from backend.app.routers.trading import router as trading_router
 from backend.app.routers.training import router as training_router
@@ -219,6 +222,21 @@ api_router.include_router(
 )
 api_router.include_router(
 	performance_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	sector_engine_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	transport_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	pharmacy_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
