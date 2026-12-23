@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend.app.models.base import OnboardingStatus
 
@@ -34,6 +34,8 @@ class OnboardingSubmitRequest(BaseModel):
     current_tools: tuple[str, ...] = Field(default=(), max_length=20)
     team_size: str = Field(default="1-10", max_length=50)
     refined_industry: str | None = Field(default=None, max_length=120)
+    sector_code: str | None = Field(default=None, max_length=64)
+    subsector_code: str | None = Field(default=None, max_length=80)
     # Modules Avenqo optionnels sélectionnés pendant l'onboarding
     selected_modules: tuple[str, ...] = Field(default=(), max_length=11)
     current_step: str | None = Field(default=None, max_length=64)
@@ -41,6 +43,38 @@ class OnboardingSubmitRequest(BaseModel):
     company_logo_url: str | None = Field(default=None, max_length=1024)
     theme_mode: str | None = Field(default="system", max_length=32)
     brand_color: str | None = Field(default="#0076FF", max_length=32)
+
+    @field_validator("sector_code", mode="before")
+    @classmethod
+    def validate_onboarding_sector_code(cls, value: str | None) -> str | None:
+        from shared.company_sectors import is_company_sector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_sector_code(code):
+            raise ValueError("Unknown sector code")
+        return code
+
+    @field_validator("subsector_code", mode="before")
+    @classmethod
+    def validate_onboarding_subsector_code(cls, value: str | None) -> str | None:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_subsector_code(code):
+            raise ValueError("Unknown subsector code")
+        return code
+
+    @model_validator(mode="after")
+    def validate_onboarding_subsector_belongs_to_sector(self) -> OnboardingSubmitRequest:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if self.subsector_code and self.sector_code and not is_company_subsector_code(self.subsector_code, self.sector_code):
+            raise ValueError("Subsector does not belong to the selected sector")
+        return self
 
 
 class OnboardingDraftRequest(BaseModel):
@@ -64,13 +98,47 @@ class CompanyInfoStepPayload(BaseModel):
     country: str = Field(default="Canada", min_length=2, max_length=100)
     region: str = Field(default="Quebec", min_length=2, max_length=100)
     timezone: str = Field(default="America/Montreal", min_length=2, max_length=100)
-    industry: str = Field(default="Technologies", min_length=2, max_length=120)
+    industry: str = Field(default="", max_length=120)
+    sector_code: str | None = Field(default=None, max_length=64)
+    subsector_code: str | None = Field(default=None, max_length=80)
     team_size: str = Field(default="1-10", max_length=50)
     website: str | None = Field(default=None, max_length=255)
     description: str | None = Field(default=None, max_length=2000)
     authorized_rep_first_name: str = Field(..., min_length=1, max_length=100)
     authorized_rep_last_name: str = Field(..., min_length=1, max_length=100)
     authorized_rep_title: str = Field(default="Dirigeant", min_length=1, max_length=120)
+
+    @field_validator("sector_code", mode="before")
+    @classmethod
+    def validate_company_step_sector_code(cls, value: str | None) -> str | None:
+        from shared.company_sectors import is_company_sector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_sector_code(code):
+            raise ValueError("Unknown sector code")
+        return code
+
+    @field_validator("subsector_code", mode="before")
+    @classmethod
+    def validate_company_step_subsector_code(cls, value: str | None) -> str | None:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_subsector_code(code):
+            raise ValueError("Unknown subsector code")
+        return code
+
+    @model_validator(mode="after")
+    def validate_company_step_subsector_belongs_to_sector(self) -> CompanyInfoStepPayload:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if self.subsector_code and self.sector_code and not is_company_subsector_code(self.subsector_code, self.sector_code):
+            raise ValueError("Subsector does not belong to the selected sector")
+        return self
 
 
 class ModulesStepPayload(BaseModel):

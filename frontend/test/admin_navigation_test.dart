@@ -123,6 +123,6 @@ void main() {
 
     expect(find.text('Avenqo Command Center'), findsOneWidget);
     expect(find.textContaining('PLATFORM'), findsOneWidget);
-    expect(find.text('Agents'), findsOneWidget);
+    expect(find.text('Agents'), findsNothing);
   });
 }

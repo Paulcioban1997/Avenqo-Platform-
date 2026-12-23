@@ -59,13 +59,15 @@ class ShopifyConnector(CommerceConnector):
         orders(first: $first, after: $after, sortKey: UPDATED_AT, query: $query) {
           nodes {
             id name createdAt updatedAt currencyCode email sourceName
+            displayFinancialStatus
             displayFulfillmentStatus
             customer { id email firstName lastName }
-            shippingAddress { countryCodeV2 }
+            shippingAddress { countryCodeV2 city address1 latitude longitude }
             currentSubtotalPriceSet { shopMoney { amount currencyCode } }
             currentTotalPriceSet { shopMoney { amount currencyCode } }
             currentTotalTaxSet { shopMoney { amount currencyCode } }
             totalDiscountsSet { shopMoney { amount currencyCode } }
+            totalShippingPriceSet { shopMoney { amount currencyCode } }
             lineItems(first: 250) {
               nodes {
                 id quantity

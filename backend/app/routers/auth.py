@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from backend.app.config.settings import get_settings
 from backend.app.core.error_localization import catalog_message, localized_api_message
-from backend.app.core.permissions import permissions_for
+from backend.app.core.permission_grants import effective_permissions
+from backend.app.core.platform_privacy import is_platform_operator, require_business_identity
 from backend.app.core.rate_limit import rate_limit
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_account_notifier, get_auth_service, get_current_identity
@@ -22,9 +23,12 @@ from backend.app.schemas.auth import (
     CompanyResponse,
     CurrentAccountResponse,
     ForgotPasswordRequest,
+    GeocodePreviewRequest,
+    GeocodePreviewResponse,
     LoginRequest,
     MessageResponse,
     OrganizationMembershipResponse,
+    DisplayCurrencyRequest,
     PreferredLanguageRequest,
     RefreshTokenRequest,
     RegisterRequest,
@@ -40,6 +44,7 @@ from backend.app.services.auth_service import (
     ConflictError,
     InvalidModuleSelection,
 )
+from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -53,11 +58,19 @@ def _user_response(user: User) -> UserResponse:
         job_title=getattr(user, "job_title", "Owner"),
         email=user.email,
         role=user.role,
-        permissions=permissions_for(user.role),
+        permissions=effective_permissions(user),
         is_active=user.is_active,
-        is_platform_admin=user.is_platform_admin,
+        is_platform_admin=is_platform_operator(user),
         email_verified_at=user.email_verified_at,
     )
+
+
+def _account_company(user: User) -> CompanyResponse:
+    if is_platform_operator(user):
+        return CompanyResponse(id=user.company_id, name="PMC Solutions AI Inc.",
+            slug="platform-administration", subscription_plan="platform",
+            onboarding_status="completed", billing_email="")
+    return _company_response(user.company)
 
 
 def _company_response(company: Company) -> CompanyResponse:
@@ -73,6 +86,7 @@ def _company_response(company: Company) -> CompanyResponse:
         country=company.country,
         preferred_language=company.preferred_language,
         currency_code=getattr(company, "currency_code", None),
+        display_currency=getattr(company, "display_currency", None),
         timezone=company.timezone,
         logo_url=draft.get("company_logo_url"),
         brand_color=draft.get("brand_color"),
@@ -84,6 +98,10 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
     is_secure = settings.is_secure_cookie
     access_max_age = int(settings.auth_access_minutes * 60)
     refresh_max_age = int(settings.auth_refresh_days * 86400)
+
+    # RFC 6749 §5.1 : interdire toute mise en cache intermédiaire ou navigateur des réponses contenant des jetons
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
 
     # 1. Access token : HttpOnly, Secure en staging/prod HTTPS, SameSite=Lax, Path=/
     response.set_cookie(
@@ -128,10 +146,46 @@ def _clear_auth_cookies(response: Response) -> None:
 
 
 @router.post(
+    "/geocode-preview",
+    response_model=GeocodePreviewResponse,
+    dependencies=[Depends(rate_limit("auth_geocode_preview", "rate_limit_auth_per_minute"))],
+)
+def geocode_preview(request: GeocodePreviewRequest) -> GeocodePreviewResponse:
+    """Vérifie une localisation et détecte le fuseau horaire IANA pendant l'inscription."""
+    settings = get_settings()
+    try:
+        coords = CityGeocodingService(settings).geocode(
+            request.city,
+            request.country,
+            region=request.region,
+            street=request.street,
+            postal_code=request.postal_code,
+        )
+    except CityGeocodingError:
+        return GeocodePreviewResponse(
+            status="failed",
+            city=request.city.strip(),
+            country=request.country.strip(),
+            region=(request.region or "").strip() or None,
+        )
+    return GeocodePreviewResponse(
+        status="geocoded",
+        city=coords.resolved_city or request.city.strip(),
+        country=coords.resolved_country or request.country.strip(),
+        region=coords.resolved_region or ((request.region or "").strip() or None),
+        latitude=coords.latitude,
+        longitude=coords.longitude,
+        timezone=coords.timezone,
+        source=coords.source,
+        precision=coords.precision,
+    )
+
+
+@router.post(
     "/register",
     response_model=MessageResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(rate_limit("auth_register", "rate_limit_auth_per_minute"))],
+    dependencies=[Depends(rate_limit("auth_register", "rate_limit_auth_per_minute", by_email=True))],
 )
 def register(
     http_request: Request,
@@ -146,6 +200,10 @@ def register(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except InvalidModuleSelection as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    except CityGeocodingError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
     message_key = "registerSuccess" if verification_email_sent else "emailDeliveryUnavailable"
     fallback_message = (
@@ -187,7 +245,7 @@ def verify_email(
             access_expires_at=result.access_expires_at,
             refresh_expires_at=result.refresh_expires_at,
             user=_user_response(result.user),
-            company=_company_response(result.user.company),
+            company=_account_company(result.user),
             organizations=_get_user_organizations(db, result.user),
         )
     except AuthenticationError as exc:
@@ -197,12 +255,12 @@ def verify_email(
 @router.post(
     "/resend-verification",
     response_model=MessageResponse,
-    dependencies=[Depends(rate_limit("auth_email_resend", "rate_limit_auth_per_minute"))],
+    dependencies=[Depends(rate_limit("auth_email_resend", "rate_limit_auth_per_minute", by_email=True))],
 )
 @router.post(
     "/email/resend",
     response_model=MessageResponse,
-    dependencies=[Depends(rate_limit("auth_email_resend", "rate_limit_auth_per_minute"))],
+    dependencies=[Depends(rate_limit("auth_email_resend", "rate_limit_auth_per_minute", by_email=True))],
 )
 def resend_verification(
     http_request: Request,
@@ -226,7 +284,7 @@ def resend_verification(
 @router.post(
     "/login",
     response_model=AuthResponse,
-    dependencies=[Depends(rate_limit("auth_login", "rate_limit_auth_per_minute"))],
+    dependencies=[Depends(rate_limit("auth_login", "rate_limit_auth_per_minute", by_email=True))],
 )
 def login(
     request: LoginRequest,
@@ -234,12 +292,13 @@ def login(
     http_request: Request,
     service: AuthService = Depends(get_auth_service),
 ) -> AuthResponse:
+    client_ip = http_request.client.host if http_request.client else None
     try:
         result = service.login(
             str(request.email),
             request.password,
             otp=request.otp,
-            ip_address=http_request.client.host if http_request.client else None,
+            ip_address=client_ip,
             user_agent=http_request.headers.get("user-agent"),
         )
     except AuthenticationError as exc:
@@ -248,6 +307,23 @@ def login(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={"code": "mfa_required", "message": "Code d'authentification requis"},
             ) from exc
+        from backend.app.security.crowdstrike_siem import SecurityEventType, get_crowdstrike_connector
+
+        is_mfa_rejection = bool(request.otp) and "authentification" in str(exc).lower()
+        get_crowdstrike_connector().emit_event(
+            SecurityEventType.REPEATED_MFA_FAILURE
+            if is_mfa_rejection
+            else SecurityEventType.SUSPICIOUS_LOGIN_ATTEMPT,
+            summary=(
+                "Échec de validation MFA lors de la connexion."
+                if is_mfa_rejection
+                else "Tentative de connexion refusée ou compte temporairement verrouillé."
+            ),
+            severity="high" if is_mfa_rejection or "verrouillé" in str(exc).lower() else "medium",
+            outcome="denied",
+            ip_address=client_ip,
+            details={"auth_stage": "mfa" if is_mfa_rejection else "credentials"},
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     _set_auth_cookies(response, result.access_token, result.refresh_token)
     return AuthResponse(
@@ -256,7 +332,7 @@ def login(
         access_expires_at=result.access_expires_at,
         refresh_expires_at=result.refresh_expires_at,
         user=_user_response(result.user),
-        company=_company_response(result.user.company),
+        company=_account_company(result.user),
     )
 
 
@@ -286,11 +362,13 @@ def refresh(
         access_expires_at=result.access_expires_at,
         refresh_expires_at=result.refresh_expires_at,
         user=_user_response(result.user),
-        company=_company_response(result.user.company),
+        company=_account_company(result.user),
     )
 
 
 def _get_user_organizations(db: Session, user: User) -> list[OrganizationMembershipResponse]:
+    if is_platform_operator(user):
+        return []
     """Liste uniquement les entreprises liées par une adhésion explicite."""
     memberships_dict: dict[UUID, OrganizationMembershipResponse] = {}
     if user.company and user.company.status == CompanyStatus.ACTIVE:
@@ -347,11 +425,38 @@ def update_preferred_language(
     return _company_response(company)
 
 
+@router.patch("/display-currency", response_model=CompanyResponse)
+def update_display_currency(
+    request: DisplayCurrencyRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> CompanyResponse:
+    permissions = set(effective_permissions(identity.user))
+    if "company:manage" not in permissions and "billing:manage" not in permissions:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    from backend.app.services.fx_rates import SUPPORTED
+
+    raw = (request.display_currency or "").strip().upper()
+    if raw and raw not in SUPPORTED:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Devise non convertible")
+    company = identity.user.company
+    company.display_currency = raw or None
+    db.commit()
+    db.refresh(company)
+    return _company_response(company)
+
+
 @router.get("/me", response_model=CurrentAccountResponse)
 def me(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> CurrentAccountResponse:
+    if is_platform_operator(identity.user):
+        return CurrentAccountResponse(
+            user=_user_response(identity.user),
+            company=_account_company(identity.user),
+            organizations=[],
+        )
     orgs = _get_user_organizations(db, identity.user)
     return CurrentAccountResponse(
         user=_user_response(identity.user),
@@ -376,6 +481,7 @@ def switch_tenant(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> AuthResponse:
+    require_business_identity(identity.user)
     target_company = db.get(Company, request_data.company_id)
     if not target_company:
         raise HTTPException(
@@ -390,6 +496,17 @@ def switch_tenant(
     ))
     # Membership first: a non-member must not learn the status of a foreign company.
     if target_company.id != identity.company_id and membership is None:
+        from backend.app.security.crowdstrike_siem import SecurityEventType, get_crowdstrike_connector
+
+        get_crowdstrike_connector().emit_event(
+            SecurityEventType.CROSS_TENANT_ACCESS_ATTEMPT,
+            summary="Tentative de bascule vers une organisation étrangère sans adhésion active.",
+            severity="critical",
+            outcome="blocked",
+            company_id=identity.company_id,
+            actor_id=identity.user.id,
+            details={"target_company_id": str(target_company.id)},
+        )
         raise HTTPException(403, "Accès non autorisé à cette organisation")
 
     if target_company.status != CompanyStatus.ACTIVE:
@@ -451,7 +568,7 @@ def logout(
 @router.post(
     "/password/forgot",
     response_model=MessageResponse,
-    dependencies=[Depends(rate_limit("auth_password_forgot", "rate_limit_auth_per_minute"))],
+    dependencies=[Depends(rate_limit("auth_password_forgot", "rate_limit_auth_per_minute", by_email=True))],
 )
 def forgot_password(
     http_request: Request,

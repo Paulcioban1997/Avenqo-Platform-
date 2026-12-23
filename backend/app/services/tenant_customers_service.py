@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -188,7 +189,8 @@ class TenantCustomersService:
         )
         evaluated_at = datetime.now(timezone.utc)
         for customer in customers:
-            row = dict(customer["latest_row"])
+            raw_latest = customer.get("latest_row")
+            row: dict[str, Any] = dict(raw_latest) if isinstance(raw_latest, Mapping) else {}
             if segment_model is not None:
                 try:
                     outcome = self._prediction_service.predict(
@@ -246,7 +248,7 @@ class TenantCustomersService:
                     )
 
     @staticmethod
-    def _add_rule_based_intelligence(source, customers: list[dict[str, object]]) -> None:
+    def _add_rule_based_intelligence(source, customers: list[dict[str, Any]]) -> None:
         evaluated_at = datetime.now(timezone.utc)
         fields = set(source.canonical_columns.values())
         dated = [item for item in customers if item["last_purchase"] is not None]
@@ -331,6 +333,8 @@ class TenantCustomersService:
     def _risk_score(value: object) -> float:
         if isinstance(value, bool):
             return 1.0 if value else 0.0
+        if not isinstance(value, (int, float, str)):
+            return 0.0
         try:
             return max(0.0, min(1.0, float(value)))
         except (TypeError, ValueError):
@@ -347,7 +351,7 @@ class TenantCustomersService:
         return "low"
 
     @staticmethod
-    def _add_activity_status(customers: list[dict[str, object]]) -> None:
+    def _add_activity_status(customers: list[dict[str, Any]]) -> None:
         dates = [item["last_purchase"] for item in customers if item["last_purchase"] is not None]
         cutoff = max(dates) - timedelta(days=89) if dates else None
         for customer in customers:
@@ -357,7 +361,7 @@ class TenantCustomersService:
             ) if cutoff is not None else None
 
     @staticmethod
-    def _summary(customers: list[dict[str, object]], has_value: bool) -> dict[str, Any]:
+    def _summary(customers: list[dict[str, Any]], has_value: bool) -> dict[str, Any]:
         total = len(customers)
         active = sum(1 for item in customers if item.get("status") == "active")
         repeat = sum(1 for item in customers if int(item["orders"]) > 1)

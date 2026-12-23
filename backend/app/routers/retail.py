@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
 from backend.app.core.permissions import permissions_for
-from backend.app.dependencies.auth import get_tenant_context
+from backend.app.dependencies.auth import get_tenant_context, require_permission
 from backend.app.dependencies.ai_authorization import get_active_ai_membership
+from backend.app.dependencies.module_access import require_module
 from backend.app.dependencies.retail import get_retail_assistant
 from backend.app.dependencies.tenant_business import (
     get_tenant_analytics_service,
@@ -39,7 +40,11 @@ from modules.entitlements import ModuleAccessDenied
 from modules.retailsense.assistant import RetailAssistantService
 from shared.ai_engine.contracts import TenantContext
 
-router = APIRouter(prefix="/retail", tags=["retail"])
+router = APIRouter(
+    prefix="/retail",
+    tags=["retail"],
+    dependencies=[Depends(require_permission("retail:read"))],
+)
 _MIN_INVENTORY_ANOMALY_SAMPLE = 30
 _MAX_SALES_ANOMALIES = 20
 _SALES_DECLINE_THRESHOLD = -40.0
@@ -299,9 +304,26 @@ def select_retail_source(
 
 
 @router.get("/sources/context")
-def data_source_context(tenant: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+def data_source_context(
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    data_mode: str | None = None,
+):
     context = RetailSourceService(db).context(tenant)
-    return {**context, "sources": [RetailSourceResponse.model_validate(source, from_attributes=True).model_dump(mode="json") for source in context["sources"]]}
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    bridge = SourceModuleBridgeService(db).resolve(
+        tenant,
+        data_mode=data_mode if data_mode in {"global", "live", "history"} else None,
+    )
+    return {
+        **context,
+        "sources": [
+            RetailSourceResponse.model_validate(source, from_attributes=True).model_dump(mode="json")
+            for source in context["sources"]
+        ],
+        "source_module_bridge": bridge.as_dict(),
+    }
 
 
 @router.put("/sources/enabled", response_model=RetailSourceResponse)
@@ -368,7 +390,7 @@ def ask_retail_assistant(
     )
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(require_module("retail"))])
 def retail_status(
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
@@ -414,6 +436,7 @@ def retail_status(
 
     return {
         "tenant_locale": get_company_locale(db, tenant.company_id),
+        "module_compatibility": _retail_source_compatibility(db, tenant),
         "is_connected": source_state == "READY" and bool(selected_sources),
         "provider": connection.provider if connection else None,
         "store_url": connection.display_name if connection else None,
@@ -431,6 +454,26 @@ def retail_status(
         "product_count": product_count,
         "order_count": order_count,
         "customer_count": customer_count,
+    }
+
+
+def _retail_source_compatibility(db: Session, tenant: TenantContext) -> dict:
+    """Tell whether the selected source(s) are commerce data, per the source-module bridge."""
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    try:
+        bridge = SourceModuleBridgeService(db).resolve(tenant)
+    except Exception:  # noqa: BLE001 - informational only, never break the retail status
+        return {"known": False, "compatible": True, "sector_code": None, "source_names": []}
+    selected = [link for link in bridge.links if link.source_id in set(bridge.selected_source_ids)]
+    if not selected:
+        return {"known": False, "compatible": True, "sector_code": None, "source_names": []}
+    compatible = any("retail" in link.compatible_modules for link in selected)
+    return {
+        "known": True,
+        "compatible": compatible,
+        "sector_code": selected[0].sector_code if len(selected) == 1 else None,
+        "source_names": [link.source_name for link in selected],
     }
 
 
@@ -458,7 +501,7 @@ def _extract_product_fields(d: dict) -> tuple[str, str, float, int]:
     return name, sku, price, stock
 
 
-@router.get("/products")
+@router.get("/products", dependencies=[Depends(require_module("retail"))])
 def list_retail_products(
     tenant: TenantContext = Depends(get_tenant_context),
     service: TenantProductsService = Depends(get_tenant_products_service),
@@ -490,7 +533,7 @@ def list_retail_products(
     }
 
 
-@router.get("/orders")
+@router.get("/orders", dependencies=[Depends(require_module("retail"))])
 def list_retail_orders(
     tenant: TenantContext = Depends(get_tenant_context),
     analytics: TenantAnalyticsService = Depends(get_tenant_analytics_service),
@@ -521,7 +564,11 @@ def list_retail_orders(
                 "created_at": row.get(reverse.get("order_timestamp", "")),
             })
             try:
-                order["total_amount"] = float(order["total_amount"]) + float(row.get(reverse.get("total_amount", "")) or 0)
+                prev_raw = order.get("total_amount")
+                prev_total = float(prev_raw) if isinstance(prev_raw, (int, float, str)) else 0.0
+                raw_row_total = row.get(reverse.get("total_amount", ""))
+                row_total = float(raw_row_total) if isinstance(raw_row_total, (int, float, str)) else 0.0
+                order["total_amount"] = prev_total + row_total
             except (TypeError, ValueError):
                 pass
         orders = list(grouped.values())
@@ -529,7 +576,7 @@ def list_retail_orders(
     return {"orders": orders[:min(max(limit, 1), 500)], "total": len(orders)}
 
 
-@router.get("/customers")
+@router.get("/customers", dependencies=[Depends(require_module("retail"))])
 def list_retail_customers(
     tenant: TenantContext = Depends(get_tenant_context),
     service: TenantCustomersService = Depends(get_tenant_customers_service),
@@ -552,11 +599,12 @@ def list_retail_customers(
     return {"customers": customers, "total": result["pagination"]["total"]}
 
 
-@router.get("/inventory")
+@router.get("/inventory", dependencies=[Depends(require_module("retail"))])
 def list_retail_inventory(
     tenant: TenantContext = Depends(get_tenant_context),
     products_service: TenantProductsService = Depends(get_tenant_products_service),
     limit: int = 100,
+    analytics: TenantAnalyticsService | None = Depends(get_tenant_analytics_service),
 ):
     """Retourne l'inventaire disponible sur les produits des sources activées."""
     display_limit = min(max(limit, 1), 500)
@@ -567,8 +615,10 @@ def list_retail_inventory(
     freshness = None
     page = 1
     page_size = 500
+    loader = analytics if isinstance(analytics, TenantAnalyticsService) else products_service._analytics
+    snapshot = loader.load(tenant)
     while page <= 20:
-        product_result = products_service.build(tenant, page=page, page_size=page_size)
+        product_result = products_service.build_from_snapshot(snapshot, page=page, page_size=page_size)
         source_context = product_result.get("source_context") or source_context
         freshness = product_result.get("data_freshness") or freshness
         total = int(product_result["pagination"]["total"])
@@ -607,7 +657,7 @@ class UpdateReservationStatusRequest(BaseModel):
     reason: str | None = Field(default=None, description="Motif de changement ou d'annulation.")
 
 
-@router.get("/reservations")
+@router.get("/reservations", dependencies=[Depends(require_module("retail"))])
 def list_retail_reservations(
     status: str | None = None,
     limit: int = 50,
@@ -650,7 +700,7 @@ def list_retail_reservations(
     }
 
 
-@router.patch("/reservations/{reservation_id}/status")
+@router.patch("/reservations/{reservation_id}/status", dependencies=[Depends(require_module("retail"))])
 def update_retail_reservation_status(
     reservation_id: str,
     payload: UpdateReservationStatusRequest,

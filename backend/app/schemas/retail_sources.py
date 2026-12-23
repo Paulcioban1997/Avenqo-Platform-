@@ -15,6 +15,11 @@ class RetailSourceResponse(BaseModel):
     last_synchronized_at: datetime | None
     active: bool
     enabled: bool = False
+    diagnostic_code: str | None = None
+    diagnostic_message_fr: str | None = None
+    diagnostic_message_en: str | None = None
+    entity_counts: dict[str, int] | None = None
+    error_category: str | None = None
 
 
 class RetailSourceSelectionRequest(BaseModel):

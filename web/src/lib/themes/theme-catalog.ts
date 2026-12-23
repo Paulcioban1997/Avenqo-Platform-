@@ -13,6 +13,7 @@ export interface ThemeDefinition {
   is_recommended: boolean;
   is_active_preset: boolean;
   card_border?: string;
+  font_family?: string;
 }
 
 export const ALL_30_THEMES: ThemeDefinition[] = [
@@ -31,6 +32,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #0B132B 0%, #111D3D 50%, #0076FF 100%)",
     is_recommended: true,
     is_active_preset: true,
+    font_family: "Inter, sans-serif",
   },
   // 2. Titanium Minimal (Top 5 #2)
   {
@@ -47,6 +49,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 50%, #2563EB 100%)",
     is_recommended: true,
     is_active_preset: true,
+    font_family: "Inter, sans-serif",
   },
   // 3. Emerald Enterprise (Top 5 #3)
   {
@@ -63,6 +66,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #064E3B 0%, #0F382C 50%, #059669 100%)",
     is_recommended: true,
     is_active_preset: true,
+    font_family: "Inter, sans-serif",
   },
   // 4. Royal Sapphire
   {
@@ -79,6 +83,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #1D4ED8 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 5. Amethyst Nebula
   {
@@ -95,6 +100,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #1E1B4B 0%, #31104B 50%, #7C3AED 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 6. Cyberpunk Neon
   {
@@ -111,6 +117,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #0F172A 0%, #1E112A 50%, #EC4899 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 7. Nordic Frost
   {
@@ -127,6 +134,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #E0F2FE 50%, #0284C7 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 8. Solar Flare
   {
@@ -143,6 +151,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #431407 0%, #7C2D12 50%, #EA580C 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 9. Midnight Gold (Top 5 #4)
   {
@@ -159,6 +168,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #09090B 0%, #1C1917 50%, #D97706 100%)",
     is_recommended: true,
     is_active_preset: true,
+    font_family: "Inter, sans-serif",
   },
   // 10. Alpine Meadow
   {
@@ -175,6 +185,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #DCFCE7 50%, #16A34A 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 11. Monochrome Slate
   {
@@ -191,6 +202,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #020617 0%, #0F172A 50%, #64748B 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 12. Rose Quartz
   {
@@ -207,6 +219,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #FFE4E6 50%, #E11D48 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 13. Deep Ocean
   {
@@ -223,6 +236,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #082F49 0%, #0C4A6E 50%, #0369A1 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 14. Crimson Executive
   {
@@ -239,6 +253,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #450A0A 0%, #7F1D1D 50%, #DC2626 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 15. Clean Daylight
   {
@@ -255,6 +270,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #EFF6FF 50%, #2563EB 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 16. Arctic White
   {
@@ -271,6 +287,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #F0F9FF 50%, #0EA5E9 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 17. Forest Elite
   {
@@ -287,6 +304,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #022C22 0%, #064E3B 50%, #047857 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 18. Coral Breeze
   {
@@ -303,6 +321,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #FFEDD5 50%, #F97316 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 19. Indigo Corporate
   {
@@ -319,6 +338,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #1E1B4B 0%, #2E1065 50%, #4338CA 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 20. Teal Horizon
   {
@@ -335,6 +355,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #042F2E 0%, #115E59 50%, #0F766E 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 21. Galaxy Orbit (Top 5 #5)
   {
@@ -351,6 +372,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #0B0F19 0%, #1E1B4B 50%, #4F46E5 100%)",
     is_recommended: true,
     is_active_preset: true,
+    font_family: "Inter, sans-serif",
   },
   // 22. Sandstone
   {
@@ -367,6 +389,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #FEF9C3 50%, #B45309 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 23. Graphite Pro
   {
@@ -383,6 +406,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #020617 0%, #0F172A 50%, #334155 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 24. Lavender Dream
   {
@@ -399,6 +423,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #F3E8FF 50%, #8B5CF6 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 25. Iceberg
   {
@@ -415,6 +440,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #E0F2FE 50%, #0284C7 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 26. Sunset Horizon
   {
@@ -431,6 +457,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #3B0764 0%, #701A75 50%, #F43F5E 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 27. Midnight Purple
   {
@@ -447,6 +474,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #180529 0%, #3B0764 50%, #6B21A8 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 28. Oceanic Mint
   {
@@ -463,6 +491,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #CCFBF1 50%, #0D9488 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 29. Copper Industry
   {
@@ -479,6 +508,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #18181B 0%, #27272A 50%, #C2410C 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
   // 30. Aurora Light
   {
@@ -495,6 +525,7 @@ export const ALL_30_THEMES: ThemeDefinition[] = [
     preview_gradient: "linear-gradient(135deg, #FFFFFF 0%, #EDE9FE 50%, #3B82F6 100%)",
     is_recommended: false,
     is_active_preset: false,
+    font_family: "Inter, sans-serif",
   },
 ];
 

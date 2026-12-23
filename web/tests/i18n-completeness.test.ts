@@ -16,7 +16,8 @@ import {
 } from "../src/lib/i18n/voice-permissions-copy";
 import { MODULE_PREVIEW_COPY } from "../src/lib/i18n/module-preview-copy";
 import { COPILOT_CHIPS_COPY } from "../src/lib/i18n/copilot-chips-copy";
-import { reconcileLoginLocale } from "../src/lib/i18n/locale-persistence";
+import { reconcileEmployeeLocale, reconcileLoginLocale } from "../src/lib/i18n/locale-persistence";
+import { dataModeLabel, globalV3Text, officialSpaceLabel } from "../src/lib/i18n/global-v3-copy";
 
 const requiredAppPaths = [
   "navigation.dashboard",
@@ -79,7 +80,14 @@ describe("Avenqo canonical localization", () => {
   it("reports 44/44 complete application catalogs with valid placeholders", () => {
     const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
     const english = JSON.parse(readFileSync(resolve(catalogRoot, "en.json"), "utf8"));
-    const requiredSections = ["common", "auth", "company", "dashboardHome", "assistant", "admin"];
+    const requiredSections = [
+      "common",
+      "auth",
+      "company",
+      "dashboardHome",
+      "assistant",
+      "admin",
+    ];
     const requiredLeaves = stringLeaves(
       Object.fromEntries(requiredSections.map((section) => [section, english[section]])),
     );
@@ -111,15 +119,46 @@ describe("Avenqo canonical localization", () => {
     console.log("44/44 PASS");
   });
 
+  it("does not present English fallback copy as translated Global V3 coverage", () => {
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    const englishGlobalV3 = globalV3Catalogs.en;
+    const total = Object.keys(englishGlobalV3).length;
+
+    for (const locale of LOCALES.filter(
+      (item) => !item.code.startsWith("en") && !item.code.startsWith("fr"),
+    )) {
+      const localized = globalV3Catalogs[locale.code];
+      const translated = Object.entries(englishGlobalV3)
+        .filter(([key, value]) => localized[key] !== value)
+        .length;
+      expect(translated / total, `${locale.code}:${translated}/${total}`).toBeGreaterThanOrEqual(0.85);
+    }
+  });
+
   it("keeps generated Web application catalogs synchronized with all canonical JSON sources", () => {
     const catalogRoot = resolve(process.cwd(), "../frontend/assets/i18n");
-    const generatedSections = ["auth", "company", "dashboardHome", "assistant", "admin", "phase4d", "phase4e"];
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    const generatedSections = [
+      "auth",
+      "company",
+      "dashboardHome",
+      "assistant",
+      "admin",
+      "phase4d",
+      "phase4e",
+      "globalV3",
+    ];
     expect(Object.keys(APPLICATION_CATALOGS)).toHaveLength(44);
     for (const locale of LOCALES) {
       const source = JSON.parse(readFileSync(resolve(catalogRoot, `${locale.code}.json`), "utf8"));
-      const expected = Object.fromEntries(
+      const expected: Record<string, unknown> = Object.fromEntries(
         generatedSections.map((section) => [section, source[section]]),
       );
+      expected.globalV3 = globalV3Catalogs[locale.code];
       expect(APPLICATION_CATALOGS[locale.code], locale.code).toEqual(expected);
     }
   });
@@ -132,6 +171,77 @@ describe("Avenqo canonical localization", () => {
         expect(typeof value, `${locale.code}:${path}`).toBe("string");
         expect(String(value).trim(), `${locale.code}:${path}`).not.toBe("");
       }
+    }
+  });
+
+  it("uses canonical translations in Global V3 surfaces for all 44 locales", () => {
+    for (const locale of LOCALES) {
+      expect(
+        globalV3Text(locale.code, "Entreprises", "Companies").trim(),
+        locale.code,
+      ).not.toBe("");
+      expect(
+        globalV3Text(locale.code, "Mission globale", "Global Mission Control").trim(),
+        locale.code,
+      ).not.toBe("");
+    }
+    expect(globalV3Text("ro", "Entreprises", "Companies")).toBe("Companii");
+    expect(globalV3Text("fr-FR", "Entreprises", "Companies")).toBe("Entreprises");
+    expect(globalV3Text("en-GB", "Entreprises", "Companies")).toBe("Companies");
+  });
+
+  it("resolves the three data-mode labels in French, English, and Arabic", () => {
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    const keys = ["Global Data", "Real-Time Data", "Historical Data"] as const;
+    expect(Object.keys(globalV3Catalogs)).toHaveLength(44);
+    expect(LOCALES.find((locale) => locale.code === "ar")?.direction).toBe("rtl");
+    expect(dataModeLabel("fr", "global")).toBe("Données globales");
+    expect(dataModeLabel("fr-FR", "live")).toBe("Données en temps réel");
+    expect(dataModeLabel("fr", "history")).toBe("Données historiques");
+    expect(dataModeLabel("en", "global")).toBe("Global Data");
+    expect(dataModeLabel("en", "live")).toBe("Real-Time Data");
+    expect(dataModeLabel("en-GB", "history")).toBe("Historical Data");
+    expect(dataModeLabel("ar", "global")).toBe("البيانات العالمية");
+    expect(dataModeLabel("ar", "live")).toBe("البيانات في الوقت الفعلي");
+    expect(dataModeLabel("ar", "history")).toBe("البيانات التاريخية");
+    expect(dataModeLabel("ar-EG", "global")).toBe(globalV3Catalogs["ar-EG"]["Global Data"]);
+    for (const locale of LOCALES) {
+      const catalog = globalV3Catalogs[locale.code];
+      for (const key of keys) {
+        expect(catalog[key]?.trim(), `${locale.code}:${key}`).toBeTruthy();
+        if (!locale.code.startsWith("en")) {
+          expect(catalog[key], `${locale.code}:${key}`).not.toBe(key);
+        }
+      }
+      expect(dataModeLabel(locale.code, "global").trim(), locale.code).not.toBe("");
+      expect(dataModeLabel(locale.code, "live").trim(), locale.code).not.toBe("");
+      expect(dataModeLabel(locale.code, "history").trim(), locale.code).not.toBe("");
+    }
+  });
+
+  it("resolves official enterprise, predictive, and comparative names in all 44 locales", () => {
+    const globalV3Catalogs = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    expect(officialSpaceLabel("fr", "enterprise")).toBe("Intelligence d'entreprise");
+    expect(officialSpaceLabel("en", "enterprise")).toBe("Enterprise Intelligence");
+    expect(officialSpaceLabel("fr", "predictive")).toBe("Analyses prédictives");
+    expect(officialSpaceLabel("en", "predictive")).toBe("Predictive Analytics");
+    expect(officialSpaceLabel("fr", "comparative")).toBe("Analyses comparatives");
+    expect(officialSpaceLabel("en", "comparative")).toBe("Comparative Analytics");
+    for (const locale of LOCALES) {
+      const catalog = globalV3Catalogs[locale.code];
+      for (const key of ["Enterprise Intelligence", "Predictive Analytics", "Comparative Analytics"] as const) {
+        expect(catalog[key]?.trim(), `${locale.code}:${key}`).toBeTruthy();
+        if (!locale.code.startsWith("en")) {
+          expect(catalog[key], `${locale.code}:${key}`).not.toBe(key);
+        }
+      }
+      expect(officialSpaceLabel(locale.code, "enterprise").trim(), locale.code).not.toBe("");
+      expect(officialSpaceLabel(locale.code, "predictive").trim(), locale.code).not.toBe("");
+      expect(officialSpaceLabel(locale.code, "comparative").trim(), locale.code).not.toBe("");
     }
   });
 
@@ -212,5 +322,11 @@ describe("Avenqo canonical localization", () => {
     expect(reconcileLoginLocale("en", "ja", true)).toEqual({ locale: "ja", persistCompany: true });
     expect(reconcileLoginLocale(null, "fr", false)).toEqual({ locale: "fr", persistCompany: false });
     expect(reconcileLoginLocale("pt-BR", "fr", false)).toEqual({ locale: "pt", persistCompany: false });
+  });
+
+  it("prefers an employee locale over the company default", () => {
+    expect(reconcileEmployeeLocale("ja", "fr", "en", false)).toBe("ja");
+    expect(reconcileEmployeeLocale(null, "ro", "fr", false)).toBe("ro");
+    expect(reconcileEmployeeLocale("de", "fr", "ja", true)).toBe("ja");
   });
 });

@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from backend.app.core.permissions import permissions_for
+from backend.app.core.permission_grants import effective_permissions
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_account_notifier, require_permission
 from backend.app.models import User
@@ -43,7 +43,7 @@ def plan_limit_exception(exc: PlanLimitReached) -> HTTPException:
     )
 
 
-def employee_response(user: User) -> UserResponse:
+def employee_response(user: User, reports_to_user_id=None) -> UserResponse:
     return UserResponse(
         id=user.id,
         company_id=user.company_id,
@@ -52,9 +52,10 @@ def employee_response(user: User) -> UserResponse:
         job_title=user.job_title,
         email=user.email,
         role=user.role,
-        permissions=permissions_for(user.role),
+        permissions=effective_permissions(user),
         is_active=user.is_active,
         email_verified_at=user.email_verified_at,
+        reports_to_user_id=reports_to_user_id,
     )
 
 
@@ -63,7 +64,10 @@ def list_employees(
     identity: CurrentIdentity = Depends(manage_users),
     service: EmployeeService = Depends(get_employee_service),
 ) -> list[UserResponse]:
-    return [employee_response(user) for user in service.list(identity.user)]
+    return [
+        employee_response(user, service.reports_to_user_id(identity.user.company_id, user.id))
+        for user in service.list(identity.user)
+    ]
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -73,7 +77,8 @@ def create_employee(
     service: EmployeeService = Depends(get_employee_service),
 ) -> UserResponse:
     try:
-        return employee_response(service.create(identity.user, request))
+        created = service.create(identity.user, request)
+        return employee_response(created, service.reports_to_user_id(identity.user.company_id, created.id))
     except EmployeeConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except EmployeePermissionError as exc:
@@ -90,7 +95,8 @@ def update_employee(
     service: EmployeeService = Depends(get_employee_service),
 ) -> UserResponse:
     try:
-        return employee_response(service.update(identity.user, employee_id, request))
+        updated = service.update(identity.user, employee_id, request)
+        return employee_response(updated, service.reports_to_user_id(identity.user.company_id, updated.id))
     except EmployeeNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except EmployeePermissionError as exc:

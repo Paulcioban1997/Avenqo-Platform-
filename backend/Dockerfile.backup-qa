@@ -16,4 +16,5 @@ COPY alembic.ini alembic.ini
 COPY alembic alembic
 RUN useradd --create-home --shell /usr/sbin/nologin qa_runtime && chown -R qa_runtime:qa_runtime /srv
 USER qa_runtime
+HEALTHCHECK --interval=60s --timeout=5s --retries=3 CMD python -c "import boto3, psycopg2"
 CMD ["python", "scripts/backup_db.py"]

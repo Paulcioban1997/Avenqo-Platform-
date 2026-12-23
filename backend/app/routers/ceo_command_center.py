@@ -288,7 +288,7 @@ def get_revenue_and_subscriptions(
             "amount": inv.total / 100,
             "currency": inv.currency.upper(),
             "status": inv.status,
-            "period_start": inv.period_start.isoformat() if getattr(inv, "period_start", None) else None,
+            "period_start": (p_start.isoformat() if (p_start := getattr(inv, "period_start", None)) is not None else None),
             "created_at": inv.issued_at.isoformat(),
         }
         for inv in recent_invoices
@@ -323,6 +323,7 @@ def get_contracts_queue(
     identity: CurrentIdentity = Depends(
         require_platform_role(
             "PLATFORM_SUPER_ADMIN",
+            "PLATFORM_LEGAL_REVIEWER",
             "PLATFORM_FINANCE",
             "PLATFORM_SUPPORT_READONLY",
         )
@@ -330,20 +331,26 @@ def get_contracts_queue(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """File d'attente centralisée des contrats d'entreprise et tâches de contresignature."""
+    """File d'attente centralisée : revue juridique, signature client, contresignature."""
+    from backend.app.services.contract_signature_service import ContractSignatureService
+
     stmt = (
         select(CompanyContract)
         .order_by(CompanyContract.updated_at.desc())
         .limit(50)
     )
     contracts = list(db.scalars(stmt).all())
+    signature_service = ContractSignatureService(db, settings=settings)
 
     queue = []
     pending_countersign_tasks = []
+    pending_legal_review_tasks = []
 
     for c in contracts:
         comp = db.get(Company, c.company_id)
         comp_name = comp.name if comp else "Locataire inconnu"
+        approval_status = signature_service.approval_status_of(c)
+        needs_legal_review = signature_service.signature_blocked(c) and c.status == ContractLifecycleStatus.PENDING_SIGNATURE.value
 
         item = {
             "contract_id": str(c.id),
@@ -361,17 +368,23 @@ def get_contracts_queue(
             "provider_signed_at": c.provider_signed_at.isoformat() if c.provider_signed_at else None,
             "sha256_hash": c.sha256_hash,
             "has_pdf": bool(c.storage_path),
+            "approval_status": approval_status,
+            "is_legal_approval_ready": needs_legal_review,
             "is_countersign_ready": c.status == ContractLifecycleStatus.CUSTOMER_SIGNED.value and not c.provider_signed_at,
         }
         queue.append(item)
 
         if item["is_countersign_ready"]:
             pending_countersign_tasks.append(item)
+        if needs_legal_review:
+            pending_legal_review_tasks.append(item)
 
     return {
         "total_in_queue": len(queue),
         "pending_countersign_count": len(pending_countersign_tasks),
         "pending_countersign_tasks": pending_countersign_tasks,
+        "pending_legal_review_count": len(pending_legal_review_tasks),
+        "pending_legal_review_tasks": pending_legal_review_tasks,
         "contracts": queue,
     }
 
@@ -514,12 +527,17 @@ def get_operations_health(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Santé opérationnelle de la plateforme, disponibilité et queues d'exécution."""
+    try:
+        db.execute(select(func.count(Company.id)))
+        database_connectivity = "CONNECTED"
+    except Exception:
+        database_connectivity = "UNAVAILABLE"
     return {
-        "api_service_status": "HEALTHY",
-        "database_connectivity": "CONNECTED",
+        "api_service_status": "HEALTHY" if database_connectivity == "CONNECTED" else "DEGRADED",
+        "database_connectivity": database_connectivity,
         "artifact_storage_path": settings.artifact_root,
-        "background_worker": "OPERATIONAL",
-        "webhook_receiver": "LISTENING",
+        "background_worker": "NOT_VERIFIED",
+        "webhook_receiver": "NOT_VERIFIED",
         "current_server_time_utc": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -600,9 +618,10 @@ def get_support_messages(
 ) -> dict[str, Any]:
     """Messages d'assistance et prospects commerciaux qualifiés."""
     return {
-        "pending_inquiries_count": 0,
+        "pending_inquiries_count": None,
         "open_tickets": [],
-        "lead_capture_status": "ACTIVE",
+        "lead_capture_status": "NOT_VERIFIED",
+        "unavailable_reason": "Aucune boîte support plateforme n'est branchée sur cette console.",
     }
 
 
@@ -638,7 +657,13 @@ def get_settings_status(
         },
         "stripe_billing_gate": {
             "configured": bool(settings.stripe_secret_key),
-            "environment": "LIVE" if (settings.stripe_secret_key and settings.stripe_secret_key.startswith("sk_live_")) else "TEST_SANDBOX",
+            "environment": (
+                "UNCONFIGURED"
+                if not settings.stripe_secret_key
+                else "LIVE"
+                if settings.stripe_secret_key.startswith("sk_live_")
+                else "TEST_SANDBOX"
+            ),
             "price_base_configured": bool(settings.stripe_price_base or settings.stripe_price_demo),
             "price_professional_configured": bool(settings.stripe_price_professional),
         },

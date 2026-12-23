@@ -141,7 +141,7 @@ const ha: Translations = {
       {
         tier: "Professional",
         title: "Don hanzarta aiki",
-        items: ["Daidai matakan AI guda 5 na zaɓinku", "Kiredit na AI 20,000 a kowane wata", "Har zuwa masu amfani 10 (wurare 3)", "IA Central yana ciki", "Tallafi na fifiko"],
+        items: ["Daidai matakan AI guda 5 na zaɓinku", "Kiredit na AI 25,000 a kowane wata", "Har zuwa masu amfani 10 (wurare 3)", "IA Central yana ciki", "Tallafi na fifiko"],
         action: "Zaɓi Professional",
       },
       {

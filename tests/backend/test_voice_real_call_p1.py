@@ -124,8 +124,9 @@ def test_p1_retail_public_products_in_business_info(tmp_path):
         assert p["name"] == "The Hidden Snowboard"
         assert p["price"] == "749.95"
         assert p["currency"] == "CAD"
-        assert p["in_stock"] is True
-        assert p["inventory_count"] == 50
+        assert p["in_stock"] is None
+        assert p["inventory_count"] is None
+        assert p["stock_availability"] == "UNKNOWN"
     engine.dispose()
 
 

@@ -237,8 +237,10 @@ def test_pin_hash_call_scope_expiration_lockout_and_customer_isolation(tmp_path,
         assert credential.pin_hash.startswith("$argon2") and "907182" not in credential.pin_hash
         call = orchestrator.record_inbound(config, {"call_control_id": "pin-call", "from": principal.phone})
         assert controller.valid_session(call) is None
-        assert controller.verify_gather(call, "123456") == {"success": False, "authenticated": False, "error": "caller_authentication_failed"}
-        assert controller.verify_gather(call, 907182) == {"success": False, "authenticated": False, "error": "caller_authentication_failed"}
+        res_bad1 = controller.verify_gather(call, "123456")
+        assert res_bad1["success"] is False and res_bad1["authenticated"] is False and res_bad1["error"] == "caller_authentication_failed"
+        res_bad2 = controller.verify_gather(call, 907182)
+        assert res_bad2["success"] is False and res_bad2["authenticated"] is False and res_bad2["error"] == "caller_authentication_failed"
         assert controller.valid_session(call) is None
         result = controller.verify_gather(call, "907182"); session.commit()
         assert result == {"success": True, "authenticated": True}
@@ -1382,6 +1384,8 @@ def test_signed_dtmf_without_matching_challenge_never_authenticates(signed_telny
 
 def test_local_media_inbound_answers_then_streams_without_retell_or_caller_auth(signed_telnyx_webhook):
     env = signed_telnyx_webhook
+    # Exercise the explicitly configured legacy direct-media mode, not the universal IVR menu.
+    env.config.call_policy = {"ivr_enabled": False}
     env.settings.telnyx_media_enabled = True; env.settings.telnyx_media_inbound_enabled = True
     env.settings.telnyx_media_stream_base_url = "wss://api.example.test/api/v1/voice/telnyx/media"
     env.settings.openai_api_key = "fake-audio-key"; env.settings.voice_realtime_supported_locales = ["fr"]
@@ -1403,6 +1407,8 @@ def test_local_media_inbound_answers_then_streams_without_retell_or_caller_auth(
 
 def test_sandbox_media_start_failure_requests_hangup_and_never_claims_ended(signed_telnyx_webhook, monkeypatch, caplog):
     env = signed_telnyx_webhook
+    # Validate direct media start failure independently of the two-option IVR menu.
+    env.config.call_policy = {"ivr_enabled": False}
     env.settings.environment = "sandbox"
     env.settings.telnyx_media_enabled = True
     env.settings.telnyx_media_inbound_enabled = True
@@ -1500,9 +1506,12 @@ def test_calls_below_the_concurrency_limit_are_answered(signed_telnyx_webhook):
 
 def test_exhausted_phone_announces_unavailable_without_starting_ai_and_handles_replays(signed_telnyx_webhook):
     from backend.app.models import TenantAICreditBalance
+    from payments.plans import get_plan
     env = signed_telnyx_webhook
     env.settings.retell_api_key = "test-retell-key"
-    env.session.add(TenantAICreditBalance(company_id=env.company.id, monthly_period="2026-10", monthly_used=20000, purchased_balance=0))
+    current_period = datetime.now(timezone.utc).strftime("%Y-%m")
+    allowance = get_plan(env.company.subscription_plan).monthly_ai_credits or 25_000
+    env.session.add(TenantAICreditBalance(company_id=env.company.id, monthly_period=current_period, monthly_used=allowance, purchased_balance=0))
     env.session.commit()
     initiated = env.event()
     result = env.send(initiated)

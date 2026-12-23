@@ -93,6 +93,24 @@ class Settings(BaseSettings):
         le=200,
         alias="CONNECTOR_AI_EVALUATION_BATCH_SIZE",
     )
+    connector_ai_evaluation_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        alias="CONNECTOR_AI_EVALUATION_MAX_ATTEMPTS",
+        description="Claims allowed per evaluation before it is parked as dead_letter.",
+    )
+    connector_ai_evaluation_backoff_seconds: int = Field(
+        default=300,
+        ge=0,
+        alias="CONNECTOR_AI_EVALUATION_BACKOFF_SECONDS",
+        description="Base delay after a failed evaluation; doubles per attempt (capped at 6 hours).",
+    )
+    connector_ai_scheduler_enabled: bool = Field(
+        default=True,
+        alias="CONNECTOR_AI_SCHEDULER_ENABLED",
+        description="Kill switch of the Connector AI cron. false: the route claims nothing.",
+    )
     connector_ai_scheduler_token: str = Field(
         default="",
         alias="CONNECTOR_AI_SCHEDULER_TOKEN",
@@ -101,18 +119,85 @@ class Settings(BaseSettings):
         default="",
         alias="CONNECTOR_AI_SCHEDULER_URL",
     )
+    commerce_reconciliation_enabled: bool = Field(
+        default=True,
+        alias="COMMERCE_RECONCILIATION_ENABLED",
+        description="Kill switch of the commerce reconciliation cron. false: the route claims nothing.",
+    )
+    commerce_reconciliation_company_opt_in: bool | None = Field(
+        default=None,
+        alias="COMMERCE_RECONCILIATION_COMPANY_OPT_IN",
+        description=(
+            "true: only companies listed in company_scheduler_opt_ins are reconciled. "
+            "Unset: required in sandbox/staging, not required elsewhere."
+        ),
+    )
+    commerce_reconciliation_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        alias="COMMERCE_RECONCILIATION_MAX_ATTEMPTS",
+        description="Consecutive failed reconciliations before a connection is parked.",
+    )
+    commerce_reconciliation_backoff_seconds: int = Field(
+        default=900,
+        ge=0,
+        alias="COMMERCE_RECONCILIATION_BACKOFF_SECONDS",
+        description="Base delay after a failed reconciliation; doubles per failure (capped at 6 hours).",
+    )
+    commerce_reconciliation_batch_size: int = Field(
+        default=25,
+        ge=1,
+        le=500,
+        alias="COMMERCE_RECONCILIATION_BATCH_SIZE",
+        description="Maximum connections reconciled by one cron run.",
+    )
     commerce_reconciliation_scheduler_url: str = Field(
         default="",
         alias="COMMERCE_RECONCILIATION_SCHEDULER_URL",
     )
+    platform_reconciliation_enabled: bool = Field(
+        default=False,
+        alias="PLATFORM_RECONCILIATION_ENABLED",
+    )
+    platform_reconciliation_interval_seconds: int = Field(
+        default=3600,
+        ge=60,
+        alias="PLATFORM_RECONCILIATION_INTERVAL_SECONDS",
+    )
+    platform_reconciliation_initial_delay_seconds: float = Field(
+        default=30.0,
+        ge=0,
+        alias="PLATFORM_RECONCILIATION_INITIAL_DELAY_SECONDS",
+    )
+    platform_health_probe_enabled: bool = Field(
+        default=False,
+        alias="PLATFORM_HEALTH_PROBE_ENABLED",
+    )
+    platform_health_probe_interval_seconds: int = Field(
+        default=300,
+        ge=60,
+        alias="PLATFORM_HEALTH_PROBE_INTERVAL_SECONDS",
+    )
+    platform_health_probe_initial_delay_seconds: float = Field(
+        default=20.0,
+        ge=0,
+        alias="PLATFORM_HEALTH_PROBE_INITIAL_DELAY_SECONDS",
+    )
+    platform_health_retention_days: int = Field(
+        default=90,
+        ge=7,
+        le=400,
+        alias="PLATFORM_HEALTH_RETENTION_DAYS",
+    )
     llm_provider: str = Field(default="openai", alias="LLM_PROVIDER")
-    llm_model: str = Field(default="gpt-4o-mini", alias="LLM_MODEL")
+    llm_model: str = Field(default="gpt-6.2-sol", alias="LLM_MODEL")
     # Chaque fournisseur IA a son propre espace de noms de modèles (les modèles
     # OpenAI ne sont pas valides pour Anthropic ou Gemini, et inversement) —
     # `llm_model` reste le défaut/rétrocompatible pour le fournisseur unique
     # (Phase 28), mais le Resilient AI Gateway (Phase 32) utilise ces valeurs
     # spécifiques par fournisseur pour éviter les erreurs "modèle inconnu".
-    openai_model: str = Field(default="gpt-4o-mini", alias="OPENAI_MODEL")
+    openai_model: str = Field(default="gpt-6.2-sol", alias="OPENAI_MODEL")
     anthropic_model: str = Field(default="claude-sonnet-4-6", alias="ANTHROPIC_MODEL")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     vertex_enabled: bool = Field(default=False, alias="VERTEX_ENABLED")
@@ -136,8 +221,26 @@ class Settings(BaseSettings):
     auth_jwt_algorithm: str = Field(default="HS256", alias="AUTH_JWT_ALGORITHM")
     auth_jwt_issuer: str = Field(default="avenqo-api", alias="AUTH_JWT_ISSUER")
     auth_jwt_audience: str = Field(default="avenqo-clients", alias="AUTH_JWT_AUDIENCE")
+    # Shared secret that lets the first-party BFF assert a client IP. Empty means
+    # forwarded IP headers are ignored and rate limits use the TCP peer.
+    bff_client_ip_secret: str = Field(default="", alias="AVENQO_BFF_CLIENT_IP_SECRET")
     auth_cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
     frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
+    city_geocoding_enabled: bool = Field(default=False, alias="CITY_GEOCODING_ENABLED")
+    city_geocoding_url: str = Field(
+        default="https://nominatim.openstreetmap.org/search",
+        alias="CITY_GEOCODING_URL",
+    )
+    city_geocoding_user_agent: str = Field(
+        default="Avenqo-Sandbox/1.0 (support@avenqo.ca)",
+        alias="CITY_GEOCODING_USER_AGENT",
+    )
+    city_geocoding_timeout_seconds: float = Field(
+        default=8.0,
+        ge=1.0,
+        le=20.0,
+        alias="CITY_GEOCODING_TIMEOUT_SECONDS",
+    )
 
     def public_api_origin(self) -> str:
         """Canonical public API origin for this environment. Never logs secrets."""
@@ -153,6 +256,11 @@ class Settings(BaseSettings):
     email_provider: str = Field(default="smtp", alias="EMAIL_PROVIDER")
     sandbox_allow_external_email: bool = Field(default=False, alias="SANDBOX_ALLOW_EXTERNAL_EMAIL")
     sandbox_email_capture_enabled: bool = Field(default=False, alias="SANDBOX_EMAIL_CAPTURE_ENABLED")
+    sandbox_approved_email_recipients: str = Field(
+        default="",
+        alias="SANDBOX_APPROVED_EMAIL_RECIPIENTS",
+        description="Comma-separated sandbox addresses allowed to receive real transactional email.",
+    )
     sandbox_commerce_sync_enabled: bool = Field(default=False, alias="SANDBOX_COMMERCE_SYNC_ENABLED")
     email_api_key: str | None = Field(default=None, alias="EMAIL_API_KEY")
     email_from_email: str = Field(default="noreply@avenqo.ca", alias="EMAIL_FROM_EMAIL")
@@ -166,13 +274,26 @@ class Settings(BaseSettings):
     avenqo_owner_notification_email: str | None = Field(default=None, alias="AVENQO_OWNER_NOTIFICATION_EMAIL")
     stripe_secret_key: str | None = Field(default=None, alias="STRIPE_SECRET_KEY")
     stripe_automatic_tax_enabled: bool = Field(default=False, alias="STRIPE_AUTOMATIC_TAX_ENABLED")
+    stripe_live_credit_packs_enabled: bool = Field(
+        default=False,
+        alias="STRIPE_LIVE_CREDIT_PACKS_ENABLED",
+        description="Explicit commercial authorization gate required before selling AI credit packs in Stripe LIVE / Production mode.",
+    )
     stripe_webhook_secret: str | None = Field(default=None, alias="STRIPE_WEBHOOK_SECRET")
     stripe_price_base: str | None = Field(default=None, alias="STRIPE_PRICE_BASE")
     stripe_price_demo: str | None = Field(default=None, alias="STRIPE_PRICE_DEMO")
     stripe_price_professional: str | None = Field(default=None, alias="STRIPE_PRICE_PROFESSIONAL")
-    stripe_prices_by_currency: dict[str, dict[str, str]] = Field(
+    stripe_price_base_annual: str | None = Field(default=None, alias="STRIPE_PRICE_BASE_ANNUAL")
+    stripe_price_professional_annual: str | None = Field(default=None, alias="STRIPE_PRICE_PROFESSIONAL_ANNUAL")
+    stripe_prices_by_currency: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
         default_factory=dict,
         alias="STRIPE_PRICES_BY_CURRENCY",
+    )
+    # Historical Stripe prices are recognized on incoming webhooks only.
+    # They must never be selected by a new checkout.
+    stripe_legacy_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
+        default_factory=dict,
+        alias="STRIPE_LEGACY_PLAN_PRICES",
     )
     stripe_price_credit_demo: str | None = Field(default=None, alias="STRIPE_PRICE_CREDIT_DEMO")
     stripe_price_credit_professional: str | None = Field(
@@ -200,6 +321,10 @@ class Settings(BaseSettings):
         alias="STRIPE_PRICE_CREDIT_PROFESSIONAL_25000",
     )
     stripe_price_enterprise: str | None = Field(default=None, alias="STRIPE_PRICE_ENTERPRISE")
+    stripe_addon_prices: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
+        default_factory=dict,
+        alias="STRIPE_ADDON_PRICES",
+    )
     connector_encryption_keys: Annotated[List[str], NoDecode] = Field(
         default_factory=list,
         alias="CONNECTOR_ENCRYPTION_KEYS",
@@ -275,7 +400,18 @@ class Settings(BaseSettings):
     voice_provisioning_worker_enabled: bool = Field(default=False, alias="VOICE_PROVISIONING_WORKER_ENABLED")
     voice_certified_realtime_locales: list[str] = Field(default_factory=list, alias="VOICE_CERTIFIED_REALTIME_LOCALES")
     voice_approved_realtime_models: list[str] = Field(default_factory=list, alias="VOICE_APPROVED_REALTIME_MODELS")
-    voice_realtime_model: str | None = Field(default="gpt-realtime-2.1", alias="VOICE_REALTIME_MODEL")
+    voice_realtime_model: str | None = Field(default="gpt-live-1", alias="VOICE_REALTIME_MODEL")
+    voice_realtime_fallback_model: str = Field(default="gpt-realtime-2.1", alias="VOICE_REALTIME_FALLBACK_MODEL")
+    voice_reasoning_model: str = Field(default="gpt-6.2-astra", alias="VOICE_REASONING_MODEL")
+    voice_reasoning_effort: str = Field(default="medium", alias="VOICE_REASONING_EFFORT")
+    voice_standard_reasoning_model: str = Field(default="gpt-6.2-sol", alias="VOICE_STANDARD_REASONING_MODEL")
+    voice_architecture_mode: str = Field(default="hybrid_realtime_central", alias="VOICE_ARCHITECTURE_MODE")
+    voice_allow_astra_escalation: bool = Field(default=False, alias="VOICE_ALLOW_ASTRA_ESCALATION")
+    ai_upgrade_legacy_openai_model_in_sandbox: bool = Field(
+        default=True,
+        alias="AI_UPGRADE_LEGACY_OPENAI_MODEL_IN_SANDBOX",
+    )
+    voice_ai_coach_enabled: bool = Field(default=True, alias="VOICE_AI_COACH_ENABLED")
     gemini_live_model: str = Field(default="gemini-3.8-live", alias="GEMINI_LIVE_MODEL")
     gemini_live_voice: str = Field(default="Aoede", alias="GEMINI_LIVE_VOICE")
     gemini_live_extended_thinking_model: str = Field(
@@ -309,6 +445,11 @@ class Settings(BaseSettings):
 
     voice_pin_max_attempts: int = Field(default=5, ge=3, le=10, alias="VOICE_PIN_MAX_ATTEMPTS")
     voice_pin_lockout_seconds: int = Field(default=900, ge=60, le=86400, alias="VOICE_PIN_LOCKOUT_SECONDS")
+    voice_tenant_max_total_auth_per_window: int = Field(default=120, ge=10, le=5000, alias="VOICE_TENANT_MAX_TOTAL_AUTH_PER_WINDOW")
+    voice_tenant_max_failed_auth_per_window: int = Field(default=30, ge=5, le=500, alias="VOICE_TENANT_MAX_FAILED_AUTH_PER_WINDOW")
+    voice_tenant_auth_window_seconds: int = Field(default=60, ge=10, le=3600, alias="VOICE_TENANT_AUTH_WINDOW_SECONDS")
+    voice_pin_max_scan_candidates: int = Field(default=20, ge=1, le=100, alias="VOICE_PIN_MAX_SCAN_CANDIDATES")
+    redis_url: str | None = Field(default=None, alias="REDIS_URL")
     voice_shared_dispatcher_number: str = Field(default="+14386075438", alias="VOICE_SHARED_DISPATCHER_NUMBER")
     voice_routing_nip_max_attempts: int = Field(default=3, ge=1, le=10, alias="VOICE_ROUTING_NIP_MAX_ATTEMPTS")
     telnyx_webhook_max_age_seconds: int = Field(default=300, ge=30, le=3600, alias="TELNYX_WEBHOOK_MAX_AGE_SECONDS")
@@ -330,10 +471,15 @@ class Settings(BaseSettings):
     ai_max_tools_per_request: int = Field(default=8, ge=1, le=50, alias="AI_MAX_TOOLS_PER_REQUEST")
     ai_max_tool_result_chars: int = Field(default=8000, ge=500, alias="AI_MAX_TOOL_RESULT_CHARS")
     # Dérogations de quotas IA configurables par plan Avenqo (demo/professional/
-    # enterprise/custom_enterprise). L'allocation de crédits mensuelle vient du
+    # enterprise/custom_enterprise) et pour les essais via la clé "trial".
+    # L'allocation de crédits mensuelle vient du
     # catalogue commercial; ces valeurs permettent de la remplacer, ainsi que
     # les limites techniques des autres métriques.
     ai_quota_limits: dict[str, dict[str, int]] = Field(default_factory=dict, alias="AI_QUOTA_LIMITS")
+    # Essai gratuit de 7 jours (configurable, sans affecter les clients existants).
+    trial_duration_days: int = Field(default=7, ge=1, le=30, alias="TRIAL_DURATION_DAYS")
+    trial_ai_credits_base: int = Field(default=1500, ge=0, le=50000, alias="TRIAL_AI_CREDITS_BASE")
+    trial_ai_credits_professional: int = Field(default=5000, ge=0, le=100000, alias="TRIAL_AI_CREDITS_PROFESSIONAL")
     # Politique de fraîcheur des modèles/prédictions (Phase 31.1) : défaut TECHNIQUE
     # configurable (pas un engagement commercial) — voir backend/app/services/prediction_freshness.py.
     ai_freshness_stale_after_days: int = Field(default=7, ge=0, alias="AI_FRESHNESS_STALE_AFTER_DAYS")
@@ -423,6 +569,9 @@ class Settings(BaseSettings):
     rate_limit_webhook_per_minute: int = Field(default=120, ge=1, alias="RATE_LIMIT_WEBHOOK_PER_MINUTE")
     rate_limit_billing_per_minute: int = Field(default=20, ge=1, alias="RATE_LIMIT_BILLING_PER_MINUTE")
     rate_limit_admin_per_minute: int = Field(default=60, ge=1, alias="RATE_LIMIT_ADMIN_PER_MINUTE")
+    rate_limit_signing_challenge_per_minute: int = Field(
+        default=5, ge=1, alias="RATE_LIMIT_SIGNING_CHALLENGE_PER_MINUTE"
+    )
     rate_limit_default_per_minute: int = Field(default=120, ge=1, alias="RATE_LIMIT_DEFAULT_PER_MINUTE")
     db_pool_size: int = Field(default=10, ge=1, le=100, alias="AVENQO_DB_POOL_SIZE")
     db_max_overflow: int = Field(default=20, ge=0, le=100, alias="AVENQO_DB_MAX_OVERFLOW")
@@ -481,6 +630,44 @@ class Settings(BaseSettings):
     provider_contracts_published: bool = Field(default=False, alias="PROVIDER_CONTRACTS_PUBLISHED")
     # Independent release switch: provider verification alone never activates signatures.
     legal_signing_enabled: bool = Field(default=False, alias="LEGAL_SIGNING_ENABLED")
+
+    @field_validator("stripe_prices_by_currency", "stripe_addon_prices", mode="before")
+    @classmethod
+    def parse_stripe_prices_by_currency(cls, value: object) -> object:
+        """Tolerate missing or corrupted Railway JSON; fall back to STRIPE_PRICE_*."""
+
+        if value in (None, ""):
+            return {}
+        if isinstance(value, dict):
+            return value
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return {}
+            try:
+                parsed = json.loads(stripped)
+            except json.JSONDecodeError:
+                return {}
+            return parsed if isinstance(parsed, dict) else {}
+        return {}
+
+    @field_validator("stripe_legacy_plan_prices", mode="before")
+    @classmethod
+    def parse_stripe_legacy_plan_prices(cls, value: object) -> object:
+        if value in (None, ""):
+            return {}
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, dict):
+            raise ValueError("STRIPE_LEGACY_PLAN_PRICES must map price IDs to plan codes")
+        result: dict[str, str] = {}
+        for price_id, plan_code in value.items():
+            if not isinstance(price_id, str) or not price_id.startswith("price_"):
+                raise ValueError("Invalid legacy Stripe price ID")
+            if plan_code not in ("base", "demo", "professional"):
+                raise ValueError("Invalid legacy Stripe plan code")
+            result[price_id] = "base" if plan_code == "demo" else plan_code
+        return result
 
     @field_validator("cors_origins", "allowed_hosts", mode="before")
     @classmethod
@@ -648,6 +835,12 @@ class Settings(BaseSettings):
         return self.environment.lower() in {"production", "prod", "staging", "sandbox"}
 
     @property
+    def commerce_reconciliation_requires_company_opt_in(self) -> bool:
+        if self.commerce_reconciliation_company_opt_in is not None:
+            return self.commerce_reconciliation_company_opt_in
+        return self.environment.lower() in {"sandbox", "staging"}
+
+    @property
     def is_commerce_sync_allowed(self) -> bool:
         env = self.environment.lower()
         if env in {"production", "prod"}:
@@ -664,6 +857,27 @@ class Settings(BaseSettings):
         if env in {"sandbox", "staging"}:
             return self.sandbox_allow_external_email
         return True
+
+    def sandbox_email_allowlist(self) -> set[str]:
+        return {
+            part.strip().lower()
+            for part in (self.sandbox_approved_email_recipients or "").split(",")
+            if part.strip() and "@" in part
+        }
+
+    def is_sandbox_email_recipient_approved(self, email: str) -> bool:
+        """Sandbox may send real mail only to explicitly approved test recipients."""
+        env = self.environment.lower()
+        if env in {"production", "prod"}:
+            return True
+        if env not in {"sandbox", "staging"}:
+            return True
+        if not self.is_external_email_allowed:
+            return False
+        approved = self.sandbox_email_allowlist()
+        if not approved:
+            return False
+        return (email or "").strip().lower() in approved
 
     @property
     def email_delivery_configured(self) -> bool:
@@ -780,7 +994,15 @@ class Settings(BaseSettings):
     def app_title(self) -> str:
         return self.app_name
 
-    def stripe_price_id(self, plan_code: str, currency_code: str | None = None) -> str | None:
+    def stripe_price_id(self, plan_code: str, currency_code: str | None = None, interval: str = "month") -> str | None:
+        if interval == "year":
+            normalized_plan = plan_code.strip().lower()
+            if normalized_plan == "demo":
+                normalized_plan = "base"
+            return {
+                "base": self.stripe_price_base_annual,
+                "professional": self.stripe_price_professional_annual,
+            }.get(normalized_plan)
         currency = (currency_code or "USD").strip().upper()
         normalized_plan = plan_code.strip().lower()
         if normalized_plan == "demo":
@@ -807,11 +1029,29 @@ class Settings(BaseSettings):
             base_price: "base",
             self.stripe_price_demo: "base",
             self.stripe_price_professional: "professional",
+            self.stripe_price_base_annual: "base",
+            self.stripe_price_professional_annual: "professional",
         }
         for plans in self.stripe_prices_by_currency.values():
             for plan_code, configured_price_id in plans.items():
                 prices[configured_price_id] = "base" if plan_code == "demo" else plan_code
-        return prices.get(price_id)
+        return prices.get(price_id) or self.stripe_legacy_plan_prices.get(price_id)
+
+    def stripe_addon_price_id(self, addon_code: str, interval: str = "month") -> str | None:
+        configured = self.stripe_addon_prices.get(addon_code) or self.stripe_addon_prices.get(addon_code.lower())
+        if not isinstance(configured, dict):
+            return None
+        key = "year" if interval == "year" else "month"
+        price_id = configured.get(key) or configured.get("one_time")
+        return str(price_id) if price_id else None
+
+    def stripe_addon_code(self, price_id: str) -> str | None:
+        for addon_code, configured in self.stripe_addon_prices.items():
+            if not isinstance(configured, dict):
+                continue
+            if price_id in {str(value) for value in configured.values() if value}:
+                return str(addon_code)
+        return None
 
     def stripe_credit_price_id(self, pack_code: str) -> str | None:
         return {
@@ -856,4 +1096,3 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
-

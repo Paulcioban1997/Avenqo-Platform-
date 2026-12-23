@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
+from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from shared.ai_engine.dataset_management.types import (
@@ -50,13 +51,13 @@ class DatasetManagementService:
                     )
                 )
 
-            if len({repr(value) for value in present}) < len(present):
-                duplicate_rows += 1
-
+        # Exact full-row duplicates only. Repeated values inside a single column
+        # (e.g. many lines of the same Order ID) are normal business grain, not defects.
         duplicate_fingerprints = Counter(repr(sorted(row.items())) for row in materialized)
-        duplicate_rows += sum(count - 1 for count in duplicate_fingerprints.values())
+        duplicate_rows = sum(count - 1 for count in duplicate_fingerprints.values())
 
         total_cells = max(len(materialized) * len(column_names), 1)
+        # Exact duplicate rows penalize once per duplicated row, not once per cell.
         error_cells = missing_values + duplicate_rows
         quality_score = max(0.0, min(1.0, round(1 - (error_cells / total_cells), 4)))
 
@@ -84,10 +85,17 @@ class DatasetManagementService:
         module_code: str,
         filename: str,
         source_uri: str,
-        content: bytes,
+        content: bytes | Path,
         metadata: Mapping[str, Any] | None = None,
     ) -> DatasetVersionRecord:
-        checksum = hashlib.sha256(content).hexdigest()
+        if isinstance(content, Path):
+            h = hashlib.sha256()
+            with open(content, "rb") as f:
+                while chunk := f.read(65536):
+                    h.update(chunk)
+            checksum = h.hexdigest()
+        else:
+            checksum = hashlib.sha256(content).hexdigest()
         version_label = f"v{version_number}"
         return DatasetVersionRecord(
             dataset_id=dataset_id,

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "environment": "sandbox",
+  "baseline_sha": "a527feeadb58fcf78a167736a3f7c618f1fd8bfd",
+  "catalogs": {"countries_expected": 49, "locales_expected": 44, "official_source_audit": "pending"},
+  "coverage": [
+    {"jurisdiction": "CA-QC", "priority": 1, "existing_preparatory_documents": true, "official_template_validation": "pending", "electronic_filing": false, "professional_review_required": true},
+    {"jurisdiction": "CA", "priority": 1, "official_template_validation": "pending", "electronic_filing": false},
+    {"jurisdiction": "US", "priority": 2, "official_template_validation": "pending", "electronic_filing": false},
+    {"jurisdiction": "FR", "priority": 2, "official_template_validation": "pending", "electronic_filing": false},
+    {"jurisdiction": "RO", "priority": 2, "official_template_validation": "pending", "electronic_filing": false}
+  ],
+  "other_jurisdictions": "catalog_presence_is_not_verified_fiscal_coverage"
+}

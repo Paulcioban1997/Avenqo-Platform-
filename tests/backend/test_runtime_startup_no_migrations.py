@@ -42,6 +42,9 @@ def test_production_lifespan_never_calls_create_database_tables(monkeypatch):
             mock_s.db_max_overflow = 5
             mock_s.voice_commercial_enabled = False
             mock_s.voice_provisioning_worker_enabled = False
+            mock_s.platform_reconciliation_enabled = False
+            mock_s.platform_health_probe_enabled = False
+            mock_s.backup_scheduled_enabled = False
             mock_s.app_name = "Avenqo"
             mock_s.app_version = "0.1.0"
             mock_settings.return_value = mock_s

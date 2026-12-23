@@ -1,8 +1,9 @@
 """Politique de quotas d'usage IA Avenqo, par plan d'abonnement.
 
 Les dérogations sont configurables avec la variable d'environnement
-`AI_QUOTA_LIMITS` (JSON) et ne contiennent aucune valeur commerciale codée
-en dur. Une valeur absente reste `None`; `AIUsageService` peut alors appliquer
+`AI_QUOTA_LIMITS` (JSON), y compris la clé spéciale ``trial`` pour les comptes
+Stripe en essai, et ne contiennent aucune valeur commerciale codée en dur.
+Une valeur absente reste `None`; `AIUsageService` peut alors appliquer
 l'allocation mensuelle du catalogue pour `monthly_ai_requests`. Les autres
 métriques restent non plafonnées tant qu'elles ne sont pas configurées.
 

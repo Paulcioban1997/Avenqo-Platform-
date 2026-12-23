@@ -33,6 +33,7 @@ import { creditBalanceViewModel } from "@/lib/credit-balance";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
+import { formatTrialCountdown } from "@/lib/billing/trial-countdown";
 
 interface ModuleEntitlementItem {
   key: string;
@@ -68,6 +69,8 @@ interface SubscriptionInfo {
   billing_frequency?: string;
   currency?: string;
   stripe_subscription_linked?: boolean;
+  entitlement_status?: string | null;
+  stripe_payment_status?: string | null;
   company_name?: string;
   payment_method?: PaymentMethodSummary | null;
 }
@@ -82,6 +85,12 @@ interface AICreditBalance {
   purchased_remaining?: number;
   total_available?: number;
   total_remaining?: number;
+  reserved_credits?: number;
+  available_credits?: number;
+  consumed_percent?: number | null;
+  remaining_percent?: number | null;
+  billing_period_end?: string;
+  alert_level?: number | null;
 }
 
 interface CreditPack {
@@ -125,6 +134,7 @@ interface InvoiceItem {
   period_end?: string;
   invoice_pdf?: string | null;
   hosted_invoice_url?: string | null;
+  stripe_confirmed?: boolean | null;
 }
 
 export function BillingView() {
@@ -138,6 +148,7 @@ export function BillingView() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -203,8 +214,8 @@ export function BillingView() {
       ]);
       if (version !== requestVersion.current) return;
 
-      if (!subRes?.ok || !credRes?.ok || !userRes?.ok) throw new Error("unavailable");
-      if (!packRes?.ok || !invRes?.ok || !entRes?.ok) setActionError(companyTranslations.billingUnavailable);
+      if (!credRes?.ok || !userRes?.ok) throw new Error("unavailable");
+      if (!subRes?.ok || !packRes?.ok || !invRes?.ok || !entRes?.ok) setActionError(companyTranslations.billingUnavailable);
       if (subRes && subRes.ok) {
         const subData = await subRes.json();
         setSubscription(subData);
@@ -289,6 +300,21 @@ export function BillingView() {
     });
     return () => { requestVersion.current++; };
   }, [loadData, identity?.company.id]);
+
+  useEffect(() => {
+    if (
+      !subscription.stripe_subscription_linked
+      || subscription.stripe_payment_status !== "trialing"
+      || !subscription.current_period_end
+    ) return;
+
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    subscription.current_period_end,
+    subscription.stripe_payment_status,
+    subscription.stripe_subscription_linked,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -381,17 +407,8 @@ export function BillingView() {
       setActionError(companyTranslations.billingUnavailable);
       return;
     }
-    const code = (subscription.plan_code || "").toLowerCase();
-    // Anti-double-subscription protection: an active Professional subscriber NEVER checks out again
-    if (code === "professional") {
-      void handleOpenStripePortal();
-      return;
-    }
-    if (code === "demo" || code === "base") {
-      setIsUpgradeModalOpen(true);
-    } else {
-      void handleOpenStripePortal();
-    }
+    // Real Stripe subscription → Customer Portal; otherwise sandbox Checkout via /portal.
+    void handleOpenStripePortal();
   };
 
   const handleSubscribeToBase = async () => {
@@ -534,7 +551,9 @@ export function BillingView() {
       const a = document.createElement("a");
       a.href = url;
       const num = invoice.number || invoice.id.slice(0, 8);
-      a.download = `facture-avenqo-${testDocument ? "TEST-" : ""}${num}.${format}`;
+      a.download = format === "pdf" && !testDocument
+        ? `copie-avenqo-${num}.pdf`
+        : `facture-avenqo-${testDocument ? "TEST-" : ""}${num}.${format}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -550,37 +569,59 @@ export function BillingView() {
   };
 
   const creditView = creditBalanceViewModel(credits);
-  const monthlyAlloc = credits.monthly_included ?? credits.monthly_allocation ?? creditView.monthlyAllocation ?? (subscription.plan_code === "professional" ? 20000 : 6500);
-  const monthlyUsed = credits.monthly_used ?? creditView.used ?? 0;
-  const monthlyRem = credits.monthly_remaining ?? (monthlyAlloc !== null ? Math.max(0, monthlyAlloc - monthlyUsed) : null);
+  const monthlyAlloc = credits.monthly_included ?? credits.monthly_allocation ?? creditView.monthlyAllocation ?? null;
+  const monthlyUsed = credits.monthly_used ?? creditView.used ?? null;
+  const monthlyRem = credits.monthly_remaining ?? (monthlyAlloc !== null && monthlyUsed !== null ? Math.max(0, monthlyAlloc - monthlyUsed) : null);
   const purchasedRem = credits.purchased_remaining ?? credits.purchased_total_available ?? creditView.purchasedRemaining ?? 0;
-  const totalAvail = credits.total_remaining ?? ((monthlyRem ?? 0) + purchasedRem);
-  const progressPercent = monthlyAlloc && monthlyRem !== null
-    ? Math.min(100, Math.max(0, Math.round((monthlyRem / monthlyAlloc) * 100)))
-    : 0;
+  const reservedCredits = credits.reserved_credits ?? 0;
+  const totalAvail = credits.available_credits ?? credits.total_available ?? creditView.remaining;
+  const consumedPercent = credits.consumed_percent ?? (monthlyAlloc && monthlyUsed !== null ? Math.round((monthlyUsed / monthlyAlloc) * 1000) / 10 : null);
+  const remainingPercent = credits.remaining_percent ?? null;
+  const progressPercent = remainingPercent === null ? 0 : Math.min(100, Math.max(0, remainingPercent));
 
   const totalHistoryPages = Math.ceil(historyTotal / historyPageSize) || 1;
 
-  const statusLabel =
-    subscription.status === "active"
-      ? "Actif"
-      : subscription.status === "trialing"
-      ? "Essai"
-      : subscription.status === "past_due"
+  const stripeLinked = Boolean(subscription.stripe_subscription_linked);
+  const paymentStatus = subscription.stripe_payment_status || (stripeLinked ? subscription.status : "unlinked");
+  const trialCountdown = paymentStatus === "trialing"
+    ? formatTrialCountdown(subscription.current_period_end, now, locale)
+    : null;
+  const formatStripeDate = (value?: string | null) => {
+    if (!value) return null;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return null;
+    // Stripe billing periods are UTC instants; render the UTC calendar day to match Stripe.
+    return parsed.toLocaleDateString(locale, {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+  };
+  const statusLabel = !stripeLinked
+    ? (locale.startsWith("fr") ? "Plan local — Stripe non lié" : "Local plan — Stripe unlinked")
+    : paymentStatus === "active"
+      ? (locale.startsWith("fr") ? "Actif (Stripe)" : "Active (Stripe)")
+      : paymentStatus === "trialing"
+      ? invoiceTranslations.statusTrialing
+      : paymentStatus === "past_due"
       ? "Paiement en retard"
-      : subscription.status === "canceled"
+      : paymentStatus === "canceled"
       ? "Annulé"
-      : subscription.status === "canceling_at_period_end" ? "Annulation en fin de période"
-      : subscription.status === "inactive" ? "Inactif" : "—";
+      : paymentStatus === "canceling_at_period_end"
+      ? "Annulation en fin de période"
+      : paymentStatus === "inactive"
+      ? "Inactif"
+      : "—";
 
   const statusColor =
-    subscription.status === "active"
+    stripeLinked && paymentStatus === "active"
       ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-      : subscription.status === "trialing"
+      : stripeLinked && paymentStatus === "trialing"
       ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-      : subscription.status === "past_due"
+      : paymentStatus === "past_due"
       ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
-      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+      : "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300";
 
   if (loadError) return <div role="alert" className="mx-auto max-w-6xl rounded-2xl border border-rose-400 p-6">
     <p>{companyTranslations.billingUnavailable}</p>
@@ -610,6 +651,16 @@ export function BillingView() {
       </div>
 
       {/* Notifications */}
+      {!stripeLinked && (
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-200 dark:border-white/[0.08] flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+          <AlertCircle size={16} className="shrink-0 text-[#0076FF]" />
+          <span>
+            {locale.startsWith("fr")
+              ? "Le plan et les modules locaux restent actifs. Aucun abonnement Stripe test n’est lié : utilisez Gérer l’abonnement pour ouvrir Checkout (après acceptation SaaS) ou le portail client s’il existe déjà."
+              : "Local plan and modules stay active. No Stripe test subscription is linked: use Manage subscription to open Checkout (after SaaS acceptance) or the customer portal if one already exists."}
+          </span>
+        </div>
+      )}
       {actionError && (
         <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-300">
           <AlertCircle size={16} className="shrink-0 text-amber-600 dark:text-amber-400" />
@@ -660,6 +711,9 @@ export function BillingView() {
             <div className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1 capitalize">
               {subscription.plan_code === "enterprise" ? "" : "/ mois"}
             </div>
+            <a href="/billing/customize" className="text-xs text-[#0076FF] underline">
+              {locale.startsWith("fr") ? "Personnaliser mon abonnement" : "Customize my subscription"}
+            </a>
           </div>
 
           <div>
@@ -668,17 +722,25 @@ export function BillingView() {
               <Calendar size={14} className="text-slate-400" />
               <span>
                 {subscription.stripe_subscription_linked && subscription.current_period_end
-                  ? new Date(subscription.current_period_end).toLocaleDateString(locale, {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })
+                  ? formatStripeDate(subscription.current_period_end)
                   : t.shell.stripeNotLinked}
               </span>
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
               {billingTranslations.billingPeriod}: {credits.billing_period || "—"}
             </div>
+            {trialCountdown !== null && subscription.current_period_end && (
+              <div className="mt-1 text-[11px] font-semibold text-blue-600 dark:text-[#00D4FF]">
+                <span>{invoiceTranslations.statusTrialing}: </span>
+                <time
+                  dateTime={subscription.current_period_end}
+                  aria-label={`${invoiceTranslations.statusTrialing}: ${formatStripeDate(subscription.current_period_end)}`}
+                  role="timer"
+                >
+                  {trialCountdown}
+                </time>
+              </div>
+            )}
           </div>
 
           <div>
@@ -689,6 +751,10 @@ export function BillingView() {
                 <span>
                   {subscription.payment_method.brand} •••• {subscription.payment_method.last4}
                 </span>
+              ) : stripeLinked ? (
+                <span className="text-slate-500 dark:text-slate-400 text-xs">
+                  {locale.startsWith("fr") ? "Carte gérée via Stripe" : "Card managed in Stripe"}
+                </span>
               ) : (
                 <span className="text-slate-400 dark:text-slate-500 text-xs">{companyTranslations.billingPortalButton}</span>
               )}
@@ -696,7 +762,9 @@ export function BillingView() {
             <div className="text-[11px] text-slate-400 mt-1">
               {subscription.payment_method
                 ? `Exp: ${String(subscription.payment_method.exp_month).padStart(2, "0")}/${subscription.payment_method.exp_year}`
-                : t.shell.stripeNotLinked}
+                : stripeLinked
+                  ? (locale.startsWith("fr") ? "Portail client disponible" : "Customer portal available")
+                  : t.shell.stripeNotLinked}
             </div>
           </div>
         </div>
@@ -818,7 +886,8 @@ export function BillingView() {
               </p>
             </div>
             <button
-              onClick={() => setIsEnterpriseModalOpen(true)}
+              type="button"
+              onClick={() => document.getElementById("tenant-invoices")?.scrollIntoView({ behavior: "smooth", block: "start" })}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold shrink-0 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
             >
               <span>{companyTranslations.billingInvoicesTitle}</span>
@@ -898,6 +967,15 @@ export function BillingView() {
             </div>
           </div>
 
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-100 dark:border-white/[0.06]">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
+              {locale.startsWith("fr") ? "Réservés" : "Reserved"}
+            </div>
+            <div className="text-xl font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-1.5">
+              {reservedCredits.toLocaleString()}
+            </div>
+          </div>
+
           <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-[#172652] border border-blue-100 dark:border-[#0076FF]/30 col-span-2 sm:col-span-1">
             <div className="text-[11px] font-semibold text-blue-700 dark:text-[#00D4FF]">
               {billingTranslations.totalRemaining}
@@ -922,8 +1000,16 @@ export function BillingView() {
                 .replace("{used}", monthlyUsed?.toLocaleString(locale) ?? "—")
                 .replace("{included}", monthlyAlloc?.toLocaleString(locale) ?? "—")}
             </span>
-            <span className="font-bold text-slate-700 dark:text-slate-300">{progressPercent} %</span>
+            <span className="font-bold text-slate-700 dark:text-slate-300">
+              {remainingPercent === null ? "—" : `${remainingPercent} % ${locale.startsWith("fr") ? "restants" : "remaining"}`}
+              {consumedPercent === null ? "" : ` · ${consumedPercent} % ${locale.startsWith("fr") ? "consommés" : "used"}`}
+            </span>
           </div>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            {locale.startsWith("fr") ? "Renouvellement" : "Renewal"}: {credits.billing_period_end ? new Date(credits.billing_period_end).toLocaleDateString(locale) : "—"}
+            {" · "}
+            <a href="/credits" className="underline">{locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage"}</a>
+          </p>
         </div>
       </div>
 
@@ -992,7 +1078,7 @@ export function BillingView() {
                     />
                   </div>
                   <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 text-right">
-                    {item.percentage}% {billingTranslations.totalRemaining}
+                    {item.percentage}% {locale.startsWith("fr") ? "de la consommation" : "of usage"}
                   </div>
                 </div>
               </div>
@@ -1137,7 +1223,7 @@ export function BillingView() {
       </div>
 
       {/* 6. FACTURES (Invoices Table & Real PDF Download) */}
-      <div className="space-y-3 pt-4">
+      <div id="tenant-invoices" className="space-y-3 pt-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold text-slate-900 dark:text-[#F4F7FB]">
@@ -1154,7 +1240,6 @@ export function BillingView() {
                 "{count}",
                 invoices.length.toLocaleString(locale),
               )}
-              {testDocuments.length > 0 && ` · ${testDocuments.length} ${locale.startsWith("fr") ? "facture(s) de test" : "test invoice(s)"}`}
             </span>
           </div>
         </div>
@@ -1184,13 +1269,15 @@ export function BillingView() {
                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
                   {invoices.map((inv) => {
                     const invNumber = inv.number || "—";
-                    const dateStr = inv.issued_at ? inv.issued_at.slice(0, 10) : "—";
+                    const dateStr = formatStripeDate(inv.issued_at) || (inv.issued_at ? inv.issued_at.slice(0, 10) : "—");
                     const periodStr =
                       inv.period_start && inv.period_end
-                        ? `${inv.period_start.slice(0, 7)}`
+                        ? `${formatStripeDate(inv.period_start) || inv.period_start.slice(0, 10)} → ${formatStripeDate(inv.period_end) || inv.period_end.slice(0, 10)}`
                         : "Courante";
                     const amountStr = `${((inv.total || 0) / 100).toFixed(2)} ${(inv.currency || "CAD").toUpperCase()}`;
-                    const isPaid = (inv.status || "").toLowerCase() === "paid";
+                    const localPaid = (inv.status || "").toLowerCase() === "paid";
+                    const isPaid = inv.stripe_confirmed === true;
+                    const unconfirmed = localPaid && !isPaid;
 
                     return (
                       <tr
@@ -1223,20 +1310,31 @@ export function BillingView() {
                             }`}
                           >
                             <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                            {isPaid ? invoiceTranslations.invoicePaid : inv.status === "open" ? invoiceTranslations.invoiceOpen : inv.status}
+                            {isPaid ? invoiceTranslations.invoicePaid : unconfirmed ? (locale.startsWith("fr") ? "Non confirmée par Stripe" : "Not confirmed by Stripe") : inv.status === "open" ? invoiceTranslations.invoiceOpen : inv.status}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* Real PDF Download */}
+                            {inv.invoice_pdf && (
+                              <a
+                                href={inv.invoice_pdf}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={locale.startsWith("fr") ? "Original Stripe" : "Stripe original"}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0076FF] hover:bg-blue-100 dark:bg-[#111D3D] dark:text-[#00D4FF] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors"
+                              >
+                                <Download size={13} />
+                                <span>{locale.startsWith("fr") ? "Original Stripe" : "Stripe original"}</span>
+                              </a>
+                            )}
                             <button
                               onClick={() => handleDownloadInvoice(inv, "pdf")}
                               disabled={downloadingId === `${inv.id}-pdf`}
-                              title={`${invoiceTranslations.downloadPdf} — ${invoiceTranslations.officialInvoice}`}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0076FF] hover:bg-blue-100 dark:bg-[#111D3D] dark:text-[#00D4FF] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors cursor-pointer"
+                              title={locale.startsWith("fr") ? "Copie générée par AVENQO, distincte de l’original Stripe" : "AVENQO-generated copy, distinct from the Stripe original"}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#111D3D] dark:text-[#94A3B8] dark:hover:bg-[#172652] font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               <Download size={13} className={downloadingId === `${inv.id}-pdf` ? "animate-bounce" : ""} />
-                              <span>PDF Avenqo</span>
+                              <span>{locale.startsWith("fr") ? "Copie AVENQO" : "AVENQO copy"}</span>
                             </button>
                             {inv.hosted_invoice_url && <a href={inv.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#0076FF] underline">Stripe</a>}
 
@@ -1323,7 +1421,7 @@ export function BillingView() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/60 dark:border-white/[0.06] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 font-medium">{locale.startsWith("fr") ? "Prix de référence CAD" : "CAD reference price"}:</span>
-                <span className="text-base font-extrabold text-slate-900 dark:text-white">{new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(49.99)} / mois</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">{new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(89.99)} / mois</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500 font-medium">{billingTranslations.billingPeriod}:</span>

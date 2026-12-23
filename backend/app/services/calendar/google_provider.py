@@ -37,6 +37,12 @@ CALENDAR_SCOPES = [
 ]
 
 
+class _BytesResponse(BytesIO):
+    def __init__(self, initial_bytes: bytes, *, status: int) -> None:
+        super().__init__(initial_bytes)
+        self.status = status
+
+
 @asynccontextmanager
 async def _open_response(request, *, timeout):
     """Keep blocking urllib I/O off the API event loop, including body reads."""
@@ -53,10 +59,9 @@ async def _open_response(request, *, timeout):
 
     body, status, err = await asyncio.to_thread(read_response)
     if err is not None:
-        err._cached_body = body
+        setattr(err, "_cached_body", body)
         raise err
-    with BytesIO(body) as response:
-        response.status = status
+    with _BytesResponse(body, status=int(status)) as response:
         yield response
 
 

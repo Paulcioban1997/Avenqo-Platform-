@@ -1,0 +1,1235 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  Database,
+  Eye,
+  EyeOff,
+  Globe2,
+  Layers,
+  LoaderCircle,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+  User,
+  AlertCircle,
+} from "lucide-react";
+import { RegionLanguageSelector } from "@/components/region-language-selector";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { resolveLocaleCode } from "@/lib/i18n/locales";
+import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
+import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
+import {
+  companySectorLabel,
+  companySectorOptions,
+  companySubsectorOptions,
+  recommendedModulesForSectors,
+} from "@/lib/sectors/company-sectors";
+import { writeSignupIntent } from "@/lib/signup-intent";
+
+interface RegistrationPlan {
+  code: string;
+  name: string;
+  module_limit: number | null;
+  requires_sales_contact: boolean;
+  monthly_price_cad?: number | null;
+  annual_price_cad?: number | null;
+  monthly_price_usd: number | null;
+  modules: { key: string; display_name: string; description: string; selectable: boolean }[];
+}
+
+interface WizardDraft {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  companyName: string;
+  tradeName: string;
+  companyEmail: string;
+  logoDataUrl: string;
+  logoName: string;
+  country: string;
+  provinceState: string;
+  city: string;
+  addressStreet: string;
+  postalCode: string;
+  currencyCode: string;
+  timezone: string;
+  geoStatus: "idle" | "geocoded" | "failed";
+  geoSource: string;
+  sectorCode: string;
+  subsectorCode: string;
+  planCode: string;
+  interval: "month" | "year";
+  selectedModules: string[];
+  dataIntent: string;
+  trialTermsAccepted: boolean;
+}
+
+const STORAGE_KEY = "avenqo_signup_wizard_v2";
+
+const COUNTRY_OPTIONS = [
+  "Canada",
+  "États-Unis",
+  "France",
+  "Royaume-Uni",
+  "Allemagne",
+  "Belgique",
+  "Suisse",
+  "Espagne",
+  "Italie",
+  "Pays-Bas",
+  "Portugal",
+  "Roumanie",
+  "Brésil",
+  "Mexique",
+  "Émirats arabes unis",
+  "Afrique du Sud",
+  "Singapour",
+  "Japon",
+  "Australie",
+  "Nouvelle-Zélande",
+  "Maroc",
+  "Tunisie",
+];
+
+const CURRENCY_OPTIONS = ["CAD", "USD", "EUR", "GBP", "CHF", "RON", "BRL", "JPY", "AUD"];
+
+const DATA_SOURCE_CHOICES = [
+  { id: "csv", labelFr: "Importer des fichiers CSV / Excel / JSON", labelEn: "Import CSV / Excel / JSON files" },
+  { id: "shopify", labelFr: "Connecter Shopify / WooCommerce", labelEn: "Connect Shopify / WooCommerce" },
+  { id: "pos", labelFr: "Connecter un système POS / paiement", labelEn: "Connect a POS / payment system" },
+  { id: "transport", labelFr: "Connecter Samsara / ISAAC / Geotab", labelEn: "Connect Samsara / ISAAC / Geotab" },
+  { id: "later", labelFr: "Terminer cette étape plus tard", labelEn: "Complete this step later" },
+];
+
+const PLAN_META: Record<string, { usersFr: string; usersEn: string; modulesFr: string; modulesEn: string; creditsFr: string; creditsEn: string; trialCreditsFr: string; trialCreditsEn: string }> = {
+  base: {
+    usersFr: "1 à 3 utilisateurs inclus",
+    usersEn: "1 to 3 users included",
+    modulesFr: "Jusqu'à 2 modules métier",
+    modulesEn: "Up to 2 business modules",
+    creditsFr: "6 500 crédits IA / mois",
+    creditsEn: "6,500 AI credits / month",
+    trialCreditsFr: "Essai : 1 500 crédits IA (proposé)",
+    trialCreditsEn: "Trial: 1,500 AI credits (proposed)",
+  },
+  professional: {
+    usersFr: "1 à 10 utilisateurs inclus",
+    usersEn: "1 to 10 users included",
+    modulesFr: "Jusqu'à 5 modules métier",
+    modulesEn: "Up to 5 business modules",
+    creditsFr: "25 000 crédits IA / mois",
+    creditsEn: "25,000 AI credits / month",
+    trialCreditsFr: "Essai : 5 000 crédits IA (proposé)",
+    trialCreditsEn: "Trial: 5,000 AI credits (proposed)",
+  },
+  enterprise: {
+    usersFr: "Utilisateurs selon contrat",
+    usersEn: "Users per contract",
+    modulesFr: "Modules selon contrat",
+    modulesEn: "Modules per contract",
+    creditsFr: "Capacité sur mesure",
+    creditsEn: "Custom capacity",
+    trialCreditsFr: "Activation accompagnée",
+    trialCreditsEn: "Guided activation",
+  },
+};
+
+function passwordScore(pw: string): number {
+  let s = 0;
+  if (pw.length >= 10) s += 1;
+  if (/[a-z]/.test(pw)) s += 1;
+  if (/[A-Z]/.test(pw)) s += 1;
+  if (/[0-9]/.test(pw)) s += 1;
+  if (/[^A-Za-z0-9]/.test(pw)) s += 1;
+  return s;
+}
+
+function defaultDraft(defaultCurrency: string): WizardDraft {
+  return {
+    firstName: "",
+    lastName: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    companyName: "",
+    tradeName: "",
+    companyEmail: "",
+    logoDataUrl: "",
+    logoName: "",
+    country: "Canada",
+    provinceState: "",
+    city: "",
+    addressStreet: "",
+    postalCode: "",
+    currencyCode: defaultCurrency || "CAD",
+    timezone: "America/Toronto",
+    geoStatus: "idle",
+    geoSource: "",
+    sectorCode: "",
+    subsectorCode: "",
+    planCode: "professional",
+    interval: "month",
+    selectedModules: [],
+    dataIntent: "later",
+    trialTermsAccepted: false,
+  };
+}
+
+export function CosmicSignupWizard() {
+  const { locale, setLocale } = useLocale();
+  const isFr = locale.startsWith("fr");
+  const t = (fr: string, en: string) => (isFr ? fr : en);
+  const s = getAuthStrings(locale);
+  const localeDefaults = CANONICAL_LOCALES.find((item) => item.code === locale);
+
+  const [step, setStep] = useState(1);
+  const [draft, setDraft] = useState<WizardDraft>(() => defaultDraft(localeDefaults?.currency || "CAD"));
+  const [plans, setPlans] = useState<RegistrationPlan[]>([]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const hydratedRef = useRef(false);
+
+  const steps = useMemo(
+    () => [
+      { id: 1, label: t("Votre compte", "Your account"), icon: User },
+      { id: 2, label: t("Identité", "Identity"), icon: Building2 },
+      { id: 3, label: t("Localisation", "Location"), icon: MapPin },
+      { id: 4, label: t("Secteur", "Sector"), icon: Globe2 },
+      { id: 5, label: t("Abonnement", "Plan"), icon: Sparkles },
+      { id: 6, label: t("Modules", "Modules"), icon: Layers },
+      { id: 7, label: t("Données", "Data"), icon: Database },
+      { id: 8, label: t("Activation", "Activate"), icon: ShieldCheck },
+    ],
+    [isFr],
+  );
+
+  // Restore saved progress without passwords
+  useEffect(() => {
+    if (hydratedRef.current || typeof window === "undefined") return;
+    hydratedRef.current = true;
+    try {
+      const saved = window.sessionStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<WizardDraft>;
+        setDraft((cur) => ({ ...cur, ...parsed, password: "", confirmPassword: "" }));
+      }
+    } catch {
+      // Ignore corrupt session draft
+    }
+    try {
+      setDraft((cur) => ({
+        ...cur,
+        timezone: cur.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Toronto",
+      }));
+    } catch {
+      // Keep default timezone
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !hydratedRef.current) return;
+    const { password: _p, confirmPassword: _c, ...safeDraft } = draft;
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(safeDraft));
+    } catch {
+      // Ignore quota errors (e.g. large logo)
+    }
+  }, [draft]);
+
+  // Fetch canonical plans + apply URL query params
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/billing/plans", { signal: controller.signal, cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("plans_unavailable");
+        const data = (await res.json()) as RegistrationPlan[];
+        if (controller.signal.aborted) return;
+        const requested = new URLSearchParams(window.location.search);
+        const reqPlan = requested.get("plan");
+        const reqInterval = requested.get("interval") === "year" ? "year" : "month";
+        const reqCurrency = requested.get("currency") || localeDefaults?.currency || "CAD";
+        const reqLang = requested.get("lang");
+        const reqPack = requested.get("pack");
+        if (reqLang) setLocale(resolveLocaleCode(reqLang), { explicit: true });
+        writeSignupIntent({
+          plan: reqPlan,
+          interval: reqInterval,
+          currency: reqCurrency,
+          lang: reqLang || locale,
+          pack: reqPack,
+        });
+        setPlans(data);
+        setDraft((cur) => ({
+          ...cur,
+          interval: requested.get("interval") ? reqInterval : cur.interval,
+          currencyCode: requested.get("currency") ? reqCurrency : cur.currencyCode,
+          planCode:
+            data.find((p) => p.code === reqPlan)?.code ??
+            data.find((p) => p.code === cur.planCode)?.code ??
+            data[0]?.code ??
+            "professional",
+        }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setError(t("Impossible de charger le catalogue des offres.", "Unable to load plans catalog."));
+        }
+      });
+    return () => controller.abort();
+  }, [locale, localeDefaults?.currency, setLocale]);
+
+  const activePlan = plans.find((p) => p.code === draft.planCode) ?? null;
+  const maxModules = activePlan?.module_limit ?? null;
+  const sectorOptions = useMemo(() => companySectorOptions(locale), [locale]);
+  const subsectorOptions = useMemo(
+    () => (draft.sectorCode ? companySubsectorOptions(draft.sectorCode, locale) : []),
+    [draft.sectorCode, locale],
+  );
+  const recommendedModules = useMemo(() => {
+    if (!draft.sectorCode) return [];
+    const selectable = activePlan?.modules.filter((m) => m.selectable).map((m) => m.key);
+    return recommendedModulesForSectors([draft.sectorCode], selectable);
+  }, [draft.sectorCode, activePlan?.modules]);
+
+  const update = <K extends keyof WizardDraft>(key: K, value: WizardDraft[K]) => {
+    setError("");
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleLogoFile = (file: File | null) => {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setError(t("Formats acceptés : PNG, JPEG ou WebP uniquement (SVG refusé).", "Allowed formats: PNG, JPEG or WebP only (SVG rejected)."));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError(t("Le logo doit faire moins de 2 Mo.", "Logo must be smaller than 2 MB."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setDraft((prev) => ({ ...prev, logoDataUrl: reader.result as string, logoName: file.name }));
+        setError("");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const verifyLocation = async () => {
+    if (!draft.city.trim() || !draft.country.trim()) {
+      setError(t("Indiquez la ville et le pays avant de vérifier.", "Enter city and country before verifying."));
+      return;
+    }
+    setGeoBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/v1/auth/geocode-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          city: draft.city.trim(),
+          country: draft.country.trim(),
+          region: draft.provinceState.trim() || null,
+          street: draft.addressStreet.trim() || null,
+          postal_code: draft.postalCode.trim() || null,
+        }),
+      });
+      const payload = (await res.json()) as { status?: string; timezone?: string | null; source?: string | null };
+      if (res.ok && payload.status === "geocoded") {
+        setDraft((prev) => ({
+          ...prev,
+          geoStatus: "geocoded",
+          geoSource: payload.source || "verified",
+          timezone: payload.timezone || prev.timezone,
+        }));
+      } else {
+        setDraft((prev) => ({ ...prev, geoStatus: "failed", geoSource: "" }));
+      }
+    } catch {
+      setDraft((prev) => ({ ...prev, geoStatus: "failed", geoSource: "" }));
+    } finally {
+      setGeoBusy(false);
+    }
+  };
+
+  const toggleModule = (key: string) => {
+    setError("");
+    setDraft((prev) => {
+      if (prev.selectedModules.includes(key)) {
+        return { ...prev, selectedModules: prev.selectedModules.filter((k) => k !== key) };
+      }
+      if (maxModules !== null && prev.selectedModules.length >= maxModules) {
+        setError(
+          t(
+            `Ce forfait inclut jusqu'à ${maxModules} modules métier.`,
+            `This plan includes up to ${maxModules} business modules.`,
+          ),
+        );
+        return prev;
+      }
+      return { ...prev, selectedModules: [...prev.selectedModules, key] };
+    });
+  };
+
+  const validateStep = (current: number): string | null => {
+    if (current === 1) {
+      if (!draft.firstName.trim() || !draft.lastName.trim()) {
+        return t("Renseignez votre prénom et votre nom.", "Enter your first and last name.");
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
+        return t("Entrez un courriel professionnel valide.", "Enter a valid work email address.");
+      }
+      if (passwordScore(draft.password) < 5) {
+        return s.passwordTooWeak;
+      }
+      if (draft.password !== draft.confirmPassword) {
+        return s.passwordsDoNotMatch;
+      }
+    } else if (current === 2) {
+      if (draft.companyName.trim().length < 2) {
+        return t("Indiquez le nom de votre entreprise.", "Enter your company name.");
+      }
+    } else if (current === 3) {
+      if (!draft.country.trim() || !draft.city.trim()) {
+        return t("Indiquez le pays et la ville de l'entreprise.", "Enter the company country and city.");
+      }
+    } else if (current === 4) {
+      if (!draft.sectorCode) {
+        return t("Choisissez votre secteur d'activité.", "Choose your business sector.");
+      }
+    } else if (current === 5) {
+      if (!draft.planCode) {
+        return t("Choisissez un abonnement.", "Choose a subscription plan.");
+      }
+    } else if (current === 6) {
+      if (maxModules !== null && draft.selectedModules.length > maxModules) {
+        return t(`Maximum ${maxModules} modules pour ce forfait.`, `Maximum ${maxModules} modules for this plan.`);
+      }
+    } else if (current === 8) {
+      if (!draft.trialTermsAccepted) {
+        return t(
+          "Veuillez accepter les conditions d'essai gratuit de 7 jours et de traitement des données.",
+          "Please accept the 7-day free trial and data processing terms.",
+        );
+      }
+    }
+    return null;
+  };
+
+  const next = () => {
+    const issue = validateStep(step);
+    if (issue) {
+      setError(issue);
+      return;
+    }
+    setError("");
+    // Pre-suggest sector modules when entering step 6 with empty selection
+    if (step === 5 && draft.selectedModules.length === 0 && recommendedModules.length > 0) {
+      const cap = maxModules ?? recommendedModules.length;
+      setDraft((prev) => ({ ...prev, selectedModules: recommendedModules.slice(0, cap) }));
+    }
+    setStep((cur) => Math.min(8, cur + 1));
+  };
+
+  const prev = () => {
+    setError("");
+    setStep((cur) => Math.max(1, cur - 1));
+  };
+
+  const submit = async () => {
+    const issue = validateStep(8);
+    if (issue) {
+      setError(issue);
+      return;
+    }
+    setSubmitBusy(true);
+    setError("");
+    try {
+      const payload = {
+        company_name: draft.companyName.trim(),
+        trade_name: draft.tradeName.trim() || null,
+        company_email: (draft.companyEmail.trim() || draft.email.trim()).toLowerCase(),
+        billing_email: (draft.companyEmail.trim() || draft.email.trim()).toLowerCase(),
+        first_name: draft.firstName.trim(),
+        last_name: draft.lastName.trim(),
+        email: draft.email.trim().toLowerCase(),
+        password: draft.password,
+        country: draft.country.trim(),
+        province_state: draft.provinceState.trim() || null,
+        city: draft.city.trim(),
+        address_street: draft.addressStreet.trim() || null,
+        postal_code: draft.postalCode.trim() || null,
+        timezone: draft.timezone.trim() || "America/Toronto",
+        currency_code: draft.currencyCode || "CAD",
+        preferred_language: locale,
+        sector_code: draft.sectorCode,
+        subsector_code: draft.subsectorCode || null,
+        industry: companySectorLabel(draft.sectorCode, locale),
+        plan_code: draft.planCode,
+        billing_cycle: draft.interval === "year" ? "annual" : "monthly",
+        selected_modules: draft.selectedModules,
+        current_tools: draft.dataIntent !== "later" ? [draft.dataIntent] : [],
+        company_logo_data_url: draft.logoDataUrl || null,
+        trial_terms_accepted: draft.trialTermsAccepted,
+      };
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { message?: string; detail?: string | Array<{ msg?: string }> };
+      if (!res.ok) {
+        const msg = Array.isArray(data.detail)
+          ? data.detail.map((i) => i.msg).filter(Boolean).join(" ")
+          : data.detail || data.message || s.genericError;
+        throw new Error(String(msg).replace(/^Value error,\s*/i, "").trim());
+      }
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem(STORAGE_KEY);
+      }
+      setSuccessMsg(
+        data.message ||
+          t(
+            "Votre espace d'essai gratuit de 7 jours est créé ! Vérifiez votre courriel pour confirmer votre compte.",
+            "Your 7-day free trial workspace is created! Check your email to verify your account.",
+          ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : s.genericError);
+    } finally {
+      setSubmitBusy(false);
+    }
+  };
+
+  const progressPct = Math.round((step / 8) * 100);
+  const pwScore = passwordScore(draft.password);
+
+  if (successMsg) {
+    return (
+      <main className="min-h-screen bg-gradient-to-b from-slate-50 to-white px-4 py-12 text-slate-900 dark:from-[#030918] dark:via-[#061329] dark:to-[#040b18] dark:text-white">
+        <div className="mx-auto max-w-xl rounded-3xl border border-emerald-400/30 bg-white p-8 text-center shadow-2xl dark:bg-[#081730]">
+          <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+            <CheckCircle2 size={32} />
+          </div>
+          <h1 className="text-2xl font-extrabold">{t("Bienvenue sur AVENQO", "Welcome to AVENQO")}</h1>
+          <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{successMsg}</p>
+          <p className="mt-2 text-xs text-slate-500 dark:text-cyan-200/80">
+            {t(
+              "Votre essai gratuit de 7 jours démarre sans prélèvement immédiat. Les contrats définitifs seront à valider à la fin des 7 jours.",
+              "Your 7-day free trial starts with no immediate charge. Final contracts are validated after the 7 days.",
+            )}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-6 py-3 text-sm font-bold text-white shadow-lg"
+            >
+              {t("Se connecter à mon espace", "Sign in to my workspace")}
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100 text-slate-900 dark:from-[#020816] dark:via-[#06132b] dark:to-[#030918] dark:text-white">
+      {/* Top Bar */}
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5 sm:px-6">
+        <Link href="/" className="flex items-center gap-2.5">
+          <Image src="/brand/avenqo-logo.png" alt="AVENQO" width={120} height={32} className="h-7 w-auto" />
+          <span className="hidden rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-200 sm:inline">
+            {t("Essai gratuit 7 jours", "7-day free trial")}
+          </span>
+        </Link>
+        <div className="flex items-center gap-2">
+          <RegionLanguageSelector />
+          <ThemeToggle />
+          <Link
+            href="/login"
+            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-100"
+          >
+            {t("Connexion", "Sign in")}
+          </Link>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-4xl px-4 pb-16 sm:px-6">
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            {t("AVENQO — Configuration de votre espace", "AVENQO — Configure your workspace")}
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-600 dark:text-blue-100/75">
+            {t(
+              `Étape ${step} sur 8 · ${steps[step - 1].label}`,
+              `Step ${step} of 8 · ${steps[step - 1].label}`,
+            )}
+          </p>
+        </div>
+
+        {/* Interactive 8-Step Progress Bar */}
+        <nav aria-label={t("Progression de l'inscription", "Signup progress")} className="mb-6">
+          <div className="mb-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#0076FF] via-[#00B4D8] to-[#8B5CF6] transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <ol className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+            {steps.map((st) => {
+              const Icon = st.icon;
+              const done = st.id < step;
+              const active = st.id === step;
+              return (
+                <li key={st.id}>
+                  <button
+                    type="button"
+                    disabled={st.id > step}
+                    onClick={() => {
+                      if (st.id <= step) {
+                        setError("");
+                        setStep(st.id);
+                      }
+                    }}
+                    className={`flex w-full flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-center text-[10px] font-bold transition ${
+                      active
+                        ? "border-cyan-400 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200"
+                        : done
+                          ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"
+                          : "border-slate-200 bg-white/60 text-slate-400 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-500"
+                    }`}
+                  >
+                    {done ? <Check size={13} /> : <Icon size={13} />}
+                    <span className="truncate max-w-full">{st.label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        {/* Step Card */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-cyan-400/20 dark:bg-[#07152a]/95 sm:p-8">
+          {error && (
+            <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-200">
+              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* STEP 1 — Personal Account */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">{t("1. Votre compte personnel", "1. Your personal account")}</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Prénom", "First name")}</span>
+                  <input
+                    type="text"
+                    value={draft.firstName}
+                    onChange={(e) => update("firstName", e.target.value)}
+                    autoComplete="given-name"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Nom", "Last name")}</span>
+                  <input
+                    type="text"
+                    value={draft.lastName}
+                    onChange={(e) => update("lastName", e.target.value)}
+                    autoComplete="family-name"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+              </div>
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>{t("Courriel professionnel", "Work email")}</span>
+                <input
+                  type="email"
+                  value={draft.email}
+                  onChange={(e) => update("email", e.target.value)}
+                  autoComplete="email"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                />
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Mot de passe", "Password")}</span>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={draft.password}
+                      onChange={(e) => update("password", e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pe-10 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={t("Afficher le mot de passe", "Toggle password visibility")}
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  <div className="mt-1 flex gap-1">
+                    {[1, 2, 3, 4, 5].map((lvl) => (
+                      <span
+                        key={lvl}
+                        className={`h-1 flex-1 rounded-full ${
+                          pwScore >= lvl
+                            ? pwScore >= 5
+                              ? "bg-emerald-500"
+                              : pwScore >= 3
+                                ? "bg-amber-400"
+                                : "bg-rose-400"
+                            : "bg-slate-200 dark:bg-white/10"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </label>
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Confirmer le mot de passe", "Confirm password")}</span>
+                  <div className="relative">
+                    <input
+                      type={showConfirm ? "text" : "password"}
+                      value={draft.confirmPassword}
+                      onChange={(e) => update("confirmPassword", e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pe-10 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirm((v) => !v)}
+                      aria-label={t("Afficher la confirmation", "Toggle confirm visibility")}
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    >
+                      {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </label>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {t(
+                  "Minimum 10 caractères : minuscule, majuscule, chiffre et caractère spécial.",
+                  "Minimum 10 characters: lowercase, uppercase, digit, and special character.",
+                )}
+              </p>
+            </div>
+          )}
+
+          {/* STEP 2 — Company Identity & Logo */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">{t("2. Identité de votre entreprise", "2. Company identity")}</h2>
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>{t("Dénomination légale", "Legal company name")}</span>
+                <input
+                  type="text"
+                  value={draft.companyName}
+                  onChange={(e) => update("companyName", e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                />
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Nom commercial (facultatif)", "Trade name (optional)")}</span>
+                  <input
+                    type="text"
+                    value={draft.tradeName}
+                    onChange={(e) => update("tradeName", e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Courriel entreprise (facultatif)", "Company email (optional)")}</span>
+                  <input
+                    type="email"
+                    value={draft.companyEmail}
+                    onChange={(e) => update("companyEmail", e.target.value)}
+                    placeholder={draft.email || "contact@company.com"}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+              </div>
+              <div className="rounded-2xl border border-dashed border-cyan-400/35 bg-cyan-500/5 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    {draft.logoDataUrl ? (
+                      <img
+                        src={draft.logoDataUrl}
+                        alt={t("Aperçu du logo", "Logo preview")}
+                        className="size-14 rounded-xl border border-white/15 bg-white object-contain p-1"
+                      />
+                    ) : (
+                      <div className="flex size-14 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
+                        <Upload size={22} />
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-xs font-bold">
+                        {t("Logo de l'entreprise (PNG, JPEG ou WebP)", "Company logo (PNG, JPEG or WebP)")}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {draft.logoName || t("Optionnel · Maximum 2 Mo · Modifiable dans les paramètres", "Optional · Max 2 MB · Editable in settings")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="cursor-pointer rounded-xl bg-cyan-500/15 px-3.5 py-2 text-xs font-bold text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-200">
+                      {t("Choisir un logo", "Choose logo")}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleLogoFile(e.target.files?.[0] ?? null)}
+                      />
+                    </label>
+                    {draft.logoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setDraft((prev) => ({ ...prev, logoDataUrl: "", logoName: "" }))}
+                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold dark:border-white/15"
+                      >
+                        {t("Retirer", "Remove")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3 — Official Location & Auto IANA Timezone */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">{t("3. Localisation officielle", "3. Official location")}</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Pays", "Country")}</span>
+                  <select
+                    value={draft.country}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, country: e.target.value, geoStatus: "idle" }))}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  >
+                    {COUNTRY_OPTIONS.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Province / État / Région", "Province / State / Region")}</span>
+                  <input
+                    type="text"
+                    value={draft.provinceState}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, provinceState: e.target.value, geoStatus: "idle" }))}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Ville", "City")}</span>
+                  <input
+                    type="text"
+                    value={draft.city}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, city: e.target.value, geoStatus: "idle" }))}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Code postal", "Postal code")}</span>
+                  <input
+                    type="text"
+                    value={draft.postalCode}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, postalCode: e.target.value, geoStatus: "idle" }))}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+              </div>
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>{t("Adresse professionnelle (facultatif)", "Business address (optional)")}</span>
+                <input
+                  type="text"
+                  value={draft.addressStreet}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, addressStreet: e.target.value, geoStatus: "idle" }))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                />
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-semibold">
+                  <span>{t("Devise principale", "Primary currency")}</span>
+                  <select
+                    value={draft.currencyCode}
+                    onChange={(e) => update("currencyCode", e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  >
+                    {CURRENCY_OPTIONS.map((cur) => (
+                      <option key={cur} value={cur}>{cur}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="space-y-1 text-xs font-semibold">
+                  <span>{t("Fuseau horaire détecté automatiquement", "Automatically detected timezone")}</span>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs dark:border-white/10 dark:bg-[#0c1d38]">
+                    <span>{draft.timezone}</span>
+                    {draft.geoStatus === "geocoded" && (
+                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-sans text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                        {t("Vérifié", "Verified")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void verifyLocation()}
+                  disabled={geoBusy}
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-bold text-cyan-700 hover:bg-cyan-500/25 disabled:opacity-50 dark:text-cyan-200"
+                >
+                  {geoBusy ? <LoaderCircle size={14} className="animate-spin" /> : <MapPin size={14} />}
+                  {t("Vérifier la localisation et le fuseau horaire", "Verify location & timezone")}
+                </button>
+                {draft.geoStatus === "failed" && (
+                  <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                    {t("Localisation non confirmée — vérifiez le nom de la ville.", "Location not confirmed — check the city name.")}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4 — Sector (required) & Subsector (optional / "Non précisé") */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">{t("4. Secteur et sous-secteur d'activité", "4. Sector and subsector")}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t(
+                  "Votre espace, vos KPI, vos modules recommandés et vos postes s'adaptent automatiquement. Le sous-secteur reste facultatif.",
+                  "Your workspace, KPIs, recommended modules, and roles adapt automatically. Subsector is optional.",
+                )}
+              </p>
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>{t("Secteur d'activité (obligatoire)", "Business sector (required)")}</span>
+                <select
+                  aria-label={t("Secteur d'activité", "Business sector")}
+                  value={draft.sectorCode}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, sectorCode: e.target.value, subsectorCode: "" }))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                >
+                  <option value="">{t("Sélectionnez votre secteur...", "Select your sector...")}</option>
+                  {sectorOptions.map((opt) => (
+                    <option key={opt.code} value={opt.code}>{opt.label}</option>
+                  ))}
+                </select>
+              </label>
+              {draft.sectorCode && (
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>{t("Sous-secteur (facultatif)", "Subsector (optional)")}</span>
+                  <select
+                    aria-label={t("Sous-secteur", "Subsector")}
+                    value={draft.subsectorCode}
+                    onChange={(e) => update("subsectorCode", e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  >
+                    <option value="">{t("Non précisé", "Not specified")}</option>
+                    {subsectorOptions.map((sub) => (
+                      <option key={sub.code} value={sub.code}>{sub.label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {draft.sectorCode && (
+                <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/5 p-4 text-xs">
+                  <p className="font-bold text-cyan-700 dark:text-cyan-200">
+                    {t("Configuration sectorielle prête", "Sector configuration ready")} : {companySectorLabel(draft.sectorCode, locale)}
+                  </p>
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    {draft.subsectorCode
+                      ? t("Spécialisation appliquée à votre espace.", "Specialization applied to your workspace.")
+                      : t("Configuration générale valide du secteur chargée (modifiable plus tard dans Paramètres).", "Valid general sector configuration loaded (editable later in Settings).")}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP 5 — Subscription Plan (NO manual team size field!) */}
+          {step === 5 && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-extrabold">{t("5. Choix de l'abonnement", "5. Choose your plan")}</h2>
+                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group">
+                  <button
+                    type="button"
+                    aria-pressed={draft.interval === "month"}
+                    onClick={() => update("interval", "month")}
+                    className={`rounded-full px-3.5 py-1.5 ${draft.interval === "month" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
+                  >
+                    {t("Mensuel", "Monthly")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={draft.interval === "year"}
+                    onClick={() => update("interval", "year")}
+                    className={`rounded-full px-3.5 py-1.5 ${draft.interval === "year" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
+                  >
+                    {t("Annuel", "Annual")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                {plans.map((plan) => {
+                  const selected = draft.planCode === plan.code;
+                  const meta = PLAN_META[plan.code] ?? PLAN_META.base;
+                  const price = draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad;
+                  return (
+                    <button
+                      key={plan.code}
+                      type="button"
+                      onClick={() => setDraft((prev) => ({
+                        ...prev,
+                        planCode: plan.code,
+                        selectedModules:
+                          plan.module_limit !== null ? prev.selectedModules.slice(0, plan.module_limit) : prev.selectedModules,
+                      }))}
+                      className={`flex flex-col rounded-2xl border p-5 text-start transition ${
+                        selected
+                          ? "border-cyan-400 bg-cyan-500/10 ring-2 ring-cyan-400/30"
+                          : "border-slate-200 bg-slate-50/70 hover:border-cyan-400/50 dark:border-white/10 dark:bg-white/[0.03]"
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between">
+                        <span className="text-sm font-extrabold">{plan.name}</span>
+                        {selected && <CheckCircle2 size={18} className="text-cyan-400" />}
+                      </div>
+                      <p className="mt-3 text-2xl font-extrabold tabular-nums">
+                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{t("Dès", "From")}</span>}
+                        {price != null ? `${price.toLocaleString(isFr ? "fr-CA" : "en-CA")} $` : t("Sur devis", "Custom")}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        CAD / {draft.interval === "year" ? t("année", "year") : t("mois", "month")}
+                      </p>
+                      <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.usersFr : meta.usersEn}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.modulesFr : meta.modulesEn}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.creditsFr : meta.creditsEn}</li>
+                        <li className="flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300"><Sparkles size={13} />{isFr ? meta.trialCreditsFr : meta.trialCreditsEn}</li>
+                      </ul>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {t(
+                  "Le propriétaire est inclus dans le nombre d'utilisateurs. Les droits acquis des clients existants sont préservés.",
+                  "The owner counts toward the user seat limit. Existing customers' acquired rights are preserved.",
+                )}
+              </p>
+            </div>
+          )}
+
+          {/* STEP 6 — Module Customization */}
+          {step === 6 && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-extrabold">{t("6. Configuration des modules", "6. Module selection")}</h2>
+                <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 text-xs font-extrabold text-cyan-700 dark:text-cyan-200">
+                  {draft.selectedModules.length} / {maxModules ?? "∞"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t(
+                  "AVENQO Central est toujours inclus et ne consomme pas d'emplacement module.",
+                  "AVENQO Central is always included and does not consume a module slot.",
+                )}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {(activePlan?.modules ?? []).filter((m) => m.selectable).map((mod) => {
+                  const active = draft.selectedModules.includes(mod.key);
+                  const isRec = recommendedModules.includes(mod.key);
+                  return (
+                    <button
+                      key={mod.key}
+                      type="button"
+                      onClick={() => toggleModule(mod.key)}
+                      aria-pressed={active}
+                      className={`flex flex-col items-start rounded-2xl border p-4 text-start transition ${
+                        active
+                          ? "border-cyan-400 bg-cyan-500/15 ring-1 ring-cyan-400/30"
+                          : "border-slate-200 bg-slate-50/70 hover:border-cyan-400/40 dark:border-white/10 dark:bg-white/[0.03]"
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-sm font-bold">{mod.display_name}</span>
+                        {active && <CheckCircle2 size={16} className="text-cyan-400" />}
+                      </div>
+                      {isRec && (
+                        <span className="mt-1 rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-700 dark:text-purple-200">
+                          {t("Recommandé pour votre secteur", "Recommended for your sector")}
+                        </span>
+                      )}
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                        {mod.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 7 — Connect Data or Skip for Later */}
+          {step === 7 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">{t("7. Connexion des données", "7. Connect data")}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t(
+                  "Choisissez comment vous prévoyez alimenter votre espace. Vous pouvez terminer cette étape plus tard sans bloquer l'activation.",
+                  "Choose how you plan to feed your workspace. You can complete this step later without blocking activation.",
+                )}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {DATA_SOURCE_CHOICES.map((opt) => {
+                  const selected = draft.dataIntent === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => update("dataIntent", opt.id)}
+                      className={`flex items-center justify-between rounded-2xl border p-4 text-start text-xs font-bold transition ${
+                        selected
+                          ? "border-cyan-400 bg-cyan-500/15 text-cyan-800 dark:text-cyan-100"
+                          : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
+                      }`}
+                    >
+                      <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                      {selected && <CheckCircle2 size={16} className="text-cyan-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 8 — Summary & 7-Day Free Trial Activation */}
+          {step === 8 && (
+            <div className="space-y-5">
+              <h2 className="text-lg font-extrabold">{t("8. Récapitulatif et activation", "8. Summary and activation")}</h2>
+              <dl className="grid gap-3 rounded-2xl border border-cyan-400/20 bg-slate-50 p-4 text-xs dark:bg-[#0c1d38] sm:grid-cols-2">
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Compte", "Account")}</dt>
+                  <dd className="mt-0.5 font-bold">{draft.firstName} {draft.lastName} · {draft.email}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Entreprise", "Company")}</dt>
+                  <dd className="mt-0.5 font-bold">{draft.companyName}{draft.tradeName ? ` (${draft.tradeName})` : ""}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Localisation & Fuseau", "Location & Timezone")}</dt>
+                  <dd className="mt-0.5 font-bold">{draft.city}, {draft.country} · <span className="font-mono">{draft.timezone}</span></dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Secteur", "Sector")}</dt>
+                  <dd className="mt-0.5 font-bold">
+                    {companySectorLabel(draft.sectorCode, locale)}
+                    {draft.subsectorCode ? ` · ${draft.subsectorCode}` : ` · ${t("Non précisé", "Not specified")}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Abonnement", "Plan")}</dt>
+                  <dd className="mt-0.5 font-bold">{activePlan?.name} ({draft.interval === "year" ? t("Annuel", "Annual") : t("Mensuel", "Monthly")})</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Modules sélectionnés", "Selected modules")}</dt>
+                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.join(", ") : t("À choisir plus tard", "Choose later")}</dd>
+                </div>
+              </dl>
+
+              <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-100">
+                <p className="font-bold">{t("Conditions de l'essai gratuit de 7 jours", "7-day free trial terms")}</p>
+                <p className="mt-1 leading-relaxed opacity-90">
+                  {t(
+                    "Accès fonctionnel à AVENQO Central, la Terre 3D, vos tableaux de bord et les modules sélectionnés pendant 7 jours sans prélèvement immédiat. À l'issue des 7 jours, les 3 contrats obligatoires (abonnement, NDA, licence privée) sont à signer électroniquement ou à importer signés pour validation humaine. Aucune donnée n'est supprimée en cas d'expiration.",
+                    "Functional access to AVENQO Central, the 3D Earth, dashboards, and selected modules for 7 days with no immediate charge. After 7 days, the 3 mandatory contracts (subscription, NDA, private license) are signed electronically or uploaded signed for human verification. No data is deleted upon expiration.",
+                  )}
+                </p>
+              </div>
+
+              <label className="flex items-start gap-3 text-xs">
+                <input
+                  type="checkbox"
+                  checked={draft.trialTermsAccepted}
+                  onChange={(e) => update("trialTermsAccepted", e.target.checked)}
+                  className="mt-0.5 size-4 rounded border-slate-300"
+                />
+                <span>
+                  {t(
+                    "J'accepte les conditions d'essai gratuit de 7 jours et de traitement des données d'AVENQO.",
+                    "I accept AVENQO's 7-day free trial and data processing terms.",
+                  )}
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* Footer Navigation */}
+          <div className="mt-8 flex items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-white/10">
+            <button
+              type="button"
+              onClick={prev}
+              disabled={step === 1 || submitBusy}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
+            >
+              <ArrowLeft size={14} />
+              {t("Précédent", "Back")}
+            </button>
+
+            {step < 8 ? (
+              <button
+                type="button"
+                onClick={next}
+                data-testid="signup-next-btn"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-5 py-2.5 text-xs font-bold text-white shadow-lg hover:opacity-95"
+              >
+                {t("Suivant", "Next")}
+                <ArrowRight size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void submit()}
+                disabled={submitBusy}
+                data-testid="signup-activate-btn"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] via-[#00B4D8] to-[#8B5CF6] px-6 py-2.5 text-xs font-bold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
+              >
+                {submitBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                {t("Démarrer mon essai gratuit de 7 jours", "Start my 7-day free trial")}
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

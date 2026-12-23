@@ -1,0 +1,497 @@
+{
+  "basis": "paid_invoice_service_period_net_of_tax",
+  "business_access": false,
+  "catalog_reference": [
+    {
+      "monthly_price_minor": {
+        "CAD": 2999
+      },
+      "plan_code": "base",
+      "price_source": "payments.plans",
+      "used_in_mrr": false
+    },
+    {
+      "monthly_price_minor": {
+        "CAD": 4999
+      },
+      "plan_code": "professional",
+      "price_source": "payments.plans",
+      "used_in_mrr": false
+    },
+    {
+      "monthly_price_minor": null,
+      "plan_code": "enterprise",
+      "price_source": "contract",
+      "used_in_mrr": false
+    }
+  ],
+  "definition": {
+    "arr": "mrr_x_12",
+    "currency_policy": "per_currency_no_conversion",
+    "monthly_revenue_is_not_mrr": true,
+    "mrr": "monthly_equivalent_net_of_tax_of_paid_subscription_invoices_covering_month_end",
+    "renewal_grace_days": 3
+  },
+  "enterprise": {
+    "companies_on_enterprise_plan": {
+      "commercial": 0,
+      "test": 0
+    },
+    "counted_from": "paid_invoices_only",
+    "status": "contract_amount_not_stored"
+  },
+  "excluded_provenance": {
+    "commercial_non_live_invoices": 1,
+    "unclassified_invoices": 1
+  },
+  "generated_at": "2026-12-12T14:05:20.933247Z",
+  "impersonation": false,
+  "months": [
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "scope": "platform_metadata_only",
+  "snapshots": {
+    "closed_months_frozen": 0
+  },
+  "views": {
+    "commercial": {
+      "companies_in_cohort": 5,
+      "counts_as_commercial_revenue": true,
+      "currencies": [
+        "CAD",
+        "USD"
+      ],
+      "current": [
+        {
+          "active_subscriptions": 2,
+          "arr_minor": 95976,
+          "currency": "CAD",
+          "mrr_minor": 7998
+        },
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "currency": "USD",
+          "mrr_minor": 2999
+        }
+      ],
+      "excluded": {},
+      "label_en": "Real commercial MRR",
+      "label_fr": "MRR commercial r\u00e9el",
+      "provenance": "commercial",
+      "reason": null,
+      "series": [
+        {
+          "active_subscriptions": 2,
+          "arr_minor": 71976,
+          "by_plan": [
+            {
+              "mrr_minor": 5998,
+              "plan_code": "base",
+              "subscriptions": 2
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 5998,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 2,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-07",
+          "mrr_minor": 5998,
+          "new_mrr_minor": 5998,
+          "opening_mrr_minor": 0,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 3,
+          "arr_minor": 107964,
+          "by_plan": [
+            {
+              "mrr_minor": 8997,
+              "plan_code": "base",
+              "subscriptions": 3
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 8997,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 1,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-08",
+          "mrr_minor": 8997,
+          "new_mrr_minor": 2999,
+          "opening_mrr_minor": 5998,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 3,
+          "arr_minor": 107964,
+          "by_plan": [
+            {
+              "mrr_minor": 8997,
+              "plan_code": "base",
+              "subscriptions": 3
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 8997,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-09",
+          "mrr_minor": 8997,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 8997,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 2999,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 1,
+            "reactivation": 0
+          },
+          "currency": "USD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-09",
+          "mrr_minor": 2999,
+          "new_mrr_minor": 2999,
+          "opening_mrr_minor": 0,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 2,
+          "arr_minor": 95976,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            },
+            {
+              "mrr_minor": 4999,
+              "plan_code": "professional",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 2999,
+          "closing_mrr_minor": 7998,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 1,
+            "contraction": 0,
+            "expansion": 1,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 2000,
+          "is_partial": false,
+          "month": "2026-10",
+          "mrr_minor": 7998,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 8997,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 2999,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "USD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-10",
+          "mrr_minor": 2999,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 2999,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 2,
+          "arr_minor": 95976,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            },
+            {
+              "mrr_minor": 4999,
+              "plan_code": "professional",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 7998,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-11",
+          "mrr_minor": 7998,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 7998,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 2999,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "USD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-11",
+          "mrr_minor": 2999,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 2999,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 2,
+          "arr_minor": 95976,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            },
+            {
+              "mrr_minor": 4999,
+              "plan_code": "professional",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 7998,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": true,
+          "month": "2026-12",
+          "mrr_minor": 7998,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 7998,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 2999,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "USD",
+          "expansion_mrr_minor": 0,
+          "is_partial": true,
+          "month": "2026-12",
+          "mrr_minor": 2999,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 2999,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        }
+      ],
+      "status": "stored"
+    },
+    "test": {
+      "companies_in_cohort": 2,
+      "counts_as_commercial_revenue": false,
+      "currencies": [
+        "CAD"
+      ],
+      "current": [
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "currency": "CAD",
+          "mrr_minor": 2999
+        }
+      ],
+      "excluded": {},
+      "label_en": "Test and demo MRR \u2014 not revenue",
+      "label_fr": "MRR test et d\u00e9mo \u2014 hors revenu",
+      "provenance": "test",
+      "reason": null,
+      "series": [
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 2999,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 1,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": false,
+          "month": "2026-11",
+          "mrr_minor": 2999,
+          "new_mrr_minor": 2999,
+          "opening_mrr_minor": 0,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        },
+        {
+          "active_subscriptions": 1,
+          "arr_minor": 35988,
+          "by_plan": [
+            {
+              "mrr_minor": 2999,
+              "plan_code": "base",
+              "subscriptions": 1
+            }
+          ],
+          "churn_mrr_minor": 0,
+          "closing_mrr_minor": 2999,
+          "contraction_mrr_minor": 0,
+          "counts": {
+            "churn": 0,
+            "contraction": 0,
+            "expansion": 0,
+            "new": 0,
+            "reactivation": 0
+          },
+          "currency": "CAD",
+          "expansion_mrr_minor": 0,
+          "is_partial": true,
+          "month": "2026-12",
+          "mrr_minor": 2999,
+          "new_mrr_minor": 0,
+          "opening_mrr_minor": 2999,
+          "reactivation_mrr_minor": 0,
+          "source": "derived"
+        }
+      ],
+      "status": "stored"
+    }
+  }
+}

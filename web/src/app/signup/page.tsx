@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthForm } from "@/components/auth-form";
+import { CosmicSignupWizard } from "@/components/onboarding/cosmic-signup-wizard";
 
 export const metadata: Metadata = {
   title: "Inscription",
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function SignupPage() {
-  return <AuthForm mode="register" />;
+  return <CosmicSignupWizard />;
 }

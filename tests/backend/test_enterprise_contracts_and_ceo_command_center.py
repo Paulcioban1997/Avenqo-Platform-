@@ -11,6 +11,7 @@ Couvre :
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -52,6 +53,7 @@ from backend.app.services.company_legal_profile_service import (
     CompanyLegalProfileService,
     LegalProfileValidationError,
 )
+from backend.app.services.city_geocoding_service import CityCoordinates
 from backend.app.services.contract_signature_service import (
     CommercialConfigMismatchError,
     ContractAuthorityError,
@@ -187,6 +189,42 @@ def test_legal_profile_validation_outside_quebec_never_imposes_neq(db_session: S
     assert profile.registration_number == "RCS PARIS B 512 890 123"
 
 
+def test_legal_profile_city_center_updates_company_globe_location(db_session: Session):
+    company = _create_company(db_session, country="Canada")
+    data = {
+        "legal_name": "Arcocim",
+        "country": "Canada",
+        "province_state": "Québec",
+        "registered_address_street": "Adresse privée",
+        "registered_address_city": "Brossard",
+        "registered_address_state_province": "Québec",
+        "registered_address_postal_code": "J4W 1A1",
+        "registered_address_country": "Canada",
+        "phone": "+1-450-555-0100",
+        "general_email": "contact@example.com",
+        "billing_email": "billing@example.com",
+        "authorized_representative_first_name": "Test",
+        "authorized_representative_last_name": "Owner",
+        "authorized_representative_email": "owner@example.com",
+        "authorized_representative_title": "Président",
+        "authorized_representative_capacity": "President",
+        "authorized_representative_authority_confirmed": True,
+    }
+
+    CompanyLegalProfileService(db_session).upsert_profile(
+        company.id,
+        data,
+        city_coordinates=CityCoordinates(45.4554579, -73.4678695),
+    )
+    db_session.refresh(company)
+
+    assert company.city == "Brossard"
+    assert company.latitude == 45.4554579
+    assert company.longitude == -73.4678695
+    assert company.location_precision == "city_center"
+    assert company.platform_globe_visible is True
+
+
 def test_legal_profile_authority_declaration_required(db_session: Session):
     """Vérifie que la case d'affirmation d'autorité légale est obligatoire."""
     company = _create_company(db_session)
@@ -227,7 +265,7 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     schedule_base = CommercialReconciler.reconcile(company_base)
     assert schedule_base.reconciliation_status == "RECONCILED"
     assert not schedule_base.is_blocked
-    assert schedule_base.monthly_price == 29.99
+    assert schedule_base.monthly_price == 39.99
     assert schedule_base.max_selectable_modules == 2
     assert schedule_base.included_ai_credits == 6_500
     assert "Aucun dépassement" in schedule_base.extra_credits_terms
@@ -237,9 +275,9 @@ def test_commercial_reconciler_baseline_plans(db_session: Session):
     schedule_pro = CommercialReconciler.reconcile(company_pro)
     assert schedule_pro.reconciliation_status == "RECONCILED"
     assert not schedule_pro.is_blocked
-    assert schedule_pro.monthly_price == 49.99
+    assert schedule_pro.monthly_price == 89.99
     assert schedule_pro.max_selectable_modules == 5
-    assert schedule_pro.included_ai_credits == 20_000
+    assert schedule_pro.included_ai_credits == 25_000
 
 
 def test_commercial_reconciler_detects_module_overrun_and_blocks(db_session: Session):
@@ -343,6 +381,20 @@ def test_full_contract_lifecycle_customer_to_provider_countersign(db_session: Se
     assert contract.status == "PENDING_SIGNATURE"
     assert contract.execution_state == "PENDING_CUSTOMER"
     assert contract.provider_signed_at is None
+    assert service.approval_status_of(contract) == "LEGAL_REVIEW_REQUIRED"
+
+    legal_reviewer = _create_user(
+        db_session, company, role=UserRole.ADMIN, is_platform_admin=True,
+        platform_role="PLATFORM_LEGAL_REVIEWER",
+    )
+    service.approve_contract_version_for_signing(
+        company_id=company.id,
+        contract_type="MUTUAL_NDA",
+        reviewer=legal_reviewer,
+        notes="Synthetic legal approval for lifecycle test",
+    )
+    db_session.refresh(contract)
+    assert service.approval_status_of(contract) == "APPROVED_FOR_CUSTOMER_SIGNING"
 
     # Signature client
     schedule = CommercialReconciler.reconcile(company, settings)
@@ -466,9 +518,14 @@ def test_unpublished_provider_and_absent_challenge_fail_closed(db_session: Sessi
         "provider_incorporation_status": "VERIFIED",
     })
     service = ContractSignatureService(db_session, settings=approved_in_synthetic_test)
-    with pytest.raises(ValueError, match="défi de signature"):
+    with pytest.raises(ContractAuthorityError, match="révision juridique"):
         service.sign_contract_electronic(
             company=company, user=owner, contract_type="MUTUAL_NDA",
+            signatory_title="Président", declared_authority=True, consent_checkbox=True,
+        )
+    with pytest.raises(ValueError, match="défi de signature"):
+        service.sign_contract_electronic(
+            company=company, user=owner, contract_type="SAAS_SUBSCRIPTION",
             signatory_title="Président", declared_authority=True, consent_checkbox=True,
         )
 
@@ -479,12 +536,14 @@ def test_challenge_is_sent_out_of_band_and_not_returned_to_browser(db_session: S
     settings = get_settings().model_copy(update={
         "legal_signing_enabled": True, "provider_incorporation_verified": True, "provider_contracts_published": True,
         "provider_incorporation_status": "VERIFIED",
+        "environment": "test",
     })
     service = ContractSignatureService(db_session, settings=settings)
     service.ensure_contracts_for_company(company)
 
     class FakeNotifier:
         email_delivery_configured = True
+        delivers_to_mailbox = True
         deliveries: list[tuple[str, str, str]] = []
 
         def send_transactional(self, recipient: str, subject: str, body: str) -> None:
@@ -492,16 +551,24 @@ def test_challenge_is_sent_out_of_band_and_not_returned_to_browser(db_session: S
 
     notifier = FakeNotifier()
     result = create_signing_challenge(
-        contract_type="MUTUAL_NDA", tenant=TenantContext(company_id=company.id),
+        contract_type="SAAS_SUBSCRIPTION", tenant=TenantContext(company_id=company.id),
         identity=CurrentIdentity(auth_session=None, user=owner, raw_token="synthetic"),
         db=db_session, notifier=notifier, service=service,
     )
-    assert set(result) == {"challenge_id", "contract_type", "expires_at", "delivery"}
-    assert result["delivery"] == "email"
+    assert result["delivery"] == "email_accepted"
+    assert result["recipient_masked"].endswith("@example.com") or "***" in result["recipient_masked"]
+    assert "challenge_id" in result and "expires_at" in result and "ttl_minutes" in result
+    assert "code" not in result and "otp" not in result
     assert len(notifier.deliveries) == 1
     assert notifier.deliveries[0][0] == owner.email
+    assert notifier.deliveries[0][0] != company.email or owner.email == company.email
     challenge = db_session.get(ContractSigningChallenge, UUID(result["challenge_id"]))
     assert challenge is not None and challenge.code_hash not in notifier.deliveries[0][2]
+    otp_match = re.search(r"\b\d{8}\b", notifier.deliveries[0][2])
+    assert otp_match is not None
+    # A UUID in the browser payload can contain eight consecutive digits.
+    # The security check is that the emailed OTP itself is not returned.
+    assert otp_match.group(0) not in str(result)
 
 
 def test_ceo_financials_do_not_invent_paid_customers_or_mrr(db_session: Session):

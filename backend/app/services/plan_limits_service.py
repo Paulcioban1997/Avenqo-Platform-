@@ -61,6 +61,12 @@ class PlanLimitsService:
         for key, value in ((override.quota_overrides or {}) if override else {}).items():
             if key in values and isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 values[key] = value
+        from backend.app.services.addon_entitlements import paid_capacity_bonus
+
+        bonuses = paid_capacity_bonus(self._session, company_id)
+        for key in ("max_users", "max_sites"):
+            if values.get(key) is not None:
+                values[key] = int(values[key]) + bonuses.get(key, 0)
         return PlanLimits(plan_code=plan.code.value, **values)
 
     def active_user_ids(self, company_id: UUID) -> set[UUID]:

@@ -25,7 +25,9 @@ from backend.app.models import (
     Mapping,
     NormalizedCommerceRecord,
     RetailActiveSource,
+    RetailSourceState,
     TrainingJob,
+    UserSourceSelection,
 )
 from backend.app.services.artifact_service import ArtifactService
 from backend.app.services.audit_log_service import AuditLogService
@@ -74,18 +76,24 @@ class DatasetImportService:
         tenant: TenantContext,
         module_code: str,
         filename: str,
-        content: bytes,
+        content: bytes | Path,
     ) -> Dataset:
         if module_code not in MODULES_BY_CODE:
             raise DatasetImportError("Module Avenqo inconnu")
         self._quota.check_dataset_quota(tenant)
+        incoming_len = content.stat().st_size if isinstance(content, Path) else (len(content) if content else 0)
+        self._quota.check_storage_quota(tenant, incoming_bytes=incoming_len)
         if not filename.lower().endswith(".csv"):
             raise DatasetImportError("Seuls les fichiers CSV sont acceptés à cette étape")
         max_upload_bytes = self._quota.max_upload_bytes(tenant, self._max_upload_bytes)
-        if not content or len(content) > max_upload_bytes:
+        if incoming_len == 0 or incoming_len > max_upload_bytes:
             raise DatasetImportError("Fichier vide ou taille maximale dépassée")
         try:
-            rows = list(csv.DictReader(StringIO(content.decode("utf-8-sig"))))
+            if isinstance(content, Path):
+                with open(content, "r", encoding="utf-8-sig") as f:
+                    rows = list(csv.DictReader(f))
+            else:
+                rows = list(csv.DictReader(StringIO(content.decode("utf-8-sig"))))
         except (UnicodeDecodeError, csv.Error) as exc:
             raise DatasetImportError("CSV invalide ou encodage non supporté") from exc
         if not rows or not rows[0]:
@@ -96,7 +104,9 @@ class DatasetImportService:
         validation = DatasetManagementService.validate_rows(normalized)
         missing_values = sum(field.missing_count for field in report.fields)
         total_cells = max(report.row_count * len(report.fields), 1)
-        error_cells = missing_values + report.duplicate_count * len(report.fields)
+        # Exact duplicate rows count once each — do not multiply by column count
+        # (that previously crushed line-item datasets such as Superstore).
+        error_cells = missing_values + report.duplicate_count
         quality_score = max(0.0, round(1 - error_cells / total_cells, 4))
         dataset_id = uuid4()
         artifact_path: Path | None = None
@@ -170,6 +180,9 @@ class DatasetImportService:
             dataset.versions = [version_record]
             self._session.add(dataset)
             self._session.commit()
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(tenant.company_id)
             return dataset
         except Exception:
             self._session.rollback()
@@ -317,12 +330,53 @@ class DatasetImportService:
                         RetailActiveSource.connection_id == connection.id,
                     )
                 )
+                self._session.execute(
+                    delete(UserSourceSelection).where(
+                        UserSourceSelection.company_id == tenant.company_id,
+                        UserSourceSelection.connection_id == connection.id,
+                    )
+                )
+                self._session.execute(
+                    delete(RetailSourceState).where(
+                        RetailSourceState.company_id == tenant.company_id,
+                        RetailSourceState.connection_id == connection.id,
+                    )
+                )
             self._session.execute(
                 delete(RetailActiveSource).where(
                     RetailActiveSource.company_id == tenant.company_id,
                     RetailActiveSource.dataset_id.in_(unique_ids),
                 )
             )
+            self._session.execute(
+                delete(UserSourceSelection).where(
+                    UserSourceSelection.company_id == tenant.company_id,
+                    UserSourceSelection.dataset_id.in_(unique_ids),
+                )
+            )
+            self._session.execute(
+                delete(RetailSourceState).where(
+                    RetailSourceState.company_id == tenant.company_id,
+                    RetailSourceState.dataset_id.in_(unique_ids),
+                )
+            )
+            deleted_id_strings = {str(uid) for uid in unique_ids} | {
+                str(conn.id) for conn in linked_connections
+            }
+            active_ws = self._session.scalar(
+                select(RetailActiveSource).where(
+                    RetailActiveSource.company_id == tenant.company_id
+                )
+            )
+            if active_ws is not None and getattr(active_ws, "selected_source_ids", None):
+                remaining = [
+                    sid for sid in active_ws.selected_source_ids if str(sid) not in deleted_id_strings
+                ]
+                if len(remaining) != len(active_ws.selected_source_ids):
+                    if not remaining and (active_ws.source_type or "").upper() in ("SINGLE", "CUSTOM_SET"):
+                        self._session.delete(active_ws)
+                    else:
+                        active_ws.selected_source_ids = remaining
             self._session.execute(
                 delete(DatasetProfile).where(
                     DatasetProfile.dataset_id.in_(unique_ids)
@@ -362,6 +416,9 @@ class DatasetImportService:
                         commit=False,
                     )
             self._session.commit()
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(tenant.company_id)
         except Exception:
             self._session.rollback()
             raise

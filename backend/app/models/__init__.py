@@ -3,13 +3,25 @@ from backend.app.models.contract_signing_challenge import ContractSigningChallen
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.account_token import AccountToken
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
+from backend.app.models.live_intelligence import (
+    CompanySectorEvidence,
+    LiveAlertRule,
+    LiveBusinessEvent,
+    LiveDataSource,
+    LiveEventDeadLetter,
+    LiveEventOutbox,
+    LiveIndustryProfile,
+)
+from backend.app.models.tax_intelligence import TaxAuditEvent, TaxEstablishment, TaxPreparation
 from backend.app.models.ai_job import AIJob
 from backend.app.models.ai_chat import AIConversation, AIMessage, AIMessageRole, AIMessageSource
 from backend.app.models.ai_memory import AIEnterpriseMemory, MemoryScope, MemoryType
 from backend.app.models.ai_support_chat import AISupportConversation, AISupportMessage, AISupportMessageSource
 from backend.app.models.ai_tool_execution import AIToolConfirmationChallenge, AIToolExecutionRecord
 from backend.app.models.ai_usage import (
+    TenantAICreditAlertSettings,
     TenantAICreditBalance,
+    TenantAICreditInternalLimit,
     TenantAICreditLedgerEntry,
     TenantAICreditReservation,
     TenantAIProviderAttempt,
@@ -31,12 +43,35 @@ from backend.app.models.base import (
     UserRole,
 )
 from backend.app.models.billing import AICreditPackOffer, AICreditPurchase, BillingAccount, BillingInvoice, BillingTestDocument, EnterpriseQuote, StripeWebhookEvent
+from backend.app.models.billing_addon import BillingAddon
+from backend.app.models.sector_engine import (
+    CompanyOrgPosition,
+    CompanySectorConfiguration,
+    PharmacyInventoryItem,
+    PharmacyPrepTask,
+    TransportDispatch,
+    TransportDocument,
+    TransportEldSnapshot,
+)
+from backend.app.models.platform_company_classification import (
+    PlatformCompanyClassification,
+    PlatformCompanyClassificationEvent,
+)
+from backend.app.models.platform_infrastructure_cost import PlatformInfrastructureCost
+from backend.app.models.platform_metrics import (
+    PlatformAICreditSnapshot,
+    PlatformHealthProbe,
+    PlatformIncident,
+    PlatformMrrSnapshot,
+)
+from backend.app.models.platform_notification import PlatformNotification
 from backend.app.models.company import Company
 from backend.app.models.company_locale_profile import CompanyLocaleProfile
 from backend.app.models.user_source_selection import UserSourceSelection
 from backend.app.models.company_membership import CompanyMembership
 from backend.app.models.company_module import CompanyModule
 from backend.app.models.company_onboarding import CompanyOnboarding
+from backend.app.models.company_scheduler_opt_in import CompanySchedulerOptIn
 from backend.app.models.commerce_connection import (
     CommerceConnection,
     CommerceRawSnapshot,
@@ -78,6 +113,7 @@ from backend.app.models.prediction import Prediction
 from backend.app.models.product_reservation import ProductReservation, ReservationStatus
 from backend.app.models.retail_active_source import RetailActiveSource
 from backend.app.models.retail_source_state import RetailSourceState
+from backend.app.models.trading import TradingWatchItem
 from backend.app.models.training_job import TrainingJob
 from backend.app.models.user import User
 from backend.app.models.voice_provisioning import VoiceNumberTariff, VoiceProvisioningOrder, VoiceProvisioningClaim
@@ -86,8 +122,8 @@ from backend.app.models.voice import (
     VoiceCentralSession, VoiceModulePermission, VoicePhoneNumber, VoiceToolAction,
 )
 from backend.app.models.workspace import (
-    AutomationRun, AutomationWorkflow, EmployeeInvitation, EmployeeResponsibility,
-    EmployeeTask, LoginEvent, MediaGeneration, TenantDocument,
+    AutomationRun, AutomationWorkflow, EmployeeEmailCorrection, EmployeeInvitation, EmployeeResponsibility,
+    EmployeeTask, LoginEvent, MediaGeneration, SandboxMailboxMessage, TenantDocument,
 )
 from backend.app.models.secure_download_nonce import SecureDownloadNonce
 
@@ -97,6 +133,16 @@ __all__ = [
     "VoiceAuthSession",
     "AccountingInvoice",
     "AccountingTransaction",
+    "LiveAlertRule",
+    "LiveBusinessEvent",
+    "LiveDataSource",
+    "LiveEventDeadLetter",
+    "LiveEventOutbox",
+    "LiveIndustryProfile",
+    "CompanySectorEvidence",
+    "TaxAuditEvent",
+    "TaxEstablishment",
+    "TaxPreparation",
     "AccountToken",
     "AccountTokenPurpose",
     "AIJob",
@@ -117,7 +163,16 @@ __all__ = [
     "AuthSession",
     "Base",
     "BillingAccount",
+    "BillingAddon",
     "BillingInvoice",
+    "PlatformCompanyClassification",
+    "PlatformCompanyClassificationEvent",
+    "PlatformAICreditSnapshot",
+    "PlatformHealthProbe",
+    "PlatformIncident",
+    "PlatformInfrastructureCost",
+    "PlatformMrrSnapshot",
+    "PlatformNotification",
     "Company",
     "CompanyContract",
     "CompanyLegalProfile",
@@ -129,6 +184,7 @@ __all__ = [
     "CompanyOnboarding",
     "CompanyStatus",
     "CommerceConnection",
+    "CompanySchedulerOptIn",
     "CommerceRawSnapshot",
     "CommerceConnectionStatus",
     "CommerceOAuthState",
@@ -173,7 +229,9 @@ __all__ = [
     "RetailSourceState",
     "TimestampMixin",
     "StripeWebhookEvent",
+    "TenantAICreditAlertSettings",
     "TenantAICreditBalance",
+    "TenantAICreditInternalLimit",
     "TenantAICreditLedgerEntry",
     "TenantAICreditReservation",
     "TenantAIProviderAttempt",
@@ -182,7 +240,9 @@ __all__ = [
     "User",
     "UserRole",
     "LoginEvent",
+    "EmployeeEmailCorrection",
     "EmployeeInvitation",
+    "SandboxMailboxMessage",
     "EmployeeResponsibility",
     "EmployeeTask",
     "TenantDocument",

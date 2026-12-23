@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
@@ -20,6 +21,8 @@ from backend.app.services.tenant_analytics_service import TenantAnalyticsService
 from shared.ai_engine.contracts import TenantContext
 from shared.ai_engine.prediction.service import PredictionService
 
+
+logger = logging.getLogger(__name__)
 
 _SALES_FIELDS = frozenset({"total_amount"})
 _VALID_PERIODS = frozenset({
@@ -206,17 +209,22 @@ class TenantSalesService:
                     self._prediction_service,
                 )
             except (PortfolioAnalysisUnavailable, OSError, ValueError, TypeError, KeyError):
-                return None
-            points = list(signal.metadata.get("forecast_points") or ())
-            return {
-                "granularity": "week",
-                "method": "trained_model",
-                "forecasted_total": signal.value,
-                "points": [
-                    {"period": str(index + 1), "value": value}
-                    for index, value in enumerate(points)
-                ],
-            }
+                logger.warning(
+                    "Trained weekly forecast unavailable for company %s; using dataset history",
+                    tenant.company_id,
+                    exc_info=True,
+                )
+            else:
+                points = list(signal.metadata.get("forecast_points") or ())
+                return {
+                    "granularity": "week",
+                    "method": "trained_model",
+                    "forecasted_total": signal.value,
+                    "points": [
+                        {"period": str(index + 1), "value": value}
+                        for index, value in enumerate(points)
+                    ],
+                }
 
         source = snapshot.source_for(frozenset({"total_amount", "order_timestamp"}))
         if source is None:

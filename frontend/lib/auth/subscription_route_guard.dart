@@ -31,6 +31,8 @@ String? subscriptionRedirect({
   if (!isAuthenticated) {
     return isPublic ? null : '/login';
   }
+  // Only the metadata console is available to platform identities.
+  if (isPlatformAdmin && path != '/admin' && !isPublic) return '/admin';
   if (isAdminPath && !isPlatformAdmin) {
     return hasActiveSubscription ? '/retail' : '/billing';
   }

@@ -6,10 +6,14 @@ from backend.app.routers.ai_chat import router as ai_chat_router
 from backend.app.routers.ai_memory import router as ai_memory_router
 from backend.app.routers.ai_support import router as ai_support_router
 from backend.app.routers.accounting import router as accounting_router
+from backend.app.routers.live_intelligence import router as live_intelligence_router, webhook_router as live_webhook_router
+from backend.app.routers.tax import router as tax_router
 from backend.app.routers.admin import router as admin_router
+from backend.app.routers.platform_admin import router as platform_admin_router
 from backend.app.routers.ceo_command_center import router as ceo_command_center_router
 from backend.app.routers.assistants import router as assistants_router
 from backend.app.routers.auth import router as auth_router
+from backend.app.routers.account_settings import router as account_settings_router
 from backend.app.routers.billing import router as billing_router
 from backend.app.routers.voice_provisioning import router as voice_provisioning_router
 from backend.app.routers.central_ai import router as central_ai_router
@@ -20,11 +24,19 @@ from backend.app.routers.crm import (
 )
 from backend.app.routers.cross_agent import router as cross_agent_router
 from backend.app.routers.dashboard import router as dashboard_router
+from backend.app.routers.kpi_preferences import router as kpi_preferences_router
+from backend.app.routers.theme_preferences import router as theme_preferences_router
+from backend.app.routers.locale_preferences import router as locale_preferences_router
+from backend.app.routers.global_intelligence import router as global_intelligence_router
 from backend.app.routers.dataset_archives import router as dataset_archives_router
 from backend.app.routers.datasets import router as datasets_router
 from backend.app.routers.employees import router as employees_router
+from backend.app.routers.hr import router as hr_router
+from backend.app.routers.fx_display import router as fx_display_router
 from backend.app.routers.health import router as health_router
 from backend.app.routers.internal_commerce import router as internal_commerce_router
+from backend.app.routers.internal_platform_metrics import router as internal_platform_metrics_router
+from backend.app.routers.platform_metrics import router as platform_metrics_router
 from backend.app.routers.internal_retraining import router as internal_retraining_router
 from backend.app.routers.internal_connector_ai import router as internal_connector_ai_router
 from backend.app.routers.internal_versioning import router as internal_versioning_router
@@ -36,6 +48,12 @@ from backend.app.routers.retail import router as retail_router
 from backend.app.routers.sectors import router as sectors_router
 from backend.app.routers.security import router as security_router
 from backend.app.routers.tenant_locale import router as tenant_locale_router
+from backend.app.routers.company_sector import router as company_sector_router
+from backend.app.routers.sector_engine import router as sector_engine_router
+from backend.app.routers.transport import router as transport_router
+from backend.app.routers.pharmacy import router as pharmacy_router
+from backend.app.routers.company_ai_analysis import router as company_ai_analysis_router
+from backend.app.routers.trading import router as trading_router
 from backend.app.routers.training import router as training_router
 from backend.app.routers.voice import router as voice_router
 from backend.app.routers.ai_voice import router as ai_voice_router
@@ -79,6 +97,8 @@ api_router.include_router(
 )
 api_router.include_router(ai_support_router, prefix="/api/v1")
 api_router.include_router(admin_router, prefix="/api/v1")
+api_router.include_router(platform_admin_router, prefix="/api/v1")
+api_router.include_router(platform_metrics_router, prefix="/api/v1")
 api_router.include_router(ceo_command_center_router, prefix="/api/v1")
 api_router.include_router(
 	assistants_router,
@@ -86,11 +106,30 @@ api_router.include_router(
 	dependencies=[Depends(require_active_subscription)],
 )
 api_router.include_router(auth_router, prefix="/api/v1")
+api_router.include_router(account_settings_router, prefix="/api/v1")
+api_router.include_router(fx_display_router, prefix="/api/v1", dependencies=[Depends(require_active_subscription)])
 api_router.include_router(tenant_locale_router, prefix="/api/v1")
+api_router.include_router(company_sector_router, prefix="/api/v1")
+api_router.include_router(company_ai_analysis_router, prefix="/api/v1")
 api_router.include_router(billing_router, prefix="/api/v1")
+from backend.app.routers.addons import router as addons_router
+api_router.include_router(addons_router, prefix="/api/v1")
 api_router.include_router(commerce_router, prefix="/api/v1")
 api_router.include_router(
 	dashboard_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	kpi_preferences_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+# Personal chrome preferences (available to tenant users and platform operators).
+api_router.include_router(theme_preferences_router, prefix="/api/v1")
+api_router.include_router(locale_preferences_router, prefix="/api/v1")
+api_router.include_router(
+	global_intelligence_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
@@ -120,6 +159,7 @@ api_router.include_router(
 # gate below. In particular, an active subscription must not block Base users
 # from uploading their own data.
 api_router.include_router(datasets_router, prefix="/api/v1")
+api_router.include_router(trading_router, prefix="/api/v1", dependencies=[Depends(require_active_subscription)])
 api_router.include_router(dataset_archives_router, prefix="/api/v1")
 api_router.include_router(onboarding_router, prefix="/api/v1")
 api_router.include_router(contracts_router, prefix="/api/v1")
@@ -135,6 +175,11 @@ api_router.include_router(
 )
 api_router.include_router(
 	employees_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	hr_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
@@ -158,6 +203,17 @@ api_router.include_router(
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
+api_router.include_router(
+	tax_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(live_webhook_router, prefix="/api/v1")
+api_router.include_router(
+	live_intelligence_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
 api_router.include_router(ai_voice_router, prefix="/api/v1")
 api_router.include_router(
 	cross_agent_router,
@@ -169,12 +225,28 @@ api_router.include_router(
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
+api_router.include_router(
+	sector_engine_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	transport_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	pharmacy_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
 
 # Routeur interne (Auto Retraining Enterprise, Phase 8) : jamais sous
 # `/api/v1`, jamais consommé par le frontend utilisateur.
 api_router.include_router(internal_retraining_router, prefix="/internal")
 api_router.include_router(internal_connector_ai_router, prefix="/internal")
 api_router.include_router(internal_commerce_router, prefix="/internal")
+api_router.include_router(internal_platform_metrics_router, prefix="/internal")
 
 # Routeur interne (Model Versioning Enterprise, Phase 9) : idem, jamais
 # consommé par le frontend utilisateur.

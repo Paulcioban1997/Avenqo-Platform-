@@ -1,0 +1,232 @@
+"""Universal Adaptive Business Engine v1 covering all 30 canonical AVENQO sectors.
+
+Strictly deterministic configuration templates: job titles NEVER automatically escalate
+platform RBAC permissions, and every connector/feature reports its honest maturity status.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from shared.company_sectors import COMPANY_SECTORS
+
+ENGINE_VERSION = "v1"
+
+
+@dataclass(frozen=True, slots=True)
+class SectorBlueprint:
+    sector_code: str
+    features: tuple[str, ...]
+    kpis: tuple[str, ...]
+    positions: tuple[str, ...]
+    connectors: tuple[str, ...]
+    permissions: tuple[str, ...]
+    human_validations: tuple[str, ...]
+    ai_context: str
+    maturity: str  # operational | prototype_sandbox | planned | partner_required
+
+
+_SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
+    "transport": SectorBlueprint(
+        sector_code="transport",
+        features=("Dispatch Center (AVENQO Fleet Control)", "Documents de transport (BOL / POD / OCR)", "Espace Chauffeur HOS / ELD (AVENQO Driver)"),
+        kpis=("Chauffeurs actifs", "En mission", "En repos", "Livraisons à l'heure", "BOL/POD rapprochés"),
+        positions=("Président / propriétaire", "Directeur des opérations", "Dispatcher", "Chauffeur", "Comptable", "Mécanicien"),
+        connectors=("samsara", "isaac_instruments", "geotab", "poc_connect"),
+        permissions=("data:read", "transport:dispatch", "transport:driver_self", "ocr:read", "accounting:read"),
+        human_validations=("Décision finale d'assignation par le dispatcher", "Heures ELD officielles en lecture seule uniquement", "Validation comptable des POD"),
+        ai_context="Assistant logistique limité au périmètre autorisé. Ne modifie jamais les journaux ELD certifiés.",
+        maturity="prototype_sandbox",
+    ),
+    "delivery_courier": SectorBlueprint(
+        sector_code="delivery_courier",
+        features=("Dispatch de tournées", "Suivi livraisons & POD"),
+        kpis=("Colis livrés", "Retards", "POD signés"),
+        positions=("Directeur logistique", "Dispatcher", "Livreur / coursier", "Agent service client"),
+        connectors=("samsara", "poc_connect", "shipstation"),
+        permissions=("data:read", "transport:dispatch", "transport:driver_self"),
+        human_validations=("Confirmation de livraison signée", "Validation des exceptions d'itinéraire"),
+        ai_context="Suivi des livraisons et alertes de retard sans modification des preuves signées.",
+        maturity="prototype_sandbox",
+    ),
+    "pharmacy": SectorBlueprint(
+        sector_code="pharmacy",
+        features=("Inventaire & comptage assisté (prototype synthétique)", "Flux administratif de préparation des ordonnances"),
+        kpis=("Articles en stock", "Comptages à valider", "Ordonnances en file administrative"),
+        positions=("Pharmacien propriétaire", "Pharmacien", "Technicien en pharmacie", "Assistant technique", "Caissier", "Comptable"),
+        connectors=("pos", "quickbooks", "xero"),
+        permissions=("data:read", "pharmacy:inventory", "pharmacy:prep_queue", "pharmacy:pharmacist_review"),
+        human_validations=("Validation obligatoire du pharmacien avant remise", "Confirmation humaine de tout comptage assisté", "Aucun diagnostic ni calcul de posologie"),
+        ai_context="Prototype strictement administratif et synthétique. Interdiction absolue de diagnostic, choix thérapeutique ou délivrance automatique.",
+        maturity="prototype_sandbox",
+    ),
+    "retail": SectorBlueprint(
+        sector_code="retail",
+        features=("Transactions & Reçus", "Gestion des stocks & ventes"),
+        kpis=("Ventes nettes", "Panier moyen", "Remboursements", "Ruptures de stock"),
+        positions=("Propriétaire", "Gérant de magasin", "Caissier", "Responsable inventaire", "Comptable"),
+        connectors=("shopify", "woocommerce", "square", "clover", "lightspeed_retail"),
+        permissions=("data:read", "retail:read", "accounting:read"),
+        human_validations=("Validation des remboursements exceptionnels", "Approbation des écritures comptables"),
+        ai_context="Analyse descriptive et suivi des ventes sans consommation IA sur les opérations ordinaires.",
+        maturity="operational",
+    ),
+    "restaurant": SectorBlueprint(
+        sector_code="restaurant",
+        features=("Gestion des commandes", "Inventaire des ingrédients"),
+        kpis=("Couvert / commandes", "Ticket moyen", "Pertes matières"),
+        positions=("Propriétaire", "Chef / Gérant", "Serveur", "Caissier", "Comptable"),
+        connectors=("toast", "lightspeed_restaurant", "touchbistro", "square"),
+        permissions=("data:read", "retail:read", "accounting:read"),
+        human_validations=("Clôture de caisse journalière"),
+        ai_context="Pilotage des ventes et inventaires restauration.",
+        maturity="planned",
+    ),
+    "construction": SectorBlueprint(
+        sector_code="construction",
+        features=("Planification des chantiers", "Suivi des matériaux & coûts"),
+        kpis=("Chantiers actifs", "Budget vs réel", "Retards jalons"),
+        positions=("Entrepreneur général", "Chargé de projet", "Contremaître", "Estimateur", "Comptable"),
+        connectors=("quickbooks", "sage", "xero"),
+        permissions=("data:read", "ocr:read", "accounting:read"),
+        human_validations=("Approbation des bons de commande et décomptes"),
+        ai_context="Suivi documentaire et budgétaire de chantiers.",
+        maturity="planned",
+    ),
+    "medical": SectorBlueprint(
+        sector_code="medical",
+        features=("Gestion administrative des rendez-vous", "Organisation administrative & facturation"),
+        kpis=("Rendez-vous confirmés", "Taux de présence", "Factures émises"),
+        positions=("Directeur de clinique", "Secrétaire médicale", "Professionnel autorisé", "Comptable"),
+        connectors=("google_calendar", "outlook_calendar"),
+        permissions=("data:read", "crm:read", "ocr:read"),
+        human_validations=("Validation administrative des dossiers sensibles", "Zéro décision clinique automatisée"),
+        ai_context="Espace purement administratif avec protection renforcée des données.",
+        maturity="planned",
+    ),
+    "auto": SectorBlueprint(
+        sector_code="auto",
+        features=("Ordres de réparation", "Gestion des pièces"),
+        kpis=("Ordres ouverts", "Délai moyen atelier", "Ventes pièces"),
+        positions=("Propriétaire", "Chef d'atelier", "Mécanicien", "Conseiller service"),
+        connectors=("square", "quickbooks"),
+        permissions=("data:read", "crm:read", "ocr:read", "accounting:read"),
+        human_validations=("Approbation du devis par le client"),
+        ai_context="Suivi des réparations et des pièces détachées.",
+        maturity="planned",
+    ),
+    "manufacturing": SectorBlueprint(
+        sector_code="manufacturing",
+        features=("Suivi de production", "Contrôle qualité"),
+        kpis=("Unités produites", "Taux de rebut", "Disponibilité machines"),
+        positions=("Directeur d'usine", "Superviseur production", "Inspecteur qualité", "Logisticien"),
+        connectors=("odoo", "sap", "quickbooks"),
+        permissions=("data:read", "retail:read", "ocr:read", "accounting:read"),
+        human_validations=("Libération des lots après inspection qualité"),
+        ai_context="Pilotage de production industrielle et traçabilité.",
+        maturity="planned",
+    ),
+    "hospitality": SectorBlueprint(
+        sector_code="hospitality",
+        features=("Réservations", "Gestion des chambres & occupation"),
+        kpis=("Taux d'occupation", "Arrivées / départs", "Revenu par chambre"),
+        positions=("Directeur hôtel", "Réceptionniste", "Responsable entretien", "Comptable"),
+        connectors=("stripe", "google_calendar", "quickbooks"),
+        permissions=("data:read", "crm:read", "accounting:read"),
+        human_validations=("Validation des surclassements et remboursements"),
+        ai_context="Pilotage hôtelier et suivi de l'occupation.",
+        maturity="planned",
+    ),
+    "agriculture": SectorBlueprint(
+        sector_code="agriculture",
+        features=("Suivi des activités agricoles", "Inventaire des équipements"),
+        kpis=("Rendements saisis", "Entretiens à venir", "Coûts intrants"),
+        positions=("Exploitant", "Chef de culture", "Technicien", "Comptable"),
+        connectors=("quickbooks", "xero"),
+        permissions=("data:read", "accounting:read", "ocr:read"),
+        human_validations=("Validation des lots et déclarations"),
+        ai_context="Suivi d'exploitation et maintenance des équipements.",
+        maturity="planned",
+    ),
+    "real_estate": SectorBlueprint(
+        sector_code="real_estate",
+        features=("Gestion des propriétés", "Suivi des demandes & baux"),
+        kpis=("Biens actifs", "Demandes ouvertes", "Taux d'occupation"),
+        positions=("Courtier / Directeur", "Gestionnaire immobilier", "Adjoint administratif", "Comptable"),
+        connectors=("google_calendar", "quickbooks", "stripe"),
+        permissions=("data:read", "crm:read", "ocr:read", "accounting:read"),
+        human_validations=("Validation des baux et renouvellements"),
+        ai_context="Gestion immobilière et relation locataires/clients.",
+        maturity="planned",
+    ),
+    "it_services": SectorBlueprint(
+        sector_code="it_services",
+        features=("Tickets de support", "Gestion des interventions & projets"),
+        kpis=("Tickets ouverts", "Temps de résolution", "Heures facturables"),
+        positions=("Directeur TI", "Ingénieur / Technicien", "Chef de projet", "Comptable"),
+        connectors=("google_calendar", "stripe", "quickbooks"),
+        permissions=("data:read", "crm:read", "accounting:read"),
+        human_validations=("Validation des livrables et mises en production"),
+        ai_context="Support technique et suivi des mandats TI.",
+        maturity="planned",
+    ),
+    "beauty": SectorBlueprint(
+        sector_code="beauty",
+        features=("Rendez-vous", "Gestion des produits & ventes"),
+        kpis=("Rendez-vous réalisés", "Ventes produits", "Taux de rétention"),
+        positions=("Propriétaire", "Styliste / Esthéticienne", "Réceptionniste"),
+        connectors=("square", "google_calendar", "meta_ads"),
+        permissions=("data:read", "crm:read", "marketing:read"),
+        human_validations=("Validation des annulations facturées"),
+        ai_context="Planification rendez-vous et fidélisation client.",
+        maturity="planned",
+    ),
+    "consulting": SectorBlueprint(
+        sector_code="consulting",
+        features=("Gestion des mandats", "Suivi des heures facturables"),
+        kpis=("Mandats actifs", "Heures facturables", "Encaissements"),
+        positions=("Associé / Directeur", "Consultant", "Analyste", "Comptable"),
+        connectors=("google_calendar", "quickbooks", "xero"),
+        permissions=("data:read", "crm:read", "accounting:read"),
+        human_validations=("Validation des feuilles de temps et factures"),
+        ai_context="Suivi des mandats, projets et facturation.",
+        maturity="planned",
+    ),
+}
+
+
+def _default_blueprint(sector_code: str, engine_sector: str, recommended_modules: tuple[str, ...]) -> SectorBlueprint:
+    return SectorBlueprint(
+        sector_code=sector_code,
+        features=("Tableau de bord sectoriel & KPI", "Transactions, documents & suivi opérationnel"),
+        kpis=("Activités enregistrées", "Revenus / transactions", "Tâches ouvertes"),
+        positions=("Propriétaire / Directeur", "Responsable opérations", "Spécialiste métier", "Comptable"),
+        connectors=("avenqo_api", "quickbooks", "stripe"),
+        permissions=("data:read", *tuple(f"{m}:read" for m in recommended_modules[:3])),
+        human_validations=("Validation humaine des décisions métier et financières"),
+        ai_context=f"Configuration générale adaptative ({engine_sector}) sans élévation automatique des permissions.",
+        maturity="planned",
+    )
+
+
+def get_sector_blueprint(sector_code: str) -> SectorBlueprint:
+    code = (sector_code or "").strip().lower()
+    if code in _SPECIFIC_BLUEPRINTS:
+        return _SPECIFIC_BLUEPRINTS[code]
+    match = next((s for s in COMPANY_SECTORS if s.code == code), None)
+    if match:
+        return _default_blueprint(match.code, match.engine_sector, match.recommended_modules)
+    return _default_blueprint("custom", "custom", ("crm", "accounting"))
+
+
+def list_all_sector_blueprints() -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for sector in COMPANY_SECTORS:
+        bp = get_sector_blueprint(sector.code)
+        data = asdict(bp)
+        data["engine_sector"] = sector.engine_sector
+        data["recommended_modules"] = list(sector.recommended_modules)
+        data["engine_version"] = ENGINE_VERSION
+        items.append(data)
+    return items

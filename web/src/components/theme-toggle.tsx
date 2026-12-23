@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
 import { useLocale } from "@/lib/i18n/locale-context";
+import { hasPersonalTheme } from "@/lib/themes/theme-runtime";
+import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 
 export function ThemeToggle() {
   const { locale } = useLocale();
-  const isEn = locale === "en";
+  const themeWords = getApplicationCatalog(locale).company;
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [mounted, setMounted] = useState(false);
+  const [premiumLocked, setPremiumLocked] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -21,9 +24,15 @@ export function ThemeToggle() {
       setTheme("light");
       document.documentElement.classList.remove("dark");
     }
+    const sync = () => setPremiumLocked(hasPersonalTheme());
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-premium-theme"] });
+    return () => observer.disconnect();
   }, []);
 
   function toggle() {
+    if (hasPersonalTheme()) return;
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     window.localStorage.setItem("avenqo_theme_mode", next);
@@ -40,13 +49,8 @@ export function ThemeToggle() {
     );
   }
 
-  const ariaLabel = theme === "dark"
-    ? (isEn ? "Switch to light theme" : "Passer au thème clair")
-    : (isEn ? "Switch to dark theme" : "Passer au thème sombre");
-
-  const titleText = theme === "dark"
-    ? (isEn ? "Light theme" : "Thème clair")
-    : (isEn ? "Dark theme" : "Thème sombre");
+  const ariaLabel = `${themeWords.settingsThemeLabel}: ${theme === "dark" ? themeWords.settingsThemeLight : themeWords.settingsThemeDark}`;
+  const titleText = premiumLocked ? `${themeWords.settingsThemeLabel}: ${document.documentElement.dataset.premiumTheme ?? ""}` : ariaLabel;
 
   return (
     <button
@@ -54,6 +58,8 @@ export function ThemeToggle() {
       onClick={toggle}
       className="theme-toggle-btn"
       aria-label={ariaLabel}
+      aria-disabled={premiumLocked || undefined}
+      disabled={premiumLocked}
       title={titleText}
       data-testid="theme-toggle-btn"
     >

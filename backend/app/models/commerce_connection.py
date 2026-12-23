@@ -4,9 +4,23 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+from typing import cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -79,6 +93,18 @@ class CommerceConnection(Base, TimestampMixin):
         DateTime(timezone=True), nullable=True
     )
     disconnected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+
+
+# Added by migration 0113 but deliberately NOT a mapped attribute. ORM statements on this model
+# (select/insert/update, including the RETURNING of server defaults) never mention the column, so the
+# deployed code keeps working on a database still at 0112. The table object carries it so that
+# ``create_all`` (SQLite tests, fresh databases) creates it; only the reconciliation runner uses it,
+# through Core statements, after checking that the column exists.
+RECONCILE_FAILURE_COUNT = Column(
+    "reconcile_failure_count", Integer, nullable=False, server_default="0"
+)
+cast(Table, CommerceConnection.__table__).append_column(RECONCILE_FAILURE_COUNT)
 
 
 class CommerceOAuthState(Base):
@@ -124,10 +150,10 @@ class NormalizedCommerceRecord(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    connection_id: Mapped[UUID] = mapped_column(
+    connection_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("commerce_connections.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -142,6 +168,7 @@ class NormalizedCommerceRecord(Base, TimestampMixin):
     )
     normalized_data: Mapped[dict] = mapped_column(JSON, nullable=False)
     deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
 
 class CommerceRawSnapshot(Base):
@@ -165,10 +192,10 @@ class CommerceRawSnapshot(Base):
         nullable=False,
         index=True,
     )
-    connection_id: Mapped[UUID] = mapped_column(
+    connection_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("commerce_connections.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -201,10 +228,10 @@ class CommerceWebhookReceipt(Base):
         nullable=False,
         index=True,
     )
-    connection_id: Mapped[UUID] = mapped_column(
+    connection_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("commerce_connections.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     provider: Mapped[str] = mapped_column(String(64), nullable=False)

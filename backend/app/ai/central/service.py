@@ -72,8 +72,9 @@ class CentralAIService:
         permissions: frozenset[str] = frozenset(),
         granted_voice_tools: frozenset[str] | None = None,
         tenant=None,
+        voice_path: bool = False,
     ) -> tuple[frozenset[str], dict[str, str]] | None:
-        is_voice = bool(page_context and page_context.startswith("/voice"))
+        is_voice = bool(voice_path or (page_context and page_context.startswith("/voice")))
         if is_voice:
             if tenant is not None and granted_voice_tools is None:
                 session = getattr(getattr(self._context_builder, "_entitlements", None), "_session", None)
@@ -154,7 +155,6 @@ class CentralAIService:
             if defn.category in {"platform", "platform_support"} or defn.slug in {
                 "tenant_capabilities",
                 "platform_support",
-                "voice",
             }:
                 continue
             for tool_name in defn.allowed_tool_names:
@@ -163,6 +163,8 @@ class CentralAIService:
                 if public_caller and not public_voice_tool_allowed(
                     tool_name,
                     has_crm_booking="crm" in active_modules,
+                    has_retail_commerce="retail" in active_modules,
+                    has_documents="documents" in active_modules or "ocr" in active_modules,
                 ):
                     continue
                 if tool_name not in granted_voice_tools:
@@ -171,6 +173,25 @@ class CentralAIService:
                     continue
                 names.add(tool_name)
                 owners[tool_name] = defn.agent_id
+
+        if not public_caller and granted_voice_tools:
+            from backend.app.voice.module_actions import (
+                VOICE_EXECUTIVE_NATIVE_TOOLS,
+                VOICE_NATIVE_TOOLS,
+                VOICE_RETAIL_NATIVE_TOOLS,
+            )
+            for native_tool in VOICE_NATIVE_TOOLS:
+                if native_tool not in granted_voice_tools:
+                    continue
+                if native_tool in VOICE_RETAIL_NATIVE_TOOLS and "retail" not in active_modules:
+                    continue
+                if native_tool in VOICE_EXECUTIVE_NATIVE_TOOLS and (
+                    "retail" not in active_modules or "data:read" not in permissions
+                ):
+                    continue
+                names.add(native_tool)
+                if native_tool not in owners:
+                    owners[native_tool] = "voice"
         return frozenset(names), owners
 
     @bounded_ai_request
@@ -193,8 +214,9 @@ class CentralAIService:
         allow_existing_reservation: bool = False,
         attempt_sink: list[LLMProviderAttempt] | None = None,
         spoken_language_input: bool = False,
+        voice_path: bool = False,
     ) -> CentralAIResult:
-        is_voice_request = bool(page_context and page_context.startswith("/voice"))
+        is_voice_request = bool(voice_path or (page_context and page_context.startswith("/voice")))
         voice_allowed = None
         db = getattr(self._usage, "_db", None)
         if is_voice_request and db is not None:
@@ -256,45 +278,54 @@ class CentralAIService:
             )
             self._log_result(tenant.company_id, None, result, started_at, "permission_denied")
             return result
-        agent = self._router.select(query, page_context=page_context)
-        if agent is None and conversation_id is not None:
-            recent_msgs = self._chat._conversations.messages(tenant.company_id, conversation_id, limit=4)
-            if recent_msgs:
-                combined_history = " ".join(m.content for m in recent_msgs)
-                agent = self._router.select(f"{combined_history} {query}", page_context=page_context)
-        if agent is None:
-            try:
-                if not allow_existing_reservation:
-                    self._usage.ensure_quota_available(tenant.company_id, context.plan_code)
-            except AIQuotaExceededError:
-                result = self._result(
-                    tenant.company_id,
-                    None,
-                    "credits_exhausted",
-                    context.plan_code,
-                    "available",
-                )
-                self._log_result(tenant.company_id, None, result, started_at, "free_form_classification")
-                return result
+        # Universal Generative Voice Brain (Issue #130):
+        # On live /voice turns, skip single-agent keyword hijacking and skip the extra LLM
+        # classification round-trip. Tool scope is already resolved authoritatively via
+        # VoiceToolRegistryService (plan ∩ active_modules ∩ grants ∩ RBAC ∩ caller scope),
+        # allowing the generative LLM to handle any unforeseen, multi-domain, or off-topic
+        # question in a single low-latency pass with dynamic tool calling.
+        if is_voice_request:
+            agent = None
+        else:
+            agent = self._router.select(query, page_context=page_context)
+            if agent is None and conversation_id is not None:
+                recent_msgs = self._chat._conversations.messages(tenant.company_id, conversation_id, limit=4)
+                if recent_msgs:
+                    combined_history = " ".join(m.content for m in recent_msgs)
+                    agent = self._router.select(f"{combined_history} {query}", page_context=page_context)
+            if agent is None:
+                try:
+                    if not allow_existing_reservation:
+                        self._usage.ensure_quota_available(tenant.company_id, context.plan_code)
+                except AIQuotaExceededError:
+                    result = self._result(
+                        tenant.company_id,
+                        None,
+                        "credits_exhausted",
+                        context.plan_code,
+                        "available",
+                    )
+                    self._log_result(tenant.company_id, None, result, started_at, "free_form_classification")
+                    return result
 
-            async def classify(system_instruction: str, prompt: str) -> str:
-                classification_request_id = (
-                    request_id if allow_existing_reservation else f"{request_id}:classification"
-                )
-                from backend.app.services.tenant_rls import release_tenant_connection
+                async def classify(system_instruction: str, prompt: str) -> str:
+                    classification_request_id = (
+                        request_id if allow_existing_reservation else f"{request_id}:classification"
+                    )
+                    from backend.app.services.tenant_rls import release_tenant_connection
 
-                release_tenant_connection(getattr(self._usage, "_db", None))
-                return await self._chat.classify_intent(
-                    system_instruction,
-                    prompt,
-                    tenant_id=tenant.company_id,
-                    plan_code=context.plan_code,
-                    request_id=classification_request_id,
-                    allow_existing_reservation=allow_existing_reservation,
-                    attempt_sink=attempt_sink,
-                )
+                    release_tenant_connection(getattr(self._usage, "_db", None))
+                    return await self._chat.classify_intent(
+                        system_instruction,
+                        prompt,
+                        tenant_id=tenant.company_id,
+                        plan_code=context.plan_code,
+                        request_id=classification_request_id,
+                        allow_existing_reservation=allow_existing_reservation,
+                        attempt_sink=attempt_sink,
+                    )
 
-            agent = await self._router.select_free_form(query, classify)
+                agent = await self._router.select_free_form(query, classify)
         if agent is not None and not agent.status.is_executable:
             if central_is_included(tenant.company_id):
                 agent = None
@@ -315,12 +346,14 @@ class CentralAIService:
             frozenset(context.active_modules),
             permissions=permissions,
             tenant=tenant,
+            voice_path=voice_path,
         )
+        is_voice = is_voice_request
         if central_is_included(tenant.company_id) and context.subscription_status.lower() not in {"active", "trialing"}:
             agent = None
             tool_scope = (frozenset(), {})
         if tool_scope is None:
-            if central_is_included(tenant.company_id):
+            if is_voice or central_is_included(tenant.company_id):
                 agent = None
                 tool_scope = (frozenset(), {})
         if tool_scope is None:
@@ -334,7 +367,6 @@ class CentralAIService:
             return result
         allowed_tool_names, authorized_tool_agents = tool_scope
 
-        is_voice = bool(page_context and page_context.startswith("/voice"))
         if is_voice and agent is None:
             if "cross_agent" in context.active_modules and {"crm", "retail", "accounting"}.issubset(context.active_modules):
                 fallback_agent_id = "cross_agent"
@@ -381,7 +413,7 @@ class CentralAIService:
                 module_id=effective_module_id,
                 locale_explicit=locale_explicit,
                 authorized_tool_agents=authorized_tool_agents,
-                retrieve_tenant_data=False if is_voice or is_public_voice_caller(permissions) else (agent is not None and agent.slug not in {"tenant_capabilities", "voice"}),
+                retrieve_tenant_data=("data:read" in permissions and not is_public_voice_caller(permissions)),
                 allow_existing_reservation=allow_existing_reservation,
                 attempt_sink=attempt_sink,
                 follow_latest_utterance_language=spoken_language_input or language_explicitly_requested,

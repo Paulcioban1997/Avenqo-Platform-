@@ -36,13 +36,16 @@ from backend.app.ai.usage.policy import (
     AIQuotaPolicy,
 )
 from backend.app.models.ai_usage import (
+    TenantAICreditAlertSettings,
     TenantAICreditBalance,
+    TenantAICreditInternalLimit,
     TenantAICreditLedgerEntry,
     TenantAICreditReservation,
     TenantAIProviderAttempt,
     TenantAIUsage,
 )
-from backend.app.models.billing import AICreditPurchase
+from backend.app.models.user import User
+from backend.app.models.billing import AICreditPurchase, BillingAccount
 from backend.app.models.enterprise_override import EnterpriseOverride
 from payments.plans import get_plan
 
@@ -149,6 +152,70 @@ class AIUsageService:
         if included_available + purchased_available <= 0:
             raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
 
+    def _billing_period_start(self, company_id: UUID) -> datetime:
+        balance = self._db.get(TenantAICreditBalance, company_id)
+        period = balance.monthly_period if balance is not None else datetime.now(timezone.utc).strftime("%Y-%m")
+        try:
+            return datetime.strptime(period, "%Y-%m").replace(tzinfo=timezone.utc)
+        except ValueError:
+            return datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    def alert_thresholds_for(self, company_id: UUID) -> list[int]:
+        row = self._db.get(TenantAICreditAlertSettings, company_id)
+        raw = list(row.thresholds) if row is not None and row.thresholds else [50, 75, 90, 100]
+        cleaned = sorted({int(value) for value in raw if 0 < int(value) <= 100})
+        return cleaned or [50, 75, 90, 100]
+
+    def _enforce_internal_limit(self, company_id: UUID, estimated_credits: int) -> None:
+        bound = peek_tenant_execution()
+        if bound is None or bound.company_id != company_id:
+            return
+        period_start = self._billing_period_start(company_id)
+        employee_limit = self._db.scalar(
+            select(TenantAICreditInternalLimit).where(
+                TenantAICreditInternalLimit.company_id == company_id,
+                TenantAICreditInternalLimit.scope_type == "employee",
+                TenantAICreditInternalLimit.scope_key == str(bound.user_id),
+            )
+        )
+        if employee_limit is not None:
+            used = self._db.scalar(
+                select(func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0)).where(
+                    TenantAIProviderAttempt.company_id == company_id,
+                    TenantAIProviderAttempt.user_id == bound.user_id,
+                    TenantAIProviderAttempt.created_at >= period_start,
+                )
+            ) or 0
+            if int(used) + estimated_credits > employee_limit.monthly_cap:
+                raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
+
+        user = self._db.get(User, bound.user_id)
+        department = (user.department or "").strip() if user is not None and user.company_id == company_id else ""
+        if not department:
+            return
+        department_limit = self._db.scalar(
+            select(TenantAICreditInternalLimit).where(
+                TenantAICreditInternalLimit.company_id == company_id,
+                TenantAICreditInternalLimit.scope_type == "department",
+                TenantAICreditInternalLimit.scope_key == department,
+            )
+        )
+        if department_limit is None:
+            return
+        department_user_ids = select(User.id).where(
+            User.company_id == company_id,
+            User.department == department,
+        )
+        used = self._db.scalar(
+            select(func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0)).where(
+                TenantAIProviderAttempt.company_id == company_id,
+                TenantAIProviderAttempt.user_id.in_(department_user_ids),
+                TenantAIProviderAttempt.created_at >= period_start,
+            )
+        ) or 0
+        if int(used) + estimated_credits > department_limit.monthly_cap:
+            raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
+
     def get_credit_balance(self, company_id: UUID, plan_code: str | None) -> dict[str, int | str | None]:
         credits = self._get_or_create_credits(company_id)
         self._release_stale_reservations_locked(company_id, credits)
@@ -159,7 +226,28 @@ class AIUsageService:
             else max(included - credits.monthly_used, 0)
         )
         purchased_remaining = credits.purchased_balance
+        reserved = credits.included_reserved + credits.purchased_reserved
+        included_available = (
+            None
+            if included is None
+            else max(included - credits.monthly_used - credits.included_reserved, 0)
+        )
+        purchased_available = max(credits.purchased_balance - credits.purchased_reserved, 0)
         total = None if monthly_remaining is None else monthly_remaining + purchased_remaining
+        available = None if included_available is None else included_available + purchased_available
+        consumed_percent = None
+        remaining_percent = None
+        if included is not None and included > 0:
+            consumed_percent = round((credits.monthly_used / included) * 100, 2)
+            if available is not None:
+                remaining_percent = round((available / max(included + purchased_remaining, 1)) * 100, 2)
+        thresholds = self.alert_thresholds_for(company_id)
+        alert_level = None
+        if consumed_percent is not None:
+            for threshold in sorted(thresholds, reverse=True):
+                if consumed_percent >= threshold:
+                    alert_level = threshold
+                    break
         snapshot = {
             "billing_period": credits.monthly_period,
             "monthly_included": included,
@@ -167,6 +255,14 @@ class AIUsageService:
             "monthly_remaining": monthly_remaining,
             "purchased_remaining": purchased_remaining,
             "total_remaining": total,
+            "reserved_credits": reserved,
+            "included_reserved": credits.included_reserved,
+            "purchased_reserved": credits.purchased_reserved,
+            "available_credits": available,
+            "consumed_percent": consumed_percent,
+            "remaining_percent": remaining_percent,
+            "alert_level": alert_level,
+            "alert_thresholds": thresholds,
         }
         # pg_advisory_xact_lock and FOR UPDATE must be released before callers
         # await a model, WebSocket event or another request on this tenant.
@@ -485,6 +581,7 @@ class AIUsageService:
             )
             if estimated_credits > included_available + purchased_available:
                 raise AIQuotaExceededError(INSUFFICIENT_AI_CREDITS)
+            self._enforce_internal_limit(company_id, estimated_credits)
             included_reservation = min(estimated_credits, included_available)
             purchased_reservation = estimated_credits - included_reservation
             balance.included_reserved += included_reservation
@@ -1004,7 +1101,7 @@ class AIUsageService:
 
     def limit_for(self, company_id: UUID, plan_code: str | None, metric: str) -> int | None:
         """Résout la limite effective : dérogation Enterprise (Phase 33) en priorité,
-        sinon la configuration, puis l'allocation du catalogue de plans."""
+        puis quota d'essai, configuration du plan et allocation du catalogue."""
 
         override = self._db.scalar(
             select(EnterpriseOverride).where(EnterpriseOverride.company_id == company_id)
@@ -1012,9 +1109,23 @@ class AIUsageService:
         if override is not None and metric in (override.quota_overrides or {}):
             value = override.quota_overrides[metric]
             return None if value is None else int(value)
+        billing_status = self._db.scalar(
+            select(BillingAccount.status).where(BillingAccount.company_id == company_id)
+        )
+        if billing_status == "trialing":
+            trial_limit = self._policy.limit_for("trial", metric)
+            if trial_limit is not None:
+                return trial_limit
         configured = self._policy.limit_for(plan_code, metric)
         if configured is not None or metric != MONTHLY_AI_REQUESTS or plan_code is None:
             return configured
+        acquired = self._db.scalar(
+            select(BillingAccount.acquired_monthly_ai_credits).where(
+                BillingAccount.company_id == company_id
+            )
+        )
+        if acquired is not None:
+            return int(acquired)
         try:
             return get_plan(plan_code).monthly_ai_credits
         except ValueError:
@@ -1032,6 +1143,7 @@ class AIUsageService:
     ) -> TenantAIUsage:
         """Incrémente les compteurs APRÈS un appel IA réussi."""
 
+        request_id: str | None = None
         if attempts:
             request_id = next(
                 (attempt.usage.avenqo_request_id for attempt in attempts if attempt.usage.avenqo_request_id),

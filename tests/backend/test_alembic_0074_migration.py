@@ -29,7 +29,13 @@ def isolated_db_url(monkeypatch):
     """
     pg_url = os.environ.get("AVENQO_TEST_POSTGRES_URL")
     if pg_url:
-        yield pg_url
+        from tests.backend.alembic_rehearsal import finish_postgres_rehearsal, prepare_postgres_rehearsal
+
+        prepare_postgres_rehearsal(pg_url)
+        try:
+            yield pg_url
+        finally:
+            finish_postgres_rehearsal(pg_url)
         return
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
@@ -101,7 +107,7 @@ def test_migration_0074_upgrade_downgrade_and_idempotency(isolated_db_url, monke
     user_id = uuid4()
     doc_id = uuid4()
     nonce_id = uuid4()
-    test_nonce = "abc123nonce4567890abcdef1234567890abcdef1234567890abcdef1234567890"
+    test_nonce = "abc123nonce4567890abcdef1234567890abcdef1234567890abcdef123456"
 
     cid_val = company_id.hex if "sqlite" in isolated_db_url else company_id
     uid_val = user_id.hex if "sqlite" in isolated_db_url else user_id
@@ -133,12 +139,14 @@ def test_migration_0074_upgrade_downgrade_and_idempotency(isolated_db_url, monke
         conn.execute(
             sa.text(
                 "INSERT INTO users (id, company_id, email, password_hash, first_name, last_name, role, is_active, is_platform_admin, created_at, updated_at) "
-                "VALUES (:id, :cid, :email, 'hashed_pw', 'Paul', 'Mircea', 'OWNER', 1, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "VALUES (:id, :cid, :email, 'hashed_pw', 'Paul', 'Mircea', 'OWNER', :active, :platform_admin, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": uid_val,
                 "cid": cid_val,
                 "email": f"owner-{uuid4().hex[:6]}@produitsero.ca",
+                "active": True,
+                "platform_admin": False,
             },
         )
         conn.execute(

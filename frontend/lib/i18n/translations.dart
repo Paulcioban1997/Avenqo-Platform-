@@ -24,6 +24,7 @@ class Translations {
     required this.phase4d,
     required this.phase4e,
     required this.agents,
+    this.dataModes = const DataModeStrings({}),
   });
 
   factory Translations.fromJson(Map<String, dynamic> json) {
@@ -60,6 +61,9 @@ class Translations {
         phase4d: Phase4dStrings.fromJson(json['phase4d'] as Map<String, dynamic>),
         phase4e: Phase4eStrings.fromJson(json['phase4e'] as Map<String, dynamic>),
         agents: AgentStrings.fromJson(json['agents'] as Map<String, dynamic>),
+        dataModes: json['dataModes'] is Map<String, dynamic>
+            ? DataModeStrings.fromJson(json['dataModes'] as Map<String, dynamic>)
+            : const DataModeStrings({}),
     );
   }
 
@@ -85,6 +89,55 @@ class Translations {
   final Phase4dStrings phase4d;
   final Phase4eStrings phase4e;
   final AgentStrings agents;
+  final DataModeStrings dataModes;
+}
+
+/// Company-space data modes. Generated from shared/locales/global_v3.json by
+/// scripts/sync_data_mode_strings.py; technical ids stay global, live, history.
+class DataModeStrings {
+  const DataModeStrings(this.values);
+
+  factory DataModeStrings.fromJson(Map<String, dynamic> json) =>
+      DataModeStrings(json.map((key, value) => MapEntry(key, value as String)));
+
+  static const Map<String, String> fallback = {
+    'modesLabel': 'Data modes',
+    'globalLabel': 'Global Data',
+    'liveLabel': 'Real-Time Data',
+    'historyLabel': 'Historical Data',
+    'globalDescription': 'Your company’s sites whose location is already stored.',
+    'liveDescription': 'Authorized events, sector activity and synchronization status.',
+    'historyDescription': 'Imported documents, periods, reports and selected sources.',
+    'snapshotNotice': 'An imported file is a snapshot, not a real-time feed.',
+    'noInventedCoordinates': 'No coordinates are invented.',
+    'storedSites': 'Stored sites',
+    'country': 'Country',
+    'city': 'City',
+    'timezone': 'Timezone',
+    'dayNight': 'Day / night',
+    'daytime': 'Daytime',
+    'nightTime': 'Night-time',
+    'siteData': 'Data for this site',
+    'openLive': 'Open real-time data',
+    'openHistory': 'Open historical data',
+    'noSites': 'No company has explicit business coordinates yet. No fictional marker is displayed.',
+    'enterCity': 'Enter the official city',
+    'mapUnavailable': 'The stored-site map is unavailable.',
+    'refresh': 'Refresh',
+    'industry': 'Industry',
+    'notProvided': 'not provided',
+    'humanResources': 'Human Resources',
+  };
+
+  final Map<String, String> values;
+
+  String value(String key) => values[key] ?? fallback[key] ?? key;
+
+  String label(String mode) => switch (mode) {
+        'global' => value('globalLabel'),
+        'live' => value('liveLabel'),
+        _ => value('historyLabel'),
+      };
 }
 
 class AgentStrings {
@@ -114,7 +167,7 @@ class AgentStrings {
     'crmName': 'CRM AI',
     'crmDescription':
         'Prioritize relationships, opportunities, and next best actions.',
-    'hrName': 'HR AI',
+    'hrName': 'Human Resources',
     'hrDescription':
         'Support people operations, workforce insights, and employee workflows.',
     'accountingName': 'Accounting AI',
@@ -2359,6 +2412,34 @@ class CompanyStrings {
     required this.settingsLogout,
     required this.themeToggleSwitchToDark,
     required this.themeToggleSwitchToLight,
+    required this.themeCatalogTitle,
+    required this.themeCatalogSubtitle,
+    required this.themeCatalogRecommended,
+    required this.themeCatalogRecommendedBadge,
+    required this.themeCatalogExplorer,
+    required this.themeCatalogExplorerHint,
+    required this.themeCatalogSearchPlaceholder,
+    required this.themeCatalogAll,
+    required this.themeCatalogDark,
+    required this.themeCatalogLight,
+    required this.themeCatalogFavorites,
+    required this.themeCatalogFavoritesEmpty,
+    required this.themeCatalogCategoryAll,
+    required this.themeCatalogCatCorporate,
+    required this.themeCatalogCatLuxury,
+    required this.themeCatalogCatTech,
+    required this.themeCatalogCatCreative,
+    required this.themeCatalogCatNature,
+    required this.themeCatalogSelected,
+    required this.themeCatalogPreview,
+    required this.themeCatalogSaving,
+    required this.themeCatalogSaved,
+    required this.themeCatalogFavoriteAdd,
+    required this.themeCatalogFavoriteRemove,
+    required this.themeCatalogPersonalNote,
+    required this.themeCatalogContrastOk,
+    required this.themeCatalogNoResults,
+    required this.themeCatalogLoading,
   });
 
   factory CompanyStrings.fromJson(Map<String, dynamic> json) {
@@ -2600,6 +2681,34 @@ class CompanyStrings {
       settingsLogout: s('settingsLogout'),
       themeToggleSwitchToDark: s('themeToggleSwitchToDark'),
       themeToggleSwitchToLight: s('themeToggleSwitchToLight'),
+      themeCatalogTitle: s('themeCatalogTitle'),
+      themeCatalogSubtitle: s('themeCatalogSubtitle'),
+      themeCatalogRecommended: s('themeCatalogRecommended'),
+      themeCatalogRecommendedBadge: s('themeCatalogRecommendedBadge'),
+      themeCatalogExplorer: s('themeCatalogExplorer'),
+      themeCatalogExplorerHint: s('themeCatalogExplorerHint'),
+      themeCatalogSearchPlaceholder: s('themeCatalogSearchPlaceholder'),
+      themeCatalogAll: s('themeCatalogAll'),
+      themeCatalogDark: s('themeCatalogDark'),
+      themeCatalogLight: s('themeCatalogLight'),
+      themeCatalogFavorites: s('themeCatalogFavorites'),
+      themeCatalogFavoritesEmpty: s('themeCatalogFavoritesEmpty'),
+      themeCatalogCategoryAll: s('themeCatalogCategoryAll'),
+      themeCatalogCatCorporate: s('themeCatalogCatCorporate'),
+      themeCatalogCatLuxury: s('themeCatalogCatLuxury'),
+      themeCatalogCatTech: s('themeCatalogCatTech'),
+      themeCatalogCatCreative: s('themeCatalogCatCreative'),
+      themeCatalogCatNature: s('themeCatalogCatNature'),
+      themeCatalogSelected: s('themeCatalogSelected'),
+      themeCatalogPreview: s('themeCatalogPreview'),
+      themeCatalogSaving: s('themeCatalogSaving'),
+      themeCatalogSaved: s('themeCatalogSaved'),
+      themeCatalogFavoriteAdd: s('themeCatalogFavoriteAdd'),
+      themeCatalogFavoriteRemove: s('themeCatalogFavoriteRemove'),
+      themeCatalogPersonalNote: s('themeCatalogPersonalNote'),
+      themeCatalogContrastOk: s('themeCatalogContrastOk'),
+      themeCatalogNoResults: s('themeCatalogNoResults'),
+      themeCatalogLoading: s('themeCatalogLoading'),
     );
   }
 
@@ -2921,6 +3030,34 @@ class CompanyStrings {
     settingsLogout: 'Log out',
     themeToggleSwitchToDark: 'Switch to dark mode',
     themeToggleSwitchToLight: 'Switch to light mode',
+    themeCatalogTitle: 'Premium visual themes',
+    themeCatalogSubtitle: 'Browse all 30 official Avenqo universes. Preview instantly, save favorites, and apply across your workspace.',
+    themeCatalogRecommended: 'Top 5 recommended',
+    themeCatalogRecommendedBadge: 'Diversity & prestige',
+    themeCatalogExplorer: 'Explore the 30 Avenqo universes',
+    themeCatalogExplorerHint: 'Unlimited access to the full official catalog (30 available).',
+    themeCatalogSearchPlaceholder: 'Search name, #…',
+    themeCatalogAll: 'All',
+    themeCatalogDark: 'Dark',
+    themeCatalogLight: 'Light',
+    themeCatalogFavorites: 'Favorites',
+    themeCatalogFavoritesEmpty: 'Star themes to pin them here.',
+    themeCatalogCategoryAll: 'All styles',
+    themeCatalogCatCorporate: 'Corporate',
+    themeCatalogCatLuxury: 'Luxury',
+    themeCatalogCatTech: 'Tech',
+    themeCatalogCatCreative: 'Creative',
+    themeCatalogCatNature: 'Nature',
+    themeCatalogSelected: 'Selected',
+    themeCatalogPreview: 'Live preview',
+    themeCatalogSaving: 'Saving…',
+    themeCatalogSaved: 'Theme saved for your account.',
+    themeCatalogFavoriteAdd: 'Add to favorites',
+    themeCatalogFavoriteRemove: 'Remove from favorites',
+    themeCatalogPersonalNote: 'This choice is personal to your account. Company branding remains the organization default.',
+    themeCatalogContrastOk: 'WCAG AA contrast verified',
+    themeCatalogNoResults: 'No themes match these filters.',
+    themeCatalogLoading: 'Loading themes…',
   );
 
   String _byKey(String key) => switch (key) {
@@ -3090,6 +3227,34 @@ class CompanyStrings {
     'settingsLogout' => settingsLogout,
     'themeToggleSwitchToDark' => themeToggleSwitchToDark,
     'themeToggleSwitchToLight' => themeToggleSwitchToLight,
+    'themeCatalogTitle' => themeCatalogTitle,
+    'themeCatalogSubtitle' => themeCatalogSubtitle,
+    'themeCatalogRecommended' => themeCatalogRecommended,
+    'themeCatalogRecommendedBadge' => themeCatalogRecommendedBadge,
+    'themeCatalogExplorer' => themeCatalogExplorer,
+    'themeCatalogExplorerHint' => themeCatalogExplorerHint,
+    'themeCatalogSearchPlaceholder' => themeCatalogSearchPlaceholder,
+    'themeCatalogAll' => themeCatalogAll,
+    'themeCatalogDark' => themeCatalogDark,
+    'themeCatalogLight' => themeCatalogLight,
+    'themeCatalogFavorites' => themeCatalogFavorites,
+    'themeCatalogFavoritesEmpty' => themeCatalogFavoritesEmpty,
+    'themeCatalogCategoryAll' => themeCatalogCategoryAll,
+    'themeCatalogCatCorporate' => themeCatalogCatCorporate,
+    'themeCatalogCatLuxury' => themeCatalogCatLuxury,
+    'themeCatalogCatTech' => themeCatalogCatTech,
+    'themeCatalogCatCreative' => themeCatalogCatCreative,
+    'themeCatalogCatNature' => themeCatalogCatNature,
+    'themeCatalogSelected' => themeCatalogSelected,
+    'themeCatalogPreview' => themeCatalogPreview,
+    'themeCatalogSaving' => themeCatalogSaving,
+    'themeCatalogSaved' => themeCatalogSaved,
+    'themeCatalogFavoriteAdd' => themeCatalogFavoriteAdd,
+    'themeCatalogFavoriteRemove' => themeCatalogFavoriteRemove,
+    'themeCatalogPersonalNote' => themeCatalogPersonalNote,
+    'themeCatalogContrastOk' => themeCatalogContrastOk,
+    'themeCatalogNoResults' => themeCatalogNoResults,
+    'themeCatalogLoading' => themeCatalogLoading,
     _ => '',
   };
 
@@ -3276,4 +3441,32 @@ class CompanyStrings {
   final String settingsLogout;
   final String themeToggleSwitchToDark;
   final String themeToggleSwitchToLight;
+  final String themeCatalogTitle;
+  final String themeCatalogSubtitle;
+  final String themeCatalogRecommended;
+  final String themeCatalogRecommendedBadge;
+  final String themeCatalogExplorer;
+  final String themeCatalogExplorerHint;
+  final String themeCatalogSearchPlaceholder;
+  final String themeCatalogAll;
+  final String themeCatalogDark;
+  final String themeCatalogLight;
+  final String themeCatalogFavorites;
+  final String themeCatalogFavoritesEmpty;
+  final String themeCatalogCategoryAll;
+  final String themeCatalogCatCorporate;
+  final String themeCatalogCatLuxury;
+  final String themeCatalogCatTech;
+  final String themeCatalogCatCreative;
+  final String themeCatalogCatNature;
+  final String themeCatalogSelected;
+  final String themeCatalogPreview;
+  final String themeCatalogSaving;
+  final String themeCatalogSaved;
+  final String themeCatalogFavoriteAdd;
+  final String themeCatalogFavoriteRemove;
+  final String themeCatalogPersonalNote;
+  final String themeCatalogContrastOk;
+  final String themeCatalogNoResults;
+  final String themeCatalogLoading;
 }

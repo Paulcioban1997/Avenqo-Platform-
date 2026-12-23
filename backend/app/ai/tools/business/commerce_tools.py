@@ -69,6 +69,10 @@ def _product_to_dict(record: NormalizedCommerceRecord) -> dict[str, object]:
     if price_val is None and isinstance(variants, list) and variants:
         price_val = variants[0].get("unit_price") or variants[0].get("price")
 
+    compare_at_val = data.get("compare_at_price")
+    if compare_at_val is None and isinstance(variants, list) and variants:
+        compare_at_val = variants[0].get("compare_at_price")
+
     inv_val = data.get("inventory_level")
     if inv_val is None:
         inv_val = data.get("stock_quantity")
@@ -88,6 +92,7 @@ def _product_to_dict(record: NormalizedCommerceRecord) -> dict[str, object]:
         "product_id": _safe_str(data.get("product_id") or data.get("id")),
         "sku": _safe_str(sku_val),
         "unit_price": _safe_float(price_val),
+        "compare_at_price": _safe_float(compare_at_val),
         "inventory_level": _safe_float(inv_val),
         "stock_quantity": _safe_float(inv_val),
         "product_category": _safe_str(data.get("product_category") or data.get("category")),
@@ -107,24 +112,47 @@ def _python_product_search(
     product_name: str | None,
     product_id: str | None,
     sku: str | None,
+    product_category: str | None = None,
 ) -> list[NormalizedCommerceRecord]:
-    """Filtre Python pour SQLite et bases sans support JSON avancé."""
-    result = []
-    for r in records:
+    """Recherche sémantique structurée sur NormalizedCommerceRecord (jamais de substitution hors catégorie)."""
+    from backend.app.services.semantic_product_search import semantic_search_products
+
+    if product_id is not None:
+        pid = str(product_id).strip()
+        return [
+            r for r in records
+            if str((r.normalized_data or {}).get("product_id") or (r.normalized_data or {}).get("id") or "") == pid
+        ]
+    if sku is not None:
+        sku_low = sku.lower().strip()
+        return [
+            r for r in records
+            if str((r.normalized_data or {}).get("sku") or "").lower() == sku_low
+        ]
+
+    projected: list[dict[str, Any]] = []
+    by_idx: dict[int, NormalizedCommerceRecord] = {}
+    for idx, r in enumerate(records):
+        d = _product_to_dict(r)
         data = r.normalized_data or {}
-        if product_id is not None:
-            if str(data.get("product_id") or data.get("id") or "") == str(product_id).strip():
-                result.append(r)
-            continue
-        if sku is not None:
-            if str(data.get("sku") or "").lower() == sku.lower().strip():
-                result.append(r)
-            continue
-        if product_name is not None:
-            name = str(data.get("product_name") or data.get("name") or "").lower()
-            if _normalize_query(product_name) in name:
-                result.append(r)
-    return result
+        projected.append({
+            **d,
+            "name": d.get("product_name") or "",
+            "category": d.get("product_category") or "",
+            "description": str(data.get("description") or data.get("body_html") or ""),
+            "_record_idx": idx,
+        })
+        by_idx[idx] = r
+
+    sem = semantic_search_products(
+        projected,
+        product_name,
+        category=product_category,
+        limit=10,
+    )
+    if sem.status == "not_found":
+        return []
+    return [by_idx[int(m.product["_record_idx"])] for m in sem.matches if "_record_idx" in m.product]
 
 
 # ---------------------------------------------------------------------------
@@ -133,6 +161,7 @@ def _python_product_search(
 
 class ProductDetailArgs(ToolArguments):
     product_name: str | None = None
+    product_category: str | None = None
     product_id: str | None = None
     sku: str | None = None
     source_scope: list[str] | str | None = None
@@ -157,15 +186,22 @@ class GetProductDetailTool(RetailAITool):
     async def run(self, context: ToolExecutionContext, arguments: ProductDetailArgs) -> ToolResult:
         company_id = context.tenant.company_id
 
-        if not arguments.product_name and not arguments.product_id and not arguments.sku:
-            return ToolResult(
-                success=False,
-                error="Please provide a product name, product ID, or SKU to look up.",
-            )
+        if not arguments.product_name and not arguments.product_id and not arguments.sku and not arguments.product_category:
+            arguments.product_name = "all"
 
         from backend.app.services.retail_source_service import RetailSourceService
 
         active_source = RetailSourceService(self._session).active_selection(context.tenant)
+        if active_source is not None and (active_source.source_type or "").lower() == "none":
+            return ToolResult(
+                success=True,
+                data={
+                    "found": False,
+                    "source_type": "none",
+                    "products": [],
+                    "message": "Aucune source de données n'est actuellement sélectionnée dans le Data Hub.",
+                },
+            )
         if active_source is not None and active_source.source_type == "dataset":
             if self._ingestion is not None and not arguments.sku:
                 snapshot = TenantAnalyticsService(self._session, self._ingestion).load(context.tenant)
@@ -173,19 +209,59 @@ class GetProductDetailTool(RetailAITool):
                 if source is not None:
                     from backend.app.ai.tools.business.analytics import compute_product_portfolio
                     products = compute_product_portfolio(source)
-                    matches = [p for p in products if
-                               (arguments.product_id is not None and str(p["product_id"]) == str(arguments.product_id)) or
-                               (arguments.product_id is None and arguments.product_name and arguments.product_name.casefold() in str(p.get("name") or "").casefold())]
-                    return ToolResult(success=True, data={"found": bool(matches), "source_type": "dataset",
-                        "products": [{"product_id": p["product_id"], "product_name": p.get("name"),
-                                      "inventory_level": p.get("stock_level"), "historical_average_selling_price": p.get("average_selling_price")} for p in matches[:10]],
-                        "stock_is_current": False, "message": "Dataset observations only; missing stock is unknown, not zero.",
-                        "data_freshness": DataFreshnessService().for_snapshot(snapshot).as_dict()}, source_refs=(str(source.dataset_id),))
+                    is_all_query = (not arguments.product_name or arguments.product_name.strip().casefold() in ("all", "*", "tous", "tout", "catalogue", "catalog")) and not arguments.product_id and not arguments.sku
+                    matches = []
+                    for p in products:
+                        p_id = str(p.get("product_id") or "")
+                        p_name = str(p.get("name") or "")
+                        p_cat = str(p.get("category") or "")
+                        if arguments.product_id is not None:
+                            if p_id == str(arguments.product_id):
+                                matches.append(p)
+                        elif arguments.product_category:
+                            cat_arg = arguments.product_category.strip().casefold()
+                            if cat_arg in p_cat.casefold() or cat_arg in p_name.casefold():
+                                matches.append(p)
+                        elif is_all_query:
+                            matches.append(p)
+                        elif arguments.product_name:
+                            if arguments.product_name.casefold() in p_name.casefold():
+                                matches.append(p)
+
+                    return ToolResult(
+                        success=True,
+                        data={
+                            "found": bool(matches),
+                            "source_type": "dataset",
+                            "products": [
+                                {
+                                    "product_id": p.get("product_id"),
+                                    "product_name": p.get("name"),
+                                    "category": p.get("category"),
+                                    "inventory_level": None,
+                                    "historical_observed_units": p.get("stock_level"),
+                                    "stock_confirmed": False,
+                                    "stock_status": "unconfirmed_historical_dataset",
+                                    "price_status": "historical_average_price",
+                                    "historical_average_selling_price": p.get("average_selling_price"),
+                                }
+                                for p in matches[:10]
+                            ],
+                            "stock_is_current": False,
+                            "message": (
+                                "Données d'observation historiques (dataset). L'inventaire en direct n'étant pas synchronisé, aucune quantité ne peut être confirmée comme stock actuel."
+                                if bool(matches) else
+                                "Aucun produit correspondant trouvé dans les données historiques importées."
+                            ),
+                            "data_freshness": DataFreshnessService().for_snapshot(snapshot).as_dict(),
+                        },
+                        source_refs=(str(source.dataset_id),),
+                    )
             return ToolResult(
                 success=True,
                 data={
                     "found": False,
-                    "query": arguments.product_name or arguments.product_id or arguments.sku,
+                    "query": arguments.product_name or arguments.product_category or arguments.product_id or arguments.sku,
                     "message": "La source active est un dataset importé. Consultez la vue Ventes pour ces données.",
                 },
             )
@@ -247,16 +323,25 @@ class GetProductDetailTool(RetailAITool):
                     ).all()
                 )
             else:
-                query_term = _normalize_query(arguments.product_name or "")
-                rows = list(
-                    self._session.scalars(
-                        base_query.where(
-                            func.lower(
-                                NormalizedCommerceRecord.normalized_data["product_name"].astext
-                            ).contains(query_term)
-                        ).limit(10)
-                    ).all()
-                )
+                raw_term = arguments.product_name or arguments.product_category or ""
+                query_term = _normalize_query(raw_term)
+                if not query_term or query_term in {"all", "tous", "tout", "produits", "produit", "catalogue", "catalog"}:
+                    rows = list(self._session.scalars(base_query.limit(10)).all())
+                else:
+                    rows = list(
+                        self._session.scalars(
+                            base_query.where(
+                                or_(
+                                    func.lower(
+                                        NormalizedCommerceRecord.normalized_data["product_name"].astext
+                                    ).contains(query_term),
+                                    func.lower(
+                                        NormalizedCommerceRecord.normalized_data["product_category"].astext
+                                    ).contains(query_term),
+                                )
+                            ).limit(10)
+                        ).all()
+                    )
             records = rows
         except Exception:
             # 2. Python fallback (SQLite / older PG)
@@ -268,34 +353,27 @@ class GetProductDetailTool(RetailAITool):
                 product_name=arguments.product_name,
                 product_id=arguments.product_id,
                 sku=arguments.sku,
+                product_category=arguments.product_category,
             )
 
         search_label = arguments.product_name or arguments.product_id or arguments.sku
 
         approximate_match_name: str | None = None
-        if not records and arguments.product_name:
-            # Recherche approximative sécurisée pour requêtes orales (ex: ASR 'The Hiva Board' -> 'The Hidden Snowboard')
-            from difflib import SequenceMatcher
-            q_norm = _normalize_query(arguments.product_name)
-            q_words = set(q_norm.split())
+        if not records and (arguments.product_name or arguments.product_category):
+            # Recherche sémantique structurée (synonymes multilingues, nom noyau, anti-substitution hors catégorie)
             all_records = list(self._session.scalars(base_query.limit(200)).all())
-            scored_candidates = []
-            for r in all_records:
-                data = r.normalized_data or {}
-                pname = str(data.get("product_name") or data.get("name") or "")
-                p_norm = _normalize_query(pname)
-                ratio = SequenceMatcher(None, q_norm, p_norm).ratio()
-                p_words = set(p_norm.split())
-                word_overlap = len(q_words & p_words) / max(len(q_words), 1)
-                score = max(ratio, word_overlap * 0.85)
-                if score >= 0.5:
-                    scored_candidates.append((score, r, pname))
-            scored_candidates.sort(key=lambda x: x[0], reverse=True)
-            if scored_candidates:
-                top_score = scored_candidates[0][0]
-                selected = [c for c in scored_candidates if c[0] >= max(0.5, top_score - 0.05)][:3]
-                records = [c[1] for c in selected]
-                approximate_match_name = ", ".join(c[2] for c in selected)
+            records = _python_product_search(
+                all_records,
+                product_name=arguments.product_name,
+                product_id=None,
+                sku=None,
+                product_category=arguments.product_category,
+            )
+            if records:
+                approximate_match_name = ", ".join(
+                    str((r.normalized_data or {}).get("product_name") or (r.normalized_data or {}).get("name") or "")
+                    for r in records[:3]
+                )
 
         if not records:
             logger.info(
@@ -316,19 +394,46 @@ class GetProductDetailTool(RetailAITool):
             )
 
         from backend.app.models.commerce_connection import CommerceConnection
+        from backend.app.services.company_intelligence_service import classify_product_freshness
         conn_map: dict[UUID, str] = {}
+        conns_by_id: dict[UUID, CommerceConnection] = {}
         if records:
             conn_ids = {r.connection_id for r in records if r.connection_id}
             conns = self._session.scalars(
                 select(CommerceConnection).where(CommerceConnection.id.in_(conn_ids))
             ).all()
             conn_map = {c.id: (c.display_name or c.provider) for c in conns}
+            conns_by_id = {c.id: c for c in conns}
 
         products = []
         for r in records:
             p = _product_to_dict(r)
             cid = r.connection_id
-            p["store_name"] = conn_map.get(cid, str(p.get("provider") or "Commerce Store"))
+            p["store_name"] = (conn_map.get(cid) if cid is not None else None) or str(p.get("provider") or "Commerce Store")
+            freshness_status, is_live_stock = classify_product_freshness(
+                r, conns_by_id, now=datetime.now(timezone.utc)
+            )
+            raw_inv = _safe_float(p.get("inventory_level"))
+            p["freshness_status"] = freshness_status
+            p["is_live_stock"] = is_live_stock
+            if is_live_stock:
+                p["stock_confirmed"] = True
+                p["stock_is_current"] = True
+                p["price_status"] = "verified"
+                in_stock_bool = bool((raw_inv is not None and raw_inv > 0) or p.get("in_stock") is True)
+                p["in_stock"] = in_stock_bool
+                p["stock_availability"] = "IN_STOCK" if in_stock_bool else "OUT_OF_STOCK"
+                p["stock_status"] = "instock" if in_stock_bool else "outofstock"
+            else:
+                p["stock_confirmed"] = False
+                p["stock_is_current"] = False
+                p["inventory_level"] = None
+                p["stock_quantity"] = None
+                p["historical_observed_units"] = raw_inv
+                p["price_status"] = "historical_catalog"
+                p["in_stock"] = None
+                p["stock_availability"] = "UNKNOWN"
+                p["stock_status"] = "unknown"
             if approximate_match_name:
                 p["matched_approximate"] = True
                 p["original_query"] = arguments.product_name
@@ -456,6 +561,16 @@ class GetInventorySummaryTool(RetailAITool):
         from backend.app.services.retail_source_service import RetailSourceService
 
         active_source = RetailSourceService(self._session).active_selection(context.tenant)
+        if active_source is not None and (active_source.source_type or "").lower() == "none":
+            return ToolResult(
+                success=True,
+                data={
+                    "found": False,
+                    "source_type": "none",
+                    "products": [],
+                    "message": "Aucune source de données n'est actuellement sélectionnée dans le Data Hub.",
+                },
+            )
         if active_source is not None and active_source.source_type == "dataset":
             return ToolResult(
                 success=True,
@@ -554,7 +669,8 @@ class GetInventorySummaryTool(RetailAITool):
 
         breakdown_by_source: dict[str, dict[str, int]] = {}
         for r in records:
-            s_name = conn_map.get(r.connection_id, r.provider or "Commerce Store")
+            cid = r.connection_id
+            s_name = (conn_map.get(cid) if cid is not None else None) or str(r.provider or "Commerce Store")
             entry = breakdown_by_source.setdefault(s_name, {"total": 0, "out_of_stock": 0, "low_stock": 0})
             entry["total"] += 1
             p = _product_to_dict(r)

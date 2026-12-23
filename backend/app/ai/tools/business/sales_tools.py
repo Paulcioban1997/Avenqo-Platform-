@@ -7,7 +7,7 @@ accès SQL brut, jamais une donnée fictive.
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
@@ -237,13 +237,19 @@ class GetSalesComparisonTool(RetailAITool):
             date_from=arguments.previous_from,
             date_to=arguments.previous_to,
         )
+        current_start = current_bounds["start"]
+        current_end = current_bounds["end"]
+        previous_start = previous_bounds["start"]
+        previous_end = previous_bounds["end"]
+        if current_start is None or current_end is None or previous_start is None or previous_end is None:
+            return ToolResult(success=False, data={}, error="Une plage de dates valide est requise pour comparer deux périodes.")
         data = metrics_service.sales_comparison(
             snapshot,
             prepared,
-            current_start=current_bounds["start"],
-            current_end=current_bounds["end"],
-            previous_start=previous_bounds["start"],
-            previous_end=previous_bounds["end"],
+            current_start=current_start,
+            current_end=current_end,
+            previous_start=previous_start,
+            previous_end=previous_end,
         )
         return ToolResult(success=True, data=data, source_refs=(str(prepared.dataset_id),))
 

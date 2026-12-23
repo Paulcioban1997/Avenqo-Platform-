@@ -56,7 +56,7 @@ from backend.app.services.invoice_fiscal_service import (
     InvoiceFiscalService,
     InvoiceNotFoundError,
 )
-from backend.app.services.stripe_gateway import BillingProvider, StripeCustomerNotFoundError, StripePriceNotFoundError, StripeTaxConfigurationError
+from backend.app.services.stripe_gateway import BillingProvider, StripeCustomerNotFoundError, StripePriceNotFoundError, StripeTaxConfigurationError, StripeWebhookSignatureError
 from backend.app.services.stripe_invoice_sync import sync_customer_invoices
 from backend.app.models import BillingAccount, BillingInvoice, BillingTestDocument, Company, TenantAICreditBalance, TenantAICreditLedgerEntry, TenantAIProviderAttempt
 from payments import PLANS
@@ -66,6 +66,20 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 manage_billing = require_permission("billing:manage")
+
+
+def _stripe_paid_invoice_ids(provider: BillingProvider | None, customer_id: str | None) -> set[str] | None:
+    """Ids Stripe still reports as paid. None means Stripe could not be asked."""
+    if provider is None or not customer_id:
+        return None
+    try:
+        invoices = provider.list_customer_invoices(customer_id, limit=100)
+    except Exception as exc:
+        text = str(exc).lower()
+        if getattr(exc, "code", None) == "resource_missing" or "no such customer" in text or "no such invoice" in text:
+            return set()
+        return None
+    return {str(invoice.get("id")) for invoice in invoices if str(invoice.get("status") or "") == "paid"}
 
 
 def _credit_usage_period_start(period: str, identity: CurrentIdentity, db: Session) -> datetime:
@@ -91,7 +105,51 @@ def _credit_usage_period_start(period: str, identity: CurrentIdentity, db: Sessi
         return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def _ai_usage_module(operation: str | None) -> str:
+def _central_entrypoints(db: Session, company_id: UUID, attempts: Sequence[TenantAIProviderAttempt]) -> dict[UUID, str]:
+    """Spoken Avenqo IA sessions stay Copilot. Phone calls stay Voice AI."""
+    from backend.app.models import VoiceCentralSession
+
+    conversation_ids = list({attempt.conversation_id for attempt in attempts if attempt.conversation_id})
+    entrypoints: dict[UUID, str] = {}
+    for start in range(0, len(conversation_ids), 500):
+        rows = db.scalars(
+            select(VoiceCentralSession).where(
+                VoiceCentralSession.company_id == company_id,
+                VoiceCentralSession.conversation_id.in_(conversation_ids[start:start + 500]),
+            )
+        ).all()
+        for row in rows:
+            entrypoint = str((row.source_context or {}).get("entrypoint") or "")
+            if entrypoint:
+                entrypoints[row.conversation_id] = entrypoint
+    return entrypoints
+
+
+def _ai_usage_module(
+    operation: str | None,
+    *,
+    module_id: str | None = None,
+    entrypoint: str | None = None,
+) -> str:
+    if entrypoint == "central" or module_id in {"central", "copilot"}:
+        return "Copilot"
+    known_modules = {
+        "retail": "Retail AI",
+        "crm": "CRM AI",
+        "ocr": "OCR AI",
+        "marketing": "Marketing AI",
+        "voice": "Voice AI",
+    }
+    known_modules.update({
+        "accounting": "Accounting AI",
+        "trading": "Trading AI",
+        "global": "Global Intelligence",
+        "global_intelligence": "Global Intelligence",
+        "enterprise": "Enterprise Intelligence",
+        "enterprise_intelligence": "Enterprise Intelligence",
+    })
+    if module_id in known_modules:
+        return known_modules[module_id]
     normalized = (operation or "").lower()
     if "voice" in normalized:
         return "Voice AI"
@@ -144,22 +202,39 @@ def _plan_display_price(plan_obj: Any, currency: str) -> tuple[float | None, flo
     return usd, display
 
 
-def subscription_response(account: Any, company: Any = None) -> SubscriptionResponse:
+def subscription_response(
+    account: Any,
+    company: Any = None,
+    *,
+    payment_method: Any = None,
+) -> SubscriptionResponse:
     plan_obj = next((p for p in PLANS if p.code.value == account.plan_code), None)
     plan_name = plan_obj.name if plan_obj else account.plan_code.capitalize()
     currency = (company.currency_code or "CAD").upper() if company else "CAD"
     usd, price = _plan_display_price(plan_obj, currency)
+    if getattr(account, "price_schedule", "current") == "legacy_2026" and currency == "CAD":
+        from payments.plans import LEGACY_MONTHLY_PRICE_CAD
+
+        legacy = LEGACY_MONTHLY_PRICE_CAD.get(account.plan_code)
+        if legacy is not None:
+            price = legacy
     comp_name = company.name if company else None
     stripe_linked = bool(account.stripe_subscription_id)
+    entitlement_status = str(account.status or "inactive")
+    stripe_payment_status = (
+        "canceling_at_period_end"
+        if stripe_linked and account.cancel_at_period_end and account.status in {"active", "trialing"}
+        else (account.status if stripe_linked else "unlinked")
+    )
+    # Never present Stripe Active / Paid / renewal without a linked Stripe subscription id.
+    display_status = (
+        "inactive"
+        if not stripe_linked
+        else stripe_payment_status
+    )
     return SubscriptionResponse(
         plan_code=account.plan_code,
-        status=(
-            "inactive"
-            if not stripe_linked
-            else "canceling_at_period_end"
-            if account.cancel_at_period_end and account.status in {"active", "trialing"}
-            else account.status
-        ),
+        status=display_status,
         current_period_end=account.current_period_end if stripe_linked else None,
         cancel_at_period_end=account.cancel_at_period_end,
         plan_name=plan_name,
@@ -168,8 +243,10 @@ def subscription_response(account: Any, company: Any = None) -> SubscriptionResp
         billing_frequency="monthly",
         currency=currency,
         stripe_subscription_linked=stripe_linked,
+        entitlement_status=entitlement_status,
+        stripe_payment_status=stripe_payment_status,
         company_name=comp_name,
-        payment_method=None,
+        payment_method=payment_method,
     )
 
 
@@ -198,6 +275,7 @@ def plans() -> list[PlanResponse]:
         name=plan.name,
         requires_sales_contact=plan.requires_sales_contact,
         monthly_price_cad=plan.monthly_price_cad,
+        annual_price_cad=plan.annual_price_cad,
         monthly_price_usd=plan.monthly_price_usd,
         monthly_price=plan.monthly_price_cad if plan.monthly_price_cad is not None else plan.monthly_price_usd,
         currency="CAD",
@@ -213,6 +291,7 @@ def plans() -> list[PlanResponse]:
 def subscription(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
+    service: BillingService = Depends(get_billing_service),
 ) -> SubscriptionResponse:
     account = db.scalar(
         select(BillingAccount).where(
@@ -234,10 +313,33 @@ def subscription(
             billing_frequency="monthly",
             currency=currency,
             stripe_subscription_linked=False,
+            entitlement_status="inactive",
+            stripe_payment_status="unlinked",
             company_name=identity.user.company.name,
             payment_method=None,
         )
-    return subscription_response(account, company=identity.user.company)
+    try:
+        account = service.refresh_stripe_payment_evidence(identity.user.company)
+    except (BillingConfigurationError, StripeCustomerNotFoundError, StripePriceNotFoundError):
+        pass
+    except Exception:
+        logger.exception("Sandbox Stripe evidence refresh failed for tenant %s", identity.user.company_id)
+    payment_method = None
+    if account.stripe_subscription_id and account.stripe_customer_id:
+        card_lookup = getattr(service.provider, "get_customer_card_payment_method", None)
+        if callable(card_lookup):
+            try:
+                payment_method = card_lookup(account.stripe_customer_id)
+            except Exception:
+                logger.exception(
+                    "Stripe payment method lookup failed for tenant %s",
+                    identity.user.company_id,
+                )
+    return subscription_response(
+        account,
+        company=identity.user.company,
+        payment_method=payment_method,
+    )
 
 
 @router.get("/provider-status")
@@ -273,7 +375,7 @@ def checkout(
     service: BillingService = Depends(get_billing_service),
 ) -> RedirectResponse:
     try:
-        return RedirectResponse(url=service.create_checkout(identity.user.company, request.plan_code))
+        return RedirectResponse(url=service.create_checkout(identity.user.company, request.plan_code, interval=request.interval))
     except (StripeCustomerNotFoundError, StripePriceNotFoundError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (BillingConfigurationError, StripeTaxConfigurationError) as exc:
@@ -303,7 +405,22 @@ def cancel(
     service: BillingService = Depends(get_billing_service),
 ) -> SubscriptionResponse:
     try:
-        return subscription_response(service.cancel(identity.user.company_id))
+        return subscription_response(service.cancel(identity.user.company_id, actor_user_id=identity.user.id))
+    except StripeCustomerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BillingConfigurationError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except (BillingOperationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/reactivate", response_model=SubscriptionResponse)
+def reactivate(
+    identity: CurrentIdentity = Depends(manage_billing),
+    service: BillingService = Depends(get_billing_service),
+) -> SubscriptionResponse:
+    try:
+        return subscription_response(service.reactivate(identity.user.company_id, actor_user_id=identity.user.id))
     except StripeCustomerNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BillingConfigurationError as exc:
@@ -319,7 +436,7 @@ def portal(
 ) -> RedirectResponse:
     try:
         return RedirectResponse(url=service.create_portal(identity.user.company))
-    except StripeCustomerNotFoundError as exc:
+    except (StripeCustomerNotFoundError, StripePriceNotFoundError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BillingConfigurationError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
@@ -379,10 +496,17 @@ def invoice_history(
         total = len(items)
 
     bounded_limit = min(max(limit, 1), 200)
+    account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == identity.user.company_id))
+    confirmed_ids = _stripe_paid_invoice_ids(provider, account.stripe_customer_id if account is not None else None)
+    visible = []
+    for invoice in items:
+        payload = InvoiceResponse.model_validate(invoice)
+        confirmed = None if confirmed_ids is None else invoice.stripe_invoice_id in confirmed_ids
+        visible.append(payload.model_copy(update={"stripe_confirmed": confirmed}))
     return InvoiceHistoryResponse(
         environment="test" if (settings.stripe_secret_key or "").startswith("sk_test_") else "live",
         synchronization_status="ready" if synchronized else "unavailable",
-        items=[InvoiceResponse.model_validate(invoice) for invoice in items],
+        items=visible,
         total=total,
         offset=max(offset, 0),
         limit=bounded_limit,
@@ -516,12 +640,9 @@ def official_invoice_pdf(
     if invoice.invoice_pdf and invoice.invoice_pdf.startswith("http"):
         return HTTPRedirectResponse(invoice.invoice_pdf, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
-    # Génération officielle PDF déterministe via ReportLab si Stripe PDF indisponible
-    content, media_type, file_name = service.generate_invoice_pdf(invoice)
-    return Response(
-        content=content,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Stripe original PDF unavailable. Download the AVENQO copy from /avenqo-pdf.",
     )
 
 
@@ -590,9 +711,14 @@ def ai_credits_breakdown(
 
     total = 0
     debited = _debited_attempt_credits(db, identity.user.company_id, attempts)
+    entrypoints = _central_entrypoints(db, identity.user.company_id, attempts)
     for att in attempts:
         creds = debited[att.id]
-        module_counts[_ai_usage_module(att.operation)] += creds
+        module_counts[_ai_usage_module(
+            att.operation,
+            module_id=att.module_id,
+            entrypoint=entrypoints.get(att.conversation_id) if att.conversation_id is not None else None,
+        )] += creds
         total += creds
 
     items = []
@@ -634,7 +760,7 @@ def ai_credits_history(
         or 0
     )
 
-    attempts = db.scalars(query.offset(offset).limit(limit)).all()
+    attempts = db.scalars(query).all()
     from backend.app.models import User
     actor_ids = {att.user_id for att in attempts if att.user_id is not None}
     actors = {user.id: f"{user.first_name} {user.last_name}".strip() for user in db.scalars(
@@ -642,6 +768,8 @@ def ai_credits_history(
     )} if actor_ids else {}
     items = []
     debited = _debited_attempt_credits(db, identity.user.company_id, attempts)
+    entrypoints = _central_entrypoints(db, identity.user.company_id, attempts)
+    represented = {att.avenqo_request_id for att in attempts}
     for att in attempts:
         op = (att.operation or "Requête IA").replace("_", " ").title()
         timestamp = att.created_at
@@ -651,18 +779,256 @@ def ai_credits_history(
             AICreditHistoryItem(
                 id=str(att.id),
                 date=timestamp.isoformat(),
-                module=_ai_usage_module(att.operation),
+                module=_ai_usage_module(
+                    att.operation,
+                    module_id=att.module_id,
+                    entrypoint=entrypoints.get(att.conversation_id) if att.conversation_id is not None else None,
+                ),
                 operation=op,
                 credits_used=debited[att.id],
                 user=actors.get(att.user_id, "—") if att.user_id is not None else "—",
             )
         )
+    settlements = db.scalars(
+        select(TenantAICreditLedgerEntry)
+        .where(
+            TenantAICreditLedgerEntry.company_id == identity.user.company_id,
+            TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
+            TenantAICreditLedgerEntry.created_at >= period_start,
+        )
+        .order_by(TenantAICreditLedgerEntry.created_at.desc(), TenantAICreditLedgerEntry.id.desc())
+    ).all()
+    for entry in settlements:
+        if entry.reference_id and entry.reference_id in represented:
+            continue
+        credits_used = max(-(entry.included_delta + entry.purchased_delta), 0)
+        if credits_used <= 0:
+            continue
+        timestamp = entry.created_at
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        items.append(
+            AICreditHistoryItem(
+                id=str(entry.id),
+                date=timestamp.isoformat(),
+                module="Registre",
+                operation="Règlement de crédits",
+                credits_used=credits_used,
+                user="—",
+            )
+        )
+    items.sort(key=lambda item: item.date, reverse=True)
+    total = len(items)
+    page = items[offset:offset + limit]
     return AICreditHistoryResponse(
-        items=items,
+        items=page,
         total=total,
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("/ai-credits/usage")
+def ai_credits_usage(
+    period: str = Query(default="billing_period"),
+    user_id: UUID | None = Query(default=None),
+    module: str | None = Query(default=None),
+    operation: str | None = Query(default=None),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.core.permission_grants import effective_permissions
+    granted = set(effective_permissions(identity.user))
+    company_wide = "billing:manage" in granted or "users:manage" in granted
+    scoped_user = user_id if company_wide else identity.user.id
+    if not company_wide and user_id is not None and user_id != identity.user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    period_start = _credit_usage_period_start(period, identity, db)
+    filters = [
+        TenantAIProviderAttempt.company_id == identity.user.company_id,
+        TenantAIProviderAttempt.created_at >= period_start,
+    ]
+    if scoped_user is not None:
+        filters.append(TenantAIProviderAttempt.user_id == scoped_user)
+    if operation:
+        filters.append(TenantAIProviderAttempt.operation == operation)
+    attempts = db.scalars(select(TenantAIProviderAttempt).where(*filters)).all()
+    debited = _debited_attempt_credits(db, identity.user.company_id, attempts)
+    entrypoints = _central_entrypoints(db, identity.user.company_id, attempts)
+    by_module: dict[str, int] = {}
+    by_employee: dict[str, int] = {}
+    by_agent: dict[str, int] = {}
+    by_operation: dict[str, int] = {}
+    by_day: dict[str, int] = {}
+    by_week: dict[str, int] = {}
+    total = 0
+    from backend.app.models import User
+    employee_labels = {
+        str(user.id): f"{user.first_name} {user.last_name}".strip() or str(user.id)
+        for user in db.scalars(select(User).where(User.company_id == identity.user.company_id)).all()
+    }
+    for attempt in attempts:
+        label = _ai_usage_module(
+            attempt.operation,
+            module_id=attempt.module_id,
+            entrypoint=entrypoints.get(attempt.conversation_id) if attempt.conversation_id is not None else None,
+        )
+        if module and label != module and attempt.module_id != module:
+            continue
+        credits = debited[attempt.id]
+        total += credits
+        by_module[label] = by_module.get(label, 0) + credits
+        employee_id = str(attempt.user_id) if attempt.user_id is not None else "unassigned"
+        employee = employee_labels.get(employee_id, employee_id)
+        by_employee[employee] = by_employee.get(employee, 0) + credits
+        agent = attempt.agent_id or "unassigned"
+        by_agent[agent] = by_agent.get(agent, 0) + credits
+        op_name = attempt.operation or "unknown"
+        by_operation[op_name] = by_operation.get(op_name, 0) + credits
+        stamp = attempt.created_at
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        day = stamp.date().isoformat()
+        by_day[day] = by_day.get(day, 0) + credits
+        iso = stamp.isocalendar()
+        week = f"{iso.year}-W{iso.week:02d}"
+        by_week[week] = by_week.get(week, 0) + credits
+    if company_wide and scoped_user is None and not module and not operation:
+        represented = {attempt.avenqo_request_id for attempt in attempts}
+        settlements = db.scalars(
+            select(TenantAICreditLedgerEntry).where(
+                TenantAICreditLedgerEntry.company_id == identity.user.company_id,
+                TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
+                TenantAICreditLedgerEntry.created_at >= period_start,
+            )
+        ).all()
+        for entry in settlements:
+            if entry.reference_id and entry.reference_id in represented:
+                continue
+            credits = max(-(entry.included_delta + entry.purchased_delta), 0)
+            if credits <= 0:
+                continue
+            stamp = entry.created_at
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            total += credits
+            by_module["Registre"] = by_module.get("Registre", 0) + credits
+            by_operation["ledger_settlement"] = by_operation.get("ledger_settlement", 0) + credits
+            by_employee["—"] = by_employee.get("—", 0) + credits
+            by_agent["unassigned"] = by_agent.get("unassigned", 0) + credits
+            by_day[stamp.date().isoformat()] = by_day.get(stamp.date().isoformat(), 0) + credits
+            iso = stamp.isocalendar()
+            week = f"{iso.year}-W{iso.week:02d}"
+            by_week[week] = by_week.get(week, 0) + credits
+    return {
+        "company_id": str(identity.user.company_id),
+        "period": period,
+        "company_wide": company_wide,
+        "total_used": total,
+        "by_module": by_module,
+        "by_employee": by_employee,
+        "by_agent": by_agent,
+        "by_operation": by_operation,
+        "by_day": by_day,
+        "by_week": by_week,
+    }
+
+
+@router.get("/ai-credits/internal-limits")
+def list_internal_credit_limits(
+    identity: CurrentIdentity = Depends(manage_billing),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    from backend.app.models import TenantAICreditInternalLimit
+    rows = db.scalars(
+        select(TenantAICreditInternalLimit).where(
+            TenantAICreditInternalLimit.company_id == identity.user.company_id
+        )
+    ).all()
+    return [
+        {"scope_type": row.scope_type, "scope_key": row.scope_key, "monthly_cap": row.monthly_cap}
+        for row in rows
+    ]
+
+
+@router.put("/ai-credits/internal-limits")
+def upsert_internal_credit_limit(
+    payload: dict[str, object],
+    identity: CurrentIdentity = Depends(manage_billing),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.models import TenantAICreditInternalLimit
+    from backend.app.ai.usage.service import AIUsageService
+    from backend.app.ai.usage.policy import AIQuotaPolicy, MONTHLY_AI_REQUESTS
+
+    scope_type = str(payload.get("scope_type") or "")
+    scope_key = str(payload.get("scope_key") or "")
+    raw_cap = payload.get("monthly_cap")
+    monthly_cap = int(raw_cap) if isinstance(raw_cap, (int, float, str)) and str(raw_cap).strip() else 0
+    if scope_type not in {"employee", "department"} or not scope_key or monthly_cap < 0:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Limite interne invalide")
+    usage = AIUsageService(db, AIQuotaPolicy(get_settings()))
+    company_limit = usage.limit_for(identity.user.company_id, identity.user.company.subscription_plan, MONTHLY_AI_REQUESTS)
+    if company_limit is not None and monthly_cap > company_limit:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="La limite interne ne peut pas dépasser les droits de l'entreprise")
+    row = db.scalar(
+        select(TenantAICreditInternalLimit).where(
+            TenantAICreditInternalLimit.company_id == identity.user.company_id,
+            TenantAICreditInternalLimit.scope_type == scope_type,
+            TenantAICreditInternalLimit.scope_key == scope_key,
+        )
+    )
+    if row is None:
+        row = TenantAICreditInternalLimit(
+            company_id=identity.user.company_id,
+            scope_type=scope_type,
+            scope_key=scope_key,
+            monthly_cap=monthly_cap,
+        )
+        db.add(row)
+    else:
+        row.monthly_cap = monthly_cap
+    db.commit()
+    return {"scope_type": row.scope_type, "scope_key": row.scope_key, "monthly_cap": row.monthly_cap}
+
+
+@router.get("/ai-credits/alert-settings")
+def get_credit_alert_settings(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.ai.usage.policy import AIQuotaPolicy
+    from backend.app.ai.usage.service import AIUsageService
+
+    usage = AIUsageService(db, AIQuotaPolicy(get_settings()))
+    return {"thresholds": usage.alert_thresholds_for(identity.user.company_id)}
+
+
+@router.put("/ai-credits/alert-settings")
+def upsert_credit_alert_settings(
+    payload: dict[str, object],
+    identity: CurrentIdentity = Depends(manage_billing),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    from backend.app.models import TenantAICreditAlertSettings
+
+    raw = payload.get("thresholds")
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Seuils d'alerte invalides")
+    try:
+        thresholds = sorted({int(value) for value in raw})
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Seuils d'alerte invalides") from exc
+    if any(value <= 0 or value > 100 for value in thresholds):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Seuils d'alerte invalides")
+    row = db.get(TenantAICreditAlertSettings, identity.user.company_id)
+    if row is None:
+        row = TenantAICreditAlertSettings(company_id=identity.user.company_id, thresholds=thresholds)
+        db.add(row)
+    else:
+        row.thresholds = thresholds
+    db.commit()
+    return {"thresholds": thresholds}
 
 
 @router.get("/credit-packs", response_model=list[CreditPackResponse], response_model_exclude_unset=True)
@@ -820,12 +1186,20 @@ def list_enterprise_quotes(
 @router.post("/webhook", include_in_schema=False)
 async def webhook(
     request: Request,
-    stripe_signature: str = Header(alias="Stripe-Signature"),
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
     service: BillingService = Depends(get_billing_service),
 ) -> dict[str, bool]:
+    if not stripe_signature:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Signature Stripe manquante")
     try:
         processed = service.process_webhook(await request.body(), stripe_signature)
-    except Exception:
-        logger.exception("Stripe webhook processing failed")
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Webhook Stripe invalide")
+    except (StripeWebhookSignatureError, ValueError, BillingOperationError) as exc:
+        logger.warning("Stripe webhook rejected: %s", exc)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Webhook Stripe invalide") from exc
+    except BillingConfigurationError as exc:
+        logger.error("Stripe webhook configuration error: %s", exc)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Configuration webhook Stripe indisponible") from exc
+    except Exception as exc:
+        logger.exception("Stripe webhook internal processing error")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Erreur interne lors du traitement du webhook Stripe") from exc
     return {"processed": processed}

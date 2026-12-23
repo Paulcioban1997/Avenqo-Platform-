@@ -17,11 +17,13 @@ import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export default function OnboardingCheckoutPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const copy = getOnboardingCopy(locale);
+  const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -36,9 +38,10 @@ export default function OnboardingCheckoutPage() {
       if (res.ok) {
         const data = await res.json();
         setState(data);
-        const subStatus = data.subscription?.status;
-        if (subStatus === "active" || subStatus === "trialing" || subStatus === "verified_test") {
-          setIsSubscriptionVerified(true);
+        const accessRes = await apiFetch("/api/v1/onboarding/workspace-access", { headers });
+        if (accessRes.ok) {
+          const access = await accessRes.json();
+          setIsSubscriptionVerified(Boolean(access.stripe_confirmed));
         }
       }
     } catch (err) {
@@ -61,12 +64,12 @@ export default function OnboardingCheckoutPage() {
       const res = await apiFetch("/api/v1/billing/checkout", {
         method: "POST",
         headers,
-        body: JSON.stringify({ plan_code: planCode }),
+        body: JSON.stringify({ plan_code: planCode, interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month" }),
       });
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Impossible de générer la session de paiement sécurisée.");
+        throw new Error(err.detail || t("Impossible de générer la session de paiement sécurisée.", "Unable to create the secure payment session."));
       }
 
       const data = await res.json();
@@ -78,7 +81,7 @@ export default function OnboardingCheckoutPage() {
         await checkState();
       }
     } catch (err: any) {
-      setErrorMessage(err.message || "Erreur de connexion avec le service Stripe.");
+      setErrorMessage(err.message || t("Erreur de connexion avec le service Stripe.", "Could not reach the Stripe service."));
       setIsRedirecting(false);
     }
   };
@@ -90,22 +93,28 @@ export default function OnboardingCheckoutPage() {
   if (isLoading || !state) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
-        Vérification sécurisée du compte…
+        {t("Vérification sécurisée du compte…", "Secure account check…")}
       </div>
     );
   }
 
   const selectedPlanCode = state.subscription?.selected_plan || "professional";
-  const planName = selectedPlanCode === "base" ? "Base" : "Professional";
-  const planPrice = selectedPlanCode === "base" ? "29,99 $ CAD" : "49,99 $ CAD";
+  const enterprise = selectedPlanCode === "enterprise";
+  const planName = selectedPlanCode === "base" ? "Base" : selectedPlanCode === "enterprise" ? "Enterprise" : "Professional";
+  const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
+  const planPrice = enterprise
+    ? (billingCycle === "annual" ? "À partir de 2 499,99 $ CAD" : "À partir de 249,99 $ CAD")
+    : billingCycle === "annual"
+    ? (selectedPlanCode === "base" ? "399,99 $ CAD" : "899,99 $ CAD")
+    : (selectedPlanCode === "base" ? "39,99 $ CAD" : "89,99 $ CAD");
 
   return (
     <OnboardingWizardLayout
       currentStepIndex={7}
       title={copy.checkout.title}
       subtitle={copy.checkout.subtitle}
-      onNext={isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
-      nextLabel={isSubscriptionVerified ? "Finaliser l'Activation de l'Espace" : "Payer avec Stripe"}
+      onNext={enterprise || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
+      nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : t("Payer avec Stripe", "Pay with Stripe")}
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
@@ -114,42 +123,52 @@ export default function OnboardingCheckoutPage() {
           <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Abonnement sélectionné
+                {t("Abonnement sélectionné", "Selected subscription")}
               </span>
               <h3 className="text-xl font-bold text-white mt-0.5">Avenqo {planName}</h3>
             </div>
             <div className="text-right">
               <span className="text-2xl font-extrabold text-white">{planPrice}</span>
-              <span className="text-xs text-slate-400 block">par mois</span>
+              <span className="text-xs text-slate-400 block">{billingCycle === "annual" ? t("par année", "per year") : t("par mois", "per month")}</span>
             </div>
           </div>
 
           <div className="space-y-2 text-xs text-slate-300">
             <div className="flex items-center justify-between">
-              <span>Sous-total mensuel</span>
+              <span>{billingCycle === "annual" ? t("Sous-total annuel", "Yearly subtotal") : t("Sous-total mensuel", "Monthly subtotal")}</span>
               <span className="font-mono text-white">{planPrice}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
-              <span>Taxes applicables (TPS/TVQ ou selon juridiction)</span>
-              <span>Calculées au paiement</span>
+              <span>{t("Taxes applicables (TPS/TVQ ou selon juridiction)", "Applicable taxes (GST/QST or local jurisdiction)")}</span>
+              <span>{t("Calculées au paiement", "Calculated at payment")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
-              <span>Renouvellement</span>
-              <span>Mensuel automatique · Résiliable à tout moment</span>
+              <span>{t("Montant dû aujourd’hui", "Amount due today")}</span>
+              <span>{t("0,00 $ pendant l’essai Stripe test", "0.00 during the Stripe test trial")}</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>{t("Premier prélèvement", "First charge")}</span>
+              <span>{planPrice} · {new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(locale.startsWith("fr") ? "fr-CA" : "en-CA")}</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>{t("Renouvellement", "Renewal")}</span>
+              <span>{billingCycle === "annual"
+                ? t("Annuel automatique après l’essai de 7 jours, sauf annulation", "Automatic yearly charge after the 7-day trial, unless cancelled")
+                : t("Mensuel automatique après l’essai de 7 jours, sauf annulation", "Automatic monthly charge after the 7-day trial, unless cancelled")}</span>
             </div>
           </div>
 
           {/* Status Badge */}
           <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">Statut de l'abonnement :</span>
+            <span className="text-xs font-semibold text-slate-300">{t("Statut de l'abonnement :", "Subscription status:")}</span>
             {isSubscriptionVerified ? (
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Vérifié & Actif
+                {t("Vérifié et actif", "Verified and active")}
               </span>
             ) : (
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold">
-                En attente de règlement
+                {t("En attente de règlement", "Awaiting payment")}
               </span>
             )}
           </div>
@@ -159,10 +178,9 @@ export default function OnboardingCheckoutPage() {
         <div className="p-5 rounded-2xl bg-[#0B132B]/50 border border-white/[0.06] flex items-start gap-3.5">
           <Lock className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           <div className="text-xs text-slate-300 space-y-1">
-            <span className="font-bold text-white block">Paiement Garanti et Sécurisé par Stripe</span>
+            <span className="font-bold text-white block">{t("Paiement garanti et sécurisé par Stripe", "Payment guaranteed and secured by Stripe")}</span>
             <p className="leading-relaxed text-slate-400">
-              {copy.checkout.secureStripeNotice} Avenqo ne stocke aucun numéro de carte bancaire
-              sur ses serveurs. L'accès est conditionné à la confirmation cryptographique du paiement.
+              {copy.checkout.secureStripeNotice} {t("Avenqo ne stocke aucun numéro de carte bancaire sur ses serveurs. L'accès est conditionné à la confirmation cryptographique du paiement.", "Avenqo does not store card numbers on its servers. Access depends on cryptographic payment confirmation.")}
             </p>
           </div>
         </div>
@@ -175,7 +193,14 @@ export default function OnboardingCheckoutPage() {
         )}
 
         {/* Action Button */}
-        {!isSubscriptionVerified && (
+        {enterprise && !isSubscriptionVerified && (
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-100">
+            {t("Aucun prélèvement Enterprise n’est créé ici. Signez les accords SaaS, puis finalisez l’espace. La facturation attend le contrat.", "No Enterprise charge is created here. Sign the SaaS agreements, then finish the workspace. Billing waits for the contract.")}
+            <a className="block mt-2 underline" href="/settings/contracts">{t("Ouvrir les contrats", "Open contracts")}</a>
+          </div>
+        )}
+
+        {!enterprise && !isSubscriptionVerified && (
           <div className="text-center pt-2">
             <button
               type="button"
@@ -184,7 +209,7 @@ export default function OnboardingCheckoutPage() {
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />
-              <span>{isRedirecting ? "Redirection vers Stripe Checkout…" : copy.checkout.payWithStripe}</span>
+              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : copy.checkout.payWithStripe}</span>
               <ExternalLink className="w-4 h-4" />
             </button>
             <p className="text-[11px] text-slate-500 mt-2">
@@ -196,7 +221,7 @@ export default function OnboardingCheckoutPage() {
         {isSubscriptionVerified && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 text-center flex items-center justify-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
-            <span>Abonnement confirmé. Vous pouvez passer à l'activation finale.</span>
+            <span>{t("Abonnement confirmé. Vous pouvez passer à l'activation finale.", "Subscription confirmed. You can continue to final activation.")}</span>
           </div>
         )}
       </div>

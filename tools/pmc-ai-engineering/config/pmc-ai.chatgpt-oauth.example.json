@@ -1,0 +1,28 @@
+{
+  "_comment": "MERGE these keys into <Root>\\config\\pmc-ai.json for ChatGPT OAuth gateway. Do NOT replace the whole file. Replace YOUR_PUBLIC_HOST with the exact Cloudflare/Tailscale hostname (no https://, no path). PIN is set via CLI, never here. Sandbox only.",
+  "mcp": {
+    "auth_mode": "oauth_only",
+    "chatgpt_tool_profile": "plus_readonly",
+    "allowed_hosts": ["YOUR_PUBLIC_HOST"],
+    "require_forwarded_https": true,
+    "client_ip_header": "CF-Connecting-IP",
+    "allowed_origins": [
+      "https://chatgpt.com",
+      "https://chat.openai.com",
+      "https://platform.openai.com"
+    ],
+    "oauth": {
+      "enabled": true,
+      "issuer": "https://YOUR_PUBLIC_HOST",
+      "allowed_scopes": ["read"],
+      "default_scopes": ["read"]
+    }
+  },
+  "_notes": [
+    "ports.mcp stays whatever Apply wrote (often 8773 on Paul's V4 install; example defaults elsewhere show 8772).",
+    "plus_readonly lists ~10 Command Center read tools only — safest for ChatGPT Plus discovery/scan.",
+    "For Business/Enterprise with write: chatgpt_tool_profile=command_center and allowed_scopes [read, write].",
+    "Never set --host 0.0.0.0. Tunnel only to 127.0.0.1:<ports.mcp>. Never expose Ollama/n8n.",
+    "ChatGPT custom MCP on web is officially Business/Enterprise/Edu; Plus path remains NOT_RUN until Paul proves it."
+  ]
+}

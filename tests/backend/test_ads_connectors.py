@@ -36,6 +36,13 @@ from backend.app.models.user import User, UserRole
 from backend.app.services.ads_service import AdsService
 
 
+def _recent_fx_date() -> str:
+    from datetime import date, timedelta
+
+    return (date.today() - timedelta(days=1)).isoformat()
+
+
+
 class DummyCipher(ConnectorSecretCipher):
     def __init__(self) -> None:
         pass
@@ -382,7 +389,7 @@ async def test_ads_service_multi_currency_conversion_and_incompatible_blocking(d
     # Case 1: Google Ads in USD ($100) + Meta Ads in CAD ($200)
     # Expected: USD converted to CAD via 1.3650 (Bank of Canada rate) -> $136.50 + $200.00 = $336.50 CAD
     service.fx_service.set_cached_rate(
-        "USD", "CAD", Decimal("1.3650"), "2026-11-02", source="Banque du Canada - API Valet (FXUSDCAD)"
+        "USD", "CAD", Decimal("1.3650"), _recent_fx_date(), source="Banque du Canada - API Valet (FXUSDCAD)"
     )
     summary_google_usd = AdsPerformanceSummary(
         provider="google_ads",

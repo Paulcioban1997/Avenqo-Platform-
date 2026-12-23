@@ -10,7 +10,6 @@ import {
   FileType2,
   Plus,
   Trash2,
-  Download,
   Eye,
   AlertCircle,
   CheckCircle2,
@@ -21,10 +20,13 @@ import {
   RefreshCw,
   ArrowLeft,
   Save,
+  Printer,
 } from "lucide-react";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
+import { DatasetExportMenu } from "@/components/data/dataset-export-menu";
+import { useSession } from "@/lib/session-context";
 
 // ---- Types ----
 interface Dataset {
@@ -119,6 +121,8 @@ const ACCEPTED_TYPES =
 export function DataHubView() {
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
+  const isFr = locale.toLowerCase().startsWith("fr");
+  const session = useSession();
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,13 +130,17 @@ export function DataHubView() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [detailFilterQuery, setDetailFilterQuery] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Dataset detail state
   const [rows, setRows] = useState<DatasetRow[]>([]);
+  const [previewSnapshot, setPreviewSnapshot] = useState<string | null>(null);
   const [columns, setColumns] = useState<string[]>([]);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [activationError, setActivationError] = useState<string | null>(null);
+  const detailPending = useRef(false);
   const [editingCell, setEditingCell] = useState<{ rowIdx: number; col: string } | null>(null);
   const [editValue, setEditValue] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null); // dataset id to delete
@@ -165,7 +173,7 @@ export function DataHubView() {
   // Poll processing datasets
   useEffect(() => {
     const processing = datasets.filter(
-      (d) => getStatusCategory(d.status) === "processing"
+      (d: Dataset) => getStatusCategory(d.status) === "processing"
     );
     if (processing.length === 0) return;
     const id = setInterval(fetchDatasets, 4000);
@@ -173,13 +181,25 @@ export function DataHubView() {
   }, [datasets, fetchDatasets]);
 
   const fetchDatasetDetail = useCallback(async (dataset: Dataset) => {
+    if (detailPending.current) return;
+    detailPending.current = true;
     setSelectedDataset(dataset);
     setIsLoadingDetail(true);
     setDetailError(null);
+    setActivationError(null);
+    setDetailFilterQuery("");
     setRows([]);
+    setPreviewSnapshot(null);
     setColumns([]);
     setPage(1);
     try {
+      try {
+        await session.selectSource("dataset", dataset.id);
+      } catch {
+        setActivationError(isFr
+          ? "Impossible d’activer ce fichier comme source. La comptabilité peut encore utiliser la source précédente."
+          : "Could not activate this file as the source. Accounting may still use the previous source.");
+      }
       const resp = await fetch(`/api/v1/datasets/${dataset.id}/rows?limit=${PAGE_SIZE}&offset=0`, {
         headers: getAuthHeaders(),
       });
@@ -187,13 +207,15 @@ export function DataHubView() {
       const data = await resp.json();
       const rowData: DatasetRow[] = Array.isArray(data) ? data : data.rows ?? [];
       setRows(rowData);
+      setPreviewSnapshot(typeof data.preview_snapshot === "string" ? data.preview_snapshot : null);
       if (rowData.length > 0) setColumns(Object.keys(rowData[0]));
     } catch (e) {
       setDetailError(e instanceof Error ? e.message : "Erreur de chargement des données.");
     } finally {
+      detailPending.current = false;
       setIsLoadingDetail(false);
     }
-  }, []);
+  }, [session, isFr]);
 
   const handleUpload = useCallback(async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -220,6 +242,8 @@ export function DataHubView() {
         }
         setUploadProgress((p) => ({ ...p, [fileId]: 100 }));
         await fetchDatasets();
+        await session.reload();
+        window.dispatchEvent(new Event("avenqo:sources-changed"));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Erreur d'upload.");
         setUploadProgress((p) => {
@@ -231,10 +255,34 @@ export function DataHubView() {
     }
     // clear progress after 2s
     setTimeout(() => setUploadProgress({}), 2000);
-  }, [fetchDatasets]);
+  }, [fetchDatasets, session]);
+
+  const handleToggleActiveSource = useCallback(async (dataset: Dataset) => {
+    const isCurrentlySelected =
+      session.sourceContext?.source_type === "dataset" &&
+      session.sourceContext?.source_id === dataset.id;
+    try {
+      setError(null);
+      setActivationError(null);
+      if (isCurrentlySelected) {
+        await session.selectSource("none", null);
+      } else {
+        await session.selectSource("dataset", dataset.id);
+      }
+    } catch {
+      setError(
+        isFr
+          ? "Impossible de mettre à jour la source active."
+          : "Unable to update the active data source."
+      );
+    }
+  }, [session, isFr]);
 
   const handleDeleteDataset = async (datasetId: string) => {
     try {
+      const wasActive =
+        session.sourceContext?.source_type === "dataset" &&
+        session.sourceContext?.source_id === datasetId;
       const resp = await fetch(`/api/v1/datasets/${datasetId}`, {
         method: "DELETE",
         headers: getAuthHeaders(),
@@ -242,6 +290,11 @@ export function DataHubView() {
       if (!resp.ok) throw new Error(`Erreur ${resp.status}`);
       setDatasets((ds) => ds.filter((d) => d.id !== datasetId));
       if (selectedDataset?.id === datasetId) setSelectedDataset(null);
+      if (wasActive) {
+        await session.selectSource("none", null).catch(() => {});
+      }
+      await session.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de suppression.");
     } finally {
@@ -262,6 +315,7 @@ export function DataHubView() {
       });
       if (!resp.ok) throw new Error(`Erreur ${resp.status}`);
       setRows((r) => r.map((row, i) => (i === rowIdx ? updated : row)));
+      setPreviewSnapshot(null);
     } catch (e) {
       setDetailError(e instanceof Error ? e.message : "Erreur de modification.");
     } finally {
@@ -280,28 +334,27 @@ export function DataHubView() {
       });
       if (!resp.ok) throw new Error(`Erreur ${resp.status}`);
       setRows((r) => r.filter((_, i) => i !== rowIdx));
+      setPreviewSnapshot(null);
     } catch (e) {
       setDetailError(e instanceof Error ? e.message : "Erreur de suppression de ligne.");
     }
   };
 
-  const handleExport = async (dataset: Dataset) => {
-    try {
-      const resp = await fetch(`/api/v1/datasets/${dataset.id}/export`, {
-        headers: getAuthHeaders(),
-      });
-      if (!resp.ok) throw new Error("Export échoué");
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${dataset.name}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Erreur d'export.");
-    }
+  const handlePrintDataset = (dataset: Dataset) => {
+    if (columns.length === 0 || columns.length > 25) return;
+    window.print();
   };
+
+  const indexedRows = rows.map((row, originalIndex) => ({ row, originalIndex }));
+  const visibleDetailRows = detailFilterQuery.trim()
+    ? indexedRows.filter(({ row }) =>
+        columns.some((col) =>
+          String(row[col] ?? "")
+            .toLowerCase()
+            .includes(detailFilterQuery.trim().toLowerCase())
+        )
+      )
+    : indexedRows;
 
   const filteredDatasets = datasets.filter((d) =>
     d.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -318,10 +371,30 @@ export function DataHubView() {
 
   // --- Render: Dataset Detail ---
   if (selectedDataset) {
+    const canPrint = columns.length > 0 && columns.length <= 25 && visibleDetailRows.length > 0;
     return (
-      <div className="data-hub-detail">
+      <div className="data-hub-detail print:p-0 print:bg-white print:text-black">
+        <style>{`
+          @media print {
+            body * { visibility: hidden; }
+            .data-hub-detail, .data-hub-detail * { visibility: visible; }
+            .data-hub-detail { position: absolute; left: 0; top: 0; width: 100%; padding: 16px !important; background: #fff !important; color: #0f172a !important; }
+            .data-hub-no-print { display: none !important; }
+            .data-hub-table-wrap { overflow: visible !important; max-height: none !important; }
+            .data-hub-table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; font-size: 10px !important; }
+            .data-hub-table th, .data-hub-table td { border: 1px solid #cbd5e1 !important; padding: 4px 6px !important; color: #0f172a !important; white-space: normal !important; overflow-wrap: anywhere !important; overflow: visible !important; text-overflow: clip !important; max-width: none !important; }
+            .data-hub-table thead { display: table-header-group; }
+          }
+        `}</style>
         <div className="data-hub-detail-header">
-          <button className="data-hub-back-btn" onClick={() => setSelectedDataset(null)}>
+          <button
+            className="data-hub-back-btn data-hub-no-print"
+            disabled={isLoadingDetail}
+            onClick={() => {
+              setSelectedDataset(null);
+              setDetailFilterQuery("");
+            }}
+          >
             <ArrowLeft size={16} /> {t.crm.calendar.previous}
           </button>
           <div className="data-hub-detail-title">
@@ -334,9 +407,51 @@ export function DataHubView() {
               {STATUS_ICON[getStatusCategory(selectedDataset.status)]} {getStatusLabel(selectedDataset.status)}
             </span>
           </div>
-          <div className="data-hub-detail-actions">
-            <button className="data-hub-action-btn" onClick={() => handleExport(selectedDataset)}>
-              <Download size={15} /> {t.common.downloadCsv}
+          <div className="data-hub-detail-actions data-hub-no-print">
+            <button
+              type="button"
+              onClick={() => void handleToggleActiveSource(selectedDataset)}
+              disabled={session.sourceSelectionState === "pending"}
+              className="data-hub-action-btn inline-flex items-center gap-1.5"
+            >
+              <CheckCircle2 size={15} />
+              <span>
+                {session.sourceContext?.source_type === "dataset" &&
+                session.sourceContext?.source_id === selectedDataset.id
+                  ? isFr
+                    ? "Source active (Désélectionner)"
+                    : "Active source (Deselect)"
+                  : isFr
+                    ? "Utiliser comme source active"
+                    : "Set as active source"}
+              </span>
+            </button>
+            <DatasetExportMenu
+              datasetId={selectedDataset.id}
+              datasetName={selectedDataset.name}
+              isFr={isFr}
+              key={`${selectedDataset.id}:${previewSnapshot}:${detailFilterQuery}`}
+              previewSnapshot={previewSnapshot}
+              previewRowIndices={visibleDetailRows.map(row => row.originalIndex)}
+              onExportError={(msg) => setDetailError(msg)}
+            />
+            <button
+              type="button"
+              className="data-hub-action-btn inline-flex items-center gap-1.5 disabled:opacity-45"
+              disabled={!canPrint}
+              title={
+                canPrint
+                  ? isFr
+                    ? "Imprimer la vue tabulaire formatée"
+                    : "Print formatted table view"
+                  : isFr
+                    ? "Impression directe indisponible (aucune donnée ou trop de colonnes)"
+                    : "Direct print unavailable (no rows or too many columns)"
+              }
+              onClick={() => handlePrintDataset(selectedDataset)}
+            >
+              <Printer size={15} />
+              <span>{isFr ? "Imprimer" : "Print"}</span>
             </button>
             <button
               className="data-hub-action-btn danger"
@@ -346,6 +461,40 @@ export function DataHubView() {
             </button>
           </div>
         </div>
+
+        {/* Inline filter bar for preview & filtered exports */}
+        {columns.length > 0 && (
+          <div className="data-hub-search data-hub-no-print">
+            <Search size={15} />
+            <input
+              placeholder={
+                isFr
+                  ? "Filtrer les lignes affichées (pris en compte dans l'export « Aperçu filtré »)…"
+                  : "Filter displayed rows (applied to 'Filtered preview' export)…"
+              }
+              value={detailFilterQuery}
+              onChange={(e) => setDetailFilterQuery(e.target.value)}
+            />
+            {detailFilterQuery && (
+              <button
+                type="button"
+                onClick={() => setDetailFilterQuery("")}
+                className="text-xs text-slate-400 hover:text-slate-600"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {activationError && (
+          <div role="alert" className="data-hub-error data-hub-no-print">
+            <AlertCircle size={16} /> {activationError}
+            <button type="button" disabled={isLoadingDetail} onClick={() => void fetchDatasetDetail(selectedDataset)}>
+              {isFr ? "Réessayer" : "Retry"}
+            </button>
+          </div>
+        )}
 
         {detailError && (
           <div className="data-hub-error">
@@ -365,29 +514,29 @@ export function DataHubView() {
                   {columns.map((col) => (
                     <th key={col}>{col}</th>
                   ))}
-                  <th>{t.crm.actions.modify}</th>
+                  <th className="data-hub-no-print">{t.crm.actions.modify}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row, rowIdx) => (
-                  <tr key={rowIdx}>
+                {visibleDetailRows.map(({ row, originalIndex }) => (
+                  <tr key={originalIndex}>
                     {columns.map((col) => (
                       <td key={col} onDoubleClick={() => {
-                        setEditingCell({ rowIdx, col });
+                        setEditingCell({ rowIdx: originalIndex, col });
                         setEditValue(String(row[col] ?? ""));
                       }}>
-                        {editingCell?.rowIdx === rowIdx && editingCell?.col === col ? (
+                        {editingCell?.rowIdx === originalIndex && editingCell?.col === col ? (
                           <div className="data-hub-cell-edit">
                             <input
                               autoFocus
                               value={editValue}
                               onChange={(e) => setEditValue(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") handleSaveCell(rowIdx, col);
+                                if (e.key === "Enter") handleSaveCell(originalIndex, col);
                                 if (e.key === "Escape") setEditingCell(null);
                               }}
                             />
-                            <button onClick={() => handleSaveCell(rowIdx, col)} title={t.crm.actions.save}>
+                            <button onClick={() => handleSaveCell(originalIndex, col)} title={t.crm.actions.save}>
                               <Save size={13} />
                             </button>
                             <button onClick={() => setEditingCell(null)} title={t.crm.actions.close}>
@@ -399,10 +548,10 @@ export function DataHubView() {
                         )}
                       </td>
                     ))}
-                    <td>
+                    <td className="data-hub-no-print">
                       <button
                         className="data-hub-row-delete"
-                        onClick={() => handleDeleteRow(rowIdx)}
+                        onClick={() => handleDeleteRow(originalIndex)}
                         title={t.common.deletePermanently}
                       >
                         <Trash2 size={13} />
@@ -531,14 +680,35 @@ export function DataHubView() {
             const rowCount = ds.rows_count ?? ds.row_count;
             const colCount = ds.columns_count ?? ds.column_count;
             const fileType = ds.type ?? ds.file_type ?? "csv";
+            const isSelectedSource =
+              session.sourceContext?.source_type === "dataset" &&
+              session.sourceContext?.source_id === ds.id;
+            const isIncludedInAll =
+              session.sourceContext?.source_type === "all" && statusCat === "ready";
 
             return (
-              <div key={ds.id} className="data-hub-card">
+              <div
+                key={ds.id}
+                className={`data-hub-card${isSelectedSource ? " ring-2 ring-[#0076FF]" : ""}`}
+              >
                 <div className="data-hub-card-icon">
                   {FILE_ICON[fileType] ?? <Database size={20} />}
                 </div>
                 <div className="data-hub-card-info">
-                  <span className="data-hub-card-name">{ds.name}</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="data-hub-card-name">{ds.name}</span>
+                    {isSelectedSource && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0076FF] dark:bg-[#0076FF]/20 dark:text-[#00D4FF]">
+                        <CheckCircle2 size={11} />
+                        {isFr ? "Source active" : "Active source"}
+                      </span>
+                    )}
+                    {!isSelectedSource && isIncludedInAll && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        {isFr ? "Incluse (Toutes)" : "Included (All)"}
+                      </span>
+                    )}
+                  </div>
                   <span className="data-hub-card-meta">
                     {rowCount != null ? `${rowCount.toLocaleString()} lignes` : "—"}
                     {colCount != null ? ` · ${colCount} colonnes` : ""}
@@ -560,14 +730,47 @@ export function DataHubView() {
                   {statusLabel}
                 </div>
                 <div className="data-hub-card-actions">
+                  {statusCat === "ready" && !ds.source_missing && (
+                    <button
+                      type="button"
+                      disabled={session.sourceSelectionState === "pending"}
+                      title={
+                        isSelectedSource
+                          ? isFr
+                            ? "Désélectionner cette source"
+                            : "Deselect this source"
+                          : isFr
+                            ? "Sélectionner comme source active"
+                            : "Select as active source"
+                      }
+                      onClick={() => void handleToggleActiveSource(ds)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        isSelectedSource
+                          ? "border-[#0076FF] bg-[#0076FF]/10 text-[#0076FF] dark:text-[#00D4FF]"
+                          : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#0076FF]"
+                      }`}
+                    >
+                      {isSelectedSource
+                        ? isFr
+                          ? "Désélectionner"
+                          : "Deselect"
+                        : isFr
+                          ? "Sélectionner"
+                          : "Select"}
+                    </button>
+                  )}
                   {statusCat === "ready" && (
                     <button title={t.integrations.currentRetailSource} onClick={() => fetchDatasetDetail(ds)}>
                       <Eye size={15} />
                     </button>
                   )}
-                  <button title={t.integrations.syncNow} onClick={() => handleExport(ds)}>
-                    <Download size={15} />
-                  </button>
+                  <DatasetExportMenu
+                    datasetId={ds.id}
+                    datasetName={ds.name}
+                    isFr={isFr}
+                    compact
+                    onExportError={(msg) => setError(msg)}
+                  />
                   <button
                     title={t.common.deletePermanently}
                     className="danger"
@@ -605,6 +808,7 @@ export function DataHubView() {
     </div>
   );
 }
+
 
 
 

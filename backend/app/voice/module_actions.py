@@ -14,6 +14,7 @@ from modules.registry import BUSINESS_MODULE_REGISTRY
 class VoiceModuleAction(StrEnum):
     CRM_READ_AVAILABILITY = "crm:read_availability"
     CRM_LIST_SLOTS = "crm:list_slots"
+    CRM_LIST_APPOINTMENTS = "crm:list_appointments"
     CRM_CREATE_APPOINTMENT = "crm:create_appointment"
     CRM_UPDATE_APPOINTMENT = "crm:update_appointment"
     CRM_CANCEL_APPOINTMENT = "crm:cancel_appointment"
@@ -36,8 +37,9 @@ class VoiceModuleAction(StrEnum):
     CROSS_AGENT_READ_BUSINESS_HEALTH = "cross_agent:read_business_health"
 
 
-# Voice-native tools are the agent itself (greeting, PIN, transfer). They do not
-# read other modules and do not require a VoiceModulePermission row.
+# Voice-native tools are the agent itself (greeting, PIN, transfer, verified identity,
+# active modules, semantic retail lookup when retail is active, executive margins when authorized).
+# They enforce strict server-side RBAC/module boundaries internally and at VoiceToolGuard.
 VOICE_NATIVE_TOOLS: frozenset[str] = frozenset({
     "get_business_info",
     "take_message",
@@ -45,6 +47,51 @@ VOICE_NATIVE_TOOLS: frozenset[str] = frozenset({
     "request_caller_verification",
     "request_pin_authentication",
     "verify_caller",
+    # Universal Voice Intelligence tools (Issue #130)
+    "get_my_identity",
+    "list_enabled_modules",
+    "search_products",
+    "get_product_margins",
+    "get_inventory_freshness",
+    # Avenqo AI Employee Performance Coach tools (authenticated staff only)
+    "get_my_daily_briefing",
+    "get_my_tasks",
+    "mark_my_task_completed",
+    "get_coaching_advice",
+    "optimize_task_execution",
+    "get_executive_briefing",
+})
+
+VOICE_STAFF_ONLY_NATIVE_TOOLS: frozenset[str] = frozenset({
+    "get_my_identity",
+    "list_enabled_modules",
+    "get_product_margins",
+    "get_inventory_freshness",
+    "get_my_daily_briefing",
+    "get_my_tasks",
+    "mark_my_task_completed",
+    "get_coaching_advice",
+    "optimize_task_execution",
+    "get_executive_briefing",
+})
+
+VOICE_RETAIL_NATIVE_TOOLS: frozenset[str] = frozenset({
+    "search_products",
+    "get_inventory_freshness",
+})
+
+# Native data tools must satisfy the same company Voice action grants as
+# the equivalent assistant tools. Identity and IVR tools remain Voice-native.
+VOICE_NATIVE_DATA_ACTIONS: dict[str, tuple[str, str]] = {
+    "search_products": ("retail", "read_products"),
+    "get_product_margins": ("retail", "read_products"),
+    "get_inventory_freshness": ("retail", "read_inventory"),
+}
+
+
+VOICE_EXECUTIVE_NATIVE_TOOLS: frozenset[str] = frozenset({
+    "get_product_margins",
+    "get_executive_briefing",
 })
 
 VOICE_WRITE_TOOLS: frozenset[str] = frozenset({
@@ -53,12 +100,15 @@ VOICE_WRITE_TOOLS: frozenset[str] = frozenset({
     "cancel_appointment",
     "book_appointment",
     "reschedule_appointment",
+    "mark_my_task_completed",
 })
 
 # Orchestrator aliases used by Retell, mapped onto the same CRM actions.
 VOICE_TOOL_ALIASES: dict[str, str] = {
     "book_appointment": "create_appointment",
     "reschedule_appointment": "update_appointment",
+    "list_appointments": "search_appointments",
+    "get_availability": "check_availability",
 }
 
 # action_code → registered Central/Retell tool names. Empty means the module
@@ -66,7 +116,9 @@ VOICE_TOOL_ALIASES: dict[str, str] = {
 VOICE_ACTION_TOOLS: dict[str, dict[str, frozenset[str]]] = {
     "crm": {
         "read_availability": frozenset({"check_availability"}),
-        "list_slots": frozenset({"list_available_slots"}),
+        # list_slots includes search_appointments so staff with booking Voice grants
+        # can list upcoming CRM + Google Calendar events (not public customer mode).
+        "list_slots": frozenset({"list_available_slots", "search_appointments"}),
         "create_appointment": frozenset({"create_appointment", "book_appointment"}),
         "update_appointment": frozenset({"update_appointment", "reschedule_appointment"}),
         "cancel_appointment": frozenset({"cancel_appointment"}),
@@ -76,6 +128,8 @@ VOICE_ACTION_TOOLS: dict[str, dict[str, frozenset[str]]] = {
             "get_client_history",
             "search_appointments",
         }),
+        # Declared after read_client_self so action_for_tool maps search_appointments here.
+        "list_appointments": frozenset({"search_appointments"}),
         "read_crm_metrics": frozenset({
             "get_crm_metrics",
             "get_crm_overview",
@@ -102,7 +156,7 @@ VOICE_ACTION_TOOLS: dict[str, dict[str, frozenset[str]]] = {
             "get_prediction_summary",
         }),
         "read_products": frozenset({"get_top_products", "get_product_detail"}),
-        "reserve_product": frozenset(),
+        "reserve_product": frozenset({"reserve_product"}),
         "read_inventory": frozenset({"get_inventory_summary"}),
     },
     "accounting": {
@@ -191,23 +245,41 @@ def company_call_language_session(db, config, call):
         raise PermissionError("Voice call belongs to another tenant")
     primary = voice_agent_language(db, config)
     profile = get_stored_profile(db, config.company_id)
-    allowed = tuple(to_bcp47(code) for code in (
-        [primary, *(profile.secondary_locales or [])] if profile else [primary]
-    ))
+    if profile is not None:
+        configured_locales = [primary, *(profile.secondary_locales or [])]
+    else:
+        configured_locales = [primary, "fr-CA", "en-US", "ro-RO", "es-ES"]
+    allowed = tuple(dict.fromkeys(to_bcp47(code) for code in configured_locales))
+    call_id = str(call.id)
     saved = (call.source_context or {}).get("call_language_session") or {}
-    previous = saved.get("active_locale") if isinstance(saved, dict) else None
+    previous = None
+    if (
+        isinstance(saved, dict)
+        and saved.get("tenant_id") == str(config.company_id)
+        and saved.get("call_session_id") == call_id
+        and isinstance(saved.get("active_locale"), str)
+    ):
+        previous = saved.get("active_locale")
     active = to_bcp47(previous or primary)
     if active not in allowed:
         active = to_bcp47(primary)
-    return CallLanguageSession(
-        tenant_id=config.company_id, call_session_id=str(call.id),
+    session = CallLanguageSession(
+        tenant_id=config.company_id, call_session_id=call_id,
         primary_locale=primary, active_locale=active, allowed_locales=allowed,
     )
+    if isinstance(saved, dict) and saved.get("strict_lock"):
+        session.strict_lock = True
+    if (call.source_context or {}).get("ivr_stage") == "staff_authenticated":
+        session.strict_lock = True
+    return session
 
 
 __all__ = [
     "VOICE_ACTION_TOOLS",
+    "VOICE_EXECUTIVE_NATIVE_TOOLS",
     "VOICE_NATIVE_TOOLS",
+    "VOICE_RETAIL_NATIVE_TOOLS",
+    "VOICE_STAFF_ONLY_NATIVE_TOOLS",
     "VOICE_TOOL_ALIASES",
     "VOICE_WRITE_TOOLS",
     "VoiceModuleAction",
@@ -220,3 +292,4 @@ __all__ = [
     "tools_for_grants",
     "voice_agent_language",
 ]
+

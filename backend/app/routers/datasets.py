@@ -6,14 +6,19 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from backend.app.config.settings import get_settings
-from backend.app.core.permissions import permissions_for
+from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
+from backend.app.schemas.retail_sources import RetailSourceResponse, RetailSourceSelectionRequest
+from backend.app.services.retail_source_service import RetailSourceNotFound, RetailSourceService
 from backend.app.dependencies.datasets import (
     get_capability_execution_gate,
     get_company_dataset_ingestion_service,
+    get_data_import_policy,
     get_dataset_cleaning_service,
     get_dataset_import_service,
 )
@@ -42,12 +47,25 @@ from backend.app.services.company_dataset_ingestion_service import (
     DatasetNotFoundError as CompanyDatasetNotFoundError,
     InvalidMappingError,
 )
-from backend.app.services.data_import_policy import DataImportQuotaExceeded
+from backend.app.services.data_import_policy import (
+    DataImportFileTooLargeError,
+    DataImportPolicy,
+    DataImportQuotaExceeded,
+    DataImportStorageUnavailableError,
+)
+from backend.app.services.upload_streaming import spool_progressive_upload
 from backend.app.services.dataset_cleaning_service import (
     DatasetCleaningService,
     DatasetNotReadyForExport,
     DatasetSourceUnavailable,
     UnsupportedDatasetExport,
+)
+from backend.app.services.dataset_export_service import (
+    DatasetExportPermissionError,
+    DatasetExportService,
+)
+from backend.app.services.dataset_quality_recompute_service import (
+    DatasetQualityRecomputeService,
 )
 from backend.app.services.dataset_import_service import (
     DatasetAccessDeniedError,
@@ -69,12 +87,155 @@ router = APIRouter(prefix="/datasets", tags=["datasets"])
 def require_dataset_read(
     identity: CurrentIdentity = Depends(get_current_identity),
 ) -> CurrentIdentity:
-    if not {"data:read", "data:manage"}.intersection(permissions_for(identity.user.role)):
+    from backend.app.core.permission_grants import effective_permissions
+
+    if not {"data:read", "data:manage"}.intersection(effective_permissions(identity.user)):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Permission insuffisante",
         )
     return identity
+
+
+def require_dataset_manage(
+    identity: CurrentIdentity = Depends(get_current_identity),
+) -> CurrentIdentity:
+    from backend.app.core.permission_grants import effective_permissions
+
+    if "data:manage" not in set(effective_permissions(identity.user)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission insuffisante",
+        )
+    return identity
+
+
+def get_dataset_quality_service(
+    ingestion: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
+) -> DatasetQualityRecomputeService:
+    return DatasetQualityRecomputeService(ingestion)
+
+
+@router.post("/quality/recompute")
+def recompute_company_dataset_quality(
+    dry_run: bool = Query(default=False),
+    tenant: TenantContext = Depends(get_tenant_context),
+    _: CurrentIdentity = Depends(require_dataset_manage),
+    service: DatasetQualityRecomputeService = Depends(get_dataset_quality_service),
+) -> dict[str, object]:
+    """Recompute the quality pillars of every dataset of the caller's company.
+
+    Idempotent and non-destructive: original files are never modified.
+    """
+    results = service.recompute_company(tenant, apply=not dry_run)
+    return {
+        "dry_run": dry_run,
+        "count": len(results),
+        "results": [item.to_dict() for item in results],
+    }
+
+
+@router.get("/{dataset_id}/quality")
+def get_dataset_quality_explanation(
+    dataset_id: UUID,
+    tenant: TenantContext = Depends(get_tenant_context),
+    _: CurrentIdentity = Depends(require_dataset_read),
+    service: DatasetQualityRecomputeService = Depends(get_dataset_quality_service),
+) -> dict[str, object]:
+    """Quality / completeness / coverage / freshness, each explained (language-neutral codes)."""
+    try:
+        return service.explain(tenant, dataset_id)
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except DatasetIngestionError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post("/{dataset_id}/quality/recompute")
+def recompute_dataset_quality(
+    dataset_id: UUID,
+    dry_run: bool = Query(default=False),
+    tenant: TenantContext = Depends(get_tenant_context),
+    _: CurrentIdentity = Depends(require_dataset_manage),
+    service: DatasetQualityRecomputeService = Depends(get_dataset_quality_service),
+) -> dict[str, object]:
+    try:
+        result = service.recompute(tenant, dataset_id, apply=not dry_run)
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"dry_run": dry_run, **result.to_dict()}
+
+
+@router.get("/sources", response_model=list[RetailSourceResponse])
+def company_data_sources(
+    identity: CurrentIdentity = Depends(require_dataset_read),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> list[RetailSourceResponse]:
+    """Company files and commerce sources for anyone allowed to read this tenant's data."""
+    del identity
+    return [
+        RetailSourceResponse.model_validate(source, from_attributes=True)
+        for source in RetailSourceService(db).list_sources(tenant)
+    ]
+
+
+@router.get("/sources/context")
+def company_data_source_context(
+    identity: CurrentIdentity = Depends(require_dataset_read),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    data_mode: str | None = Query(default=None, pattern="^(global|live|history)$"),
+) -> dict:
+    del identity
+    context = RetailSourceService(db).context(tenant)
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    bridge = SourceModuleBridgeService(db).resolve(tenant, data_mode=data_mode)
+    return {
+        **context,
+        "sources": [
+            RetailSourceResponse.model_validate(source, from_attributes=True).model_dump(mode="json")
+            for source in context["sources"]
+        ],
+        "source_module_bridge": bridge.as_dict(),
+    }
+
+
+@router.get("/sources/module-links")
+def company_source_module_links(
+    identity: CurrentIdentity = Depends(require_dataset_read),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    data_mode: str | None = Query(default=None, pattern="^(global|live|history)$"),
+    module: str | None = Query(default=None, min_length=1, max_length=64),
+) -> dict:
+    """Automatic map: imported sources ↔ data modes ↔ authorized modules ↔ IA Central."""
+    del identity
+    from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+    return SourceModuleBridgeService(db).resolve(
+        tenant, data_mode=data_mode, module_key=module
+    ).as_dict()
+
+
+@router.put("/sources/active", response_model=RetailSourceResponse)
+def select_company_data_source(
+    request: RetailSourceSelectionRequest,
+    identity: CurrentIdentity = Depends(require_dataset_read),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> RetailSourceResponse:
+    del identity
+    try:
+        source = RetailSourceService(db).select_source(
+            tenant,
+            source_type=request.source_type,
+            source_id=request.source_id,
+        )
+    except RetailSourceNotFound as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source introuvable") from exc
+    return RetailSourceResponse.model_validate(source, from_attributes=True)
 
 
 def _current_source_missing(dataset) -> bool:
@@ -241,35 +402,60 @@ def dataset_response(dataset) -> DatasetResponse:
     )
 
 
+@router.get("/quota")
+def get_dataset_quota(
+    tenant: TenantContext = Depends(get_tenant_context),
+    policy: DataImportPolicy = Depends(get_data_import_policy),
+) -> dict[str, object]:
+    """Retourne les quotas d'import et de stockage autorisés selon le forfait."""
+    return policy.storage_quota_for_tenant(tenant)
+
+
 @router.post("/csv", response_model=DatasetResponse, status_code=status.HTTP_201_CREATED)
 async def upload_csv(
     module_code: str = Form(),
     file: UploadFile = File(),
     tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
     service: DatasetImportService = Depends(get_dataset_import_service),
     dispatcher: TrainingDispatcher = Depends(get_training_dispatcher),
+    policy: DataImportPolicy = Depends(get_data_import_policy),
 ) -> DatasetResponse:
     try:
-        # Le parsing/profilage CSV est CPU-bound et bloquerait la boucle
-        # asyncio (donc TOUTE requête concurrente, ex. GET /datasets) si
-        # appelé directement depuis une route async.
-        dataset = await run_in_threadpool(
-            service.import_csv,
-            tenant,
-            module_code,
-            file.filename or "dataset.csv",
-            await file.read(),
-        )
+        # Ingestion progressive par blocs de 1 Mo spoulés sur disque :
+        # Empêche tout crash OOM et protège la RAM face à de volumineux fichiers.
+        async with spool_progressive_upload(file, tenant, policy) as (spool_path, _):
+            dataset = await run_in_threadpool(
+                service.import_csv,
+                tenant,
+                module_code,
+                file.filename or "dataset.csv",
+                spool_path,
+            )
     except ModuleAccessDenied as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except DataImportQuotaExceeded as exc:
+    except (DataImportQuotaExceeded, DataImportFileTooLargeError, DataImportStorageUnavailableError) as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except DatasetImportError as exc:
+    except (DatasetImportError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("dataset_csv_upload_failed tenant_id=%s filename=%r", tenant.company_id, file.filename)
+        raise
 
-    # L'utilisateur ne déclenche jamais manuellement l'entraînement : il
-    # démarre automatiquement dès qu'un import réussit. Un échec de
-    # planification ne doit jamais faire échouer la réponse d'import.
+    try:
+        from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+        AccountingDynamicEngine(db).generate_journal_proposals_for_dataset(
+            tenant,
+            dataset.id,
+            actor_user_id=tenant.user_id,
+        )
+    except Exception:
+        db.rollback()
+        logger.debug("Non-fatal accounting auto-proposal skipped for dataset %s", dataset.id, exc_info=True)
+
     try:
         dispatcher.dispatch(tenant, dataset)
     except Exception:
@@ -287,42 +473,43 @@ async def upload_company_dataset(
     module_code: str = Form(default="retail"),
     file: UploadFile = File(),
     tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
     dispatcher: TrainingDispatcher = Depends(get_training_dispatcher),
+    policy: DataImportPolicy = Depends(get_data_import_policy),
 ) -> CompanyDatasetUploadResponse:
-    """Ingestion universelle CSV/XLSX/JSON/Parquet (Phase 26)."""
+    """Ingestion universelle CSV/XLSX/JSON/Parquet (Phase 26) avec streaming progressif."""
 
     try:
-        # Idem : l'ingestion universelle (parsing XLSX/JSON/Parquet, mapping
-        # sémantique, profilage) est CPU-bound et doit tourner hors event loop.
-        dataset = await run_in_threadpool(
-            service.upload,
-            tenant,
-            module_code,
-            file.filename or "dataset",
-            await file.read(),
-        )
+        async with spool_progressive_upload(file, tenant, policy) as (spool_path, _):
+            dataset = await run_in_threadpool(
+                service.upload,
+                tenant,
+                module_code,
+                file.filename or "dataset",
+                spool_path,
+            )
     except ModuleAccessDenied as exc:
         logger.warning(
             "dataset_upload_denied tenant_id=%s filename=%r reason=module_entitlement detail=%s",
             tenant.company_id, file.filename, exc,
         )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except DataImportQuotaExceeded as exc:
+    except (DataImportQuotaExceeded, DataImportFileTooLargeError, DataImportStorageUnavailableError) as exc:
         logger.warning(
             "dataset_upload_denied tenant_id=%s filename=%r reason=import_quota detail=%s",
             tenant.company_id, file.filename, exc,
         )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except DatasetIngestionError as exc:
+    except (DatasetIngestionError, ValueError) as exc:
         logger.warning(
             "dataset_upload_rejected tenant_id=%s filename=%r reason=file_validation detail=%s",
             tenant.company_id, file.filename, exc,
         )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except HTTPException:
+        raise
     except Exception:
-        # Preserve the traceback and tenant/request context for production
-        # diagnosis. Never log uploaded contents or auth tokens.
         logger.exception(
             "dataset_upload_failed tenant_id=%s filename=%r",
             tenant.company_id, file.filename,
@@ -330,10 +517,25 @@ async def upload_company_dataset(
         raise
 
     try:
+        from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
+
+        AccountingDynamicEngine(db).generate_journal_proposals_for_dataset(
+            tenant,
+            dataset.id,
+            actor_user_id=tenant.user_id,
+        )
+    except Exception:
+        db.rollback()
+        logger.debug("Non-fatal accounting auto-proposal skipped for dataset %s", dataset.id, exc_info=True)
+
+    try:
         dispatcher.dispatch(tenant, dataset)
     except Exception:
         logger.exception("Failed to dispatch automatic training for dataset %s", dataset.id)
 
+    from backend.app.core.cache import tenant_cache
+
+    tenant_cache.invalidate_tenant(tenant.company_id)
     current_version = next((v for v in dataset.versions if v.is_current), dataset.versions[-1])
     return CompanyDatasetUploadResponse(
         dataset_id=dataset.id,
@@ -433,6 +635,9 @@ def submit_company_dataset_mapping(
 
     accepted = dataset.mapping.mapping_json.get("accepted", {}) if dataset.mapping else {}
     approved = dataset.mapping.approved if dataset.mapping else False
+    from backend.app.core.cache import tenant_cache
+
+    tenant_cache.invalidate_tenant(tenant.company_id)
     return MappingOverrideResponse(
         dataset_id=dataset.id,
         status=dataset.status,
@@ -477,29 +682,102 @@ def get_dataset_cleaning_detail(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
+def get_dataset_export_service(
+    ingestion: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
+    cleaning: DatasetCleaningService = Depends(get_dataset_cleaning_service),
+) -> DatasetExportService:
+    return DatasetExportService(ingestion=ingestion, cleaning=cleaning)
+
+
+def _extract_identity_permissions(identity: CurrentIdentity | None) -> tuple[set[str] | None, bool]:
+    if identity is None or getattr(identity, "user", None) is None:
+        return None, False
+    from backend.app.core.permission_grants import effective_permissions
+
+    perms = set(effective_permissions(identity.user))
+    is_admin = bool(getattr(identity.user, "is_platform_admin", False))
+    return perms, is_admin
+
+
+@router.get("/{dataset_id}/export-options")
+def get_dataset_export_options(
+    dataset_id: UUID,
+    tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity | None = Depends(require_dataset_read),
+    export_service: DatasetExportService = Depends(get_dataset_export_service),
+) -> dict[str, object]:
+    perms, is_admin = _extract_identity_permissions(identity)
+    try:
+        return export_service.get_export_options(
+            tenant,
+            dataset_id,
+            permissions=perms,
+            is_platform_admin=is_admin,
+        )
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except DatasetExportPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
 @router.get("/{dataset_id}/export")
 @router.get("/{dataset_id}/export/{export_format}")
 def export_cleaned_dataset(
     dataset_id: UUID,
     export_format: str = "csv",
+    scope: str = Query(default="cleaned"),
+    offset: int = Query(default=0, ge=0),
+    limit: int | None = Query(default=None, ge=1, le=50000),
+    search: str | None = Query(default=None),
+    preview_row: list[int] | None = Query(default=None, max_length=500),
+    preview_snapshot: str | None = Query(default=None, pattern=r"^[0-9a-f]{64}$"),
+    columns: str | None = Query(default=None, description="Comma-separated column names"),
+    envelope: bool = Query(default=True),
+    stream: bool = Query(default=False),
     tenant: TenantContext = Depends(get_tenant_context),
-    _: CurrentIdentity = Depends(require_dataset_read),
-    service: DatasetCleaningService = Depends(get_dataset_cleaning_service),
+    identity: CurrentIdentity | None = Depends(require_dataset_read),
+    export_service: DatasetExportService = Depends(get_dataset_export_service),
 ) -> Response:
+    perms, is_admin = _extract_identity_permissions(identity)
+    col_list = [c.strip() for c in columns.split(",") if c.strip()] if columns else None
     try:
-        content, media_type, filename = service.export(tenant, dataset_id, export_format)
+        payload = export_service.export(
+            tenant,
+            dataset_id,
+            export_format,
+            scope=scope,
+            offset=offset,
+            limit=limit,
+            search=search,
+            preview_row_indices=preview_row,
+            preview_snapshot=preview_snapshot,
+            columns=col_list,
+            envelope=envelope,
+            stream=stream,
+            permissions=perms,
+            is_platform_admin=is_admin,
+        )
     except CompanyDatasetNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except DatasetExportPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except DatasetSourceUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except DatasetNotReadyForExport as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except UnsupportedDatasetExport as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    if payload.stream is not None:
+        return StreamingResponse(
+            payload.stream,
+            media_type=payload.media_type,
+            headers=payload.headers,
+        )
     return Response(
-        content=content,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        content=payload.content or b"",
+        media_type=payload.media_type,
+        headers=payload.headers,
     )
 
 
@@ -508,27 +786,103 @@ def get_dataset_rows(
     dataset_id: UUID,
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None, max_length=120),
+    sort_by: str | None = Query(default=None, max_length=120),
+    sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
     tenant: TenantContext = Depends(get_tenant_context),
     _: CurrentIdentity = Depends(require_dataset_read),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
 ) -> dict:
-    dataset = service.get(tenant, dataset_id)
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        dataset = service.get(tenant, dataset_id)
+    except CompanyDatasetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     raw_rows = []
+    preview_snapshot = None
     try:
         raw_rows = list(service.get_cleaned_rows(tenant, dataset_id))
+        preview_snapshot = DatasetExportService.preview_snapshot(raw_rows)
     except Exception:
         try:
             raw_rows = list(service._reload_current_version_rows(dataset))
         except Exception as exc:
             logger.warning("Could not reload rows for %s: %s", dataset_id, exc)
             raw_rows = []
+
     total = len(raw_rows)
-    paged = [dict(r) for r in raw_rows[offset : offset + limit]]
+    columns = list(raw_rows[0].keys()) if raw_rows else []
+    lower_cols = {str(c).strip().lower(): c for c in columns}
+    order_col = next(
+        (lower_cols[k] for k in ("order_id", "order id", "numero_commande", "id_commande", "order_number", "commande") if k in lower_cols),
+        None,
+    )
+    amount_col = next(
+        (lower_cols[k] for k in ("sales", "total_amount", "amount", "montant", "revenue", "chiffre_affaires", "total") if k in lower_cols),
+        None,
+    )
+
+    distinct_orders_set: set[str] = set()
+    valid_transactions = 0
+    total_revenue = Decimal("0")
+    for row in raw_rows:
+        if order_col is not None:
+            ov = row.get(order_col)
+            if ov not in (None, ""):
+                distinct_orders_set.add(str(ov).strip())
+        if amount_col is not None:
+            av = row.get(amount_col)
+            if av not in (None, ""):
+                try:
+                    num = Decimal(str(av).replace(",", "").strip())
+                    if num.is_finite():
+                        valid_transactions += 1
+                        total_revenue += num
+                except (InvalidOperation, ValueError):
+                    pass
+
+    working_rows = raw_rows
+    if search and search.strip():
+        needle = search.strip().lower()
+        working_rows = [
+            r for r in raw_rows
+            if any(needle in str(v).lower() for v in r.values() if v is not None)
+        ]
+
+    if sort_by and sort_by in columns:
+        desc = sort_dir == "desc"
+        num_rows: list[tuple[float, dict]] = []
+        text_rows: list[tuple[str, dict]] = []
+        empty_or_invalid: list[dict] = []
+        for r in working_rows:
+            val = r.get(sort_by)
+            if val is None or val == "":
+                empty_or_invalid.append(r)
+                continue
+            try:
+                num_rows.append((float(str(val).replace(",", "").strip()), r))
+            except (TypeError, ValueError):
+                text_rows.append((str(val).lower(), r))
+        num_rows.sort(key=lambda item: item[0], reverse=desc)
+        text_rows.sort(key=lambda item: item[0], reverse=desc)
+        working_rows = [r for _, r in num_rows] + [r for _, r in text_rows] + empty_or_invalid
+
+    filtered_total = len(working_rows)
+    paged = [dict(r) for r in working_rows[offset : offset + limit]]
     return {
         "rows": paged,
         "total": total,
+        "filtered_total": filtered_total,
         "limit": limit,
         "offset": offset,
+        "columns": columns,
+        "distinct_orders": len(distinct_orders_set) if order_col is not None else None,
+        "valid_transactions": valid_transactions if amount_col is not None else None,
+        "total_revenue": float(total_revenue.quantize(Decimal("0.01"))) if amount_col is not None else None,
+        "order_column": order_col,
+        "amount_column": amount_col,
+        "preview_snapshot": preview_snapshot,
     }
 
 

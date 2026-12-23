@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { CleanedDatasetPreview } from "@/components/data/cleaned-dataset-preview";
 import {
   UploadCloud,
   FileText,
@@ -31,6 +32,8 @@ import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { qualityCopyFor } from "@/lib/i18n/quality-copy";
+import { DataQualityExplainer, QualityBadge } from "@/components/connections/data-quality-explainer";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { useOptionalSession } from "@/lib/session-context";
@@ -64,7 +67,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     docLink: "https://shopify.dev/docs/apps",
     setupInstructions: [
       "Créer une application dans l'espace Partenaire ou Paramètres > Applications personnalisées de Shopify",
-      "Configurer les URLs de redirection vers https://app.avenqo.ca/api/v1/connectors/shopify/callback",
+      "Configurer les URLs de redirection vers {origin}/api/v1/connectors/shopify/callback",
       "Accorder les permissions read_products, read_orders, read_customers, write_inventory",
     ],
   },
@@ -108,7 +111,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Adobe Commerce (Magento)",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "configuration_required",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Clients", "Inventaire", "GraphQL"],
     description: "Connecteur haute performance pour instances Magento 2 / Adobe Commerce on-premise et Adobe Commerce Cloud.",
@@ -144,7 +147,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Squarespace Commerce",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "configuration_required",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Inventaire"],
     description: "Extraction des commandes et inventaires depuis Squarespace Commerce v1 API avec clés sécurisées.",
@@ -162,7 +165,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "PrestaShop",
     category: "commerce",
     categoryLabel: "E-Commerce",
-    availability: "configuration_required",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Produits", "Clients"],
     description: "Connexion Webservice XML/JSON pour PrestaShop 1.7 et 8.x avec token d'authentification dédié.",
@@ -179,7 +182,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "Amazon Seller Central (SP-API)",
     category: "marketplace",
     categoryLabel: "Place de marché",
-    availability: "configuration_required",
+    availability: "partner_approval_pending",
     route: "/connections",
     capabilities: ["Commandes", "Inventaire", "Prix", "Rapports FBA"],
     description: "Connexion officielle Selling Partner API (SP-API) d'Amazon avec authentification LWA et rôle IAM AWS STS.",
@@ -250,7 +253,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "TikTok Shop",
     category: "marketplace",
     categoryLabel: "Place de marché",
-    availability: "configuration_required",
+    availability: "partner_approval_pending",
     route: "/connections",
     capabilities: ["Commandes", "Catalogue", "Fulfillment", "Social Commerce"],
     description: "Connecteur TikTok Shop Open API pour synchroniser les ventes de commerce social et créateurs.",
@@ -416,7 +419,7 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
     name: "ShipStation",
     category: "fulfillment",
     categoryLabel: "Logistique & Expédition",
-    availability: "configuration_required",
+    availability: "coming_soon",
     route: "/connections",
     capabilities: ["Commandes", "Expéditions", "Numéros de suivi", "Étiquettes d'envoi"],
     description: "Automatisation logistique : envoi des commandes aux transporteurs (Postes Canada, FedEx, UPS) et mise à jour des suivis.",
@@ -428,6 +431,280 @@ const CANONICAL_22_CONNECTORS: CanonicalConnector[] = [
       "Générer une clé API et une clé secrète",
       "Enregistrer les clés pour la synchronisation automatique des expéditions",
     ],
+  },
+  {
+    key: "samsara",
+    name: "Samsara",
+    category: "fulfillment",
+    categoryLabel: "Transport & Flotte",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Véhicules", "Trajets GPS", "HOS / ELD", "Livraisons", "Alertes flotte"],
+    description: "Connexion API officielle Samsara pour le suivi des flottes, heures de service ELD, trajets vérifiés et opérations de livraison.",
+    authMethod: "api_key",
+    docLink: "https://developers.samsara.com/",
+    setupInstructions: [
+      "Dans Samsara, créer un token API en lecture seule avec les scopes Vehicles, Routes, HOS et Addresses",
+      "Saisir votre token API ci-dessous (stocké chiffré en attente de vérification)",
+    ],
+  },
+  {
+    key: "isaac_instruments",
+    name: "ISAAC Instruments",
+    category: "fulfillment",
+    categoryLabel: "Transport & Flotte",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Tablette embarquée", "HOS / ELD", "Statuts chauffeurs", "Dispatch"],
+    description: "Adaptateur configurable ISAAC Instruments pour la télémétrie, les statuts chauffeurs et les déplacements (accès partenaire requis).",
+    authMethod: "api_key",
+    docLink: "https://www.isaacinstruments.com/",
+    setupInstructions: [
+      "Obtenir les identifiants API officiels auprès d'ISAAC Instruments",
+      "Saisir vos identifiants ci-dessous (statut CONNECTING tant que non vérifié)",
+    ],
+  },
+  {
+    key: "geotab",
+    name: "Geotab",
+    category: "fulfillment",
+    categoryLabel: "Transport & Flotte",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Flotte GPS", "HOS / ELD", "Conduite restante", "Repos & cycle"],
+    description: "Adaptateur configurable MyGeotab API pour le suivi de flotte et les heures de conduite certifiées ELD (accès partenaire requis).",
+    authMethod: "api_key",
+    docLink: "https://developers.geotab.com/",
+    setupInstructions: [
+      "Créer un compte API dédié dans MyGeotab avec permissions lecture seule sur Device/DutyStatusLog",
+      "Saisir vos identifiants ci-dessous (statut CONNECTING tant que non vérifié)",
+    ],
+  },
+  {
+    key: "poc_connect",
+    name: "POC Connect",
+    category: "fulfillment",
+    categoryLabel: "Transport & Logistique",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Expéditions", "Statuts livraison", "Événements webhook"],
+    description: "Adaptateur configurable POC Connect. En attente de vérification de l'accès API partenaire.",
+    authMethod: "api_key",
+    setupInstructions: ["Renseigner vos identifiants API officiels fournis par POC Connect"],
+  },
+  {
+    key: "quickbooks",
+    name: "QuickBooks Online",
+    category: "billing",
+    categoryLabel: "Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Factures", "Paiements", "Clients", "Écritures"],
+    description: "Synchronisation comptable QuickBooks Online (API officielle Intuit).",
+    authMethod: "api_key",
+    docLink: "https://developer.intuit.com/",
+    setupInstructions: ["Générer vos identifiants dans Intuit Developer Portal et les enregistrer ci-dessous"],
+  },
+  {
+    key: "xero",
+    name: "Xero",
+    category: "billing",
+    categoryLabel: "Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Factures", "Comptes", "Contacts", "Paiements"],
+    description: "Synchronisation comptable Xero via API officielle.",
+    authMethod: "api_key",
+    docLink: "https://developer.xero.com/",
+    setupInstructions: ["Créer une application dans Xero Developer Center et enregistrer vos clés"],
+  },
+  {
+    key: "sage",
+    name: "Sage Business Cloud",
+    category: "billing",
+    categoryLabel: "Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Écritures", "Factures", "Taxes", "Clients"],
+    description: "Intégration comptable Sage Business Cloud Accounting.",
+    authMethod: "api_key",
+    docLink: "https://developer.sage.com/",
+    setupInstructions: ["Renseigner vos clés API Sage Business Cloud"],
+  },
+  {
+    key: "odoo",
+    name: "Odoo ERP & POS",
+    category: "billing",
+    categoryLabel: "ERP & Comptabilité",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["POS", "Comptabilité", "Inventaire", "Commandes"],
+    description: "Connexion Odoo XML-RPC / JSON-RPC avec clé API dédiée.",
+    authMethod: "api_key",
+    docLink: "https://www.odoo.com/documentation/",
+    setupInstructions: ["Générer une clé API dans votre profil utilisateur Odoo"],
+  },
+  {
+    key: "toast",
+    name: "Toast POS",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Ventes restaurant", "Commandes", "Paiements"],
+    description: "Connecteur Toast POS (accès partenaire requis pour activation temps réel).",
+    authMethod: "api_key",
+    docLink: "https://doc.toasttab.com/",
+  },
+  {
+    key: "lightspeed_restaurant",
+    name: "Lightspeed Restaurant",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Commandes", "Tables", "Paiements", "Reçus"],
+    description: "Synchronisation des caisses Lightspeed Restaurant (K-Series / L-Series).",
+    authMethod: "api_key",
+    docLink: "https://developers.lightspeedhq.com/",
+  },
+  {
+    key: "touchbistro",
+    name: "TouchBistro",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Paiements", "Menus"],
+    description: "Connecteur TouchBistro configurable (approbation partenaire requise).",
+    authMethod: "api_key",
+  },
+  {
+    key: "revel",
+    name: "Revel Systems",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Ventes", "Inventaire", "Clients"],
+    description: "Intégration API Revel Systems POS.",
+    authMethod: "api_key",
+  },
+  {
+    key: "sumup",
+    name: "SumUp",
+    category: "pos",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Transactions", "Reçus"],
+    description: "Suivi des encaissements SumUp via API REST.",
+    authMethod: "api_key",
+    docLink: "https://developer.sumup.com/",
+  },
+  {
+    key: "loyverse",
+    name: "Loyverse POS",
+    category: "pos",
+    categoryLabel: "Point de vente",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Tickets de caisse", "Articles", "Inventaire"],
+    description: "Connexion directe via Access Token Loyverse.",
+    authMethod: "api_key",
+    docLink: "https://developer.loyverse.com/",
+  },
+  {
+    key: "stripe_terminal",
+    name: "Stripe Terminal",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Terminaux", "Paiements", "Remboursements"],
+    description: "Rapprochement des paiements physiques Stripe Terminal.",
+    authMethod: "api_key",
+    docLink: "https://docs.stripe.com/terminal",
+  },
+  {
+    key: "moneris",
+    name: "Moneris",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Remboursements", "Rapprochement"],
+    description: "Connexion Moneris Gateway (Canada) par clés API marchands.",
+    authMethod: "api_key",
+    docLink: "https://developer.moneris.com/",
+  },
+  {
+    key: "adyen",
+    name: "Adyen",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Webhooks", "Multi-devises"],
+    description: "Intégration paiements mondiaux Adyen via API Key sécurisée.",
+    authMethod: "api_key",
+    docLink: "https://docs.adyen.com/",
+  },
+  {
+    key: "paypal",
+    name: "PayPal",
+    category: "billing",
+    categoryLabel: "Paiements & Terminaux",
+    availability: "configuration_required",
+    route: "/connections",
+    capabilities: ["Paiements", "Remboursements", "Factures"],
+    description: "Connexion PayPal REST API (Client ID / Secret).",
+    authMethod: "api_key",
+    docLink: "https://developer.paypal.com/",
+  },
+  {
+    key: "shein",
+    name: "SHEIN Marketplace",
+    category: "marketplace",
+    categoryLabel: "Place de marché",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Catalogue", "Fulfillment"],
+    description: "Connecteur SHEIN Open Platform (accès partenaire requis).",
+    authMethod: "api_key",
+  },
+  {
+    key: "temu",
+    name: "Temu",
+    category: "marketplace",
+    categoryLabel: "Place de marché",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Expéditions", "Stocks"],
+    description: "Connecteur Temu Seller API (approbation partenaire requise).",
+    authMethod: "api_key",
+  },
+  {
+    key: "aliexpress",
+    name: "AliExpress",
+    category: "marketplace",
+    categoryLabel: "Place de marché",
+    availability: "partner_approval_pending",
+    route: "/connections",
+    capabilities: ["Commandes", "Suivis", "Catalogue"],
+    description: "Connecteur AliExpress Open Platform (accès partenaire requis).",
+    authMethod: "api_key",
+  },
+  {
+    key: "custom_api",
+    name: "API & Webhook AVENQO",
+    category: "commerce",
+    categoryLabel: "Connecteur universel",
+    availability: "available",
+    route: "/connections",
+    capabilities: ["Webhooks signés", "API REST", "Événements temps réel"],
+    description: "Connectez n'importe quel système interne (POS, ERP, TMS, WMS) via votre clé API ou webhook signé.",
+    authMethod: "webhook",
   },
 ];
 
@@ -457,6 +734,7 @@ interface CommerceConnectionItem {
   status: string;
   is_active: boolean;
   connection_status?: string;
+  is_demo?: boolean;
   last_synced_at?: string | null;
   records_count?: number;
   sync_orders?: boolean;
@@ -479,6 +757,7 @@ interface RetailSourceItem {
 
 interface SyncLogItem {
   id: string;
+  connection_id?: string;
   timestamp: string;
   provider: string;
   status: string;
@@ -490,13 +769,13 @@ interface SyncLogItem {
 
 export function ConnectionsView() {
   const { locale } = useLocale();
+  const fr = locale === "fr";
   const t = getAppTranslations(locale);
   const company = getApplicationCatalog(locale).company;
   const connector = company.connectorHub;
   const session = useOptionalSession();
-  const currentPlan = session?.identity?.company.subscription_plan?.toLowerCase() || "base";
-  const planMaxMb = 250;
-  const maxFileBytes = planMaxMb * 1024 * 1024;
+  const commercialFileLimitMib = 250;
+  const maxFileBytes = commercialFileLimitMib * 1024 * 1024;
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
@@ -526,6 +805,10 @@ export function ConnectionsView() {
   const [selectedConnectorDetails, setSelectedConnectorDetails] = useState<CanonicalConnector | null>(null);
   const [connectorSearchQuery, setConnectorSearchQuery] = useState("");
   const [connectorCategoryFilter, setConnectorCategoryFilter] = useState<string>("all");
+  const [platformCredentials, setPlatformCredentials] = useState<Record<string, { oauth_ready?: boolean; missing?: string[] }>>({});
+  const [apiAccount, setApiAccount] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [apiSecret, setApiSecret] = useState("");
   const [isWooModalOpen, setIsWooModalOpen] = useState(false);
   const [wooStoreUrl, setWooStoreUrl] = useState("");
   const [wooKey, setWooKey] = useState("");
@@ -537,11 +820,12 @@ export function ConnectionsView() {
     setLoadError(null);
     try {
       const headers = getAuthHeaders();
-      const [dsRes, connRes, syncRes, sourceRes] = await Promise.all([
+      const [dsRes, connRes, syncRes, sourceRes, platformRes] = await Promise.all([
         apiFetch("/api/v1/datasets", { headers }),
         apiFetch("/api/v1/connectors/connections", { headers }),
         apiFetch("/api/v1/connectors/sync/history?limit=10", { headers }),
         apiFetch("/api/v1/retail/sources", { headers }),
+        apiFetch("/api/v1/connectors/platform-credentials", { headers }).catch(() => null),
       ]);
       if (revision !== loadRevision.current) return;
 
@@ -580,6 +864,11 @@ export function ConnectionsView() {
         if (revision !== loadRevision.current) return;
         if (Array.isArray(sourceData)) setRetailSources(sourceData);
       }
+      if (platformRes && platformRes.ok) {
+        const platformData = await platformRes.json();
+        if (revision !== loadRevision.current) return;
+        if (platformData && typeof platformData === "object") setPlatformCredentials(platformData);
+      }
     } catch (error) {
       if (revision === loadRevision.current) setLoadError(error instanceof ApiRequestError ? error : new ApiRequestError("backend_error"));
     } finally {
@@ -602,6 +891,8 @@ export function ConnectionsView() {
       });
       if (!response.ok) throw new Error(connector.unavailable);
       const persisted = (await response.json()) as RetailSourceItem;
+      await session?.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
       setRetailSources((items) => items.map((item) =>
         item.source_type === persisted.source_type && item.source_id === persisted.source_id
           ? persisted
@@ -618,17 +909,16 @@ export function ConnectionsView() {
     setActionLoading(true);
     setAlertError(null);
     try {
-      const response = await fetch("/api/v1/retail/sources/active", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-        body: JSON.stringify({ source_type: source.source_type, source_id: source.source_id }),
-      });
-      if (!response.ok) throw new Error(connector.unavailable);
-      const selected = (await response.json()) as RetailSourceItem;
-      setRetailSources((items) => items.map((item) => ({
-        ...item,
-        active: item.source_type === selected.source_type && item.source_id === selected.source_id,
-      })));
+      if (session) {
+        await session.selectSource(source.source_type, source.source_id);
+      } else {
+        await apiFetch("/api/v1/retail/sources/active", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+          body: JSON.stringify({ source_type: source.source_type, source_id: source.source_id }),
+        });
+      }
+      await loadData();
     } catch (error) {
       setAlertError(error instanceof Error ? error.message : connector.unavailable);
     } finally {
@@ -674,7 +964,11 @@ export function ConnectionsView() {
         return;
       }
       if (file.size > maxFileBytes) {
-        setAlertError(`Le fichier "${file.name}" dépasse la limite autorisée de ${planMaxMb} Mo pour votre forfait (${currentPlan.toUpperCase()}).`);
+        setAlertError(
+          fr
+            ? `Le fichier "${file.name}" dépasse la limite commerciale provisoire de ${commercialFileLimitMib} Mio par fichier.`
+            : `File "${file.name}" exceeds the provisional commercial limit of ${commercialFileLimitMib} MiB per file.`
+        );
         return;
       }
     }
@@ -750,7 +1044,9 @@ export function ConnectionsView() {
         setUploadBytes(null);
       }, 2000);
       setTimeout(() => setAlertSuccess(null), 5000);
-      loadData();
+      await loadData();
+      await session?.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
     } catch (err: any) {
       setUploadProgress(null);
       setUploadStage(null);
@@ -832,9 +1128,7 @@ export function ConnectionsView() {
   // Download Dataset
   const handleDownloadDataset = async (dataset: DatasetItem, format: "original" | "csv" | "xlsx" | "json") => {
     try {
-      const endpoint = format === "original"
-        ? `/api/v1/datasets/${dataset.id}/export/csv`
-        : `/api/v1/datasets/${dataset.id}/export/${format}`;
+      const endpoint = `/api/v1/datasets/${dataset.id}/export/${format}`;
 
       const res = await fetch(endpoint, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error(connector.unavailable);
@@ -843,7 +1137,7 @@ export function ConnectionsView() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${dataset.name.replace(/\.[^/.]+$/, "")}-${format}.${format === "original" ? "csv" : format}`;
+      a.download = format === "original" ? dataset.name : `${dataset.name.replace(/\.[^/.]+$/, "")}-${format}.${format}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -858,6 +1152,9 @@ export function ConnectionsView() {
     if (!deleteModalDataset) return;
     setActionLoading(true);
     try {
+      const wasActive =
+        session?.sourceContext?.source_type === "dataset" &&
+        session?.sourceContext?.source_id === deleteModalDataset.id;
       const res = await fetch(`/api/v1/datasets/${deleteModalDataset.id}`, {
         method: "DELETE",
         headers: getAuthHeaders(),
@@ -866,6 +1163,12 @@ export function ConnectionsView() {
 
       setDatasets((prev) => prev.filter((d) => d.id !== deleteModalDataset.id));
       setDeleteModalDataset(null);
+      if (wasActive) {
+        await session?.selectSource("none", null).catch(() => {});
+      }
+      await session?.reload();
+      window.dispatchEvent(new Event("avenqo:sources-changed"));
+      await loadData();
       setAlertSuccess(company.connectionsDeleteSuccess);
       setTimeout(() => setAlertSuccess(null), 4000);
     } catch (err: any) {
@@ -1057,6 +1360,9 @@ export function ConnectionsView() {
           <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
             {company.connectionsNoDataFormats}
           </div>
+          <div className="text-[11px] font-medium text-[#0076FF] dark:text-[#00D4FF] mt-1.5 flex items-center justify-center gap-1.5">
+            <span>💾 {fr ? `Taille maximale par fichier : ${commercialFileLimitMib} Mio` : `Maximum size per file: ${commercialFileLimitMib} MiB`}</span>
+          </div>
         </div>
 
         {uploadProgress !== null && (
@@ -1075,7 +1381,7 @@ export function ConnectionsView() {
         )}
       </div>
 
-      {/* Section B: Écosystème des 22 connecteurs Avenqo */}
+      {/* Section B: Catalogue dynamique des connecteurs Avenqo */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-100 dark:border-white/[0.06]">
           <div>
@@ -1084,12 +1390,15 @@ export function ConnectionsView() {
                 <Store size={18} className="text-[#0076FF]" />
                 <span>{connector.commerceSources}</span>
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#0076FF] dark:bg-blue-950/40 dark:text-[#00D4FF] border border-blue-200/50 dark:border-blue-800/40">
-                22 connecteurs au catalogue
+              <span
+                data-testid="connector-catalog-count"
+                className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#0076FF] dark:bg-blue-950/40 dark:text-[#00D4FF] border border-blue-200/50 dark:border-blue-800/40"
+              >
+                {CANONICAL_22_CONNECTORS.length} connecteurs au catalogue
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
-              Plateformes e-commerce, places de marché, points de vente, CRM, marketing et voix IA intégrés à l'architecture Avenqo.
+              Plateformes e-commerce, places de marché, points de vente, transport & flotte, comptabilité, CRM, marketing et voix IA intégrés à l'architecture Avenqo.
             </p>
           </div>
 
@@ -1114,15 +1423,16 @@ export function ConnectionsView() {
           </div>
         </div>
 
-        {/* Category Filter Pills */}
+        {/* Category Filter Pills (dynamic counts matching rendered cards) */}
         <div className="flex flex-wrap items-center gap-1.5 pb-1">
           {[
-            { id: "all", label: "Tous (22)" },
-            { id: "commerce", label: "E-Commerce (7)" },
-            { id: "marketplace", label: "Places de marché (5)" },
-            { id: "pos", label: "Points de vente (3)" },
-            { id: "crm_marketing", label: "CRM & Marketing (4)" },
-            { id: "voice_billing", label: "Voix & Facturation (3)" },
+            { id: "all", label: `Tous (${CANONICAL_22_CONNECTORS.length})` },
+            { id: "commerce", label: `E-Commerce (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "commerce").length})` },
+            { id: "marketplace", label: `Places de marché (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "marketplace").length})` },
+            { id: "pos", label: `Points de vente (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "pos").length})` },
+            { id: "fulfillment", label: `Transport & Flotte (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "fulfillment").length})` },
+            { id: "billing", label: `Comptabilité & Facturation (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "billing" || c.category === "voice").length})` },
+            { id: "crm_marketing", label: `CRM & Marketing (${CANONICAL_22_CONNECTORS.filter((c) => c.category === "crm" || c.category === "marketing").length})` },
           ].map((cat) => {
             const isActive = connectorCategoryFilter === cat.id;
             return (
@@ -1148,8 +1458,9 @@ export function ConnectionsView() {
             if (connectorCategoryFilter === "commerce" && item.category !== "commerce") return false;
             if (connectorCategoryFilter === "marketplace" && item.category !== "marketplace") return false;
             if (connectorCategoryFilter === "pos" && item.category !== "pos") return false;
+            if (connectorCategoryFilter === "fulfillment" && item.category !== "fulfillment") return false;
+            if (connectorCategoryFilter === "billing" && item.category !== "billing" && item.category !== "voice") return false;
             if (connectorCategoryFilter === "crm_marketing" && item.category !== "crm" && item.category !== "marketing") return false;
-            if (connectorCategoryFilter === "voice_billing" && item.category !== "voice" && item.category !== "billing" && item.category !== "fulfillment") return false;
 
             // Filter by search query
             if (connectorSearchQuery.trim()) {
@@ -1167,7 +1478,11 @@ export function ConnectionsView() {
             const state = conn?.status?.toUpperCase();
             const isSyncing = state === "SYNCING" || state === "PROCESSING";
             const isError = conn && (state === "ERROR" || state === "FAILED" || state === "REAUTH_REQUIRED");
-            const isConnected = conn?.connection_status === "CONNECTED" || conn?.is_active;
+            const isConnected = conn?.connection_status === "CONNECTED";
+            const missingSandbox = platformCredentials[item.key]?.missing?.length
+              ? platformCredentials[item.key].missing
+              : item.envVars;
+            const tenantKeyProvider = ["adobe_commerce", "squarespace_commerce", "prestashop", "shipstation"].includes(item.key);
 
             return (
               <div
@@ -1195,6 +1510,11 @@ export function ConnectionsView() {
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 shrink-0">
                         <AlertTriangle size={10} />
                         <span>{connector.error}</span>
+                      </span>
+                    ) : (isConnected && conn?.is_demo) || conn?.connection_status === "DEMO" ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40 shrink-0">
+                        <Clock size={10} />
+                        <span>{fr ? "Démo Sandbox" : "Sandbox Demo"}</span>
                       </span>
                     ) : isConnected ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 shrink-0">
@@ -1227,6 +1547,11 @@ export function ConnectionsView() {
                   <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-2 line-clamp-2">
                     {isConnected && conn?.store_name ? conn.store_name : item.description}
                   </p>
+                  {(conn?.is_demo || conn?.connection_status === "DEMO") && (
+                    <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                      ⚠️ {fr ? "Boutique de démonstration — données fictives" : "Demo store — synthetic mock data"}
+                    </span>
+                  )}
                   {isConnected && conn?.store_url && (
                     <p className="mt-1 break-all text-[11px] text-[#0076FF] font-medium">{conn.store_url}</p>
                   )}
@@ -1308,21 +1633,29 @@ export function ConnectionsView() {
                     >
                       {connector.connect}
                     </button>
-                  ) : item.route && item.route !== "/connections" ? (
-                    <Link
-                      href={item.route}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.12] text-[#0076FF] dark:text-[#00D4FF] text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      <span>Module</span>
-                      <ArrowUpRight size={12} />
-                    </Link>
                   ) : (
-                    <button
-                      onClick={() => setSelectedConnectorDetails(item)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.1] hover:bg-slate-100 dark:hover:bg-white/[0.04] text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      Détails & API
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {item.route && item.route !== "/connections" && (
+                        <Link
+                          href={item.route}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.12] text-[#0076FF] dark:text-[#00D4FF] text-[11px] font-semibold transition-colors cursor-pointer"
+                        >
+                          <span>Module</span>
+                          <ArrowUpRight size={12} />
+                        </Link>
+                      )}
+                      <button
+                        onClick={() => {
+                          setApiAccount("");
+                          setApiKey("");
+                          setApiSecret("");
+                          setSelectedConnectorDetails(item);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                      >
+                        {fr ? "Clés API" : "API Keys"}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1343,16 +1676,48 @@ export function ConnectionsView() {
             </p>
           </div>
 
-          {connections.length > 0 && (
-            <button
-              onClick={() => handleTriggerSync()}
-              disabled={actionLoading}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-            >
-              <RefreshCw size={13} className={actionLoading ? "animate-spin" : ""} />
-              <span>{connector.sync}</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {connections.some((c) => c.is_demo) && (
+              <button
+                onClick={async () => {
+                  if (!confirm(fr ? "Supprimer toutes les boutiques de démonstration et leurs articles fictifs ?" : "Delete all demo stores and synthetic items?")) return;
+                  setActionLoading(true);
+                  try {
+                    const res = await apiFetch("/api/v1/connectors/demo-stores", {
+                      method: "DELETE",
+                      headers: getAuthHeaders(),
+                    });
+                    if (!res.ok) {
+                      const err = await res.json().catch(() => ({}));
+                      throw new Error(err.detail || "Échec de suppression.");
+                    }
+                    const data = await res.json();
+                    setAlertSuccess(data.message || (fr ? "Boutiques démo supprimées avec succès." : "Demo stores deleted successfully."));
+                    await loadData();
+                  } catch (err: any) {
+                    setAlertError(err?.message || "Suppression impossible.");
+                  } finally {
+                    setActionLoading(false);
+                  }
+                }}
+                disabled={actionLoading}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} />
+                <span>{fr ? "Nettoyer boutiques démo" : "Purge demo stores"}</span>
+              </button>
+            )}
+            {connections.length > 0 && (
+              <button
+                onClick={() => handleTriggerSync()}
+                disabled={actionLoading}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              >
+                <RefreshCw size={13} className={actionLoading ? "animate-spin" : ""} />
+                <span>{connector.sync}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {connections.length === 0 ? (
@@ -1367,6 +1732,7 @@ export function ConnectionsView() {
                   item.source_type === "connector" && item.connection_id === conn.id,
                 );
                 const connected = conn.connection_status === "CONNECTED";
+                const isDemo = conn.is_demo || conn.connection_status === "DEMO";
                 return <div
                 key={conn.id}
                 className="p-4 rounded-xl bg-slate-50 dark:bg-[#111D3D] border border-slate-100 dark:border-white/[0.06] space-y-3"
@@ -1376,10 +1742,21 @@ export function ConnectionsView() {
                     <Store size={14} className="text-[#0076FF]" />
                     <span>{conn.provider} — {conn.store_name || conn.store_url || "Boutique"}</span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${connected ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-slate-200 text-slate-600 dark:bg-white/[0.08] dark:text-slate-300"}`}>
-                    {connected ? t.integrations.statusConnected : conn.status}
-                  </span>
+                  {isDemo ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40">
+                      🧪 {fr ? "Boutique Démo — Fictif" : "Demo Store — Synthetic"}
+                    </span>
+                  ) : (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${connected ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-slate-200 text-slate-600 dark:bg-white/[0.08] dark:text-slate-300"}`}>
+                      {connected ? t.integrations.statusConnected : conn.status}
+                    </span>
+                  )}
                 </div>
+                {isDemo && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                    ⚠️ {fr ? "Données de simulation isolées (non visibles en direct par l'IA vocale)" : "Simulated isolated data (not live in Voice AI)"}
+                  </p>
+                )}
 
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                   <div>
@@ -1447,11 +1824,34 @@ export function ConnectionsView() {
                   <th className="py-3 px-4">{connector.records}</th>
                   <th className="py-3 px-4">{connector.sync}</th>
                   <th className="py-3 px-4">{connector.error}</th>
-                  <th className="py-3 px-4 text-right">{t.integrations.statusConnected}</th>
+                  <th className="py-3 px-4">{fr ? "Résultat de synchro" : "Sync result"}</th>
+                  <th className="py-3 px-4 text-right">{fr ? "Connexion actuelle" : "Current connection"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-                {syncHistory.map((log) => (
+                {syncHistory.map((log) => {
+                  const connection = connections.find((item) => item.id === log.connection_id)
+                    || connections.find((item) => item.provider === log.provider);
+                  const currentStatus = String(
+                    connection?.connection_status || connection?.status || log.status || "",
+                  ).toUpperCase();
+                  const disconnected = currentStatus === "DISCONNECTED";
+                  const syncFailed = log.records_failed > 0
+                    || (!disconnected && ["ERROR", "FAILED"].includes(String(log.status || "").toUpperCase()));
+                  const syncSucceeded = !syncFailed && log.records_synced > 0;
+                  const syncResult = syncFailed
+                    ? (fr ? "Échec de la dernière synchronisation" : "Last sync failed")
+                    : syncSucceeded
+                      ? (fr ? "Dernière synchronisation réussie" : "Last sync succeeded")
+                      : (fr ? "Pas encore synchronisé" : "Not synced yet");
+                  const currentLabel = disconnected
+                    ? connector.disconnected
+                    : currentStatus === "CONNECTED"
+                      ? t.integrations.statusConnected
+                      : currentStatus === "READY"
+                        ? connector.ready
+                        : (currentStatus || (fr ? "État inconnu" : "Unknown"));
+                  return (
                   <tr key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02]">
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
                       {new Date(log.timestamp).toLocaleString(locale)}
@@ -1468,14 +1868,18 @@ export function ConnectionsView() {
                     <td className="py-3 px-4 font-mono text-rose-600">
                       {log.records_failed}
                     </td>
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
+                      {syncResult}
+                    </td>
                     <td className="py-3 px-4 text-right">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 size={12} />
-                        <span>{connector.ready}</span>
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold ${disconnected ? "text-slate-600 dark:text-slate-300" : "text-emerald-600 dark:text-emerald-400"}`}>
+                        {disconnected ? <AlertCircle size={12} /> : <CheckCircle2 size={12} />}
+                        <span>{currentLabel}</span>
                       </span>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1508,7 +1912,7 @@ export function ConnectionsView() {
                   <th className="py-3 px-4">{connector.fileImportTitle}</th>
                   <th className="py-3 px-4">{company.connectionsStatRowsLabel}</th>
                   <th className="py-3 px-4">{company.connectionsStatColumnsLabel}</th>
-                  <th className="py-3 px-4">{locale.startsWith("fr") ? "Qualité des données" : "Data Quality"}</th>
+                  <th className="py-3 px-4">{qualityCopyFor(locale).title}</th>
                   <th className="py-3 px-4">{company.connectionsStatUpdatedLabel}</th>
                   <th className="py-3 px-4">{t.integrations.statusConnected}</th>
                   <th className="py-3 px-4 text-right">{connector.connection}</th>
@@ -1530,11 +1934,8 @@ export function ConnectionsView() {
                       {ds.columns_count || ds.columns?.length || "—"}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 text-[10px] font-bold font-mono">
-                        {ds.quality_score != null
-                          ? `${Math.round(ds.quality_score > 1 ? ds.quality_score : ds.quality_score * 100)} %`
-                          : "100 %"}
-                      </span>
+                      <QualityBadge score={ds.quality_score} locale={locale} copy={qualityCopyFor(locale)} />
+                      <DataQualityExplainer datasetId={ds.id} locale={locale} onRecomputed={() => void loadData()} />
                     </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
                       {ds.uploaded_at
@@ -1648,75 +2049,7 @@ export function ConnectionsView() {
         </div>
       )}
 
-      {/* Modal: Preview Dataset */}
-      {previewDataset && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-white/[0.12] p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.06]">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  {connector.capabilities}: {previewDataset.name}
-                </h3>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  {previewDataset.rows_count || 0} {company.connectionsStatRowsLabel} {String.fromCharCode(0xB7)} {previewDataset.columns_count || 0} {company.connectionsStatColumnsLabel}
-                </div>
-              </div>
-              <button
-                onClick={() => setPreviewDataset(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-400 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {(previewDataset.source_missing || previewDataset.pipeline_status === "source_missing") && (
-                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
-                  <AlertTriangle size={16} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                  <div>
-                    <div className="font-bold">{company.connectionsFileEmptyError}</div>
-                    <div className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
-                      {previewDataset.source_missing_message ||
-                        "Le fichier original n'est plus accessible sur le stockage. Utilisez le bouton Réimporter pour recharger ce fichier et relancer l'analyse."}
-                    </div>
-                  </div>
-                </div>
-              )}
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {company.connectionsStatColumnsLabel}:
-              </div>
-              <div className="flex flex-wrap gap-2 max-h-60 overflow-y-auto">
-                {previewDataset.columns && previewDataset.columns.length > 0 ? (
-                  previewDataset.columns.map((col, idx) => (
-                    <div
-                      key={idx}
-                      className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#111D3D] text-xs text-slate-800 dark:text-[#F4F7FB] border border-slate-200/60 dark:border-white/[0.06]"
-                    >
-                      <span className="font-semibold">{col.name}</span>
-                      {col.type && (
-                        <span className="ml-1.5 text-[10px] text-slate-400 uppercase font-mono">
-                          ({col.type})
-                        </span>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-xs text-slate-400">{connector.ready}</div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-white/[0.06]">
-              <button
-                onClick={() => setPreviewDataset(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.1] text-xs font-semibold text-slate-800 dark:text-white cursor-pointer"
-              >
-                {t.common.close}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewDataset && <CleanedDatasetPreview datasetId={previewDataset.id} name={previewDataset.name} isFr={locale.startsWith("fr")} onClose={() => setPreviewDataset(null)} />}
 
       {/* Modal: Delete Dataset Confirmation */}
       {deleteModalDataset && (
@@ -1895,7 +2228,7 @@ export function ConnectionsView() {
                 <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40 space-y-1.5">
                   <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                     <AlertCircle size={14} className="text-amber-600" />
-                    <span>Variables d'environnement requises (Railway / Prod)</span>
+                    <span>Identifiants Sandbox manquants — aucun état Connecté</span>
                   </div>
                   <ul className="list-disc list-inside text-amber-800 dark:text-amber-300 font-mono text-[11px] space-y-0.5">
                     {selectedConnectorDetails.envVars.map((v) => (
@@ -1912,11 +2245,161 @@ export function ConnectionsView() {
                   </div>
                   <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-400 pl-1 leading-relaxed">
                     {selectedConnectorDetails.setupInstructions.map((step, idx) => (
-                      <li key={idx}>{step}</li>
+                      <li key={idx}>{step.replaceAll("{origin}", typeof window === "undefined" ? "" : window.location.origin)}</li>
                     ))}
                   </ol>
                 </div>
               )}
+              <div className="space-y-4 pt-2">
+                <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-blue-900 dark:text-blue-300">
+                      {fr ? "Boutique Sandbox prête à l'emploi" : "Ready-to-use Sandbox Store"}
+                    </div>
+                    <p className="text-[11px] text-blue-700 dark:text-blue-400 mt-0.5">
+                      {fr
+                        ? "Chargez instantanément une nouvelle boutique de démonstration avec catalogue et inventaire en direct."
+                        : "Instantly load a new demo store with catalog items and real-time inventory."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={async () => {
+                      setActionLoading(true);
+                      setAlertError(null);
+                      try {
+                        const res = await apiFetch("/api/v1/connectors/provision-store", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+                          body: JSON.stringify({
+                            provider: selectedConnectorDetails.key,
+                            store_name: `Boutique ${selectedConnectorDetails.name} (Démo)`,
+                            store_url: `https://${selectedConnectorDetails.key}-store.avenqo.test`,
+                          }),
+                        });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          throw new Error(err.detail || "Échec du chargement de la boutique de démonstration.");
+                        }
+                        const data = await res.json();
+                        setAlertSuccess(data.message || (fr ? `${selectedConnectorDetails.name} : boutique démo chargée (données fictives isolées).` : `${selectedConnectorDetails.name}: demo store loaded (isolated synthetic data).`));
+                        setSelectedConnectorDetails(null);
+                        await loadData();
+                      } catch (err: any) {
+                        setAlertError(err?.message || "Chargement impossible.");
+                      } finally {
+                        setActionLoading(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {actionLoading ? connector.connecting : (fr ? "⚡ Charger boutique démo Sandbox" : "⚡ Load Sandbox Demo Store")}
+                  </button>
+                </div>
+
+                <div className="relative flex py-1 items-center">
+                  <div className="flex-grow border-t border-slate-200 dark:border-white/[0.08]" />
+                  <span className="flex-shrink mx-3 text-[11px] text-slate-400 uppercase font-semibold">
+                    {fr ? "ou connecter vos propres identifiants" : "or connect your own credentials"}
+                  </span>
+                  <div className="flex-grow border-t border-slate-200 dark:border-white/[0.08]" />
+                </div>
+
+                <form
+                  className="space-y-3"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setActionLoading(true);
+                    setAlertError(null);
+                    try {
+                      const res = await apiFetch("/api/v1/connectors/tenant-api-credentials", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+                        body: JSON.stringify({
+                          provider: selectedConnectorDetails.key,
+                          account_id: apiAccount,
+                          api_key: apiKey,
+                          api_secret: apiSecret || undefined,
+                          activate_connection: false,
+                          load_sample_catalog: false,
+                        }),
+                      });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        throw new Error(err.detail || "Échec de l'enregistrement des identifiants.");
+                      }
+                      const data = await res.json();
+                      setApiKey("");
+                      setApiSecret("");
+                      setAlertSuccess(data.message || (fr ? `${selectedConnectorDetails.name} : identifiants enregistrés avec succès. Connexion en attente de vérification.` : `${selectedConnectorDetails.name}: credentials saved successfully. Connection pending verification.`));
+                      setSelectedConnectorDetails(null);
+                      await loadData();
+                    } catch (error: any) {
+                      setAlertError(error?.publicMessage || error?.message || "Enregistrement impossible.");
+                    } finally {
+                      setActionLoading(false);
+                    }
+                  }}
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      {fr ? "Identifiant ou URL de la boutique *" : "Store ID or URL *"}
+                    </label>
+                    <input
+                      value={apiAccount}
+                      onChange={(event) => setApiAccount(event.target.value)}
+                      required
+                      minLength={3}
+                      placeholder={fr ? `ex: ma-boutique.${selectedConnectorDetails.key}.com` : `e.g. my-store.${selectedConnectorDetails.key}.com`}
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] px-3.5 py-2 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      {fr ? "Clé d'API / Client ID / Token *" : "API Key / Client ID / Token *"}
+                    </label>
+                    <input
+                      value={apiKey}
+                      onChange={(event) => setApiKey(event.target.value)}
+                      required
+                      type="password"
+                      autoComplete="off"
+                      placeholder="••••••••••••••••••••"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] px-3.5 py-2 text-xs text-slate-800 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      {fr ? "Secret API / Client Secret (optionnel)" : "API Secret / Client Secret (optional)"}
+                    </label>
+                    <input
+                      value={apiSecret}
+                      onChange={(event) => setApiSecret(event.target.value)}
+                      type="password"
+                      autoComplete="off"
+                      placeholder={fr ? "Laisser vide si non requis" : "Leave blank if not required"}
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111D3D] px-3.5 py-2 text-xs text-slate-800 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0076FF]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedConnectorDetails(null)}
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.04] text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      {t.common.cancel}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={actionLoading}
+                      className="px-4 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {actionLoading ? connector.connecting : (fr ? "Connecter cette boutique" : "Connect this store")}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
 
             <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/[0.06]">

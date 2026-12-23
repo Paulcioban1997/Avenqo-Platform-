@@ -140,7 +140,7 @@ const ja: Translations = {
       {
         tier: "Professional",
         title: "事業加速プラン",
-        items: ["選択可能なAIモジュール厳密に5つ", "月間20,000 AIクレジット含む", "最大10ユーザー（3拠点）", "IA Central 含む", "優先サポート"],
+        items: ["選択可能なAIモジュール厳密に5つ", "月間25,000 AIクレジット含む", "最大10ユーザー（3拠点）", "IA Central 含む", "優先サポート"],
         action: "Professional を選択",
       },
       {

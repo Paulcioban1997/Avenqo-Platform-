@@ -63,7 +63,7 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
         storage: DatasetStorage | LocalDatasetStorage,
         quota: DataImportPolicy,
         max_upload_bytes: int,
-        dispatcher: TrainingDispatcher,
+        dispatcher: TrainingDispatcher | None = None,
         dispatch_training: bool = True,
     ) -> None:
         super().__init__(
@@ -80,7 +80,7 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
         tenant: TenantContext,
         module_code: str,
         filename: str,
-        content: bytes,
+        content: bytes | Path,
     ) -> Dataset:
         dataset = super().upload(tenant, module_code, filename, content)
 
@@ -103,7 +103,8 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
 
     def delete_if_exists(self, tenant: TenantContext, dataset_id: UUID) -> None:
         super().delete_if_exists(tenant, dataset_id)
-        self._dispatcher.invalidate_dataset_models(tenant, dataset_id)
+        if self._dispatcher is not None:
+            self._dispatcher.invalidate_dataset_models(tenant, dataset_id)
 
     def _hold_mapping_conflicts(
         self, tenant: TenantContext, dataset: Dataset
@@ -566,6 +567,8 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
         if processed_generation is not None:
             return True
         try:
+            if self._dispatcher is None:
+                return False
             self._dispatcher.dispatch(
                 tenant,
                 dataset,

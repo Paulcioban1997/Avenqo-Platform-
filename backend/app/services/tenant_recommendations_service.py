@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace as dc_replace
 from datetime import datetime, timezone
 from datetime import timedelta
 from typing import Any
@@ -7,7 +8,9 @@ from urllib.parse import quote
 
 from backend.app.ai.tools.business.analytics import (
     compute_sales_summary,
+    filter_rows_by_date,
     parse_business_datetime,
+    with_dataset_rows,
 )
 from backend.app.services.business_metrics_service import BusinessMetricsService
 from backend.app.services.prediction_runtime import build_decision_service, resolve_executor
@@ -50,24 +53,112 @@ class TenantRecommendationsService:
         self,
         tenant: TenantContext,
         snapshot: TenantAnalyticsSnapshot,
+        *,
+        period_key: str | None = None,
+        period_bounds: dict[str, datetime | None] | None = None,
     ) -> dict[str, Any]:
         generated_at = datetime.now(timezone.utc)
         freshness = DataFreshnessService().for_snapshot(snapshot, queried_at=generated_at)
-        source = self._products.source_for(snapshot)
-        order_count = self._distinct_order_count(snapshot)
+
+        effective_snapshot = snapshot
+        p_start = period_bounds.get("start") if period_bounds else None
+        p_end = period_bounds.get("end") if period_bounds else None
+        is_explicit_window = bool(
+            period_key is not None
+            and period_key != "all"
+            and (p_start is not None or p_end is not None)
+        )
+        if is_explicit_window and snapshot.prepared:
+            tz_name = getattr(snapshot.company, "timezone", None) or "UTC"
+            scoped_prepared = []
+            for prep in snapshot.prepared:
+                norm_prep = BusinessMetricsService.normalize_source_timezone(prep, tz_name)
+                reverse = {canonical: orig for orig, canonical in norm_prep.canonical_columns.items()}
+                filtered = filter_rows_by_date(norm_prep.rows, reverse, p_start, p_end)
+                scoped_prepared.append(with_dataset_rows(norm_prep, filtered))
+            effective_snapshot = dc_replace(snapshot, prepared=tuple(scoped_prepared))
+
+        source = self._products.source_for(effective_snapshot)
+        order_count = self._distinct_order_count(effective_snapshot)
+        all_time_order_count = self._distinct_order_count(snapshot) if is_explicit_window else order_count
+
+        # Strict Section 11 guarantee: When the selected period contains 0 transactions
+        # (e.g., last 30 calendar days on a historical dataset), never leak stale all-time
+        # product/sales priorities and never fabricate a sales drop!
+        if is_explicit_window and order_count == 0:
+            notice_recs: list[dict[str, Any]] = []
+            if all_time_order_count > 0:
+                all_src = snapshot.source_for(frozenset({"order_timestamp"}))
+                tz_name = getattr(snapshot.company, "timezone", None) or "UTC"
+                ts = BusinessMetricsService._timestamps(all_src, tz_name) if all_src else []
+                max_dt_str = max(ts).date().isoformat() if ts else None
+                min_dt_str = min(ts).date().isoformat() if ts else None
+                span_txt = f"{min_dt_str} → {max_dt_str}" if (min_dt_str and max_dt_str) else "historique"
+                notice_recs.append({
+                    "id": f"data_freshness_notice:{period_key}",
+                    "type": "data_freshness_notice",
+                    "severity": "informational",
+                    "priority": "informational",
+                    "title": "Aucune transaction sur la période sélectionnée",
+                    "description": (
+                        f"La source active (« {snapshot.active_source_name or 'Dataset'} ») couvre la plage {span_txt} "
+                        f"et ne contient aucune commande dans la fenêtre sélectionnée. Sélectionnez « Toute la période » "
+                        f"ou « 30 j fin de fichier », ou importez des données récentes."
+                    ),
+                    "explanation": (
+                        f"La source active (« {snapshot.active_source_name or 'Dataset'} ») couvre la plage {span_txt} "
+                        f"et ne contient aucune commande dans la fenêtre sélectionnée. Sélectionnez « Toute la période » "
+                        f"ou « 30 j fin de fichier », ou importez des données récentes."
+                    ),
+                    "source_capability": "data_freshness",
+                    "metric": "orders",
+                    "period": period_key,
+                    "evidence": {
+                        "period": period_key,
+                        "orders_in_period": 0,
+                        "historical_orders_total": all_time_order_count,
+                        "dataset_min_date": min_dt_str,
+                        "dataset_max_date": max_dt_str,
+                    },
+                    "suggested_action": "Sélectionner Toute la période ou importer des données récentes",
+                    "recommended_action": "Sélectionner Toute la période ou importer des données récentes",
+                    "action_route": "/data",
+                    "generated_at": generated_at,
+                    "lifecycle": "active",
+                })
+            return {
+                "status": snapshot.status,
+                "currency": snapshot.currency,
+                "generated_at": generated_at,
+                "recommendation_state": "PERIOD_EMPTY",
+                "order_count": 0,
+                "min_orders_required": _MIN_RECOMMENDATION_ORDERS,
+                "data_freshness": freshness.as_dict(),
+                "recommendations": notice_recs,
+            }
+
         signals: list[BusinessSignal] = []
         metadata_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         if order_count >= _MIN_RECOMMENDATION_ORDERS:
-            self._sales_signal(tenant, snapshot, generated_at, signals, metadata_by_key)
+            self._sales_signal(
+                tenant,
+                snapshot if period_key in {None, "all", "dataset_last_30_days"} else effective_snapshot,
+                generated_at,
+                signals,
+                metadata_by_key,
+                explicit_bounds=period_bounds if is_explicit_window else None,
+                explicit_period_key=period_key,
+            )
         if source is not None:
             products = self._products.portfolio(
                 BusinessMetricsService.normalize_source_timezone(
-                    source, getattr(snapshot.company, "timezone", None) or "UTC"
+                    source, getattr(effective_snapshot.company, "timezone", None) or "UTC"
                 )
             )
             if order_count >= _MIN_RECOMMENDATION_ORDERS:
                 self._product_signals(tenant, products, generated_at, signals, metadata_by_key)
-            self._model_signal(tenant, snapshot, source, generated_at, signals, metadata_by_key)
+            if not is_explicit_window or order_count >= _MIN_RECOMMENDATION_ORDERS:
+                self._model_signal(tenant, effective_snapshot, source, generated_at, signals, metadata_by_key)
 
         if not signals:
             return {
@@ -156,21 +247,34 @@ class TenantRecommendationsService:
             if row.get("order_id") is not None and str(row["order_id"]).strip()
         })
 
-    def _sales_signal(self, tenant, snapshot, generated_at, signals, metadata_by_key) -> None:
+    def _sales_signal(
+        self,
+        tenant,
+        snapshot,
+        generated_at,
+        signals,
+        metadata_by_key,
+        *,
+        explicit_bounds: dict[str, datetime | None] | None = None,
+        explicit_period_key: str | None = None,
+    ) -> None:
         source = snapshot.source_for(frozenset({"total_amount", "order_timestamp"}))
         if source is None:
             return
         metrics_service = BusinessMetricsService()
         tz_name = getattr(snapshot.company, "timezone", None) or "UTC"
-        timestamps = BusinessMetricsService._timestamps(source, tz_name)
-        is_historical = bool(timestamps and max(timestamps) < generated_at - timedelta(days=30))
-        period_key = None if is_historical else "last_30_days"
-        bounds = metrics_service.resolve_period(
-            period_key,
-            timezone_name=tz_name,
-            now=generated_at,
-            source=source,
-        )
+        if explicit_bounds is not None and explicit_bounds.get("comparison_start") is not None:
+            bounds = explicit_bounds
+        else:
+            timestamps = BusinessMetricsService._timestamps(source, tz_name)
+            is_historical = bool(timestamps and max(timestamps) < generated_at - timedelta(days=30))
+            period_key = None if (is_historical or explicit_period_key in {"all", "dataset_last_30_days"}) else "last_30_days"
+            bounds = metrics_service.resolve_period(
+                period_key,
+                timezone_name=tz_name,
+                now=generated_at,
+                source=source,
+            )
         current = metrics_service.sales_summary(
             snapshot,
             source,

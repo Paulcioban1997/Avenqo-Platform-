@@ -203,7 +203,7 @@ class EtsyConnector(CommerceConnector):
         limit = self._page_size
         offset = int(context.cursor or 0)
         url = f"{self._API_BASE_URL}/application/shops/{shop_id}/receipts"
-        params = {"limit": limit, "offset": offset}
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
         if context.updated_since:
             params["min_last_modified"] = context.updated_since
 

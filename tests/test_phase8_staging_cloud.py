@@ -28,9 +28,17 @@ import psycopg2
 import pytest
 import requests
 
-GATEWAY_URL = "https://web-jjmix2ru1-paulmircea15-9488s-projects.vercel.app"
-BACKEND_URL = "https://avenqo-platform-sandbox.up.railway.app"
+from tests.remote_certification_guard import guarded_url, require_remote_opt_in
+
+GATEWAY_URL = guarded_url("GATEWAY_URL")
+BACKEND_URL = guarded_url("BACKEND_URL")
 RAILWAY_PG_URL = os.environ.get("DATABASE_URL", "")
+
+
+def setup_module() -> None:
+    require_remote_opt_in("AVENQO_ALLOW_PHASE8")
+    if not GATEWAY_URL or not BACKEND_URL:
+        pytest.skip("GATEWAY_URL and BACKEND_URL are required for Phase 8")
 
 
 def _activate_tenant_in_pg(email: str):

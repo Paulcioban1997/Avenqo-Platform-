@@ -1,0 +1,14 @@
+{
+  "business_access": false,
+  "derived_from": "failed_health_probes",
+  "generated_at": "2026-12-12T14:05:20.927062Z",
+  "impersonation": false,
+  "incidents": [],
+  "open_count": 0,
+  "scope": "platform_metadata_only",
+  "total": 0,
+  "window": {
+    "days": 90,
+    "since": "2026-09-13T14:05:20.927062Z"
+  }
+}

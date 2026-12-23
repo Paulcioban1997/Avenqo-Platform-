@@ -1,6 +1,10 @@
 [extend]
 useDefault = true
 
+[allowlist]
+description = "Ignore untracked local build and bytecode caches"
+paths = ['''^web/\.next/''', '''__pycache__/.*\.pyc$''', '''^\.pytest_cache/''']
+
 [[rules]]
 id = "avenqo-database-credentials"
 description = "Literal database URL credentials"

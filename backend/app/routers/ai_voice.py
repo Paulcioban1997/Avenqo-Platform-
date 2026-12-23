@@ -4,6 +4,7 @@ import asyncio
 import base64
 from contextlib import nullcontext
 from datetime import datetime, timezone
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -23,6 +24,7 @@ from backend.app.core.locale_catalog import (
     resolve_locale,
 )
 from backend.app.core.permissions import permissions_for
+from backend.app.core.platform_privacy import is_platform_operator
 from backend.app.core.request_context import request_id_var
 from backend.app.core.tenant_execution import (
     TenantExecutionContext,
@@ -40,6 +42,7 @@ from backend.app.services.retail_source_service import RetailSourceService
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.dependencies.subscription import require_active_subscription
 from backend.app.voice.adapters import ExternalVoiceConfigurationRequired, OpenAIAudioConfig, OpenAIRealtimeAudioAdapter
+from backend.app.voice.messages import strip_markdown_for_speech
 from backend.app.voice.usage import VoiceUsageLedger, voice_pricing_catalog
 from backend.app.voice.service import resolve_voice_source_context
 from backend.app.schemas.voice_central import (
@@ -187,10 +190,11 @@ def create_session(
         if (getattr(existing, "source_context", None) or {}).get("entrypoint", "voice") != request.entrypoint:
             raise HTTPException(status_code=409, detail="Voice request entrypoint mismatch")
         return _response(existing)
-    requested_locale = request.locale if "locale" in request.model_fields_set else identity.user.company.preferred_language or "fr"
+    company_pref = identity.user.company.preferred_language if identity.user.company is not None else "fr"
+    requested_locale = str(request.locale or company_pref or "fr") if "locale" in request.model_fields_set else str(company_pref or "fr")
     normalized = requested_locale.casefold().replace("_", "-")
     locale = resolve_locale(requested_locale) if normalized in BY_LOCALE or normalized in BY_BCP47 else requested_locale
-    realtime = _realtime_available(locale)
+    realtime = _realtime_available(str(locale))
     session = VoiceCentralSession(
         company_id=tenant.company_id,
         user_id=identity.user.id,
@@ -221,7 +225,7 @@ def stream_ticket(
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
     membership: CompanyMembership = Depends(get_active_ai_membership),
-    http_request: Request = None,
+    http_request: Request = cast(Any, None),
 ) -> VoiceStreamTicketResponse:
     session = db.scalar(select(VoiceCentralSession).where(
         VoiceCentralSession.id == session_id,
@@ -234,9 +238,10 @@ def stream_ticket(
     _enforce_voice_access(db, tenant, membership, central=(getattr(session, "source_context", None) or {}).get("entrypoint") == "central")
     settings = get_settings()
     now = int(datetime.now(timezone.utc).timestamp())
+    auth_sess_id = str(identity.auth_session.id) if identity.auth_session is not None else ""
     ticket = jwt.encode({
         "type": "voice_stream", "sub": str(identity.user.id), "tenant_id": str(tenant.company_id),
-        "session_id": str(session_id), "auth_session_id": str(identity.auth_session.id),
+        "session_id": str(session_id), "auth_session_id": auth_sess_id,
         "iat": now, "exp": now + 30, "iss": settings.auth_jwt_issuer, "aud": settings.auth_jwt_audience,
     }, settings.auth_jwt_secret, algorithm=settings.auth_jwt_algorithm)
     stream_url = None
@@ -303,12 +308,14 @@ async def turn(
             company_timezone=identity.user.company.timezone or "UTC",
             locale_explicit=detection.locale is not None,
             spoken_language_input=True,
+            voice_path=True,
         )
+    cleaned_answer = strip_markdown_for_speech(result.answer) if result.answer else result.answer
     return VoiceTurnResponse(
         session_id=session.id,
         conversation_id=session.conversation_id,
         transcript=request.transcript,
-        answer=result.answer,
+        answer=cleaned_answer,
         status=result.status,
         tts_status="external_configuration_required",
         tts_provider=None,
@@ -368,6 +375,10 @@ async def _stream_session(
         await websocket.close(code=4401)
         return
 
+    user = db.get(User, user_id, populate_existing=True)
+    if user is None or is_platform_operator(user):
+        await websocket.close(code=4403)
+        return
     apply_tenant_rls(db, tenant_id, bypass=False)
     session = db.scalar(
         select(VoiceCentralSession).where(
@@ -396,7 +407,7 @@ async def _stream_session(
             db.refresh(membership)
         db.refresh(session)
         if (
-            user is None or not user.is_active or user.company_id != tenant_id
+            user is None or is_platform_operator(user) or not user.is_active or user.company_id != tenant_id
             or auth_session is None or auth_session.revoked_at is not None
             or auth_session.expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
             or session.status != "active"
@@ -450,7 +461,7 @@ async def _stream_session(
                 failed_item = f"realtime-connect-{uuid4().hex}"
                 ledger.record_provider_failure(
                     failed_item,
-                    model=settings.voice_realtime_model,
+                    model=settings.voice_realtime_model or "gpt-realtime",
                     operation="voice_realtime_connect",
                     event_id=f"connect-error-{uuid4().hex}",
                     failure_category="connection_failed",
@@ -508,15 +519,17 @@ async def _stream_session(
             )
             central_attempts = []
             try:
+                user_company = getattr(user, "company", None)
                 result = await service.execute(
                     TenantContext(company_id=tenant_id), user_id, session.conversation_id, transcript,
                     permissions=frozenset(permissions_for(membership.role)), capabilities=frozenset(),
                     request_id=request_id, user_language=detection.locale or session.locale,
-                    company_country=user.company.country or "",
-                    company_currency=getattr(user.company, "currency_code", None) or "USD",
-                    company_timezone=user.company.timezone or "UTC",
+                    company_country=getattr(user_company, "country", None) or "",
+                    company_currency=getattr(user_company, "currency_code", None) or "USD",
+                    company_timezone=getattr(user_company, "timezone", None) or "UTC",
                     locale_explicit=detection.locale is not None,
                     spoken_language_input=True,
+                    voice_path=True,
                     allow_existing_reservation=usage_ledger is not None,
                     attempt_sink=central_attempts,
                 )
@@ -529,15 +542,16 @@ async def _stream_session(
                 return
             if usage_ledger is not None:
                 usage_ledger.attribute(item_id, result.selected_agent, result.selected_agent)
+            spoken_clean = strip_markdown_for_speech(result.answer) if result.answer else result.answer
             await send({
-                "type": "answer", "answer": result.answer, "status": result.status,
+                "type": "answer", "answer": spoken_clean, "status": result.status,
                 "conversation_id": str(session.conversation_id),
                 "remaining_ai_credits": result.remaining_ai_credits,
             })
-            if result.answer and adapter is not None:
+            if spoken_clean and adapter is not None:
                 speaking = True
                 pending_audio_item = item_id
-                await adapter.speak(result.answer)
+                await adapter.speak(spoken_clean)
             else:
                 if usage_ledger is not None:
                     usage_ledger.settle(item_id)
@@ -571,7 +585,8 @@ async def _stream_session(
                             usage_ledger.record_transcription(
                                 item_id,
                                 event,
-                                model=settings.voice_stt_model,
+                                model=settings.voice_stt_model or "whisper-1",
+                                module_id="central" if (session.source_context or {}).get("entrypoint") == "central" else None,
                             )
                         await execute_final(item_id, str(getattr(event, "transcript", "")), epoch)
                 elif event_type == "response.created" and speaking:
@@ -589,7 +604,8 @@ async def _stream_session(
                         usage_ledger.record_realtime_response(
                             item_id,
                             event,
-                            model=settings.voice_realtime_model,
+                            model=settings.voice_realtime_model or "gpt-realtime",
+                            module_id="central" if (session.source_context or {}).get("entrypoint") == "central" else None,
                         )
                         usage_ledger.settle(item_id)
                     if completed_response_id == response_id:
@@ -607,7 +623,7 @@ async def _stream_session(
                 )
                 usage_ledger.record_provider_failure(
                     failed_item,
-                    model=settings.voice_realtime_model,
+                    model=settings.voice_realtime_model or "gpt-realtime",
                     operation="voice_realtime_stream",
                     event_id=f"stream-error-{uuid4().hex}",
                     failure_category="stream_error",

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -8,6 +10,12 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, TimestampMixin, UserRole
+
+
+if TYPE_CHECKING:
+    from backend.app.models.account_token import AccountToken
+    from backend.app.models.auth_session import AuthSession
+    from backend.app.models.company import Company
 
 
 class User(TimestampMixin, Base):
@@ -34,6 +42,8 @@ class User(TimestampMixin, Base):
     mfa_secret_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
     mfa_recovery_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Last accepted TOTP counter. A code for this counter or an older one is a replay.
+    mfa_last_totp_counter: Mapped[int | None] = mapped_column(Integer, nullable=True)
     failed_login_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
@@ -43,6 +53,7 @@ class User(TimestampMixin, Base):
         nullable=False,
         default=UserRole.USER,
     )
+    permission_grants: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Indépendant du rôle tenant (owner/admin/...) : jamais activé automatiquement,
     # doit être positionné explicitement (ex. script d'exploitation Avenqo).
@@ -55,6 +66,8 @@ class User(TimestampMixin, Base):
         nullable=True,
     )
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Per-user UI prefs (theme_id, favorites). Not tenant business data.
+    ui_preferences: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     company: Mapped["Company"] = relationship(back_populates="users")
     auth_sessions: Mapped[list["AuthSession"]] = relationship(

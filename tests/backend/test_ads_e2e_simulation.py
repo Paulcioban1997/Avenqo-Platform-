@@ -17,6 +17,13 @@ from typing import Any, Mapping
 from backend.app.dependencies.commerce import ConnectorSecretCipher
 
 
+def _recent_fx_date() -> str:
+    from datetime import date, timedelta
+
+    return (date.today() - timedelta(days=1)).isoformat()
+
+
+
 class DummyCipher(ConnectorSecretCipher):
     def __init__(self) -> None:
         pass
@@ -152,7 +159,7 @@ async def test_e2e_ads_simulation(mock_settings, test_identity):
          patch.object(service.meta_ads, "list_campaigns") as mock_m_camps:
 
         mock_creds.return_value = {"access_token": "token123"}
-        service.fx_service.set_cached_rate("USD", "CAD", Decimal("1.3650"), "2026-11-02")
+        service.fx_service.set_cached_rate("USD", "CAD", Decimal("1.3650"), _recent_fx_date())
         # Google in USD ($100 native)
         mock_g_perf.return_value = AdsPerformanceSummary(
             provider="google_ads",

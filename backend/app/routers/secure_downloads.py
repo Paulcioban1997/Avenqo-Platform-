@@ -7,7 +7,7 @@ import html
 import logging
 from datetime import datetime, timezone
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -73,7 +73,7 @@ def _resolve_canonical_artifact_path(base_root: str | Path, relative_storage_pat
         )
 
     rel_path = Path(relative_storage_path)
-    if rel_path.is_absolute() or rel_path.drive:
+    if rel_path.is_absolute() or rel_path.drive or PureWindowsPath(relative_storage_path).drive:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Les chemins absolus sont strictement interdits.",
@@ -304,7 +304,8 @@ def secure_download(
         )
 
     # 2. Revalidation dynamique des permissions RBAC actuelles
-    perms = permissions_for(current_user.role)
+    from backend.app.core.permission_grants import effective_permissions
+    perms = effective_permissions(current_user)
     if "data:read" not in perms:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

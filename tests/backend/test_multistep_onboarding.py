@@ -4,20 +4,25 @@ personnalisation visuelle (15 thèmes), contrats et validation multi-tenant.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.database import get_db
 from backend.app.dependencies.auth import get_account_notifier
 from backend.app.models import Base, Company, User, CompanyOnboarding
+from backend.app.models.company_contract import CompanyContract
+from backend.app.models.billing import BillingAccount
+from backend.app.services.contract_signature_service import REQUIRED_SAAS_CONTRACTS
 from backend.main import create_application
 
-from tests.backend.test_auth import RecordingNotifier, registration_payload, verify_and_login
+from shared.themes.theme_catalog import ALL_30_THEMES
+from tests.backend.test_auth import NON_SENSITIVE_TEST_PASSWORD, RecordingNotifier, registration_payload, verify_and_login
 
 
 @pytest.fixture
@@ -56,6 +61,32 @@ def register_user(client: TestClient, notifier: RecordingNotifier, email: str, c
     token = session_data["access_token"]
     assert isinstance(token, str)
     return token
+
+
+
+def _record_server_commercial_state(factory, email, *, contracts=False, payment=False):
+    """Synthetic persisted outcomes from the signature / payment services.
+
+    Client checkboxes and checkout_status must never authorize workspace access.
+    Signature and webhook cryptography are covered by their dedicated suites.
+    """
+    with factory() as session:
+        user = session.scalar(select(User).where(User.email == email))
+        assert user is not None
+        if contracts:
+            rows = session.scalars(select(CompanyContract).where(
+                CompanyContract.company_id == user.company_id,
+                CompanyContract.contract_type.in_(REQUIRED_SAAS_CONTRACTS),
+            )).all()
+            assert len(rows) == len(REQUIRED_SAAS_CONTRACTS)
+            for row in rows:
+                row.status = "CUSTOMER_SIGNED"
+        if payment:
+            account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == user.company_id))
+            assert account is not None
+            account.status = "active"
+            account.stripe_subscription_id = "sub_synthetic_onboarding_test"
+        session.commit()
 
 
 def test_multistep_onboarding_lifecycle(multistep_env):
@@ -134,15 +165,22 @@ def test_multistep_onboarding_lifecycle(multistep_env):
         },
     )
     assert step5_res.status_code == 200
-    assert "contracts" in step5_res.json()["completed_steps"]
+    assert "contracts" not in step5_res.json()["completed_steps"]
+    assert client.post("/api/v1/onboarding/finalize", headers=headers).status_code == 400
+    _record_server_commercial_state(multistep_env[2], "owner@entreprise-alpha.ca", contracts=True, payment=True)
+    assert "contracts" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
 
     # 6. Mettre à jour l'étape 6 : Abonnement
     step6_res = client.put(
         "/api/v1/onboarding/step/subscription",
         headers=headers,
-        json={"plan_code": "professional", "billing_cycle": "monthly", "currency": "CAD"},
+        json={"plan_code": "professional", "billing_cycle": "annual", "currency": "CAD"},
     )
     assert step6_res.status_code == 200
+    saved = client.get("/api/v1/onboarding/state", headers=headers).json()["subscription"]
+    assert saved["selected_plan"] == "professional"
+    assert saved["billing_cycle"] == "annual"
+    assert saved["currency"] == "CAD"
 
     # 7. Finaliser l'onboarding
     finalize_res = client.post("/api/v1/onboarding/finalize", headers=headers)
@@ -183,8 +221,13 @@ def test_asset_upload_security(multistep_env):
     token = register_user(client, notifier, "owner2@entreprise-beta.ca", "Entreprise Beta")
     headers = {"Authorization": f"Bearer {token}"}
 
-    # Upload valide PNG
-    png_data = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    import io
+    from PIL import Image
+
+    # Upload valide PNG (image réelle générée via Pillow)
+    png_buf = io.BytesIO()
+    Image.new("RGBA", (1, 1), (0, 120, 255, 255)).save(png_buf, format="PNG")
+    png_data = png_buf.getvalue()
     res_valid = client.post(
         "/api/v1/onboarding/upload-asset",
         headers=headers,
@@ -192,6 +235,17 @@ def test_asset_upload_security(multistep_env):
     )
     assert res_valid.status_code == 200, res_valid.text
     assert res_valid.json()["asset_url"].startswith("data:image/png;base64,")
+
+    jpeg_buf = io.BytesIO()
+    Image.new("RGB", (1, 1), (0, 120, 255)).save(jpeg_buf, format="JPEG")
+    jpeg_data = jpeg_buf.getvalue()
+    res_jpeg = client.post(
+        "/api/v1/onboarding/upload-asset",
+        headers=headers,
+        files={"file": ("logo.jpg", jpeg_data, "image/jpeg")},
+    )
+    assert res_jpeg.status_code == 200, res_jpeg.text
+    assert res_jpeg.json()["asset_url"].startswith("data:image/jpeg;base64,")
 
     # Rejet fichier non image
     res_invalid = client.post(
@@ -305,7 +359,9 @@ def test_full_8_step_transactional_journey(multistep_env):
             "marketing_consent": False,
         },
     ).json()
-    assert "contracts" in s5["completed_steps"]
+    assert "contracts" not in s5["completed_steps"]
+    _record_server_commercial_state(multistep_env[2], "directeur@innovations-quebec.ca", contracts=True)
+    assert "contracts" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
 
     # Étape 6 : Abonnement Base / Professional (/step/subscription)
     s6 = client.put(
@@ -329,7 +385,10 @@ def test_full_8_step_transactional_journey(multistep_env):
             "currency": "CAD",
         },
     ).json()
-    assert "checkout" in s7["completed_steps"]
+    assert "checkout" not in s7["completed_steps"]
+    assert client.post("/api/v1/onboarding/finalize", headers=headers).status_code == 400
+    _record_server_commercial_state(multistep_env[2], "directeur@innovations-quebec.ca", payment=True)
+    assert "checkout" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
 
     # Étape 8 : Finalisation et activation de l'espace (/finalize)
     fin_res = client.post("/api/v1/onboarding/finalize", headers=headers)
@@ -352,3 +411,66 @@ def test_full_8_step_transactional_journey(multistep_env):
         json={"theme_id": "midnight_gold", "primary_color": "#F59E0B"},
     ).json()
     assert updated_branding["theme_id"] == "midnight_gold"
+
+
+def test_branding_save_accepts_plain_json_and_stays_on_the_tenant(multistep_env):
+    client, notifier, _ = multistep_env
+    owner_email = "owner-brand@entreprise-alpha.ca"
+    owner = register_user(client, notifier, owner_email, "Entreprise Alpha")
+    other = register_user(client, notifier, "owner-brand@entreprise-beta.ca", "Entreprise Beta")
+    owner_headers = {"Authorization": f"Bearer {owner}"}
+    other_headers = {"Authorization": f"Bearer {other}"}
+    client.cookies.clear()
+
+    for theme in ALL_30_THEMES:
+        body = {
+            "theme_id": theme.id,
+            "primary_color": theme.primary_color,
+            "secondary_color": theme.secondary_color,
+            "accent_color": theme.accent_color,
+            "mode": theme.mode,
+            "background_style": theme.background_style,
+            "company_logo_url": "",
+            "company_emblem_url": "",
+            "logo_placement": "both",
+            "display_name": "Entreprise Alpha",
+        }
+        saved = client.put(
+            "/api/v1/onboarding/branding",
+            headers={**owner_headers, "Content-Type": "text/plain;charset=UTF-8"},
+            content=json.dumps(body),
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["theme_id"] == theme.id
+        assert saved.json()["primary_color"] == theme.primary_color
+
+    refreshed = client.get("/api/v1/onboarding/branding", headers=owner_headers)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["theme_id"] == ALL_30_THEMES[-1].id
+
+    relogin = client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_email, "password": NON_SENSITIVE_TEST_PASSWORD},
+    )
+    assert relogin.status_code == 200, relogin.text
+    client.cookies.clear()
+    persisted = client.get(
+        "/api/v1/onboarding/branding",
+        headers={"Authorization": f"Bearer {relogin.json()['access_token']}"},
+    )
+    assert persisted.json()["theme_id"] == ALL_30_THEMES[-1].id
+    client.cookies.clear()
+    assert client.get("/api/v1/onboarding/branding", headers=other_headers).json()["theme_id"] == "avenqo_obsidian"
+
+    rejected = client.put(
+        "/api/v1/onboarding/branding",
+        headers={**owner_headers, "Content-Type": "text/plain"},
+        content="not-json",
+    )
+    assert rejected.status_code == 422
+    unknown = client.put(
+        "/api/v1/onboarding/branding",
+        headers=owner_headers,
+        json={"theme_id": "not_a_theme", "primary_color": "gold"},
+    )
+    assert unknown.status_code == 422

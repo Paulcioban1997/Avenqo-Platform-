@@ -8,6 +8,8 @@ from sqlalchemy.engine import Connection
 APP_ROLE = "avenqo_app"
 MIGRATE_ROLE = "avenqo_migrate"
 OWNER_ROLE = "avenqo_owner"
+PLATFORM_ROLE = "avenqo_platform"
+VOICE_RESOLVER_ROLE = "avenqo_voice_resolver"
 
 _CREATE_ROLES_SQL = """
 DO $$
@@ -24,6 +26,14 @@ BEGIN
     CREATE ROLE avenqo_migrate NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
   END IF;
   ALTER ROLE avenqo_migrate WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avenqo_platform') THEN
+    CREATE ROLE avenqo_platform NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  END IF;
+  ALTER ROLE avenqo_platform WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avenqo_voice_resolver') THEN
+    CREATE ROLE avenqo_voice_resolver NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS;
+  END IF;
+  ALTER ROLE avenqo_voice_resolver WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION BYPASSRLS;
 END
 $$;
 """
@@ -42,6 +52,7 @@ def ensure_application_roles(connection: Connection) -> None:
         checks = (
             role_is_constrained(connection, MIGRATE_ROLE)
             and role_is_constrained(connection, APP_ROLE)
+            and role_is_constrained(connection, PLATFORM_ROLE)
             and connection.execute(text(
                 "SELECT pg_has_role('avenqo_migrate', 'avenqo_owner', 'USAGE')"
             )).scalar_one()
@@ -57,12 +68,47 @@ def ensure_application_roles(connection: Connection) -> None:
             and not connection.execute(text(
                 "SELECT has_schema_privilege('avenqo_app', 'public', 'CREATE')"
             )).scalar_one()
+            and connection.execute(text(
+                "SELECT pg_has_role('avenqo_app', 'avenqo_platform', 'MEMBER')"
+            )).scalar_one()
+            and connection.execute(text(
+                "SELECT pg_has_role('avenqo_migrate', 'avenqo_platform', 'MEMBER')"
+            )).scalar_one()
+            and connection.execute(text("""
+                SELECT EXISTS (
+                  SELECT 1 FROM pg_roles
+                  WHERE rolname = 'avenqo_voice_resolver'
+                    AND NOT rolsuper AND rolbypassrls AND NOT rolcreaterole
+                    AND NOT rolcreatedb AND NOT rolcanlogin
+                )
+            """)).scalar_one()
+            and connection.execute(text(
+                "SELECT pg_has_role('avenqo_migrate', 'avenqo_voice_resolver', 'MEMBER')"
+            )).scalar_one()
+            and connection.execute(text(
+                "SELECT has_schema_privilege('avenqo_voice_resolver', 'public', 'USAGE') "
+                "AND has_schema_privilege('avenqo_voice_resolver', 'public', 'CREATE')"
+            )).scalar_one()
+            and connection.execute(text(
+                "SELECT has_table_privilege('avenqo_voice_resolver', 'public.voice_phone_numbers', 'SELECT') "
+                "AND has_table_privilege('avenqo_voice_resolver', 'public.voice_calls', 'SELECT')"
+            )).scalar_one()
         )
         if not checks:
             raise RuntimeError("Restricted migration roles were not prepared by an administrator")
         return
     connection.execute(text(_CREATE_ROLES_SQL))
     connection.execute(text("GRANT avenqo_owner TO avenqo_migrate WITH INHERIT TRUE"))
+    # Membership permits explicit SET ROLE only. avenqo_app/avenqo_migrate are
+    # NOINHERIT, so platform metadata grants never bleed into normal sessions.
+    connection.execute(text("GRANT avenqo_platform TO avenqo_app, avenqo_migrate"))
+    # The migrator may transfer SECURITY DEFINER resolver ownership only after
+    # administrator preparation. The runtime role never receives membership.
+    connection.execute(text("GRANT avenqo_voice_resolver TO avenqo_migrate"))
+    # PostgreSQL requires the new function owner to have CREATE on its schema.
+    # This no-login role is reachable only by the migrator, which already has
+    # schema CREATE; the runtime application role receives no membership.
+    connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_voice_resolver"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_owner"))
     connection.execute(text("GRANT USAGE ON SCHEMA public TO avenqo_app"))
     connection.execute(text("GRANT USAGE, CREATE ON SCHEMA public TO avenqo_migrate"))
@@ -70,6 +116,12 @@ def ensure_application_roles(connection: Connection) -> None:
     connection.execute(text(f'GRANT CONNECT ON DATABASE "{database}" TO avenqo_app, avenqo_migrate'))
     inspector = inspect(connection)
     tables = inspector.get_table_names(schema="public")
+    resolver_tables = [name for name in ("voice_phone_numbers", "voice_calls") if name in tables]
+    if resolver_tables:
+        quoted_resolver = ", ".join(f'"{name}"' for name in resolver_tables)
+        connection.execute(text(
+            f"GRANT SELECT ON {quoted_resolver} TO avenqo_voice_resolver"
+        ))
     dml_tables = [name for name in tables if name != "alembic_version"]
     if dml_tables:
         quoted = ", ".join(f'"{name}"' for name in dml_tables)

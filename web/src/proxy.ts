@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { resolveAvenqoApiBase } from "@/lib/avenqo-api-base";
+import { isSandboxFrontend } from "@/lib/public-site";
 
 const API_BASE_URL = resolveAvenqoApiBase();
 
@@ -82,24 +83,48 @@ const PROTECTED_ROUTES = [
 const AUTH_ONLY_ROUTES = ["/login", "/register", "/forgot-password"];
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  const rawHost = (
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    request.nextUrl.hostname
+  )
+    .split(",")[0]
+    .trim()
+    .split(":")[0]
+    .toLowerCase();
+  if (
+    isSandboxFrontend() &&
+    rawHost === "avenqo-sandbox-web.onrender.com" &&
+    !pathname.startsWith("/api/")
+  ) {
+    return NextResponse.redirect(`https://sandbox.avenqo.ca${pathname}${search}`, { status: 308 });
+  }
+
+  const isProtected = pathname !== "/billing/customize" && PROTECTED_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(route + "/")
+  );
+  const isApiRoute = pathname.startsWith("/api/v1/") || pathname.startsWith("/api/auth/");
   let token = request.cookies.get("avenqo_access_token")?.value;
   const refreshToken = request.cookies.get("avenqo_refresh_token")?.value;
 
   let refreshedTokens: { accessToken: string; refreshToken?: string } | null = null;
-  if ((!token || tokenExpiresSoon(token)) && refreshToken && pathname !== "/api/auth/refresh") {
+  // Only protected page navigation may renew here. API requests (including
+  // login, logout and the explicit refresh endpoint) must not rotate a stale
+  // cookie in middleware before their own auth handler completes.
+  const canPersistRefresh = isProtected && !pathname.startsWith("/api/");
+  if ((!token || tokenExpiresSoon(token)) && refreshToken && canPersistRefresh) {
     const refreshed = await refreshAccessToken(refreshToken);
     if (refreshed === "unavailable") {
       return NextResponse.json({ error: { code: "AUTH_SERVICE_UNAVAILABLE" } }, { status: 503, headers: { "Retry-After": "15" } });
     }
     refreshedTokens = refreshed;
     token = refreshedTokens?.accessToken;
-  } else if (token && tokenExpiresSoon(token)) {
+  } else if (token && tokenExpiresSoon(token) && (!refreshToken || !isApiRoute)) {
     token = undefined;
   }
 
   // Injecter le token dans les headers Authorization pour les API proxy
-  const isApiRoute = pathname.startsWith("/api/v1/") || pathname.startsWith("/api/auth/");
   if (isApiRoute) {
     const requestHeaders = new Headers(request.headers);
     const locale = request.cookies.get("avenqo-locale")?.value;
@@ -125,10 +150,6 @@ export async function proxy(request: NextRequest) {
   }
 
   // Protéger les routes authentifiées
-  const isProtected = PROTECTED_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(route + "/")
-  );
-
   if (isProtected && !token) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);

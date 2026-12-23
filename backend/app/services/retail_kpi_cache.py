@@ -56,7 +56,7 @@ def descriptor(tenant, dataset):
     except OSError:
         return None
     return {
-        "format": 6, "company": str(tenant.company_id), "dataset": str(dataset.id),
+        "format": 8, "company": str(tenant.company_id), "dataset": str(dataset.id),
         "version": version.version_number, "version_id": version.id,
         "artifact": str(path.resolve()), "checksum": version.checksum,
         "size": stat.st_size, "mtime": stat.st_mtime_ns,
@@ -189,10 +189,13 @@ def build(spec):
             "revenue": Decimal(0),
             "orders": set(),
             "customers": set(),
+            "customer_orders": {},
+            "sessions": set(),
             "rows": 0,
         }
         for name in ranges
     }
+    overall_customer_orders: dict[str, set[str]] = {}
     trend_buckets: dict[str, dict[str, dict[str, Any]]] = {
         name: {} for name in ranges
     }
@@ -203,6 +206,7 @@ def build(spec):
     category_col = reverse.get("product_category")
     region_col = reverse.get("customer_region")
     country_col = reverse.get("customer_country")
+    session_col = reverse.get("session_id")
     header_resolved = False
     for row in rows(path):
         if not header_resolved:
@@ -216,6 +220,9 @@ def build(spec):
             )
             country_col = country_col or resolve_canonical_source_column(
                 "customer_country", mapping, sample
+            )
+            session_col = session_col or resolve_canonical_source_column(
+                "session_id", mapping, sample, extra_aliases=("session_id", "session", "visit_id", "ga_session_id")
             )
             header_resolved = True
         value = _extract_row_ts(row)
@@ -247,6 +254,7 @@ def build(spec):
         customer_column = reverse.get("customer_id")
         order_value = row.get(order_column) if order_column else None
         customer_value = row.get(customer_column) if customer_column else None
+        session_value = row.get(session_col) if session_col else None
         for bucket_name in included:
             bucket = buckets[bucket_name]
             bucket["rows"] += 1
@@ -254,7 +262,17 @@ def build(spec):
             if order_value is not None and str(order_value).strip():
                 bucket["orders"].add(str(order_value).strip())
             if customer_value is not None and str(customer_value).strip():
-                bucket["customers"].add(str(customer_value).strip())
+                cid = str(customer_value).strip()
+                bucket["customers"].add(cid)
+                if order_value is not None and str(order_value).strip():
+                    oid = str(order_value).strip()
+                    bucket["customer_orders"].setdefault(cid, set()).add(oid)
+                    overall_customer_orders.setdefault(cid, set()).add(oid)
+                else:
+                    bucket["customer_orders"].setdefault(cid, set()).add(f"r_{bucket['rows']}")
+                    overall_customer_orders.setdefault(cid, set()).add(f"r_{buckets['all']['rows']}")
+            if session_value is not None and str(session_value).strip():
+                bucket["sessions"].add(str(session_value).strip())
             if value is not None:
                 granularity = (
                     "day" if bucket_name == "last_7_days"
@@ -269,12 +287,16 @@ def build(spec):
                     else value.strftime("%Y-%m")
                 )
                 point: dict[str, Any] = trend_buckets[bucket_name].setdefault(
-                    period, {"revenue": Decimal(0), "orders": set(), "rows": 0}
+                    period, {"revenue": Decimal(0), "orders": set(), "rows": 0, "customers": set(), "sessions": set()}
                 )
                 point["revenue"] = (point["revenue"] if isinstance(point["revenue"], Decimal) else Decimal(str(point["revenue"]))) + amount
                 point["rows"] = int(point["rows"]) + 1
                 if order_value is not None and str(order_value).strip():
                     point["orders"].add(str(order_value).strip())
+                if customer_value is not None and str(customer_value).strip():
+                    point["customers"].add(str(customer_value).strip())
+                if session_value is not None and str(session_value).strip():
+                    point["sessions"].add(str(session_value).strip())
             for field_name, column in (
                 ("product_category", category_col),
                 ("customer_region", region_col),
@@ -301,16 +323,24 @@ def build(spec):
                   "customers": len(bucket["customers"]),
                   "average_order_value": float(round(bucket_rev / orders, 2)) if orders else 0.0}
         return {key: value for key, value in values.items() if available[key]}
+    customer_column_present = "customer_id" in fields
+
     def trend(bucket_name: str) -> list[dict[str, Any]]:
         points = []
         for period, point in sorted(trend_buckets[bucket_name].items()):
             p_rev = point["revenue"] if isinstance(point["revenue"], Decimal) else Decimal(str(point["revenue"]))
-            points.append({
+            order_count = len(point["orders"]) or int(point["rows"])
+            item: dict[str, Any] = {
                 "period": period,
                 "revenue": float(round(p_rev, 2)),
-                "orders": len(point["orders"]) or int(point["rows"]),
+                "orders": order_count,
                 "change_percent": None,
-            })
+            }
+            if customer_column_present:
+                item["customers"] = len(point["customers"]) or None
+            if session_col:
+                item["conversion_rate"] = round(order_count / len(point["sessions"]) * 100, 1) if point["sessions"] else None
+            points.append(item)
         if not points and bucket_name in {"all", "source_current"} and buckets[bucket_name]["rows"]:
             bucket = buckets[bucket_name]
             b_rev = bucket["revenue"] if isinstance(bucket["revenue"], Decimal) else Decimal(str(bucket["revenue"]))
@@ -321,10 +351,50 @@ def build(spec):
                 "change_percent": None,
             })
         return points
+    def conversion_for(bucket: dict[str, Any]) -> dict[str, Any]:
+        if bucket["sessions"]:
+            orders_count = len(bucket["orders"]) or bucket["rows"]
+            rate = round((orders_count / len(bucket["sessions"])) * 100, 1)
+            return {
+                "available": True,
+                "reason": None,
+                "value": rate,
+                "type": "sessions",
+                "basis": "orders_per_session",
+                "label": "Taux de conversion",
+            }
+        total_customers = len(bucket["customers"])
+        if total_customers > 0:
+            repeat_count = sum(
+                1 for cid in bucket["customers"]
+                if len(overall_customer_orders.get(cid, set())) >= 2
+                or len(bucket["customer_orders"].get(cid, set())) >= 2
+            )
+            repeat_rate = round((repeat_count / total_customers) * 100, 1)
+            return {
+                "available": True,
+                "reason": None,
+                "value": repeat_rate,
+                "type": "repeat_customers",
+                "basis": "repeat_purchase_rate",
+                "label": "Taux de conversion",
+            }
+        return {
+            "available": False,
+            "reason": "missing_sessions_or_customers",
+            "value": None,
+            "type": None,
+            "basis": None,
+            "label": None,
+        }
     payload = {"source": spec,
                "period_metrics": {
                    key: metrics(bucket) for key, bucket in buckets.items()
                },
+               "period_conversions": {
+                   key: conversion_for(bucket) for key, bucket in buckets.items()
+               },
+               "conversion": conversion_for(buckets["source_current"]),
                "current": metrics(buckets["source_current"]),
                "period_trends": {key: trend(key) for key in ranges},
                "period_splits": {

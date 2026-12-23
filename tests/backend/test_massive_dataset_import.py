@@ -12,8 +12,6 @@ from backend.app.models import Base, Company
 from backend.app.services.data_import_policy import DataImportPolicy
 from shared.ai_engine.contracts import TenantContext
 from shared.ai_engine.dataset_ingestion.storage import LocalDatasetStorage, S3DatasetStorage
-from payments.plans import data_import_limits_for
-
 
 @pytest.fixture
 def db_session(tmp_path):
@@ -25,9 +23,13 @@ def db_session(tmp_path):
 
 
 def test_data_import_policy_quotas(db_session):
-    """Verify exact policy ceilings: Base 50MB, Pro 100MB, Enterprise 250MB."""
-    global_ceiling = 250 * 1024 * 1024  # 250 MB
+    """Commercial import ceiling shown on the offer pages: 250 Mo.
+
+    The commercial file ceiling is 250 MiB for every plan. Cumulative storage
+    targets stay separate and are not activated as a commercial offer.
+    """
     policy = DataImportPolicy(db_session)
+    commercial_ceiling = 250 * 1024 * 1024
 
     # 1. Base tenant
     base_id = uuid4()
@@ -46,7 +48,7 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     base_tenant = TenantContext(company_id=base_id)
-    assert policy.max_upload_bytes(base_tenant, global_ceiling) == 50 * 1024 * 1024
+    assert policy.max_upload_bytes(base_tenant) == commercial_ceiling
 
     # 2. Professional tenant
     pro_id = uuid4()
@@ -65,7 +67,7 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     pro_tenant = TenantContext(company_id=pro_id)
-    assert policy.max_upload_bytes(pro_tenant, global_ceiling) == 100 * 1024 * 1024
+    assert policy.max_upload_bytes(pro_tenant) == commercial_ceiling
 
     # 3. Enterprise tenant
     ent_id = uuid4()
@@ -84,7 +86,10 @@ def test_data_import_policy_quotas(db_session):
     db_session.commit()
 
     ent_tenant = TenantContext(company_id=ent_id)
-    assert policy.max_upload_bytes(ent_tenant, global_ceiling) == 250 * 1024 * 1024
+    assert policy.max_upload_bytes(ent_tenant) == commercial_ceiling
+    # A caller ceiling can only lower the applied limit; it cannot raise it.
+    caller_ceiling = 100 * 1024 * 1024
+    assert policy.max_upload_bytes(base_tenant, caller_ceiling) == caller_ceiling
 
 
 def test_s3_storage_with_local_fallback(tmp_path):

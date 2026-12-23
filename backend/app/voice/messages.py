@@ -1,6 +1,7 @@
 from functools import lru_cache
 import json
 from pathlib import Path
+import re
 
 from backend.app.core.locale_catalog import resolve_locale
 
@@ -145,24 +146,95 @@ def voice_ivr_spoken_name(config) -> str:
     return display
 
 
+_FR_SHORT_PARTICLES = frozenset({
+    "et", "de", "du", "la", "le", "les", "des", "un", "une", "au", "aux", "en", "sur", "par", "ou",
+})
+
+
+def voice_speech_name(config) -> str:
+    """Name sent to TTS. The stored brand is never rewritten.
+
+    A saved pronunciation alias wins. Without a custom alias, the official
+    effective voice name is returned verbatim, without hardcoded company-specific rules.
+    """
+    return voice_ivr_spoken_name(config)
+
+
+def pronunciation_preview(config) -> dict[str, str]:
+    """What each voice provider will say. Display fields stay unchanged."""
+    stored = str(
+        getattr(config, "voice_display_name", None)
+        or getattr(config, "business_name", None)
+        or ""
+    ).replace("_", " ").strip()
+    spoken = voice_speech_name(config)
+    return {
+        "stored_name": stored,
+        "spoken_name": spoken,
+        "telnyx_ivr": spoken,
+        "gemini_live": spoken,
+        "welcome": spoken,
+    }
+
+
+def apply_spoken_pronunciation(text: str, config) -> str:
+    """Replace displayed brand spellings in text that is about to be spoken."""
+    if not text:
+        return ""
+    spoken = voice_speech_name(config)
+    if not spoken:
+        return text
+    rendered = text
+    names = []
+    for attr in ("business_name", "voice_display_name"):
+        raw = getattr(config, attr, None)
+        if isinstance(raw, str) and raw.strip():
+            names.append(raw.strip())
+            names.append(raw.strip().replace("_", " "))
+    for name in sorted(set(names), key=len, reverse=True):
+        if name.casefold() != spoken.casefold():
+            rendered = re.sub(r"\b" + re.escape(name) + r"\b", spoken, rendered, flags=re.IGNORECASE)
+        # Dynamic phonetic anti-liaison cleanup derived from the tenant's actual brand words
+        tokens = re.split(r"[\s_]+", name)
+        if len(tokens) >= 2 and tokens[1] and tokens[1][0].lower() in "aeiouéèêàâîôû":
+            first_stem = re.escape(tokens[0].rstrip("stST"))
+            second_stem = re.escape(tokens[1].lstrip("aeiouéèêàâîôûAEIOUÉÈÊÀÂÎÔÛ"))
+            liaison_pat = r"\b" + first_stem + r"[stST]?[_\s,]+[Zz][eé]?" + second_stem + r"\b"
+            rendered = re.sub(liaison_pat, spoken, rendered, flags=re.IGNORECASE)
+    return rendered
+
+
 def voice_ivr_greeting(config) -> str:
     """Render a tenant-specific IVR announcement, using literal placeholders.
 
     No company names are hardcoded. Legacy greetings and IVR digit routing
     remain unchanged. An owner may set a separate phonetic voice alias.
     """
-    name = voice_ivr_spoken_name(config)
+    name = voice_speech_name(config)
     policy = getattr(config, "call_policy", None) or {}
     raw = policy.get("ivr_greeting")
-    fr = str(getattr(config, "preferred_language", "fr") or "fr").startswith("fr")
+    loc = str(getattr(config, "preferred_language", "fr") or "fr").lower()
     if not isinstance(raw, str) or not raw.strip():
-        return (
-            f"Bienvenue chez {name}. Pour les employés, composez le 1. "
-            "Pour le service clientèle, composez le 2."
-            if fr else
-            f"Welcome to {name}. For employees, press 1. "
-            "For customer service, press 2."
-        )
+        if loc.startswith("fr"):
+            return (
+                f"Bienvenue chez {name}. Pour les employés, composez le 1. "
+                "Pour les clients, composez le 2."
+            )
+        elif loc.startswith("ro"):
+            return (
+                f"Bună ziua, bun venit la {name}. Dacă sunteți angajat, apăsați 1. "
+                "Dacă sunteți client, apăsați 2."
+            )
+        elif loc.startswith("es"):
+            return (
+                f"Bienvenido a {name}. Si es empleado, marque 1. "
+                "Si es cliente, marque 2."
+            )
+        else:
+            return (
+                f"Hello, welcome to {name}. If you are an employee, press 1. "
+                "If you are a customer, press 2."
+            )
     rendered = raw
     for token in ("{company}", "{entreprise}", "{business_name}"):
         rendered = rendered.replace(token, name)
@@ -172,4 +244,48 @@ def voice_ivr_greeting(config) -> str:
     ):
         if isinstance(displayed, str) and displayed.strip():
             rendered = rendered.replace(displayed.strip().replace("_", " "), name)
+            tokens = re.split(r"[\s_]+", displayed.strip())
+            if len(tokens) >= 2 and tokens[1] and tokens[1][0].lower() in "aeiouéèêàâîôû":
+                first_stem = re.escape(tokens[0].rstrip("stST"))
+                second_stem = re.escape(tokens[1].lstrip("aeiouéèêàâîôûAEIOUÉÈÊÀÂÎÔÛ"))
+                liaison_pat = r"\b" + first_stem + r"[stST]?[_\s,]+[Zz][eé]?" + second_stem + r"\b"
+                rendered = re.sub(liaison_pat, name, rendered, flags=re.IGNORECASE)
     return rendered.replace("_", " ").strip()
+
+
+def strip_markdown_for_speech(text: str) -> str:
+    """Strip all markdown tokens (including ***, **, *, #, backticks, pipes) before TTS.
+
+    Prevents any TTS engine (OpenAI Realtime, OpenAI Audio Speech, Gemini Live, or
+    browser SpeechSynthesisUtterance) from pronouncing '***' as 'astérisque astérisque'.
+    """
+    if not text:
+        return ""
+    cleaned = str(text)
+    # Remove fenced code block markers while keeping inner readable text
+    cleaned = re.sub(r"```[a-zA-Z0-9_-]*\s*", " ", cleaned)
+    cleaned = cleaned.replace("```", " ")
+    # Remove standalone horizontal rule lines (***, ---, ___, * * *)
+    cleaned = re.sub(r"(?m)^\s*(?:[\*\-_]\s*){3,}\s*$", " ", cleaned)
+    # Convert markdown links [label](url) -> label
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
+    # Unwrap bold-italic, bold, italic, underline, strikethrough, inline code
+    cleaned = re.sub(r"\*{3}([^*]+)\*{3}", r"\1", cleaned)
+    cleaned = re.sub(r"\*{2}([^*]+)\*{2}", r"\1", cleaned)
+    cleaned = re.sub(r"\*([^*]+)\*", r"\1", cleaned)
+    cleaned = re.sub(r"_{3}([^_]+)_{3}", r"\1", cleaned)
+    cleaned = re.sub(r"_{2}([^_]+)_{2}", r"\1", cleaned)
+    cleaned = re.sub(r"(?<!\w)_([^_]+)_(?!\w)", r"\1", cleaned)
+    cleaned = re.sub(r"~~([^~]+)~~", r"\1", cleaned)
+    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
+    # Strip heading markers, list bullets, and numbered list prefixes
+    cleaned = re.sub(r"(?m)^\s*#{1,6}\s+", "", cleaned)
+    cleaned = re.sub(r"(?m)^\s*\d+[\.\)]\s*", "", cleaned)
+    cleaned = re.sub(r"(?m)^\s*[\-\*•\+]\s+", "", cleaned)
+    # Guarantee zero remaining asterisks, backticks, tildes, table pipes, or multi-hash markers
+    cleaned = re.sub(r"\*+", " ", cleaned)
+    cleaned = re.sub(r"#{2,}", " ", cleaned)
+    cleaned = re.sub(r"[`~|]+", " ", cleaned)
+    lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+    return re.sub(r"\s+", " ", " ".join(lines)).strip()
+

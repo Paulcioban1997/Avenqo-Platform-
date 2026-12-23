@@ -897,6 +897,14 @@ void main() {
       await tester.ensureVisible(find.text('Juste moi'));
       await tester.tap(find.text('Juste moi'));
       await tester.pump();
+      final sectorField = find.byKey(const ValueKey('onboarding-sector'));
+      await tester.ensureVisible(sectorField);
+      tester.state<FormFieldState<String>>(sectorField).didChange('retail');
+      await tester.pump();
+      final subsectorField = find.byKey(const ValueKey('onboarding-subsector-retail'));
+      await tester.ensureVisible(subsectorField);
+      tester.state<FormFieldState<String>>(subsectorField).didChange('retail.store');
+      await tester.pump();
 
       await tester.tap(find.text('Charger mes données'));
       await tester.pumpAndSettle();

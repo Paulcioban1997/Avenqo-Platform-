@@ -141,7 +141,7 @@ const tr: Translations = {
       {
         tier: "Professional",
         title: "Hızlanmak için",
-        items: ["Seçtiğiniz tam 5 yapay zeka modülü", "Ayda 20.000 dahil YZ kredisi", "En fazla 10 kullanıcı (3 konum)", "IA Central dahil", "Öncelikli destek"],
+        items: ["Seçtiğiniz tam 5 yapay zeka modülü", "Ayda 25.000 dahil YZ kredisi", "En fazla 10 kullanıcı (3 konum)", "IA Central dahil", "Öncelikli destek"],
         action: "Professional Seç",
       },
       {

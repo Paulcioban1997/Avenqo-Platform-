@@ -1,0 +1,31 @@
+Date,No livraison,Chauffeur,Client,Statut,Km,Montant
+2026-11-01,L-1000,Jean Tremblay,C0,Livrée,"5,0",30.00
+2026-11-02,L-1001,Luc Gagnon,C1,Livrée,"6,7",32.50
+2026-11-03,L-1002,Marie Roy,C2,En cours,"8,4",35.00
+2026-11-04,L-1003,Jean Tremblay,C3,Échec,"10,1",37.50
+2026-11-05,L-1004,Luc Gagnon,C4,Livrée,"11,8",40.00
+2026-11-06,L-1005,Marie Roy,C5,Livrée,"13,5",42.50
+2026-11-07,L-1006,Jean Tremblay,C6,En cours,"15,2",45.00
+2026-11-08,L-1007,Luc Gagnon,C7,Échec,"16,9",47.50
+2026-11-09,L-1008,Marie Roy,C8,Livrée,"18,6",50.00
+2026-11-10,L-1009,Jean Tremblay,C0,Livrée,"20,3",52.50
+2026-11-11,L-1010,Luc Gagnon,C1,En cours,"22,0",55.00
+2026-11-12,L-1011,Marie Roy,C2,Échec,"23,7",57.50
+2026-11-13,L-1012,Jean Tremblay,C3,Livrée,"25,4",60.00
+2026-11-14,L-1013,Luc Gagnon,C4,Livrée,"27,1",62.50
+2026-11-15,L-1014,Marie Roy,C5,En cours,"28,8",65.00
+2026-11-16,L-1015,Jean Tremblay,C6,Échec,"30,5",67.50
+2026-11-17,L-1016,Luc Gagnon,C7,Livrée,"32,2",70.00
+2026-11-18,L-1017,Marie Roy,C8,Livrée,"33,9",72.50
+2026-11-19,L-1018,Jean Tremblay,C0,En cours,"35,6",75.00
+2026-11-20,L-1019,Luc Gagnon,C1,Échec,"37,3",77.50
+2026-11-21,L-1020,Marie Roy,C2,Livrée,"39,0",80.00
+2026-11-22,L-1021,Jean Tremblay,C3,Livrée,"40,7",82.50
+2026-11-23,L-1022,Luc Gagnon,C4,En cours,"42,4",85.00
+2026-11-24,L-1023,Marie Roy,C5,Échec,"44,1",87.50
+2026-11-25,L-1024,Jean Tremblay,C6,Livrée,"45,8",90.00
+2026-11-26,L-1025,Luc Gagnon,C7,Livrée,"47,5",92.50
+2026-11-27,L-1026,Marie Roy,C8,En cours,"49,2",95.00
+2026-11-28,L-1027,Jean Tremblay,C0,Échec,"50,9",97.50
+2026-11-01,L-1028,Luc Gagnon,C1,Livrée,"52,6",100.00
+2026-11-02,L-1029,Marie Roy,C2,Livrée,"54,3",102.50

@@ -47,15 +47,15 @@
       },
       {
         "key": "crm",
-        "label": "CRM AI"
+        "label": "AI ng CRM"
       },
       {
         "key": "ocr",
-        "label": "OCR AI"
+        "label": "AI ng OCR"
       },
       {
         "key": "voice",
-        "label": "Voice AI"
+        "label": "AI ng Boses"
       },
       {
         "key": "media",
@@ -63,7 +63,7 @@
       },
       {
         "key": "accounting",
-        "label": "Accounting AI"
+        "label": "AI sa Pagtutuos"
       },
       {
         "key": "legal",
@@ -106,17 +106,17 @@
         "available": true
       },
       {
-        "name": "CRM AI",
+        "name": "AI ng CRM",
         "description": "Pinapatakbo ng AI na pamamahala ng relasyon sa kustomer para sa mas matalinong sales pipeline.",
         "available": false
       },
       {
-        "name": "OCR AI",
+        "name": "AI ng OCR",
         "description": "Awtomatikong pagkuha ng datos mula sa mga invoice at na-scan na dokumento.",
         "available": false
       },
       {
-        "name": "Voice AI",
+        "name": "AI ng Boses",
         "description": "Voice assistant para sa pag-transcribe at pagsubaybay sa mga tawag ng kustomer.",
         "available": false
       },
@@ -126,7 +126,7 @@
         "available": false
       },
       {
-        "name": "Accounting AI",
+        "name": "AI sa Pagtutuos",
         "description": "Automation ng accounting at financial reconciliation.",
         "available": false
       },
@@ -242,7 +242,7 @@
           "Priority support"
         ],
         "action": "Kontakin kami",
-        "creditAllowance": "20,000 AI credits included per month",
+        "creditAllowance": "25,000 AI credits included per month",
         "creditExtra": "Extra before renewal: +25,000 credits for $25 USD"
       },
       {
@@ -831,7 +831,35 @@
     "connectionsDeleteFailure": "Data deletion failed.",
     "connectionsUploadedSource": "Uploaded file",
     "connectionsSynchronizedSource": "Synchronized data",
-    "connectionsSelectedCount": "{n} selected."
+    "connectionsSelectedCount": "{n} selected.",
+    "themeCatalogTitle": "Mga premium na visual theme",
+    "themeCatalogSubtitle": "Browse all 30 official Avenqo universes. Preview instantly, save favorites, and apply across your workspace.",
+    "themeCatalogRecommended": "Top 5 recommended",
+    "themeCatalogRecommendedBadge": "Diversity & prestige",
+    "themeCatalogExplorer": "Explore the 30 Avenqo universes",
+    "themeCatalogExplorerHint": "Unlimited access to the full official catalog (30 available).",
+    "themeCatalogSearchPlaceholder": "Search name, #…",
+    "themeCatalogAll": "Lahat",
+    "themeCatalogDark": "Madilim",
+    "themeCatalogLight": "Maliwanag",
+    "themeCatalogFavorites": "Mga paborito",
+    "themeCatalogFavoritesEmpty": "Star themes to pin them here.",
+    "themeCatalogCategoryAll": "All styles",
+    "themeCatalogCatCorporate": "Corporate",
+    "themeCatalogCatLuxury": "Luxury",
+    "themeCatalogCatTech": "Tech",
+    "themeCatalogCatCreative": "Creative",
+    "themeCatalogCatNature": "Nature",
+    "themeCatalogSelected": "Selected",
+    "themeCatalogPreview": "Live na preview",
+    "themeCatalogSaving": "Saving…",
+    "themeCatalogSaved": "Theme saved for your account.",
+    "themeCatalogFavoriteAdd": "Add to favorites",
+    "themeCatalogFavoriteRemove": "Remove from favorites",
+    "themeCatalogPersonalNote": "This choice is personal to your account. Company branding remains the organization default.",
+    "themeCatalogContrastOk": "WCAG AA contrast verified",
+    "themeCatalogNoResults": "Walang theme na tumutugma sa mga filter na ito.",
+    "themeCatalogLoading": "Loading themes…"
   },
   "agents": {
     "navLabel": "Mga ahente",
@@ -846,17 +874,17 @@
     "comingSoonCount": "Malapit na mga ahente",
     "retailName": "Retail Intelligence",
     "retailDescription": "Real-time na pagsusuri ng benta at imbentaryo para sa retail.",
-    "marketingName": "Marketing AI",
+    "marketingName": "AI sa Marketing",
     "marketingDescription": "Maghanda ng mga campaign, audience, at masusukat na pagkilos sa paglago.",
-    "crmName": "CRM AI",
+    "crmName": "AI ng CRM",
     "crmDescription": "Pinapatakbo ng AI na pamamahala ng relasyon sa kustomer para sa mas matalinong sales pipeline.",
-    "hrName": "HR AI",
+    "hrName": "Yamang-tao",
     "hrDescription": "Suportahan ang mga operasyon ng mga tao, mga insight sa workforce, at mga workflow ng empleyado.",
-    "accountingName": "Accounting AI",
+    "accountingName": "AI sa Pagtutuos",
     "accountingDescription": "Automation ng accounting at financial reconciliation.",
-    "ocrName": "AI OCR",
+    "ocrName": "AI ng OCR",
     "ocrDescription": "Awtomatikong pagkuha ng datos mula sa mga invoice at na-scan na dokumento.",
-    "voiceName": "Voice AI",
+    "voiceName": "AI ng Boses",
     "voiceDescription": "Voice assistant para sa pag-transcribe at pagsubaybay sa mga tawag ng kustomer.",
     "mediaName": "Media AI",
     "mediaDescription": "Paglikha at pagsusuri ng visual at marketing content.",
@@ -1016,5 +1044,36 @@
     "taxes": "Mga buwis",
     "viewInvoice": "Tingnan ang mga invoice",
     "downloadPdf": "Mag-download ng PDF"
+  },
+  "dataModes": {
+    "modesLabel": "Mga mode ng data",
+    "globalLabel": "Pandaigdigang datos",
+    "liveLabel": "Datos sa totoong oras",
+    "historyLabel": "Makasaysayang datos",
+    "globalDescription": "Mga site ng iyong kumpanya na naka-save na ang lokasyon.",
+    "liveDescription": "Mga awtorisadong kaganapan, aktibidad ng sektor at katayuan ng pag-sync.",
+    "historyDescription": "Mga na-import na dokumento, panahon, ulat at napiling pinagmulan.",
+    "snapshotNotice": "Ang na-import na file ay isang snapshot, hindi live na feed.",
+    "noInventedCoordinates": "Walang coordinate na inimbento.",
+    "storedSites": "Mga naka-save na site",
+    "country": "Bansa",
+    "city": "Lungsod",
+    "timezone": "Sona ng oras",
+    "dayNight": "Araw / gabi",
+    "daytime": "Araw",
+    "nightTime": "Gabi",
+    "siteData": "Data ng site na ito",
+    "openLive": "Buksan ang datos sa totoong oras",
+    "openHistory": "Buksan ang makasaysayang data",
+    "noSites": "Wala pang kumpanyang may tahasang mga coordinate ng negosyo. Walang fictional marker na ipinapakita.",
+    "enterCity": "Ipasok ang opisyal na lungsod",
+    "mapUnavailable": "Hindi available ang mapa ng mga naka-save na site.",
+    "refresh": "I-refresh",
+    "industry": "Industriya",
+    "notProvided": "hindi ibinigay",
+    "humanResources": "Yamang-tao",
+    "enterpriseLabel": "Katalinuhan ng negosyo",
+    "predictiveLabel": "Paghuhulang pagsusuri",
+    "comparativeLabel": "Paghahambing na pagsusuri"
   }
 }

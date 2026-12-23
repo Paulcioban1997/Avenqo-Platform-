@@ -245,7 +245,8 @@ def test_demo_plan_has_a_lower_dataset_quota_than_professional() -> None:
     professional_limits = data_import_limits_for("professional")
     enterprise_limits = data_import_limits_for("enterprise")
     assert demo_limits.max_datasets < professional_limits.max_datasets < enterprise_limits.max_datasets
-    assert demo_limits.max_file_mb < professional_limits.max_file_mb < enterprise_limits.max_file_mb
+    assert demo_limits.max_file_mb == professional_limits.max_file_mb == enterprise_limits.max_file_mb == 250
+    assert demo_limits.max_file_bytes == 250 * 1024 * 1024
 
 
 def test_demo_plan_upload_rejected_once_dataset_quota_reached(quota_environment) -> None:

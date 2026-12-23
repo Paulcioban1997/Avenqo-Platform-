@@ -47,10 +47,13 @@ activation future sans migration de schéma supplémentaire.
 
 ## Configuration
 
-`AI_QUOTA_LIMITS` (JSON) dans `backend/.env` :
+`AI_QUOTA_LIMITS` (JSON) dans `backend/.env`. La clé spéciale `trial` applique
+une limite aux comptes dont l'abonnement Stripe est `trialing`; si une métrique
+d'essai est absente, la limite du plan continue de s'appliquer :
 
 ```json
 {
+  "trial": {"monthly_ai_requests": 100},
   "demo": {"monthly_ai_requests": 200},
   "enterprise": {"monthly_ai_requests": 5000}
 }

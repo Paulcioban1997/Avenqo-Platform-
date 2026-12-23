@@ -133,7 +133,7 @@ class _AccountingPageState extends State<AccountingPage> with SingleTickerProvid
                     Tab(icon: const Icon(Icons.receipt_long_outlined, size: 18), text: translations.company.billingInvoicesTitle),
                     Tab(icon: const Icon(Icons.warning_amber_rounded, size: 18), text: translations.company.navAlertsLabel),
                     Tab(icon: const Icon(Icons.insights, size: 18), text: translations.company.salesForecastTitle),
-                    Tab(icon: const Icon(Icons.list_alt_outlined, size: 18), text: translations.company.businessReportsTitle),
+                    const Tab(icon: Icon(Icons.list_alt_outlined, size: 18), text: 'Transactions & Reçus'),
                   ],
                 ),
               ),
@@ -444,7 +444,7 @@ class _AccountingPageState extends State<AccountingPage> with SingleTickerProvid
         const SizedBox(height: 24),
 
         // Recent Confirmed Transactions Preview
-        Text(AvenqoLocaleScope.translationsOf(context).company.businessReportsTitle, style: TextStyle(color: colors.ink, fontWeight: FontWeight.bold, fontSize: 16)),
+        Text('Transactions & Reçus', style: TextStyle(color: colors.ink, fontWeight: FontWeight.bold, fontSize: 16)),
         const SizedBox(height: 12),
         if (data.transactions.isEmpty)
           _buildEmptyCard(colors, 'Aucune écriture comptable enregistrée.')
@@ -895,7 +895,7 @@ class _AccountingPageState extends State<AccountingPage> with SingleTickerProvid
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(AvenqoLocaleScope.translationsOf(context).company.businessReportsTitle, style: TextStyle(color: colors.ink, fontWeight: FontWeight.bold, fontSize: 18)),
+                  Text('Transactions & Reçus', style: TextStyle(color: colors.ink, fontWeight: FontWeight.bold, fontSize: 18)),
                   const SizedBox(height: 4),
                   Text(AvenqoLocaleScope.translationsOf(context).company.settingsSubtitle, style: TextStyle(color: colors.muted, fontSize: 13)),
                 ],
@@ -916,7 +916,7 @@ class _AccountingPageState extends State<AccountingPage> with SingleTickerProvid
                         DataColumn(label: Text(AvenqoLocaleScope.translationsOf(context).company.settingsThemeSystem)),
                         DataColumn(label: Text(AvenqoLocaleScope.translationsOf(context).company.billingStatusPrefix)),
                         DataColumn(label: Text(AvenqoLocaleScope.translationsOf(context).company.customersSegment)),
-                        DataColumn(label: Text(AvenqoLocaleScope.translationsOf(context).company.businessReportsTitle)),
+                        const DataColumn(label: Text('Transactions & Reçus')),
                         DataColumn(label: Text(AvenqoLocaleScope.translationsOf(context).company.billingPlanPrefix)),
                         DataColumn(label: Text(AvenqoLocaleScope.translationsOf(context).company.billingStatusPrefix)),
                       ],

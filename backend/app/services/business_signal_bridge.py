@@ -306,10 +306,11 @@ _SIGNAL_BUILDERS: dict[str, Any] = {
 def _positive_class_probability(outcome: Mapping[str, Any]) -> float:
     """Reconstruit une probabilité de la classe positive depuis un résultat sklearn brut."""
 
-    confidence = outcome.get("confidence") if outcome.get("confidence") is not None else 0.5
+    raw_conf = outcome.get("confidence")
+    confidence = float(raw_conf) if isinstance(raw_conf, (int, float)) else 0.5
     result = outcome.get("result")
     is_positive = result in (1, 1.0, True, "1")
-    return confidence if is_positive else 1 - confidence
+    return confidence if is_positive else 1.0 - confidence
 
 
 def _is_anomaly(outcome: Mapping[str, Any]) -> bool:

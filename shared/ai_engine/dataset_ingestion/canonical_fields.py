@@ -21,6 +21,8 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "order_id": (
         "order_id", "order_number", "sale_number", "transaction_ref",
         "transaction_id", "invoice_number", "purchase_id", "checkout_id",
+        "delivery_id", "delivery_number", "delivery_no", "no_livraison",
+        "num_livraison", "shipment_id", "tracking_number",
     ),
     "product_id": (
         "product_id", "item_id", "product_code", "article_id",
@@ -61,6 +63,7 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "delivery_timestamp": (
         "delivery_date", "delivered_at", "delivery_timestamp",
         "fulfilled_at", "fulfillment_date", "shipped_at", "shipping_date",
+        "ship_date", "ship date", "date_expedition", "date_livraison",
     ),
     "quantity": (
         "quantity", "units", "units_sold", "quantity_ordered",

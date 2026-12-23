@@ -211,17 +211,33 @@ def read_alembic_revision(database_url: str) -> str | None:
                 return None
             finally:
                 connection.close()
-        from sqlalchemy import create_engine, text
-
-        engine = create_engine(database_url)
+        # Read the revision through psql, not an in-process driver. After the
+        # scientific native libraries are loaded, psycopg connect can abort the
+        # process. The password stays in the child environment, never in argv.
+        connection, child_env = _postgres_subprocess_connection(database_url)
         try:
-            with engine.connect() as connection:
-                value = connection.execute(
-                    text("SELECT version_num FROM alembic_version LIMIT 1")
-                ).scalar()
-        finally:
-            engine.dispose()
-        return str(value) if value else None
+            result = subprocess.run(
+                [
+                    "psql",
+                    connection,
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "-tA",
+                    "-c",
+                    "SELECT version_num FROM alembic_version LIMIT 1",
+                ],
+                env=child_env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+            return None
+        if result.returncode != 0:
+            return None
+        value = (result.stdout or "").strip()
+        return value or None
     except Exception:
         return None
 
@@ -635,7 +651,7 @@ class BackupService:
                 resolved = (target_path / member.name).resolve()
                 if not str(resolved).startswith(str(target_path.resolve())):
                     raise BackupError(f"Traversée de chemin interdite : {member.name}")
-            tar.extractall(path=str(target_path))
+            tar.extractall(path=str(target_path), filter="data")
             for member in tar.getmembers():
                 if member.isfile():
                     file_path = target_path / member.name

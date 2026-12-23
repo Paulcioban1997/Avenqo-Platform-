@@ -6,6 +6,12 @@ from uuid import UUID # UUID est utilisé pour les identifiants d'employés et d
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.core.permission_grants import (
+    cap_grants,
+    effective_permissions,
+    encode_grants,
+    grants_for_responsibility,
+)
 from backend.app.core.security import generate_token, hash_password, hash_token
 from backend.app.models import AccountToken, AccountTokenPurpose, CompanyMembership, User, UserRole
 from backend.app.schemas.employees import EmployeeCreateRequest, EmployeeUpdateRequest
@@ -55,10 +61,22 @@ class EmployeeService:
             role=request.role,
             job_title=getattr(request, "job_title", None) or "Employee",
             department=getattr(request, "department", None),
+            permission_grants=encode_grants(
+                cap_grants(
+                    grants_for_responsibility(request.job_title, request.role),
+                    effective_permissions(actor),
+                )
+            ),
             is_active=True,
         )
         self._session.add(employee)
         self._session.flush()
+        self._session.add(CompanyMembership(
+            user_id=employee.id,
+            company_id=actor.company_id,
+            role=employee.role,
+            is_active=True,
+        ))
         raw_token = generate_token()
         now = datetime.now(timezone.utc)
         self._session.add(AccountToken(
@@ -94,6 +112,13 @@ class EmployeeService:
             employee.job_title = request.job_title.strip()
         if request.department is not None:
             employee.department = request.department.strip() or None
+        if request.permissions is not None or request.role is not None or request.job_title is not None:
+            requested = (
+                tuple(request.permissions)
+                if request.permissions is not None
+                else grants_for_responsibility(employee.job_title, employee.role)
+            )
+            employee.permission_grants = encode_grants(cap_grants(requested, effective_permissions(actor)))
         if request.is_active is not None:
             if employee.id == actor.id and not request.is_active:
                 raise EmployeePermissionError("Vous ne pouvez pas désactiver votre propre compte")
@@ -116,8 +141,53 @@ class EmployeeService:
                 membership.role = employee.role
             if request.is_active is not None:
                 membership.is_active = employee.is_active
+            if "reports_to_user_id" in request.model_fields_set:
+                membership.reports_to_user_id = self._validated_manager(
+                    actor.company_id, employee.id, request.reports_to_user_id
+                )
         self._session.commit()
+        if (
+            request.permissions is not None
+            or request.role is not None
+            or request.job_title is not None
+            or request.is_active is not None
+        ):
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(actor.company_id)
         return employee
+
+    def reports_to_user_id(self, company_id: UUID, user_id: UUID) -> UUID | None:
+        membership = self._session.scalar(select(CompanyMembership).where(
+            CompanyMembership.user_id == user_id,
+            CompanyMembership.company_id == company_id,
+        ))
+        return membership.reports_to_user_id if membership is not None else None
+
+    def _validated_manager(self, company_id: UUID, employee_id: UUID, manager_id: UUID | None) -> UUID | None:
+        if manager_id is None:
+            return None
+        if manager_id == employee_id:
+            raise EmployeePermissionError("Un employé ne peut pas se rapporter à lui-même")
+        manager = self._session.scalar(select(User).where(
+            User.id == manager_id,
+            User.company_id == company_id,
+            User.is_active.is_(True),
+        ))
+        if manager is None:
+            raise EmployeeNotFoundError("Responsable introuvable dans cette entreprise")
+        seen = {employee_id}
+        current = manager_id
+        while current is not None:
+            if current in seen:
+                raise EmployeePermissionError("La hiérarchie ne peut pas former un cycle")
+            seen.add(current)
+            membership = self._session.scalar(select(CompanyMembership).where(
+                CompanyMembership.user_id == current,
+                CompanyMembership.company_id == company_id,
+            ))
+            current = membership.reports_to_user_id if membership is not None else None
+        return manager_id
 
     @staticmethod
     def _ensure_assignable_role(actor: User, role: UserRole) -> None:

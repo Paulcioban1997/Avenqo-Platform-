@@ -34,7 +34,23 @@ from shared.ai_engine.registry.registry import ModelRegistry
 
 
 def get_data_import_policy(db: Session = Depends(get_db)) -> DataImportPolicy:
-    return DataImportPolicy(db)
+    settings = get_settings()
+    s3_storage: S3DatasetStorage | None = None
+    s3_enabled = getattr(settings, "dataset_s3_enabled", False)
+    if callable(s3_enabled):
+        s3_enabled = s3_enabled()
+    s3_bucket = getattr(settings, "dataset_s3_bucket", None)
+    if s3_enabled and s3_bucket:
+        local_fallback = LocalDatasetStorage(Path(settings.artifact_root) / "company_datasets")
+        s3_storage = S3DatasetStorage(
+            bucket=str(s3_bucket),
+            access_key=settings.dataset_s3_access_key or "",
+            secret_key=settings.dataset_s3_secret_key or "",
+            endpoint_url=getattr(settings, "dataset_s3_endpoint_url", None),
+            region=getattr(settings, "dataset_s3_region", "auto"),
+            local_fallback=local_fallback,
+        )
+    return DataImportPolicy(db, Path(settings.artifact_root), s3_storage=s3_storage)
 
 
 def get_dataset_import_service(
@@ -56,9 +72,21 @@ def get_dataset_import_service(
 def get_company_dataset_ingestion_service(
     db: Session = Depends(get_db),
     quota: DataImportPolicy = Depends(get_data_import_policy),
-    dispatcher: TrainingDispatcher = Depends(get_training_dispatcher),
+    dispatcher: TrainingDispatcher | None = Depends(get_training_dispatcher),
 ) -> CompanyDatasetIngestionService:
+    return build_company_dataset_ingestion_service(db, quota=quota, dispatcher=dispatcher)
+
+
+def build_company_dataset_ingestion_service(
+    db: Session,
+    *,
+    quota: DataImportPolicy | None = None,
+    dispatcher: TrainingDispatcher | None = None,
+) -> CompanyDatasetIngestionService:
+    """Same storage wiring as the route dependency, usable outside a request graph."""
     settings = get_settings()
+    if quota is None:
+        quota = get_data_import_policy(db)
     local_storage = LocalDatasetStorage(Path(settings.artifact_root) / "company_datasets")
     storage_status = getattr(settings, "dataset_storage_status", "LOCAL_PERSISTENCE")
     if storage_status == "STORAGE_CONFIGURATION_MISSING":

@@ -7,47 +7,10 @@ import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/lib/session-context";
 
-type SupportGrant = { id: string; expires_at: string; reason: string };
 function SupportAccess() {
   const { locale } = useLocale();
   const fr = locale.startsWith("fr");
-  const [grants, setGrants] = useState<SupportGrant[]>([]);
-  const [email, setEmail] = useState("");
-  const [reason, setReason] = useState("");
-  const [duration, setDuration] = useState(15);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const load = useCallback(async () => {
-    try { setGrants(await (await apiFetch("/api/v1/security/support-access")).json()); setError(false); }
-    catch { setError(true); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-  const grant = async (event: React.FormEvent) => {
-    event.preventDefault(); setBusy(true); setError(false);
-    try {
-      await apiFetch("/api/v1/security/support-access", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipient_email: email, reason, duration_minutes: duration }) });
-      setEmail(""); setReason(""); await load();
-    } catch { setError(true); }
-    finally { setBusy(false); }
-  };
-  const revoke = async (id: string) => {
-    setBusy(true);
-    try { await apiFetch(`/api/v1/security/support-access/${id}`, { method: "DELETE" }); await load(); }
-    catch { setError(true); }
-    finally { setBusy(false); }
-  };
-  return <section className={panel}><h2 className="text-lg font-semibold">{fr ? "Accès exceptionnel au support" : "Temporary support access"}</h2>
-    <p className="my-3 text-sm text-slate-500">{fr ? "Autorisez un compte de support PMC identifié à consulter les données Retail en lecture seule pour diagnostiquer un problème. Chaque accès est journalisé. L’autorisation expire automatiquement et peut être révoquée à tout moment." : "Allow an identified PMC support account to read Retail data to diagnose a problem. Each access is logged. Consent expires automatically and can be revoked at any time."}</p>
-    {error && <p role="alert" className="my-3 text-sm text-rose-500">{fr ? "L’action ou le chargement a échoué. Vérifiez le compte de support et réessayez." : "The action or request failed. Check the support account and retry."}</p>}
-    <form onSubmit={grant} className="grid gap-3 md:grid-cols-2">
-      <label className="text-sm">{fr ? "Courriel du compte de support" : "Support account email"}<input className="mt-1 w-full rounded-xl border bg-transparent p-3" type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-      <label className="text-sm">{fr ? "Durée de l’autorisation" : "Consent duration"}<select className="mt-1 w-full rounded-xl border bg-white p-3 dark:bg-[#0B132B]" value={duration} onChange={e => setDuration(Number(e.target.value))}>{[5, 15, 30, 60].map(n => <option key={n} value={n}>{n} min</option>)}</select></label>
-      <label className="text-sm md:col-span-2">{fr ? "Motif du diagnostic" : "Diagnostic reason"}<input className="mt-1 w-full rounded-xl border bg-transparent p-3" value={reason} onChange={e => setReason(e.target.value)} minLength={10} maxLength={250} required /></label>
-      <button disabled={busy} type="submit" className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{fr ? "Autoriser la consultation temporaire" : "Authorize temporary read access"}</button>
-    </form>
-    <ul className="mt-4 divide-y divide-slate-200 dark:divide-white/10">{grants.map(g => <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><div><p>{g.reason}</p><p className="text-xs text-slate-500">{fr ? "Expiration" : "Expires"} : {new Date(g.expires_at).toLocaleString(locale)}</p></div><button disabled={busy} onClick={() => void revoke(g.id)} className="rounded-xl border border-rose-300 px-3 py-2 text-rose-600">{fr ? "Révoquer l’accès support" : "Revoke support access"}</button></li>)}</ul>
-  </section>;
+  return <section className={panel}><h2 className="text-lg font-semibold">{fr ? "Confidentialité du support" : "Support privacy"}</h2><p className="mt-2 text-sm">{fr ? "Le support utilise des diagnostics expurgés et des données synthétiques. Aucun accès aux données métier ni usurpation de session n’est accordé." : "Support uses redacted diagnostics and synthetic data. No business-data access or session impersonation is granted."}</p></section>;
 }
 
 type SecuritySession = { id: string; current: boolean; created_at: string; expires_at: string };

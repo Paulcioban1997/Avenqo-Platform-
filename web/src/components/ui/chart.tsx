@@ -71,7 +71,7 @@ export function TrendSparkline({
   const gradientId = `sparkline-gradient-${color}-${Math.random().toString(36).substring(2, 7)}`;
 
   return (
-    <div className={`inline-block overflow-hidden ${className}`}>
+    <div data-avenqo-chart={color === "blue" ? true : undefined} className={`inline-block overflow-hidden ${className}`}>
       <svg width={width} height={height} className="overflow-visible">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -118,7 +118,7 @@ export function MiniBarChart({
   }[color];
 
   return (
-    <div className={`w-full flex items-end gap-2 pt-4 ${className}`} style={{ height: `${height}px` }}>
+    <div data-avenqo-chart={color === "blue" ? true : undefined} className={`w-full flex items-end gap-2 pt-4 ${className}`} style={{ height: `${height}px` }}>
       {data.map((item, idx) => {
         const percentage = Math.max((item.value / maxValue) * 100, 4);
         return (

@@ -28,6 +28,8 @@ from backend.app.dependencies.auth import CurrentIdentity
 from backend.app.models import (
     Base,
     BillingAccount,
+    CommerceConnection,
+    CommerceConnectionStatus,
     Company,
     CompanyMembership,
     CompanyModule,
@@ -166,6 +168,21 @@ def _setup_multi_tenant_db(tmp_path):
     return engine, session, company_a, config_a, user_a, company_b, config_b, user_b
 
 
+def _fresh_shopify_connection(session, company) -> CommerceConnection:
+    """Live stock is only claimed for a connection synchronized within the 24h freshness window."""
+    connection = CommerceConnection(
+        company_id=company.id,
+        provider="shopify",
+        external_account_id=f"{company.slug}.myshopify.com",
+        encrypted_credentials="encrypted",
+        status=CommerceConnectionStatus.READY.value,
+        last_successful_sync=datetime.now(timezone.utc),
+    )
+    session.add(connection)
+    session.commit()
+    return connection
+
+
 def test_effective_voice_name_and_pronunciation_formatting(tmp_path):
     engine, session, company_a, config_a, user_a, company_b, config_b, user_b = _setup_multi_tenant_db(tmp_path)
     try:
@@ -234,11 +251,12 @@ def test_dynamic_retail_product_addition_and_immediate_voice_freshness(tmp_path)
         # Initially, Company A has no products
         profile_init = intel.get_profile(company_a.id)
         assert len(profile_init.public_products) == 0
+        connection = _fresh_shopify_connection(session, company_a)
 
         # Step 1: Owner adds a new snowboard in Retail
         snowboard_1 = NormalizedCommerceRecord(
             company_id=company_a.id,
-            connection_id=uuid4(),
+            connection_id=connection.id,
             provider="shopify",
             entity_type="products",
             source_record_id="prod_snow_101",
@@ -281,6 +299,13 @@ def test_dynamic_retail_product_addition_and_immediate_voice_freshness(tmp_path)
         assert len(tool_res["products"]) == 1
         assert tool_res["products"][0]["name"] == "The Hidden Snowboard"
         assert tool_res["products"][0]["price"] == 749.95
+
+        # Step 4: once the connection is older than 24h, stock is no longer presented as live
+        connection.last_successful_sync = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        session.commit()
+        stale = intel.get_profile(company_a.id).public_products[0]
+        assert stale["name"] == "The Hidden Snowboard"
+        assert stale["in_stock"] is not True
     finally:
         session.close()
         engine.dispose()
@@ -349,10 +374,11 @@ def test_dynamic_retail_stock_modification_and_out_of_stock_state(tmp_path):
     engine, session, company_a, config_a, user_a, company_b, config_b, user_b = _setup_multi_tenant_db(tmp_path)
     try:
         intel = CompanyIntelligenceService(session)
+        connection = _fresh_shopify_connection(session, company_a)
 
         product = NormalizedCommerceRecord(
             company_id=company_a.id,
-            connection_id=uuid4(),
+            connection_id=connection.id,
             provider="shopify",
             entity_type="products",
             source_record_id="prod_snow_103",

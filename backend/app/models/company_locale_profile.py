@@ -7,6 +7,8 @@ or IP — only an explicit company choice.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from uuid import UUID, uuid4
 
 from sqlalchemy import ForeignKey, JSON, String, UniqueConstraint
@@ -16,6 +18,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.models.base import Base, TimestampMixin
 
 FALLBACK_POLICY_STAY_PRIMARY = "stay_primary"
+
+
+if TYPE_CHECKING:
+    from backend.app.models.company import Company
 
 
 class CompanyLocaleProfile(TimestampMixin, Base):

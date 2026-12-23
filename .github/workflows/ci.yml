@@ -1,10 +1,13 @@
 name: CI
 
+permissions:
+  contents: read
+
 'on':
   push:
-    branches: [main, promotion/sandbox]
+    branches: [main, promotion/sandbox, integration/avenqo-sandbox-latest-20261113, 'fix/sandbox-architecture-*']
   pull_request:
-    branches: [main, promotion/sandbox]
+    branches: [main, promotion/sandbox, integration/avenqo-sandbox-latest-20261113]
   workflow_dispatch:
 
 concurrency:
@@ -61,7 +64,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres -d availability_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -78,9 +81,42 @@ jobs:
 
       - name: Install backend dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
           pip install "moto[s3]>=5.0.0" "pytest-timeout>=2.3,<3"
+
+      - name: Verify zero Pyright type errors across backend/app
+        timeout-minutes: 5
+        run: npx --yes pyright@1.1.414 backend/app
+
+      - name: Run fast regression gate (database, credits, connectors, source isolation)
+        timeout-minutes: 5
+        run: >-
+          python -m pytest
+          tests/backend/test_crm_suite.py::test_postgresql_concurrent_authorized_same_slot
+          tests/backend/test_ai_credit_economics.py
+          tests/backend/test_commerce_router.py
+          tests/backend/test_data_source_isolation.py
+          tests/backend/test_ocr_accounting_document_scope.py
+          tests/backend/test_accounting_base_migration.py
+          tests/backend/test_voice_source_refresh.py
+          tests/backend/test_voice_selected_source_intelligence.py
+          tests/backend/test_accounting_active_source.py
+          tests/ai_engine/test_commerce_connector_registry.py
+          tests/backend/test_cron_triggers.py
+          tests/backend/test_connector_ai_cron_readiness.py
+          tests/backend/test_platform_health_cron.py
+          tests/backend/test_scheduler_http.py
+          tests/backend/test_voice_tts_and_dynamic_retail_sync.py
+          -vv --durations=15 --timeout=120 --timeout-method=thread
+        env:
+          PYTHONPATH: .
+          ENVIRONMENT: test
+          AUTH_JWT_SECRET: "ci-secret-test-key-32-chars-long-minimum"
+          DATABASE_URL: "sqlite:///:memory:"
+          AVENQO_TEST_POSTGRES_URL: "postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test"
 
       - name: Run backend validation suite
         timeout-minutes: 15
@@ -93,9 +129,24 @@ jobs:
           DATABASE_URL: "sqlite:///:memory:"
           AVENQO_TEST_POSTGRES_URL: "postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test"
 
+      - name: Run Accounting active-source regression suite
+        timeout-minutes: 5
+        run: >-
+          python -m pytest
+          tests/backend/test_accounting_active_source.py
+          tests/backend/test_accounting_unified_classification_and_rbac.py
+          tests/backend/test_accounting_interactive_ux_and_export.py
+          tests/backend/test_universal_reproducibility_matrix.py
+          tests/backend/test_company_dataset_loader_formats.py
+          -q
+        env:
+          PYTHONPATH: .
+          ENVIRONMENT: test
+          DATABASE_URL: "sqlite:///:memory:"
+
       - name: Run Marketing dataset and quota regression suite
         timeout-minutes: 5
-        run: python -m pytest tests/backend/test_marketing_grounding.py tests/backend/test_workspace_os.py tests/backend/test_tenant_business_pages.py -q
+        run: python -m pytest tests/backend/test_marketing_grounding.py tests/backend/test_workspace_os.py tests/backend/test_tenant_business_pages.py tests/backend/test_import_quota_units.py tests/backend/test_storage_quotas_bytes_enforcement.py tests/backend/test_commerce_and_premium_p0_fixes.py tests/backend/test_multi_backend_storage_quotas.py tests/payments/test_candidate_commercial_policy.py -q
         env:
           PYTHONPATH: .
           ENVIRONMENT: test
@@ -105,7 +156,7 @@ jobs:
       - name: Run Calendar OAuth and cancellation regression suite
         timeout-minutes: 5
         run: |
-          python -m pytest tests/backend/test_google_calendar_integration.py tests/backend/test_error_localization.py -q
+          python -m pytest tests/backend/test_google_calendar_integration.py tests/backend/test_error_localization.py tests/backend/test_subscription_module_entitlements.py -q
           python -m pytest tests/backend/test_billing.py -k credit_balance_does_not_require_stripe -q
         env:
           PYTHONPATH: .
@@ -123,6 +174,8 @@ jobs:
           tests/backend/test_scheduler_http.py
           tests/backend/test_plan_limits.py
           tests/backend/test_telnyx_speak_contract.py
+          tests/backend/test_phase5_locales.py
+          tests/backend/test_multi_format_dataset_exports.py
           -q
         env:
           PYTHONPATH: .
@@ -154,6 +207,7 @@ jobs:
           tests/backend/test_voice_ivr_staff_media_scope.py
           tests/backend/test_gemini_live_multi_turn_receive.py
           tests/backend/test_voice_ivr_spoken_name.py
+          tests/backend/test_sandbox_voice_tenant_ready.py
           tests/backend/test_voice_no_silent_central_turns.py
           tests/backend/test_voice_inbound_e2e.py
           tests/backend/test_pr33_pr37_integration.py
@@ -183,13 +237,68 @@ jobs:
           AUTH_JWT_SECRET: "ci-secret-test-key-32-chars-long-minimum"
           DATABASE_URL: "sqlite:///:memory:"
 
+      - name: Run Enterprise Intelligence, Voice, OCR, Accounting, Exports & Security suite (PRs #133-#137)
+        timeout-minutes: 10
+        run: >-
+          python -m pytest
+          tests/backend/test_voice_p0_issue_132_architectures_and_reliability.py
+          tests/backend/test_voice_universal_architecture.py
+          tests/backend/test_ocr_excel_invoice_extraction_and_grounding.py
+          tests/backend/test_accounting_unified_classification_and_rbac.py
+          tests/backend/test_accounting_active_source.py
+          tests/backend/test_multi_format_dataset_exports.py
+          tests/backend/test_security_audit_and_crowdstrike_optional.py
+          tests/backend/test_voice_premium_operational_readiness.py
+          tests/backend/test_sandbox_enterprise_intelligence_regression.py
+          tests/backend/test_dashboard_source_scoped_kpis.py
+          tests/backend/test_source_module_bridge.py
+          tests/backend/test_sector_company_dashboard.py
+          tests/backend/test_company_sector_profile.py
+          tests/backend/test_tenant_dashboard.py
+          tests/backend/test_live_business_intelligence_engine.py
+          tests/backend/test_live_security_regressions.py
+          tests/backend/test_tax_document_completeness.py
+          tests/backend/test_official_tax_sources.py
+          tests/backend/test_accounting_accuracy_and_global_tax.py
+          tests/backend/test_contracts_and_onboarding.py
+          tests/backend/test_multistep_onboarding.py
+          -q
+        env:
+          PYTHONPATH: .
+          ENVIRONMENT: test
+          AUTH_JWT_SECRET: "ci-secret-test-key-32-chars-long-minimum"
+          DATABASE_URL: "sqlite:///:memory:"
+
       - name: Rehearse PostgreSQL production migration in a new isolated database
-        run: python -m pytest tests/backend/test_release_postgres_migrations.py -q
+        if: ${{ !cancelled() }}
+        run: python -m pytest tests/backend/test_release_postgres_migrations.py tests/backend/test_production_ownership_rehearsal.py tests/security/test_platform_admin_postgres.py tests/security/test_company_sector_postgres.py tests/security/test_migrations_0103_0107_postgres.py tests/security/test_theme_preferences_postgres.py tests/backend/test_migrations_0103_0107_sqlite.py tests/backend/test_migrations_0109_0110_sqlite.py tests/security/test_platform_metrics_postgres.py tests/backend/test_migrations_0111_0112_sqlite.py tests/security/test_notifications_crm_rls_postgres.py tests/security/test_cron_schedulers_rls_postgres.py tests/backend/test_migration_0113_sqlite.py -q
         env:
           PYTHONPATH: .
           ENVIRONMENT: test
           DATABASE_URL: "sqlite:///:memory:"
           AVENQO_TEST_POSTGRES_URL: "postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test"
+
+  railway-cron-images:
+    name: Railway cron images (Commerce reconciliation & Connector AI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Repository audit of the cron configuration (offline)
+        run: python3 scripts/verify_sandbox_crons.py --offline
+
+      - name: Build and smoke-run each cron image without network
+        run: |
+          set -euo pipefail
+          for cron in commerce connector-ai platform-health; do
+            docker build -f "backend/Dockerfile.${cron}-cron" -t "avenqo-${cron}-cron:ci" .
+            test "$(docker run --rm "avenqo-${cron}-cron:ci" id -u)" != "0"
+            docker run --rm --network none -e ENVIRONMENT=sandbox "avenqo-${cron}-cron:ci" | tee "/tmp/${cron}.log"
+            grep -Eq "disabled|not configured" "/tmp/${cron}.log"
+            grep -Eq "^AVENQO_CRON_RESULT job=[a-z_]+ status=(disabled|not_configured) environment=sandbox ts=" "/tmp/${cron}.log"
+          done
 
   frontend-flutter:
     name: Frontend App (Flutter)
@@ -197,6 +306,18 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Verify Flutter Web deployment isolation
+        working-directory: frontend
+        shell: bash
+        run: |
+          sandbox_url='https://avenqo-platform-sandbox.up.railway.app/api/v1'
+          production_url='https://api.avenqo.ca/api/v1'
+          preview="$(VERCEL_ENV=preview AVENQO_ENVIRONMENT=production API_BASE_URL="$production_url" bash scripts/resolve-api-base.sh)"
+          sandbox="$(VERCEL_ENV=production AVENQO_ENVIRONMENT=sandbox API_BASE_URL="$production_url" bash scripts/resolve-api-base.sh)"
+          sandbox_branch="$(VERCEL_ENV=production VERCEL_GIT_COMMIT_REF=integration/avenqo-sandbox-latest-20261113 bash scripts/resolve-api-base.sh)"
+          production="$(VERCEL_ENV=production bash scripts/resolve-api-base.sh)"
+          [[ "$preview" == "$sandbox_url" && "$sandbox" == "$sandbox_url" && "$sandbox_branch" == "$sandbox_url" && "$production" == "$production_url" ]]
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -227,7 +348,7 @@ jobs:
           POSTGRES_DB: rotation_test_ci
         ports: [5432:5432]
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres -d rotation_test_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -238,18 +359,21 @@ jobs:
           python-version: '3.11'
       - name: Verify pinned secret scanner and inspect current tree
         run: |
-          curl --fail --silent --show-error --location https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz --output /tmp/gitleaks.tar.gz
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 90 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz --output /tmp/gitleaks.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum --check --status
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks dir . --config .gitleaks.toml --redact=100
           python scripts/check_secrets.py
       - name: Verify connector re-encryption and PostgreSQL login transition
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
           pip install -r backend/requirements.txt
-          python -m pytest tests/backend/test_calendar_fixture_repair.py tests/backend/test_connector_secret_cipher.py tests/backend/test_connector_secret_rotation.py tests/backend/test_connector_rotation_cli.py tests/backend/test_mfa_key_rotation.py tests/backend/test_mfa_secret_rotation.py tests/backend/test_backup_credential_privacy.py tests/backend/test_backup_db_detection.py tests/backend/test_backup_env_diagnostic.py tests/backend/test_backup_alembic_revision.py tests/backend/test_phase34_backup_restore.py tests/backend/test_operational_database_credentials.py tests/backend/test_secret_commit_guard.py tests/security/test_isolated_postgres_gate.py tests/security/test_postgres_credential_transition.py tests/security/test_rls_transaction_context.py tests/security/test_postgres_app_role.py tests/security/test_rls_0060_isolated.py tests/security/test_tenant_execution_reset.py tests/security/test_permissions_role_strings.py tests/security/test_voice_phone_resolver_rls.py -q
+          python -m pytest tests/backend/test_calendar_fixture_repair.py tests/backend/test_connector_secret_cipher.py tests/backend/test_connector_secret_rotation.py tests/backend/test_connector_rotation_cli.py tests/backend/test_mfa_key_rotation.py tests/backend/test_mfa_secret_rotation.py tests/backend/test_backup_credential_privacy.py tests/backend/test_backup_db_detection.py tests/backend/test_backup_env_diagnostic.py tests/backend/test_backup_alembic_revision.py tests/backend/test_phase34_backup_restore.py tests/backend/test_operational_database_credentials.py tests/backend/test_secret_commit_guard.py tests/security/test_isolated_postgres_gate.py tests/security/test_postgres_credential_transition.py tests/security/test_rls_transaction_context.py tests/security/test_postgres_app_role.py tests/security/test_rls_0060_isolated.py tests/security/test_tenant_execution_reset.py tests/security/test_permissions_role_strings.py tests/security/test_voice_phone_resolver_rls.py tests/security/test_adversarial_rls_hardening.py -vv
         env:
           PYTHONPATH: .
           ENVIRONMENT: test
           DATABASE_URL: 'sqlite:///:memory:'
           AUTH_JWT_SECRET: 'ci-test-only-fictional-auth-secret-long-enough'
           AVENQO_ROTATION_TEST_ADMIN_URL: 'postgresql+psycopg2://postgres:test-only-password@localhost:5432/rotation_test_ci'
+

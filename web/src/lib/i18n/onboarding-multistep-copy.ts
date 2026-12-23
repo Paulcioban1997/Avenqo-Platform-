@@ -1,4 +1,5 @@
 import type { LocaleCode } from "./types";
+import { globalV3Text } from "./global-v3-copy";
 
 export interface OnboardingMultistepCopy {
   steps: {
@@ -178,7 +179,7 @@ export const ONBOARDING_MULTISTEP_COPY: Record<string, OnboardingMultistepCopy> 
     preview: {
       title: "Aperçu Interactif de votre Futur Espace",
       subtitle: "Visualisez votre environnement sur mesure avant l'activation finale.",
-      bannerNotice: "Mode Aperçu — Données de démonstration sécurisées et isolées pour votre entreprise.",
+      bannerNotice: "Mode Aperçu — aucune donnée client inventée. Seule l'apparence est montrée.",
       editDesign: "Modifier l'apparence",
       proceedToContracts: "Continuer vers les contrats",
     },
@@ -198,7 +199,7 @@ export const ONBOARDING_MULTISTEP_COPY: Record<string, OnboardingMultistepCopy> 
       planBase: "Base",
       planPro: "Professional",
       planEnterprise: "Enterprise Sur Devis",
-      priceCad: "29,99 $ CAD / mois",
+      priceCad: "39,99 $ CAD / mois",
       priceUsd: "21,99 $ USD / mois",
       monthlyCredits: "crédits IA inclus chaque mois",
       modulesIncluded: "modules métier inclus",
@@ -218,10 +219,142 @@ export const ONBOARDING_MULTISTEP_COPY: Record<string, OnboardingMultistepCopy> 
       recapTitle: "Récapitulatif de votre organisation",
     },
   },
+  en: {
+    steps: {
+      company: "Company",
+      modules: "Modules",
+      design: "Branding",
+      preview: "Preview",
+      contracts: "Contracts",
+      subscription: "Subscription",
+      checkout: "Checkout",
+      complete: "Activation",
+    },
+    navigation: {
+      back: "Back",
+      continue: "Continue",
+      saveAndContinue: "Save & Continue",
+      saving: "Saving…",
+      saved: "Saved automatically",
+      stepOf: "Step {current} of {total}",
+      goToDashboard: "Open my Avenqo workspace",
+    },
+    company: {
+      title: "Welcome to Avenqo — Company identity",
+      subtitle: "Configure your company's exclusive and secure environment in a few minutes.",
+      commercialName: "Company trade name",
+      legalName: "Official legal name (if different)",
+      country: "Headquarters country",
+      region: "Province / Region",
+      timezone: "Operating timezone",
+      industry: "Primary industry",
+      teamSize: "Team size",
+      website: "Website (optional)",
+      description: "Description and strategic goals",
+      repFirstName: "Authorized representative first name",
+      repLastName: "Last name",
+      repTitle: "Role / Title (e.g. President, Director)",
+    },
+    modules: {
+      title: "Choose your modules and business intelligence",
+      subtitle: "Select the operational capabilities active for your organization.",
+      centralAiNotice: "Central AI is included at no extra cost as the transversal intelligence layer.",
+      limitNoticeBase: "Base plan: up to 2 included modules.",
+      limitNoticePro: "Professional plan: up to 5 included modules with extended credits.",
+      selectedCount: "modules selected",
+    },
+    design: {
+      title: "Choose your Avenqo look",
+      subtitle: "Review recommended styles or explore all 30 themes.",
+      candidateThemesTitle: "Explore the 30 available themes",
+      approvedPresetsTitle: "The 5 recommended styles for your company",
+      recommendedBadge: "Recommended",
+      availableCount: "30 available",
+      searchPlaceholder: "Search among the 30 themes...",
+      filterAll: "All modes",
+      filterDark: "Dark",
+      filterLight: "Light",
+      customColors: "Brand identity and customization studio",
+      primaryColor: "Primary color",
+      secondaryColor: "Secondary color",
+      accentColor: "Accent color",
+      modeDark: "Dark mode",
+      modeLight: "Light mode",
+      uploadLogo: "Upload the official logo (PNG, SVG, max 5 MB)",
+      uploadEmblem: "Upload the emblem / favicon",
+      resetTheme: "Reset style",
+    },
+    preview: {
+      title: "Interactive preview of your future workspace",
+      subtitle: "Review your customized environment before final activation.",
+      bannerNotice: "Preview mode — no invented client data. Only the appearance is shown.",
+      editDesign: "Edit appearance",
+      proceedToContracts: "Continue to contracts",
+    },
+    contracts: {
+      title: "Company agreements and legal acceptance",
+      subtitle: "Review and accept the official Avenqo and PMC Solutions AI contracts.",
+      tos: "Terms of Service",
+      saasAgreement: "Enterprise SaaS subscription agreement",
+      privacyDpa: "Privacy policy and data protection addendum (Law 25 / GDPR)",
+      nda: "Mutual non-disclosure agreement (NDA)",
+      acceptLabel: "I have read, understood, and accept the binding terms of this agreement.",
+      marketingConsent: "I agree to receive informational communications and product updates from Avenqo (optional).",
+    },
+    subscription: {
+      title: "Choose your professional subscription",
+      subtitle: "Transparent pricing, with no hidden fees, sized to your company.",
+      planBase: "Base",
+      planPro: "Professional",
+      planEnterprise: "Enterprise custom quote",
+      priceCad: "39.99 CAD / month",
+      priceUsd: "21.99 USD / month",
+      monthlyCredits: "AI credits included each month",
+      modulesIncluded: "business modules included",
+      contactSales: "Contact the sales team",
+    },
+    checkout: {
+      title: "Secure subscription checkout",
+      subtitle: "End-to-end encrypted transactions protected by Stripe.",
+      secureStripeNotice: "Your payment details are sent directly to Stripe with bank-grade TLS 1.3 encryption.",
+      payWithStripe: "Pay with Stripe Checkout",
+      simulatedSuccessNotice: "In Sandbox / Test Mode, confirmation is applied automatically.",
+    },
+    complete: {
+      title: "Congratulations! Your Avenqo workspace is ready",
+      subtitle: "Your company account was validated, your modules configured, and your environment activated.",
+      readyNotice: "All onboarding steps were completed successfully.",
+      recapTitle: "Organization recap",
+    },
+  },
 };
 
-// Fallback to fr for any other language if not explicitly mapped
+function localizeCopy(
+  locale: string,
+  french: OnboardingMultistepCopy,
+  english: OnboardingMultistepCopy,
+): OnboardingMultistepCopy {
+  const walk = (frNode: unknown, enNode: unknown): unknown => {
+    if (typeof frNode === "string" && typeof enNode === "string") {
+      return globalV3Text(locale, frNode, enNode);
+    }
+    if (frNode && enNode && typeof frNode === "object" && typeof enNode === "object") {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(enNode as object)) {
+        out[key] = walk((frNode as Record<string, unknown>)[key], (enNode as Record<string, unknown>)[key]);
+      }
+      return out;
+    }
+    return enNode;
+  };
+  return walk(french, english) as OnboardingMultistepCopy;
+}
+
 export function getOnboardingCopy(locale: string): OnboardingMultistepCopy {
-  return ONBOARDING_MULTISTEP_COPY[locale] || ONBOARDING_MULTISTEP_COPY["fr"];
+  const french = ONBOARDING_MULTISTEP_COPY.fr;
+  const english = ONBOARDING_MULTISTEP_COPY.en;
+  if (locale.startsWith("fr")) return french;
+  if (locale.startsWith("en")) return english;
+  return localizeCopy(locale, french, english);
 }
 

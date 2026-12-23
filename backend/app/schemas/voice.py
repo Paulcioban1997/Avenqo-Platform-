@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time as datetime_time
+from datetime import date, datetime, time as datetime_time, timezone
 from typing import Any
 from uuid import UUID
 
@@ -35,6 +35,8 @@ class VoiceConfigRequest(BaseModel):
     personality_tone: str = Field(default="professionnel", min_length=1, max_length=64)
     voice_display_name: str | None = Field(default=None, max_length=255)
     voice_pronunciation: str | None = Field(default=None, max_length=255)
+    ai_coach_enabled: bool = True
+    ai_coach_config: dict[str, Any] | None = None
     custom_pronunciation: str | None = Field(default=None, max_length=255)
     farewell_message: str | None = Field(default=None, max_length=1000)
     enabled: bool = False
@@ -93,6 +95,8 @@ class VoiceConfigResponse(BaseModel):
     custom_pronunciation: str | None = None
     farewell_message: str | None = None
     enabled: bool
+    ai_coach_enabled: bool = True
+    ai_coach_config: dict[str, Any] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -151,6 +155,24 @@ class VoicePinRequest(BaseModel):
     phone_number: str | None = None
     model_config = ConfigDict(extra="forbid")
 
+    @field_validator("phone_number", mode="before")
+    @classmethod
+    def normalize_phone_number(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        s = str(v).strip()
+        if not s:
+            return None
+        import re
+        cleaned = re.sub(r"[\s\(\)\-\.]", "", s)
+        if re.fullmatch(r"\d{10}", cleaned):
+            return f"+1{cleaned}"
+        if re.fullmatch(r"1\d{10}", cleaned):
+            return f"+{cleaned}"
+        if cleaned.startswith("+"):
+            return cleaned
+        return cleaned
+
     @model_validator(mode="after")
     def validate_pin_payload(self) -> VoicePinRequest:
         from backend.app.voice.auth import validate_voice_pin
@@ -191,7 +213,12 @@ class VoicePinSetupRequest(VoicePinRequest):
 
 class VoicePhoneAccessRequest(BaseModel):
     enabled: bool
-    model_config = ConfigDict(extra="forbid")
+    current_password: SecretStr | None = None
+    model_config = ConfigDict(extra="ignore")
+
+    @property
+    def current_password_value(self) -> str | None:
+        return self.current_password.get_secret_value() if self.current_password else None
 
 
 class VoiceMemberAccessRequest(BaseModel):
@@ -302,6 +329,7 @@ class VoiceCustomizationResponse(BaseModel):
     preferred_accent: str | None = None
     realtime_provider: str = "retell"
     gemini_live_enabled: bool = False
+    spoken_name_preview: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -385,11 +413,37 @@ class VoiceIvrSettingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class VoicePinDeleteRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+
+
 class VoiceAuthPinStatusResponse(BaseModel):
     configured: bool
-    enabled: bool
+    enabled: bool = True
+    phone_access_enabled: bool = True
     phone_number: str | None = None
     failed_attempts: int = 0
     locked_until: datetime | None = None
+    has_pin: bool = False
+    is_locked: bool = False
+    active_sessions_count: int = 0
+    user_id: str | None = None
+    user_email: str | None = None
+    user_name: str | None = None
+    user_role: str | None = None
+    user_account_phone: str | None = None
+    credential_phone: str | None = None
+
+    @model_validator(mode="after")
+    def sync_pin_status_fields(self) -> VoiceAuthPinStatusResponse:
+        self.has_pin = self.configured
+        self.phone_access_enabled = self.enabled
+        now = datetime.now(timezone.utc)
+        if self.locked_until:
+            lu = self.locked_until if self.locked_until.tzinfo else self.locked_until.replace(tzinfo=timezone.utc)
+            self.is_locked = bool(lu > now)
+        else:
+            self.is_locked = False
+        return self
 
     model_config = ConfigDict(from_attributes=True)

@@ -26,7 +26,9 @@ from shared.ai_engine.dataset_ingestion.exceptions import (
     DatasetIngestionError,
 )
 from shared.ai_engine.dataset_ingestion.cleaning import CleaningReport
-from shared.ai_engine.dataset_ingestion.quality import assess_quality
+from shared.ai_engine.dataset_ingestion.quality import column_reports_from_dicts
+from shared.ai_engine.dataset_ingestion.quality_context import build_quality_assessment
+from shared.ai_engine.dataset_ingestion.quality_explanation import build_quality_explanation
 
 
 class DatasetNotReadyForExport(ValueError):
@@ -103,11 +105,26 @@ class DatasetCleaningService:
             except DatasetIngestionError as exc:
                 raise DatasetNotReadyForExport(str(exc)) from exc
         cleaning_report = self._report(metadata, len(original_rows), len(cleaned_rows))
-        quality = assess_quality(cleaning_report)
-        quality_status = quality.status.value
-        quality_reasons = list(quality.reasons)
         if dataset.mapping is not None:
             mappings = dict(dataset.mapping.mapping_json.get("accepted") or {})
+        else:
+            mappings = {}
+        quality = build_quality_assessment(
+            cleaning_report,
+            accepted_mapping=mappings,
+            mapping_suggestions=(
+                list(dataset.mapping.mapping_json.get("suggestions") or [])
+                if dataset.mapping is not None
+                else []
+            ),
+            rows=cleaned_rows,
+            dataset_name=dataset.name,
+            columns=tuple(mappings.keys()) or tuple(
+                dict.fromkeys(key for row in cleaned_rows for key in row)
+            ),
+        )
+        quality_status = quality.status.value
+        quality_reasons = list(quality.reasons)
 
         bounded_limit = max(1, min(limit, self._MAX_PREVIEW_ROWS))
         summary = self._summary(
@@ -163,6 +180,35 @@ class DatasetCleaningService:
         quality_dict = {
             "score": round(quality.score, 1),
             "global_score": round(quality.score, 1),
+            "intrinsic_score": round(quality.pillars.intrinsic, 1) if quality.pillars else round(quality.score, 1),
+            "analytical_coverage": (
+                round(quality.pillars.analytical_coverage, 1) if quality.pillars else None
+            ),
+            "freshness": round(quality.pillars.freshness, 1) if quality.pillars else None,
+            "formula": quality.formula,
+            "source_type": quality.source_type,
+            "dimensions": (
+                {name: getattr(quality.dimensions, name) for name in quality.dimensions.__slots__}
+                if quality.dimensions is not None
+                else {}
+            ),
+            "score_detail": dict(quality.score_detail),
+            "explanation": build_quality_explanation(quality),
+            "anomalies": [
+                {
+                    "code": item.code,
+                    "severity": item.severity,
+                    "message": item.message,
+                    "field": item.field,
+                    "count": item.count,
+                }
+                for item in quality.anomalies
+            ],
+            "recommendations": [
+                {"code": item.code, "message": item.message, "priority": item.priority}
+                for item in quality.recommendations
+            ],
+            "reasons": list(quality.reasons),
             "nulls_detected": cleaning_report.null_cells_detected,
             "nulls_corrected": summary.get("missing_values_corrected", 0),
             "duplicates_removed": cleaning_report.duplicates_removed,
@@ -760,17 +806,31 @@ class DatasetCleaningService:
         cleaned_rows: int,
     ) -> CleaningReport:
         persisted = dict(metadata.get("cleaning_report") or {})
+        column_reports = column_reports_from_dicts(list(metadata.get("column_reports") or []))
+        column_count = int(
+            persisted.get("column_count")
+            or len(column_reports)
+            or 0
+        )
+        # Prefer full null census from column reports when available so
+        # reconstruct-and-rescore does not treat structural/N-A nulls as UNKNOWN
+        # against a collapsed total_cells = rows_after * 1.
+        null_cells = int(persisted.get("missing_values_detected", 0))
+        if column_reports:
+            null_cells = sum(item.missing_values_detected for item in column_reports)
         return CleaningReport(
             rows_before=int(persisted.get("original_row_count", original_rows)),
             rows_after=int(persisted.get("cleaned_row_count", cleaned_rows)),
             duplicates_removed=int(persisted.get("duplicate_rows_removed", 0)),
             numeric_conversions=int(persisted.get("numeric_normalizations", 0)),
             date_conversions=int(persisted.get("date_normalizations", 0)),
-            null_cells_detected=int(persisted.get("missing_values_detected", 0)),
+            null_cells_detected=null_cells,
             invalid_rows=int(persisted.get("invalid_rows_rejected", 0)),
             boolean_conversions=int(persisted.get("boolean_normalizations", 0)),
             invalid_values_detected=int(persisted.get("invalid_values_detected", 0)),
             invalid_values_corrected=int(persisted.get("invalid_values_corrected", 0)),
+            column_reports=column_reports,
+            column_count=column_count,
         )
 
     def _metadata(self, company_id: UUID, dataset_id: UUID, version_number: int) -> dict[str, Any]:
@@ -829,25 +889,27 @@ class DatasetCleaningService:
 
     @classmethod
     def _csv(cls, rows: list[dict[str, Any]]) -> bytes:
+        from backend.app.services.dataset_export_service import (
+            format_scalar_for_text,
+            sanitize_spreadsheet_cell,
+        )
+
         output = StringIO(newline="")
         fields = cls._fieldnames(rows)
-        writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(rows)
+        writer = csv.writer(output)
+        writer.writerow([sanitize_spreadsheet_cell(field) for field in fields])
+        for row in rows:
+            writer.writerow(
+                [format_scalar_for_text(row.get(field), neutralize_formulas=True) for field in fields]
+            )
         return output.getvalue().encode("utf-8-sig")
 
     @classmethod
     def _xlsx(cls, rows: list[dict[str, Any]]) -> bytes:
-        workbook = Workbook()
-        sheet = workbook.active
-        sheet.title = "Cleaned data"
+        from backend.app.services.dataset_export_service import DatasetExportService
+
         fields = cls._fieldnames(rows)
-        sheet.append(fields)
-        for row in rows:
-            sheet.append([row.get(field) for field in fields])
-        output = BytesIO()
-        workbook.save(output)
-        return output.getvalue()
+        return DatasetExportService._build_xlsx_bytes(rows, fields, sheet_title="Cleaned data")
 
     @staticmethod
     def _summary_lines(detail: dict[str, Any]) -> list[tuple[str, str]]:

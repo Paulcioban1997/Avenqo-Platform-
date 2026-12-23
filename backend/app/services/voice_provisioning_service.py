@@ -335,7 +335,7 @@ class VoiceProvisioningService:
                 from backend.app.services.voice_module_permission_service import VoiceModulePermissionService
                 from backend.app.models import CRMService
                 grant=VoiceModulePermissionService(self.db)
-                for action in ("read_availability","list_slots","create_appointment"):
+                for action in ("read_availability","list_slots","list_appointments","create_appointment"):
                     grant.grant(TenantContext(order.company_id,order.actor_id),"crm",action,granted_by=order.actor_id)
                 services=list(self.db.scalars(select(CRMService).where(CRMService.company_id==order.company_id,CRMService.is_active.is_(True))))
                 config.services=[{"name":x.name,"duration_minutes":x.duration_minutes,"crm_service_id":str(x.id)} for x in services]

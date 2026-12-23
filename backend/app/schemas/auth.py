@@ -1,9 +1,11 @@
 """Schémas HTTP publics de l'authentification Avenqo."""
 
+from __future__ import annotations
+
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from backend.app.models.base import UserRole
 
@@ -18,20 +20,46 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
     country: str = Field(min_length=2, max_length=100)
+    city: str | None = Field(default=None, max_length=120)
     timezone: str = Field(default="America/Toronto", min_length=3, max_length=100)
     industry: str = Field(min_length=2, max_length=120)
+    # Canonical code from shared/company_sectors.py; older clients only send `industry`.
+    sector_code: str | None = Field(default=None, max_length=64)
+    subsector_code: str | None = Field(default=None, max_length=80)
+    secondary_sector_codes: list[str] = Field(default_factory=list, max_length=4)
     website: str | None = Field(default=None, max_length=255)
+    public_description: str | None = Field(default=None, max_length=500)
     region: str = Field(default="North America", min_length=2, max_length=100)
     company_size: str = Field(default="1-10", min_length=1, max_length=50)
+    trade_name: str | None = Field(default=None, max_length=255)
+    address_street: str | None = Field(default=None, max_length=255)
+    province_state: str | None = Field(default=None, max_length=120)
+    postal_code: str | None = Field(default=None, max_length=32)
+    company_logo_data_url: str | None = Field(default=None, max_length=2_800_000)
+    trial_terms_accepted: bool = Field(default=True)
     preferred_language: str = Field(default="fr", min_length=2, max_length=10)
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: EmailStr | None = None
     job_title: str = Field(default="Owner", min_length=1, max_length=120)
     phone: str | None = Field(default=None, max_length=32)
     plan_code: str = Field(default="base", pattern="^(base|demo|professional|enterprise)$")
+    billing_cycle: str = Field(default="monthly", pattern="^(monthly|annual)$")
     business_goals: list[str] = Field(default_factory=list, max_length=20)
     current_tools: list[str] = Field(default_factory=list, max_length=20)
     selected_modules: list[str] = Field(default_factory=list, max_length=11)
+
+    @field_validator("company_logo_data_url", mode="before")
+    @classmethod
+    def validate_company_logo_data_url(cls, value: str | None) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        raw = str(value).strip()
+        allowed_prefixes = ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
+        if not raw.startswith(allowed_prefixes):
+            raise ValueError("Logo must be a valid PNG, JPEG or WebP data URL (SVG/HTML disallowed)")
+        if len(raw) > 2_800_000:
+            raise ValueError("Logo exceeds the 2 MB maximum size")
+        return raw
 
     @field_validator("website", mode="before")
     @classmethod
@@ -44,6 +72,48 @@ class RegisterRequest(BaseModel):
         from pydantic import AnyHttpUrl, TypeAdapter
 
         return str(TypeAdapter(AnyHttpUrl).validate_python(candidate))
+
+    @field_validator("sector_code", mode="before")
+    @classmethod
+    def validate_sector_code(cls, value: str | None) -> str | None:
+        from shared.company_sectors import is_company_sector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_sector_code(code):
+            raise ValueError("Unknown sector code")
+        return code
+
+    @field_validator("subsector_code", mode="before")
+    @classmethod
+    def validate_subsector_code(cls, value: str | None) -> str | None:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if value is None or not str(value).strip():
+            return None
+        code = str(value).strip().lower()
+        if not is_company_subsector_code(code):
+            raise ValueError("Unknown subsector code")
+        return code
+
+    @model_validator(mode="after")
+    def validate_subsector_belongs_to_sector(self) -> RegisterRequest:
+        from shared.company_subsectors import is_company_subsector_code
+
+        if self.subsector_code and self.sector_code and not is_company_subsector_code(self.subsector_code, self.sector_code):
+            raise ValueError("Subsector does not belong to the selected sector")
+        return self
+
+    @field_validator("secondary_sector_codes", mode="before")
+    @classmethod
+    def validate_secondary_sector_codes(cls, value: list[str] | None) -> list[str]:
+        from shared.company_sectors import is_company_sector_code
+
+        codes = [str(item).strip().lower() for item in (value or []) if str(item).strip()]
+        if any(not is_company_sector_code(code) for code in codes):
+            raise ValueError("Unknown sector code")
+        return codes
 
     @field_validator("password")
     @classmethod
@@ -94,6 +164,30 @@ class PreferredLanguageRequest(BaseModel):
     preferred_language: str = Field(min_length=2, max_length=16)
 
 
+class GeocodePreviewRequest(BaseModel):
+    city: str = Field(min_length=1, max_length=120)
+    country: str = Field(min_length=2, max_length=100)
+    region: str | None = Field(default=None, max_length=120)
+    street: str | None = Field(default=None, max_length=255)
+    postal_code: str | None = Field(default=None, max_length=32)
+
+
+class GeocodePreviewResponse(BaseModel):
+    status: str
+    city: str | None = None
+    country: str | None = None
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    timezone: str | None = None
+    source: str | None = None
+    precision: str | None = None
+
+
+class DisplayCurrencyRequest(BaseModel):
+    display_currency: str | None = Field(default=None, max_length=3)
+
+
 class CompanyResponse(BaseModel):
     id: UUID
     name: str
@@ -104,6 +198,7 @@ class CompanyResponse(BaseModel):
     country: str | None = None
     preferred_language: str | None = None
     currency_code: str | None = None
+    display_currency: str | None = None
     timezone: str | None = None
     logo_url: str | None = None
     brand_color: str | None = None
@@ -123,6 +218,7 @@ class UserResponse(BaseModel):
     is_active: bool
     is_platform_admin: bool = False
     email_verified_at: datetime | None
+    reports_to_user_id: UUID | None = None
 
 
 class OrganizationMembershipResponse(BaseModel):

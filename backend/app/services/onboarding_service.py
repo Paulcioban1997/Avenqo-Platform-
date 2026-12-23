@@ -8,11 +8,13 @@ et le provisionnement des contrats légaux et abonnements.
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
@@ -27,7 +29,7 @@ from backend.app.models import (
     User,
     VoiceBusinessConfig,
 )
-from backend.app.models.base import CompanyStatus, OnboardingStatus
+from backend.app.models.base import CompanyStatus, OnboardingStatus, UserRole
 from backend.app.schemas.onboarding import (
     FinalizeOnboardingResponse,
     MultiStepOnboardingStateResponse,
@@ -35,7 +37,13 @@ from backend.app.schemas.onboarding import (
     OnboardingStatusResponse,
     OnboardingSubmitRequest,
 )
-from .contract_signature_service import ContractSignatureService
+from backend.app.services.company_sector_profile import CompanySectorError, declare_company_sectors
+from shared.company_sectors import is_company_sector_code
+from .contract_signature_service import (
+    REQUIRED_POST_TRIAL_CONTRACTS,
+    REQUIRED_SAAS_CONTRACTS,
+    ContractSignatureService,
+)
 from backend.app.services.module_entitlement_service import (
     ModuleEntitlementError,
     ModuleEntitlementService,
@@ -70,6 +78,30 @@ class OnboardingService:
 
     # --- Méthodes existantes préservées pour compatibilité 100% ---
 
+    def _declare_sector(
+        self,
+        tenant: TenantContext,
+        sector_code: object,
+        industry: object,
+        subsector_code: object = None,
+    ) -> None:
+        text = str(industry or "").strip()
+        code = str(sector_code or "").strip().lower()
+        if not is_company_sector_code(code):
+            return
+        try:
+            declare_company_sectors(
+                self._session,
+                tenant.company_id,
+                primary_code=code,
+                source="onboarding",
+                custom_name=text or None,
+                actor_user_id=tenant.user_id,
+                subsector_code=str(subsector_code or "").strip() or None,
+            )
+        except CompanySectorError as exc:
+            raise ValueError(str(exc)) from exc
+
     def get_status(self, tenant: TenantContext) -> OnboardingStatusResponse:
         return self._to_response(self._get_or_create(tenant), tenant)
 
@@ -81,6 +113,11 @@ class OnboardingService:
         record.current_tools = list(request.current_tools)
         record.team_size = request.team_size
         record.refined_industry = request.refined_industry
+        company = self._session.get(Company, tenant.company_id)
+        if request.sector_code and not (company and company.sector_code):
+            self._declare_sector(tenant, request.sector_code, request.refined_industry, request.subsector_code)
+        elif request.subsector_code and company and company.sector_code:
+            self._declare_sector(tenant, company.sector_code, request.refined_industry or company.industry, request.subsector_code)
         record.current_step = request.current_step or "complete"
         record.status = OnboardingStatus.COMPLETED
         record.completed_at = datetime.now(timezone.utc)
@@ -139,9 +176,16 @@ class OnboardingService:
     def _get_or_create(self, tenant: TenantContext) -> CompanyOnboarding:
         record = self._session.get(CompanyOnboarding, tenant.company_id)
         if record is None:
-            record = CompanyOnboarding(company_id=tenant.company_id)
-            self._session.add(record)
-            self._session.flush()
+            try:
+                with self._session.begin_nested():
+                    record = CompanyOnboarding(company_id=tenant.company_id)
+                    self._session.add(record)
+                    self._session.flush()
+            except IntegrityError:
+                # A concurrent request created the row first (parallel page loads).
+                record = self._session.get(CompanyOnboarding, tenant.company_id, populate_existing=True)
+                if record is None:
+                    raise
         return record
 
     def activate_selected_modules(
@@ -163,6 +207,131 @@ class OnboardingService:
 
     def _active_module_codes(self, tenant: TenantContext) -> tuple[str, ...]:
         return ModuleEntitlementService(self._session).get_active_modules(tenant)
+
+    @staticmethod
+    def _stripe_confirmed(account: BillingAccount | None) -> bool:
+        """Payment counts only after Stripe has a subscription in an active state."""
+
+        if account is None or not account.stripe_subscription_id:
+            return False
+        return str(account.status or "").lower() in {"active", "trialing"}
+
+    def _stripe_confirmed_for(self, company_id: UUID) -> bool:
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        return self._stripe_confirmed(account)
+
+    def _legacy_operating_session(self, tenant: TenantContext, company: Company) -> bool:
+        """An already-active workspace stays usable while a test customer is reconciled.
+
+        A new registration has no activated modules, so it cannot take this path.
+        """
+
+        if not self._active_module_codes(tenant):
+            return False
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
+        return account is not None and str(account.status or "").lower() in {"active", "trialing"}
+
+    def workspace_access(self, tenant: TenantContext) -> dict[str, Any]:
+        record = self._get_or_create(tenant)
+        company = self._session.get(Company, tenant.company_id)
+        if company is None:
+            raise ValueError("Entreprise introuvable")
+        actor = self._session.get(User, tenant.user_id) if tenant.user_id else None
+        # Invited employees join via invitation only — no commercial contract or Checkout.
+        invited_member = actor is not None and actor.role != UserRole.OWNER
+        draft = dict(record.draft_payload or {})
+        service = ContractSignatureService(self._session)
+        service.ensure_contracts_for_company(company)
+        saas_accepted = service.required_saas_accepted(company.id)
+        stripe_confirmed = self._stripe_confirmed_for(company.id)
+        enterprise = str(company.subscription_plan or "").lower() == "enterprise"
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
+        now = datetime.now(timezone.utc)
+        trial_started_at = account.trial_started_at if account is not None else None
+        period_end = account.current_period_end if account is not None else None
+        if period_end is not None and period_end.tzinfo is None:
+            period_end = period_end.replace(tzinfo=timezone.utc)
+        account_status = str(account.status or "").lower() if account is not None else "inactive"
+        trial_active = bool(
+            account is not None
+            and account_status == "trialing"
+            and trial_started_at is not None
+            and period_end is not None
+            and period_end > now
+        )
+        trial_expired = bool(
+            account is not None
+            and account_status == "trialing"
+            and trial_started_at is not None
+            and period_end is not None
+            and period_end <= now
+        )
+        trial_days_remaining = (
+            max(0, int(math.ceil((period_end - now).total_seconds() / 86400)))
+            if (trial_active and period_end is not None)
+            else 0
+        )
+        post_trial_contracts = service.post_trial_contracts_status(company.id)
+        legacy = (not trial_active and not trial_expired) and self._legacy_operating_session(tenant, company)
+        selected = draft.get("selected_modules") or list(self._active_module_codes(tenant))
+        enterprise_ready = enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
+        restricted_allowed_paths = [
+            "/settings/contracts",
+            "/settings",
+            "/billing",
+            "/support",
+            "/data",
+        ]
+
+        if invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
+            next_path = "/dashboard"
+            workspace_open = True
+            activation_state = "commercial_active"
+        elif trial_active:
+            next_path = "/dashboard"
+            workspace_open = True
+            activation_state = "trial_active"
+        elif trial_expired and not post_trial_contracts["all_validated"]:
+            next_path = "/settings/contracts"
+            workspace_open = False
+            activation_state = "trial_expired_restricted"
+        elif not selected:
+            next_path = "/onboarding/modules"
+            workspace_open = False
+            activation_state = "contracts_pending"
+        elif not saas_accepted:
+            next_path = "/settings/contracts"
+            workspace_open = False
+            activation_state = "contracts_pending"
+        else:
+            next_path = "/onboarding/checkout"
+            workspace_open = False
+            activation_state = "contracts_pending"
+
+        trial_policy_raw = draft.get("trial_policy")
+        trial_policy: dict[str, Any] = trial_policy_raw if isinstance(trial_policy_raw, dict) else {}
+        return {
+            "workspace_open": workspace_open,
+            "activation_state": activation_state,
+            "trial_active": trial_active,
+            "trial_expired": trial_expired,
+            "trial_days_remaining": trial_days_remaining,
+            "trial_ends_at": period_end.isoformat() if (period_end and account_status == "trialing") else None,
+            "trial_ai_credits_proposed_cap": trial_policy.get("ai_credits_proposed_cap"),
+            "saas_accepted": saas_accepted,
+            "stripe_confirmed": stripe_confirmed,
+            "private_license_required": bool(trial_active or trial_expired),
+            "legacy_session": legacy,
+            "invited_member": invited_member,
+            "required_contract_types": list(REQUIRED_SAAS_CONTRACTS),
+            "post_trial_required_contract_types": list(REQUIRED_POST_TRIAL_CONTRACTS),
+            "post_trial_contracts": post_trial_contracts,
+            "restricted_allowed_paths": restricted_allowed_paths,
+            "data_deleted_on_expiration": False,
+            "next_path": next_path,
+            "contracts_path": "/settings/contracts",
+            "checkout_path": "/onboarding/checkout",
+        }
 
     def _to_response(
         self,
@@ -279,7 +448,11 @@ class OnboardingService:
             "country": stored_company_info.get("country") or (company.country if company else "Canada"),
             "region": stored_company_info.get("region") or (company.region if company else "Quebec"),
             "timezone": stored_company_info.get("timezone") or (company.timezone if company else "America/Montreal"),
-            "industry": stored_company_info.get("industry") or (company.industry if company else "Technologies"),
+            "industry": (company.industry if company else None) or stored_company_info.get("industry") or "",
+            "sector_code": company.sector_code if company and is_company_sector_code(company.sector_code) else (
+                stored_company_info.get("sector_code") if is_company_sector_code(stored_company_info.get("sector_code")) else None
+            ),
+            "subsector_code": company.subsector_code if company and company.subsector_code else stored_company_info.get("subsector_code"),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
             "description": stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
@@ -314,19 +487,27 @@ class OnboardingService:
         contracts_rows = self._session.scalars(
             select(CompanyContract).where(CompanyContract.company_id == tenant.company_id)
         ).all()
+        contract_service = ContractSignatureService(self._session)
+        accepted_states = {"SIGNED", "CUSTOMER_SIGNED", "FULLY_EXECUTED"}
         mandatory_contracts = [
             {
                 "contract_type": c.contract_type,
                 "title": c.title,
                 "version": c.version,
-                "is_mandatory": True,
+                "is_mandatory": c.contract_type in {"SAAS_SUBSCRIPTION", "DATA_PROCESSING_ADDENDUM"},
+                "optional": c.contract_type == "PRIVATE_LICENSE",
                 "status": c.status,
-                "is_signed": c.status == "SIGNED",
+                "approval_status": contract_service.approval_status_of(c),
+                "signable": not contract_service.signature_blocked(c) and c.status not in accepted_states,
+                "is_signed": c.status in accepted_states,
             }
             for c in contracts_rows
         ]
         stored_contracts = draft.get("contracts", {})
-        accepted_contract_types = stored_contracts.get("accepted_contract_types", [])
+        accepted_contract_types = [
+            c["contract_type"] for c in mandatory_contracts if c["is_signed"] and c["is_mandatory"]
+        ]
+        saas_accepted = contract_service.required_saas_accepted(tenant.company_id)
 
         # 5. Subscription info
         plan_code = draft.get("selected_plan", {}).get("plan_code") or (company.subscription_plan if company else "base")
@@ -334,8 +515,7 @@ class OnboardingService:
             select(BillingAccount).where(BillingAccount.company_id == tenant.company_id)
         )
         subscription_status = subscription_account.status if subscription_account else "inactive"
-        if company and company.status == CompanyStatus.ACTIVE and subscription_status == "inactive":
-            subscription_status = "active"
+        stripe_confirmed = self._stripe_confirmed(subscription_account)
 
         # Check completed steps
         completed_steps = []
@@ -346,11 +526,11 @@ class OnboardingService:
         if design.get("theme_id"):
             completed_steps.append("design")
             completed_steps.append("preview")
-        if any(c["is_signed"] for c in mandatory_contracts) or len(accepted_contract_types) >= 1:
+        if saas_accepted:
             completed_steps.append("contracts")
         if plan_code:
             completed_steps.append("subscription")
-        if subscription_status in ("active", "trialing", "verified_test"):
+        if stripe_confirmed:
             completed_steps.append("checkout")
         if record.status == OnboardingStatus.COMPLETED:
             completed_steps.append("complete")
@@ -370,7 +550,7 @@ class OnboardingService:
             missing_requirements.append("design_theme_missing")
         if "contracts" not in completed_steps:
             missing_requirements.append("contracts_not_accepted")
-        if subscription_status not in ("active", "trialing", "verified_test"):
+        if not stripe_confirmed:
             missing_requirements.append("subscription_not_active")
 
         can_finalize = len(missing_requirements) == 0
@@ -403,11 +583,15 @@ class OnboardingService:
                 "accepted_contract_types": accepted_contract_types,
                 "accepted_by_name": stored_contracts.get("accepted_by_name"),
                 "accepted_by_title": stored_contracts.get("accepted_by_title"),
-                "all_mandatory_signed": any(c["is_signed"] for c in mandatory_contracts) or len(accepted_contract_types) >= 1,
+                "all_mandatory_signed": saas_accepted,
+                "private_license_required": False,
             },
             subscription={
                 "selected_plan": plan_code,
+                "billing_cycle": draft.get("selected_plan", {}).get("billing_cycle") or "monthly",
+                "currency": draft.get("selected_plan", {}).get("currency") or (company.currency_code if company else "CAD"),
                 "status": subscription_status,
+                "stripe_confirmed": stripe_confirmed,
                 "plans": [
                     {
                         "code": p.code.value,
@@ -445,8 +629,20 @@ class OnboardingService:
                     company.country = str(company_info["country"]).strip()
                 if company_info.get("timezone"):
                     company.timezone = str(company_info["timezone"]).strip()
-                if company_info.get("industry"):
-                    company.industry = str(company_info["industry"]).strip()
+                if company_info.get("sector_code"):
+                    self._declare_sector(
+                        tenant,
+                        company_info.get("sector_code"),
+                        company_info.get("industry"),
+                        company_info.get("subsector_code"),
+                    )
+                elif company_info.get("subsector_code") and company.sector_code:
+                    self._declare_sector(
+                        tenant,
+                        company.sector_code,
+                        company_info.get("industry") or company.industry,
+                        company_info.get("subsector_code"),
+                    )
                     record.refined_industry = company.industry
                 if company_info.get("website"):
                     company.website = str(company_info["website"]).strip()
@@ -490,23 +686,15 @@ class OnboardingService:
                 draft["theme_id"] = design_data["theme_id"]
 
         elif step_id == "contracts":
+            # A checkbox on this step is not a signature. The sign endpoint records consent.
             contracts_data = data.get("contracts") or data
-            draft["contracts"] = contracts_data
-            # Sign any pending contracts in the system
-            if company:
-                sig_service = ContractSignatureService(self._session)
-                sig_service.ensure_contracts_for_company(company)
-                pending = self._session.scalars(
-                    select(CompanyContract).where(
-                        CompanyContract.company_id == tenant.company_id,
-                        CompanyContract.status != "SIGNED",
-                    )
-                ).all()
-                for c in pending:
-                    c.status = "SIGNED"
-                    c.signed_at = datetime.now(timezone.utc)
-                    c.signatory_name = str(contracts_data.get("accepted_by_name") or "Dirigeant")
-                    c.signatory_title = str(contracts_data.get("accepted_by_title") or "Représentant")
+            contracts_visit: dict[str, Any] = {
+                "visited_at": datetime.now(timezone.utc).isoformat(),
+                "note": "visit_only",
+            }
+            if isinstance(contracts_data, dict):
+                contracts_visit["requested_types"] = list(contracts_data.get("accepted_contract_types") or [])
+            draft["contracts_visit"] = contracts_visit
 
         elif step_id == "subscription":
             sub_data = data.get("subscription") or data
@@ -532,27 +720,25 @@ class OnboardingService:
         draft = dict(record.draft_payload or {})
         selected_modules = draft.get("selected_modules") or []
         plan_code = (draft.get("selected_plan", {}).get("plan_code") or company.subscription_plan or "base").lower()
+        legacy = self._legacy_operating_session(tenant, company)
+        contract_service = ContractSignatureService(self._session)
+        if not legacy:
+            if not contract_service.required_saas_accepted(company.id):
+                raise ValueError(
+                    "Les accords SaaS requis doivent être signés avant l'ouverture de l'espace. "
+                    "La licence privée n'est pas exigée. L'accord de confidentialité en révision ne se signe pas."
+                )
+            enterprise = str(plan_code).lower() == "enterprise"
+            if not enterprise and not self._stripe_confirmed_for(company.id):
+                raise ValueError("Le paiement n'est enregistré que lorsque Stripe confirme l'abonnement d'essai.")
 
         # Reconcile modules with plan limit
         plan_def = PLANS_BY_CODE.get(PlanCode(plan_code)) if plan_code in [p.value for p in PlanCode] else None
         if plan_def and plan_def.max_selectable_modules:
             selected_modules = selected_modules[:plan_def.max_selectable_modules]
 
-        # Activate selected modules
-        activated = self.activate_selected_modules(tenant, tuple(selected_modules))
-
-        # Sign contracts if not already signed
-        pending_contracts = self._session.scalars(
-            select(CompanyContract).where(
-                CompanyContract.company_id == tenant.company_id,
-                CompanyContract.status != "SIGNED",
-            )
-        ).all()
-        rep_name = draft.get("company_info", {}).get("authorized_rep_first_name", "Authorized")
-        for c in pending_contracts:
-            c.status = "SIGNED"
-            c.signed_at = datetime.now(timezone.utc)
-            c.signatory_name = str(rep_name or "Authorized")
+        if not legacy:
+            self.activate_selected_modules(tenant, tuple(selected_modules))
 
         # Mark onboarding completed
         record.status = OnboardingStatus.COMPLETED
@@ -590,6 +776,7 @@ class OnboardingService:
             "background_style": stored_design.get("background_style") or default_theme.background_style,
             "company_logo_url": stored_design.get("company_logo_url") or draft.get("company_logo_url") or "",
             "company_emblem_url": stored_design.get("company_emblem_url") or "",
+            "logo_placement": stored_design.get("logo_placement") or "both",
             "display_name": stored_design.get("display_name") or (company.name if company else ""),
             "candidate_themes": get_all_candidate_themes(),
         }
@@ -611,10 +798,13 @@ class OnboardingService:
                 "background_style": default_theme.background_style,
                 "company_logo_url": "",
                 "company_emblem_url": "",
+                "logo_placement": "both",
                 "display_name": company.name if company else "",
             }
         else:
             current_design = draft.get("design", {})
+            requested_placement = data.get("logo_placement") or current_design.get("logo_placement") or "both"
+            logo_placement = requested_placement if requested_placement in {"header", "sidebar", "both"} else "both"
             design_data = {
                 "theme_id": data.get("theme_id") or current_design.get("theme_id") or DEFAULT_THEME_ID,
                 "primary_color": data.get("primary_color") or current_design.get("primary_color") or "#0076FF",
@@ -624,6 +814,7 @@ class OnboardingService:
                 "background_style": data.get("background_style") or current_design.get("background_style") or "mesh_dark",
                 "company_logo_url": data.get("company_logo_url", current_design.get("company_logo_url")),
                 "company_emblem_url": data.get("company_emblem_url", current_design.get("company_emblem_url")),
+                "logo_placement": logo_placement,
                 "display_name": data.get("display_name", current_design.get("display_name")),
             }
 

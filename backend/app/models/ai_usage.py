@@ -9,6 +9,8 @@ refléter que l'usage réellement effectué.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -18,6 +20,10 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, TimestampMixin
+
+
+if TYPE_CHECKING:
+    from backend.app.models.company import Company
 
 
 class TenantAIUsage(Base, TimestampMixin):
@@ -113,6 +119,44 @@ class TenantAICreditReservation(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    company: Mapped["Company"] = relationship()
+
+
+class TenantAICreditInternalLimit(Base, TimestampMixin):
+    """Owner-defined credit cap for one employee or department, inside company rights."""
+
+    __tablename__ = "tenant_ai_credit_internal_limits"
+    __table_args__ = (
+        UniqueConstraint("company_id", "scope_type", "scope_key", name="uq_ai_credit_internal_limit_scope"),
+        CheckConstraint("monthly_cap >= 0", name="ck_ai_credit_internal_limit_nonnegative"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    scope_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    scope_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    monthly_cap: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    company: Mapped["Company"] = relationship()
+
+
+class TenantAICreditAlertSettings(Base, TimestampMixin):
+    """Company-configurable consumption alert thresholds, inside 0-100."""
+
+    __tablename__ = "tenant_ai_credit_alert_settings"
+
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    thresholds: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=lambda: [50, 75, 90, 100])
 
     company: Mapped["Company"] = relationship()
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from shared.ai_engine.dataset_ingestion.canonical_fields import CANONICAL_FIELD_ALIASES
@@ -140,33 +140,76 @@ def compute_conversion_rate(
         sample,
         extra_aliases=_SESSION_ALIASES,
     )
-    if session_column is None:
-        return {"available": False, "reason": "missing_sessions", "value": None}
     rows = filter_rows_by_date(prepared.rows, reverse, date_from, date_to)
     if not rows:
         return {"available": False, "reason": "no_data", "value": None}
 
-    sessions: set[str] = set()
-    orders: set[str] = set()
-    order_rows = 0
-    for row in rows:
-        session = row.get(session_column)
-        if session not in {None, ""}:
-            sessions.add(str(session).strip())
-        order_id = _value(row, reverse, "order_id")
-        if order_id is not None and str(order_id).strip():
-            orders.add(str(order_id).strip())
-        else:
-            order_rows += 1
+    if session_column is not None:
+        sessions: set[str] = set()
+        orders: set[str] = set()
+        order_rows = 0
+        for row in rows:
+            session = row.get(session_column)
+            if session not in {None, ""}:
+                sessions.add(str(session).strip())
+            order_id = _value(row, reverse, "order_id")
+            if order_id is not None and str(order_id).strip():
+                orders.add(str(order_id).strip())
+            else:
+                order_rows += 1
 
-    if not sessions:
-        return {"available": False, "reason": "missing_sessions", "value": None}
-    order_count = len(orders) or order_rows
-    return {
-        "available": True,
-        "reason": None,
-        "value": round((order_count / len(sessions)) * 100, 1),
-    }
+        if sessions:
+            order_count = len(orders) or order_rows
+            return {
+                "available": True,
+                "reason": None,
+                "value": round((order_count / len(sessions)) * 100, 1),
+                "type": "sessions",
+                "basis": "orders_per_session",
+                "label": "Taux de conversion",
+            }
+
+    # If sessions are not available, evaluate customer repeat purchase conversion rate
+    customer_column = resolve_canonical_source_column(
+        "customer_id",
+        prepared.canonical_columns,
+        sample,
+        extra_aliases=_CUSTOMER_ID_FALLBACK_COLUMNS,
+    )
+    has_customer_data = customer_column is not None or "customer_id" in reverse or any(
+        col in sample for col in _CUSTOMER_ID_FALLBACK_COLUMNS
+    )
+    if has_customer_data:
+        customer_orders: dict[str, set[str]] = {}
+        customer_order_rows: dict[str, int] = {}
+        for row in rows:
+            cust = _value(row, reverse, "customer_id")
+            if cust is None or str(cust).strip() == "":
+                continue
+            cid = str(cust).strip()
+            order_id = _value(row, reverse, "order_id")
+            if order_id is not None and str(order_id).strip():
+                customer_orders.setdefault(cid, set()).add(str(order_id).strip())
+            else:
+                customer_order_rows[cid] = customer_order_rows.get(cid, 0) + 1
+
+        total_customers = len(customer_orders) or len(customer_order_rows)
+        if total_customers > 0:
+            if customer_orders:
+                repeat_count = sum(1 for ords in customer_orders.values() if len(ords) >= 2)
+            else:
+                repeat_count = sum(1 for cnt in customer_order_rows.values() if cnt >= 2)
+            repeat_rate = round((repeat_count / total_customers) * 100, 1)
+            return {
+                "available": True,
+                "reason": None,
+                "value": repeat_rate,
+                "type": "repeat_customers",
+                "basis": "repeat_purchase_rate",
+                "label": "Taux de conversion",
+            }
+
+    return {"available": False, "reason": "missing_sessions_or_customers", "value": None}
 
 
 def with_dataset_rows(prepared: PreparedCompanyDataset, rows) -> PreparedCompanyDataset:
@@ -263,6 +306,8 @@ def _as_float(value: Any) -> float | None:
 def parse_business_datetime(value: Any) -> datetime | None:
     if isinstance(value, datetime):
         return value
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
     if value is None or not isinstance(value, str) or not value.strip():
         return None
     normalized = value.strip().replace("Z", "+00:00")
@@ -270,7 +315,25 @@ def parse_business_datetime(value: Any) -> datetime | None:
         return datetime.fromisoformat(normalized)
     except ValueError:
         pass
-    for pattern in ("%Y/%m/%d", "%m/%d/%Y", "%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m-%d-%Y", "%Y%m%d"):
+    for pattern in (
+        "%Y/%m/%d",
+        "%m/%d/%Y",
+        "%d/%m/%Y",
+        "%Y-%m-%d",
+        "%d-%m-%Y",
+        "%m-%d-%Y",
+        "%Y%m%d",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%m/%d/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M:%S",
+        "%Y/%m/%d %H:%M:%S",
+        "%m/%d/%y",
+        "%d/%m/%y",
+        "%b %d, %Y",
+        "%d %b %Y",
+        "%d-%b-%Y",
+    ):
         try:
             return datetime.strptime(normalized, pattern)
         except ValueError:
@@ -395,6 +458,15 @@ def compute_sales_trend(
     revenue_by_period: dict[str, float] = defaultdict(float)
     orders_by_period: dict[str, set[object]] = defaultdict(set)
     row_count_by_period: dict[str, int] = defaultdict(int)
+    customers_by_period: dict[str, set[str]] = defaultdict(set)
+    sessions_by_period: dict[str, set[str]] = defaultdict(set)
+    sample = prepared.rows[0].keys() if prepared.rows else ()
+    session_column = resolve_canonical_source_column(
+        "session_id", prepared.canonical_columns, sample, extra_aliases=_SESSION_ALIASES
+    )
+    has_customer_column = "customer_id" in reverse or any(
+        column in sample for column in _CUSTOMER_ID_FALLBACK_COLUMNS
+    )
 
     for row in rows:
         timestamp = parse_business_datetime(_value(row, reverse, "order_timestamp"))
@@ -412,15 +484,26 @@ def compute_sales_trend(
         if order_id is not None:
             orders_by_period[period].add(order_id)
         row_count_by_period[period] += 1
+        if has_customer_column:
+            customer = _value(row, reverse, "customer_id")
+            if customer is not None and str(customer).strip():
+                customers_by_period[period].add(str(customer).strip())
+        if session_column is not None:
+            session = row.get(session_column)
+            if session not in {None, ""}:
+                sessions_by_period[period].add(str(session).strip())
 
-    points = [
-        {
-            "period": period,
-            "revenue": round(revenue, 2),
-            "orders": len(orders_by_period[period]) or row_count_by_period[period],
-        }
-        for period, revenue in sorted(revenue_by_period.items())
-    ]
+    points = []
+    for period, revenue in sorted(revenue_by_period.items()):
+        order_count = len(orders_by_period[period]) or row_count_by_period[period]
+        point: dict[str, Any] = {"period": period, "revenue": round(revenue, 2), "orders": order_count}
+        # Per-period series exist only when the source really carries the signal; they are never estimated.
+        if has_customer_column:
+            point["customers"] = len(customers_by_period[period]) or None
+        if session_column is not None:
+            sessions = len(sessions_by_period[period])
+            point["conversion_rate"] = round(order_count / sessions * 100, 1) if sessions else None
+        points.append(point)
     for index, point in enumerate(points):
         point["change_percent"] = None
         if index == 0:

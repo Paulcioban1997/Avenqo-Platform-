@@ -24,6 +24,7 @@ import {
   Link2,
 } from "lucide-react";
 import { AvenqoCard, StatusBadge, StatusBadgeType } from "@/components/ui/avenqo-card";
+import { UniversalConnectorCatalogPanel } from "@/components/integrations/universal-connector-catalog-panel";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
@@ -883,7 +884,7 @@ export function IntegrationsHubView() {
               onClick={() => setSelectedCategory(cat.id as ConnectorCategory)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                 selectedCategory === cat.id
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs"
+                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
                   : "bg-slate-100 dark:bg-[#111D3D] text-slate-600 dark:text-[#94A3B8] hover:bg-slate-200/70 dark:hover:bg-[#172652]"
               }`}
             >
@@ -1583,6 +1584,8 @@ export function IntegrationsHubView() {
           </div>
         </div>
       )}
+
+      <UniversalConnectorCatalogPanel />
     </div>
   );
 }

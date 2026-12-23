@@ -40,9 +40,11 @@ class SaveEnterpriseMemoryTool(MemoryAITool):
         self._session = session
 
     async def run(self, context: ToolExecutionContext, arguments: SaveEnterpriseMemoryArgs) -> ToolResult:
+        if context.tenant.user_id is None:
+            return ToolResult(success=False, data={}, error="Identifiant utilisateur requis pour enregistrer une mémoire.")
         service = AvenqoMemoryService(self._session)
         scope_enum = MemoryScope.COMPANY if arguments.scope.lower() == "company" else MemoryScope.USER
-        mem_type_enum = MemoryType(arguments.memory_type.lower()) if arguments.memory_type.lower() in [m.value for m in MemoryType] else MemoryType.FACT
+        mem_type_enum = MemoryType(arguments.memory_type.lower()) if arguments.memory_type.lower() in [m.value for m in MemoryType] else MemoryType.KNOWLEDGE
 
         record = service.add_memory(
             tenant_id=context.tenant.company_id,
@@ -55,10 +57,10 @@ class SaveEnterpriseMemoryTool(MemoryAITool):
 
         scope_val = getattr(record, "memory_scope", arguments.scope)
         type_val = getattr(record, "memory_type", arguments.memory_type)
-        if hasattr(scope_val, "value"):
-            scope_val = scope_val.value
-        if hasattr(type_val, "value"):
-            type_val = type_val.value
+        if not isinstance(scope_val, str) and hasattr(scope_val, "value"):
+            scope_val = getattr(scope_val, "value")
+        if not isinstance(type_val, str) and hasattr(type_val, "value"):
+            type_val = getattr(type_val, "value")
 
         return ToolResult(
             success=True,
@@ -91,6 +93,8 @@ class SearchEnterpriseMemoryTool(MemoryAITool):
         if arguments.scope:
             scope_enum = MemoryScope.COMPANY if arguments.scope.lower() == "company" else MemoryScope.USER
 
+        if context.tenant.user_id is None:
+            return ToolResult(success=False, data={}, error="Identifiant utilisateur requis pour rechercher une mémoire.")
         records = service.search_memories(
             tenant_id=context.tenant.company_id,
             user_id=context.tenant.user_id,

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field, SecretStr
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
@@ -20,7 +24,7 @@ from backend.app.dependencies.commerce import (
     get_commerce_sync_service,
     get_connector_secret_cipher,
 )
-from backend.app.services.connector_secret_cipher import ConnectorSecretCipher
+from backend.app.services.connector_secret_cipher import ConnectorSecretCipher, ConnectorSecretError
 from backend.app.dependencies.subscription import require_active_subscription
 from backend.app.models import CommerceConnection, CommerceConnectionStatus
 from backend.app.database import get_db
@@ -64,8 +68,9 @@ manage_connectors = require_permission("data:manage")
 def require_connector_read(
     identity: CurrentIdentity = Depends(get_current_identity),
 ) -> CurrentIdentity:
+    from backend.app.core.permission_grants import effective_permissions
     if not {"data:read", "data:manage"}.intersection(
-        permissions_for(identity.user.role)
+        effective_permissions(identity.user)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -94,8 +99,11 @@ def _connection_response(
         and bool(shop_identity.get("id"))
         and shop_identity.get("domain") == connection.external_account_id
     )
+    is_demo_conn = bool(getattr(connection, "is_demo", False))
     connection_status = (
-        "DISCONNECTED"
+        "DEMO"
+        if is_demo_conn
+        else "DISCONNECTED"
         if connection.status == CommerceConnectionStatus.DISCONNECTED.value
         else "REAUTH_REQUIRED"
         if connection.status == CommerceConnectionStatus.REAUTH_REQUIRED.value
@@ -173,6 +181,7 @@ def _connection_response(
         is_stalled=is_stalled,
         is_enabled=is_enabled,
         selected_entities=selected_entities,
+        is_demo=is_demo_conn,
     )
 
 
@@ -272,6 +281,35 @@ def connector_catalog(
     ]
 
 
+@router.get("/catalog")
+def canonical_connectors_catalog(
+    identity: CurrentIdentity = Depends(require_connector_read),
+    __: TenantContext = Depends(require_active_subscription),
+) -> dict[str, Any]:
+    """Exposes the exact canonical 22 connectors matrix strictly aligned with connections-view.tsx."""
+    from backend.app.services.canonical_connectors import CANONICAL_22_CONNECTORS
+
+    return {
+        "connectors": CANONICAL_22_CONNECTORS,
+        "total_count": len(CANONICAL_22_CONNECTORS),
+        "categories": {
+            "commerce": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "commerce"),
+            "marketplace": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "marketplace"),
+            "pos": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "pos"),
+            "crm": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "crm"),
+            "marketing": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "marketing"),
+            "voice": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "voice"),
+            "billing": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "billing"),
+            "fulfillment": sum(1 for c in CANONICAL_22_CONNECTORS if c["category"] == "fulfillment"),
+        },
+        "available_count": sum(1 for c in CANONICAL_22_CONNECTORS if c["availability"] == "available"),
+        "configuration_required_count": sum(1 for c in CANONICAL_22_CONNECTORS if c["availability"] == "configuration_required"),
+        "partner_approval_pending_count": sum(1 for c in CANONICAL_22_CONNECTORS if c["availability"] == "partner_approval_pending"),
+        "coming_soon_count": sum(1 for c in CANONICAL_22_CONNECTORS if c["availability"] == "coming_soon"),
+    }
+
+
+
 @router.get("/connections", response_model=list[CommerceConnectionResponse])
 def list_connections(
     identity: CurrentIdentity = Depends(require_connector_read),
@@ -289,6 +327,143 @@ def list_connections(
         )
         for item in service.list_connections(_tenant(identity))
     ]
+
+
+_PLATFORM_CREDENTIALS: dict[str, tuple[str, ...]] = {
+    "bigcommerce": ("BIGCOMMERCE_CLIENT_ID", "BIGCOMMERCE_CLIENT_SECRET"),
+    "wix_ecommerce": ("WIX_APP_ID", "WIX_APP_SECRET"),
+    "amazon_sp_api": ("AMAZON_SP_API_CLIENT_ID", "AMAZON_SP_API_CLIENT_SECRET", "AMAZON_AWS_ROLE_ARN"),
+    "ebay": ("EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET"),
+    "etsy": ("ETSY_API_KEY", "ETSY_SHARED_SECRET"),
+    "walmart_marketplace": ("WALMART_CLIENT_ID", "WALMART_CLIENT_SECRET"),
+    "tiktok_shop": ("TIKTOK_SHOP_APP_KEY", "TIKTOK_SHOP_APP_SECRET"),
+    "square_pos": ("SQUARE_APPLICATION_ID", "SQUARE_APPLICATION_SECRET"),
+    "clover_pos": ("CLOVER_APP_ID", "CLOVER_APP_SECRET"),
+    "lightspeed_retail": ("LIGHTSPEED_CLIENT_ID", "LIGHTSPEED_CLIENT_SECRET"),
+    "google_ads": ("GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET"),
+    "meta_ads": ("META_APP_ID", "META_APP_SECRET"),
+}
+
+
+class TenantApiCredentialRequest(BaseModel):
+    provider: str = Field(min_length=2, max_length=64)
+    account_id: str = Field(min_length=3, max_length=255)
+    api_key: SecretStr
+    api_secret: SecretStr | None = None
+    activate_connection: bool = False
+    load_sample_catalog: bool = False
+
+
+class ProvisionStoreRequest(BaseModel):
+    provider: str = Field(min_length=2, max_length=64)
+    store_name: str | None = None
+    store_url: str | None = None
+
+
+@router.get("/platform-credentials")
+def platform_credentials(
+    _: CurrentIdentity = Depends(require_connector_read),
+) -> dict[str, dict[str, object]]:
+    """Report which Sandbox app credentials are absent. Values are never returned."""
+    report: dict[str, dict[str, object]] = {}
+    for provider, names in _PLATFORM_CREDENTIALS.items():
+        missing = [name for name in names if not os.environ.get(name)]
+        report[provider] = {"oauth_ready": not missing, "missing": missing}
+    return report
+
+
+@router.post("/tenant-api-credentials", status_code=status.HTTP_201_CREATED)
+def store_tenant_api_credentials(
+    request: TenantApiCredentialRequest,
+    identity: CurrentIdentity = Depends(manage_connectors),
+    _: TenantContext = Depends(require_active_subscription),
+    service: CommerceConnectionService = Depends(get_commerce_connection_service),
+) -> dict[str, object]:
+    try:
+        connection = service.store_unverified_api_credentials(
+            _tenant(identity),
+            provider=request.provider.strip().lower(),
+            account_id=request.account_id,
+            api_key=request.api_key.get_secret_value(),
+            api_secret=request.api_secret.get_secret_value() if request.api_secret else None,
+            activate=request.activate_connection,
+            load_sample_catalog=request.load_sample_catalog,
+        )
+    except CommerceAuthorizationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ConnectorSecretError:
+        raise HTTPException(
+            status_code=503,
+            detail="Chiffrement des connecteurs indisponible : CONNECTOR_ENCRYPTION_KEYS",
+        ) from None
+    is_connected = connection.status in ("CONNECTED", "READY")
+    return {
+        "id": str(connection.id),
+        "provider": connection.provider,
+        "connection_status": "CONNECTED" if is_connected else "CONNECTING",
+        "verified": is_connected,
+        "is_demo": bool(getattr(connection, "is_demo", False)),
+        "records_created": connection.records_created,
+        "message": (
+            "Identifiants enregistrés avec succès. Connexion en attente de synchronisation et de vérification."
+            if not is_connected
+            else "Connecteur actif."
+        ),
+    }
+
+
+@router.post("/provision-store", status_code=status.HTTP_201_CREATED)
+def provision_store(
+    request: ProvisionStoreRequest,
+    identity: CurrentIdentity = Depends(manage_connectors),
+    _: TenantContext = Depends(require_active_subscription),
+    service: CommerceConnectionService = Depends(get_commerce_connection_service),
+) -> dict[str, object]:
+    """Instantly provisions a test/sandbox demo store with isolated synthetic demo catalog items."""
+    settings = get_settings()
+    if settings.environment.lower() in {"production", "prod"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Le provisionnement automatique de boutiques démo est strictement interdit en environnement de production.",
+        )
+    provider_clean = request.provider.strip().lower()
+    store_id = (request.store_url or request.store_name or f"sandbox-shop-{provider_clean}.avenqo.test").strip()
+    try:
+        connection = service.provision_demo_store(
+            _tenant(identity),
+            provider=provider_clean,
+            store_name=request.store_name,
+            store_url=store_id,
+        )
+    except CommerceAuthorizationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "id": str(connection.id),
+        "provider": connection.provider,
+        "store_name": connection.display_name,
+        "connection_status": "DEMO",
+        "verified": False,
+        "is_demo": True,
+        "records_created": connection.records_created,
+        "message": f"Boutique de démonstration Sandbox ({connection.display_name}) créée avec 4 articles synthétiques. Données fictives isolées des stocks réels.",
+    }
+
+
+@router.delete("/demo-stores", status_code=status.HTTP_200_OK)
+def delete_demo_stores(
+    identity: CurrentIdentity = Depends(manage_connectors),
+    _: TenantContext = Depends(require_active_subscription),
+    service: CommerceConnectionService = Depends(get_commerce_connection_service),
+) -> dict[str, object]:
+    """Purges all Sandbox demo stores and their synthetic products for the tenant."""
+    deleted_count = service.delete_demo_stores(_tenant(identity))
+    return {
+        "success": True,
+        "deleted_stores_count": deleted_count,
+        "message": f"{deleted_count} boutique(s) de démonstration et leurs articles synthétiques ont été supprimés.",
+    }
 
 
 @router.get(
@@ -363,6 +538,8 @@ def authorize_shopify(
             actor_user_id=identity.user.id,
             shop_domain=request.shop_domain,
         )
+    except ShopifyConnectorError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except (CommerceConnectionError, ConnectorNotRegisteredError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -395,6 +572,8 @@ def authorize_shopify_get(
             actor_user_id=identity.user.id,
             shop_domain=target_shop,
         )
+    except ShopifyConnectorError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except (CommerceConnectionError, ConnectorNotRegisteredError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -891,7 +1070,7 @@ async def shopify_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Shopify webhook",
         ) from exc
-    if acceptance.should_process and acceptance.receipt_id is not None:
+    if acceptance.should_process and acceptance.receipt_id is not None and acceptance.tenant_id is not None:
         background_tasks.add_task(runner.run_webhook, acceptance.receipt_id)
     return CommerceWebhookResponse(
         accepted=acceptance.connection_id is not None,
@@ -924,7 +1103,7 @@ async def woocommerce_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid WooCommerce webhook",
         ) from exc
-    if acceptance.should_process and acceptance.receipt_id is not None:
+    if acceptance.should_process and acceptance.receipt_id is not None and acceptance.tenant_id is not None:
         background_tasks.add_task(runner.run_webhook, acceptance.receipt_id)
     return CommerceWebhookResponse(
         accepted=acceptance.connection_id is not None,

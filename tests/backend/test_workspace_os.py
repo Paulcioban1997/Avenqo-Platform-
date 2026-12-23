@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import secrets
+import time
 import pytest
 from uuid import UUID
 
@@ -43,7 +45,8 @@ def _ready(client, factory, notifier, email, name, modules=(), plan=None):
 
 def test_registry_does_not_advertise_unbuilt_modules():
     assert BUSINESS_MODULES_BY_KEY["appointments"].availability == ModuleAvailability.COMING_SOON
-    assert BUSINESS_MODULES_BY_KEY["hr"].availability == ModuleAvailability.COMING_SOON
+    # HR has a tenant-scoped API and a dedicated RBAC test suite.
+    assert BUSINESS_MODULES_BY_KEY["hr"].availability == ModuleAvailability.AVAILABLE
     assert BUSINESS_MODULES_BY_KEY["ocr"].is_available
     assert BUSINESS_MODULES_BY_KEY["workflow"].is_available
 
@@ -94,11 +97,16 @@ def test_invitation_respects_user_quota(auth_environment, non_sensitive_test_pas
         headers=headers(owner),
         json={"email": "one@example.ca", "job_title": "Reception"},
     )
-    assert first.status_code == 201 and first.json()["token"]
+    assert first.status_code == 201
+    assert first.json()["delivery"] == "email"
+    assert "token" not in first.json()
+    assert "invitation_code" not in first.json()
+    sent = notifier.sent[-1][2]
+    token = re.search(r"/join\?token=(\S+)", sent).group(1)
     accepted = client.post(
         "/api/v1/workspace/invitations/accept",
         json={
-            "token": first.json()["token"],
+            "token": token,
             "first_name": "Sam",
             "last_name": "Lee",
             "password": non_sensitive_test_password,
@@ -274,6 +282,8 @@ def test_marketplace_marks_etsy_partner_approval_and_outlook_available(auth_envi
     assert etsy["availability"] == "partner_approval_pending"
     assert outlook["availability"] == "available"
     assert next(item for item in catalog["connectors"] if item["key"] == "shopify")["availability"] == "available"
+    for key in ("adobe_commerce", "squarespace_commerce", "prestashop", "shipstation"):
+        assert next(item for item in catalog["connectors"] if item["key"] == key)["availability"] == "coming_soon"
 
 
 def test_mfa_enroll_confirm_and_login(auth_environment, non_sensitive_test_password):
@@ -299,9 +309,14 @@ def test_mfa_enroll_confirm_and_login(auth_environment, non_sensitive_test_passw
     blocked = client.post("/api/v1/auth/login", json={"email": "mfa@example.ca", "password": non_sensitive_test_password})
     assert blocked.status_code == 401
     assert blocked.json()["error"]["code"] == "mfa_required"
+    # Confirm consumes the current TOTP counter; login must use the next step.
     allowed = client.post(
         "/api/v1/auth/login",
-        json={"email": "mfa@example.ca", "password": non_sensitive_test_password, "otp": totp_code(secret)},
+        json={
+            "email": "mfa@example.ca",
+            "password": non_sensitive_test_password,
+            "otp": totp_code(secret, for_time=int(time.time()) + 30),
+        },
     )
     assert allowed.status_code == 200
     recovered = client.post(
@@ -353,3 +368,4 @@ def test_onboarding_draft_and_progress(auth_environment):
     assert draft.json()["current_step"] == "modules"
     assert draft.json()["progress_percent"] >= 20
     assert any(item["key"] == "sector" and item["done"] for item in draft.json()["checklist"])
+

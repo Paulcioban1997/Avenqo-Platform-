@@ -14,7 +14,6 @@ const VALID_TABS: readonly RetailSubTab[] = [
   "products",
   "customers",
   "inventory",
-  "forecasts",
   "anomalies",
   "recommendations",
 ];

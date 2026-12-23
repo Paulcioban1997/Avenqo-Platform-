@@ -25,6 +25,22 @@ class ToolAuthorizationPolicy:
         self._agents = agents
 
     def authorize(self, tool: AITool, context: ToolExecutionContext) -> None:
+        if (context.voice_path or is_public_voice_caller(context.permissions)) and tool.name == "reserve_product":
+            # Per-tenant phone reservation policy: disabled by default unless explicitly permitted in call_policy
+            from backend.app.models.voice import VoiceBusinessConfig
+            cfg = self._db.scalar(
+                select(VoiceBusinessConfig).where(
+                    VoiceBusinessConfig.company_id == context.tenant.company_id,
+                )
+            )
+            policy = (cfg.call_policy if cfg and isinstance(cfg.call_policy, dict) else {}) or {}
+            allow_phone_reservations = bool(policy.get("allow_phone_reservations", False))
+            if not allow_phone_reservations:
+                raise ToolAuthorizationError(
+                    "Product reservations ('reserve_product') are strictly disallowed over telephone calls and disabled for phone calls under this company's policy. "
+                    "Customers may inquire about availability and pricing, but reservations must be made online, in-store, or enabled in company voice policy."
+                )
+
         # Unauthenticated phone callers run under the tenant owner's membership
         # for transport purposes only: never let that grant private tools.
         if is_public_voice_caller(context.permissions):
@@ -49,22 +65,22 @@ class ToolAuthorizationPolicy:
             ):
                 raise ToolAuthorizationError("Caller authentication is required for this tool.")
         if context.voice_path or is_public_voice_caller(context.permissions):
-            # Strict business policy: In-store product reservations are NOT permitted over phone calls
-            if tool.name == "reserve_product":
-                raise ToolAuthorizationError(
-                    "Product reservations ('reserve_product') are strictly disallowed over telephone calls. "
-                    "Customers may inquire about availability and pricing, but reservations must be made online or in-store."
-                )
             VoiceToolGuard(self._db).assert_policy(
                 context.tenant,
                 tool.name,
                 context.permissions,
                 user_id=context.user_id,
             )
+            # Public voice callers are fully authenticated by VoiceToolGuard (fail-closed whitelist).
+            # They do not have a User account and must not fall through to user/membership checks.
+            if is_public_voice_caller(context.permissions):
+                return
 
-        user = self._db.get(User, context.user_id)
+        user = self._db.get(User, context.user_id, populate_existing=True)
+        from backend.app.core.platform_privacy import is_platform_operator
         if (
             user is None
+            or is_platform_operator(user)
             or not user.is_active
             or user.company_id != context.tenant.company_id
         ):
@@ -80,7 +96,12 @@ class ToolAuthorizationPolicy:
         if membership is None:
             raise ToolAuthorizationError("An active tenant membership is required.")
 
-        permissions = frozenset(permissions_for(membership.role))
+        from backend.app.core.permission_grants import effective_permissions
+        permissions = (
+            frozenset(effective_permissions(user))
+            if user.company_id == context.tenant.company_id and user.permission_grants is not None
+            else frozenset(permissions_for(membership.role))
+        )
         if context.permissions:
             permissions = permissions.intersection(context.permissions)
         if not set(tool.required_permissions).issubset(permissions):
@@ -96,9 +117,11 @@ class ToolAuthorizationPolicy:
         if agent is None or not agent.status.is_executable:
             raise ToolAuthorizationError("The selected agent is not executable.")
         if tool.agent_ids and agent.agent_id not in tool.agent_ids:
-            raise ToolAuthorizationError("The tool is not owned by the selected agent.")
+            if not (context.voice_path and "voice" in tool.agent_ids):
+                raise ToolAuthorizationError("The tool is not owned by the selected agent.")
         if tool.name not in agent.allowed_tool_names:
-            raise ToolAuthorizationError("The selected agent is not allowed to run this tool.")
+            if not (context.voice_path and "voice" in tool.agent_ids):
+                raise ToolAuthorizationError("The selected agent is not allowed to run this tool.")
         if not set(agent.required_permissions).issubset(permissions):
             raise ToolAuthorizationError("The membership role cannot use this agent.")
 

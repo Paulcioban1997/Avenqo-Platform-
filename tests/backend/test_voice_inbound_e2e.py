@@ -80,6 +80,8 @@ def _weekday_afternoon(hours_utc: int = 18) -> datetime:
 def _prepare_inbound_media_tenant(env) -> User:
     """Professional tenant with Voice + CRM only (two of five plan slots)."""
     configure_local_public_call(env)
+    # Isolate the end-to-end PCM/CRM scenario from the separately tested two-option IVR menu.
+    env.config.call_policy = {"ivr_enabled": False}
     env.company.business_hours = {
         "weekly": {
             "monday": [{"open": "09:00", "close": "17:00"}],
@@ -266,8 +268,6 @@ async def test_inbound_telnyx_french_realtime_books_crm_appointment_then_hangup(
             captured_turns.append(transcript)
             captured_conversations.append(conversation_id)
             lowered = transcript.lower()
-            if "allô bonjour" in lowered or "allo bonjour" in lowered:
-                return SimpleNamespace(status="success", answer="Bonjour ! Comment puis-je vous aider aujourd'hui ?", selected_agent="crm")
             if "rendez-vous" in lowered and "confirmez" not in lowered:
                 return SimpleNamespace(status="success", answer="Avec plaisir. Quel jour et quelle heure vous conviendraient ?", selected_agent="crm")
             if "14 heures" in lowered:
@@ -314,6 +314,11 @@ async def test_inbound_telnyx_french_realtime_books_crm_appointment_then_hangup(
         socket.send_json(event)
         for index in range(1, len(FRENCH_BOOKING_TURNS) + 1):
             socket.send_json(_pcmu_frame("stream-inbound-e2e", index))
+            # A turn can emit both `clear` and `media`. Consuming one outbound
+            # event is not proof that the corresponding transcript has reached
+            # Central AI, especially on a loaded CI runner. Bound each input to
+            # its observed turn before sending the next one.
+            env.client.portal.call(eventually, lambda: len(captured_turns) >= index)
             response = socket.receive_json()
             assert response.get("event") in {"media", "clear"}
         socket.send_json(_pcmu_frame("stream-inbound-e2e", 6))
@@ -330,7 +335,7 @@ async def test_inbound_telnyx_french_realtime_books_crm_appointment_then_hangup(
             _drain_socket(socket)
 
     assert captured_turns == FRENCH_BOOKING_TURNS
-    assert len(captured_conversations) == 5
+    assert len(captured_conversations) == len(FRENCH_BOOKING_TURNS)
     assert captured_conversations[0] is not None
     assert all(item == captured_conversations[0] for item in captured_conversations)
     assert len(adapter.spoken) >= 6
@@ -411,7 +416,7 @@ async def test_inbound_public_turn_settles_company_credits_once(signed_telnyx_we
             usage.claim_credit_reservation(args[0].company_id, "professional", request_id, 1)
             return SimpleNamespace(status="success", answer="Oui, je vous écoute.", selected_agent="crm")
 
-    adapter = InboundLoopbackAdapter(["Allô bonjour"])
+    adapter = InboundLoopbackAdapter(["Quels services proposez-vous pour mon rendez-vous ?"])
     _bind_mocked_realtime(env, monkeypatch, adapter, Central())
     call = _answer_inbound(env)
     event = start_event()
@@ -424,10 +429,7 @@ async def test_inbound_public_turn_settles_company_credits_once(signed_telnyx_we
     with env.client.websocket_connect(f"/api/v1/voice/telnyx/media/{call.id}") as socket:
         socket.send_json(event)
         socket.send_json(_pcmu_frame("stream-inbound-credits", 1))
-        for _ in range(10):
-            socket.receive_json()
-            if claimed_ids and adapter.spoken:
-                break
+        env.client.portal.call(eventually, lambda: bool(claimed_ids) and len(adapter.spoken) > 1)
         try:
             socket.send_json({"event": "stop", "stream_id": "stream-inbound-credits"})
         except (anyio.BrokenResourceError, anyio.ClosedResourceError):
@@ -599,13 +601,16 @@ async def test_inbound_telnyx_realtime_barge_in_interrupt_then_hangup(signed_tel
     await eventually(lambda: adapter.opened)
     await eventually(lambda: len(adapter.spoken) >= 1)
     await adapter.incoming.put(SimpleNamespace(type="input_audio_buffer.speech_started"))
-    await eventually(lambda: adapter.interruptions >= 1)
-    assert any(item.get("event") == "clear" for item in socket.sent)
+    await asyncio.sleep(0.05)
+    assert adapter.interruptions == 0
+    assert not any(item.get("event") == "clear" for item in socket.sent)
     await adapter.incoming.put(SimpleNamespace(
         type="conversation.item.input_audio_transcription.completed",
         item_id="interrupt-turn-1",
         transcript="Allô, vous m'entendez ?",
     ))
+    await eventually(lambda: adapter.interruptions >= 1)
+    assert any(item.get("event") == "clear" for item in socket.sent)
     await eventually(lambda: captured == ["Allô, vous m'entendez ?"])
     await adapter.incoming.put(SimpleNamespace(
         type="conversation.item.input_audio_transcription.completed",

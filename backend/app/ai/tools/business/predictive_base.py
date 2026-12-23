@@ -27,6 +27,7 @@ modèle/de la donnée tenant (`StalePredictionError`, voir
 from __future__ import annotations
 
 from abc import abstractmethod
+from typing import Any
 
 from backend.app.ai.tools.base import RetailAITool, ToolArguments
 from backend.app.ai.tools.contracts import ToolExecutionContext, ToolResult
@@ -62,7 +63,7 @@ class PredictiveAITool(RetailAITool):
     evaluate_freshness_flag: bool = True
 
     @abstractmethod
-    async def build_prediction(self, context: ToolExecutionContext, arguments: ToolArguments) -> ToolResult:
+    async def build_prediction(self, context: ToolExecutionContext, arguments: Any) -> ToolResult:
         raise NotImplementedError
 
     async def run(self, context: ToolExecutionContext, arguments: ToolArguments) -> ToolResult:

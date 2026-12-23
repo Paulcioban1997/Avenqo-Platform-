@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -66,9 +66,9 @@ def build_connector_snapshot_rows(
 
     content = CommerceSyncService(
         session,
-        _UnusedCollaborator(),
-        _UnusedCollaborator(),
-        _UnusedCollaborator(),
+        cast(Any, _UnusedCollaborator()),
+        cast(Any, _UnusedCollaborator()),
+        cast(Any, _UnusedCollaborator()),
     ).build_retail_snapshot(tenant, connection)
     if not content:
         return []
@@ -139,8 +139,8 @@ def try_restore_connector_retail_dataset(
 
         return CommerceSyncService(
             session,
-            _UnusedCollaborator(),
-            _UnusedCollaborator(),
+            cast(Any, _UnusedCollaborator()),
+            cast(Any, _UnusedCollaborator()),
             ingestion,
         ).ensure_retail_snapshot(tenant, connection)
     except Exception:

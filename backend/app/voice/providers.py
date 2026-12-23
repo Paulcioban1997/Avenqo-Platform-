@@ -153,6 +153,22 @@ class RetellVoiceProvider:
         )
 
 
+class TelnyxCallEndedError(httpx.HTTPStatusError, RuntimeError):
+    """Raised when Telnyx returns HTTP 422 with code 90018 (Call has already ended)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        request: httpx.Request | None = None,
+        response: httpx.Response | None = None,
+    ) -> None:
+        if request is not None and response is not None:
+            httpx.HTTPStatusError.__init__(self, message, request=request, response=response)
+        else:
+            RuntimeError.__init__(self, message)
+
+
 class TelnyxClient:
     """Minimal call-control and SMS client; no credential is persisted in tenant config."""
 
@@ -297,8 +313,9 @@ class TelnyxClient:
     async def gather_pin(self, call_control_id: str, *, command_id: str, client_state: str) -> None:
         await self._request("POST", f"/calls/{call_control_id}/actions/gather", json={
             "command_id": command_id, "client_state": _ensure_base64_client_state(client_state) or "",
-            "minimum_digits": 6, "maximum_digits": 12, "maximum_tries": 1,
-            "terminating_digit": "#", "valid_digits": "0123456789", "timeout_millis": 30000,
+            "minimum_digits": 1, "maximum_digits": 12, "maximum_tries": 1,
+            "terminating_digit": "#", "valid_digits": "0123456789*#", "timeout_millis": 30000,
+            "inter_digit_timeout_millis": 5000,
         })
 
     async def transfer_call(self, call_control_id: str, destination: str, caller_id: str | None = None, *, command_id: str | None = None, call_reference: str | None = None) -> None:
@@ -422,5 +439,23 @@ class TelnyxClient:
                 method, _CALL_PATH.sub("/calls/{call_control_id}/", path.split("?")[0]),
                 telnyx_error_summary(response),
             )
+            if response.status_code == 422:
+                try:
+                    err_json = response.json()
+                    errors = err_json.get("errors", [])
+                    for err in errors:
+                        code = str(err.get("code") or "")
+                        title = str(err.get("title") or "").lower()
+                        detail = str(err.get("detail") or "").lower()
+                        if code == "90018" or "already ended" in title or "already ended" in detail:
+                            raise TelnyxCallEndedError(
+                                "Telnyx call has already ended (code 90018)",
+                                request=response.request,
+                                response=response,
+                            )
+                except TelnyxCallEndedError:
+                    raise
+                except Exception:
+                    pass
         response.raise_for_status()
         return response.json() if response.content else {}

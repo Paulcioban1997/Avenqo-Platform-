@@ -63,6 +63,8 @@ class DashboardTrendPointResponse(BaseModel):
     revenue: float
     orders: int
     change_percent: float | None = None
+    customers: int | None = None
+    conversion_rate: float | None = None
 
 
 class DashboardTrendResponse(BaseModel):
@@ -86,6 +88,32 @@ class DashboardConversionResponse(BaseModel):
     available: bool = False
     reason: str | None = None
     value: float | None = None
+    type: str | None = None
+    basis: str | None = None
+    label: str | None = None
+
+
+class DashboardSectorResponse(BaseModel):
+    sector_code: str
+    name_fr: str
+    name_en: str
+    retail_metrics: bool = True
+    enabled_modules: list[str] = Field(default_factory=list)
+    company_sector_code: str | None = None
+    source_scope: str | None = None
+    source_detected: bool = False
+
+
+class DashboardSourceScopeResponse(BaseModel):
+    mode: str
+    code: str | None = None
+    is_consolidated: bool = False
+    label_fr: str | None = None
+    label_en: str | None = None
+    source_type: str | None = None
+    source_id: str | None = None
+    source_name: str | None = None
+    dataset_ids: list[str] = Field(default_factory=list)
 
 
 class TenantDashboardResponse(BaseModel):
@@ -95,6 +123,11 @@ class TenantDashboardResponse(BaseModel):
     period: DashboardPeriodResponse
     capabilities: list[str]
     kpis: list[DashboardKPIResponse]
+    visible_kpis: list[dict[str, Any]] = Field(default_factory=list)
+    kpi_library: list[dict[str, Any]] = Field(default_factory=list)
+    preferences: dict[str, Any] = Field(default_factory=dict)
+    presets_available: list[dict[str, Any]] = Field(default_factory=list)
+    data_date_span: dict[str, str | None] = Field(default_factory=dict)
     metrics: list[dict[str, Any]] = Field(default_factory=list)
     data_freshness: dict[str, Any] = Field(default_factory=dict)
     priorities: list[DashboardPriorityResponse]
@@ -104,3 +137,8 @@ class TenantDashboardResponse(BaseModel):
     conversion: DashboardConversionResponse = Field(default_factory=DashboardConversionResponse)
     connections: DashboardConnectionsResponse
     recent_activity: list[DashboardActivityResponse]
+    sector: DashboardSectorResponse | None = None
+    source_scope: DashboardSourceScopeResponse | None = None
+    source_profiles: list[dict[str, Any]] = Field(default_factory=list)
+    source_module_bridge: dict[str, Any] = Field(default_factory=dict)
+    company_sector_profile: dict[str, Any] | None = None

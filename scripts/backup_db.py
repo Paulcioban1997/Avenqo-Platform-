@@ -22,6 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from backend.app.core.logging import configure_logging
 from backend.app.services.backup_service import (
     BackupEnvironmentError,
     BackupService,
@@ -129,6 +130,7 @@ def _load_backup_settings() -> BackupRuntimeSettings:
 
 
 def main() -> None:
+    configure_logging(os.getenv("LOG_LEVEL", "INFO"))
     settings = _load_backup_settings()
     # Diagnostic SAFE : ne journalise jamais DATABASE_URL car elle contient des secrets.
     scheme = database_scheme(settings.database_url)

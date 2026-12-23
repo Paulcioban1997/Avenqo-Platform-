@@ -3,12 +3,14 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import json
 import re
 from types import SimpleNamespace
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 import jwt
 import httpx
+import anyio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -469,6 +471,10 @@ def test_unknown_to_verified_staff_full_signed_dtmf_path(signed_telnyx_webhook, 
     from backend.app.models import VoiceCall, VoiceAuthSession, VoiceCallerCredential, VoiceBusinessConfig
     env = signed_telnyx_webhook
     configure_local_public_call(env)
+    # Exercise the older public-to-verified-staff flow with an explicitly disabled IVR.
+    # The universal employee/customer keypad menu is covered by dedicated IVR tests.
+    env.config.call_policy = {"ivr_enabled": False}
+    env.session.commit()
     secret = "907182"
     user = User(company_id=env.company.id, first_name="Staff", last_name="Test", email="staff-inbound@example.com",
         password_hash="test", phone="+15145550123", role=role, is_active=True)
@@ -543,7 +549,9 @@ def test_unknown_to_verified_staff_full_signed_dtmf_path(signed_telnyx_webhook, 
         socket.send_json({**frame, "media": {**frame["media"], "chunk": "2"}})
         result = env.send(env.event("call.gather.ended", digits=secret if correct else "102938", client_state=challenge))
         assert result.json()["authenticated"] is correct and secret not in result.text
-        env.client.portal.call(eventually, lambda: any(("réussie" if correct else "refusée") in text for text in adapter.spoken))
+        expected_prompt = "réussie" if correct else "Vous êtes en mode accueil public"
+        env.client.portal.call(eventually, lambda: any(expected_prompt in text for text in adapter.spoken))
+        assert not any("Nombre maximal" in text for text in adapter.spoken)
         assert central.calls == [] and len(adapter.audio) == 1
         if correct:
             env.client.portal.call(asyncio.sleep, 0.3)
@@ -582,6 +590,24 @@ async def eventually(predicate):
     await asyncio.wait_for(wait(), timeout=3)
 
 
+def acknowledge_playback(socket, stream_id):
+    async def receive_playback():
+        heard_audio = False
+        with anyio.fail_after(5):
+            while True:
+                frame = await socket._send_rx.receive()
+                assert frame["type"] == "websocket.send"
+                event = json.loads(frame["text"])
+                if event.get("event") == "mark":
+                    assert heard_audio
+                    return event["mark"]
+                assert event.get("event") in {"clear", "media"}
+                heard_audio = heard_audio or event.get("event") == "media"
+
+    marker = socket.portal.call(receive_playback)
+    socket.send_json({"event": "mark", "stream_id": stream_id, "mark": marker})
+
+
 @pytest.mark.asyncio
 async def test_media_bridge_roundtrip_barge_in_dtmf_and_duplicate_frames():
     socket = FakeMediaSocket()
@@ -617,12 +643,14 @@ async def test_media_bridge_roundtrip_barge_in_dtmf_and_duplicate_frames():
     await adapter.incoming.put(delta)
     await until(lambda: any(event["event"] == "media" for event in socket.sent))
     assert calls == [("turn-test", "Summarize sales [REDACTED]")]
+    # Ordinary DTMF interrupts playback outside the separate secure PIN flow.
     await socket.incoming.put({"event": "dtmf", "stream_id": "stream-test", "dtmf": {"digit": "6"}})
-    await until(lambda: adapter.cleared_input == 1)
+    await eventually(lambda: socket.sent[-1] == {"event": "clear"})
     await adapter.incoming.put(delta)
     await socket.incoming.put({**frame, "media": {**frame["media"], "chunk": "2"}})
-    await until(lambda: bridge._last_chunk == 2)
-    assert len(adapter.audio) == 1 and bridge.input_paused
+    await eventually(lambda: len(adapter.audio) == 2)
+    assert not bridge.input_paused
+    assert adapter.cleared_input == 0
     assert socket.sent[-1] == {"event": "clear"}
     assert "654321" not in str(calls) + str(adapter.spoken) + str(socket.sent)
     await socket.incoming.put({"event": "stop", "stream_id": "stream-test"})
@@ -655,7 +683,8 @@ async def test_media_bridge_fails_closed_before_provider_open(invalid):
 
 
 @pytest.mark.asyncio
-async def test_media_bridge_background_central_failure_closes_provider():
+async def test_media_bridge_background_central_failure_speaks_safe_recovery_then_closes_on_stop():
+    """A transient Central AI failure must not strand callers in silence."""
     socket = FakeMediaSocket(); adapter = FakeAudioAdapter()
 
     async def validate(_event):
@@ -671,14 +700,24 @@ async def test_media_bridge_background_central_failure_closes_provider():
     await socket.incoming.put(start_event())
     running = asyncio.create_task(bridge.run())
     await until(lambda: adapter.opened)
-    await adapter.incoming.put(SimpleNamespace(type="conversation.item.input_audio_transcription.completed", item_id="failing-turn", transcript="Sales"))
-    with pytest.raises(RuntimeError, match="simulated-central-failure"):
-        await asyncio.wait_for(running, timeout=2)
-    assert adapter.closed and adapter.spoken == []
+    await adapter.incoming.put(SimpleNamespace(
+        type="conversation.item.input_audio_transcription.completed",
+        item_id="failing-turn", transcript="Sales",
+    ))
+    await eventually(lambda: bool(adapter.spoken))
+    assert "technical error" in adapter.spoken[0].lower()
+    assert "simulated-central-failure" not in adapter.spoken[0]
+    assert not adapter.closed
+    await socket.incoming.put({"event": "stop", "stream_id": "stream-test"})
+    await asyncio.wait_for(running, timeout=2)
+    assert adapter.closed
 
 
 @pytest.mark.asyncio
-async def test_barge_in_discards_stale_speech_without_cancelling_business_execution():
+@pytest.mark.parametrize("mutates", [False, True])
+async def test_barge_in_discards_stale_speech_and_preserves_only_authorized_mutations(mutates):
+    from backend.app.ai.tools.idempotency import tool_mutation_state
+
     socket = FakeMediaSocket(); adapter = FakeAudioAdapter()
     entered = asyncio.Event(); release = asyncio.Event(); completed = []
 
@@ -690,6 +729,9 @@ async def test_barge_in_discards_stale_speech_without_cancelling_business_execut
 
     async def execute(item_id, transcript):
         if item_id == "slow-turn":
+            state = tool_mutation_state.get()
+            assert state is not None
+            state.in_progress = int(mutates)
             entered.set()
             await release.wait()
         completed.append(item_id)
@@ -704,12 +746,15 @@ async def test_barge_in_discards_stale_speech_without_cancelling_business_execut
     await adapter.incoming.put(SimpleNamespace(type="input_audio_buffer.speech_started"))
     await asyncio.sleep(0.05)
     assert bridge.epoch == 0
-    await adapter.incoming.put(SimpleNamespace(type="conversation.item.input_audio_transcription.completed", item_id="new-turn", transcript="New answer"))
-    await until(lambda: bridge.epoch == 1)
-    release.set()
-    await until(lambda: bool(adapter.spoken))
-    assert completed == ["slow-turn", "new-turn"]
-    assert adapter.spoken == ["New answer"]
+    correction = "Wait, I meant the new answer."
+    await adapter.incoming.put(SimpleNamespace(type="conversation.item.input_audio_transcription.completed", item_id="new-turn", transcript=correction))
+    await eventually(lambda: bridge.epoch == 1)
+    if mutates:
+        assert completed == []
+        release.set()
+    await eventually(lambda: bool(adapter.spoken))
+    assert completed == (["slow-turn", "new-turn"] if mutates else ["new-turn"])
+    assert adapter.spoken == [correction]
     assert adapter.interruptions == 0
     assert not any(event.get("event") == "clear" for event in socket.sent)
     await socket.incoming.put({"event": "stop", "stream_id": "stream-test"})
@@ -862,7 +907,7 @@ def test_media_endpoint_full_roundtrip_uses_phone_identity_and_existing_ledger(a
     assert "654321" not in str(central.calls) + str(central.usage_service.settlements)
 
 
-@pytest.mark.parametrize("denial", ["disabled", "invalid_ticket", "oversized", "central_error", "unsupported_locale", "quota"])
+@pytest.mark.parametrize("denial", ["disabled", "invalid_ticket", "oversized", "unsupported_locale", "quota"])
 def test_media_endpoint_closes_safely_on_denial(authorized_media_call, monkeypatch, denial):
     env = authorized_media_call
     state = issue_media_client_state(env.db, env.settings, env.call.id)
@@ -888,6 +933,28 @@ def test_media_endpoint_closes_safely_on_denial(authorized_media_call, monkeypat
         assert closed.value.code == {"disabled": 4403, "invalid_ticket": 4403, "oversized": 4400, "central_error": 1011, "unsupported_locale": 4403, "quota": 4403}[denial]
     if denial != "central_error":
         assert not adapter.opened and central.calls == []
+
+
+def test_media_endpoint_central_error_speaks_safe_recovery(authorized_media_call, monkeypatch):
+    """Server-side failures are spoken as a safe recovery prompt, not swallowed or leaked."""
+    env = authorized_media_call
+    state = issue_media_client_state(env.db, env.settings, env.call.id)
+    app, adapter, central = media_test_app(env, monkeypatch, fail_central=True)
+    event = start_event()
+    event["start"].update(to=env.config.telnyx_phone_number, client_state=state)
+    with TestClient(app) as client:
+        with client.websocket_connect(f"/api/v1/voice/telnyx/media/{env.call.id}") as socket:
+            socket.send_json(event)
+            socket.send_json({"event": "media", "stream_id": "stream-test", "media": {
+                "track": "inbound", "chunk": "1", "payload": base64.b64encode(b"\xff" * 160).decode()}})
+            response = socket.receive_json()
+            assert response["event"] == "media"
+            socket.send_json({"event": "stop", "stream_id": "stream-test"})
+            with pytest.raises(WebSocketDisconnect):
+                socket.receive_json()
+    assert adapter.spoken
+    assert "provider-secret-must-never-be-returned" not in adapter.spoken[0]
+    assert "technical error" in adapter.spoken[0].lower() or "erreur technique" in adapter.spoken[0].lower()
 
 
 # =====================================================================
@@ -1676,6 +1743,12 @@ async def test_multi_turn_conversation_and_interruption_barge_in():
         assert turn_answers[0] == ("turn-1", "Allô")
         await eventually(lambda: len(adapter.spoken) == 1)
         assert "Reponse a: Allô" in adapter.spoken[0]
+        # This unit test runs the turn executor without the provider event
+        # loop. Simulate consumption of the first response before turn two.
+        bridge._pending_speech.clear()
+        bridge.pending_epoch = None
+
+        await eventually(lambda: bridge._current_turn_task is None)
 
         # TURN 2: Multi-turn continuation - user says "J'aimerais prendre un rendez-vous"
         await bridge._turns.put(("turn-2", "J'aimerais prendre un rendez-vous", bridge.epoch))
@@ -1873,13 +1946,13 @@ async def test_realistic_end_to_end_pcmu_frames_multi_turn_and_benign_cancel_err
     await adapter.incoming.put(SimpleNamespace(
         type="conversation.item.input_audio_transcription.completed",
         item_id="item-turn-1",
-        transcript="Allô bonjour"
+        transcript="Est-ce que vous êtes ouverts samedi ?"
     ))
 
     await eventually(lambda: len(turn_transcripts) == 1)
-    assert turn_transcripts[0] == "Allô bonjour"
+    assert turn_transcripts[0] == "Est-ce que vous êtes ouverts samedi ?"
     await eventually(lambda: len(adapter.spoken_texts) == 2)
-    assert "Reponse pour: Allô bonjour" in adapter.spoken_texts[1]
+    assert "Reponse pour: Est-ce que vous êtes ouverts samedi" in adapter.spoken_texts[1]
     assert bridge.telemetry["speech_detected"] is True
     assert bridge.telemetry["transcription_received"] is True
 
@@ -2062,6 +2135,7 @@ async def test_public_caller_natural_multi_turn_crm_appointment_preserves_conver
             socket.send_json(start_payload)
 
             # Send audio frames for 5 turns and receive responses
+            acknowledge_playback(socket, "stream-public-multi")
             for i in range(1, 6):
                 socket.send_json({
                     "event": "media",
@@ -2072,32 +2146,30 @@ async def test_public_caller_natural_multi_turn_crm_appointment_preserves_conver
                         "payload": base64.b64encode(b"\xff" * 160).decode(),
                     },
                 })
-                # Receive outbound audio response frame
-                resp = socket.receive_json()
-                assert resp.get("event") == "media"
+                acknowledge_playback(socket, "stream-public-multi")
 
             socket.send_json({"event": "stop", "stream_id": "stream-public-multi"})
             from tests.backend.test_voice_inbound_e2e import _drain_socket
             _drain_socket(socket)
 
-    # Verify all 5 conversational turns were executed by Central AI
-    assert len(captured_turns) == 5
-    assert captured_turns[0] == "Bonjour"
-    assert captured_turns[1] == "Je voudrais prendre un rendez-vous"
-    assert captured_turns[2] == "Demain vers 14 heures"
-    assert captured_turns[3] == "Oui, ça me convient"
-    assert captured_turns[4] == "Quels sont vos horaires d'ouverture ?"
-
-    # Verify that conversation_id is persistent across all 5 turns
-    assert len(captured_conversations) == 5
+    # A caller greeting is a real turn, separate from the initial company greeting.
+    assert captured_turns == [
+        "Bonjour",
+        "Je voudrais prendre un rendez-vous",
+        "Demain vers 14 heures",
+        "Oui, ça me convient",
+        "Quels sont vos horaires d'ouverture ?",
+    ]
+    assert len(captured_conversations) == len(captured_turns)
     first_conv_id = captured_conversations[0]
     assert first_conv_id is not None
     assert all(c_id == first_conv_id for c_id in captured_conversations)
 
-    # Verify spoken responses are natural and follow the dialogue context (initial greeting + 5 turns)
-    assert len(adapter.spoken) == 6
+    # One initial greeting and one response for every caller turn.
+    assert len(adapter.spoken) == len(captured_turns) + 1
     assert "Voice Test Shop" in adapter.spoken[0]
-    assert "Comment puis-je vous aider" in adapter.spoken[1]
+    assert "Comment puis-je vous aider" in adapter.spoken[0]
+    assert "Bonjour" in adapter.spoken[1]
     assert "rendez-vous" in adapter.spoken[2]
     assert "14h00" in adapter.spoken[3]
     assert "confirmé" in adapter.spoken[4]
@@ -2222,7 +2294,7 @@ async def test_public_caller_natural_10_turn_canadian_french_conversation(author
     env.db.commit()
 
     ten_turn_phrases = [
-        "Allô bonjour !",
+        "Quel service recommandez-vous pour une première consultation ?",
         "J'aimerais prendre un rendez-vous pour un service s'il vous plaît.",
         "Est-ce que vous avez de la place demain après-midi ?",
         "Vers 14 heures, est-ce que c'est libre ?",
@@ -2283,7 +2355,7 @@ async def test_public_caller_natural_10_turn_canadian_french_conversation(author
             transcript = args[3]
             captured_turns.append(transcript)
             captured_conversations.append(conv_id)
-            if "allô bonjour" in transcript.lower():
+            if "première consultation" in transcript.lower():
                 ans = "Bonjour ! Comment puis-je vous aider aujourd'hui ?"
             elif "prendre un rendez-vous" in transcript.lower():
                 ans = "Avec plaisir ! Quel jour vous conviendrait le mieux ?"
@@ -2335,6 +2407,7 @@ async def test_public_caller_natural_10_turn_canadian_french_conversation(author
             socket.send_json(start_payload)
 
             # Send audio frames for 10 turns and receive responses
+            acknowledge_playback(socket, "stream-public-10turn")
             for i in range(1, 11):
                 socket.send_json({
                     "event": "media",
@@ -2345,13 +2418,12 @@ async def test_public_caller_natural_10_turn_canadian_french_conversation(author
                         "payload": base64.b64encode(b"\xff" * 160).decode(),
                     },
                 })
-                resp = socket.receive_json()
-                assert resp.get("event") == "media"
+                client.portal.call(eventually, lambda: len(adapter.spoken) >= i + 1)
+                acknowledge_playback(socket, "stream-public-10turn")
 
             socket.send_json({"event": "stop", "stream_id": "stream-public-10turn"})
-            with pytest.raises(WebSocketDisconnect):
-                while True:
-                    socket.receive_json()
+            from tests.backend.test_voice_inbound_e2e import _drain_socket
+            _drain_socket(socket)
 
     # All ten inputs are questions; the last asks for the business address.
     assert captured_turns == ten_turn_phrases
@@ -2373,3 +2445,45 @@ async def test_public_caller_natural_10_turn_canadian_french_conversation(author
 
 
 
+
+
+
+@pytest.mark.asyncio
+async def test_pin_collection_digits_do_not_interrupt_or_forward_audio():
+    socket = FakeMediaSocket()
+    adapter = FakeAudioAdapter()
+
+    async def noop(*_args):
+        return None
+
+    async def execute(*_args):
+        raise AssertionError("PIN collection must not dispatch a business turn")
+
+    bridge = TelnyxMediaBridge(
+        socket, adapter, locale="en", validate_start=noop,
+        authorize=noop, execute_turn=execute,
+    )
+    await socket.incoming.put(start_event())
+    running = asyncio.create_task(bridge.run())
+    try:
+        await until(lambda: adapter.opened)
+        bridge._pin_turn = "secure-pin-turn"
+        bridge._pin_started = True
+        epoch = bridge.epoch
+        await socket.incoming.put({
+            "event": "dtmf", "stream_id": "stream-test", "dtmf": {"digit": "6"},
+        })
+        await socket.incoming.put({
+            "event": "media", "stream_id": "stream-test",
+            "media": {"track": "inbound", "chunk": "1",
+                      "payload": base64.b64encode(b"\xff" * 160).decode()},
+        })
+        await eventually(lambda: bridge._last_chunk == 1)
+        assert bridge._pin_turn == "secure-pin-turn"
+        assert bridge.epoch == epoch
+        assert adapter.audio == []
+        assert not any(event["event"] == "clear" for event in socket.sent)
+    finally:
+        await socket.incoming.put({"event": "stop", "stream_id": "stream-test"})
+        await asyncio.wait_for(running, timeout=2)
+    assert adapter.closed

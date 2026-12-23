@@ -49,7 +49,7 @@ const MODULE_SLUGS = [
 export function LandingPage() {
   const t = useTranslations();
   const { locale } = useLocale();
-  const isEn = locale === "en";
+  const isEn = !locale.startsWith("fr");
   const usecaseEntries = [t.usecases.direction, t.usecases.finance, t.usecases.commerce, t.usecases.operations];
 
   const basePrice = getLocalizedPlanPrice("base", locale);
@@ -71,7 +71,7 @@ export function LandingPage() {
       price: proPrice.formatted,
       conversionNote: proPrice.conversionNote,
       period: isEn ? "/ month" : "/ mois",
-      credits: isEn ? "20,000 AI credits included" : "20 000 crédits IA inclus",
+      credits: isEn ? "25,000 AI credits included" : "25 000 crédits IA inclus",
       action: isEn ? "Choose Professional" : "Choisir Professional",
       href: "/signup?plan=professional",
       featured: true,

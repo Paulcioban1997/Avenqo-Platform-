@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from backend.app.ai.tools.business.analytics import (
@@ -45,7 +45,16 @@ class TenantDashboardService:
         self._analytics = analytics
         self._recommendations = recommendations
 
-    def build(self, tenant: TenantContext, period_key: str | None = None) -> dict[str, Any]:
+    def build(
+        self,
+        tenant: TenantContext,
+        period_key: str | None = None,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> dict[str, Any]:
+        from backend.app.services.dashboard_dynamic_kpi_builder import build_dashboard_dynamic_kpis
+
         snapshot = self._analytics.load_for_dashboard(tenant)
         metrics_service = BusinessMetricsService()
         timezone_name = getattr(snapshot.company, "timezone", None) or "UTC"
@@ -56,6 +65,8 @@ class TenantDashboardService:
             period_key,
             timezone_name=timezone_name,
             now=datetime.now(timezone.utc),
+            date_from=date_from,
+            date_to=date_to,
             source=period_source,
         )
         if period_key == "all" and snapshot.retail_summaries:
@@ -78,9 +89,12 @@ class TenantDashboardService:
             self._kpi(key, snapshot, snapshot.currency, period, period_key, metrics_service)
             for key in BUSINESS_METRIC_FIELDS
         ]
-        recommendations = self._recommendations.build_from_snapshot(tenant, snapshot)[
-            "recommendations"
-        ]
+        recommendations = self._recommendations.build_from_snapshot(
+            tenant,
+            snapshot,
+            period_key=period_key,
+            period_bounds=period,
+        )["recommendations"]
         trend_source = snapshot.source_for(
             BUSINESS_METRIC_FIELDS["revenue"] | BUSINESS_METRIC_FIELDS["orders"]
         )
@@ -112,7 +126,33 @@ class TenantDashboardService:
                         "change_percent": None,
                     }]
                 }
-        return {
+        priorities_payload = [
+            {
+                "id": item["id"],
+                "type": item["type"],
+                "title": item["title"],
+                "explanation": item["explanation"],
+                "severity": item["priority"],
+                "source_capability": item["source_capability"],
+                "evidence": item["evidence"],
+                "suggested_action": item["suggested_action"],
+                "action_route": item["action_route"],
+            }
+            for item in recommendations[:3]
+        ]
+        conversion_payload = self._conversion(snapshot, period, period_key)
+        legacy_kpis_dicts = [asdict(kpi) for kpi in kpis]
+        dynamic_bundle = build_dashboard_dynamic_kpis(
+            session=getattr(self._analytics, "_session", None),
+            tenant=tenant,
+            snapshot=snapshot,
+            legacy_kpis=legacy_kpis_dicts,
+            conversion_payload=conversion_payload,
+            priorities=priorities_payload,
+            period_bounds=period,
+            period_key=period_key,
+        )
+        payload = {
             "status": snapshot.status,
             "generated_at": datetime.now(timezone.utc),
             "company": {
@@ -121,23 +161,15 @@ class TenantDashboardService:
             },
             "period": period,
             "capabilities": sorted(snapshot.capabilities),
-            "kpis": [asdict(kpi) for kpi in kpis],
+            "kpis": legacy_kpis_dicts,
+            "visible_kpis": dynamic_bundle["visible_kpis"],
+            "kpi_library": dynamic_bundle["kpi_library"],
+            "preferences": dynamic_bundle["preferences"],
+            "presets_available": dynamic_bundle["presets_available"],
+            "data_date_span": dynamic_bundle["data_date_span"],
             "metrics": [kpi.metric for kpi in kpis if kpi.metric is not None],
             "data_freshness": DataFreshnessService().for_snapshot(snapshot).as_dict(),
-            "priorities": [
-                {
-                    "id": item["id"],
-                    "type": item["type"],
-                    "title": item["title"],
-                    "explanation": item["explanation"],
-                    "severity": item["priority"],
-                    "source_capability": item["source_capability"],
-                    "evidence": item["evidence"],
-                    "suggested_action": item["suggested_action"],
-                    "action_route": item["action_route"],
-                }
-                for item in recommendations[:3]
-            ],
+            "priorities": priorities_payload,
             "trend": {"points": trend.get("points", [])},
             "category_split": self._dimension_split(
                 snapshot, period, period_key, "product_category"
@@ -146,7 +178,7 @@ class TenantDashboardService:
                 snapshot, period, period_key, "customer_region",
                 fallback_canonical="customer_country",
             ),
-            "conversion": self._conversion(snapshot, period, period_key),
+            "conversion": conversion_payload,
             "connections": {
                 "total": len(snapshot.statuses),
                 "ready": snapshot.statuses.count("ready"),
@@ -173,6 +205,58 @@ class TenantDashboardService:
                 }
                 for model in snapshot.active_models[:5]
             ],
+        }
+        session = getattr(self._analytics, "_session", None)
+        if session is not None:
+            from backend.app.services.company_sector_dashboard import apply_company_sector_dashboard
+            from backend.app.services.source_module_bridge import attach_bridge_to_dashboard
+
+            payload = apply_company_sector_dashboard(
+                payload,
+                session,
+                tenant,
+                snapshot=snapshot,
+                period_bounds=period,
+                period_key=period_key,
+            )
+            payload["source_scope"] = self._source_scope(snapshot)
+            payload = attach_bridge_to_dashboard(
+                payload,
+                session,
+                tenant,
+                snapshot=snapshot,
+            )
+            return payload
+        payload["source_scope"] = self._source_scope(snapshot)
+        return payload
+
+    @staticmethod
+    def _source_scope(snapshot: TenantAnalyticsSnapshot) -> dict[str, Any]:
+        from backend.app.services.company_sector_dashboard import dashboard_source_scope
+        from backend.app.services.source_module_bridge import scope_indication
+
+        source_type = snapshot.active_source_type
+        if source_type == "connector":
+            source_id = snapshot.active_source_connection_id
+        elif source_type == "dataset":
+            source_id = snapshot.active_source_dataset_id
+        else:
+            source_id = None
+        from backend.app.services.source_module_bridge import scope_labels
+
+        mode = dashboard_source_scope(snapshot)
+        code, consolidated = scope_indication(mode)
+        label_fr, label_en = scope_labels(code)
+        return {
+            "mode": mode,
+            "code": code,
+            "is_consolidated": consolidated,
+            "label_fr": label_fr,
+            "label_en": label_en,
+            "source_type": source_type,
+            "source_id": str(source_id) if source_id is not None else None,
+            "source_name": snapshot.active_source_name,
+            "dataset_ids": sorted(str(item.dataset_id) for item in snapshot.prepared),
         }
 
     @staticmethod
@@ -221,14 +305,18 @@ class TenantDashboardService:
         summary_key = period_key or "last_30_days"
         for summary in snapshot.retail_summaries:
             cached = ((summary.get("period_conversions") or {}).get(summary_key))
-            if isinstance(cached, dict):
+            if isinstance(cached, dict) and cached.get("available") and cached.get("value") is not None:
                 return cached
+            if summary_key in {"last_30_days", "source_current"} and isinstance(summary.get("conversion"), dict) and summary["conversion"].get("available"):
+                return summary["conversion"]
         source = snapshot.source_for(BUSINESS_METRIC_FIELDS["orders"])
-        if source is None:
-            return {"available": False, "reason": "missing_sessions", "value": None}
-        date_from = None if period_key == "all" else period.get("start")
-        date_to = None if period_key == "all" else period.get("end")
-        return compute_conversion_rate(source, date_from=date_from, date_to=date_to)
+        if source is not None:
+            date_from = None if period_key == "all" else period.get("start")
+            date_to = None if period_key == "all" else period.get("end")
+            conv = compute_conversion_rate(source, date_from=date_from, date_to=date_to)
+            if conv.get("available") and conv.get("value") is not None:
+                return conv
+        return {"available": False, "reason": "missing_sessions_or_customers", "value": None}
 
     def _kpi(
         self,
@@ -312,9 +400,9 @@ class TenantDashboardService:
                 period_end=period["comparison_end"],
             )
         previous_sample_size = int(previous_overview["orders"]) if previous_overview else 0
-        previous = previous_overview[key] if previous_sample_size else None
+        previous = previous_overview[key] if (previous_overview is not None and previous_sample_size) else None
         absolute = current - previous if previous is not None else None
-        change = round((absolute / previous) * 100, 2) if previous not in {None, 0} else None
+        change = round((absolute / previous) * 100, 2) if (absolute is not None and previous is not None and previous != 0) else None
         monetary = key in {"revenue", "average_order_value"}
         metric = next(item for item in current_overview["metrics"] if item["metric_id"] == key)
         return DashboardKPI(
@@ -458,10 +546,13 @@ class TenantDashboardService:
                 timestamp = timestamp.astimezone(timezone.utc)
             return start <= timestamp <= end
 
+        p_start = period["start"]
+        p_end = period["end"]
         comparison_start = period["comparison_start"]
         comparison_end = period["comparison_end"]
         return (
-            tuple(row for row in prepared.rows if between(row, period["start"], period["end"])),
+            tuple(row for row in prepared.rows if between(row, p_start, p_end))
+            if p_start is not None and p_end is not None else (),
             tuple(
                 row
                 for row in prepared.rows

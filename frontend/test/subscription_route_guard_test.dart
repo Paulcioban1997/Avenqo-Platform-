@@ -60,8 +60,8 @@ void main() {
     () {
       expect(redirect('/login', platformAdmin: true), '/admin');
       expect(redirect('/admin', platformAdmin: true), isNull);
-      expect(redirect('/admin/agents', platformAdmin: true), isNull);
-      expect(redirect('/admin/agents/retail', platformAdmin: true), isNull);
+      expect(redirect('/admin/agents', platformAdmin: true), '/admin');
+      expect(redirect('/admin/agents/retail', platformAdmin: true), '/admin');
       expect(redirect('/retail', platformAdmin: true), '/admin');
       expect(redirect('/connections', platformAdmin: true), '/admin');
       expect(redirect('/support', platformAdmin: true), '/admin');

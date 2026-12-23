@@ -79,7 +79,7 @@ describe("public trust content", () => {
     const requests: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input, init) => {
       const path = String(input); requests.push(path);
-      if (path.endsWith("/auth/me")) return Response.json({ user: { id: "user" }, company: { id: "tenant", name: "Tenant" } });
+      if (path.endsWith("/auth/me")) return Response.json({ user: { id: "user", permissions: ["data:read"] }, company: { id: "tenant", name: "Tenant" } });
       if (path.endsWith("/ai-credits")) return Response.json({});
       if (path.endsWith("/sources/active")) { selected = JSON.parse(String(init.body)).source_id; return Response.json({}); }
       if (path.endsWith("/sources/context")) return Response.json({ state: "READY", source_type: selected === "file-test" ? "dataset" : "connector", source_id: selected, sources });
@@ -87,9 +87,10 @@ describe("public trust content", () => {
     }));
     render(<LocaleProvider><SessionProvider><GlobalSourceSelector /></SessionProvider></LocaleProvider>);
     await screen.findByText("Uploaded test");
-    fireEvent.click(screen.getByRole("button", { name: SOURCE_SELECTOR_COPY.fr[0] }));
+    const sourceButton = () => screen.getByRole("button", { name: new RegExp(SOURCE_SELECTOR_COPY.fr[0]) });
+    fireEvent.click(sourceButton());
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Verified merchant/ }));
-    await waitFor(() => expect(screen.getByRole("button", { name: SOURCE_SELECTOR_COPY.fr[0] })).toHaveTextContent("Verified merchant"));
+    await waitFor(() => expect(sourceButton()).toHaveTextContent("Verified merchant"));
     expect(requests.some(path => /enabled|sync|disconnect/.test(path))).toBe(false);
   });
   it("does not label unverified Shopify credentials as connected", async () => {
@@ -474,8 +475,8 @@ describe("Retail inventory rendering", () => {
     fireEvent.click(screen.getByRole("button", { name: /Vue d.ensemble/ }));
     expect(screen.queryByText(/\d{2} \/ 100/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Prévisions" })[0]);
-    expect(await screen.findByText(/Aucune prévision n’est disponible/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prévisions" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aucune prévision n’est disponible/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Modèle Arima-Ensemble v2")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Recommandations" }));
@@ -541,13 +542,13 @@ describe("Retail inventory rendering", () => {
 
     render(
       <LocaleProvider>
-        <RetailIntelligenceView defaultTab="forecasts" />
+        <RetailIntelligenceView defaultTab="overview" />
       </LocaleProvider>,
     );
 
-    expect(await screen.findByText("Moyenne historique hebdomadaire")).toBeInTheDocument();
-    expect(screen.getByText("Week A")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Recommandations" }));
+    expect(screen.queryByRole("button", { name: /Prévisions|Forecasts/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Moyenne historique hebdomadaire")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Recommandations" }));
     expect(await screen.findByText("Les revenus de ce produit progressent — Seasonal item")).toBeInTheDocument();
     expect(screen.getByText("Shopify · Avenqo Retail Test")).toBeInTheDocument();
     expect(screen.queryByText(/product_growth|product_revenue_changed|Review the next purchase order/)).not.toBeInTheDocument();
@@ -588,7 +589,7 @@ describe("Retail inventory rendering", () => {
     );
 
     expect(await screen.findByText(getAppTranslations("fr").navigation.retailAi)).toBeInTheDocument();
-    expect(screen.getByText(/Superstore-utf8\.csv/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Superstore-utf8\.csv/).length).toBeGreaterThan(0);
     expect(screen.getByText("Paper")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -1031,7 +1032,7 @@ describe("44-locale translation catalog", () => {
 });
 
 describe("authenticated navigation labels", () => {
-  it("uses IA consistently in French", () => {
+  it("uses the current French navigation labels", () => {
     const { navigation, shell } = getAppTranslations("fr");
     expect([
       navigation.dashboard,
@@ -1049,14 +1050,14 @@ describe("authenticated navigation labels", () => {
       navigation.settings,
       shell.aiCredits,
     ]).toEqual([
-      "Tableau de bord", "Retail IA", "CRM IA", "Comptabilité IA",
-      "Marketing IA", "Voice IA", "OCR IA", "Chatbots IA", "Agents IA",
+      "Tableau de bord", "Retail", "CRM", "Comptabilité",
+      "Marketing", "Voice", "Documents", "Chatbots", "Agents",
       "Connexions", "Données & Nettoyage", "Facturation & Plans",
       "Paramètres", "Crédits IA",
     ]);
   });
 
-  it("uses AI consistently in English", () => {
+  it("uses the current English navigation labels", () => {
     const { navigation, shell } = getAppTranslations("en");
     expect([
       navigation.dashboard,
@@ -1074,9 +1075,10 @@ describe("authenticated navigation labels", () => {
       navigation.settings,
       shell.aiCredits,
     ]).toEqual([
-      "Dashboard", "Retail AI", "CRM AI", "Accounting AI", "Marketing AI",
-      "Voice AI", "OCR AI", "AI Chatbots", "AI Agents", "Connections",
-      "Data & Cleaning", "Billing & Plans", "Settings", "AI Credits",
+      "Dashboard", "Retail", "CRM", "Accounting",
+      "Marketing", "Voice", "Documents", "Chatbots", "Agents",
+      "Connections", "Data & Cleaning", "Billing & Plans",
+      "Settings", "AI Credits",
     ]);
   });
 });
@@ -1109,11 +1111,43 @@ it("does not present historical dashboard revenue as live sales", async () => {
     });
     return Response.json({});
   }));
-  render(<LocaleProvider><SessionProvider><DashboardView /></SessionProvider></LocaleProvider>);
+  await act(async () => {
+    render(<LocaleProvider><SessionProvider><DashboardView /></SessionProvider></LocaleProvider>);
+  });
   expect(await screen.findByText(/5[\s,\u202f]009/)).toBeVisible();
   expect(screen.queryByText("Live")).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: /2017-12/ }));
+  const readout = await screen.findByRole("status");
+  expect(readout).toHaveTextContent("2017-12");
+  expect(readout).toHaveTextContent(/2[\s\u00a0\u202f]297[\s\u00a0\u202f]200,86/);
+  expect(readout).toHaveTextContent(/5[\s\u00a0\u202f]009/);
 });
 
+
+it("keeps historical period comparison without labeling that revenue live", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/auth/me")) return Response.json({ user: { id: "test-user", first_name: "Alex" }, company: { id: "test-tenant", name: "Test tenant", subscription_plan: "base" } });
+    if (url.endsWith("/ai-credits")) return Response.json({ monthly_included: 6500, monthly_remaining: 6000 });
+    if (url.includes("/dashboard?")) return Response.json({
+      company: { currency: "CAD" },
+      kpis: [
+        { key: "revenue", value: 1200, available: true, change_percent: 12.5 },
+        { key: "orders", value: 4, available: true },
+      ],
+      trend: { points: [{ period: "2019-06", revenue: 1200, orders: 4 }] },
+    });
+    return Response.json({});
+  }));
+  await act(async () => {
+    render(<LocaleProvider><SessionProvider><DashboardView historicalOnly /></SessionProvider></LocaleProvider>);
+  });
+  expect(await screen.findByText("+12.5%")).toBeVisible();
+  expect(screen.getByRole("option", { name: "Ce trimestre" })).toBeInTheDocument();
+  expect(screen.getByTestId("dashboard-period-selector")).toHaveValue("all");
+  expect(screen.queryByRole("button", { name: /Mode Live/ })).not.toBeInTheDocument();
+  expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+});
 
 it("includes purchased credits in the common balance even when the monthly allowance is exhausted", () => {
   expect(creditBalanceViewModel({ monthly_included: 6500, monthly_remaining: 0, monthly_used: 6500, purchased_remaining: 6500, total_remaining: 6500 })).toEqual({ remaining: 6500, limit: 13000, used: 6500 });

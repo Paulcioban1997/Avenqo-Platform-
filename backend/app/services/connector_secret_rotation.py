@@ -19,6 +19,8 @@ def rotate_connector_secrets(session: Session, cipher: ConnectorSecretCipher, *,
         if apply:
             query = query.with_for_update()
         for row_id, encrypted in session.execute(query.execution_options(yield_per=100)):
+            if not isinstance(encrypted, str) or not encrypted:
+                continue
             cipher.decrypt(encrypted)
             result["encrypted"] += 1
             if cipher.uses_primary_key(encrypted):
@@ -31,7 +33,7 @@ def rotate_connector_secrets(session: Session, cipher: ConnectorSecretCipher, *,
                 if apply:
                     changed = session.execute(update(model).where(model.id == row_id, model.encrypted_credentials == encrypted)
                                               .values(encrypted_credentials=rotated))
-                    if changed.rowcount != 1:
+                    if int(getattr(changed, "rowcount", 0) or 0) != 1:
                         raise ConnectorSecretError("Concurrent credential change; rotation must be rolled back")
                     result["rotated"] += 1
             result["verified"] += 1

@@ -30,10 +30,22 @@ import {
   Sliders,
   ExternalLink,
   Clock,
+  Bookmark,
+  Search,
+  Info,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { apiFetch } from "@/lib/api-request";
 import { VoiceLifecycleCard } from "@/components/voice/voice-lifecycle-card";
+import { VoicePremiumCards } from "@/components/voice/voice-premium-cards";
+import {
+  INDUSTRY_CATALOG,
+  INDUSTRY_CATEGORIES,
+  IndustryItem,
+  getLocalizedCategory,
+  getLocalizedIndustry,
+  getVoiceIndustryUi,
+} from "./voice-industry-catalog";
 
 interface WizardProps {
   tenantId?: string;
@@ -45,6 +57,7 @@ interface WizardProps {
 interface BusinessProfile {
   business_name: string;
   industry: string;
+  industries?: string[];
   description: string;
   activities: string[];
   locations: string[];
@@ -98,6 +111,14 @@ export function VoiceOnboardingWizard({
   const fr = locale.startsWith("fr");
 
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [openSection, setOpenSection] = useState<number | null>(1);
+  const [selectedIndustry, setSelectedIndustry] = useState<string>("");
+  const [selectedIndustries, setSelectedIndustries] = useState<string[]>([]);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [industrySearch, setIndustrySearch] = useState<string>("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [isExpandedCatalog, setIsExpandedCatalog] = useState<boolean>(false);
+  const [customIndustryName, setCustomIndustryName] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveFeedback, setSaveFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -140,9 +161,15 @@ export function VoiceOnboardingWizard({
     humor_level: 40,
     formality_level: 65,
     allow_natural_interruptions: true,
-    realtime_provider: "retell",
-    gemini_live_enabled: false,
+    realtime_provider: "gemini_live",
+    gemini_live_enabled: true,
   });
+
+  useEffect(() => {
+    if (businessName) {
+      setProfile((prev) => ({ ...prev, business_name: businessName }));
+    }
+  }, [businessName]);
   const [playingVoice, setPlayingVoice] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -161,13 +188,40 @@ export function VoiceOnboardingWizard({
   const [employeePhone, setEmployeePhone] = useState<string>("");
   const [employeePinSaving, setEmployeePinSaving] = useState<boolean>(false);
   const [employeePinFeedback, setEmployeePinFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const [pinStatus, setPinStatus] = useState<{
+  interface VoicePinStatus {
     configured: boolean;
     enabled: boolean;
+    has_pin: boolean;
+    phone_access_enabled: boolean;
     phone_number: string | null;
+    is_locked: boolean;
     failed_attempts: number;
     locked_until: string | null;
-  } | null>(null);
+    active_sessions_count: number;
+  }
+
+  const normalizePinStatus = (data: any): VoicePinStatus => {
+    const isConfigured = Boolean(data?.configured ?? data?.has_pin);
+    const rawEnabled = data?.enabled !== undefined ? data.enabled : data?.phone_access_enabled;
+    const isEnabled = isConfigured && rawEnabled !== undefined ? Boolean(rawEnabled) : Boolean(data?.enabled ?? data?.phone_access_enabled);
+    const isLocked = Boolean(data?.is_locked || (data?.locked_until && new Date(data.locked_until).getTime() > Date.now()));
+    return {
+      configured: isConfigured,
+      enabled: isEnabled,
+      has_pin: isConfigured,
+      phone_access_enabled: isEnabled,
+      phone_number: data?.phone_number || null,
+      is_locked: isLocked,
+      failed_attempts: typeof data?.failed_attempts === "number" ? data.failed_attempts : 0,
+      locked_until: data?.locked_until || (isLocked ? "locked" : null),
+      active_sessions_count: typeof data?.active_sessions_count === "number" ? data.active_sessions_count : 0,
+    };
+  };
+
+  const [pinStatus, setPinStatus] = useState<VoicePinStatus | null>(null);
+  const [lifecycleData, setLifecycleData] = useState<any>(null);
+  const [isConfigDropdownOpen, setIsConfigDropdownOpen] = useState<boolean>(true);
+  const [hasInteractedWithDropdown, setHasInteractedWithDropdown] = useState<boolean>(false);
 
   // Advanced Section toggle (Shared Dispatcher & DTMF fallback)
   const [showAdvancedAccordion, setShowAdvancedAccordion] = useState<boolean>(false);
@@ -184,7 +238,7 @@ export function VoiceOnboardingWizard({
         apiFetch("/api/v1/voice/customization").catch(() => null),
         apiFetch("/api/v1/voice/voices").catch(() => null),
         apiFetch("/api/v1/voice/status").catch(() => null),
-        apiFetch("/api/v1/voice/auth/pin").catch(() => null),
+        apiFetch("/api/v1/voice/auth/pin/status").catch(() => null),
       ]);
 
       if (profileRes && profileRes.ok) {
@@ -196,6 +250,23 @@ export function VoiceOnboardingWizard({
             expected_version: typeof data.profile.expected_version === "number" ? data.profile.expected_version : prev.expected_version ?? 0,
             business_name: data.profile.business_name || businessName,
           }));
+
+          // Restore multi-industry selections from backend
+          let restoredIndustries: string[] = [];
+          if (Array.isArray(data.profile.industries) && data.profile.industries.length > 0) {
+            restoredIndustries = data.profile.industries;
+          } else if (data.profile.industry && typeof data.profile.industry === "string" && data.profile.industry.trim()) {
+            const rawInd = data.profile.industry.trim().toLowerCase();
+            const matched = INDUSTRY_CATALOG.find(
+              (item) =>
+                item.id.toLowerCase() === rawInd ||
+                item.nameFr.toLowerCase() === rawInd ||
+                item.nameEn.toLowerCase() === rawInd
+            );
+            restoredIndustries = [matched ? matched.id : rawInd];
+          }
+          setSelectedIndustries(restoredIndustries);
+          setSelectedIndustry(restoredIndustries[0] || "");
           if (data.profile.opening_hours && typeof data.profile.opening_hours === "object") {
             const rawHours = data.profile.opening_hours;
             if (rawHours.weekly && typeof rawHours.weekly === "object") {
@@ -238,8 +309,8 @@ export function VoiceOnboardingWizard({
             humor_level: typeof data.humor_level === "number" ? data.humor_level : prev.humor_level ?? 40,
             formality_level: typeof data.formality_level === "number" ? data.formality_level : prev.formality_level ?? 65,
             allow_natural_interruptions: typeof data.allow_natural_interruptions === "boolean" ? data.allow_natural_interruptions : prev.allow_natural_interruptions ?? true,
-            realtime_provider: data.realtime_provider || prev.realtime_provider || "retell",
-            gemini_live_enabled: typeof data.gemini_live_enabled === "boolean" ? data.gemini_live_enabled : prev.gemini_live_enabled ?? false,
+            realtime_provider: data.realtime_provider || prev.realtime_provider || "gemini_live",
+            gemini_live_enabled: typeof data.gemini_live_enabled === "boolean" ? data.gemini_live_enabled : prev.gemini_live_enabled ?? true,
           }));
         }
       }
@@ -260,10 +331,11 @@ export function VoiceOnboardingWizard({
 
       if (pinRes && pinRes.ok) {
         const pinData = await pinRes.json();
-        setPinStatus(pinData);
-        if (pinData.phone_number) {
-          setEmployeePhone(pinData.phone_number);
-        }
+        const normalized = normalizePinStatus(pinData);
+        setPinStatus(normalized);
+        // Security rule: Never re-inject masked phone into the editable field.
+        // Rotation without changing phone keeps employeePhone empty and omits phone_number in PUT.
+        setEmployeePhone("");
       }
     } catch {
       // Graceful fallback
@@ -324,7 +396,8 @@ export function VoiceOnboardingWizard({
 
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const spokenClean = String(text).replace(/[*_`~#|]+/g, " ").replace(/\s+/g, " ").trim();
+      const utterance = new SpeechSynthesisUtterance(spokenClean);
       utterance.lang = profile.primary_locale || "fr-CA";
       utterance.rate = customization.speech_speed;
       utterance.onend = () => setPlayingVoice(null);
@@ -402,6 +475,8 @@ export function VoiceOnboardingWizard({
         contact_phone: profile.contact_phone?.trim() || null,
         opening_hours: finalOpeningHours,
         allowed_actions: allowedActions,
+        industries: selectedIndustries,
+        industry: selectedIndustries[0] || profile.industry || "",
       };
 
       let res: Response;
@@ -480,8 +555,8 @@ export function VoiceOnboardingWizard({
         humor_level: customization.humor_level ?? 40,
         formality_level: customization.formality_level ?? 65,
         allow_natural_interruptions: customization.allow_natural_interruptions ?? true,
-        realtime_provider: customization.realtime_provider || "retell",
-        gemini_live_enabled: customization.gemini_live_enabled ?? false,
+        realtime_provider: customization.realtime_provider || "gemini_live",
+        gemini_live_enabled: customization.gemini_live_enabled ?? true,
       };
 
       const res = await apiFetch("/api/v1/voice/customization", {
@@ -514,13 +589,15 @@ export function VoiceOnboardingWizard({
 
   // Configure Personal Employee PIN (Step 4)
   const savePersonalPin = async () => {
-    if (!employeePin || employeePin.length < 6 || employeePin.length > 12) {
+    const pinRegex = /^\d{6,12}$/;
+    if (!employeePin || !pinRegex.test(employeePin)) {
       setEmployeePinFeedback({
         type: "error",
-        message: fr ? "Le code NIP doit comporter de 6 à 12 chiffres (ex: 839201)." : "PIN must be between 6 and 12 digits.",
+        message: fr ? "Le code NIP doit comporter de 6 à 12 chiffres (chiffres uniquement)." : "PIN must be between 6 and 12 digits (numbers only).",
       });
       return;
     }
+
     if (employeePin !== employeePinConfirm) {
       setEmployeePinFeedback({
         type: "error",
@@ -528,14 +605,16 @@ export function VoiceOnboardingWizard({
       });
       return;
     }
-    if (pinStatus?.configured && !currentPassword) {
+    if (!currentPassword.trim()) {
       setEmployeePinFeedback({
         type: "error",
-        message: fr ? "Votre mot de passe actuel est requis pour modifier le NIP." : "Current account password is required to change PIN.",
+        message: fr ? "Votre mot de passe actuel est requis pour sécuriser la configuration du NIP." : "Current account password is required to configure PIN.",
       });
       return;
     }
-    if (!employeePhone.trim() && !pinStatus?.phone_number) {
+    const hasExistingPhone = Boolean(pinStatus?.configured && pinStatus?.phone_number);
+    const typedPhone = employeePhone.trim();
+    if (!typedPhone && !hasExistingPhone) {
       setEmployeePinFeedback({
         type: "error",
         message: fr
@@ -548,42 +627,96 @@ export function VoiceOnboardingWizard({
     setEmployeePinSaving(true);
     setEmployeePinFeedback(null);
     try {
-      const isUpdate = Boolean(pinStatus?.configured);
-      const url = "/api/v1/voice/auth/pin";
       const payload: Record<string, any> = {
         pin: employeePin,
         confirm_pin: employeePinConfirm,
+        current_password: currentPassword.trim(),
       };
-      if (employeePhone.trim()) {
-        payload.phone_number = employeePhone.trim();
-      }
-      if (isUpdate) {
-        payload.current_password = currentPassword;
+
+      // Only provide phone_number if user entered an unmasked full number.
+      // For simple PIN rotation without phone change, omit phone_number to retain the verified server value.
+      if (typedPhone && !typedPhone.includes("*")) {
+        let normalizedPhone = typedPhone;
+        const digits = normalizedPhone.replace(/\D/g, "");
+        if (digits.length === 10) {
+          normalizedPhone = `+1${digits}`;
+        } else if (digits.length === 11 && digits.startsWith("1")) {
+          normalizedPhone = `+${digits}`;
+        }
+        payload.phone_number = normalizedPhone;
       }
 
-      await apiFetch(url, {
-        method: isUpdate ? "PUT" : "POST",
+      // Backend accepts PUT /api/v1/voice/auth/pin for both creation and modification
+      const response = await apiFetch("/api/v1/voice/auth/pin", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      // Verify server state via GET /api/v1/voice/auth/pin
-      const verifyRes = await apiFetch("/api/v1/voice/auth/pin").catch(() => null);
-      if (verifyRes && verifyRes.ok) {
-        const freshPinStatus = await verifyRes.json();
-        setPinStatus(freshPinStatus);
+      if (!response.ok) {
+        let errorMsg = fr ? "Échec de l'enregistrement du code NIP." : "Failed to save PIN.";
+        try {
+          const errData = await response.json();
+          if (errData?.error?.message) {
+            errorMsg = errData.error.message;
+          } else if (typeof errData?.detail === "string") {
+            errorMsg = errData.detail;
+          } else if (Array.isArray(errData?.error?.details) && errData.error.details[0]?.msg) {
+            errorMsg = errData.error.details[0].msg;
+          }
+        } catch {
+          errorMsg = `${errorMsg} (HTTP ${response.status})`;
+        }
+        setEmployeePinFeedback({
+          type: "error",
+          message: errorMsg,
+        });
+        setEmployeePinSaving(false);
+        return;
       }
 
-      setEmployeePinFeedback({
-        type: "success",
-        message: fr
-          ? "NIP personnel configuré et vérifié avec succès ! Haché de manière sécurisée (Argon2)."
-          : "Personal PIN successfully configured and verified! Securely hashed with Argon2.",
-      });
-      setEmployeePin("");
-      setEmployeePinConfirm("");
-      setCurrentPassword("");
-      onRefreshStatus?.();
+      // Verify server state via GET /api/v1/voice/auth/pin/status - never declare success without confirmation
+      const verifyRes = await apiFetch("/api/v1/voice/auth/pin/status").catch(() => null);
+      if (verifyRes && verifyRes.ok) {
+        const freshPinData = await verifyRes.json();
+        const freshStatus = normalizePinStatus(freshPinData);
+        setPinStatus(freshStatus);
+        const isTrulyActive = freshStatus.configured && freshStatus.enabled && !freshStatus.is_locked;
+        if (isTrulyActive) {
+          setEmployeePinFeedback({
+            type: "success",
+            message: fr
+              ? "NIP personnel configuré et vérifié avec succès ! Haché de manière sécurisée (Argon2)."
+              : "Personal PIN successfully configured and verified! Securely hashed with Argon2.",
+          });
+          setEmployeePin("");
+          setEmployeePinConfirm("");
+          setCurrentPassword("");
+          setEmployeePhone("");
+          onRefreshStatus?.();
+        } else if (freshStatus.is_locked) {
+          setEmployeePinFeedback({
+            type: "error",
+            message: fr
+              ? "Le NIP est enregistré mais votre compte est verrouillé suite à de multiples tentatives erronées."
+              : "PIN is saved but your account is locked due to multiple failed attempts.",
+          });
+        } else {
+          setEmployeePinFeedback({
+            type: "error",
+            message: fr
+              ? "Le serveur n'a pas confirmé l'activation de votre NIP. Veuillez réessayer."
+              : "Server could not confirm PIN activation. Please try again.",
+          });
+        }
+      } else {
+        setEmployeePinFeedback({
+          type: "error",
+          message: fr
+            ? "Impossible de vérifier la confirmation du NIP auprès du serveur."
+            : "Could not confirm PIN status with the server.",
+        });
+      }
     } catch (err: any) {
       setEmployeePinFeedback({
         type: "error",
@@ -594,117 +727,263 @@ export function VoiceOnboardingWizard({
     }
   };
 
-  const steps = [
-    { id: 1, title: fr ? "1. Mon entreprise" : "1. My Business", icon: Building2, desc: fr ? "Identité & coordonnées" : "Identity & details" },
-    { id: 2, title: fr ? "2. Ma réceptionniste" : "2. My Receptionist", icon: Bot, desc: fr ? "Voix, timbre & accueil" : "Voice, tone & greeting" },
-    { id: 3, title: fr ? "3. Connaissances & modules" : "3. Knowledge & Modules", icon: Layers, desc: fr ? "Retail, CRM & règles" : "Retail, CRM & bounds" },
-    { id: 4, title: fr ? "4. Téléphone & employés" : "4. Phone & Employees", icon: PhoneCall, desc: fr ? "Routage IVR & NIP privé" : "IVR routing & private PIN" },
-    { id: 5, title: fr ? "5. Tester et activer" : "5. Test & Activate", icon: CheckCircle2, desc: fr ? "Checklist & mise en ligne" : "Checklist & activation" },
-  ];
+    const primaryIndustryIds = [
+      "auto",
+      "medical",
+      "restaurant",
+      "retail",
+      "transport",
+      "real_estate",
+      "hospitality",
+      "beauty",
+    ];
+
+    const filteredIndustries = INDUSTRY_CATALOG.filter((item) => {
+      // When not expanded and no filter/search active, show the 8 primary industries
+      if (!isExpandedCatalog && !industrySearch.trim() && selectedCategory === "all") {
+        return primaryIndustryIds.includes(item.id);
+      }
+      if (selectedCategory !== "all" && item.category !== selectedCategory) {
+        return false;
+      }
+      if (industrySearch.trim()) {
+        const q = industrySearch.trim().toLowerCase();
+        const matchFr = item.nameFr.toLowerCase().includes(q) || item.descFr.toLowerCase().includes(q);
+        const matchEn = item.nameEn.toLowerCase().includes(q) || item.descEn.toLowerCase().includes(q);
+        return matchFr || matchEn;
+      }
+      return true;
+    });
+
+    const ui = getVoiceIndustryUi(locale);
+    const activePrimaryIndustry = selectedIndustry
+      ? (INDUSTRY_CATALOG.find((ind) => ind.id === selectedIndustry) ?? null)
+      : (selectedIndustries.length > 0 ? (INDUSTRY_CATALOG.find((ind) => ind.id === selectedIndustries[0]) ?? null) : null);
+    const activeLocalizedPrimary = activePrimaryIndustry
+      ? getLocalizedIndustry(activePrimaryIndustry.id, locale)
+      : null;
 
   return (
     <div className="space-y-6">
-      {/* 5-STEP NAVIGATION HEADER */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-100 dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-[#0076FF] dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/40">
-                {fr ? "Assistant Vocal Avenqo" : "Avenqo Voice Assistant"}
-              </span>
-              <span className="text-xs font-mono font-bold text-slate-400">
-                {businessName}
-              </span>
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">
-              {fr ? "Configuration simple de votre réceptionniste" : "Simple Receptionist Setup"}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {fr
-                ? "Configurez votre ligne téléphonique en 5 étapes claires. Vos réglages sont validés côté serveur."
-                : "Set up your phone line in 5 clear steps. Every setting is server-verified."}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500">
-              {fr ? `Étape ${currentStep} sur 5` : `Step ${currentStep} of 5`}
-            </span>
-          </div>
+      {/* HEADER */}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <span className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <span>🎙️</span>
+            <span>Avenqo Voice AI</span>
+          </span>
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider uppercase bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            Sandbox
+          </span>
         </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {fr ? "Configuration centralisée de votre réceptionniste" : "Centralized receptionist configuration"}
+        </p>
+      </div>
 
-        {/* STEP TABS */}
-        <div className="flex border-b border-slate-100 dark:border-white/[0.06] overflow-x-auto scrollbar-none bg-slate-50/50 dark:bg-slate-900/40 p-2 gap-1.5">
-          {steps.map((st) => {
-            const Icon = st.icon;
-            const isActive = currentStep === st.id;
-            const isCompleted = currentStep > st.id;
-            return (
-              <button
-                key={st.id}
-                onClick={() => {
-                  setSaveFeedback(null);
-                  setCurrentStep(st.id);
-                }}
-                className={`flex-1 min-w-[140px] px-3.5 py-2.5 rounded-2xl text-left transition flex items-center gap-2.5 ${
-                  isActive
-                    ? "bg-[#0076FF] text-white shadow-md shadow-blue-500/20"
-                    : isCompleted
-                    ? "bg-blue-50/60 dark:bg-blue-950/30 text-blue-800 dark:text-blue-300 hover:bg-blue-100/60"
-                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800"
-                }`}
-              >
-                <div
-                  className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
-                    isActive
-                      ? "bg-white/20 text-white"
-                      : isCompleted
-                      ? "bg-blue-200/60 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300"
-                      : "bg-slate-200 dark:bg-slate-800 text-slate-500"
-                  }`}
-                >
-                  {isCompleted ? <Check className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold truncate leading-tight">{st.title}</div>
-                  <div
-                    className={`text-[10px] truncate leading-tight mt-0.5 ${
-                      isActive ? "text-blue-100" : "text-slate-400 dark:text-slate-500"
-                    }`}
-                  >
-                    {st.desc}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* FEEDBACK BANNER */}
-        {saveFeedback && (
-          <div
-            className={`mx-6 mt-4 p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2.5 animate-in fade-in ${
-              saveFeedback.type === "success"
-                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
-                : "bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60"
-            }`}
-          >
-            {saveFeedback.type === "success" ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+      {/* HERO STATUS CARD */}
+      <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B132B] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1.5 flex-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+              {profile.business_name || businessName || (fr ? "Entreprise non configurée" : "Unconfigured business")}
+            </h3>
+            {assignedNumber ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{fr ? "Numéro connecté" : "Connected number"}</span>
+              </span>
             ) : (
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5">
+                <span>{fr ? "Non configuré" : "Not configured"}</span>
+              </span>
             )}
-            <span>{saveFeedback.message}</span>
           </div>
-        )}
 
-        {/* STEP CONTENT BODY */}
-        <div className="p-6 sm:p-7">
-          {/* ========================================================
-              STEP 1: MON ENTREPRISE
-              ======================================================== */}
-          {currentStep === 1 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+          {/* NIP employé en haut de page, AU-DESSUS du numéro */}
+          <div className="flex items-center gap-2 pt-0.5" data-testid="voice-hero-pin-status">
+            {pinStatus?.configured ? (
+              pinStatus.is_locked ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
+                  <Lock className="w-3.5 h-3.5 text-rose-500" />
+                  <span>{fr ? "NIP employé verrouillé" : "Employee PIN locked"}</span>
+                </span>
+              ) : !pinStatus.enabled ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
+                  <Pause className="w-3.5 h-3.5 text-amber-500" />
+                  <span>{fr ? "NIP employé désactivé" : "Employee PIN disabled"}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+                  <Lock className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>{fr ? "NIP actif et configuré" : "Employee PIN active & configured"}</span>
+                  {pinStatus.phone_number && (
+                    <span className="text-[10px] font-mono text-emerald-800 dark:text-emerald-300">
+                      ({pinStatus.phone_number})
+                    </span>
+                  )}
+                </span>
+              )
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                <Lock className="w-3.5 h-3.5 text-slate-400" />
+                <span>{fr ? "NIP employé à configurer" : "Employee PIN to configure"}</span>
+              </span>
+            )}
+          </div>
+
+          {/* Numéro de téléphone */}
+          <div className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+            {assignedNumber ? `${assignedNumber} · Gemini Live` : (fr ? "Numéro non configuré" : "Number not configured")}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium pt-0.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{fr ? "Appels réels : validation de fiabilité en cours" : "Real calls: reliability validation in progress"}</span>
+          </div>
+        </div>
+
+        {/* Bouton rapide de repli/dépliage dans le hero si configuré */}
+        <div className="flex items-center">
+          <button
+            type="button"
+            data-testid="voice-toggle-config-button"
+            onClick={() => {
+              setIsConfigDropdownOpen((prev) => !prev);
+              setHasInteractedWithDropdown(true);
+            }}
+            className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white border-slate-200 dark:border-slate-700 shadow-sm"
+          >
+            <Sliders className="w-3.5 h-3.5 text-primary" />
+            <span>
+              {isConfigDropdownOpen
+                ? (fr ? "Enrouler la configuration" : "Collapse configuration")
+                : (fr ? "⚙️ Reconfigurer mon agent Voice" : "⚙️ Reconfigure Voice Agent")}
+            </span>
+            {isConfigDropdownOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* FEEDBACK BANNER */}
+      {saveFeedback && (
+        <div
+          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2.5 animate-in fade-in ${
+            saveFeedback.type === "success"
+              ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+              : "bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60"
+          }`}
+        >
+          {saveFeedback.type === "success" ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          )}
+          <span>{saveFeedback.message}</span>
+        </div>
+      )}
+
+      {/* MENU DÉROULANT DE CONFIGURATION : 5 ÉTAPES */}
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
+        <button
+          type="button"
+          data-testid="voice-config-dropdown-header"
+          onClick={() => {
+            setIsConfigDropdownOpen((prev) => !prev);
+            setHasInteractedWithDropdown(true);
+          }}
+          className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
+          aria-expanded={isConfigDropdownOpen}
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Sliders className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {fr ? "Configuration de l'agent Voice (5 étapes)" : "Voice Agent Configuration (5 steps)"}
+                </h4>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                  {isConfigDropdownOpen
+                    ? (fr ? "5 étapes visibles" : "5 steps visible")
+                    : (fr ? "Cliquer pour modifier" : "Click to edit")}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {fr
+                  ? "Entreprise, voix & industries, scénarios d'appels, NIP employé et diagnostics de mise en service."
+                  : "Company, voice & industries, call scenarios, employee PIN and provisioning diagnostics."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-slate-400">
+            <span className="text-xs font-semibold hidden sm:inline text-slate-500 dark:text-slate-400">
+              {isConfigDropdownOpen
+                ? (fr ? "Enrouler" : "Collapse")
+                : (fr ? "Dérouler toutes les étapes" : "Expand all steps")}
+            </span>
+            {isConfigDropdownOpen ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+          </div>
+        </button>
+
+        {/* CONTENU DÉROULANT DES 5 ÉTAPES */}
+        {isConfigDropdownOpen && (
+          <div className="p-4 sm:p-5 pt-0 space-y-3 border-t border-slate-100 dark:border-white/[0.05]">
+            {/* 5 ACCORDION CARDS */}
+            <div className="space-y-3">
+        {/* ========================================================
+            ACCORDION 1: MON ENTREPRISE
+            ======================================================== */}
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => {
+              setSaveFeedback(null);
+              setOpenSection(openSection === 1 ? null : 1);
+              setCurrentStep(1);
+            }}
+            className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {fr ? "1. Mon entreprise" : "1. My Business"}
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {fr ? "Identité, site web, horaires et langues" : "Identity, website, hours & languages"}
+                </p>
+              </div>
+            </div>
+            <div className="text-slate-400">
+              {openSection === 1 ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            </div>
+          </button>
+
+          {openSection === 1 && (
+            <div className="p-5 sm:p-6 border-t border-slate-100 dark:border-white/[0.06] space-y-6 animate-in fade-in duration-200">
+              {/* SUMMARY BULLETS */}
+              <div className="space-y-1.5 pb-3 border-b border-slate-100 dark:border-white/[0.06] text-xs text-slate-600 dark:text-slate-300 font-medium">
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                  <span>{fr ? "Nom commercial et prononciation" : "Business name & pronunciation"}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                  <span>{fr ? "Description, secteur et site web vérifié" : "Description, industry & verified website"}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                  <span>{fr ? "Horaires synchronisés avec le CRM" : "CRM-synchronized business hours"}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                  <span>{fr ? "Langues et fuseau horaire" : "Languages & timezone"}</span>
+                </div>
+              </div>
+
               <div className="border-b border-slate-100 dark:border-white/[0.06] pb-4">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {fr ? "Étape 1 : Identité et informations de l'entreprise" : "Step 1: Business Identity & Details"}
@@ -994,7 +1273,10 @@ export function VoiceOnboardingWizard({
                   disabled={saving}
                   onClick={async () => {
                     const ok = await saveBusinessProfile();
-                    if (ok) setCurrentStep(2);
+                    if (ok) {
+                      setOpenSection(2);
+                      setCurrentStep(2);
+                    }
                   }}
                   className="px-5 py-2.5 rounded-xl bg-[#0076FF] hover:bg-blue-600 text-white font-bold text-xs shadow-md transition flex items-center gap-2 disabled:opacity-50"
                 >
@@ -1005,12 +1287,300 @@ export function VoiceOnboardingWizard({
               </div>
             </div>
           )}
+        </div>
 
-          {/* ========================================================
-              STEP 2: MA RÉCEPTIONNISTE
-              ======================================================== */}
-          {currentStep === 2 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+        {/* ========================================================
+            ACCORDION 2: MA RÉCEPTIONNISTE IA
+            ======================================================== */}
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => {
+              setSaveFeedback(null);
+              setOpenSection(openSection === 2 ? null : 2);
+              setCurrentStep(2);
+            }}
+            className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <Bot className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {fr ? "2. Ma réceptionniste IA" : "2. My AI Receptionist"}
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {fr ? "Voix, personnalité et conversations" : "Voice, personality & conversations"}
+                </p>
+              </div>
+            </div>
+            <div className="text-slate-400">
+              {openSection === 2 ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            </div>
+          </button>
+
+          {openSection === 2 && (
+            <div className="p-5 sm:p-6 border-t border-slate-100 dark:border-white/[0.06] space-y-6 animate-in fade-in duration-200">
+              {/* UNE IA ADAPTÉE À CHAQUE INDUSTRIE */}
+              <div className="space-y-4 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm">🏢</span>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                        {ui.sectionTitle}
+                      </h4>
+                    </div>
+                    {selectedIndustries.length > 0 && (
+                      <span className="text-[11px] font-semibold text-[#0076FF] bg-blue-500/10 px-2.5 py-0.5 rounded-full border border-blue-500/20">
+                        {selectedIndustries.length} {ui.selectedCount}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {ui.sectionSubtitle}
+                  </p>
+                </div>
+
+                {/* Search & Categories (Available when expanded or search is active) */}
+                {isExpandedCatalog && (
+                  <div className="space-y-2.5 pt-1 animate-in fade-in duration-200">
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={industrySearch}
+                        onChange={(e) => setIndustrySearch(e.target.value)}
+                        placeholder={ui.searchPlaceholder}
+                        className="w-full pl-10 pr-4 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-hidden focus:border-[#0076FF]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 overflow-x-auto pb-1">
+                      {INDUSTRY_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat.id)}
+                          className={`px-3 py-1 rounded-full text-[11px] font-semibold transition shrink-0 ${
+                            selectedCategory === cat.id
+                              ? "bg-[#0076FF] text-white shadow-xs"
+                              : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent hover:border-slate-300 dark:hover:border-slate-700"
+                          }`}
+                        >
+                          {getLocalizedCategory(cat.id, locale)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Responsive Grid: 4 cols on desktop, 2 on tablet, 1 on mobile */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  {filteredIndustries.map((ind) => {
+                    const isSelected = selectedIndustries.includes(ind.id) || selectedIndustry === ind.id;
+                    const localized = getLocalizedIndustry(ind.id, locale);
+                    const title = localized?.name ?? (fr ? ind.nameFr : ind.nameEn);
+                    const desc = localized?.desc ?? (fr ? ind.descFr : ind.descEn);
+                    const isImgFailed = failedImages[ind.id] || false;
+
+                    return (
+                      <div
+                        key={ind.id}
+                        onClick={() => {
+                          const nextIndustries = selectedIndustries.includes(ind.id)
+                            ? selectedIndustries.filter((id) => id !== ind.id)
+                            : [...selectedIndustries, ind.id];
+                          setSelectedIndustries(nextIndustries);
+                          const nextPrimary = nextIndustries.length > 0
+                            ? (nextIndustries.includes(ind.id) ? ind.id : nextIndustries[0])
+                            : "";
+                          setSelectedIndustry(nextPrimary);
+                          setProfile((p) => ({
+                            ...p,
+                            industry: (nextPrimary === "custom" || nextPrimary === "other") && customIndustryName
+                              ? customIndustryName
+                              : (nextPrimary ? (getLocalizedIndustry(nextPrimary, locale)?.name || nextPrimary) : ""),
+                          }));
+                        }}
+                        className={`group relative rounded-2xl overflow-hidden border cursor-pointer transition flex flex-col justify-between ${
+                          isSelected
+                            ? "border-[#0076FF] ring-2 ring-blue-500/30 bg-slate-50 dark:bg-slate-900"
+                            : "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] hover:border-slate-300 dark:hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="relative h-32 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                          <img
+                            src={isImgFailed ? ind.fallbackSvg : ind.image}
+                            alt={title}
+                            onError={(e) => {
+                              const target = e.currentTarget as HTMLImageElement;
+                              target.onerror = null;
+                              setFailedImages((prev) => ({ ...prev, [ind.id]: true }));
+                              target.src = ind.fallbackSvg;
+                            }}
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                          {isSelected ? (
+                            <div className="absolute top-2.5 right-2.5 p-1 rounded-md bg-[#0076FF] text-white shadow-xs">
+                              <Check className="w-3.5 h-3.5" />
+                            </div>
+                          ) : (
+                            <div className="absolute top-2.5 right-2.5 p-1 rounded-md bg-black/50 text-white/90">
+                              <Bookmark className="w-3.5 h-3.5" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="p-3.5 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm shrink-0">{ind.icon}</span>
+                            <h5 className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
+                              {title}
+                            </h5>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
+                            {desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* + Voir plus d'industries Toggle Button */}
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsExpandedCatalog((prev) => !prev)}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-bold border border-slate-300 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-[#0F172A] text-slate-800 dark:text-slate-200 transition shadow-xs hover:shadow-sm"
+                  >
+                    {isExpandedCatalog ? (
+                      <>
+                        <ChevronUp className="w-4 h-4 text-[#0076FF]" />
+                        <span>{ui.collapseButton}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[#0076FF] font-extrabold text-sm">+</span>
+                        <span>{ui.expandButton}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Custom Industry Input if "custom" or "other" is selected */}
+                {(selectedIndustries.includes("custom") || selectedIndustries.includes("other") || selectedIndustry === "custom" || selectedIndustry === "other") && (
+                  <div className="p-4 rounded-2xl border border-blue-500/30 bg-blue-500/5 space-y-2 animate-in fade-in duration-200">
+                    <label className="block text-xs font-bold text-slate-900 dark:text-white">
+                      {ui.customIndustryPrompt}
+                    </label>
+                    <input
+                      type="text"
+                      value={customIndustryName}
+                      onChange={(e) => {
+                        setCustomIndustryName(e.target.value);
+                        setProfile((p) => ({ ...p, industry: e.target.value }));
+                      }}
+                      placeholder={ui.customIndustryPlaceholder}
+                      className="w-full max-w-lg px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-[#0076FF]"
+                    />
+                  </div>
+                )}
+
+                {/* Voice Capability Adaptation Suggestions Panel */}
+                {selectedIndustries.length === 0 && !selectedIndustry ? (
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 text-center">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {ui.noIndustrySelected}
+                    </p>
+                  </div>
+                ) : (
+                  activePrimaryIndustry && (
+                    <div className="p-4 rounded-2xl border border-blue-500/20 bg-blue-500/5 dark:bg-blue-950/20 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-blue-500/10 pb-2.5">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-[#0076FF] shrink-0" />
+                          <h5 className="text-xs font-bold text-slate-900 dark:text-white">
+                            {ui.suggestionsTitle}{" "}
+                            <span className="text-[#0076FF]">
+                              {activeLocalizedPrimary?.name || (fr ? activePrimaryIndustry.nameFr : activePrimaryIndustry.nameEn)}
+                            </span>
+                          </h5>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                          {ui.primarySector}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+                        {(activeLocalizedPrimary?.suggestedCapabilities || (fr ? activePrimaryIndustry.suggestedCapabilitiesFr : activePrimaryIndustry.suggestedCapabilitiesEn)).map((cap, i) => {
+                          const lower = cap.toLowerCase();
+                          const isCrm =
+                            lower.includes("rendez-vous") ||
+                            lower.includes("appointment") ||
+                            lower.includes("booking") ||
+                            lower.includes("réservation") ||
+                            lower.includes("reservation") ||
+                            lower.includes("consultation") ||
+                            lower.includes("agenda") ||
+                            lower.includes("visite") ||
+                            lower.includes("crm");
+                          const isRetail = lower.includes("stock") || lower.includes("pièce") || lower.includes("inventaire") || lower.includes("article") || lower.includes("produit") || lower.includes("inventory") || lower.includes("parts") || lower.includes("order") || lower.includes("commande");
+
+                          let badgeText = ui.generalQa;
+                          let badgeClass = "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700";
+                          let isModuleActive = true;
+
+                          if (isCrm) {
+                            if (crmEnabled) {
+                              badgeText = ui.crmActive;
+                              badgeClass = "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60";
+                            } else {
+                              badgeText = ui.crmRequired;
+                              badgeClass = "bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 border-amber-200 dark:border-amber-800/60";
+                              isModuleActive = false;
+                            }
+                          } else if (isRetail) {
+                            if (retailEnabled) {
+                              badgeText = ui.retailActive;
+                              badgeClass = "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60";
+                            } else {
+                              badgeText = ui.retailRequired;
+                              badgeClass = "bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 border-amber-200 dark:border-amber-800/60";
+                              isModuleActive = false;
+                            }
+                          }
+
+                          return (
+                            <div key={i} className="flex flex-col gap-1 p-2.5 rounded-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/60 dark:border-slate-800/60">
+                              <div className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200">
+                                {isModuleActive ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                                ) : (
+                                  <Info className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                                )}
+                                <span className="leading-snug">{cap}</span>
+                              </div>
+                              <div className="pl-5.5">
+                                <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border ${badgeClass}`}>
+                                  {badgeText}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 italic pt-1 border-t border-blue-500/10">
+                        ℹ️ {ui.suggestionsDisclaimer}
+                      </p>
+                    </div>
+                  )
+                )}
+              </div>
+
               <div className="border-b border-slate-100 dark:border-white/[0.06] pb-4">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {fr ? "Étape 2 : Voix, timbre et message d'accueil" : "Step 2: Voice, Tone & Greeting"}
@@ -1254,7 +1824,10 @@ export function VoiceOnboardingWizard({
               <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/[0.06]">
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(1)}
+                  onClick={() => {
+                    setOpenSection(1);
+                    setCurrentStep(1);
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 transition flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -1265,7 +1838,10 @@ export function VoiceOnboardingWizard({
                   disabled={saving}
                   onClick={async () => {
                     const ok = await saveReceptionistCustomization();
-                    if (ok) setCurrentStep(3);
+                    if (ok) {
+                      setOpenSection(3);
+                      setCurrentStep(3);
+                    }
                   }}
                   className="px-5 py-2.5 rounded-xl bg-[#0076FF] hover:bg-blue-600 text-white font-bold text-xs shadow-md transition flex items-center gap-2 disabled:opacity-50"
                 >
@@ -1276,12 +1852,41 @@ export function VoiceOnboardingWizard({
               </div>
             </div>
           )}
+        </div>
 
-          {/* ========================================================
-              STEP 3: SES CONNAISSANCES ET SES MODULES
-              ======================================================== */}
-          {currentStep === 3 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+        {/* ========================================================
+            ACCORDION 3: CONNAISSANCES ET PERMISSIONS
+            ======================================================== */}
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => {
+              setSaveFeedback(null);
+              setOpenSection(openSection === 3 ? null : 3);
+              setCurrentStep(3);
+            }}
+            className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {fr ? "3. Connaissances et permissions" : "3. Knowledge & Permissions"}
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {fr ? "Modules autorisés, données et actions" : "Authorized modules, data & actions"}
+                </p>
+              </div>
+            </div>
+            <div className="text-slate-400">
+              {openSection === 3 ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            </div>
+          </button>
+
+          {openSection === 3 && (
+            <div className="p-5 sm:p-6 border-t border-slate-100 dark:border-white/[0.06] space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 dark:border-white/[0.06] pb-4">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {fr ? "Étape 3 : Connaissances et modules autorisés" : "Step 3: Knowledge & Allowed Modules"}
@@ -1508,7 +2113,10 @@ export function VoiceOnboardingWizard({
               <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/[0.06]">
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(2)}
+                  onClick={() => {
+                    setOpenSection(2);
+                    setCurrentStep(2);
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 transition flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -1519,7 +2127,10 @@ export function VoiceOnboardingWizard({
                   disabled={saving}
                   onClick={async () => {
                     const ok = await saveBusinessProfile();
-                    if (ok) setCurrentStep(4);
+                    if (ok) {
+                      setOpenSection(4);
+                      setCurrentStep(4);
+                    }
                   }}
                   className="px-5 py-2.5 rounded-xl bg-[#0076FF] hover:bg-blue-600 text-white font-bold text-xs shadow-md transition flex items-center gap-2 disabled:opacity-50"
                 >
@@ -1530,12 +2141,41 @@ export function VoiceOnboardingWizard({
               </div>
             </div>
           )}
+        </div>
 
-          {/* ========================================================
-              STEP 4: MON TÉLÉPHONE ET MES EMPLOYÉS (UNIFIED TELEPHONY)
-              ======================================================== */}
-          {currentStep === 4 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+        {/* ========================================================
+            ACCORDION 4: TÉLÉPHONE ET EMPLOYÉS
+            ======================================================== */}
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => {
+              setSaveFeedback(null);
+              setOpenSection(openSection === 4 ? null : 4);
+              setCurrentStep(4);
+            }}
+            className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <PhoneCall className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {fr ? "4. Téléphone et employés" : "4. Phone & Employees"}
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {fr ? "Numéro, IVR, NIP et routage" : "Number, IVR, PIN & routing"}
+                </p>
+              </div>
+            </div>
+            <div className="text-slate-400">
+              {openSection === 4 ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            </div>
+          </button>
+
+          {openSection === 4 && (
+            <div className="p-5 sm:p-6 border-t border-slate-100 dark:border-white/[0.06] space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 dark:border-white/[0.06] pb-4">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {fr ? "Étape 4 : Téléphone et gestion des employés" : "Step 4: Phone & Employee Security"}
@@ -1626,48 +2266,89 @@ export function VoiceOnboardingWizard({
                     </div>
                   </div>
 
-                  {pinStatus?.configured && (
-                    <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      {fr ? "NIP actif et configuré" : "PIN active & configured"}
+                  {pinStatus?.configured ? (
+                    pinStatus.is_locked ? (
+                      <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                        {fr ? "NIP verrouillé" : "PIN locked"}
+                      </span>
+                    ) : !pinStatus.enabled ? (
+                      <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                        {fr ? "NIP désactivé" : "PIN disabled"}
+                      </span>
+                    ) : (
+                      <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        {fr ? "NIP actif et configuré" : "PIN active & configured"}
+                      </span>
+                    )
+                  ) : (
+                    <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                      {fr ? "NIP non configuré" : "PIN not configured"}
                     </span>
                   )}
                 </div>
 
-                {pinStatus?.locked_until && (
+                {(pinStatus?.is_locked || Boolean(pinStatus?.locked_until) || (Boolean(pinStatus?.failed_attempts) && (pinStatus?.failed_attempts ?? 0) >= 3)) && (
                   <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
                     {fr
-                      ? "Attention : Le NIP est temporairement verrouillé suite à plusieurs tentatives erronées. La modification avec votre mot de passe réinitialisera ce verrou."
-                      : "Warning: PIN is temporarily locked due to failed attempts. Updating it with your password will reset this lock."}
+                      ? `Attention : Le NIP est verrouillé suite à ${pinStatus?.failed_attempts || 3} tentatives erronées. La configuration avec votre mot de passe réinitialisera ce verrou.`
+                      : `Warning: PIN is locked after ${pinStatus?.failed_attempts || 3} failed attempts. Setting it with your password will reset this lock.`}
                   </div>
                 )}
 
                 <div className="space-y-3.5 pt-1">
-                  {pinStatus?.configured && (
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                        {fr ? "Mot de passe de votre compte Avenqo *" : "Avenqo Account Password *"}
-                      </label>
-                      <input
-                        type="password"
-                        placeholder={fr ? "Mot de passe de votre compte (requis pour sécuriser la modification)" : "Account password (required for update)"}
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        className="w-full max-w-md px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-[#0076FF]"
-                      />
-                    </div>
-                  )}
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                      {fr ? "Mot de passe actuel de votre compte Avenqo *" : "Current Avenqo Account Password *"}
+                    </label>
+                    <input
+                      type="password"
+                      placeholder={fr ? "Mot de passe actuel (requis pour sécuriser le NIP)" : "Current password (required to secure PIN)"}
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full max-w-md px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-[#0076FF]"
+                    />
+                  </div>
 
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                      {fr ? "Numéro de téléphone employé autorisé *" : "Authorized Staff Phone Number *"}
+                      {pinStatus?.configured
+                        ? (fr ? "Numéro de téléphone employé (laisser vide pour conserver le numéro)" : "Authorized Staff Phone (leave blank to keep current number)")
+                        : (fr ? "Numéro de téléphone employé autorisé *" : "Authorized Staff Phone Number *")}
                     </label>
+
+                    {pinStatus?.configured && pinStatus?.phone_number ? (
+                      <div className="mb-2 max-w-md px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between text-xs">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {fr ? "Numéro actuellement enregistré :" : "Currently registered number:"}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                          {pinStatus.phone_number}
+                        </span>
+                      </div>
+                    ) : null}
+
                     <input
                       type="tel"
-                      placeholder="+15142955720"
+                      placeholder={pinStatus?.configured ? (fr ? "Laisser vide pour conserver, ou nouveau +1514..." : "Leave blank to keep, or enter new +1...") : "+15142955720"}
                       value={employeePhone}
                       onChange={(e) => setEmployeePhone(e.target.value)}
+                      onBlur={() => {
+                        const raw = employeePhone.trim().replace(/\D/g, "");
+                        if (raw.length === 10) {
+                          setEmployeePhone(`+1${raw}`);
+                        } else if (raw.length === 11 && raw.startsWith("1")) {
+                          setEmployeePhone(`+${raw}`);
+                        }
+                      }}
                       className="w-full max-w-md px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-[#0076FF]"
                     />
+                    {pinStatus?.configured ? (
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        {fr
+                          ? "Pour une simple rotation de NIP, laissez ce champ vide. Votre numéro actif reste inchangé côté serveur."
+                          : "For a simple PIN rotation, leave this field blank. Your active registered number will be preserved on the server."}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
@@ -1681,7 +2362,7 @@ export function VoiceOnboardingWizard({
                         type="password"
                         pattern="[0-9]*"
                         maxLength={12}
-                        placeholder="Ex: 839201"
+                        placeholder="••••••"
                         value={employeePin}
                         onChange={(e) => setEmployeePin(e.target.value.replace(/\D/g, ""))}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-[#0076FF]"
@@ -1696,7 +2377,7 @@ export function VoiceOnboardingWizard({
                         type="password"
                         pattern="[0-9]*"
                         maxLength={12}
-                        placeholder="Ex: 839201"
+                        placeholder="••••••"
                         value={employeePinConfirm}
                         onChange={(e) => setEmployeePinConfirm(e.target.value.replace(/\D/g, ""))}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-[#0076FF]"
@@ -1707,7 +2388,7 @@ export function VoiceOnboardingWizard({
                   <div className="pt-2">
                     <button
                       type="button"
-                      disabled={employeePinSaving || employeePin.length < 6 || (Boolean(pinStatus?.configured) && !currentPassword)}
+                      disabled={employeePinSaving || employeePin.length < 6 || !currentPassword.trim() || (!employeePhone.trim() && !pinStatus?.configured && !pinStatus?.phone_number)}
                       onClick={savePersonalPin}
                       className="px-5 py-2.5 rounded-xl bg-[#0076FF] hover:bg-blue-600 text-white text-xs font-bold shadow-xs transition disabled:opacity-50 flex items-center gap-2"
                     >
@@ -1766,7 +2447,10 @@ export function VoiceOnboardingWizard({
               <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/[0.06]">
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(3)}
+                  onClick={() => {
+                    setOpenSection(3);
+                    setCurrentStep(3);
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 transition flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -1774,7 +2458,10 @@ export function VoiceOnboardingWizard({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(5)}
+                  onClick={() => {
+                    setOpenSection(5);
+                    setCurrentStep(5);
+                  }}
                   className="px-5 py-2.5 rounded-xl bg-[#0076FF] hover:bg-blue-600 text-white font-bold text-xs shadow-md transition flex items-center gap-2"
                 >
                   <span>{fr ? "Passer au test et activation" : "Proceed to Test & Activate"}</span>
@@ -1783,12 +2470,41 @@ export function VoiceOnboardingWizard({
               </div>
             </div>
           )}
+        </div>
 
-          {/* ========================================================
-              STEP 5: TESTER ET ACTIVER (REAL SERVER VALIDATION)
-              ======================================================== */}
-          {currentStep === 5 && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+        {/* ========================================================
+            ACCORDION 5: TESTER ET ACTIVER
+            ======================================================== */}
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] shadow-sm overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => {
+              setSaveFeedback(null);
+              setOpenSection(openSection === 5 ? null : 5);
+              setCurrentStep(5);
+            }}
+            className="w-full p-4 sm:p-5 flex items-center justify-between text-left hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition cursor-pointer select-none"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {fr ? "5. Tester et activer" : "5. Test & Activate"}
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {fr ? "Diagnostic et mise en service" : "Diagnostics & activation"}
+                </p>
+              </div>
+            </div>
+            <div className="text-slate-400">
+              {openSection === 5 ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            </div>
+          </button>
+
+          {openSection === 5 && (
+            <div className="p-5 sm:p-6 border-t border-slate-100 dark:border-white/[0.06] space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 dark:border-white/[0.06] pb-4">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {fr ? "Étape 5 : Vérification des prérequis et activation sécurisée" : "Step 5: Server Checklist & Fail-Closed Activation"}
@@ -1805,26 +2521,74 @@ export function VoiceOnboardingWizard({
                 tenantId={tenantId}
                 canManage={canManage}
                 businessName={businessName}
+                onRefreshParent={onRefreshStatus}
+                onLifecycleChange={setLifecycleData}
               />
 
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/[0.06]">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/[0.06] flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(4)}
+                  onClick={() => {
+                    setOpenSection(4);
+                    setCurrentStep(4);
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 transition flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>{fr ? "Précédent" : "Previous"}</span>
                 </button>
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{fr ? "Assistant configuré" : "Wizard completed"}</span>
-                </span>
+
+                {(() => {
+                  const isPrerequisitesComplete = Boolean(
+                    lifecycleData?.status === "ACTIVE" ||
+                    lifecycleData?.can_activate ||
+                    (lifecycleData?.checklist?.phone_bound &&
+                     lifecycleData?.checklist?.voice_selected &&
+                     lifecycleData?.checklist?.identity_configured &&
+                     lifecycleData?.checklist?.tenant_valid &&
+                     lifecycleData?.checklist?.subscription_active)
+                  );
+
+                  return isPrerequisitesComplete ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsConfigDropdownOpen(false);
+                        setHasInteractedWithDropdown(true);
+                        onRefreshStatus?.();
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md transition flex items-center gap-2 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{fr ? "Terminer et enrouler la configuration" : "Complete & Collapse Setup"}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsConfigDropdownOpen(false);
+                        setHasInteractedWithDropdown(true);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition flex items-center gap-2 cursor-pointer"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                      <span>{fr ? "Fermer la configuration" : "Close Setup"}</span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           )}
         </div>
       </div>
+          </div>
+        )}
+      </div>
+
+      {/* 10 CAPACITÉS PREMIUM VOICE INTERACTIVES */}
+      <VoicePremiumCards tenantId={tenantId} canManage={canManage} isFr={fr} />
     </div>
   );
 }

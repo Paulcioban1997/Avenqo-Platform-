@@ -1,0 +1,160 @@
+{
+  "basis": "sampled_probes",
+  "business_access": false,
+  "components": [
+    {
+      "current": null,
+      "daily": [],
+      "key": "api",
+      "label_en": "Avenqo API",
+      "label_fr": "API Avenqo",
+      "measurement": "external_http_probe",
+      "reason": "no_probe_recorded_in_window",
+      "status": "not_evaluated",
+      "window": null
+    },
+    {
+      "current": {
+        "age_seconds": 300,
+        "latency_ms": 14,
+        "probed_at": "2026-12-12T14:00:20.985260Z",
+        "stale": false,
+        "status": "ok"
+      },
+      "daily": [
+        {
+          "avg_latency_ms": 13,
+          "date": "2026-12-12",
+          "degraded": 0,
+          "down": 2,
+          "healthy_percent": 90.909,
+          "ok": 20,
+          "p95_latency_ms": 14,
+          "probes": 22,
+          "uptime_percent": 90.909
+        }
+      ],
+      "key": "database",
+      "label_en": "Database",
+      "label_fr": "Base de donn\u00e9es",
+      "measurement": "select_1_roundtrip",
+      "reason": null,
+      "status": "measured",
+      "window": {
+        "avg_latency_ms": 13,
+        "coverage_percent": 53.7,
+        "degraded": 0,
+        "down": 2,
+        "expected_probes": 41,
+        "first_probe_at": "2026-12-12T10:45:20.985260Z",
+        "gap_threshold_seconds": 900,
+        "gaps": [
+          {
+            "duration_seconds": 5700,
+            "from": "2026-12-12T11:40:20.985260Z",
+            "to": "2026-12-12T13:15:20.985260Z"
+          }
+        ],
+        "healthy_percent": 90.909,
+        "last_probe_at": "2026-12-12T14:00:20.985260Z",
+        "ok": 20,
+        "p95_latency_ms": 14,
+        "probes": 22,
+        "uptime_percent": 90.909
+      }
+    },
+    {
+      "current": {
+        "age_seconds": 120,
+        "latency_ms": 30,
+        "probed_at": "2026-12-12T14:03:20.985260Z",
+        "stale": false,
+        "status": "ok"
+      },
+      "daily": [
+        {
+          "avg_latency_ms": 30,
+          "date": "2026-12-09",
+          "degraded": 0,
+          "down": 0,
+          "healthy_percent": 100.0,
+          "ok": 1,
+          "p95_latency_ms": 30,
+          "probes": 1,
+          "uptime_percent": 100.0
+        },
+        {
+          "avg_latency_ms": 30,
+          "date": "2026-12-12",
+          "degraded": 0,
+          "down": 0,
+          "healthy_percent": 100.0,
+          "ok": 1,
+          "p95_latency_ms": 30,
+          "probes": 1,
+          "uptime_percent": 100.0
+        }
+      ],
+      "key": "artifact_storage",
+      "label_en": "Artifact storage",
+      "label_fr": "Stockage des artefacts",
+      "measurement": "write_read_probe",
+      "reason": null,
+      "status": "measured",
+      "window": {
+        "avg_latency_ms": 30,
+        "coverage_percent": 0.2,
+        "degraded": 0,
+        "down": 0,
+        "expected_probes": 865,
+        "first_probe_at": "2026-12-09T14:05:20.985260Z",
+        "gap_threshold_seconds": 900,
+        "gaps": [
+          {
+            "duration_seconds": 259080,
+            "from": "2026-12-09T14:05:20.985260Z",
+            "to": "2026-12-12T14:03:20.985260Z"
+          }
+        ],
+        "healthy_percent": 100.0,
+        "last_probe_at": "2026-12-12T14:03:20.985260Z",
+        "ok": 2,
+        "p95_latency_ms": 30,
+        "probes": 2,
+        "uptime_percent": 100.0
+      }
+    }
+  ],
+  "evaluated": true,
+  "generated_at": "2026-12-12T14:05:21.041000Z",
+  "impersonation": false,
+  "not_evaluated": [
+    {
+      "key": "ai_providers",
+      "label_en": "AI providers",
+      "label_fr": "Fournisseurs IA",
+      "reason": "no_probe_implemented",
+      "status": "not_evaluated"
+    },
+    {
+      "key": "voice",
+      "label_en": "Voice and telephony",
+      "label_fr": "Voix et t\u00e9l\u00e9phonie",
+      "reason": "no_probe_implemented",
+      "status": "not_evaluated"
+    },
+    {
+      "key": "stripe",
+      "label_en": "Stripe",
+      "label_fr": "Stripe",
+      "reason": "no_probe_implemented",
+      "status": "not_evaluated"
+    }
+  ],
+  "probe_interval_seconds": 300,
+  "scope": "platform_metadata_only",
+  "window": {
+    "days": 30,
+    "since": "2026-11-12T14:05:21.041000Z"
+  }
+}

@@ -69,8 +69,17 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       if (hasExplicitLocaleThisSession() || !preferred?.trim()) return;
       commitLocale(resolveLocaleCode(preferred));
     }
+    function onEmployeeLocale(event: Event) {
+      const preferred = (event as CustomEvent<string>).detail;
+      if (hasExplicitLocaleThisSession() || !preferred?.trim()) return;
+      commitLocale(resolveLocaleCode(preferred));
+    }
     window.addEventListener("avenqo:company-preferred-language", onCompanyPreferred);
-    return () => window.removeEventListener("avenqo:company-preferred-language", onCompanyPreferred);
+    window.addEventListener("avenqo:employee-locale", onEmployeeLocale);
+    return () => {
+      window.removeEventListener("avenqo:company-preferred-language", onCompanyPreferred);
+      window.removeEventListener("avenqo:employee-locale", onEmployeeLocale);
+    };
   }, [commitLocale]);
 
   const setLocale = useCallback((next: LocaleCode, options?: { explicit?: boolean }) => {

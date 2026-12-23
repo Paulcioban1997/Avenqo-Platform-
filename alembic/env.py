@@ -24,6 +24,7 @@ import sys  # noqa: E402
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.app.config.settings import get_settings  # noqa: E402
+from backend.app.core.logging import route_logging_streams  # noqa: E402
 from backend.app.models import Base  # noqa: E402
 
 # Importer explicitement tous les modules de modèles pour peupler Base.metadata
@@ -33,6 +34,8 @@ config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
+    if not config.attributes.get("avenqo_keep_ini_logging"):
+        route_logging_streams()
 
 target_metadata = Base.metadata
 

@@ -70,20 +70,28 @@ def launch_training_subprocess(job: AIEngineJob) -> None:
         "--payload",
         serialize_job(job),
     ]
-    popen_kwargs: dict[str, object] = {
-        "cwd": str(PROJECT_ROOT),
-        "env": env,
-        "stdin": subprocess.DEVNULL,
-        "close_fds": os.name != "nt",
-    }
     if os.name == "nt":
-        popen_kwargs["creationflags"] = (
+        creation_flags = (
             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             | getattr(subprocess, "DETACHED_PROCESS", 0)
         )
+        subprocess.Popen(
+            command,
+            cwd=str(PROJECT_ROOT),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            close_fds=False,
+            creationflags=creation_flags,
+        )
     else:
-        popen_kwargs["start_new_session"] = True
-    subprocess.Popen(command, **popen_kwargs)
+        subprocess.Popen(
+            command,
+            cwd=str(PROJECT_ROOT),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            close_fds=True,
+            start_new_session=True,
+        )
 
 
 def _build_dispatcher() -> TrainingDispatcher:

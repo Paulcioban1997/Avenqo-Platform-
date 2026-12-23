@@ -32,6 +32,8 @@ class SalesTrendPointResponse(BaseModel):
     period: str
     revenue: float
     orders: int
+    customers: int | None = None
+    conversion_rate: float | None = None
 
 
 class SalesTrendResponse(BaseModel):

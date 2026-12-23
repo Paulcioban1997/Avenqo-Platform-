@@ -1,16 +1,17 @@
-import { Metadata } from "next";
 import { AppShell } from "@/components/shell/app-shell";
-import { DashboardView } from "@/components/dashboard/dashboard-view";
+import { IntelligenceWorkspace } from "@/components/dashboard/intelligence-workspace";
+import { localizedPageMetadata } from "@/lib/i18n/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Dashboard Enterprise | AVENQO",
-  description: "Vue d'ensemble opérationnelle, métriques de performance en temps réel et synthèses IA multi-agents.",
-};
+export async function generateMetadata() {
+  return localizedPageMetadata("Tableau de bord", "Dashboard", {
+    description: "Vue d'ensemble opérationnelle, métriques de performance en temps réel et synthèses IA multi-agents.",
+  });
+}
 
 export default function DashboardPage() {
   return (
     <AppShell>
-      <DashboardView />
+      <IntelligenceWorkspace />
     </AppShell>
   );
 }

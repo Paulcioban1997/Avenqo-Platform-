@@ -17,6 +17,7 @@ import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/pages/dashboard_page.dart';
 import 'package:avenqo/pages/home_page.dart';
 import 'package:avenqo/pages/pricing_page.dart';
+import 'package:avenqo/sectors/company_sectors.dart';
 import 'package:avenqo/widgets/admin_shell.dart';
 import 'package:avenqo/widgets/app_shell.dart';
 import 'package:avenqo/widgets/language_selector.dart';
@@ -47,12 +48,19 @@ class _MemoryTokenStore implements TokenStore {
 
 class _MemoryThemePreferenceStore implements ThemePreferenceStore {
   String? mode;
+  String? premium;
 
   @override
   Future<String?> read() async => mode;
 
   @override
   Future<void> write(String mode) async => this.mode = mode;
+
+  @override
+  Future<String?> readPremium() async => premium;
+
+  @override
+  Future<void> writePremium(String payload) async => premium = payload;
 }
 
 final ThemeController _sharedTestTheme = ThemeController(
@@ -402,6 +410,27 @@ void main() {
       );
     });
 
+    testWidgets('registration declares a canonical company sector', (
+      WidgetTester tester,
+    ) async {
+      await _pumpApp(
+        tester,
+        initialRoute: '/register',
+        auth: unauthenticatedAuth,
+      );
+
+      final selector = find.byKey(const ValueKey('signup-sector'));
+      expect(selector, findsOneWidget);
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(selector).initialValue,
+        isNull,
+      );
+      expect(find.byKey(const ValueKey('signup-subsector-none')), findsOneWidget);
+      final locale = AvenqoLocaleScope.of(tester.element(find.byType(AuthPage))).code;
+      expect(find.textContaining(companySectorLabel('retail', locale)), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('registration shows all modules and caps Demo at two', (
       WidgetTester tester,
     ) async {
@@ -419,6 +448,14 @@ void main() {
       await tester.enterText(fields.at(0), 'Avenqo Test');
       await tester.enterText(fields.at(2), '11-50');
       await tester.enterText(fields.at(5), 'billing@avenqo.test');
+      final sectorField = find.byKey(const ValueKey('signup-sector'));
+      await tester.ensureVisible(sectorField);
+      tester.state<FormFieldState<String>>(sectorField).didChange('retail');
+      await tester.pump();
+      final subsectorField = find.byKey(const ValueKey('signup-subsector-retail'));
+      await tester.ensureVisible(subsectorField);
+      tester.state<FormFieldState<String>>(subsectorField).didChange('retail.store');
+      await tester.pump();
       final continueButton = find.byType(FilledButton);
       await tester.ensureVisible(continueButton);
       await tester.tap(continueButton);

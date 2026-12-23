@@ -87,6 +87,8 @@ def woo_stock_env(tmp_path):
         company_b, user_b = _company(session, "OtherRetail")
 
         dataset = _dataset(session, company_a, "woocommerce-retail.csv")
+        # Live stock: connector sync within 24 hours, product timestamp within 7 days.
+        synced_at = datetime.now(timezone.utc)
         connection = CommerceConnection(
             id=uuid4(),
             company_id=company_a.id,
@@ -96,7 +98,7 @@ def woo_stock_env(tmp_path):
             status=CommerceConnectionStatus.READY.value,
             encrypted_credentials="enc",
             dataset_ids={"retail": str(dataset.id)},
-            last_successful_sync=datetime(2026, 9, 8, 14, 0, tzinfo=timezone.utc),
+            last_successful_sync=synced_at,
         )
         session.add(connection)
         session.commit()
@@ -109,7 +111,7 @@ def woo_stock_env(tmp_path):
             provider="woocommerce",
             entity_type="product",
             source_record_id="woo-prod-101",
-            source_updated_at=datetime(2026, 9, 8, 14, 0, tzinfo=timezone.utc),
+            source_updated_at=synced_at,
             normalized_data={
                 "product_name": "Wireless Headphones",
                 "product_id": "101",
@@ -174,7 +176,7 @@ async def test_woocommerce_stock_update_19_to_25_live_reflection(woo_stock_env):
         "stock_quantity": 25,
         "inventory_level": 25,
     }
-    env.product_record.source_updated_at = datetime(2026, 9, 8, 14, 30, tzinfo=timezone.utc)
+    env.product_record.source_updated_at = datetime.now(timezone.utc)
     env.session.commit()
 
     # 4. Après mise à jour : l'outil AI DOIT retourner immédiatement 25 sans cache

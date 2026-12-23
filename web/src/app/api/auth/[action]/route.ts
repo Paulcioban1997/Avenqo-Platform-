@@ -20,6 +20,7 @@ const ALLOWED_ACTIONS = new Set([
   "reset-password",
   "verify-email",
   "resend-verification",
+  "accept-invitation",
 ]);
 
 const ACTION_UPSTREAM_MAP: Record<string, string> = {
@@ -32,6 +33,7 @@ const ACTION_UPSTREAM_MAP: Record<string, string> = {
   "reset-password": "/auth/password/reset",
   "verify-email": "/auth/verify-email",
   "resend-verification": "/auth/resend-verification",
+  "accept-invitation": "/workspace/invitations/accept",
 };
 
 export async function POST(
@@ -62,7 +64,16 @@ export async function POST(
     if (secFetchSite) headers["Sec-Fetch-Site"] = secFetchSite;
     const csrfToken = request.headers.get("x-csrf-token");
     if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-    const xRequestedWith = request.headers.get("x-requested-with");
+    const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+      || request.headers.get("x-real-ip")?.trim()
+      || "";
+    const proxySecret = process.env.AVENQO_BFF_CLIENT_IP_SECRET?.trim() || "";
+    if (proxySecret && clientIp && clientIp.length <= 64 && /^[0-9A-Fa-f:.]+$/.test(clientIp)) {
+      headers["X-Avenqo-Client-IP"] = clientIp;
+      headers["X-Avenqo-Proxy-Secret"] = proxySecret;
+    }
+    const authHeader = request.headers.get("authorization");
+    if (authHeader) headers["Authorization"] = authHeader;
     const token = request.cookies.get("avenqo_access_token")?.value;
     if (token && !headers["Authorization"]) {
       headers["Authorization"] = `Bearer ${token}`;
@@ -98,7 +109,7 @@ export async function POST(
 
     // Défense en profondeur : si FastAPI a renvoyé les tokens en JSON, définir directement les cookies HttpOnly sur NextResponse
     const isSecure = process.env.NODE_ENV === "production" || process.env.ENVIRONMENT === "staging" || process.env.VERCEL_ENV !== "development";
-    if (upstream.status === 200 && (action === "login" || action === "refresh" || action === "verify-email")) {
+    if ((upstream.status === 200 || upstream.status === 201) && (action === "login" || action === "refresh" || action === "verify-email" || action === "accept-invitation")) {
       try {
         const parsed = JSON.parse(responseBody);
         if (parsed.access_token) {
@@ -123,7 +134,7 @@ export async function POST(
             maxAge: 30 * 86400,
           });
         }
-        const csrfVal = parsed.csrf_token || (Math.random().toString(36).substring(2) + Date.now().toString(36));
+        const csrfVal = parsed.csrf_token || crypto.randomUUID();
         response.cookies.set({
           name: "avenqo_csrf",
           value: csrfVal,

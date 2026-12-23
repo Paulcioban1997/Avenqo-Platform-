@@ -73,6 +73,7 @@ class TenantAnalyticsSnapshot:
     retail_states: tuple[str, ...] = ()
     active_source_selected: bool = False
     active_source_dataset_id: object | None = None
+    active_source_connection_id: object | None = None
     active_source_provider: str | None = None
     active_source_type: str | None = None
     active_source_name: str | None = None
@@ -477,7 +478,13 @@ class TenantAnalyticsService:
             active_source_last_updated_at = min(source_updates) if source_updates else None
         source_datasets = datasets
         enabled_dataset_ids = RetailSourceService(self._session).enabled_dataset_ids(tenant)
-        if tenant.user_id is not None and active_source is not None and active_source.source_type != "all":
+        is_explicit_none = bool(
+            active_source is not None and (active_source.source_type or "").strip().lower() == "none"
+        )
+        if is_explicit_none:
+            source_datasets = ()
+            datasets = ()
+        elif tenant.user_id is not None and active_source is not None and active_source.source_type != "all":
             if active_source.source_type == "custom_set":
                 selected_ds_ids = set(getattr(active_source, "dataset_ids", []) or [])
                 selected_conn_ids = set(getattr(active_source, "connection_ids", []) or [])
@@ -595,16 +602,18 @@ class TenantAnalyticsService:
         status = self._status(
             tenant_datasets, statuses, prepared, deferred_dataset_ids
         )
-        if tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
+        if is_explicit_none:
+            status = "no_data"
+        elif tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
             status = "source_unavailable"
         if enabled_dataset_ids == frozenset() and not retail_states:
             status = "no_data"
-        if retail_states:
+        if retail_states and not is_explicit_none:
             if summaries or prepared:
                 status = "partial_ready" if deferred_dataset_ids or any(s != "ready" for s in source_statuses) else "ready"
             else:
                 status = "source_unavailable" if "SOURCE_UNAVAILABLE" in retail_states else "processing"
-        if tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
+        if not is_explicit_none and tenant.user_id is not None and active_source is not None and active_source.source_type != "all" and not source_datasets and not prepared:
             status = "source_unavailable"
         snapshot = TenantAnalyticsSnapshot(
             company=company,
@@ -622,6 +631,9 @@ class TenantAnalyticsService:
             active_source_selected=active_source is not None,
             active_source_dataset_id=(
                 active_source.dataset_id if active_source is not None else None
+            ),
+            active_source_connection_id=(
+                getattr(active_source, "connection_id", None) if active_source is not None else None
             ),
             active_source_provider=active_source_provider,
             active_source_type=active_source_type,
@@ -661,6 +673,23 @@ class TenantAnalyticsService:
                 prep = self._ingestion.get_prepared_dataset(tenant, dataset.id)
                 if prep is None:
                     raise FileNotFoundError(f"Prepared dataset {dataset.id} unavailable on disk")
+                # If an Excel invoice/transport sheet was stored with broken `Unnamed:` columns, hydrate via UniversalDataIntelligenceEngine
+                unnamed_cnt = sum(1 for c in prep.canonical_columns if str(c).lower().startswith("unnamed:"))
+                if len(prep.canonical_columns) > 0 and unnamed_cnt >= max(1, len(prep.canonical_columns) // 2):
+                    from backend.app.services.universal_data_intelligence import (
+                        UniversalDataIntelligenceEngine,
+                        prepared_dataset_from_workbook_or_invoice,
+                    )
+
+                    uni_analysis = UniversalDataIntelligenceEngine(self._session).analyze_dataset(tenant, dataset)
+                    if uni_analysis is not None:
+                        hydrated = prepared_dataset_from_workbook_or_invoice(
+                            company_id=tenant.company_id,
+                            dataset=dataset,
+                            analysis=uni_analysis,
+                        )
+                        if hydrated is not None:
+                            prep = hydrated
                 result.append(prep)
             except Exception:
                 fallback = self._prepared_from_connector_records(tenant, dataset.id)

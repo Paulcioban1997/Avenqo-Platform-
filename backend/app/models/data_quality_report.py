@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -8,6 +10,10 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base
+
+
+if TYPE_CHECKING:
+    from backend.app.models.dataset import Dataset
 
 
 class DataQualityReport(Base):

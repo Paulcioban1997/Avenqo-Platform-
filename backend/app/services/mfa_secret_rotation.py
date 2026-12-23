@@ -33,7 +33,7 @@ def rotate_mfa_secrets(session: Session, keys: Sequence[str], *, apply: bool = F
             if apply:
                 changed = session.execute(update(User).where(User.id == user_id,
                     User.mfa_secret_encrypted == token).values(mfa_secret_encrypted=rotated.decode("ascii")))
-                if changed.rowcount != 1:
+                if int(getattr(changed, "rowcount", 0) or 0) != 1:
                     raise ValueError("Concurrent MFA change; rotation must roll back")
                 report["rotated"] += 1
         report["verified"] += 1

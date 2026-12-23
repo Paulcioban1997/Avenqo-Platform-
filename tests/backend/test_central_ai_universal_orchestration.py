@@ -321,6 +321,7 @@ def test_backup_service_discovers_artifacts_across_candidate_paths(tmp_path, mon
 
     settings = MagicMock()
     settings.database_url = f"sqlite:///{tmp_path}/test.db"
+    settings.backup_database_url = None
     settings.environment = "test"
     settings.app_version = "0.1.0"
     settings.backup_root = str(tmp_path / "backups")

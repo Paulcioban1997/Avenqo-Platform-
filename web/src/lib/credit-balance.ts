@@ -8,6 +8,13 @@ export interface CreditBalancePayload {
   monthly_used?: number;
   total_remaining?: number;
   purchased_remaining?: number;
+  reserved_credits?: number;
+  available_credits?: number;
+  consumed_percent?: number | null;
+  remaining_percent?: number | null;
+  billing_period_end?: string;
+  alert_level?: number | null;
+  alert_thresholds?: number[];
 }
 
 export interface CreditBalanceViewModel {
@@ -26,7 +33,7 @@ export function creditBalanceViewModel(
   const monthlyAllocation = balance.monthly_included ?? balance.monthly_allocation ?? null;
   const purchasedRemaining = balance.purchased_remaining ?? balance.purchased_total_available ?? 0;
   const limit = monthlyAllocation === null ? null : monthlyAllocation + purchasedRemaining;
-  const remaining = balance.total_remaining ?? balance.monthly_remaining ?? null;
+  const remaining = balance.available_credits ?? balance.total_available ?? balance.total_remaining ?? balance.monthly_remaining ?? null;
   const monthlyUsed = balance.monthly_used ?? (monthlyAllocation !== null && balance.monthly_remaining !== undefined
     ? Math.max(0, (monthlyAllocation ?? 0) - balance.monthly_remaining)
     : null);

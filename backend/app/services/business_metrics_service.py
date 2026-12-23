@@ -23,6 +23,7 @@ _SUPPORTED_PERIODS = frozenset({
     "all", "today", "yesterday", "this_week", "last_week", "last_7_days",
     "last_30_days", "last_90_days", "this_month", "last_month",
     "current_month", "current_quarter", "last_quarter", "year_to_date", "custom",
+    "dataset_last_30_days",
 })
 
 
@@ -94,7 +95,7 @@ class BusinessMetricsService:
         today = now_local.date()
         midnight = time.min
 
-        if period_key is None:
+        if period_key is None or key == "dataset_last_30_days":
             timestamps = BusinessMetricsService._timestamps(source, timezone_name)
             if timestamps:
                 end = max(timestamps)

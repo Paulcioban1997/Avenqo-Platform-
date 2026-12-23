@@ -5,6 +5,7 @@ import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/core/api_client.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
+import 'package:avenqo/sectors/company_sectors.dart';
 import 'package:avenqo/widgets/language_selector.dart';
 import 'package:avenqo/widgets/theme_toggle_button.dart';
 
@@ -31,15 +32,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
   final Set<String> _selectedGoals = {};
   final Set<String> _selectedTools = {};
   String? _teamSize;
-  final _industryController = TextEditingController();
+  String? _sectorCode;
+  String? _subsectorCode;
   bool _submitting = false;
   String? _error;
-
-  @override
-  void dispose() {
-    _industryController.dispose();
-    super.dispose();
-  }
 
   List<(String, String)> _goals(OnboardingStrings t) => [
         ('increase_sales', t.goalIncreaseSales),
@@ -75,6 +71,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
       setState(() => _error = t.teamSizeRequired);
       return;
     }
+    if (!isCompanySectorCode(_sectorCode) || !isCompanySubsectorCode(_subsectorCode, _sectorCode)) {
+      setState(() => _error = AvenqoLocaleScope.of(context).code.startsWith('fr')
+          ? 'Choisissez le secteur et le sous-secteur de l’entreprise.'
+          : 'Choose the company sector and subsector.');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -86,8 +88,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
           'business_goals': _selectedGoals.toList(),
           'current_tools': _selectedTools.toList(),
           'team_size': _teamSize,
-          if (_industryController.text.trim().isNotEmpty)
-            'refined_industry': _industryController.text.trim(),
+          if (isCompanySectorCode(_sectorCode)) 'sector_code': _sectorCode,
+          if (isCompanySubsectorCode(_subsectorCode, _sectorCode)) 'subsector_code': _subsectorCode,
+          if (isCompanySectorCode(_sectorCode))
+            'refined_industry': companySectorLabel(_sectorCode, AvenqoLocaleScope.of(context).code),
         },
       );
       await widget.auth.refreshAccount();
@@ -217,9 +221,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
             const SizedBox(height: 24),
             Text(t.refineIndustryLabel, style: TextStyle(fontWeight: FontWeight.w700, color: colors.ink)),
             const SizedBox(height: 10),
-            TextField(
-              controller: _industryController,
-              enabled: !_submitting,
+            DropdownButtonFormField<String>(
+              key: const ValueKey('onboarding-sector'),
+              initialValue: _sectorCode,
+              isExpanded: true,
               decoration: InputDecoration(
                 hintText: t.refineIndustryHint,
                 filled: true,
@@ -229,7 +234,49 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   borderSide: BorderSide(color: colors.line),
                 ),
               ),
+              items: companySectorsFor(AvenqoLocaleScope.of(context).code)
+                  .map((sector) => DropdownMenuItem(
+                        value: sector.code,
+                        child: Text('${sector.icon} ${sector.label(AvenqoLocaleScope.of(context).code)}', overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: _submitting
+                  ? null
+                  : (value) => setState(() {
+                        _sectorCode = isCompanySectorCode(value) ? value : null;
+                        _subsectorCode = null;
+                      }),
             ),
+            if (isCompanySectorCode(_sectorCode)) ...[
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('onboarding-subsector-${_sectorCode ?? 'none'}'),
+                initialValue: _subsectorCode,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  hintText: AvenqoLocaleScope.of(context).code.startsWith('fr')
+                      ? 'Choisir un sous-secteur'
+                      : 'Choose a subsector',
+                  filled: true,
+                  fillColor: colors.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: colors.line),
+                  ),
+                ),
+                items: companySubsectorsFor(_sectorCode, AvenqoLocaleScope.of(context).code)
+                    .map((item) => DropdownMenuItem(
+                          value: item.code,
+                          child: Text(item.label(AvenqoLocaleScope.of(context).code), overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: _submitting
+                    ? null
+                    : (value) => setState(
+                          () => _subsectorCode = isCompanySubsectorCode(value, _sectorCode) ? value : null,
+                        ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 16),
               Text(_error!, style: const TextStyle(color: Colors.redAccent)),

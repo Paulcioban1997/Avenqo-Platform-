@@ -23,6 +23,7 @@ from backend.app.models import (
     AICreditPurchase,
     Base,
     BillingAccount,
+    BillingInvoice,
     Company,
     TenantAICreditBalance,
     TenantAICreditLedgerEntry,
@@ -93,7 +94,7 @@ def test_subscription_response_hides_unlinked_period_and_uses_tenant_currency() 
     response = subscription_response(account, company)
 
     assert response.plan_name == "Base"
-    assert response.monthly_price == 29.99
+    assert response.monthly_price == 39.99
     assert response.currency == "CAD"
     assert response.stripe_subscription_linked is False
     assert response.current_period_end is None
@@ -105,6 +106,7 @@ class FakeStripeProvider:
         self.events: list[dict[str, Any]] = []
         self.changed_prices: list[str] = []
         self.cancelled_subscriptions: list[str] = []
+        self.reactivated_subscriptions: list[str] = []
         self.credit_checkouts: list[dict[str, Any]] = []
 
     def create_customer(self, email: str, name: str, company_id: str) -> str:
@@ -119,6 +121,7 @@ class FakeStripeProvider:
         cancel_url: str,
         *,
         idempotency_key: str | None = None,
+        trial_days: int | None = 7,
     ) -> str:
         return f"https://checkout.stripe.test/{price_id}"
 
@@ -148,6 +151,9 @@ class FakeStripeProvider:
 
     def cancel_subscription(self, subscription_id: str) -> None:
         self.cancelled_subscriptions.append(subscription_id)
+
+    def reactivate_subscription(self, subscription_id: str) -> None:
+        self.reactivated_subscriptions.append(subscription_id)
 
     def create_portal(self, customer_id: str, return_url: str) -> str:
         return "https://billing.stripe.test/session"
@@ -262,6 +268,27 @@ def test_modern_stripe_tax_webhook_preserves_breakdown_and_actual_payment(billin
     persisted=client.get('/api/v1/billing/invoices',headers=auth_headers(owner)).json()[0]
     assert persisted['tax_total']==449 and persisted['amount_paid']==3448
     assert [tax['name'] for tax in persisted['billing_details']['tax_breakdown']]==['TPS','TVQ']
+
+
+def test_invoice_mode_uses_authenticated_webhook_provenance(billing_environment, tmp_path):
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="stripe-mode@acme.ca")
+    event = invoice_event(owner["company"]["id"], event_id="evt_mode", invoice_id="in_mode")
+    event["livemode"] = False
+    event["data"]["object"]["livemode"] = True
+    provider.events.append(event)
+
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=b"{}",
+        headers={"Stripe-Signature": "valid_signature"},
+    )
+
+    assert response.status_code == 200
+    with Session(create_engine(f"sqlite:///{tmp_path / 'billing.db'}")) as db:
+        invoice = db.scalar(select(BillingInvoice).where(BillingInvoice.stripe_invoice_id == "in_mode"))
+        assert invoice is not None
+        assert invoice.stripe_livemode is False
 
 
 def test_archived_test_pdf_is_tenant_scoped_and_excluded_from_financial_totals(billing_environment, tmp_path):
@@ -540,7 +567,7 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
     assert [plan["code"] for plan in catalog] == [
         "base", "professional", "enterprise"
     ]
-    assert [plan["monthly_price_cad"] for plan in catalog] == [29.99, 49.99, None]
+    assert [plan["monthly_price_cad"] for plan in catalog] == [39.99, 89.99, 249.99]
     assert [plan["monthly_price_usd"] for plan in catalog] == [21.99, 36.99, None]
     assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, True]
 
@@ -652,7 +679,7 @@ def test_credit_pack_checkout_requires_subscription_and_fulfills_once(billing_en
     packs = client.get("/api/v1/billing/credit-packs", headers=headers)
     assert packs.status_code == 200
     assert packs.json() == [
-        {"code": "credits_6500", "credits": 6500, "price_usd": 10, "price_cad": 10, "price_cents": 1000, "currency": "CAD"},
+        {"code": "credits_6500", "credits": 6500, "price_usd": 19.99, "price_cad": 19.99, "price_cents": 1999, "currency": "CAD"},
     ]
     assert "price_id" not in packs.text
 
@@ -815,10 +842,43 @@ def test_active_plan_wallet_uses_catalog_allowance_without_quota_environment(
         headers={"Stripe-Signature": "valid_signature"},
     ).status_code == 200
     professional = client.get("/api/v1/billing/ai-credits", headers=headers).json()
-    assert professional["monthly_included"] == 20000
-    assert professional["monthly_remaining"] == 20000
+    assert professional["monthly_included"] == 25000
+    assert professional["monthly_remaining"] == 25000
     assert professional["purchased_remaining"] == 0
-    assert professional["total_remaining"] == 20000
+    assert professional["total_remaining"] == 25000
+
+
+def test_existing_professional_subscription_keeps_acquired_credits(
+    billing_environment,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    client, provider, notifier = billing_environment
+    login = create_owner(client, notifier, email="acquired-wallet@acme.ca")
+    headers = auth_headers(login)
+    company_id = login["company"]["id"]
+    provider.events.append(
+        subscription_event(company_id, event_id="evt_acquired_professional", plan_code="professional")
+    )
+    assert client.post(
+        "/api/v1/billing/webhook",
+        content=b"{}",
+        headers={"Stripe-Signature": "valid_signature"},
+    ).status_code == 200
+    monkeypatch.delenv("AI_QUOTA_LIMITS")
+    get_settings.cache_clear()
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'billing.db'}")
+    with Session(engine) as session:
+        account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == UUID(company_id)))
+        assert account is not None
+        account.acquired_monthly_ai_credits = 20000
+        session.commit()
+    engine.dispose()
+
+    kept = client.get("/api/v1/billing/ai-credits", headers=headers).json()
+    assert kept["monthly_included"] == 20000
+    assert kept["monthly_remaining"] == 20000
 
 
 def test_credit_api_excludes_active_reservations_from_displayed_usage(
@@ -849,7 +909,12 @@ def test_credit_api_excludes_active_reservations_from_displayed_usage(
     assert balance["monthly_used"] == 0
     assert balance["monthly_remaining"] == 6_500
     assert balance["purchased_total_available"] == 2
-    assert balance["total_available"] == 6_502
+    assert balance["reserved_credits"] == 6_501
+    assert balance["available_credits"] == 1
+    assert balance["total_available"] == 1
+    assert balance["total_remaining"] == 6_502
+    assert balance["consumed_percent"] == 0
+    assert balance["remaining_percent"] != 100
 
 
 def test_credit_webhook_rejects_unpaid_or_tenant_mismatched_metadata(billing_environment) -> None:
@@ -978,8 +1043,8 @@ def test_professional_packs_accumulate_then_survive_subscription_renewal(
     ).status_code == 200
 
     assert client.get("/api/v1/billing/credit-packs", headers=headers).json() == [
-        {"code": "credits_25000", "credits": 25000, "price_usd": 35, "price_cad": 35, "price_cents": 3500, "currency": "CAD"},
-        {"code": "credits_65000", "credits": 65000, "price_usd": 80, "price_cad": 80, "price_cents": 8000, "currency": "CAD"},
+        {"code": "credits_25000", "credits": 25000, "price_usd": 69.99, "price_cad": 69.99, "price_cents": 6999, "currency": "CAD"},
+        {"code": "credits_65000", "credits": 65000, "price_usd": 129.99, "price_cad": 129.99, "price_cents": 12999, "currency": "CAD"},
     ]
     assert client.post(
         "/api/v1/billing/credit-packs/checkout",
@@ -1309,7 +1374,7 @@ def test_stripe_credit_checkout_uses_approved_cad_amount(monkeypatch: pytest.Mon
     monkeypatch.setattr(
         "backend.app.services.stripe_gateway.stripe.StripeClient",
         lambda key: SimpleNamespace(v1=SimpleNamespace(
-            prices=SimpleNamespace(retrieve=lambda price_id: {"currency": configured_currency, "unit_amount": 1000, "product": "prod_credits", "recurring": None}),
+            prices=SimpleNamespace(retrieve=lambda price_id: {"currency": configured_currency, "unit_amount": 1999, "product": "prod_credits", "recurring": None}),
             checkout=SimpleNamespace(sessions=SimpleNamespace(create=create_session)),
         )),
     )
@@ -1339,7 +1404,7 @@ def test_stripe_credit_checkout_uses_approved_cad_amount(monkeypatch: pytest.Mon
     if configured_currency == "cad":
         assert captured["line_items"] == [{"price": "price_credit_professional", "quantity": 1}]
     else:
-        assert captured["line_items"] == [{"price_data": {"currency": "cad", "unit_amount": 1000, "product": "prod_credits"}, "quantity": 1}]
+        assert captured["line_items"] == [{"price_data": {"currency": "cad", "unit_amount": 1999, "product": "prod_credits"}, "quantity": 1}]
     assert captured["metadata"] == metadata
     assert captured["payment_intent_data"] == {"metadata": metadata}
 
@@ -1384,10 +1449,10 @@ def test_stripe_subscription_checkout_rejects_non_monthly_price(
 ) -> None:
     monkeypatch.setattr(
         "backend.app.services.stripe_gateway.stripe.Price.retrieve",
-        lambda *_args, **_kwargs: {"recurring": {"interval": "year"}},
+        lambda *_args, **_kwargs: {"recurring": {"interval": "week"}},
     )
 
-    with pytest.raises(ValueError, match="must recur monthly"):
+    with pytest.raises(ValueError, match="must recur monthly or yearly"):
         StripeGateway("sk_test").create_checkout(
             "cus_company_1",
             "price_yearly",
@@ -1684,6 +1749,47 @@ def test_avenqo_pdf_contains_actual_addons_and_paid_balance(billing_environment)
     assert "39,99 CAD" in text and "Solde à payer" in text and "0,00 CAD" in text
     assert "PAYÉE" in text and "illimité" not in text
     assert client.get(f"/api/v1/billing/invoices/{invoice_id}/avenqo-pdf", headers=auth_headers(other)).status_code == 404
+    original = client.get(
+        f"/api/v1/billing/invoices/{invoice_id}/pdf",
+        headers=auth_headers(owner),
+        follow_redirects=False,
+    )
+    assert original.status_code == 307
+    assert original.headers["location"] == "https://invoice.stripe.test/original.pdf"
+
+
+def test_official_pdf_does_not_fall_back_to_an_avenqo_copy(billing_environment):
+    from backend.app.models import BillingInvoice
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="nopdf@example.ca", company_name="No PDF Client")
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        invoice = BillingInvoice(
+            id=uuid4(),
+            company_id=UUID(owner["company"]["id"]),
+            stripe_invoice_id="in_pdf_missing",
+            number="AVQ-PDF-02",
+            status="paid",
+            currency="cad",
+            plan_code="base",
+            subtotal=3999,
+            total=3999,
+            tax_total=0,
+            discount_total=0,
+            amount_paid=3999,
+            amount_due=0,
+            issued_at=datetime.now(timezone.utc),
+            line_items=[{"description": "Avenqo Base", "quantity": 1, "amount": 3999}],
+            invoice_pdf=None,
+        )
+        db.add(invoice)
+        db.commit()
+        invoice_id = invoice.id
+    official = client.get(f"/api/v1/billing/invoices/{invoice_id}/pdf", headers=auth_headers(owner), follow_redirects=False)
+    assert official.status_code == 404
+    copy = client.get(f"/api/v1/billing/invoices/{invoice_id}/avenqo-pdf", headers=auth_headers(owner))
+    assert copy.status_code == 200
+    assert copy.content.startswith(b"%PDF")
 
 
 def test_new_pack_catalog_is_shared_but_cannot_sell_before_validation(billing_environment):
@@ -1695,13 +1801,45 @@ def test_new_pack_catalog_is_shared_but_cannot_sell_before_validation(billing_en
     with next(factory()) as db:
         db.add(AICreditPackOffer(code="starter_1000_v1", name="Starter", credits=1000, price_cents=1000, enabled=False))
         account = db.scalar(select(BillingAccount).where(BillingAccount.company_id==UUID(owner["company"]["id"])))
-        account.status="active"; db.commit()
+        account.status="active"
+        account.stripe_customer_id=f"cus_{owner['company']['id']}"
+        db.commit()
     response=client.get("/api/v1/billing/credit-packs",headers=auth_headers(owner))
     assert response.status_code==200
+    assert len(response.json()) == 1
+    assert response.json()[0]["code"] == "starter_1000_v1"
     assert response.json()[0]["credits"]==1000 and response.json()[0]["enabled"] is False
     checkout=client.post("/api/v1/billing/credit-packs/checkout",json={"pack_code":"starter_1000_v1"},headers=auth_headers(owner))
     assert checkout.status_code==400 and provider.credit_checkouts==[]
+    legacy_fallback = client.post("/api/v1/billing/credit-packs/checkout", json={"pack_code": "credits_6500"}, headers=auth_headers(owner))
+    assert legacy_fallback.status_code == 400 and provider.credit_checkouts == []
     assert client.get("/api/v1/admin/credit-packs",headers=auth_headers(owner)).status_code==403
+
+
+def test_enabled_canonical_catalog_supersedes_disabled_legacy_offers(billing_environment):
+    from backend.app.models import AICreditPackOffer
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="canonical-packs@example.ca", company_name="Canonical Catalogue")
+    headers = auth_headers(owner)
+    client.get("/api/v1/billing/subscription", headers=headers)
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        db.add_all([
+            AICreditPackOffer(code="starter_1000_v1", name="Legacy", credits=1000, price_cents=1000, enabled=False),
+            AICreditPackOffer(code="credits_6500", name="Starter", credits=6500, price_cents=1999, enabled=True),
+            AICreditPackOffer(code="credits_25000", name="Growth", credits=25000, price_cents=6999, enabled=True),
+            AICreditPackOffer(code="credits_65000", name="Scale", credits=65000, price_cents=12999, enabled=True),
+        ])
+        db.commit()
+    response = client.get("/api/v1/billing/credit-packs", headers=headers)
+    assert response.status_code == 200
+    assert [(p["code"], p["credits"], p["price_cents"], p["enabled"]) for p in response.json()] == [
+        ("credits_6500", 6500, 1999, True),
+        ("credits_25000", 25000, 6999, True),
+        ("credits_65000", 65000, 12999, True),
+    ]
+    assert provider.credit_checkouts == []
 
 
 def test_versioned_pack_fulfills_server_terms_once_and_rejects_wrong_subtotal(billing_environment):
@@ -1750,3 +1888,110 @@ def test_credit_balance_does_not_require_stripe_and_remains_tenant_scoped(billin
     assert second_balance.json()['monthly_included'] == 25000
     assert response.json()['monthly_included'] == 6500
     assert client.get('/api/v1/billing/ai-credits').status_code == 401
+
+
+def test_credit_packs_blocked_in_stripe_live_without_explicit_opt_in(billing_environment, monkeypatch) -> None:
+    from backend.app.config.settings import get_settings
+    from backend.app.models import AICreditPackOffer, AICreditPurchase
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="live-guard@example.ca", company_name="Live Guard Corp")
+    headers = auth_headers(owner)
+    company_id = UUID(owner["company"]["id"])
+    client.get("/api/v1/billing/subscription", headers=headers)
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        db.add_all([
+            AICreditPackOffer(code="credits_6500", name="Starter", credits=6500, price_cents=1999, enabled=True),
+            AICreditPackOffer(code="credits_25000", name="Growth", credits=25000, price_cents=6999, enabled=True),
+            AICreditPackOffer(code="credits_65000", name="Scale", credits=65000, price_cents=12999, enabled=True),
+        ])
+        account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        account.status = "active"
+        account.stripe_customer_id = f"cus_{company_id}"
+        db.commit()
+
+    # Case 1: Live Stripe key without explicit opt-in
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_test_guard")
+    monkeypatch.setenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        packs_res = client.get("/api/v1/billing/credit-packs", headers=headers)
+        assert packs_res.status_code == 200
+        assert len(packs_res.json()) == 3
+        assert all(p["enabled"] is False for p in packs_res.json())
+
+        checkout_res = client.post(
+            "/api/v1/billing/credit-packs/checkout",
+            json={"pack_code": "credits_6500"},
+            headers=headers,
+        )
+        assert checkout_res.status_code == 400
+        assert "Stripe TEST" in checkout_res.text
+        assert provider.credit_checkouts == []
+        with next(factory()) as db:
+            assert db.scalars(select(AICreditPurchase).where(AICreditPurchase.company_id == company_id)).all() == []
+
+        # Case 2: Production environment even with sk_test_ key (service-level check to avoid mutating auth env)
+        from backend.app.services.billing_service import BillingOperationError, BillingService
+        from backend.app.models import Company
+
+        prod_settings = get_settings().model_copy(
+            update={
+                "environment": "production",
+                "stripe_secret_key": "sk_test_avenqo",
+                "stripe_live_credit_packs_enabled": False,
+            }
+        )
+        with next(factory()) as db:
+            company = db.get(Company, company_id)
+            svc = BillingService(db, provider, prod_settings, None, notifier)
+            packs_prod = svc.list_credit_packs(company_id, "base")
+            assert len(packs_prod) == 3
+            assert all(p["enabled"] is False for p in packs_prod)
+            with pytest.raises(BillingOperationError, match="Stripe TEST"):
+                svc.create_credit_checkout(company, "credits_6500")
+            assert provider.credit_checkouts == []
+    finally:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+        monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
+        monkeypatch.delenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", raising=False)
+        get_settings.cache_clear()
+
+
+def test_credit_packs_allowed_in_stripe_live_only_with_explicit_opt_in(billing_environment, monkeypatch) -> None:
+    from backend.app.config.settings import get_settings
+    from backend.app.models import AICreditPackOffer
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="live-optin@example.ca", company_name="Live OptIn Corp")
+    headers = auth_headers(owner)
+    company_id = UUID(owner["company"]["id"])
+    client.get("/api/v1/billing/subscription", headers=headers)
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        db.add(AICreditPackOffer(code="credits_6500", name="Starter", credits=6500, price_cents=1999, enabled=True))
+        account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        account.status = "active"
+        account.stripe_customer_id = f"cus_{company_id}"
+        db.commit()
+
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_test_guard")
+    monkeypatch.setenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        packs_res = client.get("/api/v1/billing/credit-packs", headers=headers)
+        assert packs_res.status_code == 200
+        assert packs_res.json()[0]["enabled"] is True
+
+        checkout_res = client.post(
+            "/api/v1/billing/credit-packs/checkout",
+            json={"pack_code": "credits_6500"},
+            headers=headers,
+        )
+        assert checkout_res.status_code == 200
+        assert len(provider.credit_checkouts) == 1
+    finally:
+        monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
+        monkeypatch.delenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", raising=False)
+        get_settings.cache_clear()

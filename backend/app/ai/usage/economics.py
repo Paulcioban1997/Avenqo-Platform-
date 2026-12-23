@@ -141,8 +141,10 @@ def _registry(settings: Settings) -> tuple[dict[str, LLMModelSpec], LLMRateCard]
 
 
 def simulate_workloads(settings: Settings) -> dict[str, WorkloadResult]:
+    from collections.abc import Mapping
+    from typing import Any, cast
     specs, rate_card = _registry(settings)
-    router = SmartModelRouter(specs, ProviderHealthRegistry())
+    router = SmartModelRouter(cast(Mapping[str | tuple[str, str], Any], specs), ProviderHealthRegistry())
     candidates = [_RoutingCandidate(provider) for provider in specs]
     results: dict[str, WorkloadResult] = {}
 

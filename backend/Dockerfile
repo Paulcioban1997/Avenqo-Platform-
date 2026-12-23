@@ -8,6 +8,22 @@
 #  - Aucune variable secrète n'est copiée dans l'image ; tout est injecté à
 #    l'exécution via variables d'environnement.
 
+FROM python:3.11-slim AS pillow-builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# Build Pillow from the official upstream fix commit tarball (CVE-2026-137940 / PR #10641)
+# in an isolated stage so compilers and -dev headers never enter the runtime image.
+RUN apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        gcc libc6-dev zlib1g-dev libjpeg62-turbo-dev libfreetype6-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /wheels \
+    && pip wheel --no-cache-dir --no-deps --wheel-dir /wheels \
+        "pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz"
+
 FROM python:3.11-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -19,7 +35,10 @@ WORKDIR /srv
 # Dépendances système minimales. Railway PostgreSQL tourne en 18.x ; le client
 # pg_dump doit être de la même version majeure (un pg_dump 17 refuse un serveur 18).
 RUN apt-get -o Acquire::Retries=5 update \
-    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates curl gosu \
+    && apt-get -o Acquire::Retries=5 upgrade -y --no-install-recommends \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        ca-certificates curl gosu zlib1g libjpeg62-turbo libfreetype6 \
+        tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra \
     && install -d /usr/share/postgresql-common/pgdg \
     && (curl --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 -fsSL \
         -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
@@ -33,8 +52,13 @@ RUN apt-get -o Acquire::Retries=5 update \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends postgresql-client-18 \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=pillow-builder /wheels /wheels
 COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+RUN pip install --no-cache-dir --upgrade "setuptools>=80.9.0" "wheel>=0.46.2" \
+    && pip install --no-cache-dir --no-deps /wheels/pillow-*.whl \
+    && grep -v '^pillow @ ' backend/requirements.txt > /tmp/requirements-runtime.txt \
+    && pip install --no-cache-dir -r /tmp/requirements-runtime.txt \
+    && rm -rf /wheels /tmp/requirements-runtime.txt /usr/local/lib/python3.11/ensurepip/_bundled/setuptools-*.whl
 
 COPY backend backend
 COPY alembic.ini alembic.ini
@@ -55,6 +79,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Stays root at startup: a Railway volume mounted at ARTIFACT_ROOT is
 # created root:root, which the entrypoint fixes before handing off to the
 # unprivileged application user (avenqo) via gosu.
+# checkov:skip=CKV_DOCKER_3:Entrypoint fixes Railway volume ownership then drops root via gosu avenqo
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 EXPOSE 8000

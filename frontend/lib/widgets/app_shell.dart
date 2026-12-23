@@ -5,6 +5,7 @@ import 'package:avenqo/app/destinations.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/features/ai_chat/central_ai_controller.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
+import 'package:avenqo/pages/data_mode_workspace.dart';
 import 'package:avenqo/widgets/floating_central_ai.dart';
 import 'package:avenqo/widgets/language_selector.dart';
 import 'package:avenqo/widgets/theme_toggle_button.dart';
@@ -20,11 +21,13 @@ class AppShell extends StatefulWidget {
     required this.auth,
     required this.currentPath,
     required this.child,
+    this.currentMode,
   });
 
   final AuthController auth;
   final String currentPath;
   final Widget child;
+  final String? currentMode;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -43,6 +46,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final normalizedPath = switch (widget.currentPath) {
       '/central-ai' => '/assistant',
+      '/live' => '/dashboard',
       '/data' || '/integrations' => '/connections',
       _ => widget.currentPath,
     };
@@ -111,6 +115,7 @@ class _AppShellState extends State<AppShell> {
           ? Drawer(
               child: _SidebarContent(
                 index: index,
+                currentMode: widget.currentPath == '/dashboard' || widget.currentPath == '/live' ? normalizeDataMode(widget.currentMode) : null,
                 onSelect: context.go,
                 showAdminEntry: widget.auth.isPlatformAdmin,
                 auth: widget.auth,
@@ -128,6 +133,7 @@ class _AppShellState extends State<AppShell> {
                     width: 260,
                     child: _SidebarContent(
                       index: index,
+                      currentMode: widget.currentPath == '/dashboard' || widget.currentPath == '/live' ? normalizeDataMode(widget.currentMode) : null,
                       onSelect: context.go,
                       showAdminEntry: widget.auth.isPlatformAdmin,
                       auth: widget.auth,
@@ -156,9 +162,11 @@ class _SidebarContent extends StatelessWidget {
     required this.onSelect,
     required this.auth,
     this.showAdminEntry = false,
+    this.currentMode,
   });
 
   final int index;
+  final String? currentMode;
   final void Function(String) onSelect;
   final AuthController auth;
   final bool showAdminEntry;
@@ -168,6 +176,7 @@ class _SidebarContent extends StatelessWidget {
     return SafeArea(
       child: _DestinationList(
         index: index,
+        currentMode: currentMode,
         onSelect: onSelect,
         showAdminEntry: showAdminEntry,
         auth: auth,
@@ -253,9 +262,11 @@ class _DestinationList extends StatelessWidget {
     required this.onSelect,
     required this.auth,
     this.showAdminEntry = false,
+    this.currentMode,
   });
 
   final int index;
+  final String? currentMode;
   final void Function(String) onSelect;
   final AuthController auth;
   final bool showAdminEntry;
@@ -274,6 +285,8 @@ class _DestinationList extends StatelessWidget {
             localizeDestination(appDestinations[itemIndex], translations),
             itemIndex == index,
           ),
+          if (appDestinations[itemIndex].path == '/dashboard')
+            for (final mode in dataModeIds) _buildModeTile(context, mode, translations.dataModes.label(mode)),
         ],
         if (showAdminEntry) ...[
           const Padding(
@@ -299,6 +312,30 @@ class _DestinationList extends StatelessWidget {
         ),
         _CompanyIdentityCard(auth: auth, onSelect: onSelect),
       ],
+    );
+  }
+
+  Widget _buildModeTile(BuildContext context, String mode, String label) {
+    final selected = currentMode == mode;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 28, bottom: 2),
+      child: ListTile(
+        key: ValueKey('sidebar-data-mode-$mode'),
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        selected: selected,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        leading: Icon(dataModeIcon(mode), size: 18),
+        title: Text(
+          label,
+          maxLines: 2,
+          style: TextStyle(fontSize: 13, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+        ),
+        onTap: () {
+          if (Scaffold.maybeOf(context)?.hasDrawer ?? false) Navigator.pop(context);
+          onSelect(dataModeRoute(mode));
+        },
+      ),
     );
   }
 

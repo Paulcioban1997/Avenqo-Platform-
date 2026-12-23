@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from typing import Any, cast
 
 from backend.app.ai.llm.base import LLMProvider
 from backend.app.ai.llm.exceptions import LLMProviderError
@@ -74,7 +75,7 @@ class AnthropicProvider(LLMProvider):
                 system=system_instruction, messages=[{"role": "user", "content": prompt}])
             usage = _normalize_anthropic_usage(response, self._model)
             return LLMGeneration(
-                "".join(block.text for block in response.content if getattr(block, "type", None) == "text"),
+                "".join(str(getattr(block, "text", "")) for block in response.content if getattr(block, "type", None) == "text"),
                 self.name,
                 usage.model,
                 usage.as_token_usage(),
@@ -148,16 +149,33 @@ class AnthropicProvider(LLMProvider):
         ]
 
         try:
-            response = await self._client().messages.create(
-                model=self._model,
-                max_tokens=self._max_tokens,
-                system=system_instruction,
-                messages=anthropic_messages,
-                **({"tools": anthropic_tools} if anthropic_tools else {}),
-            )
-            text_blocks = [block.text for block in response.content if getattr(block, "type", None) == "text"]
+            messages_payload = cast(Any, anthropic_messages)
+            if anthropic_tools:
+                response = await self._client().messages.create(
+                    model=self._model,
+                    max_tokens=self._max_tokens,
+                    system=system_instruction,
+                    messages=messages_payload,
+                    tools=cast(Any, anthropic_tools),
+                )
+            else:
+                response = await self._client().messages.create(
+                    model=self._model,
+                    max_tokens=self._max_tokens,
+                    system=system_instruction,
+                    messages=messages_payload,
+                )
+            text_blocks = [
+                str(getattr(block, "text", ""))
+                for block in response.content
+                if getattr(block, "type", None) == "text"
+            ]
             tool_calls = tuple(
-                ToolCall(id=block.id, name=block.name, arguments=block.input)
+                ToolCall(
+                    id=str(getattr(block, "id", "")),
+                    name=str(getattr(block, "name", "")),
+                    arguments=dict(getattr(block, "input", {}) or {}),
+                )
                 for block in response.content
                 if getattr(block, "type", None) == "tool_use"
             )

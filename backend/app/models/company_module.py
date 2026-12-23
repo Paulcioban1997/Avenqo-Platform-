@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Enum as SAEnum, ForeignKey, UniqueConstraint
+from sqlalchemy import DateTime, Enum as SAEnum, ForeignKey, String, UniqueConstraint, cast, func
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, CompanyModuleStatus
+
+
+if TYPE_CHECKING:
+    from backend.app.models.company import Company
+    from backend.app.models.module import Module
 
 
 class CompanyModule(Base):
@@ -48,3 +55,8 @@ class CompanyModule(Base):
 
     company: Mapped["Company"] = relationship(back_populates="company_modules")
     module: Mapped["Module"] = relationship(back_populates="company_modules")
+
+
+def company_module_is_active():
+    """Match both the Python value ``active`` and the PostgreSQL label ``ACTIVE``."""
+    return func.lower(cast(CompanyModule.status, String)) == CompanyModuleStatus.ACTIVE.value

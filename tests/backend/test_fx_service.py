@@ -29,10 +29,12 @@ async def test_cad_parity_returns_exact_one(fx_service):
 
 @pytest.mark.asyncio
 async def test_usd_boc_rate_parsing_and_caching(fx_service):
+    latest = (date.today() - timedelta(days=1)).isoformat()
+    previous = (date.today() - timedelta(days=3)).isoformat()
     mock_payload = {
         "observations": [
-            {"d": "2026-10-30", "FXUSDCAD": {"v": "1.3960"}},
-            {"d": "2026-11-02", "FXUSDCAD": {"v": "1.3978"}},
+            {"d": previous, "FXUSDCAD": {"v": "1.3960"}},
+            {"d": latest, "FXUSDCAD": {"v": "1.3978"}},
         ]
     }
     mock_resp = MagicMock()
@@ -44,7 +46,7 @@ async def test_usd_boc_rate_parsing_and_caching(fx_service):
         record = await fx_service.get_rate_to_cad("USD")
         assert record is not None
         assert record.rate == Decimal("1.3978")
-        assert record.observation_date == "2026-11-02"
+        assert record.observation_date == latest
         assert record.from_currency == "USD"
         assert record.to_currency == "CAD"
         assert "FXUSDCAD" in record.source

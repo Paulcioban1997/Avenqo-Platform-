@@ -31,7 +31,7 @@ CONNECTORS = (
         "key": "adobe_commerce",
         "name": "Adobe Commerce (Magento)",
         "category": "commerce",
-        "availability": "configuration_required",
+        "availability": "coming_soon",
         "route": "/connections",
     },
     {
@@ -45,14 +45,14 @@ CONNECTORS = (
         "key": "squarespace_commerce",
         "name": "Squarespace Commerce",
         "category": "commerce",
-        "availability": "configuration_required",
+        "availability": "coming_soon",
         "route": "/connections",
     },
     {
         "key": "prestashop",
         "name": "PrestaShop",
         "category": "commerce",
-        "availability": "configuration_required",
+        "availability": "coming_soon",
         "route": "/connections",
     },
     {
@@ -157,7 +157,7 @@ CONNECTORS = (
         "key": "shipstation",
         "name": "ShipStation",
         "category": "fulfillment",
-        "availability": "configuration_required",
+        "availability": "coming_soon",
         "route": "/connections",
     },
 )

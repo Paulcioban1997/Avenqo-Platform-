@@ -141,7 +141,7 @@ const nl: Translations = {
       {
         tier: "Professional",
         title: "Om te versnellen",
-        items: ["Precies 5 AI-modules naar keuze", "20.000 AI-credits inbegrepen / mnd", "Tot 10 gebruikers (3 locaties)", "IA Central inbegrepen", "Prioritaire ondersteuning"],
+        items: ["Precies 5 AI-modules naar keuze", "25.000 AI-credits inbegrepen / mnd", "Tot 10 gebruikers (3 locaties)", "IA Central inbegrepen", "Prioritaire ondersteuning"],
         action: "Kies Professional",
       },
       {

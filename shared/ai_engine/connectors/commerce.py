@@ -18,6 +18,9 @@ class ConnectorCategory(StrEnum):
     MARKETING = "marketing"
     FULFILLMENT = "fulfillment"
     ANALYTICS = "analytics"
+    CRM = "crm"
+    VOICE = "voice"
+    BILLING = "billing"
 
 
 class ConnectorImplementationStatus(StrEnum):
@@ -59,6 +62,7 @@ class ConnectorCapability(StrEnum):
     CATALOG = "catalog"
     WEBHOOKS = "webhooks"
     INCREMENTAL_SYNC = "incremental_sync"
+    ANALYTICS = "analytics"
 
 
 class ConnectorCapabilityError(NotImplementedError):

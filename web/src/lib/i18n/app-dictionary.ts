@@ -12,6 +12,7 @@ import {
 import { COPILOT_CHIPS_COPY } from "./copilot-chips-copy";
 import { getTranslations } from "./dictionary";
 import { getApplicationCatalog } from "./generated-app-catalogs";
+import { globalV3Text } from "./global-v3-copy";
 
 export type AppTranslations = {
   common: {
@@ -135,9 +136,15 @@ export type AppTranslations = {
     conversionRate: string;
     trendTitle: string;
     trendSubtitle: string;
+    trendSubtitleSingle: string;
+    trendPointHint: string;
     categorySplitTitle: string;
     regionalSalesTitle: string;
     conversionUnavailable: string;
+    conversionRepeatSub: string;
+    conversionSessionsSub: string;
+    conversionCrmSub: string;
+    conversionAdsSub: string;
     categorySplitUnavailable: string;
     regionalSalesUnavailable: string;
     aiInsightTitle: string;
@@ -362,15 +369,15 @@ const frApp: AppTranslations = {
   },
   navigation: {
     dashboard: "Tableau de bord",
-    retailAi: "Retail IA",
-    crmAi: "CRM IA",
-    accountingAi: "Comptabilité IA",
-    marketingAi: "Marketing IA",
-    voiceAi: "Voice IA",
-    ocrAi: "OCR IA",
-    chatbotsAi: "Chatbots IA",
+    retailAi: "Retail",
+    crmAi: "CRM",
+    accountingAi: "Comptabilité",
+    marketingAi: "Marketing",
+    voiceAi: "Voice",
+    ocrAi: "Documents",
+    chatbotsAi: "Chatbots",
     automations: "Automations",
-    agentsAi: "Agents IA",
+    agentsAi: "Agents",
     integrations: "Intégrations",
     dataHub: "Données & Nettoyage",
     settings: "Paramètres",
@@ -462,9 +469,15 @@ const frApp: AppTranslations = {
     conversionRate: "Taux de conversion",
     trendTitle: "Tendance Combinée : Revenus & Commandes",
     trendSubtitle: "Évolution temporelle consolidée multi-sources",
+    trendSubtitleSingle: "Évolution temporelle de la source sélectionnée",
+    trendPointHint: "Cliquez une barre pour afficher le chiffre d'affaires et le nombre de commandes.",
     categorySplitTitle: "Répartition des ventes par catégorie",
     regionalSalesTitle: "Performance des ventes régionales",
     conversionUnavailable: "Indisponible : cette source n’inclut pas les visites ou sessions.",
+    conversionRepeatSub: "Taux de réachat client",
+    conversionSessionsSub: "Commandes / Visites",
+    conversionCrmSub: "Prospects convertis",
+    conversionAdsSub: "Conversions pub",
     categorySplitUnavailable: "Aucune colonne de catégorie n’est présente dans cette source.",
     regionalSalesUnavailable: "Aucune colonne de région ou de pays n’est présente dans cette source.",
     aiInsightTitle: "Insight IA Avenqo",
@@ -689,15 +702,15 @@ const enApp: AppTranslations = {
   },
   navigation: {
     dashboard: "Dashboard",
-    retailAi: "Retail AI",
-    crmAi: "CRM AI",
-    accountingAi: "Accounting AI",
-    marketingAi: "Marketing AI",
-    voiceAi: "Voice AI",
-    ocrAi: "OCR AI",
-    chatbotsAi: "AI Chatbots",
+    retailAi: "Retail",
+    crmAi: "CRM",
+    accountingAi: "Accounting",
+    marketingAi: "Marketing",
+    voiceAi: "Voice",
+    ocrAi: "Documents",
+    chatbotsAi: "Chatbots",
     automations: "Automations",
-    agentsAi: "AI Agents",
+    agentsAi: "Agents",
     integrations: "Integrations",
     dataHub: "Data & Cleaning",
     settings: "Settings",
@@ -789,9 +802,15 @@ const enApp: AppTranslations = {
     conversionRate: "Conversion Rate",
     trendTitle: "Combined Trend: Revenue & Orders",
     trendSubtitle: "Multi-source consolidated timeline",
+    trendSubtitleSingle: "Timeline of the selected source",
+    trendPointHint: "Click a bar to show revenue and the number of orders.",
     categorySplitTitle: "Sales breakdown by category",
     regionalSalesTitle: "Regional sales distribution",
     conversionUnavailable: "Unavailable: this source has no visit or session data.",
+    conversionRepeatSub: "Repeat Customer Rate",
+    conversionSessionsSub: "Orders / Visits",
+    conversionCrmSub: "Converted Leads",
+    conversionAdsSub: "Ad Conversions",
     categorySplitUnavailable: "No category column is present in this source.",
     regionalSalesUnavailable: "No region or country column is present in this source.",
     aiInsightTitle: "Avenqo AI Insight",
@@ -1105,7 +1124,35 @@ const esApp: AppTranslations = {
   },
 };
 
+function withoutAiSuffix(value: string): string {
+  return value.replace(/\s+(AI|IA|KI|ИИ|ШІ)$/u, "").replace(/^(AI|IA)\s+/u, "").trim();
+}
+
+const SHELL_SECTIONS = ["dashboard", "shell", "navigation", "commandPalette"] as const;
+
+/** Shell and dashboard strings that would otherwise stay English in a non-English locale. */
+function withGlobalV3Fallbacks(translations: AppTranslations, locale: string): AppTranslations {
+  if (locale.startsWith("fr") || locale.startsWith("en")) return translations;
+  const localized = { ...translations };
+  for (const section of SHELL_SECTIONS) {
+    const english = enApp[section] as Record<string, unknown>;
+    const french = frApp[section] as Record<string, unknown>;
+    const current = translations[section] as Record<string, unknown>;
+    const next: Record<string, unknown> = { ...current };
+    for (const [key, value] of Object.entries(current)) {
+      if (typeof value !== "string" || value !== english[key] || typeof french[key] !== "string") continue;
+      next[key] = globalV3Text(locale, french[key] as string, value);
+    }
+    (localized as Record<string, unknown>)[section] = next;
+  }
+  return localized;
+}
+
 export function getAppTranslations(locale: LocaleCode | string): AppTranslations {
+  return withGlobalV3Fallbacks(buildAppTranslations(locale), locale);
+}
+
+function buildAppTranslations(locale: LocaleCode | string): AppTranslations {
   const base = locale === "fr" || locale === "fr-FR"
     ? frApp
     : locale === "es"
@@ -1136,7 +1183,7 @@ export function getAppTranslations(locale: LocaleCode | string): AppTranslations
       ...(APP_MARKETING_WORDS[locale as LocaleCode] ?? APP_MARKETING_WORDS.en),
       ...(APP_MARKETING_EXTRA_WORDS[locale as LocaleCode] ?? APP_MARKETING_EXTRA_WORDS.en),
     },
-    navigation: {
+    navigation: Object.fromEntries(Object.entries({
       ...base.navigation,
       dashboard: usesWebProductTerms ? base.navigation.dashboard : company.navOverviewLabel,
       retailAi: words.retail,
@@ -1146,9 +1193,9 @@ export function getAppTranslations(locale: LocaleCode | string): AppTranslations
       settings: company.navSettingsLabel,
       support: company.navSupportLabel,
       team: company.navTeamLabel,
-      billing: usesWebProductTerms ? base.navigation.billing : company.navBillingLabel,
+      billing: locale.startsWith("fr") || locale.startsWith("en") ? base.navigation.billing : company.navBillingLabel,
       connections: company.navConnectionsLabel,
-    },
+    }).map(([key, value]) => [key, typeof value === "string" ? withoutAiSuffix(value) : value])) as AppTranslations["navigation"],
     shell: {
       ...base.shell,
       themeToggle: company.settingsThemeLabel,

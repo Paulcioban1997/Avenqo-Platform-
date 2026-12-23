@@ -61,7 +61,9 @@ async def test_slow_central_ai_has_audible_timeout_instead_of_silence():
     await bridge._execute("timeout-case", "question", 0)
     assert bridge.central_ai_timeouts == 1
     assert bridge.central_ai_replies_queued == 1
-    assert any("trop de temps" in t for t in adapter.spoken)
+    assert len(adapter.spoken) == 1
+    assert "attente" in adapter.spoken[0]
+    assert "unreachable" not in adapter.spoken[0]
 
 
 @pytest.mark.asyncio
@@ -101,10 +103,31 @@ async def test_vad_during_central_thinking_does_not_discard_valid_answer():
 
 
 @pytest.mark.asyncio
-async def test_playback_barge_in_still_interrupts_active_audio():
+async def test_vad_during_playback_does_not_cancel_audio():
     bridge, adapter = make_bridge(noop)
     bridge.pending_epoch = bridge.epoch
     bridge.response_id = "playing"
+    bridge.phase = "PLAYING"
+    await bridge._provider_events()
+    assert bridge.epoch == 0
+    assert not adapter.was_interrupted
+
+
+@pytest.mark.asyncio
+async def test_confirmed_transcript_can_barge_in_during_playback():
+    class SpeakingAdapter(FakeAdapter):
+        async def events(self):
+            yield SimpleNamespace(
+                type="conversation.item.input_audio_transcription.completed",
+                item_id="barge-turn",
+                transcript="Je voudrais poser une autre question maintenant",
+            )
+
+    bridge, adapter = make_bridge(noop, SpeakingAdapter())
+    bridge.pending_epoch = bridge.epoch
+    bridge.response_id = "playing"
+    bridge.phase = "PLAYING"
+    bridge._last_spoken = "Voici la reponse en cours de lecture pour le client."
     await bridge._provider_events()
     assert bridge.epoch == 1
     assert adapter.was_interrupted
@@ -119,3 +142,4 @@ async def test_staff_pin_gate_still_never_bypassed_for_auth_required():
     with pytest.raises(PermissionError, match="Keypad authentication unavailable"):
         await bridge._execute("auth-case", "details privés", 0)
     assert adapter.spoken == []
+

@@ -28,9 +28,9 @@ void main() {
     expect(appointments.requiredPlan, isNull);
   });
 
-  test('global navigation exposes Agents without standalone Retail functions', () {
+  test('tenant navigation exposes Agents while platform navigation stays isolated', () {
     expect(appDestinations.map((item) => item.path), contains('/agents'));
-    expect(adminDestinations.map((item) => item.path), contains('/admin/agents'));
+    expect(adminDestinations.map((item) => item.path), orderedEquals(['/admin']));
     expect(
       appDestinations.map((item) => item.path),
       contains('/dashboard'),

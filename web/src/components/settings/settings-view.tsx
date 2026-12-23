@@ -26,11 +26,17 @@ import {
   FileText,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { VOICE_HEALTH_COPY } from "@/lib/i18n/voice-health-copy";
 import { VOICE_NUMBER_COPY } from "@/lib/i18n/voice-number-copy";
 import { BrandingSettingsView } from "@/components/settings/branding-settings-view";
+import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
+import { CompanySectorSettings } from "@/components/settings/company-sector-settings";
+import { CompanyAiAnalysisSettings } from "@/components/settings/company-ai-analysis-settings";
+import { AccountSettingsShell, type SettingsSectionId } from "@/components/settings/account-settings-panels";
+import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 
 interface VoicePinStatusData {
   has_pin: boolean;
@@ -136,6 +142,7 @@ interface VoiceNumberOffer {
 
 export function SettingsView() {
   const { locale } = useLocale();
+  const tx = (french: string, english: string) => globalV3Text(locale, french, english);
   const t = getAppTranslations(locale);
   const companyTranslations = getApplicationCatalog(locale).company;
   const connectorTranslations = companyTranslations.connectorHub;
@@ -165,6 +172,7 @@ export function SettingsView() {
   const [voiceMembers, setVoiceMembers] = useState<VoiceMemberItem[]>([]);
   const [accessToggling, setAccessToggling] = useState(false);
   const [revokingSessions, setRevokingSessions] = useState(false);
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>("company");
 
   const getHeaders = useCallback(() => {
     return {
@@ -176,25 +184,26 @@ export function SettingsView() {
     try {
       setLoading(true);
       const headers = getHeaders();
-      const [userRes, entRes, pinRes, auditRes] = await Promise.all([
+      const [userRes, entRes, pinRes] = await Promise.all([
         fetch("/api/v1/auth/me", { headers }),
         fetch("/api/v1/modules/entitlements", { headers }),
         fetch("/api/v1/voice/auth/pin/status", { headers, cache: "no-store" }).catch(() => null),
-        fetch("/api/v1/voice/auth/audit", { headers, cache: "no-store" }).catch(() => null),
       ]);
+
+      let voiceActive = false;
+      if (entRes.ok) {
+        const entData = await entRes.json();
+        setEntitlements(entData);
+        voiceActive = Array.isArray(entData?.active_modules) && entData.active_modules.includes("voice");
+      }
 
       if (userRes.ok) {
         const userData = await userRes.json();
         setUser(userData.user);
         setCompany(userData.company);
         const role = String(userData.user?.role || "").toLowerCase();
-        if (role === "owner" || role === "admin") {
-          const [voiceRes, membersRes] = await Promise.all([
-            fetch("/api/v1/voice/status", { headers, cache: "no-store" }).catch(() => null),
-            fetch("/api/v1/voice/auth/members", { headers, cache: "no-store" }).catch(() => null),
-          ]);
-          if (voiceRes?.ok) setVoiceStatus(await voiceRes.json());
-          else setVoiceStatus(null);
+        if (voiceActive && (role === "owner" || role === "admin")) {
+          const membersRes = await fetch("/api/v1/voice/auth/members", { headers, cache: "no-store" }).catch(() => null);
           if (membersRes?.ok) {
             const memData = await membersRes.json();
             setVoiceMembers(memData.members || []);
@@ -205,14 +214,12 @@ export function SettingsView() {
       if (pinRes?.ok) {
         setPinStatus(await pinRes.json());
       }
-      if (auditRes?.ok) {
-        const auditData = await auditRes.json();
-        setVoiceAuditLogs(auditData.events || []);
-      }
-
-      if (entRes.ok) {
-        const entData = await entRes.json();
-        setEntitlements(entData);
+      if (voiceActive) {
+        const auditRes = await fetch("/api/v1/voice/auth/audit", { headers, cache: "no-store" }).catch(() => null);
+        if (auditRes?.ok) {
+          const auditData = await auditRes.json();
+          setVoiceAuditLogs(auditData.events || []);
+        }
       }
     } catch {
       setStatusMsg({
@@ -249,7 +256,7 @@ export function SettingsView() {
           text: `${mod.display_name} ${mod.active ? connectorTranslations.connected : connectorTranslations.disconnected}`,
         });
       } else {
-        const err = await res.json().catch(() => ({ detail: "Action impossible" }));
+        const err = await res.json().catch(() => ({ detail: tx("Action impossible", "Action failed") }));
         setStatusMsg({
           type: "error",
           text: err.detail || companyTranslations.connectionsProcessingError,
@@ -291,15 +298,15 @@ export function SettingsView() {
     setPinFormSuccess(null);
 
     if (!/^\d{6}$/.test(pinForm.pin)) {
-      setPinFormError("Le NIP doit contenir exactement 6 chiffres.");
+      setPinFormError(tx("Le NIP doit contenir exactement 6 chiffres.", "The PIN must contain exactly 6 digits."));
       return;
     }
     if (pinForm.pin !== pinForm.confirmPin) {
-      setPinFormError("Les deux saisies de NIP ne correspondent pas.");
+      setPinFormError(tx("Les deux saisies de NIP ne correspondent pas.", "The two PIN entries do not match."));
       return;
     }
     if (!pinForm.currentPassword) {
-      setPinFormError("Votre mot de passe de compte actuel est requis pour configurer votre NIP.");
+      setPinFormError(tx("Votre mot de passe de compte actuel est requis pour configurer votre NIP.", "Your current account password is required to set your PIN."));
       return;
     }
 
@@ -324,10 +331,10 @@ export function SettingsView() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error?.message || (typeof err.detail === "string" ? err.detail : null) || "Échec de configuration du NIP");
+        throw new Error(err.error?.message || (typeof err.detail === "string" ? err.detail : null) || tx("Échec de configuration du NIP", "PIN setup failed"));
       }
 
-      setPinFormSuccess("NIP vocal configuré et sécurisé avec succès.");
+      setPinFormSuccess(tx("NIP vocal configuré et sécurisé avec succès.", "Voice PIN configured and secured."));
       setPinForm({ pin: "", confirmPin: "", currentPassword: "", phone: "" });
       await fetchData();
       setTimeout(() => {
@@ -335,7 +342,7 @@ export function SettingsView() {
         setPinFormSuccess(null);
       }, 1500);
     } catch (err: any) {
-      setPinFormError(err.message || "Erreur lors de l'enregistrement");
+      setPinFormError(err.message || tx("Erreur lors de l'enregistrement", "Save error"));
     } finally {
       setPinFormBusy(false);
     }
@@ -355,12 +362,14 @@ export function SettingsView() {
         setPinStatus((prev) => prev ? { ...prev, phone_access_enabled: newEnabled } : null);
         setStatusMsg({
           type: "success",
-          text: newEnabled ? "Accès téléphonique privé activé" : "Accès téléphonique privé désactivé",
+          text: newEnabled
+            ? tx("Accès téléphonique privé activé", "Private phone access enabled")
+            : tx("Accès téléphonique privé désactivé", "Private phone access disabled"),
         });
         await fetchData();
       }
     } catch {
-      setStatusMsg({ type: "error", text: "Impossible de modifier la politique d'accès" });
+      setStatusMsg({ type: "error", text: tx("Impossible de modifier la politique d'accès", "Unable to change the access policy") });
     } finally {
       setAccessToggling(false);
     }
@@ -383,7 +392,7 @@ export function SettingsView() {
         await fetchData();
       }
     } catch {
-      setStatusMsg({ type: "error", text: "Erreur lors de la révocation des sessions" });
+      setStatusMsg({ type: "error", text: tx("Erreur lors de la révocation des sessions", "Session revocation failed") });
     } finally {
       setRevokingSessions(false);
     }
@@ -400,10 +409,10 @@ export function SettingsView() {
         setVoiceMembers((prev) =>
           prev.map((m) => (m.user_id === targetUserId ? { ...m, phone_access_enabled: !currentEnabled } : m))
         );
-        setStatusMsg({ type: "success", text: "Droits d'accès vocal du collaborateur mis à jour." });
+        setStatusMsg({ type: "success", text: tx("Droits d'accès vocal du collaborateur mis à jour.", "Member voice access updated.") });
       }
     } catch {
-      setStatusMsg({ type: "error", text: "Erreur de mise à jour des droits" });
+      setStatusMsg({ type: "error", text: tx("Erreur de mise à jour des droits", "Permission update failed") });
     }
   };
 
@@ -449,6 +458,23 @@ export function SettingsView() {
         </div>
       )}
 
+      {/* 10-Section Cosmic Premium Account & Company Settings Shell (Maquette 09) */}
+      <AccountSettingsShell
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        isAdminOrOwner={user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin"}
+        activeModulesCount={entitlements?.active_modules?.length || 0}
+        moduleLimit={entitlements?.module_limit ?? null}
+        securityExtra={
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-cyan-400/15 dark:bg-[#0B132B]/90">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">{tx("Sécurité Voice AI & NIP", "Voice AI & PIN Security")}</h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {tx("Gérez votre NIP vocal à 6 chiffres et les sessions ci-dessous.", "Manage your 6-digit voice PIN and sessions below.")}
+            </p>
+          </div>
+        }
+      />
+
       {/* Organization and Subscription Overview Card */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white dark:bg-[#0B132B] rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
@@ -463,11 +489,11 @@ export function SettingsView() {
               {company?.name || companyTranslations.connectionsLoading}
             </div>
             <div className="text-xs text-slate-400 font-mono mt-1 truncate">
-              {companyTranslations.connectionsUploadedSource}: {company?.id || entitlements?.company_id || "—"}
+              {tx("Entreprise", "Company")}: {company?.id || entitlements?.company_id || "—"}
             </div>
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-white/[0.04] text-xs text-slate-500">
-            {companyTranslations.settingsNameLabel}: <span className="font-medium text-slate-700 dark:text-slate-300">{user?.first_name} {user?.last_name} ({user?.role})</span>
+            {companyTranslations.settingsNameLabel}: <span className="font-medium text-slate-700 dark:text-slate-300">{user?.first_name} {user?.last_name} ({occupationTitleFromStored(user?.role || "", locale)})</span>
           </div>
         </div>
 
@@ -488,7 +514,7 @@ export function SettingsView() {
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-white/[0.04]">
             <Link
-              href="/billing"
+              href="/billing/customize"
               className="text-xs font-medium text-[#0076FF] hover:underline flex items-center gap-1"
             >
               {companyTranslations.settingsManageSubscription}
@@ -500,7 +526,7 @@ export function SettingsView() {
         <div className="bg-white dark:bg-[#0B132B] rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              {locale.startsWith("fr") ? "Modules Actifs" : "Active Modules"}
+              {tx("Modules Actifs", "Active Modules")}
             </span>
             <Layers className="w-4 h-4 text-purple-500" />
           </div>
@@ -521,6 +547,9 @@ export function SettingsView() {
         </div>
       </div>
 
+      <CompanySectorSettings />
+      <CompanyAiAnalysisSettings />
+
       {/* Contracts & Legal Section Quick Access */}
       <div className="bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/80 dark:from-[#0B132B] dark:via-[#111D3D]/50 dark:to-[#0B132B] rounded-2xl p-6 border border-blue-200/60 dark:border-blue-900/40 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-start gap-4">
@@ -530,16 +559,14 @@ export function SettingsView() {
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {locale.startsWith("fr") ? "Documents Juridiques & Contrats d'Entreprise" : "Enterprise Legal Documents & Contracts"}
+                {tx("Documents Juridiques & Contrats d'Entreprise", "Enterprise Legal Documents & Contracts")}
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 font-semibold uppercase">
-                {locale.startsWith("fr") ? "Espace Officiel" : "Official Space"}
+                {tx("Espace Officiel", "Official Space")}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-              {locale.startsWith("fr")
-                ? "Consultez, téléchargez et signez électroniquement ou par manuscrit vos accords d'entreprise (NDA mutuel, contrat d'abonnement SaaS, licence privée et addenda Loi 25 / PIPEDA)."
-                : "View, download and sign electronically or wet-ink your enterprise agreements (Mutual NDA, SaaS Subscription, Private License, and Law 25 / PIPEDA DPA)."}
+              {tx("Consultez, téléchargez et signez électroniquement ou par manuscrit vos accords d'entreprise (NDA mutuel, contrat d'abonnement SaaS, licence privée et addenda Loi 25 / PIPEDA).", "View, download and sign electronically or wet-ink your enterprise agreements (Mutual NDA, SaaS Subscription, Private License, and Law 25 / PIPEDA DPA).")}
             </p>
           </div>
         </div>
@@ -548,153 +575,47 @@ export function SettingsView() {
           href="/settings/contracts"
           className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#0076FF] text-white hover:bg-blue-600 transition-colors shadow-xs flex items-center gap-2 shrink-0"
         >
-          <span>{locale.startsWith("fr") ? "Accéder à Mes Contrats" : "Access My Contracts"}</span>
+          <span>{tx("Accéder à Mes Contrats", "Access My Contracts")}</span>
           <ChevronRight className="w-4 h-4" />
         </Link>
       </div>
 
-      {/* Apparence et Identité de Marque (Section 10) */}
-      {(user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin") && (
+      {/* Premium theme catalog: personal for everyone; admins also sync org branding below */}
+      {(user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin") ? (
         <section className="bg-white dark:bg-[#0B132B]/80 rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
           <BrandingSettingsView />
         </section>
-      )}
-
-      {(user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin") && (
-        <section className="space-y-5 border-y border-slate-200/80 py-6 dark:border-white/[0.08]" aria-label={t.navigation.voiceAi}>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">{t.navigation.voiceAi}</h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{voiceHealthCopy.freshness}</p>
-            </div>
-            {voiceStatus && (
-              <details className="group cursor-pointer">
-                <summary className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold select-none list-none">
-                  <Sliders className="w-3.5 h-3.5 text-slate-400 group-open:text-[#0076FF]" />
-                  <span>Diagnostics & Infrastructure</span>
-                  <ChevronDown className="w-3 h-3 text-slate-400 transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="mt-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#060B13]/40 border border-slate-200/80 dark:border-white/[0.08] flex flex-wrap gap-3 text-[11px] font-mono">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-400">Téléphonie:</span>
-                    <span className={`px-1.5 py-0.5 rounded font-semibold text-[10px] ${voiceStatus.telnyx_status === "CONFIGURED" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-400"}`}>
-                      {voiceStatus.telnyx_status}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-400">Moteur Vocal:</span>
-                    <span className={`px-1.5 py-0.5 rounded font-semibold text-[10px] ${voiceStatus.retell_status === "CONFIGURED" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-400"}`}>
-                      {voiceStatus.retell_status}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-400">STT:</span>
-                    <span className="px-1.5 py-0.5 rounded font-semibold text-[10px] bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-400">
-                      {voiceStatus.stt_status}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-400">TTS:</span>
-                    <span className="px-1.5 py-0.5 rounded font-semibold text-[10px] bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-400">
-                      {voiceStatus.tts_status}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-400">Temps Réel:</span>
-                    <span className="px-1.5 py-0.5 rounded font-semibold text-[10px] bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-400">
-                      {voiceStatus.realtime_status}
-                    </span>
-                  </div>
-                </div>
-              </details>
-            )}
-          </div>
-
-          {!voiceStatus ? (
-            <div role="status" className="text-xs text-slate-500">{companyTranslations.connectionsGenericError}</div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="border-l-2 border-slate-300 pl-3 dark:border-white/20">
-                  <div className="text-[10px] uppercase text-slate-500">{voiceHealthCopy.phone}</div>
-                  <div className="mt-1 font-mono text-sm text-slate-900 dark:text-white">{voiceStatus.business_number || t.integrations.statusDisconnected}</div>
-                  <div className="mt-1 text-[10px] text-slate-500">{voiceStatus.country || "—"}{voiceStatus.region ? ` · ${voiceStatus.region}` : ""}{voiceStatus.locality ? ` · ${voiceStatus.locality}` : ""}</div>
-                </div>
-                <div className="border-l-2 border-slate-300 pl-3 dark:border-white/20">
-                  <div className="text-[10px] uppercase text-slate-500">{t.integrations.statusConnected}</div>
-                  <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{voiceStatus.voice_status === "ENABLED" ? t.integrations.statusConnected : voiceStatus.voice_status === "NOT_CONFIGURED" ? t.integrations.statusDisconnected : t.integrations.statusNeedsAttention}</div>
-                  <div className="mt-1 text-[10px] text-slate-500">CRM: {voiceStatus.crm_status} · {t.integrations.googleCalendar}: {voiceStatus.calendar_status}</div>
-                </div>
-                <div className="border-l-2 border-slate-300 pl-3 dark:border-white/20">
-                  <div className="text-[10px] uppercase text-slate-500">{t.navigation.retailAi}</div>
-                  <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{voiceStatus.retail_source_context?.name || t.common.insufficientData}</div>
-                  <div className="mt-1 font-mono text-[10px] text-slate-500">{voiceStatus.retail_source_context?.provider || voiceStatus.data_freshness?.freshness_status || "UNAVAILABLE"}</div>
-                </div>
-                <div className="border-l-2 border-slate-300 pl-3 dark:border-white/20">
-                  <div className="text-[10px] uppercase text-slate-500">{voiceHealthCopy.freshness}</div>
-                  <div className="mt-1 font-mono text-sm text-slate-900 dark:text-white">{voiceStatus.data_freshness?.freshness_status || "UNAVAILABLE"}</div>
-                  <div className="mt-1 text-[10px] text-slate-500">{voiceStatus.data_freshness?.last_updated_at ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(voiceStatus.data_freshness.last_updated_at)) : "—"}</div>
-                </div>
-                <div className="border-l-2 border-slate-300 pl-3 dark:border-white/20">
-                  <div className="text-[10px] uppercase text-slate-500">{voiceHealthCopy.calls} · {voiceHealthCopy.minutes}</div>
-                  <div className="mt-1 font-mono text-sm text-slate-900 dark:text-white">{voiceStatus.call_count} · {voiceStatus.call_minutes}</div>
-                  <div className="mt-1 text-[10px] text-slate-500">{voiceHealthCopy.credits}: {voiceStatus.voice_ai_credits_charged}</div>
-                </div>
-              </div>
-
-              {voiceStatus.telnyx_status === "CONFIGURED" && !voiceStatus.module_entitled && (
-                <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{t.integrations.statusNeedsAttention}</p>
-              )}
-              {voiceStatus.telnyx_status === "CONFIGURED" && voiceStatus.module_entitled && !voiceStatus.business_number && (
-                <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-white/10">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[120px_1fr_1fr_auto]">
-                    <label className="space-y-1 text-[10px] text-slate-500">
-                      <span>{voiceNumberCopy.country}</span>
-                      <input value={voiceSearch.countryCode} onChange={(event) => setVoiceSearch({ ...voiceSearch, countryCode: event.target.value.toUpperCase() })} maxLength={2} placeholder="CA" className="w-full rounded border border-slate-300 bg-transparent px-2 py-2 text-xs text-slate-900 dark:border-white/10 dark:text-white" />
-                    </label>
-                    <label className="space-y-1 text-[10px] text-slate-500">
-                      <span>{voiceNumberCopy.region}</span>
-                      <input value={voiceSearch.region} onChange={(event) => setVoiceSearch({ ...voiceSearch, region: event.target.value })} className="w-full rounded border border-slate-300 bg-transparent px-2 py-2 text-xs text-slate-900 dark:border-white/10 dark:text-white" />
-                    </label>
-                    <label className="space-y-1 text-[10px] text-slate-500">
-                      <span>{voiceNumberCopy.locality}</span>
-                      <input value={voiceSearch.locality} onChange={(event) => setVoiceSearch({ ...voiceSearch, locality: event.target.value })} className="w-full rounded border border-slate-300 bg-transparent px-2 py-2 text-xs text-slate-900 dark:border-white/10 dark:text-white" />
-                    </label>
-                    <button type="button" onClick={() => void searchVoiceNumbers()} disabled={voiceNumberBusy || voiceSearch.countryCode.length !== 2} className="inline-flex items-center justify-center gap-2 self-end rounded border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-white/10">
-                      <Search className="h-3.5 w-3.5" />{voiceNumberCopy.search}
-                    </button>
-                  </div>
-                  {voiceNumberNeedsAction && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{t.integrations.statusNeedsAttention}</p>}
-                  {voiceOffers.map((offer) => {
-                    const price = offer.monthly_cost == null ? t.common.insufficientData : new Intl.NumberFormat(locale, { style: "currency", currency: offer.monthly_cost_currency || "USD" }).format(offer.monthly_cost);
-                    return <div key={offer.phone_number} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-3 dark:border-white/[0.06]">
-                      <div>
-                        <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{offer.phone_number}</div>
-                        <div className="text-[10px] text-slate-500">{voiceNumberCopy.monthlyPrice}: {price}</div>
-                        {!!offer.regulatory_requirements?.length && <div className="mt-1 text-[10px] text-amber-700 dark:text-amber-300">{voiceNumberCopy.regulatoryRequirements}: {offer.regulatory_requirements.join(", ")}</div>}
-                      </div>
-                      <Link href="/voice" className="rounded border border-slate-300 px-3 py-2 text-xs font-semibold dark:border-white/10">{t.navigation.voiceAi}</Link>
-                    </div>;
-                  })}
-                </div>
-              )}
-            </>
-          )}
+      ) : (
+        <section className="bg-white dark:bg-[#0B132B]/80 rounded-2xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
+          <ThemeCatalogExplorer />
         </section>
       )}
 
+      {(user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin") && (
+        <section className="flex flex-wrap items-center justify-between gap-3 border-y border-slate-200/80 py-6 dark:border-white/[0.08]" aria-label={t.navigation.voiceAi}>
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">{t.navigation.voiceAi}</h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {tx("Le numéro, les minutes et les enregistrements se consultent dans le module Voix. Cette page ne les répète pas.", "The number, minutes, and recordings stay in the Voice module. This page does not repeat them.")}
+            </p>
+          </div>
+          <Link href="/voice" className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#0076FF] text-white">
+            {tx("Ouvrir le module Voix", "Open the Voice module")}
+          </Link>
+        </section>
+      )}
+
+
       {/* Voice AI Security Section (NIP, Identités, Sessions & Accès) */}
-      <section className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6" aria-label="Sécurité Voice AI">
+      <section className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6" aria-label={tx("Sécurité Voice AI", "Voice AI Security")}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-white/[0.06] pb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Shield className="w-5 h-5 text-[#0076FF]" />
-              {locale.startsWith("fr") ? "Sécurité Voice AI" : "Voice AI Security"}
+              {tx("Sécurité Voice AI", "Voice AI Security")}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              {locale.startsWith("fr")
-                ? "Gestion des NIP vocaux à 6 chiffres, contrôle d'accès téléphonique et révocation des sessions actives."
-                : "Manage 6-digit voice PINs, telephone access policies, and active session revocations."}
+              {tx("Gestion des NIP vocaux à 6 chiffres, contrôle d'accès téléphonique et révocation des sessions actives.", "Manage 6-digit voice PINs, telephone access policies, and active session revocations.")}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -706,8 +627,8 @@ export function SettingsView() {
               }`}
             >
               {pinStatus?.has_pin
-                ? (locale.startsWith("fr") ? "NIP Actif & Protégé" : "PIN Active & Protected")
-                : (locale.startsWith("fr") ? "NIP Non Configuré" : "PIN Not Configured")}
+                ? (tx("NIP Actif & Protégé", "PIN Active & Protected"))
+                : (tx("NIP Non Configuré", "PIN Not Configured"))}
             </span>
           </div>
         </div>
@@ -717,7 +638,7 @@ export function SettingsView() {
           <div className="rounded-xl border border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {locale.startsWith("fr") ? "Votre NIP Vocal" : "Your Voice PIN"}
+                {tx("Votre NIP Vocal", "Your Voice PIN")}
               </span>
               <KeyRound className="w-4 h-4 text-[#0076FF]" />
             </div>
@@ -728,16 +649,16 @@ export function SettingsView() {
               {pinStatus?.is_locked ? (
                 <span className="text-red-600 dark:text-red-400 font-semibold flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  {locale.startsWith("fr") ? "Compte temporairement verrouillé (tentatives max)" : "Temporarily locked (max attempts)"}
+                  {tx("Compte temporairement verrouillé (tentatives max)", "Temporarily locked (max attempts)")}
                 </span>
               ) : pinStatus?.has_pin ? (
                 <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {locale.startsWith("fr") ? "Prêt pour les appels vocaux" : "Ready for voice calls"}
+                  {tx("Prêt pour les appels vocaux", "Ready for voice calls")}
                 </span>
               ) : (
                 <span className="text-amber-600 dark:text-amber-400">
-                  {locale.startsWith("fr") ? "Configurez votre NIP pour accéder à Retail/Accounting" : "Configure PIN for private tools"}
+                  {tx("Configurez votre NIP pour accéder à Retail/Accounting", "Configure PIN for private tools")}
                 </span>
               )}
             </div>
@@ -746,7 +667,7 @@ export function SettingsView() {
           <div className="rounded-xl border border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {locale.startsWith("fr") ? "Numéro Associé" : "Linked Phone"}
+                {tx("Numéro Associé", "Linked Phone")}
               </span>
               <PhoneCall className="w-4 h-4 text-emerald-500" />
             </div>
@@ -754,14 +675,14 @@ export function SettingsView() {
               {pinStatus?.phone_number || "—"}
             </div>
             <div className="text-xs text-slate-500 pt-1">
-              {locale.startsWith("fr") ? "Reconnaissance d'appel sécurisée" : "Secure caller identity match"}
+              {tx("Reconnaissance d'appel sécurisée", "Secure caller identity match")}
             </div>
           </div>
 
           <div className="rounded-xl border border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {locale.startsWith("fr") ? "Sessions Téléphoniques" : "Active Phone Sessions"}
+                {tx("Sessions Téléphoniques", "Active Phone Sessions")}
               </span>
               <Lock className="w-4 h-4 text-purple-500" />
             </div>
@@ -769,7 +690,7 @@ export function SettingsView() {
               {pinStatus?.active_sessions_count || 0}
             </div>
             <div className="text-xs text-slate-500 pt-1">
-              {locale.startsWith("fr") ? "Invalidées après chaque raccrochage" : "Invalidated after each hangup"}
+              {tx("Invalidées après chaque raccrochage", "Invalidated after each hangup")}
             </div>
           </div>
         </div>
@@ -788,8 +709,8 @@ export function SettingsView() {
             >
               <KeyRound className="w-3.5 h-3.5" />
               {pinStatus?.has_pin
-                ? (locale.startsWith("fr") ? "Modifier mon NIP" : "Change my PIN")
-                : (locale.startsWith("fr") ? "Créer mon NIP" : "Create my PIN")}
+                ? (tx("Modifier mon NIP", "Change my PIN"))
+                : (tx("Créer mon NIP", "Create my PIN"))}
             </button>
 
             <button
@@ -799,14 +720,14 @@ export function SettingsView() {
             >
               <Lock className="w-3.5 h-3.5" />
               {revokingSessions
-                ? (locale.startsWith("fr") ? "Révocation..." : "Revoking...")
-                : (locale.startsWith("fr") ? "Révoquer les sessions actives" : "Revoke active sessions")}
+                ? (tx("Révocation...", "Revoking..."))
+                : (tx("Révoquer les sessions actives", "Revoke active sessions"))}
             </button>
           </div>
 
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              {locale.startsWith("fr") ? "Accès aux fonctions privées par téléphone" : "Private phone access"}
+              {tx("Accès aux fonctions privées par téléphone", "Private phone access")}
             </span>
             <button
               onClick={handleTogglePhoneAccess}
@@ -829,21 +750,21 @@ export function SettingsView() {
           <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-white/[0.06]">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                {locale.startsWith("fr") ? "Accès vocal des collaborateurs" : "Team Voice Access"}
+                {tx("Accès vocal des collaborateurs", "Team Voice Access")}
               </h3>
               <span className="text-[11px] text-slate-400">
-                {locale.startsWith("fr") ? "Chaque membre possède son propre NIP individuel" : "Each member has their individual PIN"}
+                {tx("Chaque membre possède son propre NIP individuel", "Each member has their individual PIN")}
               </span>
             </div>
             <div className="overflow-x-auto rounded-xl border border-slate-200/60 dark:border-white/[0.06]">
               <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-white/[0.02] text-slate-500 font-semibold border-b border-slate-200/60 dark:border-white/[0.06]">
                   <tr>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "Collaborateur" : "Member"}</th>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "Rôle" : "Role"}</th>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "Numéro lié" : "Linked Phone"}</th>
-                    <th className="py-2.5 px-4">{locale.startsWith("fr") ? "NIP" : "PIN"}</th>
-                    <th className="py-2.5 px-4 text-right">{locale.startsWith("fr") ? "Accès téléphonique" : "Voice Access"}</th>
+                    <th className="py-2.5 px-4">{tx("Collaborateur", "Member")}</th>
+                    <th className="py-2.5 px-4">{tx("Rôle", "Role")}</th>
+                    <th className="py-2.5 px-4">{tx("Numéro lié", "Linked Phone")}</th>
+                    <th className="py-2.5 px-4">{tx("NIP", "PIN")}</th>
+                    <th className="py-2.5 px-4 text-right">{tx("Accès téléphonique", "Voice Access")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
@@ -852,15 +773,15 @@ export function SettingsView() {
                       <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-white">
                         {m.first_name} {m.last_name} ({m.email})
                       </td>
-                      <td className="py-2.5 px-4 uppercase text-[10px] font-mono text-slate-500">{m.role}</td>
+                      <td className="py-2.5 px-4 uppercase text-[10px] font-mono text-slate-500">{occupationTitleFromStored(m.role, locale)}</td>
                       <td className="py-2.5 px-4 font-mono text-[11px]">{m.phone || "—"}</td>
                       <td className="py-2.5 px-4">
                         {m.has_pin ? (
                           <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                            <Check className="w-3 h-3" /> {locale.startsWith("fr") ? "Configuré" : "Configured"}
+                            <Check className="w-3 h-3" /> {tx("Configuré", "Configured")}
                           </span>
                         ) : (
-                          <span className="text-slate-400">{locale.startsWith("fr") ? "Non configuré" : "Not set"}</span>
+                          <span className="text-slate-400">{tx("Non configuré", "Not set")}</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-right">
@@ -892,10 +813,10 @@ export function SettingsView() {
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <History className="w-3.5 h-3.5" />
-                {locale.startsWith("fr") ? "Dernières authentifications et événements" : "Recent Authentications & Events"}
+                {tx("Dernières authentifications et événements", "Recent Authentications & Events")}
               </h3>
               <span className="text-[11px] text-slate-400">
-                {locale.startsWith("fr") ? "Secret NIP strictement masqué et non conservé" : "PIN secret strictly redacted"}
+                {tx("Secret NIP strictement masqué et non conservé", "PIN secret strictly redacted")}
               </span>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-white/[0.04] text-xs">
@@ -929,8 +850,8 @@ export function SettingsView() {
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Shield className="w-5 h-5 text-[#0076FF]" />
                 {pinStatus?.has_pin
-                  ? (locale.startsWith("fr") ? "Modifier votre NIP Vocal" : "Change your Voice PIN")
-                  : (locale.startsWith("fr") ? "Créer votre NIP Vocal" : "Create your Voice PIN")}
+                  ? (tx("Modifier votre NIP Vocal", "Change your Voice PIN"))
+                  : (tx("Créer votre NIP Vocal", "Create your Voice PIN"))}
               </h3>
               <button
                 onClick={() => setPinModalOpen(false)}
@@ -941,9 +862,7 @@ export function SettingsView() {
             </div>
 
             <p className="text-xs text-slate-500">
-              {locale.startsWith("fr")
-                ? "Le NIP vocal à 6 chiffres protège vos données confidentielles (Retail, Accounting, CRM interne). Une réauthentification web forte est exigée."
-                : "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required."}
+              {tx("Le NIP vocal à 6 chiffres protège vos données confidentielles (Retail, Accounting, CRM interne). Une réauthentification web forte est exigée.", "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.")}
             </p>
 
             {pinFormError && (
@@ -962,7 +881,7 @@ export function SettingsView() {
             <form onSubmit={handleSavePin} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Nouveau NIP Vocal (6 chiffres)" : "New Voice PIN (6 digits)"}
+                  {tx("Nouveau NIP Vocal (6 chiffres)", "New Voice PIN (6 digits)")}
                 </label>
                 <input
                   type="password"
@@ -979,7 +898,7 @@ export function SettingsView() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Confirmer le NIP" : "Confirm PIN"}
+                  {tx("Confirmer le NIP", "Confirm PIN")}
                 </label>
                 <input
                   type="password"
@@ -996,7 +915,7 @@ export function SettingsView() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Mot de passe actuel du compte (Réauthentification forte)" : "Current account password (Strong re-auth)"}
+                  {tx("Mot de passe actuel du compte (Réauthentification forte)", "Current account password (Strong re-auth)")}
                 </label>
                 <input
                   type="password"
@@ -1010,7 +929,7 @@ export function SettingsView() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {locale.startsWith("fr") ? "Numéro de téléphone de liaison (+1...)" : "Telephone number (+1...)"}
+                  {tx("Numéro de téléphone de liaison (+1...)", "Telephone number (+1...)")}
                 </label>
                 <input
                   type="tel"
@@ -1027,7 +946,7 @@ export function SettingsView() {
                   onClick={() => setPinModalOpen(false)}
                   className="px-4 py-2 text-xs font-medium rounded-xl border border-slate-300 dark:border-white/20 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
-                  {locale.startsWith("fr") ? "Annuler" : "Cancel"}
+                  {tx("Annuler", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -1036,8 +955,8 @@ export function SettingsView() {
                 >
                   <Lock className="w-3.5 h-3.5" />
                   {pinFormBusy
-                    ? (locale.startsWith("fr") ? "Enregistrement..." : "Saving...")
-                    : (locale.startsWith("fr") ? "Confirmer et Sécuriser" : "Confirm and Secure")}
+                    ? (tx("Enregistrement...", "Saving..."))
+                    : (tx("Confirmer et Sécuriser", "Confirm and Secure"))}
                 </button>
               </div>
             </form>
@@ -1075,7 +994,7 @@ export function SettingsView() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {entitlements.modules.filter(mod => ["crm", "voice", "retail", "accounting", "marketing", "ocr"].includes(mod.key)).map((mod) => {
+            {entitlements.modules.filter(mod => ["crm", "voice", "retail", "accounting", "marketing", "ocr", "trading", "hr"].includes(mod.key)).map((mod) => {
               const isUpdating = updatingKey === mod.key;
               const isLocked = mod.state === "upgrade_required";
 
@@ -1144,6 +1063,10 @@ export function SettingsView() {
                           mod.key === "marketing" ? "/marketing" :
                           mod.key === "retail" ? "/retail" :
                           mod.key === "crm" ? "/crm" :
+                          mod.key === "voice" ? "/voice" :
+                          mod.key === "trading" ? "/trading" :
+                          mod.key === "ocr" ? "/ocr" :
+                          mod.key === "hr" ? "/hr" :
                           "/dashboard"
                         }
                         className="text-[#0076FF] hover:underline flex items-center gap-1 font-medium"

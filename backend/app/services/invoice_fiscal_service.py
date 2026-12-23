@@ -99,9 +99,9 @@ class InvoiceFiscalService:
                     "total_paid": 0,
                 },
             )
-            totals["subscription_expense"] += invoice.subtotal
-            totals["taxes_paid"] += invoice.tax_total
-            totals["total_paid"] += invoice.amount_paid
+            totals["subscription_expense"] = int(totals["subscription_expense"]) + invoice.subtotal
+            totals["taxes_paid"] = int(totals["taxes_paid"]) + invoice.tax_total
+            totals["total_paid"] = int(totals["total_paid"]) + invoice.amount_paid
         return {
             "fiscal_year": fiscal_year,
             "invoices_paid": len(paid),
@@ -158,7 +158,10 @@ class InvoiceFiscalService:
         if export_format == "xlsx":
             workbook = Workbook()
             sheet = workbook.active
-            sheet.title = "Invoices"
+            if sheet is None:
+                sheet = workbook.create_sheet("Invoices")
+            else:
+                sheet.title = "Invoices"
             sheet.append(self.EXPORT_COLUMNS)
             for row in rows:
                 sheet.append([row[column] for column in self.EXPORT_COLUMNS])

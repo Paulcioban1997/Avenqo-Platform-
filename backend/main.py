@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import logging
 import os
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,16 +52,38 @@ async def lifespan(app: FastAPI):
         # docs/production-deployment.md § Migrations.
         create_database_tables()
     import asyncio
-    task=None;backup_task=None;stop=asyncio.Event()
+    task=None;backup_task=None;reconciliation_task=None;health_probe_task=None;stop=asyncio.Event()
     if settings.voice_commercial_enabled and settings.voice_provisioning_worker_enabled:
         from backend.app.services.voice_provisioning_worker import loop
         task=asyncio.create_task(loop(settings,stop))
     if getattr(settings, "backup_scheduled_enabled", False):
         from backend.app.services.scheduled_backup_worker import backup_loop
         backup_task=asyncio.create_task(backup_loop(settings,stop))
+    if settings.platform_reconciliation_enabled:
+        if settings.environment.lower() != "sandbox":
+            raise RuntimeError("Platform reconciliation worker is restricted to Sandbox")
+        from backend.app.services.platform_reconciliation_worker import reconciliation_loop
+        reconciliation_task=asyncio.create_task(reconciliation_loop(settings,stop))
+    if settings.platform_health_probe_enabled:
+        from backend.app.database.session import SessionLocal
+        from backend.app.services.platform_health_monitor import health_probe_loop
+        health_probe_task=asyncio.create_task(health_probe_loop(settings,stop,SessionLocal))
+    market_stream_enabled = settings.environment.lower() in {"sandbox", "development", "dev"}
+    if market_stream_enabled:
+        from backend.app.services.market_stream import start_market_stream
+        try:
+            start_market_stream()
+        except Exception:
+            logging.getLogger(__name__).exception("Market stream could not start; backend continues without it")
     try:
         yield
     finally:
+        if market_stream_enabled:
+            from backend.app.services.market_stream import stop_market_stream
+            try:
+                await asyncio.to_thread(stop_market_stream)
+            except Exception:
+                logging.getLogger(__name__).exception("Market stream stop failed")
         stop.set()
         if task:
             try:await asyncio.wait_for(task,timeout=20)
@@ -68,6 +91,12 @@ async def lifespan(app: FastAPI):
         if backup_task:
             try:await asyncio.wait_for(backup_task,timeout=10)
             except (asyncio.TimeoutError, asyncio.CancelledError):backup_task.cancel()
+        if health_probe_task:
+            try:await asyncio.wait_for(health_probe_task,timeout=10)
+            except (asyncio.TimeoutError, asyncio.CancelledError):health_probe_task.cancel()
+        if reconciliation_task:
+            try:await asyncio.wait_for(reconciliation_task,timeout=20)
+            except (asyncio.TimeoutError, asyncio.CancelledError):reconciliation_task.cancel()
 
 
 def create_application() -> FastAPI:
@@ -95,7 +124,7 @@ def create_application() -> FastAPI:
     # doivent aussi pouvoir déclarer explicitement des origines distantes via
     # CORS_ORIGINS. En production, on conserve CORS_ORIGINS mais on ajoute
     # systématiquement les deux origines first-party Avenqo.
-    cors_kwargs: dict[str, object] = {
+    cors_kwargs: dict[str, Any] = {
         "allow_credentials": True,
         "allow_methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         "allow_headers": [
@@ -127,7 +156,9 @@ def create_application() -> FastAPI:
 
     register_exception_handlers(app)
     from backend.app.routers.health import router as health_router
+    from backend.app.routers.security_admin import router as security_admin_router
     app.include_router(health_router)
+    app.include_router(security_admin_router, prefix="/api/v1")
     app.include_router(api_router)
 
     @app.get("/", tags=["root"])

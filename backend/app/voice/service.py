@@ -74,29 +74,30 @@ def voice_action_key(config_id: UUID, call_id: UUID, tool_name: str, action_id: 
 
 
 def resolve_voice_source_context(db: Session, tenant: TenantContext) -> dict[str, Any]:
-    """Resolve selected sources from authenticated server identity, never call/browser fields."""
+    """Resolve Connected ∩ Selected ∩ Enabled ∩ READY sources for Voice.
+
+    Never auto-expands to every connected org source. Selection is discovered
+    dynamically from RetailSourceService persistence (Data Hub / Connections).
+    """
     if not hasattr(db, "scalars"):
         return {
             "state": "UNAVAILABLE",
             "selection": None,
             "sources": [],
+            "selected_source_ids": [],
+            "excluded_source_ids": [],
+            "business_profile": None,
             "resolved_at": datetime.now(timezone.utc).isoformat(),
         }
-    context = RetailSourceService(db).context(tenant)
-    if context["source_type"] == "all":
-        selected = [
-            source for source in context["sources"]
-            if source.enabled and source.status.upper() == "READY"
-        ]
-    else:
-        selected = [
-            source for source in context["sources"]
-            if source.source_type == context["source_type"]
-            and str(source.source_id) == str(context["source_id"])
-            and source.status.upper() == "READY"
-        ]
+
+    from backend.app.voice.selected_source_intelligence import (
+        log_voice_source_access,
+        resolve_authorized_selected_sources,
+    )
+
+    resolution = resolve_authorized_selected_sources(db, tenant)
     cfg = db.scalar(
-        select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == tenant.company_id)
+        select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == tenant.company_id).execution_options(populate_existing=True)
     )
     business_info = None
     if cfg is not None:
@@ -107,23 +108,45 @@ def resolve_voice_source_context(db: Session, tenant: TenantContext) -> dict[str
             "timezone": cfg.timezone_name,
         }
 
-    return {
-        "state": context["state"] if selected else "SOURCE_UNAVAILABLE" if context["source_type"] else context["state"],
-        "selection": context["source_type"],
-        "sources": [
-            {
-                "source_id": str(source.source_id),
-                "dataset_id": str(source.dataset_id) if source.dataset_id else None,
-                "source_type": source.source_type,
-                "provider": source.provider,
-                "name": source.display_name,
-                "last_updated_at": source.last_synchronized_at.isoformat() if source.last_synchronized_at else None,
-            }
-            for source in selected
-        ],
+    payload = {
+        "state": resolution.state,
+        "selection": resolution.selection_mode,
+        "sources": resolution.sources,
+        "selected_source_ids": resolution.selected_source_ids,
+        "excluded_source_ids": resolution.excluded_source_ids,
         "business_profile": business_info,
         "resolved_at": datetime.now(timezone.utc).isoformat(),
     }
+    # IA Central / Voice: attach explicit selected vs consolidated bridge without widening scope.
+    try:
+        from backend.app.services.source_module_bridge import SourceModuleBridgeService
+
+        bridge = SourceModuleBridgeService(db).resolve(tenant, for_voice=True)
+        payload["source_module_bridge"] = bridge.ia_central_payload()
+        payload["scope_code"] = bridge.scope_code
+        payload["is_consolidated"] = bridge.is_consolidated
+    except Exception:
+        payload.setdefault("scope_code", "selected_source" if resolution.selected_source_ids else "no_selection")
+        payload.setdefault("is_consolidated", False)
+    log_voice_source_access(
+        company_id=tenant.company_id,
+        user_id=tenant.user_id,
+        role=None,
+        selected_source_ids=resolution.selected_source_ids,
+        queried_source_ids=resolution.selected_source_ids,
+        intent="source_resolve",
+        tool=None,
+        exclusions=resolution.excluded_source_ids,
+        state=resolution.state,
+    )
+    return payload
+
+
+def refresh_voice_source_context(
+    db: Session, tenant: TenantContext, existing: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Keep call routing/auth metadata while replacing the previous source snapshot."""
+    return {**(existing or {}), **resolve_voice_source_context(db, tenant)}
 
 
 class VoiceOrchestrator:
@@ -229,6 +252,8 @@ class VoiceOrchestrator:
             "custom_pronunciation": getattr(config, "custom_pronunciation", None),
             "farewell_message": getattr(config, "farewell_message", None),
             "enabled": config.enabled,
+            "ai_coach_enabled": getattr(config, "ai_coach_enabled", True),
+            "ai_coach_config": getattr(config, "ai_coach_config", None),
         }
 
     async def upsert_config(

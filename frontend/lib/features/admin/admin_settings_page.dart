@@ -3,6 +3,7 @@ import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/features/admin/admin_theme.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
+import 'package:avenqo/widgets/premium_theme_catalog_panel.dart';
 
 /// Réglages plateforme — n'affiche que ce qui existe réellement (identité de
 /// l'admin connecté) ; aucun secret n'est exposé.
@@ -33,10 +34,7 @@ class AdminSettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        AdminEmptyState(
-          message: s.noSettingsMessage,
-          icon: Icons.settings_outlined,
-        ),
+        AdminCard(child: PremiumThemeCatalogPanel(auth: auth)),
       ],
     );
   }

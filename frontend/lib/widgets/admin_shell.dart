@@ -96,11 +96,6 @@ class AdminShell extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: strings.backToWorkspace,
-            onPressed: () => context.go('/admin/agents'),
-            icon: const Icon(Icons.workspaces_outlined),
-          ),
-          IconButton(
             tooltip: strings.logOut,
             onPressed: auth.busy ? null : auth.logout,
             icon: const Icon(Icons.logout),

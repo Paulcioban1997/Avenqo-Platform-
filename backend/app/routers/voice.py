@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from math import isfinite
 import httpx
 from httpx import HTTPStatusError, TimeoutException
@@ -59,10 +60,34 @@ from backend.app.core.locale_catalog import resolve_locale, detect_spoken_langua
 from backend.app.dependencies.ai_authorization import get_active_ai_membership
 from backend.app.voice.languages import voice_language_matrix
 from backend.app.voice.auth import VoiceCallerAuth, redact_voice_secrets, validate_voice_pin, utc, normalized_phone
+from backend.app.voice.providers import TelnyxCallEndedError
+
+
+def is_call_already_ended_error(exc: Exception) -> bool:
+    if isinstance(exc, TelnyxCallEndedError):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        if exc.response.status_code == 422:
+            try:
+                data = exc.response.json()
+                for err in data.get("errors", []):
+                    code = str(err.get("code") or "")
+                    msg = (str(err.get("title") or "") + " " + str(err.get("detail") or "")).lower()
+                    if code == "90018" or "already ended" in msg:
+                        return True
+            except Exception:
+                pass
+        err_str = str(exc).lower()
+        if "90018" in err_str or "call has already ended" in err_str:
+            return True
+    return "90018" in str(exc) or "call has already ended" in str(exc).lower()
+
+
 from backend.app.voice.quotes import signed_number_quote, verify_number_quote, valid_cost
 from backend.app.voice.telnyx_media import telnyx_media_socket, media_audio_available, issue_media_client_state
 from backend.app.core.security import verify_password
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
+from pydantic import ValidationError as PydanticValidationError
 from backend.app.schemas.voice import (
     VoicePinRequest,
     VoicePinSetupRequest,
@@ -72,6 +97,7 @@ from backend.app.schemas.voice import (
     VoiceLifecycleActionRequest,
     VoiceIvrSettingsRequest,
     VoiceAuthPinStatusResponse,
+    VoicePinDeleteRequest,
     VoiceSetupRequest,
     VoiceOwnedNumberRequest,
     VoiceModulePermissionsUpdateRequest,
@@ -243,14 +269,73 @@ def get_user_voice_pin_status(
     phone = cred.phone_number if cred else identity.user.phone
     masked_phone = (phone[:4] + " *** **" + phone[-2:]) if phone and len(phone) >= 6 else phone
     is_locked = bool(cred and cred.locked_until and utc(cred.locked_until) > now)
+    membership = db.scalar(select(CompanyMembership).where(
+        CompanyMembership.company_id == identity.user.company_id,
+        CompanyMembership.user_id == identity.user.id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    raw_role = membership.role if membership else getattr(identity.user, "role", "EMPLOYEE")
+    user_role = getattr(raw_role, "value", str(raw_role))
+    u_phone = identity.user.phone
+    masked_u_phone = (u_phone[:4] + " *** **" + u_phone[-2:]) if u_phone and len(u_phone) >= 6 else u_phone
+    cred_phone = cred.phone_number if cred else None
+    masked_cred_phone = (cred_phone[:4] + " *** **" + cred_phone[-2:]) if cred_phone and len(cred_phone) >= 6 else cred_phone
+    user_full_name = f"{identity.user.first_name or ''} {identity.user.last_name or ''}".strip() or identity.user.email
     return {
         "has_pin": cred is not None,
+        "configured": cred is not None,
+        "enabled": bool(cred.enabled) if cred else False,
         "phone_access_enabled": bool(cred.enabled) if cred else False,
-        "phone_number": masked_phone,
+        "phone_number": masked_cred_phone or masked_u_phone,
+        "user_id": str(identity.user.id),
+        "user_email": identity.user.email,
+        "user_name": user_full_name,
+        "user_role": str(user_role),
+        "user_account_phone": masked_u_phone,
+        "credential_phone": masked_cred_phone,
         "is_locked": is_locked,
         "failed_attempts": cred.failed_attempts if cred else 0,
+        "locked_until": cred.locked_until.isoformat() if (cred and cred.locked_until) else None,
         "active_sessions_count": int(active_sessions),
     }
+
+
+@router.delete("/auth/pin")
+def delete_user_voice_pin(
+    request: VoicePinDeleteRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    current_pw = _secret_val(request.current_password)
+    if not current_pw or not verify_password(current_pw, identity.user.password_hash):
+        raise HTTPException(status_code=403, detail="Le mot de passe actuel est incorrect.")
+
+    cred = db.scalar(select(VoiceCallerCredential).where(
+        VoiceCallerCredential.company_id == identity.user.company_id,
+        VoiceCallerCredential.principal_type == "USER",
+        VoiceCallerCredential.principal_id == identity.user.id,
+    ))
+    if cred is not None:
+        now = datetime.now(timezone.utc)
+        for s in db.scalars(select(VoiceAuthSession).where(
+            VoiceAuthSession.company_id == identity.user.company_id,
+            VoiceAuthSession.principal_id == identity.user.id,
+            VoiceAuthSession.revoked_at.is_(None),
+        )):
+            s.revoked_at = now
+
+        AuditLogService(db).record(
+            actor_user_id=identity.user.id,
+            action="voice_pin_deleted",
+            target_type="voice_credential",
+            target_id=str(cred.id),
+            company_id=identity.user.company_id,
+            metadata={"user_id": str(identity.user.id), "phone_number": cred.phone_number},
+            commit=False,
+        )
+        db.delete(cred)
+        db.commit()
+    return {"status": "DELETED", "configured": False}
 
 
 @router.put("/auth/pin", dependencies=[Depends(rate_limit("voice_pin_setup", "rate_limit_ai_per_minute"))])
@@ -288,7 +373,18 @@ def set_user_voice_pin(
     if confirm_pin_str and pin_str != confirm_pin_str:
         raise HTTPException(status_code=422, detail="Voice PIN and confirmation PIN do not match")
 
-    phone_to_use = request.phone_number or identity.user.phone
+    # Clean phone_number: if client sent masked string (e.g. "+151 *** **20" or contains "*"), never treat as new phone
+    req_phone = (request.phone_number or "").strip()
+    if "*" in req_phone:
+        if existing_cred and existing_cred.phone_number:
+            req_phone = ""  # Omit to retain existing verified phone
+        else:
+            raise HTTPException(
+                status_code=422,
+                detail="Veuillez saisir un numéro de téléphone complet sans caractères masqués.",
+            )
+
+    phone_to_use = req_phone or (existing_cred.phone_number if existing_cred else None) or identity.user.phone
     if not phone_to_use and not existing_cred:
         raise HTTPException(
             status_code=400,
@@ -301,7 +397,7 @@ def set_user_voice_pin(
             "USER",
             identity.user.id,
             pin_str,
-            phone_number=request.phone_number,
+            phone_number=req_phone or None,
         )
         AuditLogService(db).record(
             actor_user_id=identity.user.id,
@@ -312,10 +408,40 @@ def set_user_voice_pin(
             metadata={"credential_type": "USER", "reauthenticated": bool(request.current_password)},
             commit=False,
         )
+        now = datetime.now(timezone.utc)
+        for session in db.scalars(
+            select(VoiceAuthSession).where(
+                VoiceAuthSession.company_id == identity.user.company_id,
+                VoiceAuthSession.principal_id == identity.user.id,
+                VoiceAuthSession.revoked_at.is_(None),
+            )
+        ):
+            session.revoked_at = now
         db.commit()
     except (ValueError, PermissionError) as exc:
         db.rollback()
-        raise HTTPException(status_code=422, detail=str(exc) or "Voice credential setup is unavailable") from None
+        err_text = str(exc)
+        if "Phone identity is ambiguous" in err_text or "associé à un autre collaborateur" in err_text:
+            raise HTTPException(
+                status_code=422,
+                detail="Ce numéro de téléphone est déjà associé à un autre collaborateur de l'entreprise."
+            ) from None
+        if "A registered tenant principal phone is required" in err_text:
+            raise HTTPException(
+                status_code=400,
+                detail="Un numéro de téléphone portable autorisé est requis pour associer le NIP personnel à votre ligne."
+            ) from None
+        if "Principal is not an active tenant member" in err_text:
+            raise HTTPException(
+                status_code=403,
+                detail="Ce collaborateur n'est pas un membre actif de l'entreprise."
+            ) from None
+        if "Choose a nontrivial Voice PIN" in err_text:
+            raise HTTPException(
+                status_code=422,
+                detail="Veuillez choisir un code NIP plus sécurisé (les suites séquentielles ou répétitions de chiffres sont refusées)."
+            ) from None
+        raise HTTPException(status_code=422, detail=err_text or "Voice credential setup is unavailable") from None
     
     credential = db.scalar(select(VoiceCallerCredential).where(
         VoiceCallerCredential.company_id == identity.user.company_id,
@@ -359,39 +485,6 @@ def revoke_active_voice_sessions(
     return {"status": "REVOKED", "revoked_count": count}
 
 
-@router.put("/auth/phone-access")
-def set_user_phone_access(
-    request: VoicePhoneAccessRequest,
-    identity: CurrentIdentity = Depends(get_current_identity),
-    db: Session = Depends(get_db),
-) -> dict[str, Any]:
-    cred = db.scalar(select(VoiceCallerCredential).where(
-        VoiceCallerCredential.company_id == identity.user.company_id,
-        VoiceCallerCredential.principal_type == "USER",
-        VoiceCallerCredential.principal_id == identity.user.id,
-    ))
-    if cred is None:
-        raise HTTPException(status_code=404, detail="No Voice credential configured yet")
-    cred.enabled = request.enabled
-    if not request.enabled:
-        now = datetime.now(timezone.utc)
-        for session in db.scalars(select(VoiceAuthSession).where(
-            VoiceAuthSession.company_id == identity.user.company_id,
-            VoiceAuthSession.principal_id == identity.user.id,
-            VoiceAuthSession.revoked_at.is_(None),
-        )):
-            session.revoked_at = now
-    AuditLogService(db).record(
-        actor_user_id=identity.user.id,
-        action="voice_phone_access_toggled",
-        target_type="user",
-        target_id=str(identity.user.id),
-        company_id=identity.user.company_id,
-        metadata={"enabled": request.enabled},
-        commit=False,
-    )
-    db.commit()
-    return {"status": "UPDATED", "enabled": cred.enabled}
 
 
 @router.get("/auth/audit", dependencies=[Depends(require_active_subscription)])
@@ -461,7 +554,7 @@ def list_voice_auth_members(
             "first_name": u.first_name,
             "last_name": u.last_name,
             "email": u.email,
-            "role": m.role.value,
+            "role": getattr(m.role, "value", str(m.role)),
             "phone": (u.phone[:4] + " *** **" + u.phone[-2:]) if u.phone and len(u.phone) >= 6 else u.phone,
             "has_pin": cred is not None,
             "phone_access_enabled": cred.enabled if cred else False,
@@ -829,11 +922,11 @@ async def preview_voice(
     config = db.scalar(select(VoiceBusinessConfig).where(VoiceBusinessConfig.company_id == identity.user.company_id))
     lang = resolve_locale(request.language or (company.preferred_language if company and company.preferred_language else None) or (config.preferred_language if config else None) or "fr")
     company_name = (config.effective_voice_name if config else (company.name if company else "Avenqo")).replace("_", " ")
+    from backend.app.voice.messages import strip_markdown_for_speech, voice_greeting
     if request.text and request.text.strip():
-        text_to_speak = request.text.strip()
+        text_to_speak = strip_markdown_for_speech(request.text.strip())
     else:
-        from backend.app.voice.messages import voice_greeting
-        text_to_speak = voice_greeting(lang, company_name)
+        text_to_speak = strip_markdown_for_speech(voice_greeting(lang, company_name))
 
     try:
         from openai import AsyncOpenAI
@@ -950,6 +1043,8 @@ def get_voice_status(
         "dispatcher_number": getattr(settings, "voice_shared_dispatcher_number", "+14386075438"),
         "voice_display_name": getattr(config, "voice_display_name", None) or (config.effective_voice_name if config else (identity.user.company.name if identity.user.company else "Avenqo").replace("_", " ")),
         "voice_pronunciation": getattr(config, "custom_pronunciation", None) if config else None,
+        "ai_coach_enabled": getattr(config, "ai_coach_enabled", True) if config else True,
+        "ai_coach_config": getattr(config, "ai_coach_config", None) if config else None,
         "active_modules": list(ModuleEntitlementService(db).get_active_modules(TenantContext(company_id))),
         "data_sources": [
             {
@@ -1375,6 +1470,8 @@ def get_voice_customization(
             pronunciation_dict = {}
     spoken_name = getattr(config, "voice_display_name", None) or (config.business_name or "Avenqo").replace("_", " ")
     spoken_pronun = config.custom_pronunciation if (config.custom_pronunciation and not config.custom_pronunciation.startswith("{")) else (pronunciation_dict.get("term") or pronunciation_dict.get("company"))
+    from backend.app.voice.messages import voice_speech_name
+    speech_preview = voice_speech_name(config)
     return VoiceCustomizationResponse(
         voice_id=getattr(config, "voice_id", "alloy") or "alloy",
         voice_provider=getattr(config, "voice_provider", "openai") or "openai",
@@ -1395,6 +1492,7 @@ def get_voice_customization(
         preferred_accent=getattr(config, "preferred_accent", None),
         realtime_provider=getattr(config, "realtime_provider", "retell") or "retell",
         gemini_live_enabled=bool(getattr(config, "gemini_live_enabled", False)),
+        spoken_name_preview=speech_preview,
     )
 
 
@@ -1466,6 +1564,8 @@ def update_voice_customization(
 
     spoken_name = getattr(config, "voice_display_name", None) or (config.business_name or "Avenqo").replace("_", " ")
     spoken_pronun = config.custom_pronunciation if (config.custom_pronunciation and not config.custom_pronunciation.startswith("{")) else (pronunciation_dict.get("term") or pronunciation_dict.get("company"))
+    from backend.app.voice.messages import voice_speech_name
+    speech_preview = voice_speech_name(config)
     return VoiceCustomizationResponse(
         voice_id=config.voice_id,
         voice_provider=config.voice_provider,
@@ -1486,6 +1586,7 @@ def update_voice_customization(
         preferred_accent=getattr(config, "preferred_accent", None),
         realtime_provider=getattr(config, "realtime_provider", "retell") or "retell",
         gemini_live_enabled=bool(getattr(config, "gemini_live_enabled", False)),
+        spoken_name_preview=speech_preview,
     )
 
 
@@ -1549,10 +1650,23 @@ async def update_voice_config(
         config.realtime_provider = str(request["realtime_provider"])
     if "gemini_live_enabled" in request and request["gemini_live_enabled"] is not None:
         config.gemini_live_enabled = bool(request["gemini_live_enabled"])
+    if "ai_coach_enabled" in request and request["ai_coach_enabled"] is not None:
+        config.ai_coach_enabled = bool(request["ai_coach_enabled"])
+    if "ai_coach_config" in request and isinstance(request["ai_coach_config"], dict):
+        config.ai_coach_config = request["ai_coach_config"]
 
     # If full VoiceConfigRequest fields (business_name, etc.) are present, run full upsert
     if "business_name" in request:
-        validated = VoiceConfigRequest(**request)
+        try:
+            validated = VoiceConfigRequest(**request)
+        except PydanticValidationError as exc:
+            db.rollback()
+            raise RequestValidationError(
+                [
+                    {"type": err["type"], "loc": ("body", *err["loc"]), "msg": str(err["msg"]), "input": None}
+                    for err in exc.errors(include_url=False, include_context=False)
+                ]
+            ) from exc
         config, _ = await service.upsert_config(
             TenantContext(identity.user.company_id), validated.model_dump(mode="json")
         )
@@ -1671,20 +1785,57 @@ def get_voice_auth_pin(
             VoiceCallerCredential.principal_id == identity.user.id,
         )
     )
+    membership = db.scalar(select(CompanyMembership).where(
+        CompanyMembership.company_id == identity.user.company_id,
+        CompanyMembership.user_id == identity.user.id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    raw_role = membership.role if membership else getattr(identity.user, "role", "EMPLOYEE")
+    user_role = getattr(raw_role, "value", str(raw_role))
+    user_full_name = f"{identity.user.first_name or ''} {identity.user.last_name or ''}".strip() or identity.user.email
+    masked_u_phone = (identity.user.phone[:4] + " *** **" + identity.user.phone[-2:]) if identity.user.phone and len(identity.user.phone) >= 6 else identity.user.phone
+    cred_phone = credential.phone_number if credential else None
+    masked_cred_phone = (cred_phone[:4] + " *** **" + cred_phone[-2:]) if cred_phone and len(cred_phone) >= 6 else cred_phone
+
     if credential is None:
         return VoiceAuthPinStatusResponse(
             configured=False,
             enabled=False,
+            phone_access_enabled=False,
             phone_number=identity.user.phone,
             failed_attempts=0,
             locked_until=None,
+            active_sessions_count=0,
+            user_id=str(identity.user.id),
+            user_email=identity.user.email,
+            user_name=user_full_name,
+            user_role=str(user_role),
+            user_account_phone=masked_u_phone,
+            credential_phone=None,
         )
+    now = datetime.now(timezone.utc)
+    active_sessions = db.scalar(
+        select(func.count(VoiceAuthSession.id)).where(
+            VoiceAuthSession.company_id == identity.user.company_id,
+            VoiceAuthSession.principal_id == identity.user.id,
+            VoiceAuthSession.revoked_at.is_(None),
+            VoiceAuthSession.expires_at > now,
+        )
+    ) or 0
     return VoiceAuthPinStatusResponse(
         configured=True,
         enabled=credential.enabled,
+        phone_access_enabled=credential.enabled,
         phone_number=credential.phone_number,
         failed_attempts=credential.failed_attempts,
         locked_until=credential.locked_until,
+        active_sessions_count=int(active_sessions),
+        user_id=str(identity.user.id),
+        user_email=identity.user.email,
+        user_name=user_full_name,
+        user_role=str(user_role),
+        user_account_phone=masked_u_phone,
+        credential_phone=masked_cred_phone,
     )
 
 
@@ -1702,40 +1853,100 @@ def set_voice_auth_pin(
             VoiceCallerCredential.principal_id == identity.user.id,
         )
     )
-    if existing_cred is not None:
+
+    current_pw = payload.current_password_value
+    if not current_pw:
         raise HTTPException(
-            status_code=409,
-            detail="Un code NIP est déjà configuré pour ce compte. Veuillez utiliser la mise à jour (PUT) avec votre mot de passe actuel.",
+            status_code=400,
+            detail="Votre mot de passe actuel est requis pour configurer le NIP vocal."
         )
+
+    if not verify_password(current_pw, identity.user.password_hash):
+        raise HTTPException(status_code=403, detail="Le mot de passe actuel est incorrect.")
+
+    pin_str = payload.pin_value
+    if current_pw and pin_str == current_pw:
+        raise HTTPException(status_code=422, detail="Voice PIN must not be identical to your account password")
+
+    confirm_pin_str = payload.confirm_pin_value
+    if confirm_pin_str and pin_str != confirm_pin_str:
+        raise HTTPException(status_code=422, detail="Voice PIN and confirmation PIN do not match")
+
     auth_controller = VoiceCallerAuth(db, settings)
     tenant = TenantContext(company_id=identity.user.company_id, user_id=identity.user.id)
-    phone_to_use = payload.phone_number or identity.user.phone
+
+    # Clean phone_number: if client sent masked string (e.g. "+151 *** **20" or contains "*"), retain existing
+    req_phone = (payload.phone_number or "").strip()
+    if "*" in req_phone:
+        if existing_cred and existing_cred.phone_number:
+            req_phone = ""
+        else:
+            raise HTTPException(
+                status_code=422,
+                detail="Veuillez saisir un numéro de téléphone complet sans caractères masqués.",
+            )
+
+    phone_to_use = req_phone or (existing_cred.phone_number if existing_cred else None) or identity.user.phone
     if not phone_to_use:
         raise HTTPException(
             status_code=400,
             detail="Un numéro de téléphone mobile autorisé est requis pour associer le NIP personnel à votre ligne.",
         )
+    is_initial = existing_cred is None
     try:
         credential = auth_controller.set_pin(
             tenant=tenant,
             principal_type="USER",
             principal_id=identity.user.id,
-            pin=payload.pin_value,
-            phone_number=phone_to_use,
+            pin=pin_str,
+            phone_number=req_phone or None,
         )
         AuditLogService(db).record(
             actor_user_id=identity.user.id,
-            action="voice_pin_created",
+            action="voice_pin_created" if is_initial else "voice_pin_updated",
             target_type="user",
             target_id=str(identity.user.id),
             company_id=identity.user.company_id,
-            metadata={"credential_type": "USER", "initial_setup": True},
+            metadata={"credential_type": "USER", "reauthenticated": True, "initial_setup": is_initial},
             commit=False,
         )
+        now = datetime.now(timezone.utc)
+        for session in db.scalars(
+            select(VoiceAuthSession).where(
+                VoiceAuthSession.company_id == identity.user.company_id,
+                VoiceAuthSession.principal_id == identity.user.id,
+                VoiceAuthSession.revoked_at.is_(None),
+            )
+        ):
+            session.revoked_at = now
         db.commit()
     except (ValueError, PermissionError) as exc:
         db.rollback()
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        err_text = str(exc)
+        if "Phone identity is ambiguous" in err_text or "associé à un autre collaborateur" in err_text:
+            raise HTTPException(
+                status_code=422,
+                detail="Ce numéro de téléphone est déjà associé à un autre collaborateur de l'entreprise."
+            ) from None
+        if "A registered tenant principal phone is required" in err_text:
+            raise HTTPException(
+                status_code=400,
+                detail="Un numéro de téléphone portable autorisé est requis pour associer le NIP personnel à votre ligne."
+            ) from None
+        if "Principal is not an active tenant member" in err_text:
+            raise HTTPException(
+                status_code=403,
+                detail="Ce collaborateur n'est pas un membre actif de l'entreprise."
+            ) from None
+        if "Choose a nontrivial Voice PIN" in err_text:
+            raise HTTPException(
+                status_code=422,
+                detail="Veuillez choisir un code NIP plus sécurisé (les suites séquentielles ou répétitions de chiffres sont refusées)."
+            ) from None
+        raise HTTPException(status_code=422, detail=err_text or "Voice credential setup is unavailable") from None
+
+    if credential is None:
+        raise HTTPException(status_code=500, detail="Voice credential could not be initialized")
 
     return VoiceAuthPinStatusResponse(
         configured=True,
@@ -1781,8 +1992,23 @@ def update_user_phone_access(
     )
     if credential is None:
         raise HTTPException(status_code=404, detail="No Voice PIN credential found for user")
+
+    # If reactivating a disabled credential, require password re-authentication
+    if payload.enabled and not credential.enabled:
+        current_pw = payload.current_password_value
+        if not current_pw:
+            raise HTTPException(
+                status_code=400,
+                detail="Votre mot de passe actuel est requis pour réactiver l'accès téléphonique.",
+            )
+        if not verify_password(current_pw, identity.user.password_hash):
+            raise HTTPException(status_code=403, detail="Le mot de passe actuel est incorrect.")
+
     credential.enabled = payload.enabled
-    if not payload.enabled:
+    if payload.enabled:
+        credential.failed_attempts = 0
+        credential.locked_until = None
+    else:
         now = datetime.now(timezone.utc)
         for session in db.scalars(
             select(VoiceAuthSession).where(
@@ -1792,14 +2018,137 @@ def update_user_phone_access(
             )
         ):
             session.revoked_at = now
+
+    AuditLogService(db).record(
+        actor_user_id=identity.user.id,
+        action="voice_phone_access_toggled",
+        target_type="user",
+        target_id=str(identity.user.id),
+        company_id=identity.user.company_id,
+        metadata={"enabled": payload.enabled, "reauthenticated": bool(payload.current_password)},
+        commit=False,
+    )
     db.commit()
+
+    now = datetime.now(timezone.utc)
+    active_sessions = db.scalar(
+        select(func.count(VoiceAuthSession.id)).where(
+            VoiceAuthSession.company_id == identity.user.company_id,
+            VoiceAuthSession.principal_id == identity.user.id,
+            VoiceAuthSession.revoked_at.is_(None),
+            VoiceAuthSession.expires_at > now,
+        )
+    ) or 0
+
     return VoiceAuthPinStatusResponse(
         configured=True,
         enabled=credential.enabled,
+        phone_access_enabled=credential.enabled,
         phone_number=credential.phone_number,
         failed_attempts=credential.failed_attempts,
         locked_until=credential.locked_until,
+        active_sessions_count=int(active_sessions),
     )
+
+
+class VoicePremiumFeatureUpdateRequest(BaseModel):
+    action: str | None = None  # "enable_all" | "disable_all" | None
+    feature_key: str | None = None
+    enabled: bool | None = None
+    config: dict[str, Any] | None = None
+
+
+@router.get("/premium-features")
+def list_voice_premium_features(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Returns the real operational status, health, and persisted ON/OFF state of the 10 Voice Premium capabilities."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    company_id = getattr(identity.user, "company_id", None)
+    user_id = getattr(identity.user, "id", None)
+    return VoicePremiumService(db).list_features(company_id, user_id)
+
+
+@router.put("/premium-features", dependencies=[Depends(require_active_subscription)])
+def update_voice_premium_features(
+    request: VoicePremiumFeatureUpdateRequest,
+    identity: CurrentIdentity = Depends(manage_voice),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Persists ON/OFF switches or bulk enable_all/disable_all for the 10 Voice Premium capabilities."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    _ensure_voice_access(db, identity.user.company_id)
+    try:
+        result = VoicePremiumService(db).update_switches(
+            identity.user.company_id,
+            identity.user.id,
+            action=request.action,
+            feature_key=request.feature_key,
+            enabled=request.enabled,
+            config_updates=request.config,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    AuditLogService(db).record(
+        actor_user_id=identity.user.id,
+        action="voice_premium_features_updated",
+        target_type="voice_configuration",
+        target_id=str(identity.user.company_id),
+        company_id=identity.user.company_id,
+        metadata={
+            "action": request.action,
+            "feature_key": request.feature_key,
+            "enabled": request.enabled,
+        },
+    )
+    return result
+
+
+@router.get("/roi-analytics", dependencies=[Depends(require_active_subscription)])
+def get_voice_roi_analytics(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Returns real Voice ROI, call volume, cost, latency, bookings, transfers, and labeled time-saving estimates."""
+    from backend.app.core.permission_grants import effective_permissions
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    if not ({"modules:manage", "data:read"} & set(effective_permissions(identity.user))) and not getattr(identity.user, "is_platform_admin", False):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    _ensure_voice_access(db, identity.user.company_id)
+    return VoicePremiumService(db).compute_roi_analytics(identity.user.company_id)
+
+
+@router.get("/revenue-opportunities", dependencies=[Depends(require_active_subscription)])
+def get_voice_revenue_opportunities(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Returns Revenue Growth Copilot opportunities strictly grounded in selected & authorized sources."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    _ensure_voice_access(db, identity.user.company_id)
+    svc = VoicePremiumService(db)
+    if not svc.is_switch_enabled(identity.user.company_id, "revenue_growth_copilot") or not svc.is_switch_enabled(identity.user.company_id, "company_knowledge_brain"):
+        return {"available": False, "reason": "feature_disabled", "opportunities": []}
+    return svc.compute_revenue_opportunities(identity.user.company_id, identity.user.id)
+
+
+@router.delete("/omnichannel-memory", dependencies=[Depends(require_active_subscription)])
+def delete_my_voice_omnichannel_memory(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Purges the authenticated user's omnichannel AI memory for this organization."""
+    from backend.app.services.voice_premium_service import VoicePremiumService
+
+    return VoicePremiumService(db).purge_omnichannel_memory(identity.user.company_id, identity.user.id)
 
 
 @router.post("/telnyx/webhook", dependencies=[Depends(rate_limit("voice_telnyx_webhook", "rate_limit_webhook_per_minute"))])
@@ -2321,6 +2670,9 @@ async def telnyx_webhook(
             return {"received": True, "authenticated": False}
         auth_controller = VoiceCallerAuth(db, settings)
         if not auth_controller.valid_challenge(call, str(call_payload.get("client_state") or "")):
+            current_status = (call.source_context or {}).get("pin_gather_status")
+            if (current_status in {"cancelled", "authenticated", "refused"} or (call.source_context or {}).get("public_fallback")) and not call.pin_challenge_hash:
+                return {"received": True, "authenticated": False, "stale": True}
             return {"received": True, "authenticated": False}
         call.pin_challenge_hash = None
         call.pin_challenge_expires_at = None
@@ -2515,6 +2867,11 @@ async def telnyx_webhook(
                     return {"received": True, "routed": False, "status": "MEDIA_STREAM_START_FAILED"}
 
         if ivr_stage == "employee_pin":
+            active_pref = resolve_locale(call.locale or config.preferred_language or "fr")
+            is_ro = active_pref.startswith("ro")
+            is_fr = active_pref.startswith("fr")
+            is_es = active_pref.startswith("es")
+            ivr_lang = "ro-RO" if is_ro else ("es-ES" if is_es else ("fr-CA" if is_fr else "en-US"))
             if not digits_str or len(digits_str) < 6:
                 prompt_count = int((call.source_context or {}).get("pin_empty_prompts", 0)) + 1
                 call.source_context = {
@@ -2523,14 +2880,17 @@ async def telnyx_webhook(
                 }
                 flag_modified(call, "source_context")
                 if prompt_count > 2:
-                    goodbye_msg = (
-                        "Aucun code NIP reçu. Au revoir."
-                        if (config.preferred_language or "fr").startswith("fr")
-                        else "No PIN received. Goodbye."
-                    )
+                    if is_ro:
+                        goodbye_msg = "Niciun cod PIN primit. La revedere."
+                    elif is_fr:
+                        goodbye_msg = "Aucun code NIP reçu. Au revoir."
+                    elif is_es:
+                        goodbye_msg = "No se recibió ningún código PIN. Adiós."
+                    else:
+                        goodbye_msg = "No PIN received. Goodbye."
                     command_id = str(UUID(hashlib.sha256(f"pin-timeout-bye:{call.id}:{prompt_count}".encode()).hexdigest()[:32]))
                     try:
-                        await service.telnyx.speak(active_control_id, text_prompt=goodbye_msg, command_id=command_id)
+                        await service.telnyx.speak(active_control_id, text_prompt=goodbye_msg, language=ivr_lang, command_id=command_id)
                         await asyncio.sleep(3.0)
                         await service.telnyx.hangup(active_control_id)
                     except Exception:
@@ -2540,35 +2900,86 @@ async def telnyx_webhook(
                     db.commit()
                     return {"received": True, "status": "PIN_TIMEOUT"}
 
-                re_prompt = (
-                    "Veuillez composer votre NIP personnel suivi de la touche dièse."
-                    if (config.preferred_language or "fr").startswith("fr")
-                    else "Please enter your personal PIN followed by pound."
-                )
+                if is_ro:
+                    re_prompt = "Vă rugăm să introduceți codul PIN personal urmat de tasta diez."
+                elif is_fr:
+                    re_prompt = "Veuillez composer votre NIP personnel suivi de la touche dièse."
+                elif is_es:
+                    re_prompt = "Por favor ingrese su PIN personal seguido de la tecla numeral."
+                else:
+                    re_prompt = "Please enter your personal PIN followed by pound."
+
                 command_id = str(UUID(hashlib.sha256(f"re-prompt-pin:{call.id}:{prompt_count}".encode()).hexdigest()[:32]))
                 client_state = auth_controller.challenge(call)
                 receipt.result = {**receipt.result, "ivr": "pin_empty_reprompt"}
                 db.commit()
-                await service.telnyx.gather_using_speak(
-                    active_control_id,
-                    text_prompt=re_prompt,
-                    command_id=command_id,
-                    client_state=client_state,
-                    language="fr-CA" if (config.preferred_language or "fr").startswith("fr") else "en-US",
-                    minimum_digits=6,
-                    maximum_digits=12,
-                    valid_digits="0123456789#",
-                    terminating_digit="#",
-                    timeout_millis=20000,
-                )
-                return {"received": True, "ivr_stage": "pin_reprompted"}
+                try:
+                    await service.telnyx.gather_using_speak(
+                        active_control_id,
+                        text_prompt=re_prompt,
+                        command_id=command_id,
+                        client_state=client_state,
+                        language=ivr_lang,
+                        minimum_digits=6,
+                        maximum_digits=12,
+                        valid_digits="0123456789#",
+                        terminating_digit="#",
+                        timeout_millis=20000,
+                    )
+                    return {"received": True, "ivr_stage": "pin_reprompted"}
+                except Exception as exc:
+                    if is_call_already_ended_error(exc):
+                        logger.info("gather_using_speak reprompt ignored; call %s already ended (Telnyx 90018)", call.id)
+                        call.status = "completed"
+                        if not call.ended_at:
+                            call.ended_at = datetime.now(timezone.utc)
+                        db.commit()
+                        return {"received": True, "status": "CALL_ALREADY_ENDED"}
+                    raise
 
             auth_result = auth_controller.verify_gather(call, digits_str)
             if auth_result.get("authenticated"):
+                from backend.app.voice.messages import voice_auth_message
+                # Speak PIN success via Call Control BEFORE media streaming so
+                # confirmation is heard even if the realtime engine fails to open.
+                # Selected-source availability must never gate this transition.
+                confirm_text = voice_auth_message(
+                    call.locale or config.preferred_language or "fr",
+                    1,
+                )
+                confirm_cmd = str(UUID(hashlib.sha256(f"auth-confirm:{call.id}".encode()).hexdigest()[:32]))
+                auth_confirmation_spoken = False
+                try:
+                    await service.telnyx.speak(
+                        active_control_id,
+                        text_prompt=confirm_text,
+                        language=ivr_lang,
+                        command_id=confirm_cmd,
+                    )
+                    auth_confirmation_spoken = True
+                    # Allow Telnyx TTS to start before media stream takes the audio path.
+                    await asyncio.sleep(1.6)
+                except Exception as confirm_exc:
+                    if is_call_already_ended_error(confirm_exc):
+                        logger.info(
+                            "staff_auth_confirm_speak skipped; call %s already ended (Telnyx 90018)",
+                            call.id,
+                        )
+                        call.status = "completed"
+                        if not call.ended_at:
+                            call.ended_at = datetime.now(timezone.utc)
+                        db.commit()
+                        return {"received": True, "status": "CALL_ALREADY_ENDED"}
+                    logger.warning(
+                        "staff_auth_confirm_speak_failed call_id=%s error_code=%s; continuing to media",
+                        call.id,
+                        type(confirm_exc).__name__,
+                    )
                 call.source_context = {
                     **(call.source_context or {}),
                     "ivr_stage": "staff_authenticated",
                     "pin_gather_status": "authenticated",
+                    "auth_confirmation_spoken": auth_confirmation_spoken,
                 }
                 flag_modified(call, "source_context")
                 db.flush()
@@ -2578,17 +2989,31 @@ async def telnyx_webhook(
                 command_id = str(UUID(hashlib.sha256(f"media-staff:{call.id}".encode()).hexdigest()[:32]))
                 try:
                     await service.telnyx.start_media_stream(active_control_id, stream_url=stream_url, client_state=client_state, command_id=command_id)
-                    receipt.result = {**receipt.result, "routed": True, "authenticated": True, "caller_mode": "STAFF"}
+                    receipt.result = {
+                        **receipt.result,
+                        "routed": True,
+                        "authenticated": True,
+                        "caller_mode": "STAFF",
+                        "auth_confirmation_spoken": auth_confirmation_spoken,
+                    }
                     db.commit()
                     return {"received": True, "authenticated": True, "caller_mode": "STAFF"}
                 except Exception as exc:
                     logger.error("Failed to start staff media stream for call %s: %s", call.id, exc)
                     try:
                         err_cmd = str(UUID(hashlib.sha256(f"media-staff-err:{call.id}".encode()).hexdigest()[:32]))
+                        if is_ro:
+                            err_prompt = "O eroare tehnică împiedică conectarea la spațiul angajatului. Vă rugăm să reveniți mai târziu. La revedere."
+                        elif is_fr:
+                            err_prompt = "Une erreur technique empêche la connexion à l'espace employé. Veuillez rappeler plus tard. Au revoir."
+                        elif is_es:
+                            err_prompt = "Un error técnico impide la conexión al área de empleados. Por favor llame más tarde. Adiós."
+                        else:
+                            err_prompt = "A technical error prevents connecting to the staff workspace. Please call back later. Goodbye."
                         await service.telnyx.speak(
                             active_control_id,
-                            text_prompt="Une erreur technique empêche la connexion à l'espace employé. Veuillez rappeler plus tard. Au revoir.",
-                            language="fr-CA" if (config.preferred_language or "fr").startswith("fr") else "en-US",
+                            text_prompt=err_prompt,
+                            language=ivr_lang,
                             command_id=err_cmd,
                         )
                         await asyncio.sleep(4.0)
@@ -2601,11 +3026,20 @@ async def telnyx_webhook(
                     return {"received": True, "routed": False, "status": "MEDIA_STREAM_START_FAILED"}
             else:
                 max_att = getattr(settings, "voice_pin_max_attempts", 5)
-                if call.verification_attempts >= max_att:
-                    lock_msg = "Nombre maximal de tentatives de NIP dépassé. Au revoir." if (config.preferred_language or "fr").startswith("fr") else "Maximum PIN attempts exceeded. Goodbye."
+                is_lock = auth_result.get("reason") == "account_locked" or call.verification_attempts >= max_att
+
+                if is_lock:
+                    if is_ro:
+                        lock_msg = "Numărul maxim de încercări a fost depășit sau accesul este temporar blocat. La revedere."
+                    elif is_fr:
+                        lock_msg = "Nombre maximal de tentatives de NIP dépassé. Au revoir."
+                    elif is_es:
+                        lock_msg = "Número máximo de intentos de PIN superado o acceso bloqueado. Adiós."
+                    else:
+                        lock_msg = "Maximum PIN attempts exceeded. Goodbye."
                     command_id = str(UUID(hashlib.sha256(f"lock-hangup:{call.id}".encode()).hexdigest()[:32]))
                     try:
-                        await service.telnyx.speak(active_control_id, text_prompt=lock_msg, command_id=command_id)
+                        await service.telnyx.speak(active_control_id, text_prompt=lock_msg, language=ivr_lang, command_id=command_id)
                         await service.telnyx.hangup(active_control_id)
                     except Exception:
                         pass
@@ -2615,38 +3049,70 @@ async def telnyx_webhook(
                     db.commit()
                     return {"received": True, "authenticated": False, "status": "LOCKED_OUT"}
                 else:
-                    invalid_msg = (
-                        "NIP invalide. Veuillez recomposer votre NIP personnel suivi de la touche dièse."
-                        if (config.preferred_language or "fr").startswith("fr")
-                        else "Invalid PIN. Please re-enter your personal PIN followed by pound."
-                    )
+                    if is_ro:
+                        invalid_msg = "Cod PIN nerecunoscut. Vă rugăm să reintroduceți codul PIN personal urmat de tasta diez."
+                    elif is_fr:
+                        invalid_msg = "NIP non reconnu. Veuillez recomposer votre NIP personnel suivi de la touche dièse."
+                    elif is_es:
+                        invalid_msg = "PIN no reconocido. Por favor vuelva a ingresar su PIN personal seguido de la tecla numeral."
+                    else:
+                        invalid_msg = "Unrecognized PIN. Please re-enter your personal PIN followed by pound."
                     command_id = str(UUID(hashlib.sha256(f"retry-pin:{call.id}:{call.verification_attempts}".encode()).hexdigest()[:32]))
                     client_state = auth_controller.challenge(call)
                     receipt.result = {**receipt.result, "authenticated": False, "retry": True}
                     db.commit()
-                    await service.telnyx.gather_using_speak(
-                        active_control_id,
-                        text_prompt=invalid_msg,
-                        command_id=command_id,
-                        client_state=client_state,
-                        language="fr-CA" if (config.preferred_language or "fr").startswith("fr") else "en-US",
-                        minimum_digits=6,
-                        maximum_digits=12,
-                        valid_digits="0123456789#",
-                        terminating_digit="#",
-                        timeout_millis=20000,
-                    )
-                    return {"received": True, "authenticated": False, "retry": True}
+                    try:
+                        await service.telnyx.gather_using_speak(
+                            active_control_id,
+                            text_prompt=invalid_msg,
+                            command_id=command_id,
+                            client_state=client_state,
+                            language=ivr_lang,
+                            minimum_digits=6,
+                            maximum_digits=12,
+                            valid_digits="0123456789#",
+                            terminating_digit="#",
+                            timeout_millis=20000,
+                        )
+                        return {"received": True, "authenticated": False, "retry": True}
+                    except Exception as exc:
+                        if is_call_already_ended_error(exc):
+                            logger.info("gather_using_speak retry ignored; call %s already ended (Telnyx 90018)", call.id)
+                            call.status = "completed"
+                            if not call.ended_at:
+                                call.ended_at = datetime.now(timezone.utc)
+                            db.commit()
+                            return {"received": True, "status": "CALL_ALREADY_ENDED"}
+                        raise
 
         # Standard PIN authentication (Customer, Employee, or Owner)
         result = auth_controller.verify_gather(call, digits_str)
         if media_mode:
-            call.source_context = {**(call.source_context or {}), "pin_gather_status": "authenticated" if result["authenticated"] else "refused"}
+            if result.get("cancelled") or result.get("reason") == "user_cancelled":
+                gather_status = "cancelled"
+                call.pin_challenge_hash = None
+                call.pin_challenge_expires_at = None
+                existing_ctx = dict(call.source_context or {})
+                existing_ctx.pop("handover_revoked", None)
+                existing_ctx["handover_cancelled"] = True
+                existing_ctx["public_fallback"] = True
+                existing_ctx["pin_gather_status"] = "cancelled"
+                call.source_context = existing_ctx
+            elif result["authenticated"]:
+                gather_status = "authenticated"
+                call.source_context = {**(call.source_context or {}), "pin_gather_status": gather_status}
+            elif result.get("is_empty") or result.get("reason") in ("empty_pin", "timeout"):
+                gather_status = "retry_needed"
+                call.source_context = {**(call.source_context or {}), "pin_gather_status": gather_status}
+            else:
+                gather_status = "refused"
+                call.source_context = {**(call.source_context or {}), "pin_gather_status": gather_status}
         receipt.result = {**receipt.result, "authenticated": result["authenticated"]}
-        AuditLogService(db).record(actor_user_id=call.authenticated_user_id if result["authenticated"] else None,
-            action="voice_pin_authentication_succeeded" if result["authenticated"] else "voice_pin_authentication_failed",
-            target_type="voice_call", target_id=str(call.id), company_id=call.company_id,
-            metadata={"authenticated": result["authenticated"]}, commit=False)
+        if not result.get("is_empty") and not (result.get("cancelled") or result.get("reason") == "user_cancelled"):
+            AuditLogService(db).record(actor_user_id=call.authenticated_user_id if result["authenticated"] else None,
+                action="voice_pin_authentication_succeeded" if result["authenticated"] else "voice_pin_authentication_failed",
+                target_type="voice_call", target_id=str(call.id), company_id=call.company_id,
+                metadata={"authenticated": result["authenticated"]}, commit=False)
         db.commit()
         return {"received": True, "authenticated": result["authenticated"]}
     if event_type == "call.bridged":
@@ -2741,7 +3207,7 @@ async def telnyx_webhook(
             await service.telnyx.answer_call(active_call_control_id, command_id=command_id)
             return {"received": True, "routed": False, "status": "answering"}
         if media_mode:
-            ivr_enabled = bool((config.call_policy or {}).get("ivr_enabled", False))
+            ivr_enabled = bool((config.call_policy or {}).get("ivr_enabled", True))
             current_stage = (call.source_context or {}).get("ivr_stage")
             # If IVR enabled and call has not yet completed menu selection, prompt IVR greeting
             if ivr_enabled and current_stage not in {"customer_public", "staff_authenticated"}:
@@ -2787,6 +3253,13 @@ async def telnyx_webhook(
         command_id = str(UUID(hashlib.sha256(f"transfer:{call.id}".encode("utf-8")).hexdigest()[:32]))
         await service.telnyx.transfer_call(active_call_control_id, target, config.telnyx_phone_number, command_id=command_id, call_reference=str(call.id))
     except Exception as exc:
+        if is_call_already_ended_error(exc):
+            logger.info("Telnyx inbound routing call already ended (90018); call_id=%s", call.id)
+            call.status = "completed"
+            if not call.ended_at:
+                call.ended_at = datetime.now(timezone.utc)
+            db.commit()
+            return {"received": True, "status": "CALL_ALREADY_ENDED"}
         db.refresh(call)
         if call.ended_at is None:
             call.status = "routing_outcome_unknown"
@@ -3182,8 +3655,15 @@ async def set_voice_pin(
     auth = VoiceCallerAuth(db, resolved_settings)
     tenant = TenantContext(company_id=identity.company_id, user_id=identity.user_id)
     phone = request.phone_number or user.phone
-    auth.set_pin(tenant, "USER", identity.user_id, pin_val, phone_number=phone)
-    db.commit()
+    try:
+        auth.set_pin(tenant, "USER", identity.user_id, pin_val, phone_number=phone)
+        db.commit()
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))
     return await get_voice_pin_status(identity, db)
 
 

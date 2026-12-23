@@ -1,7 +1,8 @@
 """PostgreSQL Row-Level Security session helpers.
 
 SQLite tests are a no-op. On PostgreSQL these functions bind
-``app.current_company_id`` and ``app.bypass_rls`` for the current transaction.
+``app.current_company_id``, ``app.current_user_id`` and ``app.bypass_rls`` for
+the current transaction.
 
 ``get_db`` does not enable bypass. Authenticated tenant routes must call
 ``apply_tenant_rls`` after the identity is known. Unauthenticated webhooks may
@@ -32,6 +33,8 @@ def supports_rls(session: Session) -> bool:
 
 
 def set_rls_bypass(session: Session, *, enabled: bool) -> None:
+    if enabled and getattr(session, "info", {}).get("avenqo_platform_operator"):
+        raise PermissionError("Platform sessions cannot bypass tenant isolation")
     if not supports_rls(session):
         return
     info = getattr(session, "info", None)
@@ -40,9 +43,20 @@ def set_rls_bypass(session: Session, *, enabled: bool) -> None:
 
 
 def apply_tenant_rls(session: Session, company_id: UUID, *, bypass: bool = False) -> None:
+    if getattr(session, "info", {}).get("avenqo_platform_operator"):
+        raise PermissionError("Platform sessions cannot bind a business tenant")
     if not supports_rls(session):
         return
     _set_context(session, str(company_id), bypass)
+
+
+def apply_platform_rls(session: Session, user_id: UUID | None = None) -> None:
+    """Bind a transaction-local zero-tenant context, restored across commits."""
+    info = getattr(session, "info", None)
+    if isinstance(info, dict):
+        info["avenqo_platform_operator"] = True
+    if supports_rls(session):
+        _set_context(session, "", False, user_id=str(user_id or ""))
 
 
 def bind_webhook_tenant(session: Session, company_id: UUID) -> None:
@@ -84,7 +98,9 @@ def release_tenant_connection(session: object | None) -> None:
 _CONTEXT_SQL = text(
     "SELECT set_config('app.current_company_id', :cid, true), "
     "set_config('app.current_tenant_id', :cid, true), "
-    "set_config('app.bypass_rls', :flag, true)"
+    "set_config('app.bypass_rls', :flag, true), "
+    "set_config('app.platform_operator', :platform, true), "
+    "set_config('app.current_user_id', :uid, true)"
 )
 
 
@@ -92,17 +108,27 @@ _CONTEXT_SQL = text(
 def _restore_transaction_context(session: Session, transaction, connection) -> None:
     # SET LOCAL expires at commit/rollback. Reapply the authenticated context
     # on each transaction without leaving tenant state on a pooled connection.
-    context = session.info.get("avenqo_rls")
-    if context is not None and connection.dialect.name == "postgresql":
+    saved_context = session.info.get("avenqo_rls")
+    if saved_context is not None and connection.dialect.name == "postgresql":
+        # Older sessions/tests may carry the pre-platform context shape. Keep
+        # restoration fail-closed while supplying empty values for newer GUCs.
+        context = {"cid": "", "flag": "off", "platform": "off", "uid": ""}
+        context.update(saved_context)
+        if context["platform"] == "on":
+            connection.execute(text("SET LOCAL ROLE avenqo_platform"))
         connection.execute(_CONTEXT_SQL, context)
 
 
-def _set_context(session: Session, company_id: str, bypass: bool = False) -> None:
-    context = {"cid": company_id, "flag": "on" if bypass else "off"}
+def _set_context(session: Session, company_id: str, bypass: bool = False, *, user_id: str = "") -> None:
+    context = {"cid": company_id, "flag": "on" if bypass else "off",
+               "platform": "on" if getattr(session, "info", {}).get("avenqo_platform_operator") else "off",
+               "uid": user_id}
     info = getattr(session, "info", None)
     if isinstance(info, dict):
         info["avenqo_rls"] = context
         if session.in_transaction():
+            if context["platform"] == "on":
+                session.execute(text("SET LOCAL ROLE avenqo_platform"))
             session.execute(_CONTEXT_SQL, context)
         elif hasattr(session, "connection"):
             session.connection()
@@ -202,7 +228,50 @@ RLS_EXPANSION_0060 = (
     "company_locale_profiles",
 )
 
-TENANT_SCOPED_TABLES = TENANT_SCOPED_TABLES + RLS_EXPANSION_0060
+# Additive 0090 set: post-0060 tenant-scoped tables added in HR, Contracts, Accounting & Security.
+# `users` and `company_memberships` intentionally stay unscoped for login and tenant-switch resolution.
+RLS_EXPANSION_0090 = (
+    "accounting_classification_rules",
+    "accounting_tenant_policies",
+    "company_contracts",
+    "company_legal_profiles",
+    "contract_signing_challenges",
+    "employee_leaves",
+    "employee_performance_reviews",
+    "employee_skills",
+    "product_reservations",
+    "secure_download_nonces",
+)
+
+RLS_EXPANSION_0091 = (
+    "tax_establishments",
+    "tax_preparations",
+    "tax_audit_events",
+)
+
+RLS_EXPANSION_0092 = (
+    "live_industry_profiles",
+    "live_data_sources",
+    "live_business_events",
+    "live_event_outbox",
+    "live_event_dead_letters",
+    "live_alert_rules",
+)
+
+RLS_EXPANSION_0104 = ("company_sector_evidence",)
+
+# Not part of TENANT_SCOPED_TABLES: that tuple also drives runtime posture counts, which must not
+# change for a database that has not applied 0113 yet. 0113 applies these policies itself.
+RLS_EXPANSION_0113 = ("company_scheduler_opt_ins",)
+
+TENANT_SCOPED_TABLES = (
+    TENANT_SCOPED_TABLES
+    + RLS_EXPANSION_0060
+    + RLS_EXPANSION_0090
+    + RLS_EXPANSION_0091
+    + RLS_EXPANSION_0092
+    + RLS_EXPANSION_0104
+)
 
 
 DATASET_CHILD_TABLES = (

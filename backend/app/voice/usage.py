@@ -23,6 +23,35 @@ def voice_pricing_catalog(rate_card: dict[str, dict[str, object]] | None = None)
     configured = rate_card or {}
     entries = []
     defaults = {
+        "gpt-live-1": {
+            "input_cost_per_million_usd": "2.50",
+            "cached_input_cost_per_million_usd": "0.625",
+            "output_cost_per_million_usd": "10.00",
+            "audio_input_cost_per_second_usd": "0.0008333",
+            "audio_output_cost_per_second_usd": "0",
+            "audio_input_cost_per_million_usd": "30",
+            "audio_output_cost_per_million_usd": "60",
+        },
+        "gpt-live-1.1": {
+            "input_cost_per_million_usd": "2.50",
+            "cached_input_cost_per_million_usd": "0.625",
+            "output_cost_per_million_usd": "10.00",
+            "audio_input_cost_per_second_usd": "0.0008333",
+            "audio_idle_cost_per_second_usd": "0.0003333",
+            "audio_output_cost_per_second_usd": "0",
+            "audio_input_cost_per_million_usd": "30",
+            "audio_output_cost_per_million_usd": "60",
+        },
+        "gpt-6.2-astra": {
+            "input_cost_per_million_usd": "8.00",
+            "cached_input_cost_per_million_usd": "0.40",
+            "output_cost_per_million_usd": "40.00",
+        },
+        "gpt-6.2-sol": {
+            "input_cost_per_million_usd": "2.00",
+            "cached_input_cost_per_million_usd": "0.10",
+            "output_cost_per_million_usd": "10.00",
+        },
         "gpt-realtime-2.1": {
             "input_cost_per_million_usd": "4",
             "cached_input_cost_per_million_usd": "0.4",
@@ -30,6 +59,14 @@ def voice_pricing_catalog(rate_card: dict[str, dict[str, object]] | None = None)
             "audio_input_cost_per_million_usd": "32",
             "cached_audio_input_cost_per_million_usd": "0.4",
             "audio_output_cost_per_million_usd": "64",
+        },
+        "gpt-realtime-2.1-mini": {
+            "input_cost_per_million_usd": "0.60",
+            "cached_input_cost_per_million_usd": "0.06",
+            "output_cost_per_million_usd": "2.40",
+            "audio_input_cost_per_million_usd": "10",
+            "cached_audio_input_cost_per_million_usd": "0.30",
+            "audio_output_cost_per_million_usd": "20",
         },
         "gpt-realtime": {
             "input_cost_per_million_usd": "4",
@@ -48,6 +85,7 @@ def voice_pricing_catalog(rate_card: dict[str, dict[str, object]] | None = None)
         "gpt-4o-mini-tts": {
             "input_cost_per_million_usd": "0.6",
             "audio_output_cost_per_million_usd": "12",
+            "audio_input_cost_per_second_usd": "0.00025",
         },
         "gemini-3.8-live": {
             "input_cost_per_million_usd": "0.50",
@@ -87,6 +125,7 @@ def voice_pricing_catalog(rate_card: dict[str, dict[str, object]] | None = None)
             cached_audio_input_cost_per_million_usd=Decimal(str(rates.get("cached_audio_input_cost_per_million_usd", "0"))),
             audio_output_cost_per_million_usd=Decimal(str(rates.get("audio_output_cost_per_million_usd", "0"))),
             audio_input_cost_per_second_usd=Decimal(str(rates.get("audio_input_cost_per_second_usd", "0"))),
+            audio_idle_cost_per_second_usd=Decimal(str(rates.get("audio_idle_cost_per_second_usd", "0"))),
             version=str(rates.get("pricing_version", _PRICING_VERSION)),
             effective_from=date.fromisoformat(str(rates.get("pricing_effective_from", _PRICING_EFFECTIVE_FROM.isoformat()))),
             source=str(rates.get("pricing_source", _OPENAI_PRICING_SOURCE)),
@@ -140,6 +179,7 @@ def _attempt(
         cached_audio_input_units=raw_usage.cached_audio_input_units,
         audio_output_units=raw_usage.audio_output_units,
         audio_input_seconds=raw_usage.audio_input_seconds,
+        audio_idle_seconds=getattr(raw_usage, "audio_idle_seconds", Decimal("0")),
         provider_request_id=provider_request_id,
         avenqo_request_id=request_id,
         tenant_id=tenant_id,
@@ -234,29 +274,37 @@ def realtime_response_attempt(
     raw = _value(response, "usage")
     if raw is None:
         return None
-    input_details = _value(raw, "input_token_details")
-    output_details = _value(raw, "output_token_details")
-    cached_details = _value(input_details, "cached_tokens_details")
-    audio_input = _nonnegative_int(_value(input_details, "audio_tokens"))
-    cached_audio = _nonnegative_int(_value(cached_details, "audio_tokens"))
-    audio_output = _nonnegative_int(_value(output_details, "audio_tokens"))
-    text_input = _value(input_details, "text_tokens")
-    cached_text = _value(cached_details, "text_tokens")
-    text_output = _value(output_details, "text_tokens")
     response_id = _value(response, "id")
     status = str(_value(response, "status") or "completed")
-    usage = LLMUsage(
-        "openai", model,
-        input_tokens=_nonnegative_int(_value(raw, "input_tokens")),
-        cached_input_tokens=_nonnegative_int(_value(input_details, "cached_tokens")),
-        output_tokens=_nonnegative_int(_value(raw, "output_tokens")),
-        text_input_tokens=_nonnegative_int(text_input) if text_input is not None else None,
-        cached_text_input_tokens=_nonnegative_int(cached_text) if cached_text is not None else None,
-        text_output_tokens=_nonnegative_int(text_output) if text_output is not None else None,
-        audio_input_units=Decimal(audio_input),
-        cached_audio_input_units=Decimal(cached_audio),
-        audio_output_units=Decimal(audio_output),
-    )
+    if _value(raw, "type") == "duration":
+        seconds = Decimal(str(_value(raw, "seconds", 0) or 0))
+        usage = LLMUsage(
+            "openai",
+            model,
+            audio_input_seconds=max(seconds, Decimal("0")),
+        )
+    else:
+        input_details = _value(raw, "input_token_details")
+        output_details = _value(raw, "output_token_details")
+        cached_details = _value(input_details, "cached_tokens_details")
+        audio_input = _nonnegative_int(_value(input_details, "audio_tokens"))
+        cached_audio = _nonnegative_int(_value(cached_details, "audio_tokens"))
+        audio_output = _nonnegative_int(_value(output_details, "audio_tokens"))
+        text_input = _value(input_details, "text_tokens")
+        cached_text = _value(cached_details, "text_tokens")
+        text_output = _value(output_details, "text_tokens")
+        usage = LLMUsage(
+            "openai", model,
+            input_tokens=_nonnegative_int(_value(raw, "input_tokens")),
+            cached_input_tokens=_nonnegative_int(_value(input_details, "cached_tokens")),
+            output_tokens=_nonnegative_int(_value(raw, "output_tokens")),
+            text_input_tokens=_nonnegative_int(text_input) if text_input is not None else None,
+            cached_text_input_tokens=_nonnegative_int(cached_text) if cached_text is not None else None,
+            text_output_tokens=_nonnegative_int(text_output) if text_output is not None else None,
+            audio_input_units=Decimal(audio_input),
+            cached_audio_input_units=Decimal(cached_audio),
+            audio_output_units=Decimal(audio_output),
+        )
     return _attempt(
         catalog=catalog, model=model, operation="voice_realtime_tts", raw_usage=usage,
         attempt_number=attempt_number, request_id=request_id,

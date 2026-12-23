@@ -29,7 +29,13 @@ def isolated_db_url(monkeypatch):
     """
     pg_url = os.environ.get("AVENQO_TEST_POSTGRES_URL")
     if pg_url:
-        yield pg_url
+        from tests.backend.alembic_rehearsal import finish_postgres_rehearsal, prepare_postgres_rehearsal
+
+        prepare_postgres_rehearsal(pg_url)
+        try:
+            yield pg_url
+        finally:
+            finish_postgres_rehearsal(pg_url)
         return
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
@@ -123,7 +129,7 @@ def test_migration_0069_fail_closed_lifecycle_and_historical_preservation(isolat
         conn.execute(
             sa.text(
                 "INSERT INTO crm_services (id, company_id, name, category, price, duration_minutes, is_active, created_at, updated_at) "
-                "VALUES (:id, :cid, :name, :cat, :price, :dur, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "VALUES (:id, :cid, :name, :cat, :price, :dur, :active, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": svc1_val,
@@ -132,6 +138,7 @@ def test_migration_0069_fail_closed_lifecycle_and_historical_preservation(isolat
                 "cat": "workshop",
                 "price": 45.0,
                 "dur": 45,
+                "active": True,
             },
         )
 
@@ -139,7 +146,7 @@ def test_migration_0069_fail_closed_lifecycle_and_historical_preservation(isolat
         conn.execute(
             sa.text(
                 "INSERT INTO crm_services (id, company_id, name, category, price, duration_minutes, is_active, created_at, updated_at) "
-                "VALUES (:id, :cid, :name, :cat, :price, :dur, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "VALUES (:id, :cid, :name, :cat, :price, :dur, :active, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": svc2_val,
@@ -148,6 +155,7 @@ def test_migration_0069_fail_closed_lifecycle_and_historical_preservation(isolat
                 "cat": "custom_workshop",
                 "price": 85.0,
                 "dur": 60,
+                "active": True,
             },
         )
 
@@ -155,7 +163,7 @@ def test_migration_0069_fail_closed_lifecycle_and_historical_preservation(isolat
         conn.execute(
             sa.text(
                 "INSERT INTO crm_services (id, company_id, name, category, price, duration_minutes, is_active, created_at, updated_at) "
-                "VALUES (:id, :cid, :name, :cat, :price, :dur, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "VALUES (:id, :cid, :name, :cat, :price, :dur, :active, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             ),
             {
                 "id": svc3_val,
@@ -164,6 +172,7 @@ def test_migration_0069_fail_closed_lifecycle_and_historical_preservation(isolat
                 "cat": "clinic",
                 "price": 120.0,
                 "dur": 30,
+                "active": True,
             },
         )
 
