@@ -230,6 +230,8 @@ class CompanyLegalProfileService:
                 company.geocoding_source = city_coordinates.source
                 company.location_precision = city_coordinates.precision
                 company.platform_globe_visible = True
+                if city_coordinates.timezone:
+                    company.timezone = city_coordinates.timezone
             elif location_changed:
                 company.latitude = None
                 company.longitude = None

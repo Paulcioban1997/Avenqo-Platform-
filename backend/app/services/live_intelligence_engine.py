@@ -527,6 +527,25 @@ class LiveIntelligenceEngine:
                 pass
         if isinstance(loc_kind, str) and loc_kind in allowed_kinds:
             geo["location_kind"] = loc_kind
+        if "latitude" in geo and "longitude" in geo:
+            from backend.app.services.geo_resolver import resolve_coordinates
+
+            resolved = resolve_coordinates(geo["latitude"], geo["longitude"])
+            if resolved is not None:
+                geo.setdefault("country", resolved.country)
+                geo.setdefault("region", resolved.region)
+                geo.setdefault("city", resolved.city)
+                geo["timezone"] = resolved.timezone
+                geo["country_code"] = resolved.country_code
+        elif geo.get("city") or geo.get("country"):
+            from backend.app.services.geo_resolver import resolve_place
+
+            resolved = resolve_place(geo.get("city"), geo.get("region"), geo.get("country"))
+            if resolved is not None:
+                geo["latitude"] = resolved.latitude
+                geo["longitude"] = resolved.longitude
+                geo["timezone"] = resolved.timezone
+                geo["country_code"] = resolved.country_code
         return geo or None
 
     def _serialize_event(self, ev: LiveBusinessEvent) -> dict[str, Any]:
