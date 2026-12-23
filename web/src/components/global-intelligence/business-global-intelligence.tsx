@@ -162,6 +162,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [zoomTarget, setZoomTarget] = useState<number | undefined>(undefined);
   const watchModeRef = useRef<WatchMode>(watchMode);
   const selectedRef = useRef<CompanySiteMarker | null>(selected);
+  const lastSeqIdRef = useRef<number | null>(null);
 
   useEffect(() => { watchModeRef.current = watchMode; }, [watchMode]);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
@@ -268,50 +269,82 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     };
   }, [load]);
 
-  // Persistent real-time SSE subscription for live geographic waves & notifications
+  // Persistent real-time SSE subscription with auto-reconnect & cursor catch-up
   useEffect(() => {
     if (mode === "history") return;
     if (typeof ReadableStream === "undefined") return;
     const controller = new AbortController();
     let active = true;
-    const query = new URLSearchParams({ mode, layers: layers.join(","), once: "false" });
-    void (async () => {
-      try {
-        const res = await apiFetch(`/api/v1/global-intelligence/stream?${query.toString()}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!res || !res.ok || !res.body || typeof res.body.getReader !== "function") return;
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let currentEvent = "message";
-        while (active) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split("\n\n");
-          buffer = blocks.pop() ?? "";
-          for (const block of blocks) {
-            const lines = block.split("\n");
-            currentEvent = "message";
-            for (const line of lines) {
-              if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
-              if (line.startsWith("data:") && currentEvent === "activity") {
-                try {
-                  const parsed = JSON.parse(line.slice(5).trim()) as Record<string, unknown>;
-                  if (active) handleIncomingActivity(parsed);
-                } catch {
-                  // Ignore malformed event chunk
+    const connect = async () => {
+      let delayMs = 1000;
+      while (active && !controller.signal.aborted) {
+        const query = new URLSearchParams({ mode, layers: layers.join(","), once: "false" });
+        if (lastSeqIdRef.current !== null) {
+          query.set("after_seq_id", String(lastSeqIdRef.current));
+        }
+        try {
+          const res = await apiFetch(`/api/v1/global-intelligence/stream?${query.toString()}`, {
+            cache: "no-store",
+            signal: controller.signal,
+            headers: { Accept: "text/event-stream" },
+          });
+          if (!res || !res.ok || !res.body || typeof res.body.getReader !== "function") {
+            setStreamConnected(false);
+            break;
+          }
+          setStreamConnected(true);
+          delayMs = 1000;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (active && !controller.signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split(/\r?\n\r?\n/);
+            buffer = blocks.pop() ?? "";
+            for (const block of blocks) {
+              const lines = block.split(/\r?\n/);
+              let currentEvent = "message";
+              let dataPayload = "";
+              for (const line of lines) {
+                if (line.startsWith("id:")) {
+                  const parsedId = Number(line.slice(3).trim());
+                  if (Number.isFinite(parsedId) && parsedId >= 0) {
+                    lastSeqIdRef.current = Math.max(lastSeqIdRef.current ?? 0, parsedId);
+                  }
+                } else if (line.startsWith("event:")) {
+                  currentEvent = line.slice(6).trim();
+                } else if (line.startsWith("data:")) {
+                  dataPayload += line.slice(5).trim();
                 }
+              }
+              if (!dataPayload) continue;
+              try {
+                const parsed = JSON.parse(dataPayload) as Record<string, unknown>;
+                if (currentEvent === "snapshot" && typeof parsed.latest_seq_id === "number") {
+                  lastSeqIdRef.current = Math.max(lastSeqIdRef.current ?? 0, parsed.latest_seq_id);
+                } else if (currentEvent === "activity" && active) {
+                  if (typeof parsed.seq_id === "number") {
+                    lastSeqIdRef.current = Math.max(lastSeqIdRef.current ?? 0, parsed.seq_id);
+                  }
+                  handleIncomingActivity(parsed);
+                }
+              } catch {
+                // Ignore malformed SSE chunk
               }
             }
           }
+        } catch {
+          if (!active || controller.signal.aborted) break;
+          setStreamConnected(false);
         }
-      } catch {
-        // Non-blocking fallback when stream closes or is aborted
+        if (!active || controller.signal.aborted) break;
+        await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+        delayMs = Math.min(delayMs * 2, 5000);
       }
-    })();
+    };
+    void connect();
     return () => {
       active = false;
       controller.abort();

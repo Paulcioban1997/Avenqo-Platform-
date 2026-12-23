@@ -786,10 +786,15 @@ def get_dataset_rows(
     dataset_id: UUID,
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None, max_length=120),
+    sort_by: str | None = Query(default=None, max_length=120),
+    sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
     tenant: TenantContext = Depends(get_tenant_context),
     _: CurrentIdentity = Depends(require_dataset_read),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
 ) -> dict:
+    from decimal import Decimal, InvalidOperation
+
     try:
         dataset = service.get(tenant, dataset_id)
     except CompanyDatasetNotFoundError as exc:
@@ -805,13 +810,78 @@ def get_dataset_rows(
         except Exception as exc:
             logger.warning("Could not reload rows for %s: %s", dataset_id, exc)
             raw_rows = []
+
     total = len(raw_rows)
-    paged = [dict(r) for r in raw_rows[offset : offset + limit]]
+    columns = list(raw_rows[0].keys()) if raw_rows else []
+    lower_cols = {str(c).strip().lower(): c for c in columns}
+    order_col = next(
+        (lower_cols[k] for k in ("order_id", "order id", "numero_commande", "id_commande", "order_number", "commande") if k in lower_cols),
+        None,
+    )
+    amount_col = next(
+        (lower_cols[k] for k in ("sales", "total_amount", "amount", "montant", "revenue", "chiffre_affaires", "total") if k in lower_cols),
+        None,
+    )
+
+    distinct_orders_set: set[str] = set()
+    valid_transactions = 0
+    total_revenue = Decimal("0")
+    for row in raw_rows:
+        if order_col is not None:
+            ov = row.get(order_col)
+            if ov not in (None, ""):
+                distinct_orders_set.add(str(ov).strip())
+        if amount_col is not None:
+            av = row.get(amount_col)
+            if av not in (None, ""):
+                try:
+                    num = Decimal(str(av).replace(",", "").strip())
+                    if num.is_finite():
+                        valid_transactions += 1
+                        total_revenue += num
+                except (InvalidOperation, ValueError):
+                    pass
+
+    working_rows = raw_rows
+    if search and search.strip():
+        needle = search.strip().lower()
+        working_rows = [
+            r for r in raw_rows
+            if any(needle in str(v).lower() for v in r.values() if v is not None)
+        ]
+
+    if sort_by and sort_by in columns:
+        desc = sort_dir == "desc"
+        num_rows: list[tuple[float, dict]] = []
+        text_rows: list[tuple[str, dict]] = []
+        empty_or_invalid: list[dict] = []
+        for r in working_rows:
+            val = r.get(sort_by)
+            if val is None or val == "":
+                empty_or_invalid.append(r)
+                continue
+            try:
+                num_rows.append((float(str(val).replace(",", "").strip()), r))
+            except (TypeError, ValueError):
+                text_rows.append((str(val).lower(), r))
+        num_rows.sort(key=lambda item: item[0], reverse=desc)
+        text_rows.sort(key=lambda item: item[0], reverse=desc)
+        working_rows = [r for _, r in num_rows] + [r for _, r in text_rows] + empty_or_invalid
+
+    filtered_total = len(working_rows)
+    paged = [dict(r) for r in working_rows[offset : offset + limit]]
     return {
         "rows": paged,
         "total": total,
+        "filtered_total": filtered_total,
         "limit": limit,
         "offset": offset,
+        "columns": columns,
+        "distinct_orders": len(distinct_orders_set) if order_col is not None else None,
+        "valid_transactions": valid_transactions if amount_col is not None else None,
+        "total_revenue": float(total_revenue.quantize(Decimal("0.01"))) if amount_col is not None else None,
+        "order_column": order_col,
+        "amount_column": amount_col,
         "preview_snapshot": preview_snapshot,
     }
 

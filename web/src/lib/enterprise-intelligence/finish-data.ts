@@ -1,6 +1,6 @@
 import type { LocaleCode } from "@/lib/i18n/types";
 
-// Generated translation table: [copy (13 strings, EI_FINISH_KEYS order), kpi (59 labels, catalogue order)].
+// Generated translation table: [copy (13 strings, EI_FINISH_KEYS order), kpi (60 labels, catalogue order)].
 type FinishRow = { copy: readonly string[]; kpi: readonly string[] };
 
 export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: FinishRow; fr: FinishRow } = {
@@ -80,6 +80,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Recorded Events",
       "Reported Revenue",
       "Recorded Expenses",
+      "Payments Received",
     ],
   },
   fr: {
@@ -158,6 +159,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Opérations enregistrées",
       "Revenus déclarés",
       "Dépenses enregistrées",
+      "Paiements reçus",
     ],
   },
   es: {
@@ -236,6 +238,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Eventos registrados",
       "Ingresos reportados",
       "Gastos registrados",
+      "Pagos recibidos",
     ],
   },
   pt: {
@@ -314,6 +317,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Eventos registrados",
       "Receita declarada",
       "Despesas registradas",
+      "Pagamentos recebidos",
     ],
   },
   ro: {
@@ -392,6 +396,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Evenimente înregistrate",
       "Venituri raportate",
       "Cheltuieli înregistrate",
+      "Plăți primite",
     ],
   },
   de: {
@@ -470,6 +475,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Erfasste Ereignisse",
       "Gemeldeter Umsatz",
       "Erfasste Ausgaben",
+      "Erhaltene Zahlungen",
     ],
   },
   it: {
@@ -548,6 +554,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Eventi registrati",
       "Ricavi dichiarati",
       "Spese registrate",
+      "Pagamenti ricevuti",
     ],
   },
   nl: {
@@ -626,6 +633,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Geregistreerde gebeurtenissen",
       "Gerapporteerde omzet",
       "Geregistreerde uitgaven",
+      "Ontvangen betalingen",
     ],
   },
   pl: {
@@ -704,6 +712,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Zarejestrowane zdarzenia",
       "Zgłoszone przychody",
       "Zarejestrowane wydatki",
+      "Otrzymane płatności",
     ],
   },
   ru: {
@@ -782,6 +791,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Зарегистрированные события",
       "Заявленная выручка",
       "Зарегистрированные расходы",
+      "Полученные платежи",
     ],
   },
   uk: {
@@ -860,6 +870,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Зареєстровані події",
       "Заявлений дохід",
       "Зареєстровані витрати",
+      "Отримані платежі",
     ],
   },
   el: {
@@ -938,6 +949,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Καταγεγραμμένα συμβάντα",
       "Δηλωθέντα έσοδα",
       "Καταγεγραμμένα έξοδα",
+      "Εισπραχθείσες πληρωμές",
     ],
   },
   sv: {
@@ -1016,6 +1028,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Registrerade händelser",
       "Rapporterade intäkter",
       "Registrerade utgifter",
+      "Mottagna betalningar",
     ],
   },
   tr: {
@@ -1094,6 +1107,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Kaydedilen olaylar",
       "Bildirilen gelir",
       "Kaydedilen giderler",
+      "Alınan ödemeler",
     ],
   },
   cs: {
@@ -1172,6 +1186,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Zaznamenané události",
       "Vykázané tržby",
       "Zaznamenané výdaje",
+      "Přijaté platby",
     ],
   },
   ka: {
@@ -1250,6 +1265,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "დაფიქსირებული მოვლენები",
       "დაფიქსირებული შემოსავალი",
       "დაფიქსირებული ხარჯები",
+      "მიღებული გადახდები",
     ],
   },
   hy: {
@@ -1328,6 +1344,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Գրանցված իրադարձություններ",
       "Հաշվետու եկամուտ",
       "Գրանցված ծախսեր",
+      "Ստացված վճարումներ",
     ],
   },
   ar: {
@@ -1406,6 +1423,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "الأحداث المسجلة",
       "الإيرادات المبلغ عنها",
       "المصروفات المسجلة",
+      "المدفوعات المستلمة",
     ],
   },
   he: {
@@ -1484,6 +1502,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "אירועים שנרשמו",
       "הכנסות מדווחות",
       "הוצאות שנרשמו",
+      "תשלומים שהתקבלו",
     ],
   },
   fa: {
@@ -1562,6 +1581,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "رویدادهای ثبت‌شده",
       "درآمد گزارش‌شده",
       "هزینه‌های ثبت‌شده",
+      "پرداخت‌های دریافتی",
     ],
   },
   sw: {
@@ -1640,6 +1660,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Matukio yaliyorekodiwa",
       "Mapato yaliyoripotiwa",
       "Matumizi yaliyorekodiwa",
+      "Malipo yaliyopokelewa",
     ],
   },
   am: {
@@ -1718,6 +1739,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "የተመዘገቡ ክስተቶች",
       "የተዘገበ ገቢ",
       "የተመዘገቡ ወጪዎች",
+      "የተቀበሉ ክፍያዎች",
     ],
   },
   af: {
@@ -1796,6 +1818,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Aangetekende gebeure",
       "Gerapporteerde inkomste",
       "Aangetekende uitgawes",
+      "Ontvange betalings",
     ],
   },
   ha: {
@@ -1874,6 +1897,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Abubuwan da aka rubuta",
       "Kuɗin shiga da aka bayar da rahoto",
       "Kashe kuɗi da aka rubuta",
+      "Kuɗin da aka karɓa",
     ],
   },
   zh: {
@@ -1952,6 +1976,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "已记录事件",
       "已申报收入",
       "已记录支出",
+      "已收付款",
     ],
   },
   ja: {
@@ -2030,6 +2055,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "記録されたイベント",
       "報告収益",
       "記録された支出",
+      "受領済み支払い",
     ],
   },
   ko: {
@@ -2108,6 +2134,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "기록된 이벤트",
       "보고된 매출",
       "기록된 지출",
+      "수령한 결제",
     ],
   },
   hi: {
@@ -2186,6 +2213,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "दर्ज की गई घटनाएँ",
       "रिपोर्ट किया गया राजस्व",
       "दर्ज किए गए खर्च",
+      "प्राप्त भुगतान",
     ],
   },
   bn: {
@@ -2264,6 +2292,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "নথিভুক্ত ইভেন্ট",
       "প্রতিবেদিত আয়",
       "নথিভুক্ত ব্যয়",
+      "প্রাপ্ত পেমেন্ট",
     ],
   },
   ur: {
@@ -2342,6 +2371,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "درج شدہ واقعات",
       "رپورٹ شدہ آمدنی",
       "درج شدہ اخراجات",
+      "موصول شدہ ادائیگیاں",
     ],
   },
   ta: {
@@ -2420,6 +2450,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "பதிவு செய்த நிகழ்வுகள்",
       "அறிவித்த வருவாய்",
       "பதிவு செய்த செலவுகள்",
+      "பெறப்பட்ட கொடுப்பனவுகள்",
     ],
   },
   pa: {
@@ -2498,6 +2529,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "ਦਰਜ ਕੀਤੀਆਂ ਘਟਨਾਵਾਂ",
       "ਰਿਪੋਰਟ ਕੀਤੀ ਆਮਦਨ",
       "ਦਰਜ ਕੀਤੇ ਖਰਚੇ",
+      "ਪ੍ਰਾਪਤ ਭੁਗਤਾਨ",
     ],
   },
   ne: {
@@ -2576,6 +2608,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "अभिलेख गरिएका घटना",
       "रिपोर्ट गरिएको राजस्व",
       "अभिलेख गरिएका खर्च",
+      "प्राप्त भुक्तानीहरू",
     ],
   },
   vi: {
@@ -2654,6 +2687,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Sự kiện đã ghi nhận",
       "Doanh thu đã báo cáo",
       "Chi phí đã ghi nhận",
+      "Thanh toán đã nhận",
     ],
   },
   th: {
@@ -2732,6 +2766,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "เหตุการณ์ที่บันทึกไว้",
       "รายได้ที่รายงาน",
       "ค่าใช้จ่ายที่บันทึกไว้",
+      "การชำระเงินที่ได้รับ",
     ],
   },
   id: {
@@ -2810,6 +2845,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Kejadian Tercatat",
       "Pendapatan Dilaporkan",
       "Pengeluaran Tercatat",
+      "Pembayaran diterima",
     ],
   },
   ms: {
@@ -2888,6 +2924,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Peristiwa Direkodkan",
       "Hasil Dilaporkan",
       "Perbelanjaan Direkodkan",
+      "Pembayaran diterima",
     ],
   },
   tl: {
@@ -2966,6 +3003,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Mga Naitalang Pangyayari",
       "Iniulat na Kita",
       "Mga Naitalang Gastos",
+      "Natanggap na bayad",
     ],
   },
   my: {
@@ -3044,6 +3082,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "မှတ်တမ်းတင်ထားသော ဖြစ်ရပ်များ",
       "ရီပို့တင်ထားသော ဝင်ငွေ",
       "မှတ်တမ်းတင်ထားသော အသုံးစရိတ်များ",
+      "လက်ခံရရှိသောငွေပေးချေမှုများ",
     ],
   },
   km: {
@@ -3122,6 +3161,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "ព្រឹត្តិការណ៍ដែលបានកត់ត្រា",
       "ចំណូលដែលបានរាយការណ៍",
       "ចំណាយដែលបានកត់ត្រា",
+      "ការទូទាត់ដែលបានទទួល",
     ],
   },
   mn: {
@@ -3200,6 +3240,7 @@ export const EI_FINISH_DATA: Partial<Record<LocaleCode, FinishRow>> & { en: Fini
       "Бүртгэсэн үйл явдал",
       "Мэдээлсэн орлого",
       "Бүртгэсэн зардал",
+      "Хүлээн авсан төлбөр",
     ],
   },
 };
