@@ -1,3 +1,8 @@
+from backend.app.models.commercial_documents import (
+    CommercialSale,
+    CommercialSalePayment,
+    CompanyVaultDocument,
+)
 from backend.app.models.company_contract import CompanyContract, ContractLifecycleStatus, ContractExecutionPartyState
 from backend.app.models.contract_signing_challenge import ContractSigningChallenge
 from backend.app.models.company_legal_profile import CompanyLegalProfile
@@ -45,6 +50,8 @@ from backend.app.models.base import (
 from backend.app.models.billing import AICreditPackOffer, AICreditPurchase, BillingAccount, BillingInvoice, BillingTestDocument, EnterpriseQuote, StripeWebhookEvent
 from backend.app.models.billing_addon import BillingAddon
 from backend.app.models.sector_engine import (
+    CompanyEnterpriseConfigAudit,
+    CompanyEnterpriseConfiguration,
     CompanyOrgPosition,
     CompanySectorConfiguration,
     PharmacyInventoryItem,

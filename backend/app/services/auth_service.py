@@ -254,6 +254,30 @@ class AuthService:
         from backend.app.services.contract_signature_service import ContractSignatureService
 
         ContractSignatureService(self._session).ensure_contracts_for_company(company)
+        try:
+            from backend.app.services.adaptive_business_engine_service import AdaptiveBusinessEngineService
+
+            ent_cfg = request.enterprise_config
+            AdaptiveBusinessEngineService(self._session).save_enterprise_config(
+                company.id,
+                actor_user_id=user.id,
+                sector_code=sector_code or "custom",
+                org_structure=ent_cfg.org_structure if ent_cfg else None,
+                departments=ent_cfg.departments if ent_cfg else None,
+                divisions=ent_cfg.divisions if ent_cfg else None,
+                site_organization=ent_cfg.site_organization if ent_cfg else None,
+                work_mode=ent_cfg.work_mode if ent_cfg else None,
+                approval_workflows=(
+                    [{"code": w, "owner_required": True} for w in ent_cfg.approval_workflows]
+                    if ent_cfg and ent_cfg.approval_workflows
+                    else None
+                ),
+                business_processes=ent_cfg.business_processes if ent_cfg else None,
+                deferred_setup=bool(ent_cfg.deferred_setup) if ent_cfg else True,
+                commit=False,
+            )
+        except Exception:
+            logger.warning("Enterprise config initialization skipped for new company")
         token = self._create_account_token(user, AccountTokenPurpose.EMAIL_VERIFICATION, 24)
         self._session.commit()
         verification_email_sent = False

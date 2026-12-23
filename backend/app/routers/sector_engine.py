@@ -37,6 +37,78 @@ class PositionCreateRequest(BaseModel):
     assigned_user_id: UUID | None = None
 
 
+class EnterpriseConfigUpdateRequest(BaseModel):
+    org_structure: str | None = Field(
+        default=None,
+        pattern="^(solo|team_manager|hierarchical_departments|multidivisional)$",
+    )
+    departments: list[str] | None = None
+    divisions: list[str] | None = None
+    sites: list[dict[str, Any]] | None = None
+    site_organization: str | None = Field(
+        default=None,
+        pattern="^(single_site|multi_site|international)$",
+    )
+    work_mode: str | None = Field(
+        default=None,
+        pattern="^(onsite|remote|hybrid_mobile)$",
+    )
+    approval_workflows: list[dict[str, Any]] | None = None
+    business_processes: list[str] | None = None
+    deferred_setup: bool | None = None
+    customizations_locked: bool | None = None
+
+
+@router.get("/templates")
+def list_sector_templates_route(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return AdaptiveBusinessEngineService(db).list_templates()
+
+
+@router.get("/templates/{sector_code}")
+def get_sector_template_route(sector_code: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return AdaptiveBusinessEngineService(db).get_template(sector_code)
+
+
+@router.get("/enterprise-config")
+def get_enterprise_config_route(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        return AdaptiveBusinessEngineService(db).get_enterprise_config(identity.user.company_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.put("/enterprise-config")
+def update_enterprise_config_route(
+    payload: EnterpriseConfigUpdateRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if identity.user.role not in _EDITORS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        return AdaptiveBusinessEngineService(db).save_enterprise_config(
+            identity.user.company_id,
+            actor_user_id=identity.user.id,
+            org_structure=payload.org_structure,
+            departments=payload.departments,
+            divisions=payload.divisions,
+            sites=payload.sites,
+            site_organization=payload.site_organization,
+            work_mode=payload.work_mode,
+            approval_workflows=payload.approval_workflows,
+            business_processes=payload.business_processes,
+            deferred_setup=payload.deferred_setup,
+            customizations_locked=payload.customizations_locked,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.get("/catalog")
 def get_sector_catalog(db: Session = Depends(get_db)) -> dict[str, Any]:
     return AdaptiveBusinessEngineService(db).catalog()

@@ -62,7 +62,7 @@ def test_alembic_0085_linear_head():
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected 1 linear Alembic head, got {heads}"
-    assert heads[0] == "0121_phase5_sector_engine_transport_pharmacy"
+    assert heads[0] == "0123_phase5b_whitelabel_receipts_document_vault"
     rev = script.get_revision("0085_reconcile_legacy_demo_stores")
     assert rev.down_revision == "0084_commerce_demo_isolation"
 

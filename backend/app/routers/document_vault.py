@@ -1,0 +1,156 @@
+"""Phase 5B.1: Universal Document Storage Center (« Documents & Stockage ») API."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from backend.app.database import get_db
+from backend.app.dependencies.auth import CurrentIdentity, get_current_identity
+from backend.app.services.document_vault_service import DocumentVaultService
+from backend.app.services.tenant_rls import apply_tenant_rls
+
+router = APIRouter(prefix="/documents-vault", tags=["documents-vault"])
+
+
+class BulkZipRequest(BaseModel):
+    document_ids: list[UUID] = Field(min_length=1, max_length=50)
+
+
+@router.get("")
+def list_vault_documents(
+    search: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    source_module: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    return DocumentVaultService(db).list_documents(
+        user=identity.user,
+        search=search,
+        category=category,
+        source_module=source_module,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/quota")
+def get_storage_quota(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    return DocumentVaultService(db).storage_quota(identity.user.company_id)
+
+
+@router.post("/upload", status_code=status.HTTP_201_CREATED)
+async def upload_vault_document(
+    file: UploadFile = File(...),
+    title: str = Form(default=""),
+    category: str = Form(default="general"),
+    source_module: str = Form(default="manual"),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    raw = await file.read()
+    svc = DocumentVaultService(db)
+    try:
+        doc = svc.store_document(
+            company_id=identity.user.company_id,
+            source_module=source_module,
+            category=category,
+            title=title.strip() or (file.filename or "Document"),
+            filename=file.filename or "document.pdf",
+            content=raw,
+            mime_type=file.content_type or "application/octet-stream",
+            document_kind="upload",
+            is_original=True,
+            uploaded_by_user_id=identity.user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return svc.serialize(doc)
+
+
+@router.get("/{document_id}/download")
+def download_vault_document(
+    document_id: UUID,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> Response:
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        doc, raw = DocumentVaultService(db).get_document_bytes(identity.user, document_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(
+        content=raw,
+        media_type=doc.mime_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{doc.filename}"',
+            "X-AI-Credits-Consumed": "0",
+        },
+    )
+
+
+@router.post("/{document_id}/signed-url")
+def create_signed_url(
+    document_id: UUID,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    apply_tenant_rls(db, identity.user.company_id)
+    svc = DocumentVaultService(db)
+    # Verify tenant access before signing
+    try:
+        svc.get_document_bytes(identity.user, document_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    token = svc.create_signed_download_token(identity.user, document_id, ttl_seconds=300)
+    return {"url": f"/api/v1/documents-vault/signed/{token}", "expires_in_seconds": "300"}
+
+
+@router.get("/signed/{token}")
+def fetch_signed_document(
+    token: str,
+    db: Session = Depends(get_db),
+) -> Response:
+    try:
+        doc, raw = DocumentVaultService(db).resolve_signed_token(token)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(
+        content=raw,
+        media_type=doc.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'inline; filename="{doc.filename}"'},
+    )
+
+
+@router.post("/bulk-zip")
+def bulk_zip_download(
+    payload: BulkZipRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> Response:
+    apply_tenant_rls(db, identity.user.company_id)
+    zip_bytes = DocumentVaultService(db).build_zip(identity.user, payload.document_ids)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="documents-export.zip"',
+            "X-AI-Credits-Consumed": "0",
+        },
+    )

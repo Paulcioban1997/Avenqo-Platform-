@@ -13,12 +13,25 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models.company import Company
-from backend.app.models.sector_engine import CompanyOrgPosition, CompanySectorConfiguration
+from backend.app.models.sector_engine import (
+    CompanyEnterpriseConfigAudit,
+    CompanyEnterpriseConfiguration,
+    CompanyOrgPosition,
+    CompanySectorConfiguration,
+)
 from backend.app.models.user import User
 from shared.adaptive_business_engine import (
     ENGINE_VERSION,
     get_sector_blueprint,
     list_all_sector_blueprints,
+)
+from shared.sector_profiles import (
+    DEPARTMENT_OPTIONS,
+    ORG_STRUCTURE_OPTIONS,
+    SITE_ORGANIZATION_OPTIONS,
+    WORK_MODE_OPTIONS,
+    get_sector_template,
+    list_sector_templates,
 )
 
 
@@ -173,3 +186,209 @@ class AdaptiveBusinessEngineService:
             "assigned_user_id": str(pos.assigned_user_id) if pos.assigned_user_id else None,
             "role_escalated": False,
         }
+
+    # ------------------------------------------------------------------
+    # Phase 5A: Sector Template Engine & Enterprise Configuration Engine
+    # ------------------------------------------------------------------
+
+    def list_templates(self) -> dict[str, Any]:
+        templates = list_sector_templates()
+        return {
+            "engine_version": ENGINE_VERSION,
+            "templates_count": len(templates),
+            "options": {
+                "org_structures": list(ORG_STRUCTURE_OPTIONS),
+                "departments": list(DEPARTMENT_OPTIONS),
+                "site_organizations": list(SITE_ORGANIZATION_OPTIONS),
+                "work_modes": list(WORK_MODE_OPTIONS),
+            },
+            "templates": templates,
+        }
+
+    def get_template(self, sector_code: str) -> dict[str, Any]:
+        return get_sector_template(sector_code)
+
+    def get_enterprise_config(self, company_id: UUID) -> dict[str, Any]:
+        company = self._db.get(Company, company_id)
+        if company is None:
+            raise ValueError("Entreprise introuvable")
+        sector_code = (company.sector_code or "custom").strip().lower()
+        tpl = get_sector_template(sector_code)
+        row = self._db.scalar(
+            select(CompanyEnterpriseConfiguration).where(
+                CompanyEnterpriseConfiguration.company_id == company_id,
+            )
+        )
+        audits = self._db.scalars(
+            select(CompanyEnterpriseConfigAudit)
+            .where(CompanyEnterpriseConfigAudit.company_id == company_id)
+            .order_by(CompanyEnterpriseConfigAudit.version_number.desc())
+            .limit(10)
+        ).all()
+        if row is None:
+            return {
+                "company_id": str(company_id),
+                "sector_code": sector_code,
+                "template_id": tpl["template_id"],
+                "template_version": tpl["version"],
+                "config_version": 0,
+                "persisted": False,
+                "org_structure": tpl["default_org_structure"],
+                "departments": list(tpl["default_departments"]),
+                "divisions": [],
+                "sites": [],
+                "site_organization": tpl["default_site_organization"],
+                "work_mode": tpl["default_work_mode"],
+                "approval_workflows": list(tpl["default_approval_workflows"]),
+                "business_processes": list(tpl["implemented_functions"]),
+                "deferred_setup": False,
+                "customizations_locked": False,
+                "audit_trail": [],
+                "permissions_auto_escalated": False,
+            }
+        return {
+            "company_id": str(company_id),
+            "sector_code": row.sector_code,
+            "template_id": row.template_id,
+            "template_version": row.template_version,
+            "config_version": row.config_version,
+            "persisted": True,
+            "org_structure": row.org_structure,
+            "departments": list(row.departments_json or []),
+            "divisions": list(row.divisions_json or []),
+            "sites": list(row.sites_json or []),
+            "site_organization": row.site_organization,
+            "work_mode": row.work_mode,
+            "approval_workflows": list(row.approval_workflows_json or []),
+            "business_processes": list(row.business_processes_json or []),
+            "deferred_setup": bool(row.deferred_setup),
+            "customizations_locked": bool(row.customizations_locked),
+            "audit_trail": [
+                {
+                    "version_number": a.version_number,
+                    "action": a.action,
+                    "actor_user_id": str(a.actor_user_id) if a.actor_user_id else None,
+                    "changes": dict(a.changes_json or {}),
+                    "created_at": a.created_at.isoformat() if a.created_at else None,
+                }
+                for a in audits
+            ],
+            "permissions_auto_escalated": False,
+        }
+
+    def save_enterprise_config(
+        self,
+        company_id: UUID,
+        *,
+        actor_user_id: UUID | None,
+        sector_code: str | None = None,
+        org_structure: str | None = None,
+        departments: list[str] | None = None,
+        divisions: list[str] | None = None,
+        sites: list[dict[str, Any]] | None = None,
+        site_organization: str | None = None,
+        work_mode: str | None = None,
+        approval_workflows: list[dict[str, Any]] | None = None,
+        business_processes: list[str] | None = None,
+        deferred_setup: bool | None = None,
+        customizations_locked: bool | None = None,
+        action: str | None = None,
+        commit: bool = True,
+    ) -> dict[str, Any]:
+        company = self._db.get(Company, company_id)
+        if company is None:
+            raise ValueError("Entreprise introuvable")
+        resolved_sector = (sector_code or company.sector_code or "custom").strip().lower()
+        tpl = get_sector_template(resolved_sector)
+        row = self._db.scalar(
+            select(CompanyEnterpriseConfiguration).where(
+                CompanyEnterpriseConfiguration.company_id == company_id,
+            )
+        )
+        changes: dict[str, Any] = {}
+        if row is None:
+            final_depts = [d.strip() for d in (departments if departments is not None else tpl["default_departments"]) if str(d).strip()]
+            row = CompanyEnterpriseConfiguration(
+                company_id=company_id,
+                sector_code=resolved_sector,
+                template_id=tpl["template_id"],
+                template_version=tpl["version"],
+                config_version=1,
+                org_structure=org_structure or tpl["default_org_structure"],
+                departments_json=final_depts,
+                divisions_json=[x.strip() for x in (divisions or []) if str(x).strip()],
+                sites_json=list(sites or []),
+                site_organization=site_organization or tpl["default_site_organization"],
+                work_mode=work_mode or tpl["default_work_mode"],
+                approval_workflows_json=list(
+                    approval_workflows if approval_workflows is not None else tpl["default_approval_workflows"]
+                ),
+                business_processes_json=list(
+                    business_processes if business_processes is not None else tpl["implemented_functions"]
+                ),
+                deferred_setup=bool(deferred_setup) if deferred_setup is not None else False,
+                customizations_locked=True if customizations_locked is None else bool(customizations_locked),
+                updated_by_user_id=actor_user_id,
+            )
+            self._db.add(row)
+            self._db.flush()
+            audit_action = action or "created"
+            changes = {
+                "org_structure": row.org_structure,
+                "departments": row.departments_json,
+                "site_organization": row.site_organization,
+                "work_mode": row.work_mode,
+                "deferred_setup": row.deferred_setup,
+            }
+        else:
+            if org_structure is not None and org_structure != row.org_structure:
+                changes["org_structure"] = {"from": row.org_structure, "to": org_structure}
+                row.org_structure = org_structure
+            if departments is not None:
+                clean_d = [d.strip() for d in departments if str(d).strip()]
+                if clean_d != list(row.departments_json or []):
+                    changes["departments"] = {"from": list(row.departments_json or []), "to": clean_d}
+                    row.departments_json = clean_d
+            if divisions is not None:
+                clean_v = [x.strip() for x in divisions if str(x).strip()]
+                changes["divisions"] = clean_v
+                row.divisions_json = clean_v
+            if sites is not None:
+                changes["sites_count"] = len(sites)
+                row.sites_json = list(sites)
+            if site_organization is not None and site_organization != row.site_organization:
+                changes["site_organization"] = {"from": row.site_organization, "to": site_organization}
+                row.site_organization = site_organization
+            if work_mode is not None and work_mode != row.work_mode:
+                changes["work_mode"] = {"from": row.work_mode, "to": work_mode}
+                row.work_mode = work_mode
+            if approval_workflows is not None:
+                changes["approval_workflows_count"] = len(approval_workflows)
+                row.approval_workflows_json = list(approval_workflows)
+            if business_processes is not None:
+                changes["business_processes"] = list(business_processes)
+                row.business_processes_json = list(business_processes)
+            if deferred_setup is not None:
+                changes["deferred_setup"] = bool(deferred_setup)
+                row.deferred_setup = bool(deferred_setup)
+            if customizations_locked is not None:
+                row.customizations_locked = bool(customizations_locked)
+            row.config_version = int(row.config_version or 1) + 1
+            row.updated_by_user_id = actor_user_id
+            audit_action = action or "updated"
+
+        self._db.add(
+            CompanyEnterpriseConfigAudit(
+                company_id=company_id,
+                config_id=row.id,
+                version_number=row.config_version,
+                actor_user_id=actor_user_id,
+                action=audit_action,
+                changes_json=changes,
+            )
+        )
+        if commit:
+            self._db.commit()
+            return self.get_enterprise_config(company_id)
+        self._db.flush()
+        return {"config_version": row.config_version, "persisted": True}
