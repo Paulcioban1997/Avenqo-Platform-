@@ -165,12 +165,14 @@ def get_account_settings(
 
     branding = OnboardingService(db).get_tenant_branding(tenant)
     ui_prefs = _parse_json_dict(user.ui_preferences)
-    stored_notif = ui_prefs.get("notifications") if isinstance(ui_prefs.get("notifications"), dict) else {}
+    raw_notif = ui_prefs.get("notifications")
+    stored_notif: dict[str, Any] = raw_notif if isinstance(raw_notif, dict) else {}
     notifications = {key: bool(stored_notif.get(key, default)) for key, default in DEFAULT_NOTIFICATIONS.items()}
 
     onboarding = db.scalar(select(CompanyOnboarding).where(CompanyOnboarding.company_id == tenant.company_id))
     draft = dict(onboarding.draft_payload or {}) if onboarding is not None else {}
-    stored_privacy = draft.get("privacy") if isinstance(draft.get("privacy"), dict) else {}
+    raw_privacy = draft.get("privacy")
+    stored_privacy: dict[str, Any] = raw_privacy if isinstance(raw_privacy, dict) else {}
     privacy = {
         "ai_access_datasets": bool(stored_privacy.get("ai_access_datasets", False)),
         "ai_access_documents": bool(stored_privacy.get("ai_access_documents", False)),
@@ -533,7 +535,7 @@ def export_company_data(
                 "name": getattr(d, "name", None),
                 "file_name": getattr(d, "original_filename", None),
                 "row_count": getattr(d, "row_count", None),
-                "created_at": d.created_at.isoformat() if getattr(d, "created_at", None) else None,
+                "created_at": d.uploaded_at.isoformat() if d.uploaded_at else None,
             }
             for d in datasets
         ],
