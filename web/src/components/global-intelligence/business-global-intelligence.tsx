@@ -31,7 +31,7 @@ import {
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { EarthGlobe, type EarthArc, type EarthMarker, type EarthPulse } from "./earth-globe";
+import { EarthGlobe, type EarthArc, type EarthFocusTarget, type EarthMarker, type EarthPulse } from "./earth-globe";
 import { UrbanSatelliteView } from "./urban-satellite-view";
 import { CompanyLocationModal, type CompanyLocationState } from "./company-location-modal";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
@@ -284,7 +284,9 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [notifications, setNotifications] = useState<GlobalActivityNotification[]>([]);
   const [pulses, setPulses] = useState<EarthPulse[]>([]);
-  const [zoomTarget, setZoomTarget] = useState<number | undefined>(undefined);
+  const [focusRequest, setFocusRequest] = useState<EarthFocusTarget | null>(null);
+  const focusSeqRef = useRef(0);
+  const lastInitialFocusSourceRef = useRef<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
@@ -292,6 +294,11 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const lastSeqIdRef = useRef<number | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+
+  const issueFocus = useCallback((latitude: number, longitude: number, zoom?: number) => {
+    focusSeqRef.current += 1;
+    setFocusRequest({ latitude, longitude, zoom, requestId: focusSeqRef.current });
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 30_000);
@@ -331,12 +338,25 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         }
 
         const nextMarkers = payload.markers ?? [];
+        const sourceFocusKey =
+          tab === "history"
+            ? `history:${payload.selected_dataset?.id || dsId || "none"}`
+            : `live:${connId || "all"}`;
+        const shouldFocusFirstMarker =
+          nextMarkers.length > 0 && lastInitialFocusSourceRef.current !== sourceFocusKey;
         setSelected((current) => {
           if (current && nextMarkers.some((m) => m.id === current.id)) {
             return nextMarkers.find((m) => m.id === current.id) ?? nextMarkers[0] ?? null;
           }
           return nextMarkers[0] ?? null;
         });
+        if (shouldFocusFirstMarker && tab === "history") {
+          lastInitialFocusSourceRef.current = sourceFocusKey;
+          issueFocus(nextMarkers[0].latitude, nextMarkers[0].longitude, 1);
+        } else if (shouldFocusFirstMarker && tab === "live") {
+          // Record key without hijacking continuous free rotation on the Live globe
+          lastInitialFocusSourceRef.current = sourceFocusKey;
+        }
       } catch {
         setError(
           t(
@@ -348,7 +368,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         setLoading(false);
       }
     },
-    [activeTab, page, period, selectedConnectorId, selectedDatasetId, t],
+    [activeTab, issueFocus, page, period, selectedConnectorId, selectedDatasetId, t],
   );
 
   useEffect(() => {
@@ -643,7 +663,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       amount: notif.amount !== null ? `${notif.amount.toFixed(2)} ${notif.currency}` : null,
     };
     setSelected(target);
-    setZoomTarget(0.84);
+    issueFocus(notif.latitude, notif.longitude, 0.84);
     setPulses((prev) =>
       [
         {
@@ -664,7 +684,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     setPreviousFocus((cur) => (cur && cur.id !== full.id ? cur : selected && selected.id !== full.id ? selected : null));
     setSelected(full);
     setUrbanMode(true);
-    setZoomTarget(0.82);
+    issueFocus(full.latitude, full.longitude, 0.82);
   };
 
   const handleLocationSaved = (saved: CompanyLocationState) => {
@@ -681,7 +701,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         layer: "sites",
       };
       setSelected(marker);
-      setZoomTarget(0.82);
+      issueFocus(saved.latitude, saved.longitude, 0.82);
     }
     void load({ nextPage: 1 });
   };
@@ -919,7 +939,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             onClick={() => {
               setSelected(previousFocus);
               setPreviousFocus(null);
-              setZoomTarget(1);
+              issueFocus(previousFocus.latitude, previousFocus.longitude, 1);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1 font-bold text-white"
           >
@@ -967,7 +987,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             markers={markers}
             arcs={data?.arcs ?? []}
             pulses={activeTab === "live" ? pulses : []}
-            focusTarget={selected ? { latitude: selected.latitude, longitude: selected.longitude, zoom: zoomTarget } : null}
+            focusTarget={focusRequest}
             showLegend
             ariaLabel={t("Planète interactive 3D AVENQO", "AVENQO 3D interactive planet")}
             emptyMessage={

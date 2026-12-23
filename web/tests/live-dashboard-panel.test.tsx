@@ -455,4 +455,36 @@ describe("LiveDashboardPanel (professional live BI + offline queue + 44 locales)
       expect(labels.LIVE.trim().length).toBeGreaterThan(1);
     }
   });
+
+  it("clearly distinguishes Paiements reçus from Encaisse bancaire confirmée in the financial funnel", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/live/dashboard")) {
+          return Response.json(
+            baseDashboard({
+              financial_lifecycle: {
+                operations_count: 14,
+                sales_recorded: 4200,
+                invoices_issued: 3500,
+                payment_authorized: 1000,
+                payment_received: 985,
+                confirmed_bank_settlement: 0,
+                refunds: 0,
+                expenses: 500,
+              },
+            }),
+          );
+        }
+        return Response.json({ source_state: { freshness: "SYNCED" }, markers: [] });
+      }),
+    );
+
+    render(<LiveDashboardPanel locale="fr" />);
+    expect(await screen.findByText("Paiements reçus")).toBeInTheDocument();
+    expect(screen.getByText("Encaisse bancaire confirmée")).toBeInTheDocument();
+    expect(screen.getByText(/985/)).toBeInTheDocument();
+    expect(screen.getByText(/événements de paiement transmis/i)).toBeInTheDocument();
+  });
 });

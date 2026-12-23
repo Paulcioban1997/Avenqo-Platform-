@@ -7,21 +7,27 @@ const apiFetch = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api-request", () => ({ apiFetch }));
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
+const capturedFocusTargets: Array<unknown> = [];
+
 vi.mock("@/components/global-intelligence/earth-globe", () => ({
-  EarthGlobe: ({ markers, onSelect, emptyMessage }: {
+  EarthGlobe: ({ markers, onSelect, emptyMessage, focusTarget }: {
     markers: Array<{ id: string; name: string }>;
     onSelect?: (marker: unknown) => void;
     emptyMessage: string;
-  }) => (
-    <div data-testid="test-earth-globe" aria-label="Test globe">
-      {markers.length === 0 && <p>{emptyMessage}</p>}
-      {markers.map((marker) => (
-        <button key={marker.id} type="button" onClick={() => onSelect?.(marker)}>
-          {marker.name}
-        </button>
-      ))}
-    </div>
-  ),
+    focusTarget?: unknown;
+  }) => {
+    capturedFocusTargets.push(focusTarget ?? null);
+    return (
+      <div data-testid="test-earth-globe" aria-label="Test globe">
+        {markers.length === 0 && <p>{emptyMessage}</p>}
+        {markers.map((marker) => (
+          <button key={marker.id} type="button" onClick={() => onSelect?.(marker)}>
+            {marker.name}
+          </button>
+        ))}
+      </div>
+    );
+  },
 }));
 vi.mock("@/components/global-intelligence/urban-satellite-view", () => ({
   UrbanSatelliteView: ({ city, country, onBackToWorld }: {
@@ -39,6 +45,7 @@ vi.mock("@/components/global-intelligence/urban-satellite-view", () => ({
 describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    capturedFocusTargets.length = 0;
   });
 
   it("renders exactly two tabs, no second TenantActivityMap, and exclusive dataset selector", async () => {
@@ -240,5 +247,7 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
     expect(screen.getByText("1 lignes")).toBeInTheDocument();
     const paymentsCard = screen.getByText("Paiements confirmés").closest("div")?.parentElement;
     expect(paymentsCard).toHaveTextContent("1");
+    // Incoming SSE activity must NEVER hijack the globe camera / re-issue focusTarget
+    expect(capturedFocusTargets.every((target) => target === null)).toBe(true);
   });
 });
