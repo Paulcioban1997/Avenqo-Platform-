@@ -103,10 +103,10 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
 
     render(<BusinessGlobalIntelligence />);
 
-    const tabs = await screen.findAllByRole("tab");
-    expect(tabs).toHaveLength(2);
-    expect(screen.getByRole("tab", { name: "Données historiques" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Données en temps réel" })).toHaveAttribute("aria-selected", "false");
+    const historyTab = await screen.findByTestId("global-tab-history");
+    const liveTab = screen.getByTestId("global-tab-live");
+    expect(historyTab).toHaveAttribute("aria-pressed", "true");
+    expect(liveTab).toHaveAttribute("aria-pressed", "false");
 
     // Second redundant map is permanently deleted
     expect(screen.queryByLabelText("Carte interactive des activités autorisées")).not.toBeInTheDocument();
@@ -137,7 +137,7 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
     });
 
     render(<BusinessGlobalIntelligence />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Données en temps réel" }));
+    fireEvent.click(await screen.findByTestId("global-tab-live"));
     expect(await screen.findByTestId("live-honest-banner")).toHaveTextContent(/Aucun flux temps réel connecté/);
   });
 

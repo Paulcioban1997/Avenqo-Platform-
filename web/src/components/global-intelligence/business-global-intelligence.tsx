@@ -688,11 +688,11 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       {/* EXACTLY TWO TABS: Données historiques | Données en temps réel */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#07152a]">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1 dark:border-cyan-400/20 dark:bg-[#040d1b]" role="tablist" aria-label={t("Mode des données globales", "Global data mode")}>
+          <div className="inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1 dark:border-cyan-400/20 dark:bg-[#040d1b]" role="group" aria-label={t("Mode des données globales", "Global data mode")}>
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === "history"}
+              data-testid="global-tab-history"
+              aria-pressed={activeTab === "history"}
               onClick={() => {
                 setActiveTab("history");
                 setUrbanMode(false);
@@ -710,8 +710,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === "live"}
+              data-testid="global-tab-live"
+              aria-pressed={activeTab === "live"}
               onClick={() => {
                 setActiveTab("live");
                 setUrbanMode(false);
@@ -1264,8 +1264,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         {/* Server pagination */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs dark:border-white/10">
-            <span className="text-slate-500 dark:text-slate-400">
-              {t("Page", "Page")} {page} / {totalPages}
+            <span className="text-slate-500 dark:text-slate-400 font-mono">
+              {page} / {totalPages}
             </span>
             <div className="flex items-center gap-2">
               <button
