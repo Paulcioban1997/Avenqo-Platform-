@@ -67,9 +67,9 @@ describe("CosmicSignupWizard (8 steps)", () => {
     );
   });
 
-  it("navigates all 8 steps, preserves state, removes team size, and allows optional subsector", async () => {
+  it("navigates all 9 steps, preserves state, removes team size, configures company, and allows optional subsector", async () => {
     render(<CosmicSignupWizard />);
-    expect(await screen.findByText(/Étape 1 sur 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 1 sur 9/)).toBeInTheDocument();
 
     // No manual team size field anywhere
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
@@ -83,44 +83,50 @@ describe("CosmicSignupWizard (8 steps)", () => {
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 2: Identity
-    expect(await screen.findByText(/Étape 2 sur 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 2 sur 9/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Dénomination légale"), { target: { value: "Transport Nord Inc." } });
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 3: Location (no ISO input)
-    expect(await screen.findByText(/Étape 3 sur 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 3 sur 9/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Ville"), { target: { value: "Montréal" } });
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 4: Sector required, Subsector optional ("Non précisé")
-    expect(await screen.findByText(/Étape 4 sur 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 4 sur 9/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Secteur d'activité"), { target: { value: "transport" } });
     expect(await screen.findByText("Non précisé")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
-    // Step 5: Plans (still no manual team size)
-    expect(await screen.findByText(/Étape 5 sur 8/)).toBeInTheDocument();
+    // Step 5: Enterprise Configuration Engine
+    expect(await screen.findByText(/Étape 5 sur 9/)).toBeInTheDocument();
+    expect(screen.getByTestId("enterprise-config-summary")).toBeInTheDocument();
+    expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("signup-next-btn"));
+
+    // Step 6: Plans (still no manual team size)
+    expect(await screen.findByText(/Étape 6 sur 9/)).toBeInTheDocument();
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("1 à 3 utilisateurs inclus")).toBeInTheDocument());
     expect(screen.getByText("1 à 10 utilisateurs inclus")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
-    // Step 6: Modules
-    expect(await screen.findByText(/Étape 6 sur 8/)).toBeInTheDocument();
+    // Step 7: Modules
+    expect(await screen.findByText(/Étape 7 sur 9/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
-    // Step 7: Data connection optional skip
-    expect(await screen.findByText(/Étape 7 sur 8/)).toBeInTheDocument();
+    // Step 8: Data connection optional skip
+    expect(await screen.findByText(/Étape 8 sur 9/)).toBeInTheDocument();
     expect(screen.getByText("Terminer cette étape plus tard")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
-    // Step 8: Summary preserves previous inputs
-    expect(await screen.findByText(/Étape 8 sur 8/)).toBeInTheDocument();
+    // Step 9: Summary preserves previous inputs
+    expect(await screen.findByText(/Étape 9 sur 9/)).toBeInTheDocument();
     expect(screen.getByText(/Transport Nord Inc\./)).toBeInTheDocument();
     expect(screen.getByTestId("signup-activate-btn")).toBeInTheDocument();
 
     // Back preserves state
     fireEvent.click(screen.getByRole("button", { name: "Précédent" }));
-    expect(await screen.findByText(/Étape 7 sur 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 8 sur 9/)).toBeInTheDocument();
   });
 });

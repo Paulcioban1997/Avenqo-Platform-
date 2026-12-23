@@ -45,6 +45,8 @@ from backend.app.models.base import (
 from backend.app.models.billing import AICreditPackOffer, AICreditPurchase, BillingAccount, BillingInvoice, BillingTestDocument, EnterpriseQuote, StripeWebhookEvent
 from backend.app.models.billing_addon import BillingAddon
 from backend.app.models.sector_engine import (
+    CompanyEnterpriseConfigAudit,
+    CompanyEnterpriseConfiguration,
     CompanyOrgPosition,
     CompanySectorConfiguration,
     PharmacyInventoryItem,

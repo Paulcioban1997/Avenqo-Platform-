@@ -16,6 +16,7 @@ import {
   Layers,
   LoaderCircle,
   MapPin,
+  Network,
   ShieldCheck,
   Sparkles,
   Upload,
@@ -69,6 +70,11 @@ interface WizardDraft {
   geoSource: string;
   sectorCode: string;
   subsectorCode: string;
+  orgStructure: "solo" | "team_manager" | "hierarchical_departments" | "multidivisional";
+  departments: string[];
+  siteOrganization: "single_site" | "multi_site" | "international";
+  workMode: "onsite" | "remote" | "hybrid_mobile";
+  deferredSetup: boolean;
   planCode: string;
   interval: "month" | "year";
   selectedModules: string[];
@@ -104,6 +110,46 @@ const COUNTRY_OPTIONS = [
 ];
 
 const CURRENCY_OPTIONS = ["CAD", "USD", "EUR", "GBP", "CHF", "RON", "BRL", "JPY", "AUD"];
+
+const ORG_STRUCTURES: Array<{ id: WizardDraft["orgStructure"]; labelFr: string; labelEn: string }> = [
+  { id: "solo", labelFr: "Travailleur indépendant", labelEn: "Solo operator" },
+  { id: "team_manager", labelFr: "Équipe avec un responsable", labelEn: "Team with a manager" },
+  { id: "hierarchical_departments", labelFr: "Structure hiérarchique avec départements", labelEn: "Hierarchical structure with departments" },
+  { id: "multidivisional", labelFr: "Organisation multidivisionnelle", labelEn: "Multidivisional organization" },
+];
+
+const DEPARTMENTS: Array<{ id: string; labelFr: string; labelEn: string }> = [
+  { id: "executive", labelFr: "Direction générale", labelEn: "Executive management" },
+  { id: "operations", labelFr: "Opérations", labelEn: "Operations" },
+  { id: "finance", labelFr: "Comptabilité & finances", labelEn: "Accounting & finance" },
+  { id: "hr", labelFr: "Ressources humaines", labelEn: "Human resources" },
+  { id: "sales_marketing", labelFr: "Ventes & marketing", labelEn: "Sales & marketing" },
+  { id: "customer_service", labelFr: "Service à la clientèle", labelEn: "Customer service" },
+  { id: "logistics", labelFr: "Logistique", labelEn: "Logistics" },
+  { id: "it", labelFr: "Informatique", labelEn: "Information technology" },
+];
+
+const SITE_ORGS: Array<{ id: WizardDraft["siteOrganization"]; labelFr: string; labelEn: string }> = [
+  { id: "single_site", labelFr: "Établissement unique", labelEn: "Single location" },
+  { id: "multi_site", labelFr: "Plusieurs établissements", labelEn: "Multiple locations" },
+  { id: "international", labelFr: "Organisation internationale", labelEn: "International organization" },
+];
+
+const WORK_MODES: Array<{ id: WizardDraft["workMode"]; labelFr: string; labelEn: string }> = [
+  { id: "onsite", labelFr: "Sur place", labelEn: "On-site" },
+  { id: "remote", labelFr: "À distance", labelEn: "Remote" },
+  { id: "hybrid_mobile", labelFr: "Hybride ou mobile", labelEn: "Hybrid or mobile" },
+];
+
+const SECTOR_DEFAULT_DEPTS: Record<string, string[]> = {
+  transport: ["executive", "operations", "finance", "logistics"],
+  delivery_courier: ["executive", "operations", "logistics", "customer_service"],
+  pharmacy: ["executive", "operations", "finance", "hr"],
+  retail: ["executive", "operations", "sales_marketing", "finance"],
+  construction: ["executive", "operations", "finance", "logistics"],
+  restaurant: ["executive", "operations", "finance", "hr"],
+  it_services: ["executive", "operations", "it", "sales_marketing"],
+};
 
 const DATA_SOURCE_CHOICES = [
   { id: "csv", labelFr: "Importer des fichiers CSV / Excel / JSON", labelEn: "Import CSV / Excel / JSON files" },
@@ -179,6 +225,11 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
     geoSource: "",
     sectorCode: "",
     subsectorCode: "",
+    orgStructure: "hierarchical_departments",
+    departments: ["executive", "operations", "finance", "logistics"],
+    siteOrganization: "single_site",
+    workMode: "hybrid_mobile",
+    deferredSetup: false,
     planCode: "professional",
     interval: "month",
     selectedModules: [],
@@ -211,10 +262,11 @@ export function CosmicSignupWizard() {
       { id: 2, label: t("Identité", "Identity"), icon: Building2 },
       { id: 3, label: t("Localisation", "Location"), icon: MapPin },
       { id: 4, label: t("Secteur", "Sector"), icon: Globe2 },
-      { id: 5, label: t("Abonnement", "Plan"), icon: Sparkles },
-      { id: 6, label: t("Modules", "Modules"), icon: Layers },
-      { id: 7, label: t("Données", "Data"), icon: Database },
-      { id: 8, label: t("Activation", "Activate"), icon: ShieldCheck },
+      { id: 5, label: t("Entreprise", "Company setup"), icon: Network },
+      { id: 6, label: t("Abonnement", "Plan"), icon: Sparkles },
+      { id: 7, label: t("Modules", "Modules"), icon: Layers },
+      { id: 8, label: t("Données", "Data"), icon: Database },
+      { id: 9, label: t("Activation", "Activate"), icon: ShieldCheck },
     ],
     [isFr],
   );
@@ -415,14 +467,18 @@ export function CosmicSignupWizard() {
         return t("Choisissez votre secteur d'activité.", "Choose your business sector.");
       }
     } else if (current === 5) {
+      if (!draft.deferredSetup && draft.orgStructure === "hierarchical_departments" && draft.departments.length === 0) {
+        return t("Sélectionnez au moins un département ou reportez ce réglage.", "Select at least one department or defer this setup.");
+      }
+    } else if (current === 6) {
       if (!draft.planCode) {
         return t("Choisissez un abonnement.", "Choose a subscription plan.");
       }
-    } else if (current === 6) {
+    } else if (current === 7) {
       if (maxModules !== null && draft.selectedModules.length > maxModules) {
         return t(`Maximum ${maxModules} modules pour ce forfait.`, `Maximum ${maxModules} modules for this plan.`);
       }
-    } else if (current === 8) {
+    } else if (current === 9) {
       if (!draft.trialTermsAccepted) {
         return t(
           "Veuillez accepter les conditions d'essai gratuit de 7 jours et de traitement des données.",
@@ -440,12 +496,18 @@ export function CosmicSignupWizard() {
       return;
     }
     setError("");
-    // Pre-suggest sector modules when entering step 6 with empty selection
-    if (step === 5 && draft.selectedModules.length === 0 && recommendedModules.length > 0) {
+    if (step === 4 && draft.sectorCode) {
+      const preset = SECTOR_DEFAULT_DEPTS[draft.sectorCode];
+      if (preset) {
+        setDraft((prev) => ({ ...prev, departments: preset }));
+      }
+    }
+    // Pre-suggest sector modules when entering step 7 with empty selection
+    if (step === 6 && draft.selectedModules.length === 0 && recommendedModules.length > 0) {
       const cap = maxModules ?? recommendedModules.length;
       setDraft((prev) => ({ ...prev, selectedModules: recommendedModules.slice(0, cap) }));
     }
-    setStep((cur) => Math.min(8, cur + 1));
+    setStep((cur) => Math.min(9, cur + 1));
   };
 
   const prev = () => {
@@ -454,7 +516,7 @@ export function CosmicSignupWizard() {
   };
 
   const submit = async () => {
-    const issue = validateStep(8);
+    const issue = validateStep(9);
     if (issue) {
       setError(issue);
       return;
@@ -488,6 +550,13 @@ export function CosmicSignupWizard() {
         current_tools: draft.dataIntent !== "later" ? [draft.dataIntent] : [],
         company_logo_data_url: draft.logoDataUrl || null,
         trial_terms_accepted: draft.trialTermsAccepted,
+        enterprise_config: {
+          org_structure: draft.orgStructure,
+          departments: draft.departments,
+          site_organization: draft.siteOrganization,
+          work_mode: draft.workMode,
+          deferred_setup: draft.deferredSetup,
+        },
       };
       const res = await fetch("/api/auth/register", {
         method: "POST",
@@ -518,7 +587,7 @@ export function CosmicSignupWizard() {
     }
   };
 
-  const progressPct = Math.round((step / 8) * 100);
+  const progressPct = Math.round((step / 9) * 100);
   const pwScore = passwordScore(draft.password);
 
   if (successMsg) {
@@ -561,7 +630,9 @@ export function CosmicSignupWizard() {
           </span>
         </Link>
         <div className="flex items-center gap-2">
-          <RegionLanguageSelector />
+          <div className="rounded-xl border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-white dark:border-white/15 dark:bg-white/10">
+            <RegionLanguageSelector appearance="app" />
+          </div>
           <ThemeToggle />
           <Link
             href="/login"
@@ -579,13 +650,13 @@ export function CosmicSignupWizard() {
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-blue-100/75">
             {t(
-              `Étape ${step} sur 8 · ${steps[step - 1].label}`,
-              `Step ${step} of 8 · ${steps[step - 1].label}`,
+              `Étape ${step} sur 9 · ${steps[step - 1].label}`,
+              `Step ${step} of 9 · ${steps[step - 1].label}`,
             )}
           </p>
         </div>
 
-        {/* Interactive 8-Step Progress Bar */}
+        {/* Interactive 9-Step Progress Bar */}
         <nav aria-label={t("Progression de l'inscription", "Signup progress")} className="mb-6">
           <div className="mb-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
             <div
@@ -593,7 +664,7 @@ export function CosmicSignupWizard() {
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <ol className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+          <ol className="grid grid-cols-3 gap-2 sm:grid-cols-9">
             {steps.map((st) => {
               const Icon = st.icon;
               const done = st.id < step;
@@ -973,11 +1044,183 @@ export function CosmicSignupWizard() {
             </div>
           )}
 
-          {/* STEP 5 — Subscription Plan (NO manual team size field!) */}
+          {/* STEP 5 — Enterprise Configuration Engine (exact founder mockup) */}
           {step === 5 && (
             <div className="space-y-5">
+              <div>
+                <h2 className="text-lg font-extrabold">{t("5. Configurez votre entreprise", "5. Configure your company")}</h2>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t(
+                    "Personnalisez votre environnement selon votre organisation. Aucun droit sensible n'est accordé automatiquement sans votre validation.",
+                    "Customize your workspace to match your organization. No sensitive permissions are automatically granted without your approval.",
+                  )}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold">{t("Structure organisationnelle", "Organizational structure")}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {ORG_STRUCTURES.map((opt) => {
+                    const checked = draft.orgStructure === opt.id;
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+                          checked
+                            ? "border-cyan-400 bg-cyan-500/15 text-cyan-800 dark:text-cyan-100"
+                            : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="orgStructure"
+                          checked={checked}
+                          onChange={() => update("orgStructure", opt.id)}
+                          className="accent-cyan-500"
+                        />
+                        <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold">{t("Départements de votre entreprise", "Company departments")}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {DEPARTMENTS.map((dept) => {
+                    const checked = draft.departments.includes(dept.id);
+                    return (
+                      <label
+                        key={dept.id}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+                          checked
+                            ? "border-cyan-400 bg-cyan-500/15 text-cyan-800 dark:text-cyan-100"
+                            : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              departments: checked
+                                ? prev.departments.filter((d) => d !== dept.id)
+                                : [...prev.departments, dept.id],
+                            }))
+                          }
+                          className="accent-cyan-500"
+                        />
+                        <span>{isFr ? dept.labelFr : dept.labelEn}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <p className="text-xs font-bold">{t("Organisation des établissements", "Location organization")}</p>
+                  <div className="space-y-2">
+                    {SITE_ORGS.map((opt) => {
+                      const checked = draft.siteOrganization === opt.id;
+                      return (
+                        <label
+                          key={opt.id}
+                          className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                            checked
+                              ? "border-cyan-400 bg-cyan-500/15 text-cyan-800 dark:text-cyan-100"
+                              : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="siteOrganization"
+                            checked={checked}
+                            onChange={() => update("siteOrganization", opt.id)}
+                            className="accent-cyan-500"
+                          />
+                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold">{t("Mode de travail", "Work mode")}</p>
+                  <div className="space-y-2">
+                    {WORK_MODES.map((opt) => {
+                      const checked = draft.workMode === opt.id;
+                      return (
+                        <label
+                          key={opt.id}
+                          className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                            checked
+                              ? "border-cyan-400 bg-cyan-500/15 text-cyan-800 dark:text-cyan-100"
+                              : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="workMode"
+                            checked={checked}
+                            onChange={() => update("workMode", opt.id)}
+                            className="accent-cyan-500"
+                          />
+                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-white/10 dark:bg-white/[0.03]">
+                <input
+                  type="checkbox"
+                  checked={draft.deferredSetup}
+                  onChange={(e) => update("deferredSetup", e.target.checked)}
+                  className="mt-0.5 accent-cyan-500"
+                />
+                <span>
+                  {t(
+                    "Reporter les réglages non essentiels (postes, divisions, circuits d'approbation) après l'inscription.",
+                    "Defer non-essential settings (positions, divisions, approval workflows) until after signup.",
+                  )}
+                </span>
+              </label>
+
+              <div
+                data-testid="enterprise-config-summary"
+                className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-xs"
+              >
+                <p className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-200">
+                  <CheckCircle2 size={15} />
+                  {t("Configuration personnalisée", "Custom configuration")}
+                </p>
+                <p className="mt-1 text-slate-700 dark:text-slate-200">
+                  {t(
+                    `${draft.departments.length} département(s) sélectionné(s) · ${ORG_STRUCTURES.find((o) => o.id === draft.orgStructure)?.labelFr ?? draft.orgStructure}`,
+                    `${draft.departments.length} department(s) selected · ${ORG_STRUCTURES.find((o) => o.id === draft.orgStructure)?.labelEn ?? draft.orgStructure}`,
+                  )}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {t(
+                    "Les capacités finales respecteront votre abonnement (aucune taille d'équipe manuelle requise).",
+                    "Final capacities strictly follow your subscription plan (no manual team size required).",
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 6 — Subscription Plan (NO manual team size field!) */}
+          {step === 6 && (
+            <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-extrabold">{t("5. Choix de l'abonnement", "5. Choose your plan")}</h2>
+                <h2 className="text-lg font-extrabold">{t("6. Choix de l'abonnement", "6. Choose your plan")}</h2>
                 <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group">
                   <button
                     type="button"
@@ -1049,11 +1292,11 @@ export function CosmicSignupWizard() {
             </div>
           )}
 
-          {/* STEP 6 — Module Customization */}
-          {step === 6 && (
+          {/* STEP 7 — Module Customization */}
+          {step === 7 && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-extrabold">{t("6. Configuration des modules", "6. Module selection")}</h2>
+                <h2 className="text-lg font-extrabold">{t("7. Configuration des modules", "7. Module selection")}</h2>
                 <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 text-xs font-extrabold text-cyan-700 dark:text-cyan-200">
                   {draft.selectedModules.length} / {maxModules ?? "∞"}
                 </span>
@@ -1099,10 +1342,10 @@ export function CosmicSignupWizard() {
             </div>
           )}
 
-          {/* STEP 7 — Connect Data or Skip for Later */}
-          {step === 7 && (
+          {/* STEP 8 — Connect Data or Skip for Later */}
+          {step === 8 && (
             <div className="space-y-4">
-              <h2 className="text-lg font-extrabold">{t("7. Connexion des données", "7. Connect data")}</h2>
+              <h2 className="text-lg font-extrabold">{t("8. Connexion des données", "8. Connect data")}</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {t(
                   "Choisissez comment vous prévoyez alimenter votre espace. Vous pouvez terminer cette étape plus tard sans bloquer l'activation.",
@@ -1132,10 +1375,10 @@ export function CosmicSignupWizard() {
             </div>
           )}
 
-          {/* STEP 8 — Summary & 7-Day Free Trial Activation */}
-          {step === 8 && (
+          {/* STEP 9 — Summary & 7-Day Free Trial Activation */}
+          {step === 9 && (
             <div className="space-y-5">
-              <h2 className="text-lg font-extrabold">{t("8. Récapitulatif et activation", "8. Summary and activation")}</h2>
+              <h2 className="text-lg font-extrabold">{t("9. Récapitulatif et activation", "9. Summary and activation")}</h2>
               <dl className="grid gap-3 rounded-2xl border border-cyan-400/20 bg-slate-50 p-4 text-xs dark:bg-[#0c1d38] sm:grid-cols-2">
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Compte", "Account")}</dt>
@@ -1154,6 +1397,12 @@ export function CosmicSignupWizard() {
                   <dd className="mt-0.5 font-bold">
                     {companySectorLabel(draft.sectorCode, locale)}
                     {draft.subsectorCode ? ` · ${draft.subsectorCode}` : ` · ${t("Non précisé", "Not specified")}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">{t("Structure entreprise", "Company setup")}</dt>
+                  <dd className="mt-0.5 font-bold">
+                    {ORG_STRUCTURES.find((o) => o.id === draft.orgStructure)?.[isFr ? "labelFr" : "labelEn"]} · {draft.departments.length} {t("département(s)", "dept(s)")}
                   </dd>
                 </div>
                 <div>
@@ -1205,7 +1454,7 @@ export function CosmicSignupWizard() {
               {t("Précédent", "Back")}
             </button>
 
-            {step < 8 ? (
+            {step < 9 ? (
               <button
                 type="button"
                 onClick={next}

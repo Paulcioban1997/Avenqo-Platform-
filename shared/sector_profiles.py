@@ -495,6 +495,36 @@ SECTOR_PROFILES: tuple[SectorProfile, ...] = (
         ),
     ),
     SectorProfile(
+        id="pharmacy",
+        name_fr="Pharmacies & Laboratoires",
+        name_en="Pharmacies & Laboratories",
+        description_fr="Officines, laboratoires de préparation et gestion administrative sécurisée des stocks et ordonnances (prototype synthétique).",
+        description_en="Retail pharmacies, compounding labs, and secure administrative inventory & prescription queue workflows (synthetic prototype).",
+        icon_name="Pill",
+        recommended_modules=("ocr", "accounting", "crm", "retail"),
+        use_cases_fr=(
+            "Inventaire par lot et comptage assisté avec confirmation humaine obligatoire",
+            "Suivi administratif de la file de préparation des ordonnances",
+            "Traçabilité documentaire et rapprochement des factures fournisseurs",
+        ),
+        use_cases_en=(
+            "Lot inventory and assisted count review with mandatory human confirmation",
+            "Administrative tracking of prescription preparation queues",
+            "Document traceability and supplier invoice reconciliation",
+        ),
+        workflow_templates=("pharmacy_lot_count_review", "pharmacy_admin_prep_queue", "pharmacy_supplier_invoice_ocr"),
+        integration_prerequisites=("POS pharmacie autorisé", "QuickBooks / Xero"),
+        regulatory_constraints_fr="Prototype strictement synthétique et administratif. Aucun diagnostic, choix de médicament, calcul de posologie ni autorisation automatique de délivrance.",
+        regulatory_constraints_en="Strictly synthetic administrative prototype. No diagnosis, drug selection, dosage calculation, or automatic dispensing authorization.",
+        feature_availability="beta",
+        demo_steps=(
+            DemoStep(1, "Réception lot synthétique", "Synthetic Lot Intake", "Ajout d'un article synthétique dans l'inventaire", "Synthetic item added to lot inventory", "retail", "Lot LOT-SYN-01 (42 unités)", "Article enregistré en file de vérification", "Données synthétiques"),
+            DemoStep(2, "Proposition comptage assisté", "Assisted Count Proposal", "Une proposition de comptage est soumise à revue humaine", "Assisted count proposal submitted for human review", "ocr", "Proposition : 40 unités", "Statut : en attente de confirmation humaine", "Validation requise"),
+            DemoStep(3, "File administrative ordonnances", "Admin Prescription Queue", "Dossier synthétique classé en attente du pharmacien", "Synthetic file queued pending pharmacist review", "crm", "RX-SYN-001", "Aucun diagnostic ni délivrance automatique", "Revue pharmacien"),
+            DemoStep(4, "Confirmation pharmacien habilité", "Licensed Pharmacist Confirmation", "Validation explicite enregistrée avec piste d'audit", "Explicit confirmation logged with audit trail", "central_ai", "Approbation manuelle", "Traçabilité complète préservée", "Conforme"),
+        ),
+    ),
+    SectorProfile(
         id="other_custom",
         name_fr="Autre secteur d'activité",
         name_en="Other Custom Sector",
@@ -532,3 +562,171 @@ SECTOR_PROFILES_BY_ID = {profile.id: profile for profile in SECTOR_PROFILES}
 def get_sector_profile(sector_id: str) -> SectorProfile:
     """Retrieve sector profile or fallback to other_custom."""
     return SECTOR_PROFILES_BY_ID.get(sector_id, SECTOR_PROFILES_BY_ID["other_custom"])
+
+
+# ---------------------------------------------------------------------------
+# Phase 5A: Unified Sector Template Engine (evolves SECTOR_PROFILES without
+# creating a competing catalog; integrates COMPANY_SECTORS + subsectors +
+# adaptive_business_engine blueprints).
+# ---------------------------------------------------------------------------
+
+TEMPLATE_ENGINE_VERSION = "v1"
+
+DEPARTMENT_OPTIONS: tuple[dict[str, str], ...] = (
+    {"code": "executive", "label_fr": "Direction générale", "label_en": "Executive management"},
+    {"code": "operations", "label_fr": "Opérations", "label_en": "Operations"},
+    {"code": "finance", "label_fr": "Comptabilité & finances", "label_en": "Accounting & finance"},
+    {"code": "hr", "label_fr": "Ressources humaines", "label_en": "Human resources"},
+    {"code": "sales_marketing", "label_fr": "Ventes & marketing", "label_en": "Sales & marketing"},
+    {"code": "customer_service", "label_fr": "Service à la clientèle", "label_en": "Customer service"},
+    {"code": "logistics", "label_fr": "Logistique", "label_en": "Logistics"},
+    {"code": "it", "label_fr": "Informatique", "label_en": "Information technology"},
+)
+
+ORG_STRUCTURE_OPTIONS: tuple[dict[str, str], ...] = (
+    {"code": "solo", "label_fr": "Travailleur indépendant", "label_en": "Solo operator"},
+    {"code": "team_manager", "label_fr": "Équipe avec un responsable", "label_en": "Team with manager"},
+    {"code": "hierarchical_departments", "label_fr": "Structure hiérarchique avec départements", "label_en": "Hierarchical departments"},
+    {"code": "multidivisional", "label_fr": "Organisation multidivisionnelle", "label_en": "Multidivisional organization"},
+)
+
+SITE_ORGANIZATION_OPTIONS: tuple[dict[str, str], ...] = (
+    {"code": "single_site", "label_fr": "Établissement unique", "label_en": "Single location"},
+    {"code": "multi_site", "label_fr": "Plusieurs établissements", "label_en": "Multiple locations"},
+    {"code": "international", "label_fr": "Organisation internationale", "label_en": "International organization"},
+)
+
+WORK_MODE_OPTIONS: tuple[dict[str, str], ...] = (
+    {"code": "onsite", "label_fr": "Sur place", "label_en": "On-site"},
+    {"code": "remote", "label_fr": "À distance", "label_en": "Remote"},
+    {"code": "hybrid_mobile", "label_fr": "Hybride ou mobile", "label_en": "Hybrid or mobile"},
+)
+
+_SECTOR_DEFAULT_DEPARTMENTS: dict[str, tuple[str, ...]] = {
+    "transport": ("executive", "operations", "finance", "logistics"),
+    "delivery_courier": ("executive", "operations", "logistics", "customer_service"),
+    "pharmacy": ("executive", "operations", "finance", "hr"),
+    "retail": ("executive", "operations", "sales_marketing", "finance"),
+    "restaurant": ("executive", "operations", "finance", "hr"),
+    "construction": ("executive", "operations", "finance", "logistics"),
+    "medical": ("executive", "operations", "customer_service", "finance"),
+    "auto": ("executive", "operations", "customer_service", "finance"),
+    "manufacturing": ("executive", "operations", "logistics", "finance"),
+    "hospitality": ("executive", "operations", "customer_service", "hr"),
+    "it_services": ("executive", "operations", "it", "sales_marketing"),
+}
+
+_SECTOR_DEFAULT_WORK_MODE: dict[str, str] = {
+    "transport": "hybrid_mobile",
+    "delivery_courier": "hybrid_mobile",
+    "construction": "hybrid_mobile",
+    "pharmacy": "onsite",
+    "retail": "onsite",
+    "restaurant": "onsite",
+    "auto": "onsite",
+    "manufacturing": "onsite",
+    "it_services": "remote",
+    "consulting": "hybrid_mobile",
+}
+
+_SECTOR_DOCUMENTS: dict[str, tuple[str, ...]] = {
+    "transport": ("BOL", "POD", "Feuille de route", "Facture transport", "Relevé ELD (lecture seule)"),
+    "delivery_courier": ("POD signé", "Bordereau d'expédition", "Facture client"),
+    "pharmacy": ("Bon de livraison fournisseur", "Journal d'inventaire lot (synthétique)", "Facture officine"),
+    "retail": ("Facture — copie client", "Facture — copie détaillant", "Relevé de transaction", "Note de crédit"),
+    "construction": ("Bon de commande", "Devis chantier", "Décompte progressif", "Facture fournisseur"),
+    "restaurant": ("Reçu de caisse", "Relevé de transaction", "Facture fournisseur"),
+    "auto": ("Ordre de réparation", "Devis signé", "Facture client & pièces"),
+}
+
+_SECTOR_KPI_FORMULAS: dict[str, tuple[dict[str, str], ...]] = {
+    "transport": (
+        {"key": "on_time_rate", "label": "Livraisons à l'heure", "formula": "livraisons_a_lheure / total_livraisons", "source": "transport_dispatches"},
+        {"key": "stale_eld_count", "label": "ELD à vérifier (>15 min)", "formula": "count(synced_at < now - 15m)", "source": "transport_eld_snapshots"},
+        {"key": "pod_reconciled", "label": "BOL/POD rapprochés", "formula": "count(accounting_reconciled = true)", "source": "transport_documents"},
+    ),
+    "pharmacy": (
+        {"key": "pending_vision_counts", "label": "Comptages à valider", "formula": "count(vision_count_status = 'pending_human_review')", "source": "pharmacy_inventory_items"},
+        {"key": "pharmacist_queue", "label": "En attente pharmacien", "formula": "count(workflow_stage = 'pharmacist_review_required')", "source": "pharmacy_prep_tasks"},
+    ),
+    "retail": (
+        {"key": "net_sales", "label": "Ventes nettes", "formula": "sum(total_minor - refunded_minor)", "source": "commercial_sales"},
+        {"key": "avg_basket", "label": "Panier moyen", "formula": "net_sales / count(sales)", "source": "commercial_sales"},
+    ),
+    "construction": (
+        {"key": "active_sites", "label": "Chantiers actifs", "formula": "count(status = 'active')", "source": "company_sector_configurations"},
+        {"key": "po_pending", "label": "Bons de commande à valider", "formula": "count(approval = 'pending')", "source": "accounting_transactions"},
+    ),
+}
+
+
+def build_sector_template(sector_code: str) -> dict[str, Any]:
+    """Return a versioned, enriched sector template combining SECTOR_PROFILES + blueprints."""
+    from shared.adaptive_business_engine import get_sector_blueprint
+    from shared.company_sectors import COMPANY_SECTORS
+    from shared.company_subsectors import COMPANY_SUBSECTORS
+
+    code = (sector_code or "custom").strip().lower()
+    bp = get_sector_blueprint(code)
+    sector_meta = next((s for s in COMPANY_SECTORS if s.code == code), None)
+    profile_id = sector_meta.engine_sector if sector_meta else "other_custom"
+    profile = get_sector_profile(code if code in SECTOR_PROFILES_BY_ID else profile_id)
+    subsectors = [
+        {"code": sub.code, "label_fr": sub.labels.get("fr", sub.code), "label_en": sub.labels.get("en", sub.code)}
+        for sub in COMPANY_SUBSECTORS
+        if sub.sector_code == code
+    ]
+    kpis_detailed = list(
+        _SECTOR_KPI_FORMULAS.get(
+            code,
+            tuple(
+                {"key": f"kpi_{i+1}", "label": k, "formula": "agregat_autorise_tenant", "source": "canonical_engine"}
+                for i, k in enumerate(bp.kpis)
+            ),
+        )
+    )
+    return {
+        "template_id": f"tpl.{code}.{TEMPLATE_ENGINE_VERSION}",
+        "version": TEMPLATE_ENGINE_VERSION,
+        "sector_code": code,
+        "name_fr": profile.name_fr,
+        "name_en": profile.name_en,
+        "description_fr": profile.description_fr,
+        "description_en": profile.description_en,
+        "icon_name": profile.icon_name,
+        "subsectors": subsectors,
+        "recommended_modules": list(sector_meta.recommended_modules if sector_meta else profile.recommended_modules),
+        "implemented_functions": list(bp.features),
+        "roles_hierarchy": [
+            {"title": title, "level": idx + 1, "auto_escalate_rbac": False}
+            for idx, title in enumerate(bp.positions)
+        ],
+        "permission_templates": list(bp.permissions),
+        "kpi_definitions": kpis_detailed,
+        "verified_connectors": list(bp.connectors),
+        "business_documents": list(_SECTOR_DOCUMENTS.get(code, ("Facture commerciale", "Reçu de transaction", "Justificatif interne"))),
+        "automations": list(profile.workflow_templates),
+        "ai_context": bp.ai_context,
+        "mandatory_human_validations": list(bp.human_validations),
+        "constraints_fr": profile.regulatory_constraints_fr,
+        "constraints_en": profile.regulatory_constraints_en,
+        "availability_status": bp.maturity,
+        "default_org_structure": "hierarchical_departments",
+        "default_departments": list(_SECTOR_DEFAULT_DEPARTMENTS.get(code, ("executive", "operations", "finance"))),
+        "default_site_organization": "single_site",
+        "default_work_mode": _SECTOR_DEFAULT_WORK_MODE.get(code, "hybrid_mobile"),
+        "default_approval_workflows": [
+            {"code": "expense_approval", "label_fr": "Approbation des dépenses", "owner_required": True},
+            {"code": "document_validation", "label_fr": "Validation humaine des documents sensibles", "owner_required": True},
+        ],
+    }
+
+
+def list_sector_templates() -> list[dict[str, Any]]:
+    from shared.company_sectors import COMPANY_SECTORS
+
+    return [build_sector_template(s.code) for s in COMPANY_SECTORS]
+
+
+def get_sector_template(sector_code: str) -> dict[str, Any]:
+    return build_sector_template(sector_code)
