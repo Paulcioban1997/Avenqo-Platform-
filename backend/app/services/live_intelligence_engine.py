@@ -1326,6 +1326,34 @@ class LiveIntelligenceEngine:
                 "currency": company.currency_code or "CAD" if kdef["unit"] == "currency" else None,
             })
 
+        # Fallback: never return kpi_keys: [] when real events were recorded for any sector.
+        if not kpis and cur_agg["metrics"].get("total_events", 0.0) > 0:
+            _canonical_fallbacks = (
+                ("payment_received", "Paiements reçus", "Payments Received", "currency"),
+                ("live_revenue", "Revenus enregistrés", "Recorded Revenue", "currency"),
+                ("invoiced_amount", "Montant facturé", "Invoiced Amount", "currency"),
+                ("confirmed_cash", "Encaissements confirmés", "Confirmed Cash", "currency"),
+                ("deliveries_completed", "Livraisons complétées", "Completed Deliveries", "count"),
+                ("appointments_completed", "Rendez-vous complétés", "Completed Appointments", "count"),
+                ("sales_count", "Ventes enregistrées", "Recorded Sales", "count"),
+                ("total_events", "Événements enregistrés", "Recorded Events", "count"),
+            )
+            for key, lfr, len_, unit in _canonical_fallbacks:
+                cur_v = cur_agg["metrics"].get(key, 0.0)
+                if cur_v <= 0:
+                    continue
+                prev_v = prev_agg["metrics"].get(key, 0.0)
+                kpis.append({
+                    "key": key,
+                    "label_fr": lfr,
+                    "label_en": len_,
+                    "unit": unit,
+                    "value": cur_v,
+                    "previous_value": prev_v,
+                    "delta_percent": round(((cur_v - prev_v) / prev_v) * 100.0, 2) if prev_v > 0 else None,
+                    "currency": company.currency_code or "CAD" if unit == "currency" else None,
+                })
+
         last_ev_at = _utc(operational_rows[0].received_at) if operational_rows else None
         sources_payload = self.list_sources(tenant.company_id)
 

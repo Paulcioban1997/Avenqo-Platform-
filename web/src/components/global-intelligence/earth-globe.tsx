@@ -178,8 +178,22 @@ export function EarthGlobe({
     scene.add(globe);
 
     const loader = new THREE.TextureLoader();
-    const dayTexture = loader.load("/earth/natural-earth-day.jpg");
-    const nightTexture = loader.load("/earth/natural-earth-night-lights.jpg");
+    const dayTexture = loader.load(
+      "/earth/natural-earth-day.jpg",
+      undefined,
+      undefined,
+      () => {
+        showFallback();
+      },
+    );
+    const nightTexture = loader.load(
+      "/earth/natural-earth-night-lights.jpg",
+      undefined,
+      undefined,
+      () => {
+        showFallback();
+      },
+    );
     dayTexture.colorSpace = THREE.SRGBColorSpace;
     nightTexture.colorSpace = THREE.SRGBColorSpace;
     dayTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -208,9 +222,12 @@ export function EarthGlobe({
         varying vec3 vEarthFixedNormal;
         void main() {
           float sunlight = dot(normalize(vEarthFixedNormal), normalize(sunDirection));
-          float dayMix = smoothstep(-0.18, 0.22, sunlight);
-          vec3 day = texture2D(dayTexture, vUv).rgb * (0.32 + max(sunlight, 0.0) * 0.86);
-          vec3 night = texture2D(nightTexture, vUv).rgb * 1.25;
+          float dayMix = smoothstep(-0.22, 0.24, sunlight);
+          vec3 daySample = texture2D(dayTexture, vUv).rgb;
+          vec3 nightSample = texture2D(nightTexture, vUv).rgb;
+          vec3 day = daySample * (0.42 + max(sunlight, 0.0) * 0.78);
+          vec3 nightAmbient = daySample * 0.28 + vec3(0.025, 0.09, 0.22);
+          vec3 night = max(nightAmbient, nightSample * 1.45) + nightSample * 0.45;
           vec3 color = mix(night, day, dayMix);
           gl_FragColor = vec4(color, 1.0);
         }

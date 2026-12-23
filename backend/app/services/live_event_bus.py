@@ -20,6 +20,18 @@ def _percentile(values: list[float], pct: float) -> float:
     return round(ordered[idx], 2)
 
 
+def _enqueue_drop_oldest(q: asyncio.Queue[dict[str, Any]], payload: dict[str, Any]) -> None:
+    if q.full():
+        try:
+            q.get_nowait()
+        except asyncio.QueueEmpty:
+            pass
+    try:
+        q.put_nowait(payload)
+    except asyncio.QueueFull:
+        pass
+
+
 @dataclass
 class _BusMetrics:
     events_published: int = 0
@@ -34,16 +46,22 @@ class _BusMetrics:
 
 
 class LiveEventBus:
-    """In-process per-tenant asyncio pub/sub paired with PostgreSQL event persistence & SSE replay."""
+    """Thread-safe per-tenant asyncio pub/sub paired with PostgreSQL persistence & SSE replay."""
 
     def __init__(self) -> None:
         self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(set)
+        self._subscriber_loops: dict[asyncio.Queue[dict[str, Any]], asyncio.AbstractEventLoop | None] = {}
         self._metrics: dict[str, _BusMetrics] = defaultdict(_BusMetrics)
 
     def subscribe(self, company_id: UUID) -> asyncio.Queue[dict[str, Any]]:
         key = str(company_id)
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
+        try:
+            loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
         self._subscribers[key].add(q)
+        self._subscriber_loops[q] = loop
         self._metrics[key].active_subscribers = len(self._subscribers[key])
         return q
 
@@ -52,6 +70,7 @@ class LiveEventBus:
         subs = self._subscribers.get(key)
         if subs and queue in subs:
             subs.discard(queue)
+        self._subscriber_loops.pop(queue, None)
         self._metrics[key].active_subscribers = len(subs or ())
 
     def publish(self, company_id: UUID, event_payload: dict[str, Any], *, latency_ms: float = 0.0) -> int:
@@ -68,11 +87,16 @@ class LiveEventBus:
 
         delivered = 0
         for q in list(self._subscribers.get(key, ())):
+            loop = self._subscriber_loops.get(q)
             try:
-                if q.full():
-                    q.get_nowait()
-                q.put_nowait(event_payload)
+                if loop is not None and loop.is_running():
+                    loop.call_soon_threadsafe(_enqueue_drop_oldest, q, event_payload)
+                else:
+                    _enqueue_drop_oldest(q, event_payload)
                 delivered += 1
+            except RuntimeError:
+                # Subscriber loop already closed; clean up lazily
+                self.unsubscribe(company_id, q)
             except Exception:
                 continue
         return delivered

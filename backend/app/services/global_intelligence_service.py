@@ -264,6 +264,14 @@ class GlobalIntelligenceService:
             if not branch_markers:
                 unavailable["branches"] = "no_stored_coordinates"
 
+        # Historical dataset coordinates (e.g., delivery_jl.csv) feed global/history ONLY — never Live!
+        if normalized_mode in {"global", "history"} and commerce_layers:
+            dataset_markers = self._dataset_geo_markers(tenant, company, commerce_layers)
+            if dataset_markers:
+                markers.extend(dataset_markers)
+                for layer in {item["layer"] for item in dataset_markers}:
+                    unavailable.pop(layer, None)
+
         for layer in ("employees", "warehouses", "suppliers"):
             if layer in requested:
                 unavailable[layer] = "no_stored_coordinates"
@@ -550,6 +558,94 @@ class GlobalIntelligenceService:
                     ),
                 })
         return markers
+
+    def _dataset_geo_markers(
+        self,
+        tenant: TenantContext,
+        company: Company,
+        commerce_layers: list[str],
+    ) -> list[dict[str, Any]]:
+        """Extract real clustered coordinates from ready imported datasets (historical only, never Live)."""
+        try:
+            from backend.app.dependencies.datasets import build_company_dataset_ingestion_service
+            from backend.app.models.dataset import Dataset
+        except Exception:
+            return []
+
+        datasets = list(
+            self._session.scalars(
+                select(Dataset)
+                .where(Dataset.company_id == tenant.company_id, Dataset.status == "ready")
+                .order_by(Dataset.uploaded_at.desc())
+                .limit(3)
+            ).all()
+        )
+        if not datasets:
+            return []
+
+        ingestion = build_company_dataset_ingestion_service(self._session)
+        clusters: dict[tuple[str, float, float], dict[str, Any]] = {}
+        for ds in datasets:
+            name_lower = str(ds.name or "").lower()
+            is_delivery = any(tok in name_lower for tok in ("delivery", "livraison", "ship", "route", "fleet"))
+            target_layer = "deliveries" if (is_delivery and "deliveries" in commerce_layers) else (
+                "orders" if "orders" in commerce_layers else ("deliveries" if "deliveries" in commerce_layers else None)
+            )
+            if target_layer is None:
+                continue
+            try:
+                rows = list(ingestion.get_cleaned_rows(tenant, ds.id))
+            except Exception:
+                continue
+            if not rows:
+                continue
+            sample_keys = [str(k) for k in rows[0].keys()]
+            lower_map = {k.strip().lower(): k for k in sample_keys}
+            lat_key = next((lower_map[c] for c in ("latitude", "lat", "delivery_lat", "dest_lat", "customer_latitude") if c in lower_map), None)
+            lng_key = next((lower_map[c] for c in ("longitude", "lng", "lon", "delivery_lng", "delivery_lon", "dest_lng", "customer_longitude") if c in lower_map), None)
+            if not lat_key or not lng_key:
+                # Fallback fuzzy match
+                lat_key = next((k for kl, k in lower_map.items() if "latitude" in kl or kl.endswith("_lat")), None)
+                lng_key = next((k for kl, k in lower_map.items() if "longitude" in kl or kl.endswith("_lng") or kl.endswith("_lon")), None)
+            if not lat_key or not lng_key:
+                continue
+            city_key = next((lower_map[c] for c in ("city", "ville", "customer_city", "delivery_city") if c in lower_map), None)
+            country_key = next((lower_map[c] for c in ("country", "pays", "customer_country", "country_code") if c in lower_map), None)
+            region_key = next((lower_map[c] for c in ("region", "state", "province") if c in lower_map), None)
+
+            for row in rows:
+                coords = _finite_coord(row.get(lat_key), row.get(lng_key))
+                if coords is None:
+                    continue
+                lat_r, lng_r = round(coords[0], 3), round(coords[1], 3)
+                if lat_r == 0.0 and lng_r == 0.0:
+                    continue
+                ckey = (target_layer, lat_r, lng_r)
+                existing = clusters.get(ckey)
+                if existing is not None:
+                    existing["marker_count"] += 1
+                    continue
+                if len(clusters) >= 200:
+                    break
+                city = str(row.get(city_key)).strip() if city_key and row.get(city_key) not in (None, "") else None
+                country = str(row.get(country_key)).strip() if country_key and row.get(country_key) not in (None, "") else company.country
+                region = str(row.get(region_key)).strip() if region_key and row.get(region_key) not in (None, "") else None
+                clusters[ckey] = {
+                    "id": f"ds:{ds.id}:{target_layer}:{lat_r}:{lng_r}",
+                    "layer": target_layer,
+                    "name": city or f"{ds.name} ({lat_r}, {lng_r})",
+                    "city": city,
+                    "country": country,
+                    "timezone": company.timezone,
+                    "latitude": lat_r,
+                    "longitude": lng_r,
+                    "precision": "stored_dataset_coordinates",
+                    "street": None,
+                    "region": region,
+                    "source_dataset": ds.name,
+                    "marker_count": 1,
+                }
+        return list(clusters.values())
 
     def _branch_markers(self, company_id: UUID, company: Company) -> list[dict[str, Any]]:
         markers: list[dict[str, Any]] = []

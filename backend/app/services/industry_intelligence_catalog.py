@@ -51,6 +51,7 @@ INDUSTRY_SECTORS: tuple[IndustrySectorDef, ...] = (
             {"key": "appointments_completed", "label_fr": "Coupes & rendez-vous terminés", "label_en": "Completed Appointments", "unit": "count"},
             {"key": "appointments_booked", "label_fr": "Rendez-vous réservés", "label_en": "Booked Appointments", "unit": "count"},
             {"key": "live_revenue", "label_fr": "Ventes salon", "label_en": "Salon Sales", "unit": "currency"},
+            {"key": "payment_received", "label_fr": "Paiements reçus", "label_en": "Payments Received", "unit": "currency"},
             {"key": "confirmed_cash", "label_fr": "Encaissements confirmés", "label_en": "Confirmed Settlements", "unit": "currency"},
         ),
         (
@@ -88,6 +89,7 @@ INDUSTRY_SECTORS: tuple[IndustrySectorDef, ...] = (
         (
             {"key": "sales_count", "label_fr": "Ventes comptoir", "label_en": "Store Sales", "unit": "count"},
             {"key": "live_revenue", "label_fr": "Ventes brutes", "label_en": "Gross Sales", "unit": "currency"},
+            {"key": "payment_received", "label_fr": "Paiements reçus", "label_en": "Payments Received", "unit": "currency"},
             {"key": "inventory_updates", "label_fr": "Mouvements stock", "label_en": "Inventory Updates", "unit": "count"},
             {"key": "refund_amount", "label_fr": "Remboursements / Retours", "label_en": "Refunds / Returns", "unit": "currency"},
         ),
@@ -220,6 +222,7 @@ INDUSTRY_SECTORS: tuple[IndustrySectorDef, ...] = (
         ("InvoiceCreated", "AppointmentCompleted", "PaymentReceived", "PaymentSettled", "ExpenseRecorded"),
         (
             {"key": "invoiced_amount", "label_fr": "Honoraires facturés", "label_en": "Billed Fees", "unit": "currency"},
+            {"key": "payment_received", "label_fr": "Paiements reçus", "label_en": "Payments Received", "unit": "currency"},
             {"key": "confirmed_cash", "label_fr": "Honoraires encaissés", "label_en": "Collected Fees", "unit": "currency"},
             {"key": "appointments_completed", "label_fr": "Mandats / Séances", "label_en": "Completed Sessions", "unit": "count"},
             {"key": "expenses_total", "label_fr": "Déboursés", "label_en": "Disbursements", "unit": "currency"},
@@ -239,6 +242,7 @@ INDUSTRY_SECTORS: tuple[IndustrySectorDef, ...] = (
         ("InvoiceCreated", "PaymentReceived", "PaymentSettled", "ExpenseRecorded", "SubscriptionRenewed"),
         (
             {"key": "invoiced_amount", "label_fr": "Loyers / Loyers facturés", "label_en": "Billed Rent / Leases", "unit": "currency"},
+            {"key": "payment_received", "label_fr": "Paiements reçus", "label_en": "Payments Received", "unit": "currency"},
             {"key": "confirmed_cash", "label_fr": "Loyers encaissés", "label_en": "Collected Rent", "unit": "currency"},
             {"key": "expenses_total", "label_fr": "Entretien & charges", "label_en": "Maintenance & Costs", "unit": "currency"},
             {"key": "total_events", "label_fr": "Opérations immeubles", "label_en": "Property Events", "unit": "count"},
