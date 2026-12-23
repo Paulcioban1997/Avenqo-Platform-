@@ -1884,3 +1884,110 @@ def test_credit_balance_does_not_require_stripe_and_remains_tenant_scoped(billin
     assert second_balance.json()['monthly_included'] == 25000
     assert response.json()['monthly_included'] == 6500
     assert client.get('/api/v1/billing/ai-credits').status_code == 401
+
+
+def test_credit_packs_blocked_in_stripe_live_without_explicit_opt_in(billing_environment, monkeypatch) -> None:
+    from backend.app.config.settings import get_settings
+    from backend.app.models import AICreditPackOffer, AICreditPurchase
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="live-guard@example.ca", company_name="Live Guard Corp")
+    headers = auth_headers(owner)
+    company_id = UUID(owner["company"]["id"])
+    client.get("/api/v1/billing/subscription", headers=headers)
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        db.add_all([
+            AICreditPackOffer(code="credits_6500", name="Starter", credits=6500, price_cents=1999, enabled=True),
+            AICreditPackOffer(code="credits_25000", name="Growth", credits=25000, price_cents=6999, enabled=True),
+            AICreditPackOffer(code="credits_65000", name="Scale", credits=65000, price_cents=12999, enabled=True),
+        ])
+        account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        account.status = "active"
+        account.stripe_customer_id = f"cus_{company_id}"
+        db.commit()
+
+    # Case 1: Live Stripe key without explicit opt-in
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_test_guard")
+    monkeypatch.setenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        packs_res = client.get("/api/v1/billing/credit-packs", headers=headers)
+        assert packs_res.status_code == 200
+        assert len(packs_res.json()) == 3
+        assert all(p["enabled"] is False for p in packs_res.json())
+
+        checkout_res = client.post(
+            "/api/v1/billing/credit-packs/checkout",
+            json={"pack_code": "credits_6500"},
+            headers=headers,
+        )
+        assert checkout_res.status_code == 400
+        assert "Stripe TEST" in checkout_res.text
+        assert provider.credit_checkouts == []
+        with next(factory()) as db:
+            assert db.scalars(select(AICreditPurchase).where(AICreditPurchase.company_id == company_id)).all() == []
+
+        # Case 2: Production environment even with sk_test_ key (service-level check to avoid mutating auth env)
+        from backend.app.services.billing_service import BillingOperationError, BillingService
+        from backend.app.models import Company
+
+        prod_settings = get_settings().model_copy(
+            update={
+                "environment": "production",
+                "stripe_secret_key": "sk_test_avenqo",
+                "stripe_live_credit_packs_enabled": False,
+            }
+        )
+        with next(factory()) as db:
+            company = db.get(Company, company_id)
+            svc = BillingService(db, provider, prod_settings, None, notifier)
+            packs_prod = svc.list_credit_packs(company_id, "base")
+            assert len(packs_prod) == 3
+            assert all(p["enabled"] is False for p in packs_prod)
+            with pytest.raises(BillingOperationError, match="Stripe TEST"):
+                svc.create_credit_checkout(company, "credits_6500")
+            assert provider.credit_checkouts == []
+    finally:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+        monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
+        monkeypatch.delenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", raising=False)
+        get_settings.cache_clear()
+
+
+def test_credit_packs_allowed_in_stripe_live_only_with_explicit_opt_in(billing_environment, monkeypatch) -> None:
+    from backend.app.config.settings import get_settings
+    from backend.app.models import AICreditPackOffer
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier, email="live-optin@example.ca", company_name="Live OptIn Corp")
+    headers = auth_headers(owner)
+    company_id = UUID(owner["company"]["id"])
+    client.get("/api/v1/billing/subscription", headers=headers)
+    factory = client.app.dependency_overrides[get_db]
+    with next(factory()) as db:
+        db.add(AICreditPackOffer(code="credits_6500", name="Starter", credits=6500, price_cents=1999, enabled=True))
+        account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        account.status = "active"
+        account.stripe_customer_id = f"cus_{company_id}"
+        db.commit()
+
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_test_guard")
+    monkeypatch.setenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        packs_res = client.get("/api/v1/billing/credit-packs", headers=headers)
+        assert packs_res.status_code == 200
+        assert packs_res.json()[0]["enabled"] is True
+
+        checkout_res = client.post(
+            "/api/v1/billing/credit-packs/checkout",
+            json={"pack_code": "credits_6500"},
+            headers=headers,
+        )
+        assert checkout_res.status_code == 200
+        assert len(provider.credit_checkouts) == 1
+    finally:
+        monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
+        monkeypatch.delenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", raising=False)
+        get_settings.cache_clear()

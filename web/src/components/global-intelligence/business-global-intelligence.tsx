@@ -16,6 +16,7 @@ import {
   Receipt,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sun,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
@@ -148,6 +149,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [watchMode, setWatchMode] = useState<WatchMode>("world");
   const [animationsPaused, setAnimationsPaused] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [layers, setLayers] = useState<MapLayer[]>(["sites", "clients", "prospects", "appointments", "orders", "deliveries", "branches"]);
   const [heatmap, setHeatmap] = useState(false);
   const [overlays, setOverlays] = useState<OverlayLayer[]>([]);
@@ -434,47 +436,44 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   };
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-4 text-white sm:p-6 shadow-2xl shadow-blue-950/30 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">
-            AVENQO · {t("Espace client", "Client workspace")} · Cosmic Global Live
-          </p>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
-          <p className="mt-2 max-w-3xl text-sm text-blue-100/70">
+    <section className="space-y-3">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] px-4 py-3 text-white shadow-xl shadow-blue-950/25 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl" title={dataModeLabel(locale, "global")}>{dataModeLabel(locale, "global")}</h1>
+            <p className="inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-100">
+              {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
+            </p>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${liveFresh ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200" : "border-amber-300/30 bg-amber-500/15 text-amber-100"}`}>
+              <span className={`size-1.5 rounded-full ${liveFresh ? "bg-emerald-400 animate-pulse" : "bg-amber-300"}`} />
+              {liveFresh ? t("Flux temps réel vérifié", "Verified real-time stream") : t("En attente de fraîcheur Live", "Awaiting Live freshness")}
+            </span>
+          </div>
+          <p className="mt-1 truncate text-xs text-blue-100/75">
             {t(
               "Sites de votre entreprise dont l’emplacement est déjà enregistré.",
               "Your company’s sites whose location is already stored.",
             )} {t("Aucune coordonnée n’est inventée.", "No coordinates are invented.")}
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <p className="inline-flex rounded-full border border-cyan-300/20 bg-white/10 px-3 py-1 text-xs font-semibold text-cyan-100">
-              {t("Secteur", "Industry")}: {data?.workspace.industry || t("non renseigné", "not provided")}
-            </p>
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${liveFresh ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200" : "border-amber-300/30 bg-amber-500/15 text-amber-100"}`}>
-              <span className={`size-2 rounded-full ${liveFresh ? "bg-emerald-400 animate-pulse" : "bg-amber-300"}`} />
-              {liveFresh ? t("Flux temps réel vérifié", "Verified real-time stream") : t("En attente de fraîcheur Live", "Awaiting Live freshness")}
-            </span>
-          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setAnimationsPaused((p) => !p)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15">
-            {animationsPaused ? <Play size={15} /> : <Pause size={15} />}
+        <div className="flex shrink-0 flex-wrap gap-1.5">
+          <button type="button" onClick={() => setAnimationsPaused((p) => !p)} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/15">
+            {animationsPaused ? <Play size={14} /> : <Pause size={14} />}
             {animationsPaused ? t("Reprendre", "Resume") : t("Pause", "Pause")}
           </button>
-          <button type="button" onClick={() => void exportCsv()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15">
-            <Download size={16} />
+          <button type="button" onClick={() => void exportCsv()} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/20 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15">
+            <Download size={14} />
             {t("Exporter", "Export")}
           </button>
-          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-50">
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-cyan-300/20 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-50">
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             {t("Actualiser", "Refresh")}
           </button>
         </div>
       </div>
 
-      {/* Hierarchical drill bar + direct search + 3 monitoring modes */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#08172c] lg:flex-row lg:items-center lg:justify-between">
+      {/* Compact single-row controls: drill level + mode + search + watch mode + collapsible filters */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 dark:border-cyan-400/15 dark:bg-[#08172c]">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Niveau d’exploration", "Drill level")}>
           {([
             ["world", t("Vue mondiale", "World view")],
@@ -492,7 +491,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                   setZoomTarget(1.0);
                 }
               }}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                 drillLevel === lvl
                   ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
@@ -503,16 +502,29 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-white/10 dark:bg-slate-950/70">
-            <Search size={14} className="text-slate-400" />
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("Mode de données", "Data mode")}>
+          {(["global", "live", "history"] as MapMode[]).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setMode(item)}
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${mode === item ? "bg-cyan-500 text-slate-950" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-cyan-50 dark:hover:bg-white/15"}`}
+            >
+              {item === "global" ? dataModeLabel(locale, "global") : item === "live" ? dataModeLabel(locale, "live") : dataModeLabel(locale, "history")}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-white/10 dark:bg-slate-950/70">
+            <Search size={13} className="text-slate-400" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("Rechercher ville, pays, site...", "Search city, country, site...")}
               aria-label={t("Rechercher une localisation autorisée", "Search authorized location")}
-              className="w-44 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
+              className="w-36 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white xl:w-44"
             />
           </div>
 
@@ -520,18 +532,75 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             value={watchMode}
             onChange={(e) => setWatchMode(e.target.value as WatchMode)}
             aria-label={t("Mode de surveillance", "Monitoring mode")}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-950/70 dark:text-cyan-100"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-950/70 dark:text-cyan-100"
           >
             <option value="world">{t("Surveillance : Mondiale", "Watch: World")}</option>
             <option value="local">{t("Surveillance : Suivi local", "Watch: Local focus")}</option>
             <option value="auto_follow">{t("Surveillance : Suivi auto (opt-in)", "Watch: Auto-follow (opt-in)")}</option>
           </select>
+
+          <button
+            type="button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters((open) => !open)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              showFilters
+                ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-800 dark:text-cyan-100"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+            }`}
+          >
+            <SlidersHorizontal size={13} />
+            {t("Filtres", "Filters")} ({layers.length + overlays.length})
+          </button>
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
+      {showFilters && (
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#08172c]">
+          <div className="flex flex-wrap gap-1.5">
+            {LAYERS.map((layer) => (
+              <button
+                key={layer}
+                type="button"
+                onClick={() => toggleLayer(layer)}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${layers.includes(layer) ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
+              >
+                {globalV3Text(locale, LAYER_COPY[layer][0], LAYER_COPY[layer][1])}
+              </button>
+            ))}
+            <button type="button" onClick={() => setHeatmap((value) => !value)} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${heatmap ? "bg-purple-600 text-white" : "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200"}`}>
+              {heatmap ? t("Masquer la densité", "Hide density") : t("Afficher la densité", "Show density")}
+            </button>
+            {(Object.keys(OVERLAY_COPY) as OverlayLayer[]).map((layer) => (
+              <button
+                key={layer}
+                type="button"
+                onClick={() => setOverlays((current) => current.includes(layer) ? current.filter((item) => item !== layer) : [...current, layer])}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${overlays.includes(layer) ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
+              >
+                {globalV3Text(locale, OVERLAY_COPY[layer][0], OVERLAY_COPY[layer][1])}
+              </button>
+            ))}
+          </div>
+          {(data?.unavailable_layers && Object.keys(data.unavailable_layers).length > 0) && (
+            <p role="status" className="text-[11px] text-slate-500">
+              {t("Couches sans coordonnées enregistrées :", "Layers without stored coordinates:")} {Object.keys(data.unavailable_layers).join(", ")}
+            </p>
+          )}
+          {(data?.overlays?.unavailable && Object.keys(data.overlays.unavailable).length > 0) && (
+            <p role="status" className="text-[11px] text-slate-500">
+              {t("Superpositions sans coordonnées ou montants enregistrés :", "Overlays without stored coordinates or amounts:")} {Object.keys(data.overlays.unavailable).join(", ")}
+            </p>
+          )}
+          {streamConnected && (
+            <p role="status" className="text-[11px] text-emerald-600 dark:text-emerald-300">{t("Flux cartographique connecté", "Map stream connected")}</p>
+          )}
+        </div>
+      )}
+
+      {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-400/20 dark:bg-red-400/10 dark:text-red-200">{error}</p>}
       {data?.source_state?.state && data.source_state.state !== "READY" && (
-        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
+        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
           {data.source_state.state === "SOURCE_DISCONNECTED"
             ? t("La source sélectionnée est déconnectée. Les marqueurs restent limités aux coordonnées déjà enregistrées.", "The selected source is disconnected. Markers stay limited to coordinates already stored.")
             : data.source_state.state === "SOURCE_ERROR"
@@ -542,28 +611,15 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         </p>
       )}
       {data?.source_state?.state === "READY" && data.source_state.freshness === "STALE" && (
-        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
+        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
           {t(
             "La source sélectionnée est périmée. Les marqueurs restent limités aux coordonnées déjà enregistrées.",
             "The selected source is stale. Markers stay limited to coordinates already stored.",
           )}
         </p>
       )}
-      {data?.unavailable_layers && Object.keys(data.unavailable_layers).length > 0 && (
-        <p role="status" className="text-xs text-slate-500">
-          {t("Couches sans coordonnées enregistrées :", "Layers without stored coordinates:")} {Object.keys(data.unavailable_layers).join(", ")}
-        </p>
-      )}
-      {data?.overlays?.unavailable && Object.keys(data.overlays.unavailable).length > 0 && (
-        <p role="status" className="text-xs text-slate-500">
-          {t("Superpositions sans coordonnées ou montants enregistrés :", "Overlays without stored coordinates or amounts:")} {Object.keys(data.overlays.unavailable).join(", ")}
-        </p>
-      )}
-      {streamConnected && (
-        <p role="status" className="text-xs text-slate-500">{t("Flux cartographique connecté", "Map stream connected")}</p>
-      )}
       {mode === "live" && !liveFresh && (
-        <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
+        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-100">
           {t(
             "Les données en temps réel ne sont pas affichées : aucune connexion fraîche n’est prouvée.",
             "Real-time data is not shown: no fresh connection is proven.",
@@ -571,76 +627,42 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         </p>
       )}
 
-      <nav aria-label={t("Exploration géographique", "Geographic exploration")} className="flex flex-wrap items-center gap-2 text-sm">
-        <button type="button" className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10" onClick={() => { setContinentFocus(null); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
-          {t("Monde", "World")}
-        </button>
-        {continentsInScope.map((continent) => (
-          <button key={continent} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${continentFocus === continent ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setContinentFocus(continent); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
-            {continent}
+      {(markers.length > 0 || continentFocus || countryFocus || regionFocus || cityFocus || establishmentFocus) && (
+        <nav aria-label={t("Exploration géographique", "Geographic exploration")} className="flex flex-wrap items-center gap-1.5 text-xs">
+          <button type="button" className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold dark:bg-white/10" onClick={() => { setContinentFocus(null); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
+            {t("Monde", "World")}
           </button>
-        ))}
-        {(continentFocus || countriesInScope.length > 0) && countriesInScope.map((country) => (
-          <button key={country} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); setDrillLevel("country"); }}>
-            {country}
-          </button>
-        ))}
-        {countryFocus && regionsInScope.map((region) => (
-          <button key={region} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${regionFocus === region ? "bg-indigo-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setRegionFocus(region); setCityFocus(null); setEstablishmentFocus(null); }}>
-            {region}
-          </button>
-        ))}
-        {(countryFocus || regionFocus) && citiesInScope.map((city) => (
-          <button key={city} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCityFocus(city); setEstablishmentFocus(null); setDrillLevel("city"); }}>
-            {city}
-          </button>
-        ))}
-        {cityFocus && establishmentsInScope.map((marker) => (
-          <button key={marker.id} type="button" className={`rounded-full px-3 py-1.5 text-xs font-semibold ${establishmentFocus === marker.id ? "bg-emerald-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setEstablishmentFocus(marker.id); setSelected(marker); setDrillLevel("establishment"); }}>
-            {marker.name}
-          </button>
-        ))}
-      </nav>
-
-      <div className="flex flex-wrap gap-2">
-        {(["global", "live", "history"] as MapMode[]).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setMode(item)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${mode === item ? "bg-cyan-500 text-slate-950" : "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-cyan-50"}`}
-          >
-            {item === "global" ? dataModeLabel(locale, "global") : item === "live" ? dataModeLabel(locale, "live") : dataModeLabel(locale, "history")}
-          </button>
-        ))}
-        {LAYERS.map((layer) => (
-          <button
-            key={layer}
-            type="button"
-            onClick={() => toggleLayer(layer)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${layers.includes(layer) ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
-          >
-            {globalV3Text(locale, LAYER_COPY[layer][0], LAYER_COPY[layer][1])}
-          </button>
-        ))}
-        <button type="button" onClick={() => setHeatmap((value) => !value)} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold dark:bg-white/10">
-          {heatmap ? t("Masquer la densité", "Hide density") : t("Afficher la densité", "Show density")}
-        </button>
-        {(Object.keys(OVERLAY_COPY) as OverlayLayer[]).map((layer) => (
-          <button
-            key={layer}
-            type="button"
-            onClick={() => setOverlays((current) => current.includes(layer) ? current.filter((item) => item !== layer) : [...current, layer])}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${overlays.includes(layer) ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-200"}`}
-          >
-            {globalV3Text(locale, OVERLAY_COPY[layer][0], OVERLAY_COPY[layer][1])}
-          </button>
-        ))}
-      </div>
+          {continentsInScope.map((continent) => (
+            <button key={continent} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${continentFocus === continent ? "bg-blue-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setContinentFocus(continent); setCountryFocus(null); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); }}>
+              {continent}
+            </button>
+          ))}
+          {(continentFocus || countriesInScope.length > 0) && countriesInScope.map((country) => (
+            <button key={country} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${countryFocus === country ? "bg-blue-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCountryFocus(country); setRegionFocus(null); setCityFocus(null); setEstablishmentFocus(null); setDrillLevel("country"); }}>
+              {country}
+            </button>
+          ))}
+          {countryFocus && regionsInScope.map((region) => (
+            <button key={region} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${regionFocus === region ? "bg-indigo-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setRegionFocus(region); setCityFocus(null); setEstablishmentFocus(null); }}>
+              {region}
+            </button>
+          ))}
+          {(countryFocus || regionFocus) && citiesInScope.map((city) => (
+            <button key={city} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cityFocus === city ? "bg-cyan-600 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setCityFocus(city); setEstablishmentFocus(null); setDrillLevel("city"); }}>
+              {city}
+            </button>
+          ))}
+          {cityFocus && establishmentsInScope.map((marker) => (
+            <button key={marker.id} type="button" className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${establishmentFocus === marker.id ? "bg-emerald-700 text-white" : "bg-slate-100 dark:bg-white/10"}`} onClick={() => { setEstablishmentFocus(marker.id); setSelected(marker); setDrillLevel("establishment"); }}>
+              {marker.name}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {/* Return to previous location banner after clicking a global notification */}
       {previousFocus && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-400/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-950 dark:text-cyan-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-950 dark:text-cyan-100">
           <span>
             {t("Événement mondial affiché :", "Viewing global event:")}{" "}
             <strong>{activeNotification?.city || selected?.name}</strong>
@@ -648,22 +670,22 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           <button
             type="button"
             onClick={returnToPrevious}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1.5 font-semibold text-white shadow-sm"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1 font-semibold text-white shadow-sm"
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={13} />
             {t(`Retour à ${previousFocus.city || previousFocus.name}`, `Back to ${previousFocus.city || previousFocus.name}`)}
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <RealMetric icon={<Building2 size={18} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(data.kpis?.site_count ?? markers.filter((item) => !item.layer || item.layer === "sites").length) : "—"} />
-        <RealMetric icon={<Globe2 size={18} />} label={t("Pays avec coordonnées", "Countries with coordinates")} value={data ? new Intl.NumberFormat(locale).format(countries) : "—"} />
-        <RealMetric icon={<Bell size={18} />} label={t("Événements reçus (session)", "Events received (session)")} value={new Intl.NumberFormat(locale).format(liveCountDelta)} compact />
-        <RealMetric icon={<RefreshCw size={18} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <RealMetric icon={<Building2 size={15} />} label={t("Sites enregistrés", "Stored sites")} value={data ? new Intl.NumberFormat(locale).format(data.kpis?.site_count ?? markers.filter((item) => !item.layer || item.layer === "sites").length) : "—"} />
+        <RealMetric icon={<Globe2 size={15} />} label={t("Pays avec coordonnées", "Countries with coordinates")} value={data ? new Intl.NumberFormat(locale).format(countries) : "—"} />
+        <RealMetric icon={<Bell size={15} />} label={t("Événements reçus (session)", "Events received (session)")} value={new Intl.NumberFormat(locale).format(liveCountDelta)} compact />
+        <RealMetric icon={<RefreshCw size={15} />} label={t("Dernière réconciliation", "Last reconciliation")} value={generatedAt} compact wide />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(290px,0.75fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(290px,0.75fr)]">
         <EarthGlobe
           markers={markers}
           arcs={data?.arcs ?? []}
@@ -802,9 +824,9 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 }
 
 function RealMetric({ icon, label, value, compact = false, wide = false }: { icon: React.ReactNode; label: string; value: string; compact?: boolean; wide?: boolean }) {
-  return <div className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-cyan-400/10 dark:bg-[#08172c] ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
-    <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-500"><span className="shrink-0">{icon}</span><span className="min-w-0 [overflow-wrap:anywhere]">{label}</span></div>
-    <p className={`mt-2 font-extrabold ${compact ? "text-sm" : "text-xl sm:text-2xl"}`}>{value}</p>
+  return <div className={`min-w-0 rounded-2xl border border-slate-200 bg-white px-3 py-2 dark:border-cyan-400/10 dark:bg-[#08172c] ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
+    <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span className="shrink-0">{icon}</span><span className="min-w-0 [overflow-wrap:anywhere]">{label}</span></div>
+    <p className={`mt-1 font-extrabold ${compact ? "text-xs sm:text-sm" : "text-lg sm:text-xl"}`}>{value}</p>
   </div>;
 }
 

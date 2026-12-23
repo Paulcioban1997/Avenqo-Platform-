@@ -74,6 +74,15 @@ class BillingService:
         key = str(getattr(self._settings, "stripe_secret_key", "") or "")
         return environment == "sandbox" and key.startswith("sk_test_")
 
+    def _credit_packs_live_blocked(self) -> bool:
+        """Keep AI credit packs exclusively sellable in Stripe TEST until profitability & tax review is approved."""
+        if getattr(self._settings, "stripe_live_credit_packs_enabled", False):
+            return False
+        key = str(getattr(self._settings, "stripe_secret_key", "") or "").strip()
+        environment = str(getattr(self._settings, "environment", "") or "").strip().lower()
+        is_live_key = bool(key) and not key.startswith("sk_test_")
+        return is_live_key or environment == "production"
+
     def _record_subscription_notification(
         self,
         *,
@@ -489,6 +498,7 @@ class BillingService:
         company_id: UUID,
         fallback_plan_code: str,
     ) -> list[dict[str, Any]]:
+        live_blocked = self._credit_packs_live_blocked()
         offers = list(
             self._session.scalars(
                 select(AICreditPackOffer)
@@ -502,7 +512,8 @@ class BillingService:
             return self._unique_credit_packs([{
                 "code": offer.code, "name": offer.name, "credits": offer.credits,
                 "price_usd": offer.price_cents / 100, "price_cad": offer.price_cents / 100,
-                "price_cents": offer.price_cents, "currency": "CAD", "enabled": offer.enabled,
+                "price_cents": offer.price_cents, "currency": "CAD",
+                "enabled": False if live_blocked else offer.enabled,
                 "tax_exclusive": True,
             } for offer in visible_offers])
         # Existing test installations and delayed checkouts retain their legacy terms.
@@ -511,6 +522,7 @@ class BillingService:
         return self._unique_credit_packs([{
             "code": pack.code, "credits": pack.credits, "price_usd": pack.price_usd,
             "price_cad": pack.price_cad, "price_cents": int(round(float(pack.price_cad) * 100)), "currency": "CAD",
+            **({"enabled": False} if live_blocked else {}),
         } for pack in AI_CREDIT_PACKS if pack.code.startswith("credits_")
             and pack.plan_code.value == ("base" if plan_code == "demo" else plan_code)])
 
@@ -558,6 +570,11 @@ class BillingService:
         }
 
     def create_credit_checkout(self, company: Company, pack_code: str) -> str:
+        if self._credit_packs_live_blocked():
+            raise BillingOperationError(
+                "Les packs de crédits IA restent exclusivement commercialisables en Stripe TEST "
+                "jusqu'à validation explicite de leur rentabilité et fiscalité."
+            )
         account = self.get_account(company.id)
         if account.status not in {"active", "trialing"}:
             raise BillingOperationError("Un abonnement Avenqo actif est requis")

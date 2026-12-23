@@ -274,6 +274,11 @@ class Settings(BaseSettings):
     avenqo_owner_notification_email: str | None = Field(default=None, alias="AVENQO_OWNER_NOTIFICATION_EMAIL")
     stripe_secret_key: str | None = Field(default=None, alias="STRIPE_SECRET_KEY")
     stripe_automatic_tax_enabled: bool = Field(default=False, alias="STRIPE_AUTOMATIC_TAX_ENABLED")
+    stripe_live_credit_packs_enabled: bool = Field(
+        default=False,
+        alias="STRIPE_LIVE_CREDIT_PACKS_ENABLED",
+        description="Explicit commercial authorization gate required before selling AI credit packs in Stripe LIVE / Production mode.",
+    )
     stripe_webhook_secret: str | None = Field(default=None, alias="STRIPE_WEBHOOK_SECRET")
     stripe_price_base: str | None = Field(default=None, alias="STRIPE_PRICE_BASE")
     stripe_price_demo: str | None = Field(default=None, alias="STRIPE_PRICE_DEMO")
