@@ -303,6 +303,9 @@ def save_company_legal_profile(
             coordinates = CityGeocodingService(settings).geocode(
                 payload.registered_address_city,
                 payload.registered_address_country,
+                region=payload.registered_address_state_province,
+                street=payload.registered_address_street,
+                postal_code=payload.registered_address_postal_code,
             )
         except CityGeocodingError as exc:
             location_error = str(exc)
@@ -320,8 +323,11 @@ def save_company_legal_profile(
             "success": True,
             "message": "Profil juridique corporatif validé et enregistré avec succès.",
             "profile_id": str(profile.id),
-            "location_status": "resolved" if coordinates else "unresolved",
+            "location_status": "geocoded" if coordinates else ("failed" if location_error else "pending_geocoding"),
             "location_error": location_error,
+            "latitude": coordinates.latitude if coordinates else None,
+            "longitude": coordinates.longitude if coordinates else None,
+            "timezone": coordinates.timezone if coordinates else None,
         }
     except LegalProfileValidationError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.errors)
