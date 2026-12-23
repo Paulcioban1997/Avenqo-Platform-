@@ -308,7 +308,8 @@ class OnboardingService:
             workspace_open = False
             activation_state = "contracts_pending"
 
-        trial_policy = draft.get("trial_policy") if isinstance(draft.get("trial_policy"), dict) else {}
+        trial_policy_raw = draft.get("trial_policy")
+        trial_policy: dict[str, Any] = trial_policy_raw if isinstance(trial_policy_raw, dict) else {}
         return {
             "workspace_open": workspace_open,
             "activation_state": activation_state,
