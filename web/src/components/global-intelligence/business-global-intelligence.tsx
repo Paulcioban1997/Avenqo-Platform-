@@ -396,10 +396,51 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           ...prev.filter((p) => p.id !== notif.id),
         ].slice(0, 16),
       );
-      setData((prev) => {
-        if (!prev) return prev;
+    }
+
+    const payloadObj = raw.payload && typeof raw.payload === "object" ? (raw.payload as Record<string, unknown>) : null;
+    const reference =
+      (payloadObj && typeof payloadObj.reference === "string" && payloadObj.reference.trim()) ||
+      (payloadObj && typeof payloadObj.order_id === "string" && payloadObj.order_id.trim()) ||
+      (typeof raw.idempotency_key === "string" && raw.idempotency_key.trim()) ||
+      notif.id.slice(0, 10);
+
+    const newOp: OperationRow = {
+      id: notif.id,
+      reference,
+      occurred_at: notif.occurred_at,
+      city: notif.city,
+      country: notif.country || t("Localisation non déterminée", "Undetermined location"),
+      region: notif.region ?? null,
+      timezone: notif.timezone ?? null,
+      status: notif.status,
+      operation_type: notif.event_type,
+      wave_kind,
+      amount: notif.amount,
+      currency: notif.currency,
+      latitude: lat,
+      longitude: lng,
+      has_receipt: Boolean(notif.document_ref),
+      receipt_id: notif.document_ref ?? null,
+      source_name: notif.provenance,
+    };
+
+    const lowType = notif.event_type.toLowerCase();
+    const isOrder = /(order|sale|commande|vente)/.test(lowType);
+    const isDelivery = /(delivery|livraison|ship|transit)/.test(lowType);
+    const isPayment = /(payment|paiement|settled)/.test(lowType);
+
+    setData((prev) => {
+      if (!prev) return prev;
+      const existingOps = prev.operations?.items ?? [];
+      const isDuplicateOp = existingOps.some((op) => op.id === newOp.id);
+      const nextOpsItems = isDuplicateOp ? existingOps : [newOp, ...existingOps].slice(0, pageSize);
+      const nextOpsTotal = isDuplicateOp ? (prev.operations?.total ?? existingOps.length) : (prev.operations?.total ?? existingOps.length) + 1;
+
+      let nextMarkers = prev.markers;
+      if (lat !== null && lng !== null && !isDuplicateOp) {
         const already = prev.markers.some((m) => m.city && notif.city && m.city.toLowerCase() === notif.city.toLowerCase());
-        const nextMarkers = already
+        nextMarkers = already
           ? prev.markers.map((m) =>
               m.city && notif.city && m.city.toLowerCase() === notif.city.toLowerCase()
                 ? { ...m, operations_count: (m.operations_count ?? 1) + 1, wave_kind }
@@ -421,14 +462,51 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 wave_kind,
               },
             ];
-        return {
-          ...prev,
-          source_state: { ...(prev.source_state ?? {}), is_live: true },
-          markers: nextMarkers,
-        };
-      });
-    }
-  }, [t]);
+      }
+
+      const baseKpis: SummaryKpi[] =
+        prev.summary_kpis && prev.summary_kpis.length > 0
+          ? prev.summary_kpis
+          : [
+              { key: "orders", label: t("Commandes", "Orders"), value: 0, kind: "count" },
+              { key: "deliveries", label: t("Livraisons en cours", "Active deliveries"), value: 0, kind: "count" },
+              { key: "payments", label: t("Paiements confirmés", "Confirmed payments"), value: 0, kind: "count" },
+              { key: "last_event", label: t("Dernier événement", "Last event"), value: null, kind: "timestamp" },
+            ];
+
+      const nextKpis = isDuplicateOp
+        ? baseKpis
+        : baseKpis.map((kpi) => {
+            if (kpi.key === "orders" && isOrder) {
+              return { ...kpi, value: (typeof kpi.value === "number" ? kpi.value : 0) + 1 };
+            }
+            if (kpi.key === "deliveries" && isDelivery) {
+              return { ...kpi, value: (typeof kpi.value === "number" ? kpi.value : 0) + 1 };
+            }
+            if (kpi.key === "payments" && isPayment) {
+              return { ...kpi, value: (typeof kpi.value === "number" ? kpi.value : 0) + 1 };
+            }
+            if (kpi.key === "last_event") {
+              return { ...kpi, value: notif.occurred_at, kind: "timestamp" as const };
+            }
+            return kpi;
+          });
+
+      return {
+        ...prev,
+        source_state: { ...(prev.source_state ?? {}), is_live: true },
+        markers: nextMarkers,
+        summary_kpis: nextKpis,
+        operations: {
+          items: nextOpsItems,
+          total: nextOpsTotal,
+          page: prev.operations?.page ?? 1,
+          page_size: prev.operations?.page_size ?? pageSize,
+          has_more: nextOpsTotal > nextOpsItems.length,
+        },
+      };
+    });
+  }, [pageSize, t]);
 
   // Persistent SSE stream in Live tab — updates pulses/markers in-place WITHOUT tearing down WebGL!
   useEffect(() => {

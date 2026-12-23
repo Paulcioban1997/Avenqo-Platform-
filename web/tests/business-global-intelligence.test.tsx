@@ -180,4 +180,65 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
     expect(await screen.findByTestId("company-location-modal")).toBeInTheDocument();
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/v1/global-intelligence/company-location", expect.anything()));
   });
+
+  it("synchronously updates Live KPIs and Flux des opérations on incoming SSE events", async () => {
+    const encoder = new TextEncoder();
+    const ssePayload = [
+      'id: 42',
+      'event: activity',
+      `data: ${JSON.stringify({
+        id: "sse-evt-tokyo-1",
+        seq_id: 42,
+        event_type: "PaymentReceived",
+        wave_kind: "payment",
+        amount: 985,
+        currency: "USD",
+        status: "validated",
+        provenance: "shopify_webhook",
+        occurred_at: "2026-12-23T07:45:00Z",
+        payload: { reference: "ORD-TOKYO-42" },
+        geo: { city: "Tokyo", country: "Japon", timezone: "Asia/Tokyo", latitude: 35.6762, longitude: 139.6503 },
+      })}`,
+      "",
+      "",
+    ].join("\n");
+
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.includes("/stream")) {
+        return {
+          ok: true,
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(ssePayload));
+              controller.close();
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          scope: "tenant_authorized_geography",
+          generated_at: "2026-12-23T07:40:00Z",
+          workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montréal", country: "Canada" },
+          source_state: { state: "READY", freshness: "LIVE", is_live: true },
+          summary_kpis: [
+            { key: "orders", label: "Commandes", value: 0, kind: "count" },
+            { key: "deliveries", label: "Livraisons en cours", value: 0, kind: "count" },
+            { key: "payments", label: "Paiements confirmés", value: 0, kind: "count" },
+            { key: "last_event", label: "Dernier événement", value: null, kind: "timestamp" },
+          ],
+          markers: [],
+          operations: { items: [], total: 0, page: 1, page_size: 20, has_more: false },
+        }),
+      };
+    });
+
+    render(<BusinessGlobalIntelligence />);
+    fireEvent.click(await screen.findByTestId("global-tab-live"));
+    expect(await screen.findByText("ORD-TOKYO-42")).toBeInTheDocument();
+    expect(screen.getByText("1 lignes")).toBeInTheDocument();
+    const paymentsCard = screen.getByText("Paiements confirmés").closest("div")?.parentElement;
+    expect(paymentsCard).toHaveTextContent("1");
+  });
 });
