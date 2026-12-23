@@ -35,6 +35,7 @@ import { BrandingSettingsView } from "@/components/settings/branding-settings-vi
 import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 import { CompanySectorSettings } from "@/components/settings/company-sector-settings";
 import { CompanyAiAnalysisSettings } from "@/components/settings/company-ai-analysis-settings";
+import { AccountSettingsShell, type SettingsSectionId } from "@/components/settings/account-settings-panels";
 import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 
 interface VoicePinStatusData {
@@ -171,6 +172,7 @@ export function SettingsView() {
   const [voiceMembers, setVoiceMembers] = useState<VoiceMemberItem[]>([]);
   const [accessToggling, setAccessToggling] = useState(false);
   const [revokingSessions, setRevokingSessions] = useState(false);
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>("company");
 
   const getHeaders = useCallback(() => {
     return {
@@ -455,6 +457,23 @@ export function SettingsView() {
           <span>{statusMsg.text}</span>
         </div>
       )}
+
+      {/* 10-Section Cosmic Premium Account & Company Settings Shell (Maquette 09) */}
+      <AccountSettingsShell
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        isAdminOrOwner={user?.role?.toLowerCase() === "owner" || user?.role?.toLowerCase() === "admin"}
+        activeModulesCount={entitlements?.active_modules?.length || 0}
+        moduleLimit={entitlements?.module_limit ?? null}
+        securityExtra={
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-cyan-400/15 dark:bg-[#0B132B]/90">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">{tx("Sécurité Voice AI & NIP", "Voice AI & PIN Security")}</h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {tx("Gérez votre NIP vocal à 6 chiffres et les sessions ci-dessous.", "Manage your 6-digit voice PIN and sessions below.")}
+            </p>
+          </div>
+        }
+      />
 
       {/* Organization and Subscription Overview Card */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
