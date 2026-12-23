@@ -8,6 +8,7 @@ et le provisionnement des contrats légaux et abonnements.
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -38,7 +39,11 @@ from backend.app.schemas.onboarding import (
 )
 from backend.app.services.company_sector_profile import CompanySectorError, declare_company_sectors
 from shared.company_sectors import is_company_sector_code
-from .contract_signature_service import REQUIRED_SAAS_CONTRACTS, ContractSignatureService
+from .contract_signature_service import (
+    REQUIRED_POST_TRIAL_CONTRACTS,
+    REQUIRED_SAAS_CONTRACTS,
+    ContractSignatureService,
+)
 from backend.app.services.module_entitlement_service import (
     ModuleEntitlementError,
     ModuleEntitlementService,
@@ -240,29 +245,88 @@ class OnboardingService:
         saas_accepted = service.required_saas_accepted(company.id)
         stripe_confirmed = self._stripe_confirmed_for(company.id)
         enterprise = str(company.subscription_plan or "").lower() == "enterprise"
-        legacy = self._legacy_operating_session(tenant, company)
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
+        now = datetime.now(timezone.utc)
+        trial_started_at = account.trial_started_at if account is not None else None
+        period_end = account.current_period_end if account is not None else None
+        if period_end is not None and period_end.tzinfo is None:
+            period_end = period_end.replace(tzinfo=timezone.utc)
+        account_status = str(account.status or "").lower() if account is not None else "inactive"
+        trial_active = bool(
+            account is not None
+            and account_status == "trialing"
+            and trial_started_at is not None
+            and period_end is not None
+            and period_end > now
+        )
+        trial_expired = bool(
+            account is not None
+            and account_status == "trialing"
+            and trial_started_at is not None
+            and period_end is not None
+            and period_end <= now
+        )
+        trial_days_remaining = (
+            max(0, int(math.ceil((period_end - now).total_seconds() / 86400)))
+            if (trial_active and period_end is not None)
+            else 0
+        )
+        post_trial_contracts = service.post_trial_contracts_status(company.id)
+        legacy = (not trial_active and not trial_expired) and self._legacy_operating_session(tenant, company)
         selected = draft.get("selected_modules") or list(self._active_module_codes(tenant))
         enterprise_ready = enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
+        restricted_allowed_paths = [
+            "/settings/contracts",
+            "/settings",
+            "/billing",
+            "/support",
+            "/data",
+        ]
+
         if invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
             next_path = "/dashboard"
             workspace_open = True
+            activation_state = "commercial_active"
+        elif trial_active:
+            next_path = "/dashboard"
+            workspace_open = True
+            activation_state = "trial_active"
+        elif trial_expired and not post_trial_contracts["all_validated"]:
+            next_path = "/settings/contracts"
+            workspace_open = False
+            activation_state = "trial_expired_restricted"
         elif not selected:
             next_path = "/onboarding/modules"
             workspace_open = False
+            activation_state = "contracts_pending"
         elif not saas_accepted:
             next_path = "/settings/contracts"
             workspace_open = False
+            activation_state = "contracts_pending"
         else:
             next_path = "/onboarding/checkout"
             workspace_open = False
+            activation_state = "contracts_pending"
+
+        trial_policy = draft.get("trial_policy") if isinstance(draft.get("trial_policy"), dict) else {}
         return {
             "workspace_open": workspace_open,
+            "activation_state": activation_state,
+            "trial_active": trial_active,
+            "trial_expired": trial_expired,
+            "trial_days_remaining": trial_days_remaining,
+            "trial_ends_at": period_end.isoformat() if (period_end and account_status == "trialing") else None,
+            "trial_ai_credits_proposed_cap": trial_policy.get("ai_credits_proposed_cap"),
             "saas_accepted": saas_accepted,
             "stripe_confirmed": stripe_confirmed,
-            "private_license_required": False,
+            "private_license_required": bool(trial_active or trial_expired),
             "legacy_session": legacy,
             "invited_member": invited_member,
             "required_contract_types": list(REQUIRED_SAAS_CONTRACTS),
+            "post_trial_required_contract_types": list(REQUIRED_POST_TRIAL_CONTRACTS),
+            "post_trial_contracts": post_trial_contracts,
+            "restricted_allowed_paths": restricted_allowed_paths,
+            "data_deleted_on_expiration": False,
             "next_path": next_path,
             "contracts_path": "/settings/contracts",
             "checkout_path": "/onboarding/checkout",

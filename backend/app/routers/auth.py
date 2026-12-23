@@ -23,6 +23,8 @@ from backend.app.schemas.auth import (
     CompanyResponse,
     CurrentAccountResponse,
     ForgotPasswordRequest,
+    GeocodePreviewRequest,
+    GeocodePreviewResponse,
     LoginRequest,
     MessageResponse,
     OrganizationMembershipResponse,
@@ -42,7 +44,7 @@ from backend.app.services.auth_service import (
     ConflictError,
     InvalidModuleSelection,
 )
-from backend.app.services.city_geocoding_service import CityGeocodingError
+from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -141,6 +143,42 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(key="avenqo_refresh_token", path="/api/v1/auth")
     response.delete_cookie(key="avenqo_refresh_token", path="/")
     response.delete_cookie(key="avenqo_csrf", path="/")
+
+
+@router.post(
+    "/geocode-preview",
+    response_model=GeocodePreviewResponse,
+    dependencies=[Depends(rate_limit("auth_geocode_preview", "rate_limit_auth_per_minute"))],
+)
+def geocode_preview(request: GeocodePreviewRequest) -> GeocodePreviewResponse:
+    """Vérifie une localisation et détecte le fuseau horaire IANA pendant l'inscription."""
+    settings = get_settings()
+    try:
+        coords = CityGeocodingService(settings).geocode(
+            request.city,
+            request.country,
+            region=request.region,
+            street=request.street,
+            postal_code=request.postal_code,
+        )
+    except CityGeocodingError:
+        return GeocodePreviewResponse(
+            status="failed",
+            city=request.city.strip(),
+            country=request.country.strip(),
+            region=(request.region or "").strip() or None,
+        )
+    return GeocodePreviewResponse(
+        status="geocoded",
+        city=coords.resolved_city or request.city.strip(),
+        country=coords.resolved_country or request.country.strip(),
+        region=coords.resolved_region or ((request.region or "").strip() or None),
+        latitude=coords.latitude,
+        longitude=coords.longitude,
+        timezone=coords.timezone,
+        source=coords.source,
+        precision=coords.precision,
+    )
 
 
 @router.post(

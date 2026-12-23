@@ -92,7 +92,17 @@ class AuthService:
             coordinates = CityGeocodingService(settings).geocode(
                 request.city or "",
                 request.country,
+                region=request.province_state,
+                street=request.address_street,
+                postal_code=request.postal_code,
             )
+
+        requested_tz = (request.timezone or "").strip()
+        resolved_tz = (
+            coordinates.timezone
+            if coordinates and coordinates.timezone and (not requested_tz or requested_tz == "America/Toronto")
+            else (requested_tz or "America/Toronto")
+        )
 
         company = Company(
             name=request.company_name.strip(),
@@ -105,7 +115,7 @@ class AuthService:
             longitude=coordinates.longitude if coordinates else None,
             geocoding_source=coordinates.source if coordinates else None,
             location_precision=coordinates.precision if coordinates else None,
-            timezone=request.timezone.strip(),
+            timezone=resolved_tz,
             industry=request.industry.strip(),
             website=request.website.strip() if request.website else None,
             public_description=request.public_description.strip() if request.public_description else None,
@@ -175,15 +185,72 @@ class AuthService:
             )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
         enterprise = plan_code == "enterprise"
+        now = datetime.now(timezone.utc)
+        trial_days = settings.trial_duration_days
+        trial_ai_credits = (
+            None
+            if enterprise
+            else (
+                settings.trial_ai_credits_professional
+                if plan_code == "professional"
+                else settings.trial_ai_credits_base
+            )
+        )
         billing_account = BillingAccount(
             company_id=company.id,
             plan_code=plan_code,
             status="pending_contract" if enterprise else "trialing",
             cancel_at_period_end=False,
-            current_period_end=None if enterprise else datetime.now(timezone.utc) + timedelta(days=14),
+            trial_started_at=None if enterprise else now,
+            current_period_end=None if enterprise else now + timedelta(days=trial_days),
         )
         self._session.add(billing_account)
         self._session.flush()
+
+        from backend.app.models.ai_usage import TenantAICreditBalance
+
+        if self._session.get(TenantAICreditBalance, company.id) is None:
+            self._session.add(
+                TenantAICreditBalance(
+                    company_id=company.id,
+                    monthly_period=now.strftime("%Y-%m"),
+                    monthly_used=0,
+                    purchased_balance=0,
+                    included_reserved=0,
+                    purchased_reserved=0,
+                )
+            )
+            self._session.flush()
+
+        draft_payload: dict = {
+            "selected_plan": {
+                "plan_code": plan_code,
+                "billing_cycle": request.billing_cycle,
+                "currency": company.currency_code,
+            },
+            "selected_modules": list(request.selected_modules),
+            "trial_policy": {
+                "duration_days": trial_days,
+                "started_at": None if enterprise else now.isoformat(),
+                "ends_at": None if enterprise else (now + timedelta(days=trial_days)).isoformat(),
+                "ai_credits_proposed_cap": trial_ai_credits,
+                "trial_terms_accepted": bool(request.trial_terms_accepted),
+                "outbound_voice_restricted": not enterprise,
+            },
+        }
+        if request.company_logo_data_url:
+            draft_payload["company_logo_url"] = request.company_logo_data_url
+        if request.trade_name or request.address_street or request.province_state or request.postal_code:
+            draft_payload["company_location"] = {
+                "trade_name": (request.trade_name or "").strip() or None,
+                "street": (request.address_street or "").strip() or None,
+                "city": (request.city or "").strip() or None,
+                "province_state": (request.province_state or "").strip() or None,
+                "postal_code": (request.postal_code or "").strip() or None,
+                "country": request.country.strip(),
+                "timezone": resolved_tz,
+            }
+
         onboarding = CompanyOnboarding(
             company_id=company.id,
             status=OnboardingStatus.PENDING,
@@ -191,13 +258,7 @@ class AuthService:
             current_tools=request.current_tools,
             team_size=request.company_size,
             refined_industry=request.industry.strip(),
-            draft_payload={
-                "selected_plan": {
-                    "plan_code": plan_code,
-                    "billing_cycle": request.billing_cycle,
-                    "currency": company.currency_code,
-                }
-            },
+            draft_payload=draft_payload,
         )
         self._session.add(onboarding)
         self._session.flush()
@@ -205,6 +266,9 @@ class AuthService:
             TenantContext(company.id),
             tuple(request.selected_modules),
         )
+        from backend.app.services.contract_signature_service import ContractSignatureService
+
+        ContractSignatureService(self._session).ensure_contracts_for_company(company)
         token = self._create_account_token(user, AccountTokenPurpose.EMAIL_VERIFICATION, 24)
         self._session.commit()
         verification_email_sent = False

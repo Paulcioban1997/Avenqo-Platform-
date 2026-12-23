@@ -36,8 +36,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["2 modules IA", "6 500 crédits IA / mois", "3 utilisateurs · 1 site"]
-          : ["2 AI modules", "6,500 AI credits / month", "3 users · 1 site"],
+          ? ["2 modules métier", "6 500 crédits IA / mois", "1 à 3 utilisateurs inclus · 1 site"]
+          : ["2 business modules", "6,500 AI credits / month", "1 to 3 users included · 1 site"],
         href: signupHref("base", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: false,
@@ -52,8 +52,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["5 modules IA", "25 000 crédits IA / mois", "10 utilisateurs · 3 sites"]
-          : ["5 AI modules", "25,000 AI credits / month", "10 users · 3 sites"],
+          ? ["5 modules métier", "25 000 crédits IA / mois", "1 à 10 utilisateurs inclus · 3 sites"]
+          : ["5 business modules", "25,000 AI credits / month", "1 to 10 users included · 3 sites"],
         href: signupHref("professional", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: true,

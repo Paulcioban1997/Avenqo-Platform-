@@ -61,6 +61,9 @@ LEGAL_REVIEWER_PLATFORM_ROLES = frozenset({
     "PLATFORM_LEGAL_REVIEWER",
 })
 REQUIRED_SAAS_CONTRACTS = ("SAAS_SUBSCRIPTION", "DATA_PROCESSING_ADDENDUM")
+# Commercial activation after the 7-day free trial requires these 3 contracts.
+# Legacy tenants keep their existing acquired state without retroactive lockouts.
+REQUIRED_POST_TRIAL_CONTRACTS = ("SAAS_SUBSCRIPTION", "MUTUAL_NDA", "PRIVATE_LICENSE")
 CUSTOMER_ACCEPTED_STATUSES = frozenset({
     ContractLifecycleStatus.CUSTOMER_SIGNED.value,
     ContractLifecycleStatus.SIGNED.value,
@@ -479,6 +482,32 @@ class ContractSignatureService:
             if row is None or row.status not in CUSTOMER_ACCEPTED_STATUSES:
                 return False
         return True
+
+    def post_trial_contracts_status(self, company_id: UUID) -> dict[str, Any]:
+        """Status of the 3 mandatory contracts required after the 7-day free trial."""
+        by_type = {row.contract_type: row for row in self.list_contracts(company_id)}
+        missing: list[str] = []
+        pending_validation: list[str] = []
+        signed: list[str] = []
+        for contract_type in REQUIRED_POST_TRIAL_CONTRACTS:
+            row = by_type.get(contract_type)
+            if row is None:
+                missing.append(contract_type)
+            elif row.status in CUSTOMER_ACCEPTED_STATUSES:
+                signed.append(contract_type)
+            elif row.status == ContractLifecycleStatus.PENDING_VERIFICATION.value:
+                pending_validation.append(contract_type)
+            else:
+                missing.append(contract_type)
+        return {
+            "required_types": list(REQUIRED_POST_TRIAL_CONTRACTS),
+            "signed_types": signed,
+            "pending_validation_types": pending_validation,
+            "missing_types": missing,
+            "signed_count": len(signed),
+            "total_required": len(REQUIRED_POST_TRIAL_CONTRACTS),
+            "all_validated": len(signed) == len(REQUIRED_POST_TRIAL_CONTRACTS),
+        }
 
     def sandbox_saas_accepted(self, company_id: UUID) -> bool:
         """The ordinary SaaS agreement was accepted. A private-server license is not required."""

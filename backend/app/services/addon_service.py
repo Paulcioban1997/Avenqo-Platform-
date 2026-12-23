@@ -180,12 +180,34 @@ def sync_subscription_addons(session: Session, account: BillingAccount, subscrip
 
 
 def capacity_snapshot(session: Session, company_id: UUID) -> dict[str, object]:
-    """Return limits, usage, and regularization notices. Never deletes customer data."""
+    """Return canonical limits, usage, pending seats, modules, and regularization notices.
 
+    Never deletes customer data. Exposes the $7.99 CAD/mo extra_user add-on transparency
+    so the founder can compare absolute cap vs extensible quota without silent changes.
+    """
+
+    from backend.app.services.addon_entitlements import paid_capacity_bonus
+    from backend.app.services.module_entitlement_service import ModuleEntitlementService
     from backend.app.services.plan_limits_service import PlanLimitsService
+    from shared.ai_engine.contracts import TenantContext
 
-    limits = PlanLimitsService(session).limits_for(company_id)
-    used_users = len(PlanLimitsService(session).active_user_ids(company_id))
+    svc = PlanLimitsService(session)
+    limits = svc.limits_for(company_id)
+    plan = get_plan(limits.plan_code if limits.plan_code != "demo" else "base")
+    bonuses = paid_capacity_bonus(session, company_id)
+    addon_users = int(bonuses.get("max_users", 0))
+    included_users = plan.max_users
+    used_users = len(svc.active_user_ids(company_id))
+    pending_invites = svc.pending_invitation_count(company_id)
+    consumed_seats = used_users + pending_invites
+    available_seats = None if limits.max_users is None else max(0, limits.max_users - consumed_seats)
+
+    try:
+        active_modules = list(ModuleEntitlementService(session).get_active_modules(TenantContext(company_id)))
+    except Exception:
+        active_modules = []
+    extra_user_offer = ADDONS_BY_CODE.get("extra_user")
+
     notices = []
     if limits.max_users is not None and used_users > limits.max_users:
         notices.append(
@@ -194,9 +216,18 @@ def capacity_snapshot(session: Session, company_id: UUID) -> dict[str, object]:
         )
     return {
         "plan_code": limits.plan_code,
+        "included_users": included_users,
+        "addon_users": addon_users,
         "max_users": limits.max_users,
         "max_sites": limits.max_sites,
         "active_users": used_users,
+        "pending_invitations": pending_invites,
+        "consumed_seats": consumed_seats,
+        "available_seats": available_seats,
+        "max_modules": plan.max_selectable_modules,
+        "active_modules_count": len(active_modules),
+        "extra_user_addon_price_cad": float(extra_user_offer.unit_price_cad) if extra_user_offer else None,
+        "extensible_via_addon": bool(extra_user_offer and extra_user_offer.purchase_enabled),
         "regularization_notices": notices,
         "data_deleted": False,
     }

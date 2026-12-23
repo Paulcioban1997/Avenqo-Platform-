@@ -618,12 +618,12 @@ export function ContractsView() {
               <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-xs text-amber-100">
                 <p className="flex items-center gap-2 font-bold text-amber-200">
                   <Clock size={14} />
-                  {isFr ? "Période de régularisation : 15 jours" : "Regularization period: 15 days"}
+                  {isFr ? "Activation après l'essai gratuit de 7 jours" : "Activation after the 7-day free trial"}
                 </p>
                 <p className="mt-1 leading-relaxed text-amber-100/85">
                   {isFr
-                    ? "Distinction de l'essai gratuit de 7 jours. Non rétroactif pour les clients existants. Un import manuscrit n'est jamais validé automatiquement par simple OCR ; une vérification humaine et l'archivage de la version signée sont requis. Aucune donnée n'est supprimée en cas de dépassement."
-                    : "Distinct from the 7-day free trial. Non-retroactive for existing customers. Handwritten uploads are never auto-validated by OCR alone; human verification and archiving of the signed version are required. No data is deleted after expiration."}
+                    ? "Non rétroactif pour les clients existants. Les trois contrats obligatoires (abonnement, NDA, licence privée) peuvent être signés électroniquement ou téléchargés, signés à la main puis réimportés pour vérification humaine. Un import manuscrit n'est jamais validé automatiquement par simple OCR. Aucune donnée n'est supprimée en cas d'expiration."
+                    : "Non-retroactive for existing customers. All three mandatory contracts (subscription, NDA, private license) may be signed electronically or downloaded, signed by hand, and uploaded for human review. Handwritten uploads are never auto-validated by OCR alone. No data is deleted after expiration."}
                 </p>
               </div>
             </>

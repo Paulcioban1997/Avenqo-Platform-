@@ -340,42 +340,76 @@ export function TeamWorkspace() {
       )}
 
       {/* PLAN LIMITS CAPACITY CARD */}
-      <section className="grid gap-3 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-5 text-white shadow-lg sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-            {t("Places utilisées", "Seats used")}
-          </p>
-          <p className="mt-1 text-2xl font-extrabold">{capacity ? capacity.active_users : team.length}</p>
+      <section className="space-y-4 rounded-2xl border border-cyan-400/20 bg-gradient-to-r from-[#06152c] via-[#09295b] to-[#07152b] p-5 text-white shadow-lg">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              {t("Abonnement actuel", "Current plan")}
+            </p>
+            <p className="mt-1 text-lg font-extrabold capitalize">
+              {capacity?.plan_code || t("Standard", "Standard")}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              {t("Utilisateurs actifs", "Active users")}
+            </p>
+            <p className="mt-1 text-2xl font-extrabold">{capacity ? capacity.active_users : team.length}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              {t("Invitations en attente", "Pending invites")}
+            </p>
+            <p className="mt-1 text-2xl font-extrabold">{pendingInvites.length}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              {t("Places disponibles", "Seats available")}
+            </p>
+            <p className="mt-1 text-2xl font-extrabold">
+              {capacity && capacity.max_users !== null
+                ? Math.max(0, capacity.max_users - capacity.active_users - pendingInvites.length)
+                : t("Selon contrat", "Per contract")}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              {t("Quota autorisé", "Authorized quota")}
+            </p>
+            <p className="mt-1 text-lg font-extrabold">
+              {capacity && capacity.max_users !== null
+                ? `${capacity.max_users} ${t("utilisateurs", "users")}`
+                : t("Base 3 · Pro 10 · Ent.", "Base 3 · Pro 10 · Ent.")}
+            </p>
+          </div>
         </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-            {t("Invitations en attente", "Pending invites")}
-          </p>
-          <p className="mt-1 text-2xl font-extrabold">{pendingInvites.length}</p>
-        </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-            {t("Places disponibles", "Seats available")}
-          </p>
-          <p className="mt-1 text-2xl font-extrabold">
-            {capacity && capacity.max_users !== null
-              ? Math.max(0, capacity.max_users - capacity.active_users - pendingInvites.length)
-              : t("Selon contrat", "Per contract")}
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-            {t("Plafond du forfait", "Plan ceiling")}
-          </p>
-          <p className="mt-1 text-lg font-extrabold">
-            {capacity && capacity.max_users !== null
-              ? `${capacity.max_users} ${t("utilisateurs", "users")}`
-              : t("Base 3 · Pro 10 · Ent.", "Base 3 · Pro 10 · Ent.")}
-          </p>
-          <p className="mt-0.5 text-[11px] text-blue-100/75">
-            {t("Aucun utilisateur supprimé lors d'un changement de forfait.", "No user deleted on plan change.")}
-          </p>
-        </div>
+        {capacity && capacity.max_users !== null && capacity.max_users > 0 && (
+          <div className="space-y-1">
+            <div className="h-2 overflow-hidden rounded-full bg-white/15">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  capacity.active_users + pendingInvites.length >= capacity.max_users
+                    ? "bg-amber-400"
+                    : "bg-gradient-to-r from-[#00B4D8] to-[#0076FF]"
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.round(((capacity.active_users + pendingInvites.length) / capacity.max_users) * 100))}%`,
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-100/80">
+              <span>{t("Aucun utilisateur supprimé lors d'un changement de forfait.", "No user deleted on plan change.")}</span>
+              <span className="flex flex-wrap gap-3">
+                <a href="/billing/customize" className="font-semibold text-cyan-300 underline hover:text-cyan-200">
+                  {t("Changer de forfait / options", "Change plan / options")}
+                </a>
+                <a href="/settings" className="font-semibold text-blue-100 underline hover:text-white">
+                  {t("Résiliation et compte", "Cancel & account")}
+                </a>
+              </span>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* BRIEFING IA */}
