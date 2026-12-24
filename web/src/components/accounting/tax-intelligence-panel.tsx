@@ -119,8 +119,46 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30",
 };
 
+const HUMAN_TAX_LABELS_FR: Record<string, string> = {
+  tax_id_gst: "Numéro de TPS / TVH",
+  tax_id_qst: "Numéro de TVQ",
+  tax_id_hst: "Numéro de TVH",
+  tax_number_federal: "Numéro de taxe fédérale",
+  tax_number_provincial: "Numéro de taxe provinciale",
+  business_number: "Numéro d'entreprise (NE)",
+  registration_number: "Numéro d'immatriculation",
+  neq: "Numéro d'entreprise du Québec (NEQ)",
+  fiscal_year: "Exercice fiscal",
+  fiscal_year_end: "Date de fin d'exercice",
+  currency_code: "Devise",
+  legal_name: "Raison sociale",
+  address_line1: "Adresse civique",
+  city: "Ville",
+  province_state: "Province / État",
+  postal_code: "Code postal",
+  country: "Pays",
+  gross_revenue: "Revenus bruts",
+  total_revenue: "Revenus totaux",
+  net_income: "Résultat net",
+  taxable_income: "Revenu imposable",
+  tax_collected: "Taxes perçues",
+  tax_paid: "Taxes payées / CTI / RTI",
+  input_tax_credits: "Crédits de taxe sur les intrants (CTI)",
+  net_tax_payable: "Taxe nette à verser",
+  total_expenses: "Dépenses totales",
+  payroll_total: "Masse salariale",
+  label_fr: "Libellé",
+  label_en: "Libellé",
+  rule_version: "Version des règles",
+  reason_fr: "Motif",
+  reason_en: "Motif",
+  status: "Statut",
+};
+
 /** Turn a backend snake_case key into a readable label (never shown as raw code to clients). */
 export function humanizeTaxKey(key: string): string {
+  const norm = String(key || "").trim().toLowerCase();
+  if (HUMAN_TAX_LABELS_FR[norm]) return HUMAN_TAX_LABELS_FR[norm];
   const spaced = String(key || "")
     .replace(/[_\-.]+/g, " ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
@@ -547,7 +585,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
             )}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-            {f.authority} • {f.rule_version} • {f.deadline}
+            {f.authority} • {isFr ? "Échéance" : "Due"} : {f.deadline}
           </div>
         </div>
 
@@ -1097,7 +1135,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    AVENQO · {inspectedForm.authority} · {inspectedForm.rule_version}
+                    {isFr ? "Dossier préparatoire" : "Preparatory filing"} · {inspectedForm.authority}
                   </div>
                   <div className="text-sm font-extrabold text-slate-900">
                     {isFr ? inspectedForm.title_fr : inspectedForm.title_en}
@@ -1121,6 +1159,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                   </thead>
                   <tbody>
                     {Object.entries(inspectedForm.summary || {})
+                      .filter(([k]) => !["label_fr", "label_en", "rule_version", "form_code"].includes(k.toLowerCase()))
                       .map(([k, v]) => (
                         <tr key={k} className="border-b border-slate-100">
                           <td className="py-1.5 pr-3 text-slate-700">{humanizeTaxKey(k)}</td>

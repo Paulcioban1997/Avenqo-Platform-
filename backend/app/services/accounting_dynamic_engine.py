@@ -103,6 +103,23 @@ def _is_imported_ledger_row(tx: AccountingTransaction) -> bool:
     return source in _IMPORTED_PROFIT_SOURCES or extra.get("origin") == "selected_dataset_proposal"
 
 
+def _is_aggregated_dataset_summary(tx: AccountingTransaction) -> bool:
+    """Detect aggregated summary rows generated from dataset imports (never single orders)."""
+    source = (tx.source_module or "").strip().lower()
+    extra = _row_extra(tx)
+    desc_l = str(getattr(tx, "description", "") or "").strip().lower()
+    if extra.get("origin") == "selected_dataset_proposal":
+        return True
+    if source == "dataset_import" and (
+        "proposition globale" in desc_l
+        or "proposition mensuelle" in desc_l
+        or desc_l.startswith("proposition —")
+    ):
+        return True
+    return False
+
+
+
 def ledger_headline_kpis(
     *,
     confirmed_txs: list[AccountingTransaction],
@@ -775,6 +792,10 @@ class AccountingDynamicEngine:
                 "is_balanced": bool(stmt_tb.get("is_balanced", True)),
                 "taxes_summary": statements_snapshot.get("taxes_summary") or {},
                 "currency": currency,
+                "imported_summary_audit_warnings": ledger_summary.get("imported_summary_audit_warnings") or [],
+                "incomplete_cogs_warning": bool(ledger_summary.get("incomplete_cogs_warning")),
+                "growth_comparison_note_fr": ledger_summary.get("growth_comparison_note_fr"),
+                "growth_comparison_note_en": ledger_summary.get("growth_comparison_note_en"),
             },
             "financial_accuracy": statements_snapshot.get("financial_accuracy") or {
                 "imported_commercial_sales": imported_summary["totals"].get("imported_sales"),
@@ -1585,13 +1606,20 @@ class AccountingDynamicEngine:
             span_days = max(30, (max(dates) - min(dates)).days + 1) if len(dates) >= 2 else 365
             dpo_days = quantize_pct((ap_total_dec / denom_ap) * Decimal(span_days))
 
-        # Monthly ledger series & Revenue growth (net of taxes to match Financial Statements)
+        # Monthly ledger series & Revenue growth (net of taxes to match Financial Statements).
+        # Exclude aggregated multi-period dataset summary rows and incomplete current UTC months
+        # so an import dump (e.g. a whole historical dataset dated on the 1st of a month) never
+        # produces a distorted MoM percentage like -94.7%.
         monthly_rev: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         monthly_exp: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+        monthly_rev_comparable: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
         for t in all_confirmed_txs:
             ym = f"{t.transaction_date.year:04d}-{t.transaction_date.month:02d}"
+            is_agg = _is_aggregated_dataset_summary(t)
             if t.transaction_type in REVENUE_POSTING_TYPES:
                 monthly_rev[ym] += _net_tx_amt(t)
+                if not is_agg:
+                    monthly_rev_comparable[ym] += _net_tx_amt(t)
             elif t.transaction_type in EXPENSE_POSTING_TYPES:
                 monthly_exp[ym] += _net_tx_amt(t)
         sorted_months = sorted(set(monthly_rev) | set(monthly_exp))
@@ -1605,18 +1633,66 @@ class AccountingDynamicEngine:
             for ym in sorted_months
         ]
 
+        now_utc = datetime.now(timezone.utc)
+        current_ym = f"{now_utc.year:04d}-{now_utc.month:02d}"
         rev_growth_pct: float | None = None
-        if len(sorted_months) >= 2:
-            last_m = monthly_rev[sorted_months[-1]]
-            prev_m = monthly_rev[sorted_months[-2]]
+        growth_note_fr: str | None = None
+        growth_note_en: str | None = None
+        comparable_months = sorted(m for m in monthly_rev_comparable if m < current_ym)
+        if len(comparable_months) >= 2:
+            last_k = comparable_months[-1]
+            prev_k = comparable_months[-2]
+            last_m = monthly_rev_comparable[last_k]
+            prev_m = monthly_rev_comparable[prev_k]
             if prev_m > Decimal("0"):
                 rev_growth_pct = quantize_pct(((last_m - prev_m) / prev_m) * Decimal("100"))
+                growth_note_fr = f"Comparaison {prev_k} → {last_k} (mois complets hors synthèses d'import)."
+                growth_note_en = f"Comparison {prev_k} → {last_k} (full months excluding import summaries)."
+        elif any(_is_aggregated_dataset_summary(t) for t in all_confirmed_txs):
+            growth_note_fr = "Croissance indisponible : la source contient une écriture de synthèse agrégée ou un mois incomplet."
+            growth_note_en = "Growth unavailable: source contains an aggregated summary entry or an incomplete month."
         elif analyses and len(analyses[0].monthly_series) >= 2:
-            m_ser = analyses[0].monthly_series
-            if m_ser[-1].get("sales") is not None and m_ser[-2].get("sales") and m_ser[-2]["sales"] > 0:
+            m_ser = [row for row in analyses[0].monthly_series if str(row.get("period") or "") < current_ym]
+            if len(m_ser) >= 2 and m_ser[-1].get("sales") is not None and m_ser[-2].get("sales") and m_ser[-2]["sales"] > 0:
                 c_s = Decimal(str(m_ser[-1]["sales"]))
                 p_s = Decimal(str(m_ser[-2]["sales"]))
                 rev_growth_pct = quantize_pct(((c_s - p_s) / p_s) * Decimal("100"))
+                growth_note_fr = f"Comparaison analytique {m_ser[-2].get('period')} → {m_ser[-1].get('period')} (mois complets)."
+                growth_note_en = f"Analytical comparison {m_ser[-2].get('period')} → {m_ser[-1].get('period')} (full months)."
+        elif current_ym in monthly_rev:
+            growth_note_fr = "Période en cours incomplète — comparaison mois sur mois suspendue."
+            growth_note_en = "Current month incomplete — MoM comparison withheld."
+
+        # Non-destructive audit detection of confirmed aggregated dataset summary rows
+        # (never auto-deletes confirmed ledger rows; guides CPA/owner to traceable reclassification).
+        imported_summary_audit_warnings: list[dict[str, Any]] = []
+        has_confirmed_cogs_or_exp = len(cogs_txs) > 0 or total_exp_dec > Decimal("0")
+        for t in confirmed_txs:
+            if _is_aggregated_dataset_summary(t) and t.transaction_type in REVENUE_POSTING_TYPES:
+                missing_cogs = not has_confirmed_cogs_or_exp
+                imported_summary_audit_warnings.append({
+                    "transaction_id": str(t.id),
+                    "description": t.description,
+                    "amount": quantize_money(_dec(t.amount)),
+                    "currency": t.currency,
+                    "transaction_date": t.transaction_date.date().isoformat() if t.transaction_date else None,
+                    "source_module": t.source_module,
+                    "missing_cogs": missing_cogs,
+                    "reason_fr": (
+                        "Écriture de synthèse issue d'un import confirmée sans coût des ventes ni dépenses associées. "
+                        "Le résultat net ne reflète donc pas le bénéfice commercial réel. Utilisez le reclassement audité "
+                        "pour corriger sans supprimer l'historique."
+                        if missing_cogs
+                        else "Écriture de synthèse agrégée issue d'un import de jeu de données (non détaillée par commande)."
+                    ),
+                    "reason_en": (
+                        "Aggregated dataset-import revenue entry confirmed without matching COGS or expenses. "
+                        "Net income therefore does not reflect true commercial profit. Use audited reclassification "
+                        "to adjust without deleting history."
+                        if missing_cogs
+                        else "Aggregated dataset-import summary entry (not broken down per individual order)."
+                    ),
+                })
 
         # Cash flow & forecasts: strictly compute from real cash/bank/payment settlements,
         # NEVER treating un-reconciled accrued revenue as available cash balance!
@@ -1763,6 +1839,10 @@ class AccountingDynamicEngine:
             "ap_aging": ap_aging,
             "payment_maturities": maturities,
             "monthly_series": monthly_series,
+            "growth_comparison_note_fr": growth_note_fr,
+            "growth_comparison_note_en": growth_note_en,
+            "imported_summary_audit_warnings": imported_summary_audit_warnings,
+            "incomplete_cogs_warning": bool(imported_summary_audit_warnings and not has_confirmed_cogs_or_exp),
             "profitability_by_product": [],
             "profitability_by_department": dept_prof,
             "totals": {

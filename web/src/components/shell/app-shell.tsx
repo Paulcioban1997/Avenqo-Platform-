@@ -46,7 +46,7 @@ import "@/components/premium/premium-workspace.css";
 import { AssistantPanel } from "@/components/premium/assistant-panel";
 import { EnterpriseCta, NotificationBell, ProfileMenu, SidebarCredits, WorkspaceFooter } from "@/components/premium/workspace-chrome";
 import { premiumCopy } from "@/components/premium/premium-copy";
-import { buildNotifications, useSyncHistory } from "@/components/premium/workspace-signals";
+import { buildNotifications, useSyncHistory, useTaxAlerts } from "@/components/premium/workspace-signals";
 import { useSession, type OrganizationItem } from "@/lib/session-context";
 import { GlobalSourceSelector } from "./global-source-selector";
 import { apiFetch } from "@/lib/api-request";
@@ -261,10 +261,9 @@ function AppShellContent({ children }: AppShellProps) {
   const platformModules = [
     { href: "/my-day", label: globalV3Text(locale, "Ma journée", "My Day"), icon: Compass },
     { href: "/transactions", label: globalV3Text(locale, "Transactions & Reçus", "Transactions & Receipts"), icon: ReceiptText },
-    { href: "/documents-storage", label: globalV3Text(locale, "Documents & Stockage", "Documents & Storage"), icon: HardDrive },
+    { href: "/documents-storage", label: globalV3Text(locale, "Documents & Données", "Documents & Data"), icon: HardDrive },
     { href: "/workspace/modules", label: chrome.modules, icon: Sparkles, permissions: ["modules:manage"] },
     { href: "/connections", label: t.navigation.connections, icon: Plug, permissions: ["data:manage"] },
-    { href: "/data", label: t.navigation.dataHub, icon: Database, permissions: ["data:read"] },
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },
     { href: "/credits", label: locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage", icon: CreditCard },
@@ -324,8 +323,10 @@ function AppShellContent({ children }: AppShellProps) {
   };
 
   const canSyncHistory = allows(["data:read", "data:manage"]);
+  const canTaxAlerts = allows(["accounting:read", "accounting:write"]) && !currentUser?.is_platform_admin;
   const syncHistory = useSyncHistory(canSyncHistory, session.sourceRevision);
-  const notifications = buildNotifications({ remaining: aiCreditsRemaining, limit: aiCreditsLimit }, syncHistory);
+  const taxAlerts = useTaxAlerts(canTaxAlerts, session.sourceRevision);
+  const notifications = buildNotifications({ remaining: aiCreditsRemaining, limit: aiCreditsLimit }, syncHistory, null, taxAlerts);
   const planCode = (session.identity?.company as { subscription_plan?: string } | undefined)?.subscription_plan ?? "";
   const planName = planCode ? planCode.charAt(0).toUpperCase() + planCode.slice(1) : "";
   const isEnterprise = planCode.toLowerCase() === "enterprise";

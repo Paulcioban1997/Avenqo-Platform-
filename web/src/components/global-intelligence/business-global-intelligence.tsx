@@ -1085,7 +1085,18 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       {t("Voir sur la carte", "View on map")}
                     </button>
                     <Link
-                      href="/accounting#transactions-receipts"
+                      href={(() => {
+                        const qs = new URLSearchParams({
+                          tab: "sales",
+                          mode: "live",
+                        });
+                        const ref = selectedOp?.reference || "";
+                        const src = data?.selected_dataset?.id || selected.source_dataset || "";
+                        if (ref) qs.set("order", ref);
+                        if (src) qs.set("source", src);
+                        if (selected.city) qs.set("city", selected.city);
+                        return `/accounting?${qs.toString()}`;
+                      })()}
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 px-3 py-2 font-semibold text-cyan-800 hover:bg-cyan-500/10 dark:text-cyan-100"
                     >
                       <Receipt size={13} />
@@ -1206,14 +1217,33 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 {urbanMode ? (
                   <>
                     <Link
-                      href="/accounting#transactions-receipts"
+                      href={(() => {
+                        const qs = new URLSearchParams({
+                          tab: "sales",
+                          mode: activeTab === "history" ? "history" : "live",
+                        });
+                        const ref = selectedOp?.reference || "";
+                        const src = data?.selected_dataset?.id || selected.source_dataset || "";
+                        if (ref) qs.set("order", ref);
+                        if (src) qs.set("source", src);
+                        if (selected.city) qs.set("city", selected.city);
+                        return `/accounting?${qs.toString()}`;
+                      })()}
                       className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white"
                     >
                       <Receipt size={14} />
-                      {t("Ouvrir la transaction", "Open transaction")}
+                      {t("Voir la facture", "View invoice")}
                     </Link>
                     <Link
-                      href="/accounting#transactions-receipts"
+                      href={(() => {
+                        const qs = new URLSearchParams({
+                          mode: activeTab === "history" ? "historical" : "realtime",
+                        });
+                        if (selectedOp?.reference) qs.set("order", selectedOp.reference);
+                        const src = data?.selected_dataset?.id || selected.source_dataset || "";
+                        if (src) qs.set("source", src);
+                        return `/transactions?${qs.toString()}`;
+                      })()}
                       className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
                     >
                       <FileText size={14} />
@@ -1297,12 +1327,13 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 <th className="px-4 py-2.5">{t("Fuseau horaire", "Timezone")}</th>
                 {activeTab === "live" && <th className="px-4 py-2.5">{t("Type", "Type")}</th>}
                 <th className="px-4 py-2.5">{t("Statut", "Status")}</th>
+                <th className="px-4 py-2.5 text-right">{t("Facture", "Invoice")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
               {operations.length === 0 ? (
                 <tr>
-                  <td colSpan={activeTab === "live" ? 7 : 6} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={activeTab === "live" ? 8 : 7} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                     {activeTab === "history"
                       ? t("Aucune opération disponible pour cette source.", "No operations available for this source.")
                       : t("Aucune opération temps réel reçue pour la période sélectionnée.", "No real-time operation received for the selected period.")}
@@ -1353,6 +1384,21 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusChipClass(op.status)}`}>
                         {op.status}
                       </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <Link
+                        href={`/accounting?${new URLSearchParams({
+                          tab: "sales",
+                          order: op.reference,
+                          mode: activeTab === "history" ? "history" : "live",
+                          ...(data?.selected_dataset?.id ? { source: data.selected_dataset.id } : {}),
+                        }).toString()}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 px-2 py-1 text-[10px] font-bold text-cyan-700 hover:bg-cyan-500/15 dark:text-cyan-200"
+                      >
+                        <Receipt size={11} />
+                        {t("Voir", "View")}
+                      </Link>
                     </td>
                   </tr>
                 ))

@@ -131,12 +131,46 @@ export interface WorkspaceNotification {
   href?: string;
 }
 
+/** Fetch missing fiscal profile count for the topbar Notification Bell (0 AI credits). */
+export function useTaxAlerts(enabled: boolean, revision: unknown): { missingCount: number } | null {
+  const [alert, setAlert] = useState<{ missingCount: number } | null>(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch("/api/v1/tax/overview");
+        if (!res.ok) return;
+        const body = (await res.json()) as { kpis?: { missing_information?: number } };
+        const missing = Number(body?.kpis?.missing_information ?? 0);
+        if (!cancelled) setAlert({ missingCount: missing });
+      } catch {
+        if (!cancelled) setAlert(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, revision]);
+  return alert;
+}
+
 export function buildNotifications(
   credits: { remaining: number | null; limit: number | null },
   syncHistory: SyncHistoryItem[] | null,
   storage?: { usedPercent?: number | null } | null,
+  taxAlerts?: { missingCount: number } | null,
 ): WorkspaceNotification[] {
   const out: WorkspaceNotification[] = [];
+  if (taxAlerts && taxAlerts.missingCount > 0) {
+    out.push({
+      id: "tax-missing-profile",
+      kind: "tax",
+      tone: "warning",
+      detail: `${taxAlerts.missingCount} information(s) fiscale(s) manquante(s)`,
+      href: "/accounting?tab=tax",
+    });
+  }
   if (credits.limit && credits.limit > 0 && credits.remaining !== null) {
     const ratio = credits.remaining / credits.limit;
     if (ratio <= 0) out.push({ id: "credits-empty", kind: "credits", tone: "danger", href: "/billing" });

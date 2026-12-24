@@ -13,7 +13,7 @@ vi.mock("@/components/dashboard/dashboard-view", () => ({ DashboardView: () => (
     <p>Period comparison</p>
   </div>
 ) }));
-vi.mock("@/components/accounting/accounting-view", () => ({ AccountingView: () => <h2>Accounting history</h2> }));
+vi.mock("@/components/accounting/accounting-view", () => ({ AccountingView: ({ initialTab }: { initialTab?: string }) => <h2>{initialTab === "realtime" ? "Accounting realtime" : "Accounting history"}</h2> }));
 vi.mock("@/components/dashboard/live-dashboard-panel", () => ({ LiveDashboardPanel: function Panel() {
   const [sector, setSector] = useState("transport");
   useEffect(() => { state.connected(); return () => { state.disconnected(); }; }, []);
@@ -79,6 +79,7 @@ describe("exclusive intelligence modes", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Données historiques" }));
     expect(screen.getByRole("heading", { name: "Accounting history" })).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "Données en temps réel" }));
+    expect(screen.getByRole("heading", { name: "Accounting realtime" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Accounting history" })).not.toBeInTheDocument();
   });
 });
