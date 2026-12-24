@@ -974,6 +974,25 @@ def create_service(
             detail="Permission insuffisante pour créer une prestation.",
         )
     svc = service.create_service(tenant.company_id, payload.model_dump())
+    # Auto-approve & publish when created by an OWNER/ADMIN through the CRM UI
+    # while keeping CRMService.create_service fail-closed by default for drafts/AI.
+    if identity.user.role in {UserRole.OWNER, UserRole.ADMIN}:
+        approved = service.toggle_service_approval(tenant.company_id, svc.id)
+        if approved is not None:
+            svc = approved
+            AuditLogService(service._session).record(
+                actor_user_id=identity.user.id,
+                action="crm_service_approval_toggled",
+                target_type="crm_service",
+                target_id=str(svc.id),
+                company_id=tenant.company_id,
+                metadata={
+                    "service_name": svc.name,
+                    "is_approved_by_owner": True,
+                    "is_published": True,
+                    "auto_approved_on_owner_create": True,
+                },
+            )
     return {
         "id": str(svc.id),
         "name": svc.name,
@@ -1021,6 +1040,65 @@ def toggle_service_approval(
         "name": svc.name,
         "is_approved_by_owner": is_approved,
         "is_published": is_published,
+    }
+
+
+@router.get("/assistant/slots")
+def list_free_slots_deterministic(
+    duration_minutes: int = Query(default=60, ge=15, le=240),
+    days: int = Query(default=2, ge=1, le=7),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Deterministic (0 AI credit) free slot finder for CRM Assistant based on real appointments."""
+    from datetime import timedelta as _td
+    from backend.app.models.crm import CRMAppointment
+
+    now = datetime.now(timezone.utc)
+    today = now.date()
+    end_date = today + _td(days=days)
+    appts = list(
+        db.scalars(
+            select(CRMAppointment).where(
+                CRMAppointment.company_id == tenant.company_id,
+                CRMAppointment.is_deleted.is_(False),
+                CRMAppointment.status != "cancelled",
+                CRMAppointment.start_time >= datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc),
+                CRMAppointment.start_time < datetime.combine(end_date, datetime.min.time(), tzinfo=timezone.utc),
+            )
+        ).all()
+    )
+    busy: list[tuple[datetime, datetime]] = []
+    for a in appts:
+        s = a.start_time.replace(tzinfo=timezone.utc) if a.start_time.tzinfo is None else a.start_time.astimezone(timezone.utc)
+        e = a.end_time.replace(tzinfo=timezone.utc) if a.end_time.tzinfo is None else a.end_time.astimezone(timezone.utc)
+        busy.append((s, e))
+
+    slots: list[dict[str, str]] = []
+    step = _td(minutes=duration_minutes)
+    for d_off in range(days):
+        day = today + _td(days=d_off)
+        cursor = datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc) + _td(hours=9)
+        day_end = datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc) + _td(hours=17)
+        while cursor + step <= day_end and len(slots) < 8:
+            slot_end = cursor + step
+            if cursor >= now + _td(minutes=15):
+                overlap = any(cursor < b_end and slot_end > b_start for b_start, b_end in busy)
+                if not overlap:
+                    slots.append({
+                        "date": day.isoformat(),
+                        "start_time": cursor.strftime("%H:%M"),
+                        "end_time": slot_end.strftime("%H:%M"),
+                        "start_iso": cursor.isoformat(),
+                        "end_iso": slot_end.isoformat(),
+                    })
+            cursor += _td(minutes=30)
+
+    return {
+        "slots": slots,
+        "duration_minutes": duration_minutes,
+        "ai_credits_consumed": 0,
+        "appointments_checked": len(busy),
     }
 
 

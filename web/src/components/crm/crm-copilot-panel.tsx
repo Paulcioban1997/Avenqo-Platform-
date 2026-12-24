@@ -108,6 +108,23 @@ export function CRMCopilotPanel({
   const [isThinking, setIsThinking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [freeSlots, setFreeSlots] = useState<Array<{ date: string; start_time: string; end_time: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch("/api/v1/crm/assistant/slots?duration_minutes=60&days=2", { headers: getAuthHeaders() })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as { slots?: Array<{ date: string; start_time: string; end_time: string }> };
+        if (active && Array.isArray(data.slots)) setFreeSlots(data.slots.slice(0, 4));
+      })
+      .catch(() => {
+        /* ignore offline */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const recognitionGenerationRef = useRef(0);
   const dictationBaseRef = useRef("");
@@ -549,6 +566,33 @@ export function CRMCopilotPanel({
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* FREE SLOTS SUGGESTION (0 AI credit deterministic) */}
+      {freeSlots.length > 0 && (
+        <div className="mx-3 mt-2.5 rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-2.5 text-[11px]">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1 font-bold text-cyan-800 dark:text-cyan-200">
+              <Clock className="h-3.5 w-3.5" />
+              {isEnglish ? "Free slots available" : isRomanian ? "Intervale libere" : "Créneaux libres détectés"}
+            </span>
+            <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+              0 crédit IA
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {freeSlots.map((slot) => (
+              <button
+                key={`${slot.date}-${slot.start_time}`}
+                type="button"
+                onClick={() => onOpenAppointment?.()}
+                className="rounded-lg border border-cyan-400/35 bg-white/80 px-2 py-1 text-[10px] font-bold text-slate-900 hover:bg-cyan-500/20 dark:bg-slate-900/70 dark:text-white"
+              >
+                {slot.date.slice(5)} · {slot.start_time}–{slot.end_time}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* INPUT AREA */}
       <div className="p-3 border-t border-slate-200/80 dark:border-white/[0.08] bg-slate-50/40 dark:bg-white/[0.02] rounded-b-2xl">

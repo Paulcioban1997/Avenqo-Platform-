@@ -44,6 +44,7 @@ interface MyDayPayload {
   sector_name_fr: string;
   progress?: { done: number; total: number; blocked: number };
   tasks?: WorkforceTaskItem[];
+  appointments?: Array<{ id: string; title: string; start_time: string; status: string; href: string }>;
   team_members?: Array<{ id: string; name: string; role: string }>;
   missions: Array<{ id: string; reference: string; title: string; subtitle: string; status: string; due_at: string | null; href: string }>;
   priority_tasks: Array<{ id: string; reference: string; title: string; status: string; href: string }>;
@@ -257,6 +258,7 @@ export function MyDayView() {
           <ol className="space-y-2 text-xs">
             {TIMELINE_HOURS.map((hh) => {
               const slotTasks = tasks.filter((t) => (t.start_time || "").startsWith(hh.slice(0, 2)));
+              const slotAppts = (data.appointments ?? []).filter((a) => (a.start_time || "").startsWith(hh.slice(0, 2)));
               return (
                 <li key={hh} className="flex items-start gap-2 border-b border-slate-100 pb-1.5 last:border-0 dark:border-white/5">
                   <span className="font-mono text-[11px] text-slate-400">{hh}</span>
@@ -265,6 +267,11 @@ export function MyDayView() {
                       <div key={st.id} className="truncate rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-200">
                         {st.title}
                       </div>
+                    ))}
+                    {slotAppts.map((ap) => (
+                      <Link key={ap.id} href={ap.href} className="block truncate rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 hover:underline dark:text-indigo-200">
+                        RDV · {ap.title}
+                      </Link>
                     ))}
                   </div>
                 </li>
@@ -339,7 +346,15 @@ export function MyDayView() {
                         </span>
                       </td>
                       <td className="p-3 text-right">
-                        {task.status !== "done" && (
+                        {task.status === "done" ? (
+                          <button
+                            type="button"
+                            onClick={() => void toggleTaskDone(task)}
+                            className="rounded-lg border border-slate-300 px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100 dark:border-white/20 dark:text-slate-300 dark:hover:bg-white/10"
+                          >
+                            Rouvrir
+                          </button>
+                        ) : (
                           <button
                             type="button"
                             onClick={() => {
