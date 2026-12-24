@@ -3,7 +3,7 @@
   "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_REF\" in promotion/sandbox|integration/avenqo-sandbox-*|feat/sandbox-*|fix/sandbox-*) exit 0;; *) exit 1;; esac",
   "git": {
     "deploymentEnabled": {
-      "main": false,
+      "main": true,
       "codex/avenqo-pr33-pr37-validation-20261011": false,
       "codex/avenqo-locale-integration-20261011": false,
       "codex/avenqo-voice-tenant-candidate-20261011": false,
