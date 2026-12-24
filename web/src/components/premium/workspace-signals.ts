@@ -124,25 +124,36 @@ export function useSyncHistory(enabled: boolean, revision: unknown): SyncHistory
 
 export interface WorkspaceNotification {
   id: string;
-  kind: "credits" | "sync";
+  kind: "credits" | "sync" | "storage" | "tax" | "accounting";
   tone: "warning" | "danger";
   provider?: string;
   detail?: string;
+  href?: string;
 }
 
 export function buildNotifications(
   credits: { remaining: number | null; limit: number | null },
   syncHistory: SyncHistoryItem[] | null,
+  storage?: { usedPercent?: number | null } | null,
 ): WorkspaceNotification[] {
   const out: WorkspaceNotification[] = [];
   if (credits.limit && credits.limit > 0 && credits.remaining !== null) {
     const ratio = credits.remaining / credits.limit;
-    if (ratio <= 0) out.push({ id: "credits-empty", kind: "credits", tone: "danger" });
-    else if (ratio <= 0.1) out.push({ id: "credits-low", kind: "credits", tone: "warning" });
+    if (ratio <= 0) out.push({ id: "credits-empty", kind: "credits", tone: "danger", href: "/billing" });
+    else if (ratio <= 0.1) out.push({ id: "credits-low", kind: "credits", tone: "warning", href: "/billing" });
+  }
+  if (storage?.usedPercent !== undefined && storage.usedPercent !== null && storage.usedPercent >= 80) {
+    out.push({
+      id: "storage-high",
+      kind: "storage",
+      tone: storage.usedPercent >= 95 ? "danger" : "warning",
+      detail: `${storage.usedPercent.toFixed(1)} %`,
+      href: "/documents-storage",
+    });
   }
   for (const item of syncHistory ?? []) {
     if (FAILED_SYNC.test(item.status ?? "") || (item.records_failed ?? 0) > 0) {
-      out.push({ id: `sync-${item.connection_id ?? item.id}`, kind: "sync", tone: "warning", provider: item.provider, detail: item.message });
+      out.push({ id: `sync-${item.connection_id ?? item.id}`, kind: "sync", tone: "warning", provider: item.provider, detail: item.message, href: "/connections" });
     }
   }
   return out;

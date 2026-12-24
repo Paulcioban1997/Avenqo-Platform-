@@ -36,8 +36,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["2 modules métier", "6 500 crédits IA / mois", "1 à 3 utilisateurs inclus · 1 site"]
-          : ["2 business modules", "6,500 AI credits / month", "1 to 3 users included · 1 site"],
+          ? ["2 modules métier", "6 500 crédits IA / mois", "1 à 3 utilisateurs (plafond absolu) · 1 site", base.storageLabelFr]
+          : ["2 business modules", "6,500 AI credits / month", "1 to 3 users (strict cap) · 1 site", base.storageLabelEn],
         href: signupHref("base", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: false,
@@ -52,8 +52,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["5 modules métier", "25 000 crédits IA / mois", "1 à 10 utilisateurs inclus · 3 sites"]
-          : ["5 business modules", "25,000 AI credits / month", "1 to 10 users included · 3 sites"],
+          ? ["5 modules métier", "25 000 crédits IA / mois", "1 à 10 utilisateurs (plafond absolu) · 3 sites", pro.storageLabelFr]
+          : ["5 business modules", "25,000 AI credits / month", "1 to 10 users (strict cap) · 3 sites", pro.storageLabelEn],
         href: signupHref("professional", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: true,
@@ -68,8 +68,8 @@ export function PricingContent() {
         savings: annual ? (isFr ? `Économisez ${formatCad(ent.savings, locale)} par année` : `Save ${formatCad(ent.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(ent.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(ent.monthlyEquivalent, locale)} / month`) : null,
         items: isFr
-          ? ["Modules selon contrat", "Crédits IA personnalisés", "Gouvernance avancée"]
-          : ["Modules by contract", "Custom AI credits", "Advanced governance"],
+          ? ["Modules et utilisateurs selon contrat", "Crédits IA personnalisés", "Configuration et devis personnalisés", ent.storageLabelFr]
+          : ["Modules and seats by contract", "Custom AI credits", "Custom setup and quote", ent.storageLabelEn],
         href: signupHref("enterprise", interval, locale),
         action: isFr ? "Configurer mon entreprise" : "Configure my company",
         featured: false,
@@ -84,10 +84,10 @@ export function PricingContent() {
         ["Quelles sont les économies annuelles ?", "Base économise 79,89 $ par année. Professional économise 179,89 $. Enterprise, à partir du tarif affiché, économise 499,89 $."],
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
         ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 25 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle. Le pack Growth de 25 000 crédits est un achat séparé et ne remplace pas l’inclusion mensuelle."],
-        ["Puis-je ajouter un utilisateur, un site ou un module ?", "Oui, depuis Personnaliser mon abonnement : 7,99 $, 14,99 $ et 19,99 $ par mois, CAD avant taxes. Si Base plus options atteint Professional, un changement d’offre est recommandé et jamais appliqué sans votre accord."],
-        ["Enterprise est-il facturé tout de suite ?", "Non. Vous créez l’entreprise et configurez l’espace, puis les conditions contractuelles sont validées avant facturation."],
+        ["Puis-je dépasser 3 ou 10 utilisateurs ?", "Non : les plafonds sont stricts (3 utilisateurs pour Base, 10 pour Professional, incluant le propriétaire). Pour davantage de membres, passez à l’offre supérieure ou demandez un contrat Enterprise. Les droits acquis historiques sont préservés."],
+        ["Enterprise est-il facturé tout de suite ?", "Non. À partir de 249,99 $ CAD/mois ou 2 499,99 $ CAD/an, les conditions contractuelles sont validées avant toute facturation."],
         ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements déjà liés à Stripe à 29,99 $ ou 49,99 $ conservent leur tarif acquis."],
-        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent prépayées ou facturées à part. Le fichier individuel reste limité à 250 Mio sur toutes les offres. Les cibles de stockage cumulé sont 10 Gio pour Base, 50 Gio pour Professional et une capacité contractuelle pour Enterprise. Elles ne sont pas activées tant que le stockage objet n'est pas validé. Les extensions payantes restent fermées."],
+        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent facturées séparément. Stockage documentaire privé S3 inclus : Base 500 Go (fichier max 250 Mo), Professional 2 To (fichier max 1 Go), Enterprise jusqu’à 100 To selon contrat (fichier max 5 Go)."],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
@@ -96,10 +96,10 @@ export function PricingContent() {
         ["What are the yearly savings?", "Base saves 79.89 per year. Professional saves 179.89. Enterprise, from the displayed price, saves 499.89."],
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
         ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 25,000. Starter, Growth and Scale packs are added later, with no yearly discount. The 25,000 Growth pack is a separate purchase and does not replace the monthly inclusion."],
-        ["Can I add a user, a site or a module?", "Yes, from Customize my subscription: 7.99, 14.99 and 19.99 per month, CAD before tax. If Base plus options reaches Professional, a plan change is recommended and never applied without your consent."],
-        ["Is Enterprise billed immediately?", "No. You create the company and configure the workspace, then contractual terms are confirmed before billing."],
+        ["Can I exceed 3 or 10 users?", "No: seat caps are strict (3 users for Base, 10 for Professional, including the owner). Upgrade your plan or contact us for a custom Enterprise agreement. Existing grandfathered rights are preserved."],
+        ["Is Enterprise billed immediately?", "No. Starting at $249.99 CAD/month or $2,499.99 CAD/year, contractual terms are confirmed before billing."],
         ["Do existing subscriptions change price?", "No. Subscriptions already linked to Stripe at 29.99 or 49.99 keep their acquired price."],
-        ["Are voice minutes and storage included?", "Voice minutes stay prepaid or billed separately. Individual files stay limited to 250 MiB on every plan. Cumulative storage targets are 10 GiB for Base, 50 GiB for Professional, and a contract capacity for Enterprise. They stay inactive until object storage is validated. Paid storage extensions stay closed."],
+        ["Are voice minutes and storage included?", "Voice minutes stay billed separately. Dedicated private S3 storage included: Base 500 GB (250 MB max file), Professional 2 TB (1 GB max file), Enterprise up to 100 TB by contract (5 GB max file)."],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
       ];
 
@@ -131,7 +131,7 @@ export function PricingContent() {
             {plans.map((plan) => (
               <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`}>
                 <span>{plan.tier}</span>
-                <h3>{plan.title}</h3>
+                <h3 style={plan.featured ? { color: "#7dd3fc" } : undefined}>{plan.title}</h3>
                 {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{isFr ? "À partir de" : "From"}</div>}
                 <div style={{ margin: "8px 0 4px" }}>
                   <span style={{ fontSize: 36, fontWeight: 800 }}>{plan.price}</span>
@@ -157,8 +157,8 @@ export function PricingContent() {
           </div>
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
-              ? "Les abonnements déjà actifs conservent leur tarif acquis. Fichier individuel : 250 Mio."
-              : "Existing active subscriptions keep their acquired price. Individual file limit: 250 MiB."}
+              ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 500 Go (Base), 2 To (Pro), jusqu’à 100 To (Enterprise)."
+              : "Existing active subscriptions keep their acquired price. Private S3 storage: 500 GB (Base), 2 TB (Pro), up to 100 TB (Enterprise)."}
           </p>
         </div>
       </section>

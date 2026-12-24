@@ -30,6 +30,9 @@ export function SidebarCredits({
   locale,
   remaining,
   limit,
+  monthlyAllocation,
+  monthlyRemaining,
+  purchasedRemaining = 0,
   planName,
   title,
   loadingLabel,
@@ -41,6 +44,9 @@ export function SidebarCredits({
   locale: string;
   remaining: number | null;
   limit: number | null;
+  monthlyAllocation?: number | null;
+  monthlyRemaining?: number | null;
+  purchasedRemaining?: number;
   planName: string;
   title: string;
   loadingLabel: string;
@@ -50,9 +56,12 @@ export function SidebarCredits({
   canOpenBilling: boolean;
 }) {
   const copy = premiumCopy(locale);
-  const known = remaining !== null && limit !== null && limit > 0;
-  const ratio = known ? Math.min(1, Math.max(0, (remaining as number) / (limit as number))) : 0;
-  const percent = remaining === limit ? 100 : remaining === 0 ? 0 : Math.min(99.99, Math.floor(ratio * 10000) / 100);
+  const isFr = locale.startsWith("fr");
+  const baseLimit = monthlyAllocation !== undefined && monthlyAllocation !== null && monthlyAllocation > 0 ? monthlyAllocation : limit;
+  const baseRemaining = monthlyRemaining !== undefined && monthlyRemaining !== null ? monthlyRemaining : remaining;
+  const known = baseRemaining !== null && baseLimit !== null && baseLimit > 0;
+  const ratio = known ? Math.min(1, Math.max(0, (baseRemaining as number) / (baseLimit as number))) : 0;
+  const percent = baseRemaining === baseLimit ? 100 : baseRemaining === 0 ? 0 : Math.min(99.99, Math.floor(ratio * 10000) / 100);
   const format = new Intl.NumberFormat(locale);
   const radius = 21;
   const circumference = 2 * Math.PI * radius;
@@ -78,9 +87,14 @@ export function SidebarCredits({
             <button type="button" onClick={onRetry} className="font-bold underline">{retryLabel}</button>
           </p>
         ) : known ? (
-          <p className="mt-0.5 font-semibold tabular-nums text-(--pw-muted)">{copy.creditsOf(format.format(remaining as number), format.format(limit as number))}</p>
+          <p className="mt-0.5 font-semibold tabular-nums text-(--pw-muted)">{copy.creditsOf(format.format(baseRemaining as number), format.format(baseLimit as number))}</p>
         ) : (
           <p className="mt-0.5 text-(--pw-muted)">{loadingLabel}</p>
+        )}
+        {purchasedRemaining > 0 && (
+          <p data-testid="sidebar-extra-credits" className="mt-0.5 font-semibold tabular-nums text-emerald-400">
+            {isFr ? `+${format.format(purchasedRemaining)} crédits suppl.` : `+${format.format(purchasedRemaining)} extra credits`}
+          </p>
         )}
         {planName && <p className="mt-0.5 truncate text-(--pw-muted)">{copy.planLabel(planName)}</p>}
         {canOpenBilling && (
@@ -125,9 +139,21 @@ export function NotificationBell({
   const [seen, setSeen] = useState<string[]>([]);
   const ref = useDismiss(open, () => setOpen(false));
   const unread = notifications.filter((item) => !seen.includes(item.id));
-  const textFor = (item: WorkspaceNotification) => item.kind === "credits"
-    ? item.id === "credits-empty" ? copy.notificationCreditsEmpty : copy.notificationCreditsLow
-    : copy.notificationSync(item.provider || "—");
+  const textFor = (item: WorkspaceNotification) => {
+    if (item.kind === "credits") return item.id === "credits-empty" ? copy.notificationCreditsEmpty : copy.notificationCreditsLow;
+    if (item.kind === "storage") return locale.startsWith("fr") ? `Stockage élevé (${item.detail ?? "—"})` : `Storage usage high (${item.detail ?? "—"})`;
+    if (item.kind === "tax") return item.detail || (locale.startsWith("fr") ? "Profil fiscal à compléter" : "Tax profile incomplete");
+    if (item.kind === "accounting") return item.detail || (locale.startsWith("fr") ? "Écriture comptable à vérifier" : "Accounting entry to review");
+    return copy.notificationSync(item.provider || "—");
+  };
+  const hrefFor = (item: WorkspaceNotification) => item.href || (item.kind === "credits" ? "/billing" : item.kind === "storage" ? "/documents-storage" : item.kind === "tax" ? "/accounting?tab=tax" : item.kind === "accounting" ? "/accounting" : "/connections");
+  const actionLabelFor = (item: WorkspaceNotification) => {
+    if (item.kind === "credits") return copy.notificationsGoBilling;
+    if (item.kind === "storage") return locale.startsWith("fr") ? "Ouvrir Documents & Stockage" : "Open Documents & Storage";
+    if (item.kind === "tax") return locale.startsWith("fr") ? "Compléter le profil fiscal" : "Complete tax profile";
+    if (item.kind === "accounting") return locale.startsWith("fr") ? "Ouvrir la comptabilité" : "Open accounting";
+    return copy.notificationsGoConnections;
+  };
   return (
     <div className="relative" ref={ref}>
       <button
@@ -159,14 +185,14 @@ export function NotificationBell({
                 <li key={item.id}>
                   <Link
                     role="menuitem"
-                    href={item.kind === "credits" ? "/billing" : "/connections"}
+                    href={hrefFor(item)}
                     onClick={() => setOpen(false)}
                     className="flex items-start gap-2 rounded-lg p-2 hover:bg-(--pw-chip)"
                   >
                     {item.kind === "credits" ? <CreditCard className="mt-0.5 size-3.5 shrink-0 text-(--pw-warning)" aria-hidden="true" /> : <Plug className="mt-0.5 size-3.5 shrink-0 text-(--pw-warning)" aria-hidden="true" />}
                     <span className="min-w-0">
                       <span className="block font-semibold text-(--pw-text)">{textFor(item)}</span>
-                      <span className="block text-[11px] text-(--pw-accent)">{item.kind === "credits" ? copy.notificationsGoBilling : copy.notificationsGoConnections}</span>
+                      <span className="block text-[11px] text-(--pw-accent)">{actionLabelFor(item)}</span>
                     </span>
                   </Link>
                 </li>

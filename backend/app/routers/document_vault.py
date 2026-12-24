@@ -12,7 +12,10 @@ from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity
-from backend.app.services.document_vault_service import DocumentVaultService
+from backend.app.services.document_vault_service import (
+    DocumentVaultService,
+    StorageLimitExceededError,
+)
 from backend.app.services.tenant_rls import apply_tenant_rls
 
 router = APIRouter(prefix="/documents-vault", tags=["documents-vault"])
@@ -62,21 +65,22 @@ async def upload_vault_document(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     apply_tenant_rls(db, identity.user.company_id)
-    raw = await file.read()
     svc = DocumentVaultService(db)
     try:
-        doc = svc.store_document(
+        doc = await svc.store_document_stream(
             company_id=identity.user.company_id,
             source_module=source_module,
             category=category,
             title=title.strip() or (file.filename or "Document"),
             filename=file.filename or "document.pdf",
-            content=raw,
+            read_chunk=file.read,
             mime_type=file.content_type or "application/octet-stream",
             document_kind="upload",
             is_original=True,
             uploaded_by_user_id=identity.user.id,
         )
+    except StorageLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return svc.serialize(doc)

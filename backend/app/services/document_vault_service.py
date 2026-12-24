@@ -33,6 +33,7 @@ from backend.app.models.commercial_documents import CompanyVaultDocument
 from backend.app.models.company import Company
 from backend.app.models.user import User
 
+MIB = 1024 ** 2
 GIB = 1024 ** 3
 TIB = 1024 ** 4
 
@@ -42,6 +43,18 @@ PLAN_STORAGE_QUOTA_BYTES: dict[str, int] = {
     "professional": 2 * TIB,
     "enterprise": 100 * TIB,
 }
+
+PLAN_MAX_FILE_BYTES: dict[str, int] = {
+    "base": 250 * MIB,
+    "demo": 250 * MIB,
+    "professional": 1 * GIB,
+    "enterprise": 5 * GIB,
+}
+
+MULTIPART_CHUNK_BYTES = 8 * MIB
+
+class StorageLimitExceededError(ValueError):
+    """Raised when an upload exceeds the plan single-file limit or total quota (maps to HTTP 413)."""
 
 BLOCKED_EXTENSIONS = frozenset({
     ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".bash", ".js", ".mjs",
@@ -69,11 +82,9 @@ def _safe_filename(name: str) -> str:
     return cleaned.strip("._")[:160] or "document.pdf"
 
 
-def validate_upload_security(filename: str, mime_type: str, content: bytes) -> None:
-    if not content:
+def validate_upload_header(filename: str, mime_type: str, head_bytes: bytes) -> None:
+    if not head_bytes:
         raise ValueError("Le fichier est vide.")
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise ValueError("Le fichier dépasse la limite maximale de 50 Mo.")
     ext = Path(filename or "").suffix.lower()
     if ext in BLOCKED_EXTENSIONS:
         raise ValueError(f"Type de fichier refusé pour des raisons de sécurité ({ext}).")
@@ -82,9 +93,15 @@ def validate_upload_security(filename: str, mime_type: str, content: bytes) -> N
         raise ValueError(f"Type MIME refusé pour des raisons de sécurité ({mime_l}).")
     if mime_l and not any(mime_l.startswith(p) for p in ALLOWED_MIME_PREFIXES):
         raise ValueError(f"Type MIME non autorisé ({mime_l}).")
-    head = content[:64].lstrip().lower()
+    head = head_bytes[:64].lstrip().lower()
     if head.startswith((b"mz", b"\x7felf", b"<!doctype html", b"<html", b"<script", b"<svg")):
         raise ValueError("Contenu binaire ou script potentiellement dangereux détecté.")
+
+
+def validate_upload_security(filename: str, mime_type: str, content: bytes) -> None:
+    validate_upload_header(filename, mime_type, content)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise ValueError("Le fichier dépasse la limite maximale de 50 Mo.")
 
 
 class DocumentVaultService:
@@ -136,9 +153,11 @@ class DocumentVaultService:
             or 0
         )
         s3_cfg = self._s3_config()
+        max_file_bytes = PLAN_MAX_FILE_BYTES.get(plan_code, PLAN_MAX_FILE_BYTES["base"])
         return {
             "plan_code": plan_code,
             "quota_bytes": quota_bytes,
+            "max_file_bytes": max_file_bytes,
             "used_bytes": used_bytes,
             "available_bytes": max(0, quota_bytes - used_bytes),
             "used_percent": round((used_bytes / quota_bytes) * 100, 4) if quota_bytes > 0 else 0.0,
@@ -147,6 +166,163 @@ class DocumentVaultService:
             "environment_prefix": self._environment_prefix(),
             "ai_credits_consumed": 0,
         }
+
+    def _s3_client(self, s3_cfg: dict[str, str]) -> Any:
+        import boto3  # type: ignore[import-untyped]
+
+        kwargs: dict[str, Any] = {
+            "aws_access_key_id": s3_cfg["ak"],
+            "aws_secret_access_key": s3_cfg["sk"],
+            "region_name": s3_cfg["region"],
+        }
+        if s3_cfg["endpoint"]:
+            kwargs["endpoint_url"] = s3_cfg["endpoint"]
+        return boto3.client("s3", **kwargs)
+
+    async def store_document_stream(
+        self,
+        *,
+        company_id: UUID,
+        source_module: str,
+        category: str,
+        title: str,
+        filename: str,
+        read_chunk: Any,
+        mime_type: str = "application/pdf",
+        document_kind: str | None = "upload",
+        is_original: bool = True,
+        uploaded_by_user_id: UUID | None = None,
+    ) -> CompanyVaultDocument:
+        """Stream an upload in fixed 8 MiB parts without buffering the entire file in RAM.
+
+        Uses real S3 multipart upload (create -> upload_part -> complete, abort on error)
+        whenever the object exceeds one chunk on S3-compatible storage.
+        """
+        from uuid import uuid4
+
+        quota = self.storage_quota(company_id)
+        max_file_bytes = int(quota["max_file_bytes"])
+        available_bytes = int(quota["available_bytes"])
+        safe_name = _safe_filename(filename)[:64]
+        temp_token = uuid4().hex[:16]
+        s3_cfg = self._s3_config()
+        key = f"{self._environment_prefix()}/{company_id}/uploads/{temp_token}_{safe_name}"
+
+        hasher = hashlib.sha256()
+        total_bytes = 0
+        buffer = bytearray()
+        first_chunk_checked = False
+        part_number = 0
+        parts: list[dict[str, Any]] = []
+        upload_id: str | None = None
+        client: Any = None
+        local_path: Path | None = None
+        local_fh: Any = None
+        backend = "s3" if s3_cfg else "local_volume"
+
+        def flush_part(data: bytes, *, final: bool = False) -> None:
+            nonlocal upload_id, client, part_number, local_path, local_fh
+            if not data:
+                return
+            if s3_cfg:
+                if client is None:
+                    client = self._s3_client(s3_cfg)
+                if final and upload_id is None:
+                    client.put_object(Bucket=s3_cfg["bucket"], Key=key, Body=data, ContentType=mime_type)
+                    return
+                if upload_id is None:
+                    mp = client.create_multipart_upload(Bucket=s3_cfg["bucket"], Key=key, ContentType=mime_type)
+                    upload_id = str(mp["UploadId"])
+                part_number += 1
+                resp = client.upload_part(
+                    Bucket=s3_cfg["bucket"],
+                    Key=key,
+                    UploadId=upload_id,
+                    PartNumber=part_number,
+                    Body=data,
+                )
+                parts.append({"ETag": resp["ETag"], "PartNumber": part_number})
+            else:
+                if local_fh is None:
+                    local_path = self._local_root() / str(company_id) / "uploads" / f"{temp_token}_{safe_name}"
+                    local_path.parent.mkdir(parents=True, exist_ok=True)
+                    local_fh = local_path.open("wb")
+                local_fh.write(data)
+
+        try:
+            while True:
+                chunk = await read_chunk(MULTIPART_CHUNK_BYTES)
+                if not chunk:
+                    break
+                if not first_chunk_checked:
+                    validate_upload_header(filename, mime_type, chunk)
+                    first_chunk_checked = True
+                total_bytes += len(chunk)
+                if total_bytes > max_file_bytes:
+                    raise StorageLimitExceededError(
+                        f"Fichier trop volumineux pour votre forfait ({max_file_bytes // MIB} Mo max)."
+                    )
+                if total_bytes > available_bytes:
+                    raise StorageLimitExceededError("Quota de stockage de votre abonnement dépassé.")
+                hasher.update(chunk)
+                buffer.extend(chunk)
+                if len(buffer) >= MULTIPART_CHUNK_BYTES:
+                    flush_part(bytes(buffer), final=False)
+                    buffer.clear()
+
+            if not first_chunk_checked:
+                raise ValueError("Le fichier est vide.")
+            if buffer:
+                flush_part(bytes(buffer), final=True)
+                buffer.clear()
+
+            if s3_cfg and upload_id is not None:
+                client.complete_multipart_upload(
+                    Bucket=s3_cfg["bucket"],
+                    Key=key,
+                    UploadId=upload_id,
+                    MultipartUpload={"Parts": parts},
+                )
+                upload_id = None
+            if local_fh is not None:
+                local_fh.close()
+                local_fh = None
+        except Exception:
+            if local_fh is not None:
+                local_fh.close()
+                local_fh = None
+            if local_path is not None and local_path.exists():
+                local_path.unlink(missing_ok=True)
+            if s3_cfg and upload_id is not None and client is not None:
+                try:
+                    client.abort_multipart_upload(Bucket=s3_cfg["bucket"], Key=key, UploadId=upload_id)
+                except Exception:
+                    pass
+            raise
+
+        storage_key = key if s3_cfg else str(local_path)
+        doc = CompanyVaultDocument(
+            company_id=company_id,
+            source_module=source_module,
+            category=category,
+            document_kind=document_kind,
+            title=title.strip()[:255],
+            filename=_safe_filename(filename),
+            mime_type=mime_type,
+            byte_size=total_bytes,
+            sha256_hex=hasher.hexdigest(),
+            storage_backend=backend,
+            storage_key=storage_key,
+            version_number=1,
+            is_original=is_original,
+            visibility_roles_json=[],
+            metadata_json={"multipart": bool(parts)},
+            uploaded_by_user_id=uploaded_by_user_id,
+        )
+        self._db.add(doc)
+        self._db.commit()
+        self._db.refresh(doc)
+        return doc
 
     def _store_bytes(self, company_id: UUID, sha256_hex: str, filename: str, content: bytes, mime_type: str) -> tuple[str, str]:
         safe_name = _safe_filename(filename)[:64]

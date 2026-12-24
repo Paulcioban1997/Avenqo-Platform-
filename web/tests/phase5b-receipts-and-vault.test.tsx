@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { TransactionsReceiptsWorkspace } from "@/components/transactions/transactions-receipts-workspace";
 import { DocumentStorageCenter } from "@/components/documents/document-storage-center";
+import { LocaleProvider } from "@/lib/i18n/locale-context";
 
 const mockApiFetch = vi.fn();
 vi.mock("@/lib/api-request", () => ({
@@ -98,11 +99,15 @@ describe("Phase 5B & 5B.1: White-label Receipts & Documents Vault", () => {
       }),
     });
 
-    render(<DocumentStorageCenter />);
+    render(
+      <LocaleProvider>
+        <DocumentStorageCenter />
+      </LocaleProvider>,
+    );
     await waitFor(() => {
       expect(screen.getByText(/INV-9001 — Client/i)).toBeTruthy();
     });
-    expect(screen.getByText(/2\.00 To/i)).toBeTruthy();
+    expect(screen.getByText(/2 To/i)).toBeTruthy();
     expect(screen.getByText(/Télécharger ZIP/i)).toBeTruthy();
   });
 });
