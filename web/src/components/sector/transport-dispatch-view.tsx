@@ -45,6 +45,28 @@ function fmtHours(min: number | null): string {
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 }
 
+const PROVIDER_LABELS: Record<string, string> = {
+  samsara: "Samsara",
+  isaac_instruments: "ISAAC Instruments",
+  geotab: "Geotab",
+  poc_connect: "POC Connect",
+};
+
+const CONNECTOR_STATUS_LABELS: Record<string, string> = {
+  connected: "Connecté",
+  operational: "Opérationnel",
+  configuration_required: "Configuration API requise",
+  partner_approval_pending: "Approbation partenaire requise",
+};
+
+const DISPATCH_STATUS_LABELS: Record<string, string> = {
+  pending: "En attente",
+  assigned: "Assigné",
+  in_transit: "En transit",
+  delivered: "Livré",
+  cancelled: "Annulé",
+};
+
 export function TransportDispatchView() {
   const [board, setBoard] = useState<FleetBoard | null>(null);
   const [provider, setProvider] = useState<"samsara" | "isaac_instruments" | "geotab">("samsara");
@@ -177,11 +199,14 @@ export function TransportDispatchView() {
           </div>
 
           <div className="rounded-2xl border border-cyan-400/20 bg-white p-4 text-xs dark:bg-[#07152a]">
-            <span className="font-bold">Source télématique sélectionnée :</span> {provider} ·{" "}
+            <span className="font-bold">Source télématique sélectionnée :</span>{" "}
+            {PROVIDER_LABELS[provider] ?? provider} ·{" "}
             <span className="font-semibold text-amber-500">
               {selectedConn?.status === "partner_approval_pending"
                 ? "Accès partenaire requis (aucune fausse position GPS affichée)"
-                : "Configuration API requise"}
+                : selectedConn?.status === "connected" || selectedConn?.status === "operational"
+                  ? "Connecté"
+                  : "Configuration API requise"}
             </span>
           </div>
 
@@ -251,7 +276,7 @@ export function TransportDispatchView() {
                           <div className="font-mono font-bold">{dp.reference}</div>
                           <div className="text-[11px] text-slate-500">{dp.origin_city} → {dp.destination_city}</div>
                         </td>
-                        <td className="px-4 py-3 capitalize">{dp.status}</td>
+                        <td className="px-4 py-3">{DISPATCH_STATUS_LABELS[dp.status] ?? dp.status}</td>
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
@@ -304,7 +329,7 @@ export function TransportDispatchView() {
                 {board.connectors.map((c) => (
                   <span key={c.provider} className="inline-flex items-center gap-1 rounded-full border border-current/20 px-2.5 py-0.5 text-[10px] font-bold">
                     <ShieldCheck size={11} />
-                    {c.provider}: {c.status}
+                    {PROVIDER_LABELS[c.provider] ?? c.provider} — {CONNECTOR_STATUS_LABELS[c.status] ?? c.status}
                   </span>
                 ))}
               </div>
