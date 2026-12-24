@@ -1410,7 +1410,7 @@ export function ConnectionsView() {
           </button>
         </div>
         <div className="divide-y divide-slate-200/70 dark:divide-white/10">
-          {["shopify", "woocommerce", "square", "quickbooks", "samsara", "google_calendar"].map((quickKey) => {
+          {["shopify", "woocommerce", "square_pos", "quickbooks", "samsara", "google_calendar"].map((quickKey) => {
             const qItem = CANONICAL_22_CONNECTORS.find((c) => c.key === quickKey || c.key.startsWith(quickKey));
             if (!qItem) return null;
             const qConn = connections.find((c) => c.provider.toLowerCase() === qItem.key.toLowerCase());

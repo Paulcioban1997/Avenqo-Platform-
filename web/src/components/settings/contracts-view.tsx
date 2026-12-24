@@ -540,6 +540,28 @@ export function ContractsView() {
                   {signedCount} / 3
                 </span>
               </div>
+              <ol className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  [1, isFr ? "Inscription" : "Signup", isFr ? "Conditions d'essai" : "Trial terms"],
+                  [2, isFr ? "Jours 1 à 7" : "Days 1–7", isFr ? "Essai autorisé" : "Trial access"],
+                  [3, isFr ? "Jour 6" : "Day 6", isFr ? "Rappel avant fin" : "Reminder"],
+                  [4, isFr ? "Fin d'essai" : "Trial end", isFr ? "Signature e-sign" : "E-signature"],
+                  [5, isFr ? "Activation" : "Activation", isFr ? "Après accord" : "After consent"],
+                  [6, isFr ? "Archivage" : "Archive", isFr ? "Client & Admin" : "Client & Admin"],
+                ].map(([n, title, sub]) => (
+                  <li key={n} className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-2">
+                    <div className="font-extrabold text-cyan-300">
+                      {n}. {title}
+                    </div>
+                    <div className="text-cyan-100/70">{sub}</div>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-[11px] text-cyan-100/70">
+                {isFr
+                  ? "Aucune signature automatique, aucun abonnement imposé si vous choisissez de ne pas continuer. Vos documents signés sont archivés automatiquement dans Documents & Données et accessibles au Super Admin autorisé."
+                  : "No automatic signature and no forced subscription if you decline. Signed PDFs are automatically archived in Documents & Data and accessible to authorized Super Admins."}
+              </p>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#0076FF] to-[#00D4FF] transition-all"
