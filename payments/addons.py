@@ -26,7 +26,18 @@ class AddonOffer:
 
 
 ADDON_OFFERS: tuple[AddonOffer, ...] = (
-    AddonOffer("extra_user", "Utilisateur supplémentaire", "capacity", Decimal("7.99"), "month", "user", "max_users", 1, True, None),
+    AddonOffer(
+        "extra_user",
+        "Utilisateur supplémentaire",
+        "capacity",
+        Decimal("7.99"),
+        "month",
+        "user",
+        "max_users",
+        1,
+        False,
+        "absolute_plan_seat_cap",
+    ),
     AddonOffer("extra_site", "Site supplémentaire", "capacity", Decimal("14.99"), "month", "site", "max_sites", 1, True, None),
     AddonOffer("extra_module", "Module métier supplémentaire", "capacity", Decimal("19.99"), "month", "module", "max_selectable_modules", 1, True, None),
     AddonOffer(
@@ -39,7 +50,7 @@ ADDON_OFFERS: tuple[AddonOffer, ...] = (
         "storage_gib",
         25,
         False,
-        "object_storage_not_proven",
+        "included_quotas_500go_2to_100to",
     ),
     AddonOffer(
         "extra_connection",

@@ -32,6 +32,7 @@ import {
   ChevronRight,
   Compass,
   HardDrive,
+  Home,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
@@ -223,6 +224,7 @@ function AppShellContent({ children }: AppShellProps) {
   const showCopilot = allows(["ai:use"]);
 
   const allMainModules: NavItem[] = [
+    { href: "/home", label: globalV3Text(locale, "Accueil", "Home"), icon: Home },
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
     { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read"] },
     { href: "/retail", label: t.navigation.retailAi, icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
@@ -459,6 +461,9 @@ function AppShellContent({ children }: AppShellProps) {
             locale={locale}
             remaining={aiCreditsRemaining}
             limit={aiCreditsLimit}
+            monthlyAllocation={session.credits.monthlyAllocation}
+            monthlyRemaining={session.credits.monthlyRemaining}
+            purchasedRemaining={session.credits.purchasedRemaining}
             planName={planName}
             title={t.shell.aiCredits}
             loadingLabel={catalog.company.connectionsLoading}

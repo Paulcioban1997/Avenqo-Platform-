@@ -55,9 +55,10 @@ export function StructuredData() {
         {
           "@type": "Offer",
           name: "Enterprise",
+          price: "249.99",
           priceCurrency: "CAD",
           description:
-            "Offre Enterprise : sur mesure (Contact / Custom quote) avec intégrations dédiées, gouvernance et accompagnement personnalisé",
+            "Offre Enterprise : à partir de 249,99 $ CAD / mois ou 2 499,99 $ CAD / an, configuration et devis personnalisés, jusqu'à 100 To selon contrat.",
           url: "https://avenqo.ca/pricing",
         },
       ],
