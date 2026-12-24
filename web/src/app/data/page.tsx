@@ -1,16 +1,16 @@
 ﻿import { Metadata } from "next";
 import { AppShell } from "@/components/shell/app-shell";
-import { DataHubView } from "@/components/data/data-hub-view";
+import { DocumentStorageCenter } from "@/components/documents/document-storage-center";
 
 export const metadata: Metadata = {
-  title: "Data Hub - Gestion des donnees | AVENQO",
-  description: "Centre de donnees Avenqo : importez, gerez, et analysez vos fichiers CSV, Excel, PDF et JSON en toute securite.",
+  title: "Documents & Données | AVENQO",
+  description: "Centre unifié Documents & Données Avenqo : coffre documentaire, jeux de données importés, nettoyage et qualité.",
 };
 
 export default function DataPage() {
   return (
     <AppShell>
-      <DataHubView />
+      <DocumentStorageCenter initialTab="dataset" />
     </AppShell>
   );
 }

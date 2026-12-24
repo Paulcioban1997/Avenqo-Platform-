@@ -67,8 +67,9 @@ def list_sales(
     source_mode: str | None = Query(default=None),
     source_provider: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
+    tx_type: str | None = Query(default=None, pattern="^(all|sale|refund|exchange)$"),
     search: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
@@ -80,6 +81,7 @@ def list_sales(
         source_provider=source_provider,
         search=search,
         status=status_filter,
+        tx_type=tx_type,
         limit=limit,
         offset=offset,
     )

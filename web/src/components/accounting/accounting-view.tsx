@@ -5,6 +5,7 @@ import Link from "next/link";
 import { OcrAccountingInbox } from "@/components/accounting/ocr-accounting-inbox";
 import { SelectedDocumentInvoices } from "@/components/accounting/selected-document-invoices";
 import { TaxIntelligencePanel } from "@/components/accounting/tax-intelligence-panel";
+import { TransactionsReceiptsWorkspace } from "@/components/transactions/transactions-receipts-workspace";
 import {
   ReceiptText,
   AlertTriangle,
@@ -248,6 +249,19 @@ interface FinancialOverview {
   };
   taxes_total?: number;
   pending_entries_count?: number;
+  incomplete_cogs_warning?: boolean;
+  growth_comparison_note_fr?: string | null;
+  growth_comparison_note_en?: string | null;
+  imported_summary_audit_warnings?: Array<{
+    transaction_id: string;
+    description: string;
+    amount: number;
+    currency: string;
+    transaction_date?: string | null;
+    missing_cogs?: boolean;
+    reason_fr: string;
+    reason_en: string;
+  }>;
   currency?: string;
   currency_confirmed?: boolean;
   currency_provenance?: string;
@@ -405,7 +419,7 @@ type PeriodFilter = "all" | "this_month" | "last_30d" | "quarter" | "year";
 type StatusFilter = "all" | "confirmed" | "to_verify" | "paid" | "unpaid";
 type SourceFilter = "all" | "retail" | "crm" | "ocr" | "manual";
 type WorkspaceTab = "comparative" | "receivables" | "payables";
-type MainTab = "overview" | "records" | "ledger" | "audit" | "tax";
+type MainTab = "overview" | "sales" | "realtime" | "records" | "ledger" | "audit" | "tax";
 type RecordsSubView = "transactions" | "pending" | "invoices" | "ocr";
 
 const EXTERNAL_SOURCE_KEYS = [
@@ -731,12 +745,73 @@ export function AccountingView() {
     setEntryForm((prev) => ({ ...prev, currency }));
   }, [currency]);
 
+  const [deepLinkOrder, setDeepLinkOrder] = useState<string | null>(null);
+  const [deepLinkMode, setDeepLinkMode] = useState<"realtime" | "historical" | null>(null);
+  const [realtimeSummary, setRealtimeSummary] = useState<{
+    as_of?: string;
+    currency?: string;
+    has_live_activity?: boolean;
+    invoices_today_count?: number;
+    payments_received_today?: number;
+    bank_settled_today?: number;
+    refunds_today?: number;
+    pending_approvals_count?: number;
+    recent_sales?: Array<{
+      id: string;
+      invoice_number: string;
+      source_provider: string;
+      channel: string;
+      total: number;
+      currency: string;
+      status: string;
+      occurred_at?: string | null;
+    }>;
+  } | null>(null);
+
   useEffect(() => {
-    if (typeof window !== "undefined" && window.location.hash === "#ocr-documents") {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = (params.get("tab") || "").toLowerCase();
+    const orderParam = params.get("order") || params.get("invoice");
+    const modeParam = params.get("mode");
+    if (orderParam) setDeepLinkOrder(orderParam);
+    if (modeParam === "historical" || modeParam === "realtime") setDeepLinkMode(modeParam);
+    if (tabParam === "tax") {
+      setAccountingExperience("accountant");
+      setMainTab("tax");
+    } else if (tabParam === "ledger") {
+      setAccountingExperience("accountant");
+      setMainTab("ledger");
+    } else if (tabParam === "audit") {
+      setAccountingExperience("accountant");
+      setMainTab("audit");
+    } else if (tabParam === "sales" || tabParam === "transactions" || window.location.hash === "#transactions-receipts") {
+      setMainTab("sales");
+    } else if (tabParam === "realtime") {
+      setMainTab("realtime");
+    } else if (window.location.hash === "#ocr-documents") {
       setMainTab("records");
       setRecordsView("ocr");
     }
   }, []);
+
+  useEffect(() => {
+    if (mainTab !== "realtime") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/v1/accounting/realtime-summary", { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const body = await res.json();
+        if (!cancelled) setRealtimeSummary(body);
+      } catch {
+        if (!cancelled) setRealtimeSummary(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mainTab]);
 
   const invoicesWithDuplicates = useMemo(
     () => enrichDuplicateFlags(invoices, isFr),
@@ -2308,6 +2383,8 @@ export function AccountingView() {
             {(
               [
                 { id: "overview", label: ac.tabOverview },
+                { id: "sales", label: isFr ? "Ventes & reçus" : "Sales & receipts" },
+                { id: "realtime", label: isFr ? "Temps réel" : "Real-time" },
                 {
                   id: "records",
                   label: ac.tabRecords,
@@ -2333,7 +2410,7 @@ export function AccountingView() {
                 badge?: number;
                 badgeTone?: "amber";
               }>
-            ).filter(tab => accountingExperience === "accountant" || ["overview", "records"].includes(tab.id)).map((tab) => {
+            ).filter(tab => accountingExperience === "accountant" || ["overview", "sales", "realtime", "records"].includes(tab.id)).map((tab) => {
               const active = mainTab === tab.id;
               return (
                 <button
@@ -2442,6 +2519,41 @@ export function AccountingView() {
             className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer"
           >
             {isFr ? "Vérifier le doublon" : "Inspect Duplicate"}
+          </button>
+        </div>
+      )}
+
+      {/* Non-destructive audit alert for aggregated dataset summary rows (e.g. missing COGS) */}
+      {(overview?.imported_summary_audit_warnings?.length ?? 0) > 0 && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-400/35 bg-amber-50/80 dark:bg-amber-950/25 px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-900 dark:text-amber-100"
+        >
+          <div className="space-y-0.5">
+            <div className="font-bold flex items-center gap-1.5">
+              <AlertTriangle size={14} className="text-amber-500 shrink-0" />
+              <span>
+                {isFr
+                  ? "Audit d'intégrité — Écriture de synthèse importée détectée"
+                  : "Integrity audit — Aggregated dataset-import entry detected"}
+              </span>
+            </div>
+            <p className="text-[11px] opacity-90">
+              {isFr
+                ? overview?.imported_summary_audit_warnings?.[0]?.reason_fr
+                : overview?.imported_summary_audit_warnings?.[0]?.reason_en}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAccountingExperience("accountant");
+              setMainTab("records");
+              setRecordsView("transactions");
+            }}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+          >
+            {isFr ? "Inspecter & reclasser" : "Inspect & reclassify"}
           </button>
         </div>
       )}
@@ -3143,6 +3255,108 @@ export function AccountingView() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ==================== TAB: VENTES & REÇUS (UNIVERSAL WHITE-LABEL) ==================== */}
+      {mainTab === "sales" && (
+        <TransactionsReceiptsWorkspace
+          compact
+          initialOrderRef={deepLinkOrder}
+          initialMode={deepLinkMode}
+        />
+      )}
+
+      {/* ==================== TAB: COMPTABILITÉ TEMPS RÉEL (DEDICATED) ==================== */}
+      {mainTab === "realtime" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl border border-cyan-400/20 bg-white dark:bg-[#0B132B] p-4">
+              <div className="text-[11px] font-semibold text-slate-500">
+                {isFr ? "Factures émises aujourd'hui" : "Invoices issued today"}
+              </div>
+              <div className="mt-1 text-2xl font-extrabold tabular-nums">
+                {realtimeSummary?.invoices_today_count ?? 0}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-cyan-400/20 bg-white dark:bg-[#0B132B] p-4">
+              <div className="text-[11px] font-semibold text-slate-500">
+                {isFr ? "Paiements reçus (PSP / Terminal)" : "Payments received (PSP / Terminal)"}
+              </div>
+              <div className="mt-1 text-2xl font-extrabold tabular-nums text-cyan-500">
+                <DisplayAmount
+                  amount={realtimeSummary?.payments_received_today ?? 0}
+                  currency={realtimeSummary?.currency || currency}
+                  locale={locale}
+                />
+              </div>
+            </div>
+            <div className="rounded-2xl border border-emerald-400/20 bg-white dark:bg-[#0B132B] p-4">
+              <div className="text-[11px] font-semibold text-slate-500">
+                {isFr ? "Encaissements bancaires confirmés" : "Bank-confirmed settlements"}
+              </div>
+              <div className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-500">
+                <DisplayAmount
+                  amount={realtimeSummary?.bank_settled_today ?? 0}
+                  currency={realtimeSummary?.currency || currency}
+                  locale={locale}
+                />
+              </div>
+            </div>
+            <div className="rounded-2xl border border-amber-400/20 bg-white dark:bg-[#0B132B] p-4">
+              <div className="text-[11px] font-semibold text-slate-500">
+                {isFr ? "Approbations en attente" : "Pending approvals"}
+              </div>
+              <div className="mt-1 text-2xl font-extrabold tabular-nums text-amber-500">
+                {realtimeSummary?.pending_approvals_count ?? totalPendingCount}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B132B] p-5">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-white/10">
+              <h3 className="text-sm font-extrabold">
+                {isFr ? "Flux comptable en direct" : "Live accounting stream"}
+              </h3>
+              <span className="text-[11px] text-slate-500">
+                {isFr ? "0 donnée fictive · 0 crédit IA" : "0 mock data · 0 AI credits"}
+              </span>
+            </div>
+            {(realtimeSummary?.recent_sales?.length ?? 0) === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">
+                {isFr
+                  ? "Aucune vente ou encaissement temps réel reçu aujourd'hui. Connectez une caisse ou une boutique pour suivre vos flux comptables en direct."
+                  : "No real-time sale or settlement received today. Connect a POS or store to monitor live accounting flows."}
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
+                {realtimeSummary?.recent_sales?.map((s) => (
+                  <div key={s.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div>
+                      <span className="font-mono font-bold">{s.invoice_number}</span>
+                      <span className="ml-2 text-slate-500">{s.source_provider} · {s.channel}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-bold tabular-nums">
+                        <DisplayAmount amount={s.total} currency={s.currency} locale={locale} />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeepLinkOrder(s.invoice_number);
+                          setDeepLinkMode("realtime");
+                          setMainTab("sales");
+                        }}
+                        className="rounded-lg border border-cyan-400/35 px-2.5 py-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-200"
+                      >
+                        {isFr ? "Reçu" : "Receipt"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -458,12 +458,26 @@ class DocumentVaultService:
         search: str | None = None,
         category: str | None = None,
         source_module: str | None = None,
+        include_datasets: bool = True,
+        include_archived: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
+        from backend.app.models.dataset import Dataset
+
+        cat = (category or "all").strip().lower()
+        want_trash = cat == "trash"
         stmt = select(CompanyVaultDocument).where(CompanyVaultDocument.company_id == user.company_id)
-        if category and category != "all":
-            stmt = stmt.where(CompanyVaultDocument.category == category)
+
+        if cat == "invoice_receipt":
+            stmt = stmt.where(CompanyVaultDocument.category.in_(["invoice", "receipt", "payment_slip"]))
+        elif cat == "sector":
+            stmt = stmt.where(CompanyVaultDocument.category.in_(["bol_pod", "sector", "tax", "general"]))
+        elif cat in {"all", "trash", "imports", "dataset"}:
+            pass
+        else:
+            stmt = stmt.where(CompanyVaultDocument.category == cat)
+
         if source_module and source_module != "all":
             stmt = stmt.where(CompanyVaultDocument.source_module == source_module)
         if search and search.strip():
@@ -471,15 +485,150 @@ class DocumentVaultService:
             stmt = stmt.where(
                 CompanyVaultDocument.title.ilike(term) | CompanyVaultDocument.filename.ilike(term)
             )
-        rows = self._db.scalars(
-            stmt.order_by(CompanyVaultDocument.created_at.desc()).offset(max(0, offset)).limit(min(200, max(1, limit)))
-        ).all()
-        visible = [r for r in rows if self._can_view(user, r)]
+
+        items: list[dict[str, Any]] = []
+        if cat != "dataset":
+            rows = self._db.scalars(
+                stmt.order_by(CompanyVaultDocument.created_at.desc()).limit(min(500, max(1, limit + offset)))
+            ).all()
+            for r in rows:
+                if not self._can_view(user, r):
+                    continue
+                is_archived = bool((r.metadata_json or {}).get("archived"))
+                if want_trash and not is_archived:
+                    continue
+                if not want_trash and not include_archived and is_archived:
+                    continue
+                if cat == "imports" and (r.source_module or "").lower() not in {"manual", "data_hub", "import", "ocr", "commerce"}:
+                    continue
+                items.append(self.serialize(r))
+
+        dataset_count = 0
+        if include_datasets and not want_trash and cat in {"all", "dataset", "imports"}:
+            ds_stmt = select(Dataset).where(Dataset.company_id == user.company_id)
+            if search and search.strip():
+                term = f"%{search.strip()}%"
+                ds_stmt = ds_stmt.where(Dataset.name.ilike(term) | Dataset.source.ilike(term))
+            datasets = self._db.scalars(ds_stmt.order_by(Dataset.uploaded_at.desc()).limit(200)).all()
+            dataset_count = len(datasets)
+            for ds in datasets:
+                q_score = None
+                try:
+                    qr = ds.quality_report
+                    if qr is not None:
+                        q_score = float(getattr(qr, "completeness_score", None) or getattr(qr, "quality_score", 0) or 0)
+                except Exception:
+                    q_score = None
+                items.append({
+                    "id": str(ds.id),
+                    "item_type": "dataset",
+                    "source_module": "data_hub",
+                    "category": "dataset",
+                    "document_kind": (ds.type or "csv").lower(),
+                    "title": ds.name,
+                    "filename": ds.name,
+                    "mime_type": "text/csv" if str(ds.type or "").lower() == "csv" else "application/octet-stream",
+                    "byte_size": 0,
+                    "sha256_hex": "",
+                    "storage_backend": "dataset_store",
+                    "version_number": 1,
+                    "is_original": True,
+                    "is_archived": False,
+                    "linked_sale_id": None,
+                    "rows_count": int(ds.rows_count or 0),
+                    "columns_count": int(ds.columns_count or 0),
+                    "quality_score": q_score,
+                    "dataset_status": ds.status.value if hasattr(ds.status, "value") else str(ds.status),
+                    "download_url": f"/api/v1/datasets/{ds.id}/export?format=csv",
+                    "created_at": ds.uploaded_at.isoformat() if ds.uploaded_at else None,
+                    "metadata": {"source": ds.source, "type": ds.type},
+                })
+
+        items.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+        total = len(items)
+        page_items = items[max(0, offset): max(0, offset) + min(200, max(1, limit))]
         return {
-            "items": [self.serialize(r) for r in visible],
-            "count": len(visible),
+            "items": page_items,
+            "count": len(page_items),
+            "total": total,
+            "datasets_count": dataset_count,
             "quota": self.storage_quota(user.company_id),
         }
+
+    def update_document_metadata(
+        self,
+        *,
+        user: User,
+        document_id: UUID,
+        title: str | None = None,
+        category: str | None = None,
+    ) -> CompanyVaultDocument:
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == document_id,
+                CompanyVaultDocument.company_id == user.company_id,
+            )
+        )
+        if doc is None or not self._can_view(user, doc):
+            raise FileNotFoundError("Document introuvable ou accès refusé.")
+        if title is not None and title.strip():
+            doc.title = title.strip()[:255]
+        if category is not None and category.strip():
+            doc.category = category.strip().lower()[:64]
+        self._db.commit()
+        self._db.refresh(doc)
+        return doc
+
+    def set_document_archived(
+        self,
+        *,
+        user: User,
+        document_id: UUID,
+        archived: bool,
+    ) -> CompanyVaultDocument:
+        from sqlalchemy.orm.attributes import flag_modified
+
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == document_id,
+                CompanyVaultDocument.company_id == user.company_id,
+            )
+        )
+        if doc is None or not self._can_view(user, doc):
+            raise FileNotFoundError("Document introuvable ou accès refusé.")
+        meta = dict(doc.metadata_json or {})
+        meta["archived"] = bool(archived)
+        meta["archived_at"] = datetime.now(timezone.utc).isoformat() if archived else None
+        meta["archived_by_user_id"] = str(user.id) if archived else None
+        doc.metadata_json = meta
+        flag_modified(doc, "metadata_json")
+        self._db.commit()
+        self._db.refresh(doc)
+        return doc
+
+    def delete_document_safely(
+        self,
+        *,
+        user: User,
+        document_id: UUID,
+    ) -> None:
+        if user.role not in {UserRole.OWNER, UserRole.ADMIN}:
+            raise PermissionError("Seul un propriétaire ou administrateur peut supprimer définitivement un document.")
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == document_id,
+                CompanyVaultDocument.company_id == user.company_id,
+            )
+        )
+        if doc is None:
+            raise FileNotFoundError("Document introuvable.")
+        # Conservation guard: refuse hard delete if linked to an accounting invoice, tax filing, or sale
+        if doc.linked_sale_id is not None or doc.category in {"tax", "invoice", "receipt", "payment_slip"} and doc.is_original:
+            raise RuntimeError(
+                "Ce document est rattaché à une pièce comptable ou fiscale conservée légalement et ne peut pas être supprimé définitivement. Utilisez l'archivage."
+            )
+        self._db.delete(doc)
+        self._db.commit()
 
     def _can_view(self, user: User, doc: CompanyVaultDocument) -> bool:
         if doc.company_id != user.company_id:
@@ -569,6 +718,8 @@ class DocumentVaultService:
             "storage_backend": doc.storage_backend,
             "version_number": int(doc.version_number or 1),
             "is_original": bool(doc.is_original),
+            "is_archived": bool((doc.metadata_json or {}).get("archived")),
+            "item_type": "document",
             "linked_sale_id": str(doc.linked_sale_id) if doc.linked_sale_id else None,
             "created_at": doc.created_at.isoformat() if doc.created_at else None,
             "metadata": dict(doc.metadata_json or {}),

@@ -251,7 +251,136 @@ def get_financial_overview(
     payload["preferences"] = dynamic["preferences"]
     payload["presets_available"] = dynamic["presets_available"]
     payload["ledger_status"] = dynamic["ledger_status"]
+    payload["imported_summary_audit_warnings"] = (dynamic.get("ledger_status") or {}).get("imported_summary_audit_warnings") or []
+    payload["incomplete_cogs_warning"] = bool((dynamic.get("ledger_status") or {}).get("incomplete_cogs_warning"))
+    payload["growth_comparison_note_fr"] = (dynamic.get("ledger_status") or {}).get("growth_comparison_note_fr")
+    payload["growth_comparison_note_en"] = (dynamic.get("ledger_status") or {}).get("growth_comparison_note_en")
+    payload["pending_entries_count"] = int(
+        ((dynamic.get("epistemological_tiers") or {}).get("accounting_proposals") or {}).get("total_pending_count")
+        or 0
+    )
     return payload
+
+
+@router.get("/realtime-summary")
+def get_accounting_realtime_summary(
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Vue Comptabilité temps réel dédiée (0 donnée fictive, 0 crédit IA).
+
+    Distingue explicitement les paiements reçus (approuvés par le terminal/PSP)
+    des encaissements bancaires confirmés (settlement/réconciliation).
+    """
+    from sqlalchemy import func
+
+    from backend.app.models.commercial_documents import CommercialSale, CommercialSalePayment
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    apply_tenant_rls(db, tenant.company_id)
+    now_utc = datetime.now(timezone.utc)
+    start_of_day = datetime(now_utc.year, now_utc.month, now_utc.day, tzinfo=timezone.utc)
+
+    sales_today = db.scalars(
+        select(CommercialSale)
+        .where(
+            CommercialSale.company_id == tenant.company_id,
+            CommercialSale.source_mode == "realtime",
+            CommercialSale.occurred_at >= start_of_day,
+        )
+        .order_by(desc(CommercialSale.occurred_at))
+        .limit(50)
+    ).all()
+    payments_today = db.scalars(
+        select(CommercialSalePayment).where(
+            CommercialSalePayment.company_id == tenant.company_id,
+            CommercialSalePayment.paid_at >= start_of_day,
+        )
+    ).all()
+
+    received_minor = sum(
+        int(p.amount_minor)
+        for p in payments_today
+        if p.payment_status in {"approved", "received"} and int(p.amount_minor) > 0
+    )
+    bank_settled_minor = sum(
+        int(p.amount_minor)
+        for p in payments_today
+        if p.payment_status == "bank_settled" and int(p.amount_minor) > 0
+    )
+    refunds_minor = sum(
+        abs(int(p.amount_minor))
+        for p in payments_today
+        if p.payment_status == "refunded" or int(p.amount_minor) < 0
+    )
+
+    pending_tx_count = int(
+        db.scalar(
+            select(func.count(AccountingTransaction.id)).where(
+                AccountingTransaction.company_id == tenant.company_id,
+                AccountingTransaction.status.in_(["pending", "proposed"]),
+            )
+        )
+        or 0
+    )
+    pending_inv_count = int(
+        db.scalar(
+            select(func.count(AccountingInvoice.id)).where(
+                AccountingInvoice.company_id == tenant.company_id,
+                or_(
+                    AccountingInvoice.is_confirmed.is_(False),
+                    AccountingInvoice.verification_status == "to_verify",
+                ),
+            )
+        )
+        or 0
+    )
+    recent_reconciled = db.scalars(
+        select(AccountingTransaction)
+        .where(
+            AccountingTransaction.company_id == tenant.company_id,
+            AccountingTransaction.accounting_status == "reconciled",
+        )
+        .order_by(desc(AccountingTransaction.transaction_date))
+        .limit(10)
+    ).all()
+
+    currency = sales_today[0].currency if sales_today else (payments_today[0].currency if payments_today else "CAD")
+    divisor = 1 if currency.upper() in {"JPY", "KRW", "VND", "CLP", "ISK"} else 100
+    return {
+        "as_of": now_utc.isoformat(),
+        "currency": currency,
+        "has_live_activity": bool(sales_today or payments_today),
+        "invoices_today_count": len(sales_today),
+        "payments_received_today": round(received_minor / divisor, 2),
+        "bank_settled_today": round(bank_settled_minor / divisor, 2),
+        "refunds_today": round(refunds_minor / divisor, 2),
+        "pending_approvals_count": pending_tx_count + pending_inv_count,
+        "recent_sales": [
+            {
+                "id": str(s.id),
+                "invoice_number": s.invoice_number,
+                "source_provider": s.source_provider,
+                "channel": s.channel,
+                "total": round(int(s.total_minor) / (1 if s.currency.upper() in {"JPY", "KRW", "VND", "CLP", "ISK"} else 100), 2),
+                "currency": s.currency,
+                "status": s.status,
+                "occurred_at": s.occurred_at.isoformat() if s.occurred_at else None,
+            }
+            for s in sales_today[:20]
+        ],
+        "recent_reconciled": [
+            {
+                "id": str(tx.id),
+                "description": tx.description,
+                "amount": float(tx.amount),
+                "currency": tx.currency,
+                "date": tx.transaction_date.isoformat() if tx.transaction_date else None,
+            }
+            for tx in recent_reconciled
+        ],
+        "ai_credits_consumed": 0,
+    }
 
 
 @router.get("/intelligence")

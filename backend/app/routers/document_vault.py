@@ -25,11 +25,22 @@ class BulkZipRequest(BaseModel):
     document_ids: list[UUID] = Field(min_length=1, max_length=50)
 
 
+class DocumentUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    category: str | None = Field(default=None, min_length=2, max_length=64)
+
+
+class DocumentArchiveRequest(BaseModel):
+    archived: bool = True
+
+
 @router.get("")
 def list_vault_documents(
     search: str | None = Query(default=None),
     category: str | None = Query(default=None),
     source_module: str | None = Query(default=None),
+    include_datasets: bool = Query(default=True),
+    include_archived: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     identity: CurrentIdentity = Depends(get_current_identity),
@@ -41,6 +52,8 @@ def list_vault_documents(
         search=search,
         category=category,
         source_module=source_module,
+        include_datasets=include_datasets,
+        include_archived=include_archived,
         limit=limit,
         offset=offset,
     )
@@ -158,3 +171,65 @@ def bulk_zip_download(
             "X-AI-Credits-Consumed": "0",
         },
     )
+
+
+@router.patch("/{document_id}")
+def update_vault_document(
+    document_id: UUID,
+    payload: DocumentUpdateRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    svc = DocumentVaultService(db)
+    try:
+        doc = svc.update_document_metadata(
+            user=identity.user,
+            document_id=document_id,
+            title=payload.title,
+            category=payload.category,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return svc.serialize(doc)
+
+
+@router.post("/{document_id}/archive")
+def archive_vault_document(
+    document_id: UUID,
+    payload: DocumentArchiveRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    svc = DocumentVaultService(db)
+    try:
+        doc = svc.set_document_archived(
+            user=identity.user,
+            document_id=document_id,
+            archived=payload.archived,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return svc.serialize(doc)
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_vault_document(
+    document_id: UUID,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> Response:
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        DocumentVaultService(db).delete_document_safely(
+            user=identity.user,
+            document_id=document_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
