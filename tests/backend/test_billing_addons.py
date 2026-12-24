@@ -44,7 +44,8 @@ def test_disabled_options_stay_unpurchasable():
     assert ADDONS_BY_CODE["extra_storage_25_gib"].purchase_enabled is False
     assert ADDONS_BY_CODE["extra_connection"].purchase_enabled is False
     assert ADDONS_BY_CODE["support_premium"].purchase_enabled is False
-    assert ADDONS_BY_CODE["extra_user"].purchase_enabled is True
+    assert ADDONS_BY_CODE["extra_user"].purchase_enabled is False
+    assert ADDONS_BY_CODE["extra_user"].unavailable_reason == "absolute_plan_seat_cap"
     assert recommend_upgrade("base", {"extra_module": 3}) == "professional"
 
 
@@ -101,11 +102,11 @@ def test_confirm_without_stripe_keeps_rights_pending(db_session):
     result = confirm_addons(
         db_session,
         company.id,
-        {"extra_user": 1},
+        {"extra_site": 1},
         interval="month",
         confirmed=True,
         payment_confirmed=True,
     )
     assert result["rights_granted"] is False
     assert result["status"] == "pending_payment"
-    assert paid_capacity_bonus(db_session, company.id)["max_users"] == 0
+    assert paid_capacity_bonus(db_session, company.id)["max_sites"] == 0

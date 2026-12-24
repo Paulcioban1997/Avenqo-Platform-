@@ -321,6 +321,7 @@ class Settings(BaseSettings):
         alias="STRIPE_PRICE_CREDIT_PROFESSIONAL_25000",
     )
     stripe_price_enterprise: str | None = Field(default=None, alias="STRIPE_PRICE_ENTERPRISE")
+    stripe_price_enterprise_annual: str | None = Field(default=None, alias="STRIPE_PRICE_ENTERPRISE_ANNUAL")
     stripe_addon_prices: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
         default_factory=dict,
         alias="STRIPE_ADDON_PRICES",

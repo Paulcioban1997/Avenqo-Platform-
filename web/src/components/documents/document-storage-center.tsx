@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Archive, Download, FileText, HardDrive, Search, Upload } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
+import { formatCommercialStorageBytes } from "@/lib/commercial-preview";
+import { useLocale } from "@/lib/i18n/locale-context";
 
 interface VaultDoc {
   id: string;
@@ -21,6 +23,7 @@ interface VaultDoc {
 interface QuotaDTO {
   plan_code: string;
   quota_bytes: number;
+  max_file_bytes?: number;
   used_bytes: number;
   available_bytes: number;
   used_percent: number;
@@ -29,15 +32,9 @@ interface QuotaDTO {
   environment_prefix: string;
 }
 
-function fmtBytes(bytes: number): string {
-  if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(2)} To`;
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} Go`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(2)} Mo`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${bytes} o`;
-}
-
 export function DocumentStorageCenter() {
+  const { locale } = useLocale();
+  const fmtBytes = (bytes: number) => formatCommercialStorageBytes(bytes, locale);
   const [docs, setDocs] = useState<VaultDoc[]>([]);
   const [quota, setQuota] = useState<QuotaDTO | null>(null);
   const [search, setSearch] = useState("");
@@ -153,7 +150,9 @@ export function DocumentStorageCenter() {
               Stockage utilisé : {fmtBytes(quota.used_bytes)} / {fmtBytes(quota.quota_bytes)} (forfait {quota.plan_code})
             </span>
             <span className="text-slate-500 dark:text-slate-400">
-              {quota.documents_count} document(s) · {quota.storage_backend === "s3" ? "Objet S3 privé" : "Volume isolé persistant"} ({quota.environment_prefix})
+              Disponible : {fmtBytes(quota.available_bytes)}
+              {quota.max_file_bytes ? ` · max ${fmtBytes(quota.max_file_bytes)}/fichier` : ""}
+              {` · ${quota.documents_count} doc. · ${quota.storage_backend === "s3" ? "S3 privé" : "Volume persistant"}`}
             </span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
