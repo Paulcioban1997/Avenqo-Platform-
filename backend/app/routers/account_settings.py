@@ -233,6 +233,7 @@ def get_account_settings(
         },
         "preferences": {
             "preferred_language": company.preferred_language,
+            "user_locale": ui_prefs.get("locale"),
             "display_currency": company.display_currency or company.currency_code,
             "currency_code": company.currency_code,
             "timezone": company.timezone,
@@ -351,6 +352,38 @@ def update_company_info(
         "sector_code": company.sector_code,
         "subsector_code": company.subsector_code,
     }
+
+
+class LocaleUpdateRequest(BaseModel):
+    locale: str = Field(..., min_length=2, max_length=16, pattern=r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$")
+
+
+@router.put("/locale")
+def update_user_locale(
+    payload: LocaleUpdateRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Persist individual user UI language (0 AI credits). Never alters company tax, country, or currency."""
+    user = db.get(User, identity.user.id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable.")
+    prefs = _parse_json_dict(user.ui_preferences)
+    clean_locale = payload.locale.strip().replace("_", "-")
+    prefs["locale"] = clean_locale
+    user.ui_preferences = json.dumps(prefs, ensure_ascii=False)
+    db.add(
+        AuditLogEntry(
+            actor_user_id=user.id,
+            company_id=user.company_id,
+            action="account.locale_updated",
+            target_type="user",
+            target_id=str(user.id),
+            safe_metadata={"locale": clean_locale},
+        )
+    )
+    db.commit()
+    return {"locale": clean_locale, "ai_credits_consumed": 0}
 
 
 @router.put("/notifications")

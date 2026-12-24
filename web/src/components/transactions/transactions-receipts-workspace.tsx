@@ -117,6 +117,7 @@ export function TransactionsReceiptsWorkspace({
   const [sourceFilter, setSourceFilter] = useState("all");
   const [search, setSearch] = useState(paramOrder);
   const [pageFormat, setPageFormat] = useState<"thermal_58mm" | "thermal_80mm" | "a4">("thermal_80mm");
+  const [documentLanguage, setDocumentLanguage] = useState<string>("fr");
   const [offset, setOffset] = useState(0);
   const pageSize = 25;
   const [total, setTotal] = useState(0);
@@ -196,7 +197,7 @@ export function TransactionsReceiptsWorkspace({
   const downloadPdf = async (kind: "invoice_client" | "invoice_merchant" | "payment_slip_client") => {
     if (!selected) return;
     setStatusNote("");
-    const qs = new URLSearchParams({ kind, format: pageFormat });
+    const qs = new URLSearchParams({ kind, format: pageFormat, lang: documentLanguage });
     if (kind === "payment_slip_client" && primaryPayment) qs.set("payment_id", primaryPayment.id);
     const res = await apiFetch(`/api/v1/commercial-receipts/sales/${selected.id}/pdf?${qs.toString()}`);
     if (!res.ok) {
@@ -450,6 +451,23 @@ export function TransactionsReceiptsWorkspace({
             <option value="thermal_58mm">Thermique 58 mm</option>
             <option value="thermal_80mm">Thermique 80 mm</option>
             <option value="a4">Facture A4</option>
+          </select>
+          <select
+            aria-label="Langue du PDF"
+            value={documentLanguage}
+            onChange={(e) => setDocumentLanguage(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#081730] dark:text-white"
+          >
+            <option value="fr">PDF : FR</option>
+            <option value="en">PDF : EN</option>
+            <option value="ro">PDF : RO</option>
+            <option value="es">PDF : ES</option>
+            <option value="de">PDF : DE</option>
+            <option value="it">PDF : IT</option>
+            <option value="pt">PDF : PT</option>
+            <option value="ar">PDF : AR</option>
+            <option value="ja">PDF : JA</option>
+            <option value="zh">PDF : ZH</option>
           </select>
         </div>
       </header>

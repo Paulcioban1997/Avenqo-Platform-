@@ -83,8 +83,19 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [commitLocale]);
 
   const setLocale = useCallback((next: LocaleCode, options?: { explicit?: boolean }) => {
-    if (options?.explicit !== false) markExplicitLocaleThisSession();
-    commitLocale(next);
+    const isExplicit = options?.explicit !== false;
+    if (isExplicit) markExplicitLocaleThisSession();
+    const resolved = commitLocale(next);
+    if (isExplicit && typeof window !== "undefined") {
+      void fetch("/api/v1/account/locale", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ locale: resolved }),
+      }).catch(() => {
+        /* Anonymous or offline — local browser preference remains active */
+      });
+    }
   }, [commitLocale]);
 
   const applyCompanyLocale = useCallback((preferred: string | null | undefined) => {
