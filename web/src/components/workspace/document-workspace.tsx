@@ -56,7 +56,9 @@ function TenantDocumentWorkspace({
   const [busy, setBusy] = useState(false);
   const [activating, setActivating] = useState(false);
   const [isInactive, setIsInactive] = useState(false);
-  const [accountingActive, setAccountingActive] = useState<boolean | null>(null);
+  const { identity } = useSession();
+  const hasAccountingWrite = !identity?.user?.permissions || identity.user.permissions.includes("accounting:write");
+  const [accountingActive, setAccountingActive] = useState<boolean | null>(hasAccountingWrite ? null : false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const downloadControllers = useRef(new Set<AbortController>());
@@ -88,20 +90,7 @@ function TenantDocumentWorkspace({
 
   useEffect(() => {
     void load();
-    if (kind === "ocr") {
-      void apiFetch("/api/v1/modules/entitlements")
-        .then(async (r) => {
-          if (!r.ok) return;
-          const data = (await r.json()) as { active_modules?: string[] };
-          if (Array.isArray(data.active_modules)) {
-            setAccountingActive(data.active_modules.includes("accounting"));
-          }
-        })
-        .catch(() => {
-          /* ignore */
-        });
-    }
-  }, [load, kind]);
+  }, [load]);
 
   useEffect(() => {
     const controllers = downloadControllers.current;
