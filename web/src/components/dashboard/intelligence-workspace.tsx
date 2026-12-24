@@ -52,7 +52,24 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
   const choices = (accounting ? ["history", "live"] : ["global", "live", "history"]) as Mode[];
   const allowed = useCallback((value: unknown): value is Mode => isDataMode(value) && (!accounting || value !== "global"), [accounting]);
   const searchParams = useSearchParams();
-  const requested = ignoreLocation ? null : searchParams?.get("mode") ?? null;
+  const rawRequested = ignoreLocation ? null : searchParams?.get("mode") ?? null;
+  const normalizedRequested =
+    rawRequested === "historical"
+      ? "history"
+      : rawRequested === "realtime"
+        ? "live"
+        : rawRequested;
+  const hasDeepLink = Boolean(
+    !ignoreLocation &&
+      accounting &&
+      (searchParams?.get("tab") || searchParams?.get("order") || searchParams?.get("invoice") ||
+        (typeof window !== "undefined" &&
+          (window.location.hash === "#transactions-receipts" || window.location.hash === "#ocr-documents"))),
+  );
+  const tabParam = ignoreLocation ? "" : (searchParams?.get("tab") || "").toLowerCase();
+  const inferredAccountingMode: Mode | null =
+    hasDeepLink ? (tabParam === "realtime" ? "live" : "history") : null;
+  const requested = allowed(normalizedRequested) ? normalizedRequested : inferredAccountingMode;
   const [mode, setMode] = useState<Mode | null>(() => allowed(requested) ? requested : accounting ? null : hasSources ? "history" : "global");
   const [visited, setVisited] = useState<Mode[]>(() => (mode ? [mode] : []));
   const [seenRequest, setSeenRequest] = useState(requested);
@@ -193,8 +210,16 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
     </Activity>}
     {visited.includes("live") && <Activity mode={mode === "live" ? "visible" : "hidden"}>
       <div role="tabpanel" id="data-mode-panel-live" aria-labelledby="data-mode-tab-live" className="w-full space-y-4">
-        {accounting && <p className="rounded-xl border border-amber-300 p-4 text-sm dark:border-amber-800">{t("Activité opérationnelle : les ventes et paiements ci-dessous ne remplacent pas les écritures validées du Grand Livre. Retrouvez la comptabilité et les documents fiscaux en mode historique.", "Operational activity: sales and payments below do not replace approved General Ledger entries. Accounting and tax documents are available in historical mode.")}</p>}
-        <LiveDashboardPanel locale={locale} otherModes={choices.filter((choice) => choice !== "live").map((choice) => ({ id: choice, label: labelFor(choice) }))} onOpenMode={(next) => select(next as Mode)} />
+        {accounting ? (
+          <>
+            <p className="rounded-xl border border-amber-300/60 bg-amber-50/60 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/25 dark:text-amber-100">
+              {t("Activité opérationnelle : les ventes et paiements ci-dessous ne remplacent pas les écritures validées du Grand Livre. Retrouvez la comptabilité et les documents fiscaux en mode historique.", "Operational activity: sales and payments below do not replace approved General Ledger entries. Accounting and tax documents are available in historical mode.")}
+            </p>
+            <AccountingView initialTab="realtime" />
+          </>
+        ) : (
+          <LiveDashboardPanel locale={locale} otherModes={choices.filter((choice) => choice !== "live").map((choice) => ({ id: choice, label: labelFor(choice) }))} onOpenMode={(next) => select(next as Mode)} />
+        )}
       </div>
     </Activity>}
   </section>;

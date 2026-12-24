@@ -1088,7 +1088,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       href={(() => {
                         const qs = new URLSearchParams({
                           tab: "sales",
-                          mode: "realtime",
+                          mode: "live",
                         });
                         const ref = selectedOp?.reference || "";
                         const src = data?.selected_dataset?.id || selected.source_dataset || "";
@@ -1220,7 +1220,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       href={(() => {
                         const qs = new URLSearchParams({
                           tab: "sales",
-                          mode: activeTab === "history" ? "historical" : "realtime",
+                          mode: activeTab === "history" ? "history" : "live",
                         });
                         const ref = selectedOp?.reference || "";
                         const src = data?.selected_dataset?.id || selected.source_dataset || "";
@@ -1390,7 +1390,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                         href={`/accounting?${new URLSearchParams({
                           tab: "sales",
                           order: op.reference,
-                          mode: activeTab === "history" ? "historical" : "realtime",
+                          mode: activeTab === "history" ? "history" : "live",
                           ...(data?.selected_dataset?.id ? { source: data.selected_dataset.id } : {}),
                         }).toString()}`}
                         onClick={(e) => e.stopPropagation()}

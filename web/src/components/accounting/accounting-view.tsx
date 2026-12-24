@@ -547,7 +547,7 @@ function kpiIconForKey(key: string): React.ReactNode {
   return <BarChart3 size={14} />;
 }
 
-export function AccountingView() {
+export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
   const ac = getAccountingUiCopy(locale);
@@ -583,7 +583,7 @@ export function AccountingView() {
   const [forecast, setForecast] = useState<CashFlowForecast | null>(null);
 
   // 4 Simple Tabs + Sub-views
-  const [mainTab, setMainTab] = useState<MainTab>("overview");
+  const [mainTab, setMainTab] = useState<MainTab>(initialTab ?? "overview");
   const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">("entrepreneur");
   useEffect(() => {
     if (["ledger", "audit", "tax"].includes(mainTab)) setAccountingExperience("accountant");
@@ -775,7 +775,8 @@ export function AccountingView() {
     const orderParam = params.get("order") || params.get("invoice");
     const modeParam = params.get("mode");
     if (orderParam) setDeepLinkOrder(orderParam);
-    if (modeParam === "historical" || modeParam === "realtime") setDeepLinkMode(modeParam);
+    if (modeParam === "historical" || modeParam === "history") setDeepLinkMode("historical");
+    else if (modeParam === "realtime" || modeParam === "live") setDeepLinkMode("realtime");
     if (tabParam === "tax") {
       setAccountingExperience("accountant");
       setMainTab("tax");
