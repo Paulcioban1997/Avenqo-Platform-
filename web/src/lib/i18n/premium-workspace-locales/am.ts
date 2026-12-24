@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "ለብልህ ነገ የሚሆን AI",
-  adminSpace: "የአስተዳዳሪ ቦታ",
+  adminSpace: "ቅንብሮች",
   creditsTitle: "የAI ክሬዲቶች",
   creditsViewDetails: "ዝርዝር ይመልከቱ",
   creditsUnknown: "ክሬዲቶች አይገኙም",

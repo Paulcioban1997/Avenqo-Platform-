@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "الذكاء الاصطناعي لغدٍ أذكى",
-  adminSpace: "مساحة المسؤول",
+  adminSpace: "الإعدادات",
   creditsTitle: "أرصدة الذكاء الاصطناعي",
   creditsViewDetails: "عرض التفاصيل",
   creditsUnknown: "الأرصدة غير متاحة",

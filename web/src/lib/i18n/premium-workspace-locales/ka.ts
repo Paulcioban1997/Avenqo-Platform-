@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "AI უფრო ჭკვიანი ხვალისთვის",
-  adminSpace: "ადმინისტრირების სივრცე",
+  adminSpace: "პარამეტრები",
   creditsTitle: "AI კრედიტები",
   creditsViewDetails: "დეტალების ნახვა",
   creditsUnknown: "კრედიტები მიუწვდომელია",

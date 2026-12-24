@@ -56,6 +56,7 @@ function TenantDocumentWorkspace({
   const [busy, setBusy] = useState(false);
   const [activating, setActivating] = useState(false);
   const [isInactive, setIsInactive] = useState(false);
+  const [accountingActive, setAccountingActive] = useState<boolean | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const downloadControllers = useRef(new Set<AbortController>());
@@ -87,7 +88,20 @@ function TenantDocumentWorkspace({
 
   useEffect(() => {
     void load();
-  }, [load]);
+    if (kind === "ocr") {
+      void apiFetch("/api/v1/modules/entitlements")
+        .then(async (r) => {
+          if (!r.ok) return;
+          const data = (await r.json()) as { active_modules?: string[] };
+          if (Array.isArray(data.active_modules)) {
+            setAccountingActive(data.active_modules.includes("accounting"));
+          }
+        })
+        .catch(() => {
+          /* ignore */
+        });
+    }
+  }, [load, kind]);
 
   useEffect(() => {
     const controllers = downloadControllers.current;
@@ -194,7 +208,16 @@ function TenantDocumentWorkspace({
       await apiFetch(`${endpoint}/${id}/accounting-proposal`, { method: "POST" });
       setProposed((current) => ({ ...current, [id]: true }));
     } catch (err) {
-      setError(err instanceof ApiRequestError && err.publicMessage ? err.publicMessage : (fr ? "Préparation comptable impossible." : "Unable to prepare accounting proposal."));
+      if (err instanceof ApiRequestError && (err.code === "module_inactive" || err.status === 403)) {
+        setAccountingActive(false);
+        setError(
+          fr
+            ? "Le module Comptabilité doit être activé (dans Modules) pour préparer une écriture comptable à partir d'un document OCR."
+            : "The Accounting module must be activated (in Modules) to prepare an accounting proposal from an OCR document.",
+        );
+      } else {
+        setError(err instanceof ApiRequestError && err.publicMessage ? err.publicMessage : (fr ? "Préparation comptable impossible." : "Unable to prepare accounting proposal."));
+      }
     } finally { setProposingId(null); }
   };
 
@@ -440,13 +463,23 @@ function TenantDocumentWorkspace({
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <button type="button" onClick={() => setPreview(row)}>{fr ? "Aperçu / Imprimer" : "Preview / Print"}</button>
                   <button type="button" onClick={() => void downloadOriginal(row)}>{fr ? "Télécharger l’original" : "Download original"}</button>
-                  <button type="button" disabled={proposingId === row.id || proposed[row.id]}
-                    onClick={() => void prepareAccounting(row.id)}
-                    className="rounded-xl bg-blue-600 px-4 py-2 text-white disabled:opacity-50">
-                    {proposed[row.id]
-                      ? (fr ? "Proposition préparée — à vérifier" : "Proposal prepared — review required")
-                      : (fr ? "Préparer en comptabilité" : "Prepare accounting proposal")}
-                  </button>
+                  {accountingActive === false ? (
+                    <a
+                      href="/modules"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      {fr ? "Activer le module Comptabilité" : "Activate Accounting module"}
+                    </a>
+                  ) : (
+                    <button type="button" disabled={proposingId === row.id || proposed[row.id]}
+                      onClick={() => void prepareAccounting(row.id)}
+                      className="rounded-xl bg-blue-600 px-4 py-2 text-white disabled:opacity-50">
+                      {proposed[row.id]
+                        ? (fr ? "Proposition préparée — à vérifier" : "Proposal prepared — review required")
+                        : (fr ? "Préparer en comptabilité" : "Prepare accounting proposal")}
+                    </button>
+                  )}
                   <a href="/accounting#ocr-documents" className="text-blue-500 underline">
                     {fr ? "Voir les documents comptables" : "View accounting documents"}
                   </a>

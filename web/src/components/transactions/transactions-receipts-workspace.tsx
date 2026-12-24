@@ -13,6 +13,7 @@ import {
   Send,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
+import { useOptionalSession } from "@/lib/session-context";
 
 interface SalePayment {
   id: string;
@@ -97,10 +98,18 @@ export function TransactionsReceiptsWorkspace({
   compact = false,
 }: Props) {
   const searchParams = useSearchParams();
+  const session = useOptionalSession();
   const paramOrder = initialOrderRef ?? searchParams?.get("order") ?? searchParams?.get("invoice") ?? "";
   const paramModeRaw = initialMode ?? searchParams?.get("mode");
+  const activeSourceType = session?.sourceContext?.source_type;
   const resolvedInitMode: "realtime" | "historical" =
-    paramModeRaw === "historical" ? "historical" : "realtime";
+    paramModeRaw === "historical"
+      ? "historical"
+      : paramModeRaw === "realtime"
+        ? "realtime"
+        : activeSourceType === "dataset"
+          ? "historical"
+          : "realtime";
 
   const [mode, setMode] = useState<"realtime" | "historical">(resolvedInitMode);
   const [txType, setTxType] = useState<TxTypeFilter>("all");
@@ -123,8 +132,10 @@ export function TransactionsReceiptsWorkspace({
   useEffect(() => {
     if (paramModeRaw === "historical" || paramModeRaw === "realtime") {
       setMode(paramModeRaw);
+    } else if (activeSourceType === "dataset") {
+      setMode("historical");
     }
-  }, [paramModeRaw]);
+  }, [paramModeRaw, activeSourceType]);
 
   const loadSales = useCallback(async () => {
     setLoading(true);

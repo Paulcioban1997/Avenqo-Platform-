@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "AI 赋能更智慧的未来",
-  adminSpace: "管理空间",
+  adminSpace: "设置",
   creditsTitle: "AI 额度",
   creditsViewDetails: "查看详情",
   creditsUnknown: "额度不可用",

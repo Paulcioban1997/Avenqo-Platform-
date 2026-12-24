@@ -19,6 +19,8 @@ import {
   Users,
   EyeOff,
   Settings2,
+  Plug,
+  FileCheck2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -455,7 +457,12 @@ export function AccountSettingsShell({
       {/* Left inner navigation matching Maquette 09 */}
       <aside className="rounded-2xl border border-slate-200/80 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#081226]/90 lg:self-start">
         <nav className="space-y-1" aria-label={tx("Sections des paramètres", "Settings sections")}>
-          {SETTINGS_SECTIONS.map((sec) => {
+          {SETTINGS_SECTIONS.filter((sec) => {
+            if (!isAdminOrOwner && ["company", "ai", "team", "privacy", "subscription"].includes(sec.id)) {
+              return false;
+            }
+            return true;
+          }).map((sec) => {
             const Icon = sec.icon;
             const active = activeSection === sec.id;
             return (
@@ -475,6 +482,24 @@ export function AccountSettingsShell({
               </button>
             );
           })}
+          {isAdminOrOwner && (
+            <div className="mt-2 space-y-1 border-t border-slate-200/70 pt-2 dark:border-white/10">
+              <Link
+                href="/connections"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/[0.05]"
+              >
+                <Plug className="h-4 w-4 shrink-0 text-[#0076FF] dark:text-[#00D4FF]" />
+                <span className="truncate">{tx("Connexions et synchros", "Connections & syncs")}</span>
+              </Link>
+              <Link
+                href="/settings/contracts"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/[0.05]"
+              >
+                <FileCheck2 className="h-4 w-4 shrink-0 text-[#0076FF] dark:text-[#00D4FF]" />
+                <span className="truncate">{tx("Contrats et documents légaux", "Contracts & legal docs")}</span>
+              </Link>
+            </div>
+          )}
         </nav>
       </aside>
 

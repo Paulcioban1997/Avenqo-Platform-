@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "IA para un mañana más inteligente",
-  adminSpace: "Espacio de administración",
+  adminSpace: "Configuración",
   creditsTitle: "Créditos de IA",
   creditsViewDetails: "Ver detalles",
   creditsUnknown: "Créditos no disponibles",

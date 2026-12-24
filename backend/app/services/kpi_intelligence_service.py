@@ -370,6 +370,14 @@ class KPIIntelligenceService:
         ]
 
     def _build_ocr(self, company_id: UUID, *, currency: str, since: datetime | None) -> list[dict[str, Any]]:
+        total_all = int(
+            self._db.scalar(
+                select(func.count(TenantDocument.id)).where(
+                    TenantDocument.company_id == company_id, TenantDocument.kind == "ocr"
+                )
+            )
+            or 0
+        )
         q = select(TenantDocument).where(TenantDocument.company_id == company_id, TenantDocument.kind == "ocr")
         if since is not None:
             q = q.where(TenantDocument.created_at >= since)
@@ -382,8 +390,19 @@ class KPIIntelligenceService:
                 pending += 1
             elif not (doc.analysis_json or "").strip():
                 to_verify += 1
+        period_note_fr = f"{total_all} document(s) au total (hors période sélectionnée)" if since is not None and len(docs) == 0 and total_all > 0 else None
+        period_note_en = f"{total_all} total document(s) (outside selected period)" if since is not None and len(docs) == 0 and total_all > 0 else None
         return [
-            _kpi(key="ocr_processed", label_fr="Documents traités", label_en="Processed documents", value=len(docs), unit="count", drilldown_route="/ocr"),
+            _kpi(
+                key="ocr_processed",
+                label_fr="Documents traités",
+                label_en="Processed documents",
+                value=len(docs),
+                unit="count",
+                reason_fr=period_note_fr,
+                reason_en=period_note_en,
+                drilldown_route="/ocr",
+            ),
             _kpi(key="ocr_to_verify", label_fr="Champs à vérifier", label_en="Fields to verify", value=to_verify, unit="count", drilldown_route="/ocr"),
             _kpi(key="ocr_pending", label_fr="Documents en attente", label_en="Pending documents", value=pending, unit="count", drilldown_route="/ocr"),
         ]
