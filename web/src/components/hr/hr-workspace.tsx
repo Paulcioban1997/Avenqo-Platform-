@@ -716,14 +716,25 @@ export function HRWorkspace() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <div className="flex items-center gap-1 text-amber-400 text-sm">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <span key={i} className={i < skill.level ? "text-amber-400" : "text-slate-700"}>
-                        ★
+                <div className="flex items-center justify-between pt-1 gap-2">
+                  {/* Status pill replacing default 1-star rating (Maquette E) */}
+                  {(() => {
+                    const pill =
+                      skill.status === "verified" || skill.certified
+                        ? skill.level >= 5
+                          ? { label: t("Référent", "Referent"), cls: "bg-violet-500/15 text-violet-300 border-violet-500/30" }
+                          : skill.level >= 4
+                            ? { label: t("Confirmé", "Confirmed"), cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" }
+                            : { label: t("Autonome", "Autonomous"), cls: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30" }
+                        : skill.status === "self_declared"
+                          ? { label: t("En formation", "In training"), cls: "bg-amber-500/15 text-amber-300 border-amber-500/30" }
+                          : { label: t("Non évalué", "Not evaluated"), cls: "bg-white/[0.06] text-slate-300 border-white/10" };
+                    return (
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${pill.cls}`}>
+                        {pill.label}
                       </span>
-                    ))}
-                  </div>
+                    );
+                  })()}
 
                   <div className="flex items-center gap-1.5 flex-wrap justify-end">
                     {skill.status === "verified" || skill.certified ? (
@@ -887,7 +898,17 @@ export function HRWorkspace() {
                     type="date"
                     required
                     value={leaveForm.start_date}
-                    onChange={(e) => setLeaveForm((prev) => ({ ...prev, start_date: e.target.value }))}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setLeaveForm((prev) => {
+                        let days = prev.days_count;
+                        if (nextStart && prev.end_date) {
+                          const diff = Math.round((new Date(prev.end_date).getTime() - new Date(nextStart).getTime()) / 86_400_000) + 1;
+                          if (diff >= 1) days = diff;
+                        }
+                        return { ...prev, start_date: nextStart, days_count: days };
+                      });
+                    }}
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white"
                   />
                 </div>
@@ -897,7 +918,17 @@ export function HRWorkspace() {
                     type="date"
                     required
                     value={leaveForm.end_date}
-                    onChange={(e) => setLeaveForm((prev) => ({ ...prev, end_date: e.target.value }))}
+                    onChange={(e) => {
+                      const nextEnd = e.target.value;
+                      setLeaveForm((prev) => {
+                        let days = prev.days_count;
+                        if (prev.start_date && nextEnd) {
+                          const diff = Math.round((new Date(nextEnd).getTime() - new Date(prev.start_date).getTime()) / 86_400_000) + 1;
+                          if (diff >= 1) days = diff;
+                        }
+                        return { ...prev, end_date: nextEnd, days_count: days };
+                      });
+                    }}
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white"
                   />
                 </div>

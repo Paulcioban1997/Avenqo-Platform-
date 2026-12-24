@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,6 +26,7 @@ from backend.app.models.sector_engine import (
     TransportEldSnapshot,
 )
 from backend.app.models.user import User
+from backend.app.models.workforce_v2 import WorkforceTask
 from shared.sector_profiles import get_sector_template
 
 
@@ -167,14 +169,44 @@ class MyDayService:
                 {"label": "Documents à consulter", "value": len(required_documents)},
             ]
 
+        today_str = datetime.now(timezone.utc).date().isoformat()
+        task_stmt = select(WorkforceTask).where(WorkforceTask.company_id == company_id)
+        if not is_manager:
+            task_stmt = task_stmt.where(WorkforceTask.assignee_user_id == user.id)
+        wt_rows = list(
+            self._db.scalars(
+                task_stmt.order_by(WorkforceTask.scheduled_date.asc(), WorkforceTask.start_time.asc()).limit(100)
+            ).all()
+        )
+        serialized_tasks = [self._serialize_task(t) for t in wt_rows]
+        done_count = sum(1 for t in serialized_tasks if t["status"] == "done")
+        blocked_count = sum(1 for t in serialized_tasks if t["status"] == "blocked")
+        if blocked_count > 0:
+            alerts.insert(0, {
+                "severity": "warning",
+                "title": f"{blocked_count} tâche(s) signalée(s) comme bloquée(s)",
+                "href": "/my-day",
+            })
+
+        team_members: list[dict[str, str]] = []
+        if is_manager:
+            members = self._db.scalars(
+                select(User).where(User.company_id == company_id, User.is_active.is_(True)).order_by(User.first_name.asc())
+            ).all()
+            team_members = [
+                {"id": str(m.id), "name": f"{m.first_name} {m.last_name}".strip(), "role": m.role.value}
+                for m in members
+            ]
+
         return {
-            "date_utc": datetime.now(timezone.utc).date().isoformat(),
+            "date_utc": today_str,
             "user": {
                 "id": str(user.id),
                 "name": f"{user.first_name} {user.last_name}".strip(),
                 "role": user.role.value,
                 "job_title": position.title if position else (user.job_title or user.role.value),
                 "department": position.department if position else None,
+                "is_supervisor": is_manager,
             },
             "sector_code": sector_code,
             "sector_name_fr": tpl["name_fr"],
@@ -185,6 +217,13 @@ class MyDayService:
                 "work_mode": ent_cfg.work_mode if ent_cfg else tpl["default_work_mode"],
                 "config_version": ent_cfg.config_version if ent_cfg else 0,
             },
+            "progress": {
+                "done": done_count,
+                "total": len(serialized_tasks),
+                "blocked": blocked_count,
+            },
+            "tasks": serialized_tasks,
+            "team_members": team_members,
             "missions": missions,
             "priority_tasks": priority_tasks,
             "deadlines": deadlines,
@@ -196,5 +235,128 @@ class MyDayService:
                 "Quels documents nécessitent mon attention aujourd'hui ?",
                 "Explique mes prochains jalons autorisés",
             ],
+            "ai_credits_consumed": 0,
+        }
+
+    @staticmethod
+    def _serialize_task(task: WorkforceTask) -> dict[str, Any]:
+        return {
+            "id": str(task.id),
+            "assignee_user_id": str(task.assignee_user_id),
+            "created_by_user_id": str(task.created_by_user_id),
+            "title": task.title,
+            "description": task.description,
+            "scheduled_date": task.scheduled_date,
+            "start_time": task.start_time,
+            "end_time": task.end_time,
+            "duration_minutes": int(task.duration_minutes or 30),
+            "priority": task.priority,
+            "status": task.status,
+            "blocker_reason": task.blocker_reason,
+            "checklist": list(task.checklist_json or []),
+            "linked_document_ids": list(task.linked_document_ids or []),
+            "completed_at": task.completed_at.isoformat() if task.completed_at else None,
+        }
+
+    def create_task(
+        self,
+        *,
+        actor: User,
+        title: str,
+        assignee_user_id: UUID | None = None,
+        description: str | None = None,
+        scheduled_date: str | None = None,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        duration_minutes: int = 30,
+        priority: str = "medium",
+        checklist: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        is_manager = actor.role in {UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER}
+        target_id = assignee_user_id or actor.id
+        if target_id != actor.id and not is_manager:
+            raise PermissionError("Seul un superviseur peut assigner une tâche à un autre collaborateur.")
+        if target_id != actor.id:
+            target_user = self._db.get(User, target_id)
+            if target_user is None or target_user.company_id != actor.company_id:
+                raise ValueError("Collaborateur introuvable dans cette entreprise.")
+        task = WorkforceTask(
+            company_id=actor.company_id,
+            assignee_user_id=target_id,
+            created_by_user_id=actor.id,
+            title=title.strip()[:220],
+            description=(description or "").strip() or None,
+            scheduled_date=(scheduled_date or datetime.now(timezone.utc).date().isoformat())[:10],
+            start_time=start_time,
+            end_time=end_time,
+            duration_minutes=max(5, min(720, int(duration_minutes or 30))),
+            priority=priority if priority in {"low", "medium", "high", "urgent"} else "medium",
+            status="todo",
+            checklist_json=list(checklist or []),
+            linked_document_ids=[],
+        )
+        self._db.add(task)
+        self._db.commit()
+        self._db.refresh(task)
+        return self._serialize_task(task)
+
+    def update_task(
+        self,
+        *,
+        actor: User,
+        task_id: UUID,
+        status: str | None = None,
+        blocker_reason: str | None = None,
+        checklist: list[dict[str, Any]] | None = None,
+        title: str | None = None,
+        start_time: str | None = None,
+    ) -> dict[str, Any]:
+        is_manager = actor.role in {UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER}
+        task = self._db.scalar(
+            select(WorkforceTask).where(
+                WorkforceTask.id == task_id,
+                WorkforceTask.company_id == actor.company_id,
+            )
+        )
+        if task is None:
+            raise FileNotFoundError("Tâche introuvable.")
+        if task.assignee_user_id != actor.id and not is_manager:
+            raise PermissionError("Permission insuffisante pour modifier cette tâche.")
+        if status and status in {"todo", "in_progress", "blocked", "done"}:
+            task.status = status
+            task.completed_at = datetime.now(timezone.utc) if status == "done" else None
+        if blocker_reason is not None:
+            task.blocker_reason = blocker_reason.strip() or None
+        if checklist is not None:
+            task.checklist_json = list(checklist)
+        if title is not None and title.strip():
+            task.title = title.strip()[:220]
+        if start_time is not None:
+            task.start_time = start_time
+        self._db.commit()
+        self._db.refresh(task)
+        return self._serialize_task(task)
+
+    def build_deterministic_brief(self, actor: User) -> dict[str, Any]:
+        """Deterministic daily digest consuming ZERO AI credits unless user triggers external LLM."""
+        ws = self.build_workspace(actor)
+        tasks = ws["tasks"]
+        pending = [t for t in tasks if t["status"] != "done"]
+        blocked = [t for t in tasks if t["status"] == "blocked"]
+        next_t = pending[0]["title"] if pending else None
+        lines = [
+            f"{ws['progress']['done']}/{ws['progress']['total']} tâche(s) complétée(s) aujourd'hui.",
+        ]
+        if next_t:
+            lines.append(f"Prochaine priorité : « {next_t} ».")
+        if blocked:
+            lines.append(f"Attention : {len(blocked)} blocage(s) signalé(s) à débloquer.")
+        if not pending:
+            lines.append("Votre journée planifiée est à jour.")
+        return {
+            "summary": " ".join(lines),
+            "next_task": next_t,
+            "blocked_count": len(blocked),
+            "ai_mode": "deterministic_zero_credit",
             "ai_credits_consumed": 0,
         }

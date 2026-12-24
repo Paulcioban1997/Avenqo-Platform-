@@ -43,7 +43,27 @@ from backend.app.schemas.hr import (
 )
 
 
-# Standards Opératoires & Fiches de poste par secteur
+def compute_leave_days(start_date: datetime, end_date: datetime, requested_days: float | None = None) -> float:
+    """Compute true inclusive calendar days so multi-day spans (e.g. Dec 24 -> Jan 7) never store 0.5 day."""
+    start_d = start_date.date()
+    end_d = end_date.date()
+    if end_d < start_d:
+        raise ValueError("La date de fin doit être postérieure ou égale à la date de début.")
+    span_days = float((end_d - start_d).days + 1)
+    if span_days == 1.0 and requested_days == 0.5:
+        return 0.5
+    if span_days > 1.0:
+        return span_days
+    return float(requested_days) if requested_days and requested_days > 0 else span_days
+
+
+SKILL_ASSESSMENT_LEVELS = frozenset({
+    "not_evaluated",
+    "in_training",
+    "autonomous",
+    "confirmed",
+    "referent",
+})
 # Les 30 secteurs canoniques partagent 4 référentiels SOP dédiés ; les autres
 # utilisent le référentiel général, signalé comme tel (sector_specific=False).
 SECTOR_SOP_FAMILY_BY_CODE: dict[str, str] = {
@@ -684,7 +704,9 @@ class HRService:
                     leave_type=l.leave_type,
                     start_date=l.start_date,
                     end_date=l.end_date,
-                    days_count=l.days_count,
+                    days_count=compute_leave_days(l.start_date, l.end_date, l.days_count)
+                    if (l.end_date.date() - l.start_date.date()).days > 0 and (l.days_count is None or l.days_count <= 1)
+                    else l.days_count,
                     reason=l.reason,
                     status=l.status,
                     approved_by=approver_name,
@@ -703,6 +725,7 @@ class HRService:
         days_count: float,
         reason: str | None,
     ) -> HRLeaveItem:
+        verified_days = compute_leave_days(start_date, end_date, days_count)
         leave = EmployeeLeave(
             id=uuid4(),
             company_id=company_id,
@@ -710,7 +733,7 @@ class HRService:
             leave_type=leave_type,
             start_date=start_date,
             end_date=end_date,
-            days_count=days_count,
+            days_count=verified_days,
             reason=reason,
             status="pending",
         )
