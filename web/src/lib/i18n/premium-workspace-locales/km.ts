@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "AI សម្រាប់ថ្ងៃស្អែកដែលឆ្លាតជាងមុន",
-  adminSpace: "ទំព័រអ្នកគ្រប់គ្រង",
+  adminSpace: "ការកំណត់",
   creditsTitle: "ក្រេឌីត AI",
   creditsViewDetails: "មើលព័ត៌មានលម្អិត",
   creditsUnknown: "ក្រេឌីតមិនអាចប្រើបាន",

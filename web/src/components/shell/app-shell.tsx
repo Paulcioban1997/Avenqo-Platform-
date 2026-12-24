@@ -453,9 +453,17 @@ function AppShellContent({ children }: AppShellProps) {
 
         <div className="space-y-2 border-t border-(--pw-border-soft) p-2.5">
           {canAdmin && (
-            <Link href="/settings" onClick={closeSidebar} className="flex h-8 items-center justify-between rounded-lg border border-(--pw-border) px-2.5 text-[12px] font-semibold text-(--pw-text) hover:bg-(--pw-chip)">
-              <span className="flex items-center gap-2"><Settings className="size-3.5 text-(--pw-muted)" aria-hidden="true" />{copy.adminSpace}</span>
-              <ChevronRight className="size-3.5 text-(--pw-muted) rtl:rotate-180" aria-hidden="true" />
+            <Link
+              href="/settings"
+              onClick={closeSidebar}
+              data-testid="sidebar-settings-link"
+              className="flex h-9 items-center justify-between rounded-xl border border-cyan-500/45 bg-cyan-500/10 px-2.5 text-[12px] font-bold text-slate-900 shadow-xs transition hover:border-cyan-400 hover:bg-cyan-500/20 dark:border-cyan-400/50 dark:bg-cyan-500/15 dark:text-white dark:hover:bg-cyan-500/25"
+            >
+              <span className="flex items-center gap-2">
+                <Settings className="size-4 text-[#0076FF] dark:text-[#00D4FF]" aria-hidden="true" />
+                {copy.adminSpace}
+              </span>
+              <ChevronRight className="size-4 text-[#0076FF] dark:text-[#00D4FF] rtl:rotate-180" aria-hidden="true" />
             </Link>
           )}
           <SidebarCredits

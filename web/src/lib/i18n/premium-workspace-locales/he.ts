@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "בינה מלאכותית למחר חכם יותר",
-  adminSpace: "אזור ניהול",
+  adminSpace: "הגדרות",
   creditsTitle: "קרדיטים של בינה מלאכותית",
   creditsViewDetails: "הצגת פרטים",
   creditsUnknown: "הקרדיטים אינם זמינים",

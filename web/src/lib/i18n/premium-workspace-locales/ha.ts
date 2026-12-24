@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "AI don gobe mai wayo",
-  adminSpace: "Sashen gudanarwa",
+  adminSpace: "Saituna",
   creditsTitle: "Kuɗin AI",
   creditsViewDetails: "Duba cikakkun bayanai",
   creditsUnknown: "Kuɗin ba su samu ba",

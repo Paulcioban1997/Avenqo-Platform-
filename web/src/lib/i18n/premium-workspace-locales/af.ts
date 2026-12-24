@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "KI vir 'n slimmer môre",
-  adminSpace: "Administrasie-area",
+  adminSpace: "Instellings",
   creditsTitle: "KI-krediete",
   creditsViewDetails: "Bekyk besonderhede",
   creditsUnknown: "Krediete nie beskikbaar nie",

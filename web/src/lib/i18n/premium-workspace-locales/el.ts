@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "Τεχνητή νοημοσύνη για ένα πιο έξυπνο αύριο",
-  adminSpace: "Περιοχή διαχειριστή",
+  adminSpace: "Ρυθμίσεις",
   creditsTitle: "Πιστώσεις ΤΝ",
   creditsViewDetails: "Προβολή λεπτομερειών",
   creditsUnknown: "Οι πιστώσεις δεν είναι διαθέσιμες",

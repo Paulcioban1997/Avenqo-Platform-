@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "Daha akıllı bir yarın için yapay zekâ",
-  adminSpace: "Yönetim alanı",
+  adminSpace: "Ayarlar",
   creditsTitle: "Yapay zekâ kredileri",
   creditsViewDetails: "Ayrıntıları gör",
   creditsUnknown: "Krediler kullanılamıyor",
