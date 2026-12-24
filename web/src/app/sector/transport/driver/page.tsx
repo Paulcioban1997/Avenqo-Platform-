@@ -1,5 +1,10 @@
+import { AppShell } from "@/components/shell/app-shell";
 import { TransportDriverView } from "@/components/sector/transport-driver-view";
 
 export default function TransportDriverPage() {
-  return <TransportDriverView />;
+  return (
+    <AppShell>
+      <TransportDriverView />
+    </AppShell>
+  );
 }

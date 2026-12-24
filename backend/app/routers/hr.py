@@ -218,6 +218,115 @@ def verify_skill(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
+@router.get("/skills/assessments")
+def list_skill_assessments(
+    identity: CurrentIdentity = Depends(require_hr_entitlement),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Retourne les évaluations par pastilles (Non évalué / En formation / Autonome / Confirmé / Référent)."""
+    from sqlalchemy import select
+    from backend.app.models.workforce_v2 import HrSkillAssessment
+
+    stmt = select(HrSkillAssessment).where(HrSkillAssessment.company_id == identity.company_id)
+    if not _is_manager(identity):
+        stmt = stmt.where(HrSkillAssessment.employee_id == identity.user_id)
+    rows = db.scalars(stmt.order_by(HrSkillAssessment.updated_at.desc())).all()
+    users = {
+        u.id: f"{u.first_name} {u.last_name}".strip()
+        for u in db.scalars(select(User).where(User.company_id == identity.company_id)).all()
+    }
+    return [
+        {
+            "id": str(r.id),
+            "employee_id": str(r.employee_id),
+            "employee_name": users.get(r.employee_id, "Collaborateur"),
+            "skill_key": r.skill_key,
+            "skill_label": r.skill_label,
+            "sector_code": r.sector_code,
+            "level": r.level,
+            "training_proof_ref": r.training_proof_ref,
+            "notes": r.notes,
+            "verified_by_user_id": str(r.verified_by_user_id) if r.verified_by_user_id else None,
+            "verified_at": r.verified_at.isoformat() if r.verified_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.put("/skills/assessments")
+def upsert_skill_assessment(
+    payload: dict,
+    identity: CurrentIdentity = Depends(require_hr_entitlement),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Met à jour une évaluation de compétence par pastille vérifiée (0 étoile par défaut)."""
+    from datetime import datetime, timezone
+    from sqlalchemy import select
+    from backend.app.models.workforce_v2 import HrSkillAssessment
+    from backend.app.services.hr_service import SKILL_ASSESSMENT_LEVELS
+
+    if not _is_manager(identity):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seuls les managers et administrateurs peuvent évaluer une compétence.",
+        )
+    emp_id = UUID(str(payload.get("employee_id")))
+    skill_key = str(payload.get("skill_key") or "").strip().lower()[:80]
+    skill_label = str(payload.get("skill_label") or skill_key).strip()[:160]
+    level = str(payload.get("level") or "not_evaluated").strip().lower()
+    if level not in SKILL_ASSESSMENT_LEVELS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Niveau de compétence invalide.")
+    if not skill_key:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="skill_key requis.")
+    if emp_id == identity.user_id and level in {"confirmed", "referent"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Auto-validation interdite.")
+    target = db.get(User, emp_id)
+    if target is None or target.company_id != identity.company_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collaborateur introuvable.")
+
+    row = db.scalar(
+        select(HrSkillAssessment).where(
+            HrSkillAssessment.company_id == identity.company_id,
+            HrSkillAssessment.employee_id == emp_id,
+            HrSkillAssessment.skill_key == skill_key,
+        )
+    )
+    now = datetime.now(timezone.utc)
+    if row is None:
+        row = HrSkillAssessment(
+            company_id=identity.company_id,
+            employee_id=emp_id,
+            skill_key=skill_key,
+            skill_label=skill_label,
+            sector_code=payload.get("sector_code"),
+            level=level,
+            training_proof_ref=payload.get("training_proof_ref"),
+            notes=payload.get("notes"),
+            verified_by_user_id=identity.user_id if level != "not_evaluated" else None,
+            verified_at=now if level != "not_evaluated" else None,
+        )
+        db.add(row)
+    else:
+        row.skill_label = skill_label
+        row.level = level
+        row.training_proof_ref = payload.get("training_proof_ref")
+        row.notes = payload.get("notes")
+        row.verified_by_user_id = identity.user_id if level != "not_evaluated" else None
+        row.verified_at = now if level != "not_evaluated" else None
+    db.commit()
+    db.refresh(row)
+    return {
+        "id": str(row.id),
+        "employee_id": str(row.employee_id),
+        "skill_key": row.skill_key,
+        "skill_label": row.skill_label,
+        "level": row.level,
+        "training_proof_ref": row.training_proof_ref,
+        "notes": row.notes,
+        "verified_at": row.verified_at.isoformat() if row.verified_at else None,
+    }
+
+
 @router.get("/leaves", response_model=list[HRLeaveItem])
 def list_leaves(
     identity: CurrentIdentity = Depends(require_hr_entitlement),

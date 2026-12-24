@@ -132,6 +132,52 @@ def create_dispatch(
     )
 
 
+class DispatchAssignRequest(BaseModel):
+    driver_user_id: UUID | None = None
+    driver_name: str = Field(min_length=2, max_length=160)
+    vehicle_code: str | None = Field(default=None, max_length=64)
+
+
+@router.post("/dispatch/{dispatch_id}/assign")
+def assign_dispatch(
+    dispatch_id: UUID,
+    payload: DispatchAssignRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Assignation humaine manuelle d'un chauffeur à un chargement (0 crédit IA)."""
+    from sqlalchemy import select
+    from backend.app.models.sector_engine import TransportDispatch
+
+    if identity.user.role not in _DISPATCHERS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    apply_tenant_rls(db, identity.user.company_id)
+    row = db.scalar(
+        select(TransportDispatch).where(
+            TransportDispatch.id == dispatch_id,
+            TransportDispatch.company_id == identity.user.company_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chargement introuvable")
+    if payload.driver_user_id is not None:
+        row.driver_user_id = payload.driver_user_id
+    if payload.vehicle_code:
+        row.vehicle_code = payload.vehicle_code.strip()
+    row.status = "assigned"
+    note = f"Assigné à {payload.driver_name.strip()}"
+    row.instructions = f"{row.instructions} · {note}" if row.instructions else note
+    db.commit()
+    return {
+        "id": str(row.id),
+        "reference": row.reference,
+        "vehicle_code": row.vehicle_code,
+        "status": row.status,
+        "driver_name": payload.driver_name.strip(),
+        "ai_credits_consumed": 0,
+    }
+
+
 @router.post("/documents", status_code=status.HTTP_201_CREATED)
 def attach_transport_document(
     payload: TransportDocumentRequest,

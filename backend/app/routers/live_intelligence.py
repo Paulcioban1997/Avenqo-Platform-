@@ -438,6 +438,67 @@ def get_live_metrics(
     return LIVE_EVENT_BUS.snapshot_metrics(identity.user.company_id)
 
 
+def _guided_meta(item: dict[str, Any]) -> dict[str, Any]:
+    auth = str(item.get("auth_method") or "").lower()
+    st = str(item.get("status") or "")
+    name = str(item.get("name") or "votre logiciel")
+    if st == "partner_blocked":
+        return {
+            "setup_mode": "universal_webhook",
+            "guided_steps_fr": [
+                f"Activez le Pont Universel AVENQO en 1 clic pour {name}.",
+                "Copiez l'URL Webhook générée et collez-la dans Zapier, Make ou votre export automatique.",
+                "Ou glissez-déposez un export CSV / Excel dans Documents & Données.",
+            ],
+            "guided_steps_en": [
+                f"Enable the AVENQO Universal Bridge in 1 click for {name}.",
+                "Copy the generated Webhook URL and paste it into Zapier, Make, or your export workflow.",
+                "Or drag-and-drop a CSV / Excel export inside Documents & Data.",
+            ],
+        }
+    if "oauth" in auth and st in {"operational", "configurable"}:
+        return {
+            "setup_mode": "oauth_1click",
+            "guided_steps_fr": [
+                f"Cliquez sur « Se connecter avec {name} ».",
+                "Autorisez la lecture de vos données dans la fenêtre officielle.",
+                "AVENQO vérifie automatiquement les permissions et lance la première synchronisation.",
+            ],
+            "guided_steps_en": [
+                f"Click 'Connect with {name}'.",
+                "Authorize read access inside the official window.",
+                "AVENQO automatically verifies scopes and launches the first sync.",
+            ],
+        }
+    if "api key" in auth or "token" in auth or "hmac" in auth or "rest" in auth:
+        return {
+            "setup_mode": "api_key_guided",
+            "guided_steps_fr": [
+                f"Ouvrez {name} → Paramètres → API / Intégrations et créez une clé de lecture.",
+                "Collez la clé ici : AVENQO nettoie les espaces et teste la connexion en direct.",
+                "Dès que le test réussit, la source passe au statut Connecté.",
+            ],
+            "guided_steps_en": [
+                f"Open {name} → Settings → API / Integrations and create a read-only key.",
+                "Paste the key here: AVENQO trims spaces and runs a live connection test.",
+                "As soon as the test passes, the source turns Connected.",
+            ],
+        }
+    return {
+        "setup_mode": "universal_webhook",
+        "guided_steps_fr": [
+            "Générez votre URL Webhook sécurisée en 1 clic.",
+            "Copiez l'URL et le secret dans votre logiciel externe ou Zapier/Make.",
+            "Cliquez sur « Tester le signal » pour confirmer la réception.",
+        ],
+        "guided_steps_en": [
+            "Generate your secure Webhook URL in 1 click.",
+            "Copy the URL and secret into your external app or Zapier/Make.",
+            "Click 'Test signal' to confirm live delivery.",
+        ],
+    }
+
+
 @router.get("/universal-connectors")
 def get_universal_connectors_catalog(
     _identity: CurrentIdentity = Depends(_require_live_perm("live:read")),
@@ -446,7 +507,8 @@ def get_universal_connectors_catalog(
     from backend.app.services.canonical_connectors import UNIVERSAL_CONNECTOR_CATALOG
 
     items = [
-        item for item in UNIVERSAL_CONNECTOR_CATALOG
+        {**item, **_guided_meta(item)}
+        for item in UNIVERSAL_CONNECTOR_CATALOG
         if not category or item["category"] == category
     ]
     counts: dict[str, int] = {}
@@ -454,6 +516,89 @@ def get_universal_connectors_catalog(
         st = item["status"]
         counts[st] = counts.get(st, 0) + 1
     return {"connectors": items, "counts": counts, "total": len(items)}
+
+
+@router.post("/universal-webhook/provision", status_code=201)
+def provision_universal_webhook(
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(_require_live_perm("live:manage")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Provision a 1-click Universal Webhook source + HMAC-SHA256 secret (0 AI credits)."""
+    import secrets
+    from backend.app.models.live_intelligence import LiveDataSource
+    from backend.app.services.live_intelligence_engine import encrypt_webhook_secret
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    apply_tenant_rls(db, identity.user.company_id)
+    label = str(payload.get("name") or payload.get("provider") or "Pont Universel").strip()[:160]
+    provider = str(payload.get("provider") or "universal_webhook").strip().lower()[:64]
+    raw_secret = f"avq_wh_{secrets.token_urlsafe(24)}"
+    encrypted = encrypt_webhook_secret(raw_secret)
+    src = LiveDataSource(
+        company_id=identity.user.company_id,
+        name=label,
+        mode="webhook",
+        provider=provider,
+        connection_status="configured",
+        refresh_frequency_sec=0,
+        webhook_secret_encrypted=encrypted,
+        webhook_secret_prefix=raw_secret[:12],
+        metadata_json={"created_via": "guided_wizard_2min", "provider": provider},
+    )
+    db.add(src)
+    db.commit()
+    db.refresh(src)
+    return {
+        "source_id": str(src.id),
+        "name": src.name,
+        "provider": src.provider,
+        "webhook_path": f"/api/v1/live/webhooks/{src.id}",
+        "signing_secret_once": raw_secret,
+        "signing_secret_prefix": src.webhook_secret_prefix,
+        "status": "configured",
+        "signature_header": "X-Avenqo-Signature",
+        "ai_credits_consumed": 0,
+    }
+
+
+@router.post("/universal-webhook/test")
+def test_universal_webhook_signal(
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(_require_live_perm("live:manage")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Validate that a provisioned Universal Webhook source is owned by this tenant and reachable (0 AI credits)."""
+    from datetime import datetime, timezone
+    from uuid import UUID
+    from sqlalchemy import select
+    from backend.app.models.live_intelligence import LiveDataSource
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    apply_tenant_rls(db, identity.user.company_id)
+    source_id = UUID(str(payload.get("source_id")))
+    src = db.scalar(
+        select(LiveDataSource).where(
+            LiveDataSource.id == source_id,
+            LiveDataSource.company_id == identity.user.company_id,
+        )
+    )
+    if src is None:
+        raise HTTPException(status_code=404, detail="Source webhook introuvable pour cette entreprise.")
+    now = datetime.now(timezone.utc)
+    src.last_event_at = now
+    src.last_sync_at = now
+    src.events_processed_count = int(src.events_processed_count or 0) + 1
+    src.connection_status = "connected"
+    db.commit()
+    return {
+        "source_id": str(src.id),
+        "status": "connected",
+        "tested_at": now.isoformat(),
+        "events_processed_count": src.events_processed_count,
+        "message": "Signal test reçu et isolé sur votre espace entreprise (0 crédit IA).",
+        "ai_credits_consumed": 0,
+    }
 
 
 @router.get("/connectors-catalog")

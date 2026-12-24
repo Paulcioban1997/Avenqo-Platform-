@@ -3,6 +3,7 @@ from backend.app.models.commercial_documents import (
     CommercialSalePayment,
     CompanyVaultDocument,
 )
+from backend.app.models.workforce_v2 import HrSkillAssessment, WorkforceTask
 from backend.app.models.company_contract import CompanyContract, ContractLifecycleStatus, ContractExecutionPartyState
 from backend.app.models.contract_signing_challenge import ContractSigningChallenge
 from backend.app.models.company_legal_profile import CompanyLegalProfile
