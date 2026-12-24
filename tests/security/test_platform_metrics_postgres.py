@@ -303,7 +303,7 @@ def test_migrations_0109_0110_downgrade_and_upgrade_keep_data(pg):
     assert _count(pg, "platform_health_probes") == before
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == "0123_phase5b_whitelabel_receipts_document_vault"
+    assert pg.version() == "0124_phase7_workforce_tasks_and_skills"
     assert _count(pg, "platform_health_probes") == before
 
 
