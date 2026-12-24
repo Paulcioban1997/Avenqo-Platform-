@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { CleanedDatasetPreview } from "@/components/data/cleaned-dataset-preview";
+import { UniversalConnectorCatalogPanel } from "@/components/integrations/universal-connector-catalog-panel";
 import {
   UploadCloud,
   FileText,
@@ -1380,6 +1381,9 @@ export function ConnectionsView() {
           </div>
         )}
       </div>
+
+      {/* Section A.5: Connexion guidée en 2 minutes (OAuth 1 clic, Clé API assistée, Pont Universel sans code) */}
+      <UniversalConnectorCatalogPanel />
 
       {/* Section B: Catalogue dynamique des connecteurs Avenqo */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">
