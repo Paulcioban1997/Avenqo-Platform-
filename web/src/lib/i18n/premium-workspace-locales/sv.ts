@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "AI för en smartare morgondag",
-  adminSpace: "Adminyta",
+  adminSpace: "Inställningar",
   creditsTitle: "AI-krediter",
   creditsViewDetails: "Visa detaljer",
   creditsUnknown: "Krediter ej tillgängliga",

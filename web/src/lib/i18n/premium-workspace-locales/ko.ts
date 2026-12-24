@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "더 스마트한 내일을 위한 AI",
-  adminSpace: "관리자 공간",
+  adminSpace: "설정",
   creditsTitle: "AI 크레딧",
   creditsViewDetails: "자세히 보기",
   creditsUnknown: "크레딧 정보 없음",

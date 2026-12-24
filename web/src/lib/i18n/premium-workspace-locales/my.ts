@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "ပိုမိုတော်သော မနက်ဖြန်အတွက် AI",
-  adminSpace: "စီမံခန့်ခွဲသူနေရာ",
+  adminSpace: "ဆက်တင်များ",
   creditsTitle: "AI ခရက်ဒစ်",
   creditsViewDetails: "အသေးစိတ်ကြည့်ရန်",
   creditsUnknown: "ခရက်ဒစ် မရရှိနိုင်ပါ",

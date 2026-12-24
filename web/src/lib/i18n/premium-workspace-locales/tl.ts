@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "AI para sa mas matalinong bukas",
-  adminSpace: "Espasyo ng admin",
+  adminSpace: "Mga Setting",
   creditsTitle: "Mga kredito ng AI",
   creditsViewDetails: "Tingnan ang detalye",
   creditsUnknown: "Hindi available ang mga kredito",

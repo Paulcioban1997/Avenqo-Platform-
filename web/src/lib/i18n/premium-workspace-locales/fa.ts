@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "هوش مصنوعی برای فردایی هوشمندتر",
-  adminSpace: "فضای مدیر",
+  adminSpace: "تنظیمات",
   creditsTitle: "اعتبار هوش مصنوعی",
   creditsViewDetails: "مشاهده جزئیات",
   creditsUnknown: "اعتبار در دسترس نیست",

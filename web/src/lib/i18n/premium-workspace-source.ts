@@ -1,7 +1,7 @@
 /** Source strings (fr, en) of the premium company workspace. Every other locale lives in premium-workspace-locales/<code>.ts. Placeholders like {name} must be kept. */
 export const PREMIUM_SOURCE = {
   brandTagline: { fr: "L'IA pour un avenir plus intelligent", en: "AI for a smarter tomorrow" },
-  adminSpace: { fr: "Espace admin", en: "Admin space" },
+  adminSpace: { fr: "Paramètres", en: "Settings" },
   creditsTitle: { fr: "Crédits IA", en: "AI credits" },
   creditsViewDetails: { fr: "Voir les détails", en: "View details" },
   creditsUnknown: { fr: "Crédits indisponibles", en: "Credits unavailable" },

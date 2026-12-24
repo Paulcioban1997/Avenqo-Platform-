@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { CleanedDatasetPreview } from "@/components/data/cleaned-dataset-preview";
-import { UniversalConnectorCatalogPanel } from "@/components/integrations/universal-connector-catalog-panel";
+import { isSandboxFrontend } from "@/lib/public-site";
+import { GuidedConnectorWizard } from "@/components/connections/guided-connector-wizard";
 import {
   UploadCloud,
   FileText,
@@ -814,6 +815,10 @@ export function ConnectionsView() {
   const [wooStoreUrl, setWooStoreUrl] = useState("");
   const [wooKey, setWooKey] = useState("");
   const [wooSecret, setWooSecret] = useState("");
+  const [isShopifyModalOpen, setIsShopifyModalOpen] = useState(false);
+  const [shopifyDomainInput, setShopifyDomainInput] = useState("");
+  const [guidedWizardTarget, setGuidedWizardTarget] = useState<CanonicalConnector | null>(null);
+  const isSandbox = isSandboxFrontend();
 
   const loadData = useCallback(async () => {
     const revision = ++loadRevision.current;
@@ -1382,10 +1387,99 @@ export function ConnectionsView() {
         )}
       </div>
 
-      {/* Section A.5: Connexion guidée en 2 minutes (OAuth 1 clic, Clé API assistée, Pont Universel sans code) */}
-      <UniversalConnectorCatalogPanel />
+      {/* Section A.5: Connexion rapide 1 clic (« 1 + 1 = 2 ») — un seul catalogue unifié */}
+      <div className="rounded-2xl border border-cyan-400/25 bg-white p-5 shadow-xs dark:bg-[#0B132B]">
+        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              {fr ? "Connecter votre entreprise" : "Connect your business"}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {fr
+                ? "Choisissez vos logiciels habituels. Aucune connaissance technique requise — ne partagez jamais vos mots de passe avec l’assistant IA."
+                : "Pick the tools you already use. No technical knowledge required — never share passwords with the AI assistant."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-[#0076FF] hover:bg-cyan-500/20 dark:text-[#00D4FF]"
+          >
+            <UploadCloud size={14} />
+            {fr ? "Importer CSV / Excel" : "Import CSV / Excel"}
+          </button>
+        </div>
+        <div className="divide-y divide-slate-200/70 dark:divide-white/10">
+          {["shopify", "woocommerce", "square", "quickbooks", "samsara", "google_calendar"].map((quickKey) => {
+            const qItem = CANONICAL_22_CONNECTORS.find((c) => c.key === quickKey || c.key.startsWith(quickKey));
+            if (!qItem) return null;
+            const qConn = connections.find((c) => c.provider.toLowerCase() === qItem.key.toLowerCase());
+            const qConnected = qConn?.connection_status === "CONNECTED";
+            return (
+              <div key={qItem.key} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                    <span>{qItem.name}</span>
+                    {qConnected && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                        <CheckCircle2 size={10} /> {connector.connected}
+                      </span>
+                    )}
+                  </p>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{qItem.categoryLabel}</p>
+                </div>
+                {qConnected && qConn ? (
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerSync(qConn.id)}
+                    className="shrink-0 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-1.5 text-xs font-bold text-[#0076FF] dark:text-[#00D4FF]"
+                  >
+                    {connector.sync}
+                  </button>
+                ) : qItem.key === "shopify" ? (
+                  <button
+                    type="button"
+                    onClick={() => { setShopifyDomainInput(""); setIsShopifyModalOpen(true); }}
+                    className="shrink-0 rounded-xl bg-[#0076FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#005bd3]"
+                  >
+                    {connector.connect}
+                  </button>
+                ) : qItem.key === "woocommerce" ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsWooModalOpen(true)}
+                    className="shrink-0 rounded-xl bg-[#0076FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#005bd3]"
+                  >
+                    {connector.connect}
+                  </button>
+                ) : qItem.route && qItem.route !== "/connections" ? (
+                  <Link
+                    href={qItem.route}
+                    className="shrink-0 rounded-xl bg-[#0076FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#005bd3]"
+                  >
+                    {connector.connect}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApiAccount("");
+                      setApiKey("");
+                      setApiSecret("");
+                      setSelectedConnectorDetails(qItem);
+                    }}
+                    className="shrink-0 rounded-xl bg-[#0076FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#005bd3]"
+                  >
+                    {connector.connect}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
-      {/* Section B: Catalogue dynamique des connecteurs Avenqo */}
+      {/* Section B: Catalogue unifié des connecteurs Avenqo */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-100 dark:border-white/[0.06]">
           <div>
@@ -1600,30 +1694,11 @@ export function ConnectionsView() {
                     </button>
                   ) : item.key === "shopify" ? (
                     <button
-                      onClick={async () => {
+                      type="button"
+                      onClick={() => {
                         const knownShop = (isError && conn?.store_url) ? conn.store_url : "";
-                        const shop = knownShop || prompt(connector.shopDomainTitle);
-                        if (!shop) return;
-                        setActionLoading(true);
-                        try {
-                          const res = await apiFetch("/api/v1/connectors/shopify/authorize", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-                            body: JSON.stringify({ shop_domain: shop.trim() }),
-                          });
-                          if (!res.ok) {
-                            const err = await res.json().catch(() => ({}));
-                            throw new Error(err.detail || connector.launchFailed);
-                          }
-                          const data = await res.json();
-                          if (data.authorization_url) {
-                            window.location.href = data.authorization_url;
-                          }
-                        } catch (err: any) {
-                          setAlertError(err.message || connector.launchFailed);
-                        } finally {
-                          setActionLoading(false);
-                        }
+                        setShopifyDomainInput(knownShop);
+                        setIsShopifyModalOpen(true);
                       }}
                       disabled={actionLoading}
                       className="px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
@@ -1657,7 +1732,7 @@ export function ConnectionsView() {
                         }}
                         className="px-3 py-1.5 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                       >
-                        {fr ? "Clés API" : "API Keys"}
+                        {connector.connect}
                       </button>
                     </div>
                   )}
@@ -2228,42 +2303,58 @@ export function ConnectionsView() {
                 </div>
               </div>
 
-              {selectedConnectorDetails.envVars && selectedConnectorDetails.envVars.length > 0 && (
-                <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40 space-y-1.5">
-                  <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                    <AlertCircle size={14} className="text-amber-600" />
-                    <span>Identifiants Sandbox manquants — aucun état Connecté</span>
-                  </div>
-                  <ul className="list-disc list-inside text-amber-800 dark:text-amber-300 font-mono text-[11px] space-y-0.5">
-                    {selectedConnectorDetails.envVars.map((v) => (
-                      <li key={v}>{v}</li>
-                    ))}
-                  </ul>
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] space-y-2">
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  {selectedConnectorDetails.availability === "partner_approval_pending"
+                    ? (fr ? "Activation partenaire en cours" : "Partner activation in progress")
+                    : (fr ? "Connexion simplifiée" : "Simple connection")}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {selectedConnectorDetails.availability === "partner_approval_pending"
+                    ? (fr
+                        ? `${selectedConnectorDetails.name} nécessite une validation partenaire officielle avant la connexion en 1 clic. En attendant, vous pouvez importer vos fichiers CSV/Excel immédiatement.`
+                        : `${selectedConnectorDetails.name} requires official partner approval before 1-click sign-in. Meanwhile, you can import CSV/Excel files immediately.`)
+                    : (fr
+                        ? `Aucune compétence technique requise : importez vos fichiers CSV/Excel dès maintenant, ou activez le pont automatique guidé. Ne partagez jamais vos mots de passe avec l’assistant IA.`
+                        : `No technical skills needed: import CSV/Excel files right now, or enable the guided automatic bridge. Never share passwords with the AI assistant.`)}
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedConnectorDetails(null);
+                      fileInputRef.current?.click();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0076FF] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#005bd3]"
+                  >
+                    <UploadCloud size={13} />
+                    {fr ? "Importer mes fichiers (CSV / Excel)" : "Import my files (CSV / Excel)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedConnectorDetails;
+                      setSelectedConnectorDetails(null);
+                      setGuidedWizardTarget(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-[#0076FF] dark:text-[#00D4FF]"
+                  >
+                    <Sparkles size={13} />
+                    {fr ? "Pont automatique guidé" : "Guided automatic bridge"}
+                  </button>
                 </div>
-              )}
+              </div>
 
-              {selectedConnectorDetails.setupInstructions && (
-                <div className="space-y-1.5">
-                  <div className="font-bold text-slate-800 dark:text-slate-200">
-                    Étapes de configuration du compte développeur :
-                  </div>
-                  <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-400 pl-1 leading-relaxed">
-                    {selectedConnectorDetails.setupInstructions.map((step, idx) => (
-                      <li key={idx}>{step.replaceAll("{origin}", typeof window === "undefined" ? "" : window.location.origin)}</li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-              <div className="space-y-4 pt-2">
+              {isSandbox && (
                 <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold text-blue-900 dark:text-blue-300">
-                      {fr ? "Boutique Sandbox prête à l'emploi" : "Ready-to-use Sandbox Store"}
+                      {fr ? "Mode Sandbox uniquement — Boutique de démonstration" : "Sandbox only — Demo store"}
                     </div>
                     <p className="text-[11px] text-blue-700 dark:text-blue-400 mt-0.5">
                       {fr
-                        ? "Chargez instantanément une nouvelle boutique de démonstration avec catalogue et inventaire en direct."
-                        : "Instantly load a new demo store with catalog items and real-time inventory."}
+                        ? "Charge une boutique fictive isolée pour vos essais (invisible en Production)."
+                        : "Loads an isolated synthetic demo store for testing (hidden in Production)."}
                     </p>
                   </div>
                   <button
@@ -2298,17 +2389,23 @@ export function ConnectionsView() {
                     }}
                     className="px-3.5 py-2 rounded-xl bg-[#0076FF] hover:bg-[#005bd3] text-white text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer disabled:opacity-50"
                   >
-                    {actionLoading ? connector.connecting : (fr ? "⚡ Charger boutique démo Sandbox" : "⚡ Load Sandbox Demo Store")}
+                    {actionLoading ? connector.connecting : (fr ? "Charger démo Sandbox" : "Load Sandbox Demo")}
                   </button>
                 </div>
+              )}
 
-                <div className="relative flex py-1 items-center">
-                  <div className="flex-grow border-t border-slate-200 dark:border-white/[0.08]" />
-                  <span className="flex-shrink mx-3 text-[11px] text-slate-400 uppercase font-semibold">
-                    {fr ? "ou connecter vos propres identifiants" : "or connect your own credentials"}
-                  </span>
-                  <div className="flex-grow border-t border-slate-200 dark:border-white/[0.08]" />
-                </div>
+              <details className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-3">
+                <summary className="cursor-pointer select-none text-xs font-bold text-slate-600 dark:text-slate-300">
+                  {fr ? "Mode avancé / Développeur (Clé API ou identifiants techniques)" : "Advanced / Developer mode (API key or technical credentials)"}
+                </summary>
+                <div className="space-y-4 pt-3">
+                  {selectedConnectorDetails.setupInstructions && (
+                    <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pl-1 leading-relaxed">
+                      {selectedConnectorDetails.setupInstructions.map((step, idx) => (
+                        <li key={idx}>{step.replaceAll("{origin}", typeof window === "undefined" ? "" : window.location.origin)}</li>
+                      ))}
+                    </ol>
+                  )}
 
                 <form
                   className="space-y-3"
@@ -2403,7 +2500,8 @@ export function ConnectionsView() {
                     </button>
                   </div>
                 </form>
-              </div>
+                </div>
+              </details>
             </div>
 
             <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/[0.06]">
@@ -2428,6 +2526,84 @@ export function ConnectionsView() {
             </div>
           </div>
         </div>
+      )}
+
+      {isShopifyModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs">
+          <form
+            className="w-full max-w-md space-y-4 rounded-2xl border border-cyan-400/25 bg-white p-6 shadow-2xl dark:bg-[#0B132B]"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const shop = shopifyDomainInput.trim();
+              if (!shop) return;
+              setActionLoading(true);
+              setAlertError(null);
+              try {
+                const res = await apiFetch("/api/v1/connectors/shopify/authorize", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+                  body: JSON.stringify({ shop_domain: shop }),
+                });
+                if (!res.ok) {
+                  const err = await res.json().catch(() => ({}));
+                  throw new Error(err.detail || connector.launchFailed);
+                }
+                const data = await res.json();
+                if (data.authorization_url) {
+                  window.location.href = data.authorization_url;
+                }
+              } catch (err: any) {
+                setAlertError(err?.message || connector.launchFailed);
+              } finally {
+                setActionLoading(false);
+              }
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {fr ? "Connecter votre boutique Shopify" : "Connect your Shopify store"}
+              </h3>
+              <button type="button" onClick={() => setIsShopifyModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-300">
+              {fr
+                ? "Entrez simplement l’adresse de votre boutique. Aucune clé API ni secret à copier."
+                : "Just enter your store address. No API key or secret to copy."}
+            </p>
+            <input
+              required
+              autoFocus
+              value={shopifyDomainInput}
+              onChange={(e) => setShopifyDomainInput(e.target.value)}
+              placeholder="maboutique.myshopify.com"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setIsShopifyModalOpen(false)} className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-500">
+                {t.common.cancel}
+              </button>
+              <button type="submit" disabled={actionLoading} className="rounded-xl bg-[#0076FF] px-4 py-2 text-xs font-bold text-white hover:bg-[#005bd3] disabled:opacity-50">
+                {actionLoading ? connector.connecting : (fr ? "Se connecter avec Shopify" : "Continue with Shopify")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {guidedWizardTarget && (
+        <GuidedConnectorWizard
+          connector={{
+            key: guidedWizardTarget.key,
+            name: guidedWizardTarget.name,
+            status: guidedWizardTarget.availability,
+            setup_mode: guidedWizardTarget.authMethod === "oauth2" ? "oauth_1click" : "universal_webhook",
+            official_api: guidedWizardTarget.docLink,
+          }}
+          locale={locale}
+          onClose={() => setGuidedWizardTarget(null)}
+        />
       )}
 
     </div>

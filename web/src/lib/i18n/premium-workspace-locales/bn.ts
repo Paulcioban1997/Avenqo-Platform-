@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "আরও স্মার্ট আগামীর জন্য এআই",
-  adminSpace: "অ্যাডমিন স্পেস",
+  adminSpace: "সেটিংস",
   creditsTitle: "এআই ক্রেডিট",
   creditsViewDetails: "বিস্তারিত দেখুন",
   creditsUnknown: "ক্রেডিট পাওয়া যাচ্ছে না",

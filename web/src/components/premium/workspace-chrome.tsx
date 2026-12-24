@@ -67,38 +67,65 @@ export function SidebarCredits({
   const circumference = 2 * Math.PI * radius;
   const low = known && ratio <= 0.1;
   return (
-    <div data-testid="sidebar-credits" className="pw-card flex items-center gap-2.5 p-2.5">
+    <div
+      data-testid="sidebar-credits"
+      className="pw-card flex items-center gap-2.5 border border-cyan-500/40 bg-white/95 p-2.5 shadow-sm dark:border-cyan-400/45 dark:bg-[#0B1B36]"
+    >
       <div className="relative size-14 shrink-0">
         <svg viewBox="0 0 52 52" className="size-full -rotate-90" aria-hidden="true">
-          <circle cx="26" cy="26" r={radius} fill="none" stroke="var(--pw-border-soft)" strokeWidth="5" />
+          <defs>
+            <linearGradient id="avenqoCreditsGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#0076FF" />
+              <stop offset="100%" stopColor="#00E5FF" />
+            </linearGradient>
+          </defs>
+          <circle
+            cx="26"
+            cy="26"
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            className="text-slate-300 dark:text-cyan-950/90"
+            strokeWidth="6"
+          />
           {known && (
-            <circle cx="26" cy="26" r={radius} fill="none" stroke={low ? "var(--pw-warning)" : "var(--pw-accent)"} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${circumference * ratio} ${circumference}`} style={{ filter: "drop-shadow(0 0 4px var(--pw-accent))" }} />
+            <circle
+              cx="26"
+              cy="26"
+              r={radius}
+              fill="none"
+              stroke={low ? "#F59E0B" : "url(#avenqoCreditsGrad)"}
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray={`${circumference * ratio} ${circumference}`}
+              style={{ filter: low ? "drop-shadow(0 0 5px #F59E0B)" : "drop-shadow(0 0 6px #00D4FF)" }}
+            />
           )}
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[12px] font-extrabold tabular-nums text-(--pw-text)">
+        <span className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold tabular-nums text-slate-900 dark:text-white">
           {known ? `${percent}%` : "—"}
         </span>
       </div>
       <div className="min-w-0 flex-1 text-[11px] leading-tight">
-        <p className="truncate text-[12px] font-bold text-(--pw-text)">{title}</p>
+        <p className="truncate text-[12px] font-extrabold text-slate-900 dark:text-white">{title}</p>
         {error ? (
-          <p className="mt-0.5 text-(--pw-warning)">
+          <p className="mt-0.5 text-amber-600 dark:text-amber-300">
             <span>{error}</span>{" "}
             <button type="button" onClick={onRetry} className="font-bold underline">{retryLabel}</button>
           </p>
         ) : known ? (
-          <p className="mt-0.5 font-semibold tabular-nums text-(--pw-muted)">{copy.creditsOf(format.format(baseRemaining as number), format.format(baseLimit as number))}</p>
+          <p className="mt-0.5 font-bold tabular-nums text-slate-700 dark:text-cyan-100">{copy.creditsOf(format.format(baseRemaining as number), format.format(baseLimit as number))}</p>
         ) : (
-          <p className="mt-0.5 text-(--pw-muted)">{loadingLabel}</p>
+          <p className="mt-0.5 text-slate-600 dark:text-slate-300">{loadingLabel}</p>
         )}
         {purchasedRemaining > 0 && (
-          <p data-testid="sidebar-extra-credits" className="mt-0.5 font-semibold tabular-nums text-emerald-400">
+          <p data-testid="sidebar-extra-credits" className="mt-0.5 font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
             {isFr ? `+${format.format(purchasedRemaining)} crédits suppl.` : `+${format.format(purchasedRemaining)} extra credits`}
           </p>
         )}
-        {planName && <p className="mt-0.5 truncate text-(--pw-muted)">{copy.planLabel(planName)}</p>}
+        {planName && <p className="mt-0.5 truncate font-medium text-slate-600 dark:text-slate-300">{copy.planLabel(planName)}</p>}
         {canOpenBilling && (
-          <Link href="/billing" className="mt-0.5 inline-flex items-center gap-0.5 font-semibold text-(--pw-accent) hover:underline">
+          <Link href="/billing" className="mt-1 inline-flex items-center gap-0.5 rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-[#0066E0] hover:bg-cyan-500/25 dark:bg-cyan-400/20 dark:text-[#4DE8FF]">
             {copy.creditsViewDetails}<ChevronRight className="size-3 rtl:rotate-180" aria-hidden="true" />
           </Link>
         )}

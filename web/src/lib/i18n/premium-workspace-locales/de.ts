@@ -2,7 +2,7 @@ import type { PremiumKey } from "../premium-workspace-source";
 
 const copy: Record<PremiumKey, string> = {
   brandTagline: "KI für ein klügeres Morgen",
-  adminSpace: "Administrationsbereich",
+  adminSpace: "Einstellungen",
   creditsTitle: "KI-Guthaben",
   creditsViewDetails: "Details anzeigen",
   creditsUnknown: "Guthaben nicht verfügbar",
