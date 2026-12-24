@@ -198,6 +198,39 @@ class MyDayService:
                 for m in members
             ]
 
+        # Real CRM appointments of the day (strictly tenant-scoped, 0 AI credit)
+        crm_appointments_today: list[dict[str, Any]] = []
+        try:
+            from datetime import timedelta as _td
+            from backend.app.models.crm import CRMAppointment
+            day_start = datetime.combine(datetime.now(timezone.utc).date(), datetime.min.time(), tzinfo=timezone.utc)
+            day_end = day_start + _td(days=1)
+            apt_rows = list(
+                self._db.scalars(
+                    select(CRMAppointment)
+                    .where(
+                        CRMAppointment.company_id == company_id,
+                        CRMAppointment.is_deleted.is_(False),
+                        CRMAppointment.status != "cancelled",
+                        CRMAppointment.start_time >= day_start,
+                        CRMAppointment.start_time < day_end,
+                    )
+                    .order_by(CRMAppointment.start_time.asc())
+                    .limit(20)
+                ).all()
+            )
+            for a in apt_rows:
+                st = a.start_time.replace(tzinfo=timezone.utc) if a.start_time.tzinfo is None else a.start_time
+                crm_appointments_today.append({
+                    "id": str(a.id),
+                    "title": a.title,
+                    "start_time": st.strftime("%H:%M"),
+                    "status": a.status,
+                    "href": "/crm",
+                })
+        except Exception:
+            crm_appointments_today = []
+
         return {
             "date_utc": today_str,
             "user": {
@@ -223,6 +256,7 @@ class MyDayService:
                 "blocked": blocked_count,
             },
             "tasks": serialized_tasks,
+            "appointments": crm_appointments_today,
             "team_members": team_members,
             "missions": missions,
             "priority_tasks": priority_tasks,

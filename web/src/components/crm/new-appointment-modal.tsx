@@ -523,7 +523,7 @@ export function NewAppointmentModal({
                 className="text-xs text-[#0076FF] hover:underline flex items-center gap-1 font-semibold"
               >
                 <Plus className="w-3 h-3" />
-                <span>{isCreatingService ? (locale.startsWith("fr") ? "Annuler l'ajout" : "Cancel") : (locale.startsWith("fr") ? "+ Nouvelle prestation" : "+ Add Service")}</span>
+                <span>{isCreatingService ? (locale.startsWith("fr") ? "Annuler l'ajout" : "Cancel") : (locale.startsWith("fr") ? "Nouvelle prestation" : "Add Service")}</span>
               </button>
             </div>
 
@@ -609,6 +609,44 @@ export function NewAppointmentModal({
                       );
                     })}
                   </select>
+                  {services.some((s) => !(s.is_approved_by_owner && s.is_published)) && (
+                    <div className="mt-1.5 space-y-1">
+                      {services.filter((s) => !(s.is_approved_by_owner && s.is_published)).slice(0, 3).map((draft) => (
+                        <div key={draft.id} className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-[10px]">
+                          <span className="truncate text-amber-800 dark:text-amber-200">
+                            {draft.name} ({locale.startsWith("fr") ? "non publié" : "unpublished"})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await apiFetch(`/api/v1/crm/services/${draft.id}/toggle-approval`, {
+                                  method: "POST",
+                                  headers: getAuthHeaders(),
+                                });
+                                if (res.ok) {
+                                  setServices((prev) =>
+                                    prev.map((x) =>
+                                      x.id === draft.id ? { ...x, is_approved_by_owner: true, is_published: true } : x,
+                                    ),
+                                  );
+                                  setServiceId(draft.id);
+                                  setDurationMinutes(draft.duration_minutes || 60);
+                                  setPrice(draft.price || 0);
+                                  setError(null);
+                                }
+                              } catch {
+                                /* handled by RBAC */
+                              }
+                            }}
+                            className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 font-bold text-white hover:bg-emerald-500"
+                          >
+                            {locale.startsWith("fr") ? "Approuver & publier" : "Approve & publish"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -627,6 +665,44 @@ export function NewAppointmentModal({
                       </option>
                     ))}
                   </select>
+                  {services.some((s) => !(s.is_approved_by_owner && s.is_published)) && (
+                    <div className="mt-1.5 space-y-1">
+                      {services.filter((s) => !(s.is_approved_by_owner && s.is_published)).slice(0, 3).map((draft) => (
+                        <div key={draft.id} className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-[10px]">
+                          <span className="truncate text-amber-800 dark:text-amber-200">
+                            {draft.name} ({locale.startsWith("fr") ? "non publié" : "unpublished"})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await apiFetch(`/api/v1/crm/services/${draft.id}/toggle-approval`, {
+                                  method: "POST",
+                                  headers: getAuthHeaders(),
+                                });
+                                if (res.ok) {
+                                  setServices((prev) =>
+                                    prev.map((x) =>
+                                      x.id === draft.id ? { ...x, is_approved_by_owner: true, is_published: true } : x,
+                                    ),
+                                  );
+                                  setServiceId(draft.id);
+                                  setDurationMinutes(draft.duration_minutes || 60);
+                                  setPrice(draft.price || 0);
+                                  setError(null);
+                                }
+                              } catch {
+                                /* handled by RBAC */
+                              }
+                            }}
+                            className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 font-bold text-white hover:bg-emerald-500"
+                          >
+                            {locale.startsWith("fr") ? "Approuver & publier" : "Approve & publish"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -654,7 +730,7 @@ export function NewAppointmentModal({
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 block">
-                  {t.crm.calendar.agenda} *
+                  {locale.startsWith("fr") ? "Heure *" : "Time *"}
                 </label>
                 <input
                   type="time"
@@ -706,7 +782,7 @@ export function NewAppointmentModal({
                 className="text-xs text-[#0076FF] hover:underline flex items-center gap-1 font-semibold"
               >
                 <Plus className="w-3 h-3" />
-                <span>{isCreatingClient ? (locale.startsWith("fr") ? "Sélectionner existant" : "Select existing") : (locale.startsWith("fr") ? "+ Nouveau client" : "+ New Client")}</span>
+                <span>{isCreatingClient ? (locale.startsWith("fr") ? "Sélectionner existant" : "Select existing") : (locale.startsWith("fr") ? "Nouveau client" : "New Client")}</span>
               </button>
             </div>
 

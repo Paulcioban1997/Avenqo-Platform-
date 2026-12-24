@@ -682,12 +682,29 @@ class ContractSignatureService:
             is_sandbox=is_sandbox_env,
         )
 
-        # 4. Stockage persistant et chiffré du PDF
+        # 4. Stockage persistant et chiffré du PDF + archivage automatique dans Documents & Données
         full_storage_path = Path(self._settings.artifact_root) / storage_rel_path
         full_storage_path.parent.mkdir(parents=True, exist_ok=True)
         full_storage_path.write_bytes(pdf_bytes)
         pdf_sha256 = self.compute_sha256(pdf_bytes)
         completion_record["pdf_sha256"] = pdf_sha256
+        try:
+            from backend.app.models.workspace import TenantDocument
+            archive_doc = TenantDocument(
+                company_id=company.id,
+                uploaded_by_user_id=user.id,
+                kind="contract",
+                filename=f"{contract.contract_type}_{contract.version}_signed.pdf",
+                content_type="application/pdf",
+                byte_size=len(pdf_bytes),
+                sha256=pdf_sha256,
+                extracted_text=f"Contrat signé électroniquement : {contract.title} ({contract.version}) — {user_name}",
+                classification=contract.contract_type,
+                storage_path=str(storage_rel_path),
+            )
+            self._db.add(archive_doc)
+        except Exception:
+            logger.warning("contract_archive_to_vault_skipped", exc_info=True)
 
         # 5. Registre d'achèvement électronique Avenqo (tamper-evident completion record)
         self._audit.record(
