@@ -270,9 +270,12 @@ class CommercialReceiptsService:
         source_provider: str | None = None,
         search: str | None = None,
         status: str | None = None,
+        tx_type: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
+        from sqlalchemy import func
+
         stmt = select(CommercialSale).where(CommercialSale.company_id == company_id)
         if source_mode in {"realtime", "historical", "demo"}:
             stmt = stmt.where(CommercialSale.source_mode == source_mode)
@@ -280,6 +283,12 @@ class CommercialReceiptsService:
             stmt = stmt.where(CommercialSale.source_provider == source_provider)
         if status and status != "all":
             stmt = stmt.where(CommercialSale.status == status)
+        if tx_type == "sale":
+            stmt = stmt.where(CommercialSale.refunded_minor == 0)
+        elif tx_type == "refund":
+            stmt = stmt.where(CommercialSale.refunded_minor > 0)
+        elif tx_type == "exchange":
+            stmt = stmt.where(CommercialSale.status == "exchanged")
         if search and search.strip():
             term = f"%{search.strip()}%"
             stmt = stmt.where(
@@ -287,12 +296,22 @@ class CommercialReceiptsService:
                 | CommercialSale.external_sale_id.ilike(term)
                 | CommercialSale.customer_name.ilike(term)
             )
+        total = int(
+            self._db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        )
+        effective_limit = min(500, max(1, limit))
+        effective_offset = max(0, offset)
         sales = self._db.scalars(
-            stmt.order_by(CommercialSale.occurred_at.desc()).offset(max(0, offset)).limit(min(200, max(1, limit)))
+            stmt.order_by(CommercialSale.occurred_at.desc())
+            .offset(effective_offset)
+            .limit(effective_limit)
         ).all()
         return {
             "items": [self.serialize_sale(s) for s in sales],
             "count": len(sales),
+            "total": total,
+            "limit": effective_limit,
+            "offset": effective_offset,
             "ai_credits_consumed": 0,
         }
 
@@ -332,6 +351,7 @@ class CommercialReceiptsService:
             "company_identity_snapshot": dict(sale.company_identity_snapshot_json or {}),
             "template_version": sale.template_version,
             "original_document_ref": sale.original_document_ref,
+            "receipt_available": bool(sale.original_document_ref or payments),
             "occurred_at": sale.occurred_at.isoformat() if sale.occurred_at else None,
             "payments": [
                 {

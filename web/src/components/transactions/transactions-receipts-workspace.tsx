@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, Printer, ReceiptText, Search, Send, FileCheck2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileCheck2,
+  Printer,
+  ReceiptText,
+  Search,
+  Send,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 
 interface SalePayment {
@@ -12,12 +22,14 @@ interface SalePayment {
   payment_status: string;
   card_last4?: string | null;
   auth_code?: string | null;
+  paid_at?: string | null;
 }
 
 interface SaleItem {
   name?: string;
   description?: string;
   quantity?: number;
+  unit_price_minor?: number;
   total_minor?: number;
 }
 
@@ -56,8 +68,18 @@ export interface CommercialSaleDTO {
   payments: SalePayment[];
   company_identity_snapshot: SaleIdentity;
   original_document_ref?: string | null;
+  receipt_available?: boolean;
   occurred_at?: string | null;
 }
+
+interface Props {
+  initialOrderRef?: string | null;
+  initialMode?: "realtime" | "historical" | null;
+  compact?: boolean;
+}
+
+type TxTypeFilter = "all" | "sale" | "refund" | "exchange";
+type InspectorTab = "receipts" | "details" | "payments" | "history";
 
 function fmtMoney(minor: number, currency: string): string {
   const cur = (currency || "").toUpperCase();
@@ -69,34 +91,81 @@ function fmtMoney(minor: number, currency: string): string {
   })} ${cur}`;
 }
 
-export function TransactionsReceiptsWorkspace() {
-  const [mode, setMode] = useState<"realtime" | "historical">("realtime");
+export function TransactionsReceiptsWorkspace({
+  initialOrderRef = null,
+  initialMode = null,
+  compact = false,
+}: Props) {
+  const searchParams = useSearchParams();
+  const paramOrder = initialOrderRef ?? searchParams?.get("order") ?? searchParams?.get("invoice") ?? "";
+  const paramModeRaw = initialMode ?? searchParams?.get("mode");
+  const resolvedInitMode: "realtime" | "historical" =
+    paramModeRaw === "historical" ? "historical" : "realtime";
+
+  const [mode, setMode] = useState<"realtime" | "historical">(resolvedInitMode);
+  const [txType, setTxType] = useState<TxTypeFilter>("all");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("receipts");
   const [sourceFilter, setSourceFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(paramOrder);
   const [pageFormat, setPageFormat] = useState<"thermal_58mm" | "thermal_80mm" | "a4">("thermal_80mm");
+  const [offset, setOffset] = useState(0);
+  const pageSize = 25;
+  const [total, setTotal] = useState(0);
   const [sales, setSales] = useState<CommercialSaleDTO[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusNote, setStatusNote] = useState("");
 
+  useEffect(() => {
+    if (paramOrder) setSearch(paramOrder);
+  }, [paramOrder]);
+
+  useEffect(() => {
+    if (paramModeRaw === "historical" || paramModeRaw === "realtime") {
+      setMode(paramModeRaw);
+    }
+  }, [paramModeRaw]);
+
   const loadSales = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams({ source_mode: mode, limit: "50" });
+      const qs = new URLSearchParams({
+        source_mode: mode,
+        limit: String(pageSize),
+        offset: String(offset),
+      });
+      if (txType !== "all") qs.set("tx_type", txType);
       if (sourceFilter !== "all") qs.set("source_provider", sourceFilter);
       if (search.trim()) qs.set("search", search.trim());
       const res = await apiFetch(`/api/v1/commercial-receipts/sales?${qs.toString()}`);
       if (!res.ok) throw new Error("fetch_failed");
-      const data = (await res.json()) as { items?: CommercialSaleDTO[] };
+      const data = (await res.json()) as {
+        items?: CommercialSaleDTO[];
+        total?: number;
+        count?: number;
+      };
       const list = data.items ?? [];
       setSales(list);
-      setSelectedId((prev) => (prev && list.some((s) => s.id === prev) ? prev : (list[0]?.id ?? null)));
+      setTotal(typeof data.total === "number" ? data.total : list.length);
+      setSelectedId((prev) => {
+        if (prev && list.some((s) => s.id === prev)) return prev;
+        if (paramOrder) {
+          const hit = list.find(
+            (s) =>
+              s.invoice_number.toLowerCase() === paramOrder.toLowerCase() ||
+              s.external_sale_id.toLowerCase() === paramOrder.toLowerCase(),
+          );
+          if (hit) return hit.id;
+        }
+        return list[0]?.id ?? null;
+      });
     } catch {
       setSales([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [mode, sourceFilter, search]);
+  }, [mode, txType, sourceFilter, search, offset, paramOrder]);
 
   useEffect(() => {
     void loadSales();
@@ -104,6 +173,14 @@ export function TransactionsReceiptsWorkspace() {
 
   const selected = sales.find((s) => s.id === selectedId) ?? null;
   const primaryPayment = selected?.payments[0] ?? null;
+  const totalReceivedMinor = selected
+    ? selected.payments
+        .filter((p) => p.amount_minor > 0 && ["approved", "received", "bank_settled"].includes(p.payment_status))
+        .reduce((acc, p) => acc + p.amount_minor, 0)
+    : 0;
+  const balanceMinor = selected
+    ? Math.max(0, selected.total_minor - selected.refunded_minor - totalReceivedMinor)
+    : 0;
 
   const downloadPdf = async (kind: "invoice_client" | "invoice_merchant" | "payment_slip_client") => {
     if (!selected) return;
@@ -122,7 +199,7 @@ export function TransactionsReceiptsWorkspace() {
     a.download = `${selected.invoice_number}_${kind}_${pageFormat}.pdf`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusNote("PDF en marque blanche généré (0 crédit IA consommé).");
+    setStatusNote("PDF en marque blanche généré et archivé dans Documents & Données (0 crédit IA).");
   };
 
   const renderPaperReceipt = (
@@ -138,14 +215,14 @@ export function TransactionsReceiptsWorkspace() {
       <div className="flex flex-col">
         <div
           data-testid={`receipt-preview-${variant}`}
-          className="flex-1 rounded-sm border border-slate-300 bg-[#fbfbf9] p-5 font-mono text-[11px] leading-relaxed text-slate-900 shadow-lg"
+          className="flex-1 rounded-sm border border-slate-300 bg-[#fbfbf9] p-4 font-mono text-[11px] leading-relaxed text-slate-900 shadow-lg"
         >
           {/* Dynamic White-Label Merchant Header (ZERO platform branding) */}
           <div className="mb-3 flex flex-col items-center text-center">
             {idn.logo_data_url ? (
-              <img src={idn.logo_data_url} alt={merchantName} className="mb-2 h-10 w-auto object-contain" />
+              <img src={idn.logo_data_url} alt={merchantName} className="mb-2 h-9 w-auto object-contain" />
             ) : (
-              <div className="mb-1 text-xl font-extrabold tracking-tight">{merchantName.slice(0, 1)}</div>
+              <div className="mb-1 text-lg font-extrabold tracking-tight">{merchantName.slice(0, 1)}</div>
             )}
             <p className="text-xs font-extrabold uppercase tracking-wide">{merchantName}</p>
             {locationLine && <p className="text-[10px] text-slate-600">{locationLine}</p>}
@@ -186,29 +263,53 @@ export function TransactionsReceiptsWorkspace() {
               <div className="border-b border-dashed border-slate-300 pb-1.5">
                 {sale.items.map((item, idx) => (
                   <div key={idx} className="flex justify-between gap-2">
-                    <span className="truncate">{item.name || item.description} × {item.quantity ?? 1}</span>
+                    <span className="truncate">
+                      {item.name || item.description} × {item.quantity ?? 1}
+                    </span>
                     <span>{fmtMoney(item.total_minor ?? 0, sale.currency)}</span>
                   </div>
                 ))}
               </div>
               <div className="space-y-0.5 pt-1">
-                <div className="flex justify-between"><span>Sous-total</span><span>{fmtMoney(sale.subtotal_minor, sale.currency)}</span></div>
-                {sale.discount_minor > 0 && <div className="flex justify-between"><span>Remise</span><span>-{fmtMoney(sale.discount_minor, sale.currency)}</span></div>}
-                {sale.shipping_minor > 0 && <div className="flex justify-between"><span>Livraison</span><span>{fmtMoney(sale.shipping_minor, sale.currency)}</span></div>}
-                <div className="flex justify-between"><span>Taxes</span><span>{fmtMoney(sale.tax_total_minor, sale.currency)}</span></div>
+                <div className="flex justify-between">
+                  <span>Sous-total</span>
+                  <span>{fmtMoney(sale.subtotal_minor, sale.currency)}</span>
+                </div>
+                {sale.discount_minor > 0 && (
+                  <div className="flex justify-between">
+                    <span>Remise</span>
+                    <span>-{fmtMoney(sale.discount_minor, sale.currency)}</span>
+                  </div>
+                )}
+                {sale.shipping_minor > 0 && (
+                  <div className="flex justify-between">
+                    <span>Livraison</span>
+                    <span>{fmtMoney(sale.shipping_minor, sale.currency)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span>Taxes</span>
+                  <span>{fmtMoney(sale.tax_total_minor, sale.currency)}</span>
+                </div>
                 <div className="flex justify-between border-t border-slate-400 pt-1 text-xs font-extrabold">
                   <span>TOTAL</span>
                   <span>{fmtMoney(sale.total_minor, sale.currency)}</span>
                 </div>
                 {sale.refunded_minor > 0 && (
-                  <div className="flex justify-between text-rose-700"><span>Remboursé</span><span>-{fmtMoney(sale.refunded_minor, sale.currency)}</span></div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>Remboursé</span>
+                    <span>-{fmtMoney(sale.refunded_minor, sale.currency)}</span>
+                  </div>
                 )}
               </div>
               {sale.payments.length > 0 && (
                 <div className="border-t border-dashed border-slate-300 pt-1.5">
                   {sale.payments.map((pay) => (
                     <div key={pay.id} className="flex justify-between">
-                      <span className="capitalize">{pay.method}{pay.card_last4 ? ` ••••${pay.card_last4}` : ""}</span>
+                      <span className="capitalize">
+                        {pay.method}
+                        {pay.card_last4 ? ` ••••${pay.card_last4}` : ""}
+                      </span>
                       <span>{fmtMoney(pay.amount_minor, pay.currency)}</span>
                     </div>
                   ))}
@@ -227,37 +328,45 @@ export function TransactionsReceiptsWorkspace() {
             </div>
           )}
 
-          {/* Visual barcode strip */}
-          <div className="mt-4 flex h-7 items-stretch justify-center gap-[1.5px] opacity-85" aria-hidden="true">
-            {Array.from({ length: 34 }).map((_, i) => (
-              <span key={i} className={`bg-slate-900 ${i % 3 === 0 ? "w-[2px]" : i % 5 === 0 ? "w-[3px]" : "w-[1px]"}`} />
+          <div className="mt-4 flex h-6 items-stretch justify-center gap-[1.5px] opacity-85" aria-hidden="true">
+            {Array.from({ length: 30 }).map((_, i) => (
+              <span
+                key={i}
+                className={`bg-slate-900 ${i % 3 === 0 ? "w-[2px]" : i % 5 === 0 ? "w-[3px]" : "w-[1px]"}`}
+              />
             ))}
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => void downloadPdf(variant)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-bold text-cyan-800 hover:bg-cyan-500/25 dark:text-cyan-100"
+            className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-800 hover:bg-cyan-500/25 dark:text-cyan-100"
           >
-            <Download size={13} /> Télécharger PDF
+            <Download size={12} /> PDF
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
           >
-            <Printer size={13} /> Imprimer
+            <Printer size={12} /> Imprimer
           </button>
           {variant === "invoice_client" && (
             <button
               type="button"
               disabled={!sale.customer_email}
-              onClick={() => setStatusNote(sale.customer_email ? `Envoi préparé vers ${sale.customer_email}.` : "Aucun courriel client associé.")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
+              onClick={() =>
+                setStatusNote(
+                  sale.customer_email
+                    ? `Envoi préparé vers ${sale.customer_email}.`
+                    : "Aucun courriel client associé.",
+                )
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
             >
-              <Send size={13} /> Envoyer au client
+              <Send size={12} /> Envoyer
             </button>
           )}
         </div>
@@ -265,8 +374,12 @@ export function TransactionsReceiptsWorkspace() {
     );
   };
 
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.floor(offset / pageSize) + 1;
+
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+    <div className={compact ? "space-y-4" : "mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6"}>
+      {/* Header matching Maquette B */}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold">
@@ -274,7 +387,7 @@ export function TransactionsReceiptsWorkspace() {
             Transactions &amp; Reçus
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Consultez et téléchargez les factures et relevés de vos ventes en marque blanche (0 crédit IA consommé).
+            Registre canonique en marque blanche — {total.toLocaleString("fr-CA")} transaction(s) (0 crédit IA consommé).
           </p>
         </div>
 
@@ -283,7 +396,10 @@ export function TransactionsReceiptsWorkspace() {
             <button
               type="button"
               data-testid="receipts-mode-historical"
-              onClick={() => setMode("historical")}
+              onClick={() => {
+                setOffset(0);
+                setMode("historical");
+              }}
               className={`rounded-lg px-3 py-1.5 ${mode === "historical" ? "bg-cyan-500 text-white" : "text-slate-600 dark:text-slate-300"}`}
             >
               Historique
@@ -291,7 +407,10 @@ export function TransactionsReceiptsWorkspace() {
             <button
               type="button"
               data-testid="receipts-mode-realtime"
-              onClick={() => setMode("realtime")}
+              onClick={() => {
+                setOffset(0);
+                setMode("realtime");
+              }}
               className={`rounded-lg px-3 py-1.5 ${mode === "realtime" ? "bg-cyan-500 text-white" : "text-slate-600 dark:text-slate-300"}`}
             >
               Temps réel
@@ -300,7 +419,10 @@ export function TransactionsReceiptsWorkspace() {
           <select
             aria-label="Source"
             value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
+            onChange={(e) => {
+              setOffset(0);
+              setSourceFilter(e.target.value);
+            }}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#081730] dark:text-white"
           >
             <option value="all">Toutes les sources</option>
@@ -321,24 +443,57 @@ export function TransactionsReceiptsWorkspace() {
         </div>
       </header>
 
+      {/* Type filter pills + search */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-bold dark:border-white/10 dark:bg-[#081730]">
+          {(
+            [
+              ["all", "Toutes"],
+              ["sale", "Ventes"],
+              ["refund", "Retours"],
+              ["exchange", "Échanges"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setOffset(0);
+                setTxType(key);
+              }}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                txType === key
+                  ? "bg-[#0076FF] text-white"
+                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative min-w-[240px] flex-1">
           <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher par n° facture, référence ou client…"
+            onChange={(e) => {
+              setOffset(0);
+              setSearch(e.target.value);
+            }}
+            placeholder="Rechercher par n° facture, commande ou client…"
             className="w-full rounded-xl border border-slate-300 bg-white py-2 pe-3 ps-9 text-xs dark:border-white/15 dark:bg-[#081730] dark:text-white"
           />
         </div>
-        {statusNote && (
-          <span className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200">
-            {statusNote}
-          </span>
-        )}
       </div>
 
+      {statusNote && (
+        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-200">
+          {statusNote}
+        </div>
+      )}
+
+      {/* Split Master-Detail Layout matching Maquette B */}
       {loading ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-[#081730]">
           Chargement des transactions…
@@ -356,56 +511,246 @@ export function TransactionsReceiptsWorkspace() {
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* Selector pills if multiple transactions */}
-          {sales.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {sales.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSelectedId(s.id)}
-                  className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                    s.id === selected?.id
-                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-700 dark:text-cyan-100"
-                      : "border-slate-200 bg-white dark:border-white/10 dark:bg-[#081730]"
-                  }`}
-                >
-                  {s.invoice_number} · {fmtMoney(s.total_minor, s.currency)}
-                </button>
-              ))}
+        <div className="grid gap-5 lg:grid-cols-[minmax(320px,38%)_1fr]">
+          {/* Left Master List */}
+          <aside className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#07152a]">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-xs font-bold dark:border-white/10">
+              <span>Transactions ({total.toLocaleString("fr-CA")})</span>
+              <span className="font-mono text-[11px] text-slate-500">
+                Page {currentPage} / {totalPages}
+              </span>
             </div>
-          )}
+            <div className="max-h-[640px] divide-y divide-slate-100 overflow-y-auto dark:divide-white/5">
+              {sales.map((s) => {
+                const active = s.id === selected?.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSelectedId(s.id)}
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition ${
+                      active
+                        ? "bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/40"
+                        : "hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-mono font-extrabold text-slate-900 dark:text-white">
+                        {s.invoice_number}
+                      </div>
+                      <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {s.customer_name || s.source_provider} · {s.occurred_at?.slice(0, 10) || "—"}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                        {fmtMoney(s.total_minor, s.currency)}
+                      </div>
+                      <span
+                        className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          s.refunded_minor > 0
+                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                            : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {s.status}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs dark:border-white/10">
+                <button
+                  type="button"
+                  disabled={offset === 0}
+                  onClick={() => setOffset((v) => Math.max(0, v - pageSize))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 font-semibold disabled:opacity-40 dark:border-white/15"
+                >
+                  <ChevronLeft size={13} /> Précédent
+                </button>
+                <button
+                  type="button"
+                  disabled={offset + pageSize >= total}
+                  onClick={() => setOffset((v) => v + pageSize)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 font-semibold disabled:opacity-40 dark:border-white/15"
+                >
+                  Suivant <ChevronRight size={13} />
+                </button>
+              </div>
+            )}
+          </aside>
 
+          {/* Right Inspector Panel */}
           {selected && (
-            <>
-              {/* Transaction summary bar matching founder mockup */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/25 bg-[#07152a] px-5 py-3 text-xs text-white">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-mono text-sm font-extrabold">{selected.invoice_number}</span>
-                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                    {selected.status}
-                  </span>
-                  <span className="opacity-75">{selected.channel}</span>
-                  <span className="opacity-75">{selected.occurred_at?.slice(0, 16).replace("T", " ")}</span>
-                  {selected.original_document_ref && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 px-2 py-0.5 text-[10px] text-cyan-200">
-                      <FileCheck2 size={11} /> Original disponible
+            <section className="space-y-4 rounded-2xl border border-cyan-400/20 bg-white p-5 dark:bg-[#07152a]">
+              {/* Top KPI Strip: Montant total / Paiements reçus / Solde */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-white/10">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-lg font-extrabold">{selected.invoice_number}</span>
+                    <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                      {selected.status}
                     </span>
+                    {selected.original_document_ref ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 px-2 py-0.5 text-[10px] text-cyan-700 dark:text-cyan-200">
+                        <FileCheck2 size={11} /> Reçu original disponible
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                        Aucun reçu original joint
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {selected.source_provider} · {selected.channel} · {selected.occurred_at?.slice(0, 16).replace("T", " ")}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 text-right text-xs">
+                  <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/[0.04]">
+                    <div className="text-[10px] text-slate-500">Montant total</div>
+                    <div className="font-mono font-extrabold tabular-nums">
+                      {fmtMoney(selected.total_minor, selected.currency)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/[0.04]">
+                    <div className="text-[10px] text-slate-500">Paiements reçus</div>
+                    <div className="font-mono font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      {fmtMoney(totalReceivedMinor, selected.currency)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/[0.04]">
+                    <div className="text-[10px] text-slate-500">Solde</div>
+                    <div className="font-mono font-extrabold tabular-nums">
+                      {fmtMoney(balanceMinor, selected.currency)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sub-tabs matching Maquette B */}
+              <div className="flex flex-wrap gap-1 border-b border-slate-200 pb-2 text-xs font-bold dark:border-white/10">
+                {(
+                  [
+                    ["receipts", "Reçus"],
+                    ["details", "Détails de la commande"],
+                    ["payments", `Paiements (${selected.payments.length})`],
+                    ["history", "Historique"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setInspectorTab(key)}
+                    className={`rounded-lg px-3 py-1.5 transition ${
+                      inspectorTab === key
+                        ? "bg-cyan-500/20 text-cyan-700 dark:text-cyan-200"
+                        : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {inspectorTab === "receipts" && (
+                <div className="grid gap-4 xl:grid-cols-3 md:grid-cols-2">
+                  {renderPaperReceipt(selected, "invoice_client")}
+                  {renderPaperReceipt(selected, "invoice_merchant")}
+                  {renderPaperReceipt(selected, "payment_slip_client")}
+                </div>
+              )}
+
+              {inspectorTab === "details" && (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 dark:bg-white/5">
+                      <tr>
+                        <th className="p-3">Article</th>
+                        <th className="p-3 text-right">Qté</th>
+                        <th className="p-3 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                      {selected.items.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="p-6 text-center text-slate-500">
+                            Aucune ligne d&apos;article transmise par la source.
+                          </td>
+                        </tr>
+                      ) : (
+                        selected.items.map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="p-3 font-semibold">{item.name || item.description}</td>
+                            <td className="p-3 text-right tabular-nums">{item.quantity ?? 1}</td>
+                            <td className="p-3 text-right font-mono tabular-nums">
+                              {fmtMoney(item.total_minor ?? 0, selected.currency)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {inspectorTab === "payments" && (
+                <div className="space-y-2 text-xs">
+                  {selected.payments.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-slate-500 dark:border-white/15">
+                      Aucun paiement associé à cette vente.
+                    </p>
+                  ) : (
+                    selected.payments.map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-white/10"
+                      >
+                        <div>
+                          <div className="font-bold capitalize">
+                            {p.method}
+                            {p.card_last4 ? ` •••• ${p.card_last4}` : ""}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {p.paid_at?.slice(0, 16).replace("T", " ") || "—"}
+                            {p.auth_code ? ` · Autor.: ${p.auth_code}` : ""}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-mono font-extrabold">
+                            {fmtMoney(p.amount_minor, p.currency)}
+                          </div>
+                          <span className="text-[10px] font-semibold uppercase text-emerald-600 dark:text-emerald-300">
+                            {p.payment_status}
+                          </span>
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
-                <span className="font-mono text-base font-extrabold tabular-nums">
-                  {fmtMoney(selected.total_minor, selected.currency)}
-                </span>
-              </div>
+              )}
 
-              {/* 3 Side-by-Side White-Label Document Previews */}
-              <div className="grid gap-5 lg:grid-cols-3">
-                {renderPaperReceipt(selected, "invoice_client")}
-                {renderPaperReceipt(selected, "invoice_merchant")}
-                {renderPaperReceipt(selected, "payment_slip_client")}
-              </div>
-            </>
+              {inspectorTab === "history" && (
+                <ol className="space-y-2 text-xs">
+                  <li className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+                    <strong>Émission :</strong> {selected.occurred_at?.slice(0, 16).replace("T", " ") || "—"} · Source{" "}
+                    {selected.source_provider} ({selected.external_sale_id})
+                  </li>
+                  {selected.payments.map((p) => (
+                    <li key={p.id} className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+                      <strong>Paiement {p.payment_status} :</strong> {fmtMoney(p.amount_minor, p.currency)} ({p.method})
+                    </li>
+                  ))}
+                  {selected.refunded_minor > 0 && (
+                    <li className="rounded-xl bg-rose-500/10 p-3 text-rose-700 dark:text-rose-200">
+                      <strong>Remboursement enregistré :</strong> {fmtMoney(selected.refunded_minor, selected.currency)}
+                    </li>
+                  )}
+                </ol>
+              )}
+            </section>
           )}
         </div>
       )}

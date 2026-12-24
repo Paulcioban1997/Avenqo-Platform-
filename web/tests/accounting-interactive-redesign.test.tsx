@@ -175,7 +175,9 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Grand Livre & Export/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Mode Comptable/i }));
-    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    expect(screen.getAllByRole("tab")).toHaveLength(7);
+    expect(screen.getByRole("tab", { name: /Ventes & reçus/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Temps réel/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Audit/i })).toBeInTheDocument();
