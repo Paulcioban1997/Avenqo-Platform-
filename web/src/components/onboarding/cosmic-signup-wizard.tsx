@@ -70,6 +70,14 @@ interface WizardDraft {
   geoSource: string;
   sectorCode: string;
   subsectorCode: string;
+  headcountBracket: string;
+  exactHeadcount: string;
+  siteCount: string;
+  primaryActivityCode: string;
+  primaryClassificationSystem: string;
+  primaryActivityTitle: string;
+  businessDescription: string;
+  configMode: "ai_recommended" | "manual";
   orgStructure: "solo" | "team_manager" | "hierarchical_departments" | "multidivisional";
   departments: string[];
   siteOrganization: "single_site" | "multi_site" | "international";
@@ -83,6 +91,24 @@ interface WizardDraft {
 }
 
 const STORAGE_KEY = "avenqo_signup_wizard_v2";
+
+const HEADCOUNT_BRACKETS: Array<{ id: string; labelFr: string; labelEn: string }> = [
+  { id: "1", labelFr: "1 — Travailleur autonome", labelEn: "1 — Solo worker" },
+  { id: "2-5", labelFr: "2 à 5", labelEn: "2 to 5" },
+  { id: "6-10", labelFr: "6 à 10", labelEn: "6 to 10" },
+  { id: "11-20", labelFr: "11 à 20", labelEn: "11 to 20" },
+  { id: "21-50", labelFr: "21 à 50", labelEn: "21 to 50" },
+  { id: "51-100", labelFr: "51 à 100", labelEn: "51 to 100" },
+  { id: "101-250", labelFr: "101 à 250", labelEn: "101 to 250" },
+  { id: "251-500", labelFr: "251 à 500", labelEn: "251 to 500" },
+  { id: "501-1000", labelFr: "501 à 1 000", labelEn: "501 to 1,000" },
+  { id: "1001-5000", labelFr: "1 001 à 5 000", labelEn: "1,001 to 5,000" },
+  { id: "5001-10000", labelFr: "5 001 à 10 000", labelEn: "5,001 to 10,000" },
+  { id: "10001-50000", labelFr: "10 001 à 50 000", labelEn: "10,001 to 50,000" },
+  { id: "50001-100000", labelFr: "50 001 à 100 000", labelEn: "50,001 to 100,000" },
+  { id: "100001-500000", labelFr: "100 001 à 500 000", labelEn: "100,001 to 500,000" },
+  { id: "500000+", labelFr: "Plus de 500 000", labelEn: "Over 500,000" },
+];
 
 const COUNTRY_OPTIONS = [
   "Canada",
@@ -225,6 +251,14 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
     geoSource: "",
     sectorCode: "",
     subsectorCode: "",
+    headcountBracket: "2-5",
+    exactHeadcount: "",
+    siteCount: "1",
+    primaryActivityCode: "",
+    primaryClassificationSystem: "",
+    primaryActivityTitle: "",
+    businessDescription: "",
+    configMode: "ai_recommended",
     orgStructure: "hierarchical_departments",
     departments: ["executive", "operations", "finance", "logistics"],
     siteOrganization: "single_site",
@@ -254,18 +288,58 @@ export function CosmicSignupWizard() {
   const [submitBusy, setSubmitBusy] = useState(false);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [activityQuery, setActivityQuery] = useState("");
+  const [worldwideActivities, setWorldwideActivities] = useState<Array<{ system: string; code: string; title: string; avenqo_sector: string }>>([]);
   const hydratedRef = useRef(false);
+
+  // Live official worldwide economic activities search (SCIAN, NAICS, NACE Rev. 2.1, UK SIC, ISIC Rev. 4)
+  useEffect(() => {
+    if (step !== 4) return;
+    const countryIsoMap: Record<string, string> = {
+      Canada: "CA",
+      "États-Unis": "US",
+      France: "FR",
+      "Royaume-Uni": "GB",
+      Allemagne: "DE",
+      Belgique: "BE",
+      Suisse: "CH",
+      Espagne: "ES",
+      Italie: "IT",
+      "Pays-Bas": "NL",
+      Portugal: "PT",
+      Roumanie: "RO",
+      Brésil: "BR",
+      Mexique: "MX",
+      Japon: "JP",
+      Australie: "AU",
+      "Nouvelle-Zélande": "NZ",
+      Singapour: "SG",
+    };
+    const iso = countryIsoMap[draft.country] || "";
+    const timer = setTimeout(() => {
+      void fetch(
+        `/api/v1/sector-engine/worldwide/activities?q=${encodeURIComponent(activityQuery)}&country=${encodeURIComponent(iso)}&locale=${encodeURIComponent(locale)}&limit=12`,
+      )
+        .then(async (r) => {
+          if (!r.ok) return;
+          const data = (await r.json()) as { activities?: Array<{ system: string; code: string; title: string; avenqo_sector: string }> };
+          setWorldwideActivities(data.activities || []);
+        })
+        .catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [step, activityQuery, draft.country, locale]);
 
   const steps = useMemo(
     () => [
       { id: 1, label: t("Votre compte", "Your account"), icon: User },
-      { id: 2, label: t("Identité", "Identity"), icon: Building2 },
-      { id: 3, label: t("Localisation", "Location"), icon: MapPin },
+      { id: 2, label: t("Entreprise", "Company"), icon: Building2 },
+      { id: 3, label: t("Taille & lieu", "Size & location"), icon: MapPin },
       { id: 4, label: t("Secteur", "Sector"), icon: Globe2 },
-      { id: 5, label: t("Entreprise", "Company setup"), icon: Network },
+      { id: 5, label: t("Organisation", "Organization"), icon: Network },
       { id: 6, label: t("Abonnement", "Plan"), icon: Sparkles },
       { id: 7, label: t("Modules", "Modules"), icon: Layers },
-      { id: 8, label: t("Données", "Data"), icon: Database },
+      { id: 8, label: t("Outils & données", "Tools & data"), icon: Database },
       { id: 9, label: t("Activation", "Activate"), icon: ShieldCheck },
     ],
     [isFr],
@@ -551,11 +625,18 @@ export function CosmicSignupWizard() {
         company_logo_data_url: draft.logoDataUrl || null,
         trial_terms_accepted: draft.trialTermsAccepted,
         enterprise_config: {
-          org_structure: draft.orgStructure,
-          departments: draft.departments,
+          org_structure: draft.headcountBracket === "1" ? "solo" : draft.orgStructure,
+          departments: draft.headcountBracket === "1" ? [] : draft.departments,
           site_organization: draft.siteOrganization,
           work_mode: draft.workMode,
           deferred_setup: draft.deferredSetup,
+          headcount_bracket: draft.headcountBracket,
+          exact_headcount: draft.exactHeadcount ? Number(draft.exactHeadcount) : null,
+          site_count: draft.siteCount ? Number(draft.siteCount) : 1,
+          primary_activity_code: draft.primaryActivityCode || null,
+          primary_classification_system: draft.primaryClassificationSystem || null,
+          business_description: draft.businessDescription.trim() || null,
+          config_mode: draft.configMode,
         },
       };
       const res = await fetch("/api/auth/register", {
@@ -891,10 +972,74 @@ export function CosmicSignupWizard() {
             </div>
           )}
 
-          {/* STEP 3 — Official Location & Auto IANA Timezone */}
+          {/* STEP 3 — Company Size (1..>500,000) & Official Location (BEFORE Sector!) */}
           {step === 3 && (
             <div className="space-y-4">
-              <h2 className="text-lg font-extrabold">{t("3. Localisation officielle", "3. Official location")}</h2>
+              <h2 className="text-lg font-extrabold">{t("3. Taille de l'entreprise et localisation", "3. Company size and location")}</h2>
+              <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-4 space-y-3" data-testid="phase8-headcount-section">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-cyan-800 dark:text-cyan-200">
+                    {t("Combien de personnes travaillent dans votre entreprise ?", "How many people work in your company?")}
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t("Distinct du nombre de sièges de votre abonnement", "Distinct from subscription seat limits")}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                  {HEADCOUNT_BRACKETS.map((b) => {
+                    const selected = draft.headcountBracket === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            headcountBracket: b.id,
+                            orgStructure: b.id === "1" ? "solo" : prev.orgStructure === "solo" ? "team_manager" : prev.orgStructure,
+                            departments: b.id === "1" ? [] : prev.departments,
+                          }))
+                        }
+                        className={`rounded-xl border px-2 py-2 text-[11px] font-semibold transition ${
+                          selected
+                            ? "border-[#0076FF] bg-[#0076FF] text-white"
+                            : "border-slate-300 bg-white text-slate-700 hover:border-cyan-400 dark:border-white/15 dark:bg-[#0c1d38] dark:text-slate-200"
+                        }`}
+                      >
+                        {t(b.labelFr, b.labelEn)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1 text-xs font-semibold">
+                    <span>{t("Effectif exact (facultatif)", "Exact headcount (optional)")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={draft.exactHeadcount}
+                      onChange={(e) => update("exactHeadcount", e.target.value)}
+                      placeholder="Ex. 76"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs font-semibold">
+                    <span>{t("Nombre de sites / établissements", "Number of locations / sites")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={draft.siteCount}
+                      onChange={(e) => update("siteCount", e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                    />
+                  </label>
+                </div>
+                {draft.headcountBracket === "1" && (
+                  <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    {t("Travailleur autonome : aucun département ni hiérarchie obligatoire ne vous sera imposé.", "Solo worker: no mandatory departments or hierarchy will be forced.")}
+                  </p>
+                )}
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold">
                   <span>{t("Pays", "Country")}</span>
@@ -1000,6 +1145,52 @@ export function CosmicSignupWizard() {
                 )}
               </p>
               <label className="block space-y-1 text-xs font-semibold">
+                <span>{t("Rechercher dans les classifications économiques mondiales (SCIAN, NAICS, NACE, ISIC)", "Search worldwide official economic classifications (NAICS, NACE, UK SIC, ISIC)")}</span>
+                <input
+                  type="text"
+                  value={activityQuery}
+                  onChange={(e) => setActivityQuery(e.target.value)}
+                  placeholder={t("Ex. frigorifique, pharmacie, restaurant, coiffure, construction...", "e.g. refrigerated, pharmacy, restaurant, hair, construction...")}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                />
+                {worldwideActivities.length > 0 && (
+                  <div className="mt-2 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                    {worldwideActivities.map((act) => (
+                      <button
+                        key={`${act.system}:${act.code}`}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            primaryActivityCode: act.code,
+                            primaryClassificationSystem: act.system,
+                            primaryActivityTitle: act.title,
+                            sectorCode: sectorOptions.some((o) => o.code === act.avenqo_sector) ? act.avenqo_sector : prev.sectorCode,
+                          }))
+                        }
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                          draft.primaryActivityCode === act.code
+                            ? "border-[#0076FF] bg-[#0076FF]/15 text-[#0076FF] dark:text-cyan-200"
+                            : "border-slate-200 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                        }`}
+                      >
+                        {act.system} {act.code} · {act.title.slice(0, 48)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </label>
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>{t("Décrivez votre entreprise avec vos mots (facultatif)", "Describe your business in your own words (optional)")}</span>
+                <textarea
+                  rows={2}
+                  value={draft.businessDescription}
+                  onChange={(e) => update("businessDescription", e.target.value)}
+                  placeholder={t("Ex. Entreprise de transport frigorifique avec 60 chauffeurs et 3 sites.", "e.g. Refrigerated freight company with 60 drivers and 3 sites.")}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-semibold">
                 <span>{t("Secteur d'activité (obligatoire)", "Business sector (required)")}</span>
                 <select
                   aria-label={t("Secteur d'activité", "Business sector")}
@@ -1055,6 +1246,33 @@ export function CosmicSignupWizard() {
                     "Customize your workspace to match your organization. No sensitive permissions are automatically granted without your approval.",
                   )}
                 </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2" data-testid="phase8-config-mode-toggle">
+                <button
+                  type="button"
+                  onClick={() => update("configMode", "ai_recommended")}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    draft.configMode === "ai_recommended"
+                      ? "border-[#0076FF] bg-[#0076FF]/15 text-slate-900 dark:text-white"
+                      : "border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-[#0c1d38] dark:text-slate-300"
+                  }`}
+                >
+                  <p className="text-xs font-bold flex items-center gap-1.5"><Sparkles size={14} className="text-cyan-400" />{t("Avec l'intelligence Avenqo (Recommandé)", "With Avenqo Intelligence (Recommended)")}</p>
+                  <p className="mt-1 text-[11px] opacity-80">{t("Recommandations selon votre taille, pays et activité. Validation requise.", "Recommendations grounded in your size, country, and activity. Owner approval required.")}</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update("configMode", "manual")}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    draft.configMode === "manual"
+                      ? "border-[#0076FF] bg-[#0076FF]/15 text-slate-900 dark:text-white"
+                      : "border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-[#0c1d38] dark:text-slate-300"
+                  }`}
+                >
+                  <p className="text-xs font-bold">{t("Configuration manuelle", "Manual configuration")}</p>
+                  <p className="mt-1 text-[11px] opacity-80">{t("Choisissez vous-même vos départements, postes et permissions.", "Choose your own departments, roles, and permissions.")}</p>
+                </button>
               </div>
 
               <div className="space-y-2">
@@ -1120,9 +1338,9 @@ export function CosmicSignupWizard() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
+              <div className="space-y-2">
                   <p className="text-xs font-bold">{t("Organisation des établissements", "Location organization")}</p>
-                  <div className="space-y-2">
+              <div className="space-y-2">
                     {SITE_ORGS.map((opt) => {
                       const checked = draft.siteOrganization === opt.id;
                       return (
@@ -1148,9 +1366,9 @@ export function CosmicSignupWizard() {
                   </div>
                 </div>
 
-                <div className="space-y-2">
+              <div className="space-y-2">
                   <p className="text-xs font-bold">{t("Mode de travail", "Work mode")}</p>
-                  <div className="space-y-2">
+              <div className="space-y-2">
                     {WORK_MODES.map((opt) => {
                       const checked = draft.workMode === opt.id;
                       return (

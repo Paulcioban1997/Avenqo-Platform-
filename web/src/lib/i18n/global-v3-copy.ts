@@ -1,4 +1,5 @@
 import { APPLICATION_CATALOGS } from "./generated-app-catalogs";
+import { GLOBAL_V3_TRANSLATIONS } from "./global-v3-translations.generated";
 
 type CatalogNode = string | CatalogNode[] | { [key: string]: CatalogNode };
 
@@ -49,14 +50,17 @@ function getTranslationMap(locale: string) {
 }
 
 export function globalV3Text(locale: string, french: string, english: string) {
-  if (locale.startsWith("fr")) return french;
-  if (locale.startsWith("en")) return english;
+  if (locale === "fr" || locale.startsWith("fr-")) return french;
+  if (locale === "en" || locale.startsWith("en-")) return english;
   const normalizedLocale = locale in APPLICATION_CATALOGS ? locale : locale.split("-")[0];
   const catalog = APPLICATION_CATALOGS[
     normalizedLocale as keyof typeof APPLICATION_CATALOGS
   ];
   const explicit = catalog?.globalV3 as Record<string, string> | undefined;
-  return explicit?.[english] ?? getTranslationMap(locale).get(english) ?? english;
+  const generated =
+    GLOBAL_V3_TRANSLATIONS[locale]
+    ?? GLOBAL_V3_TRANSLATIONS[locale.split("-")[0]];
+  return explicit?.[english] ?? getTranslationMap(locale).get(english) ?? generated?.[english] ?? english;
 }
 
 /** Visible names for the three data modes. Technical ids stay global, live, and history. */

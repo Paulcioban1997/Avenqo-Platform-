@@ -1,4 +1,4 @@
-"""Alembic 0111/0112 on SQLite: additive, idempotent, model-compatible, data kept."""
+﻿"""Alembic 0111/0112 on SQLite: additive, idempotent, model-compatible, data kept."""
 from pathlib import Path
 from uuid import uuid4
 
@@ -78,5 +78,5 @@ def test_downgrade_keeps_business_tables_and_notifications(sqlite_config):
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0124_phase7_workforce_tasks_and_skills"
+            "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
         )

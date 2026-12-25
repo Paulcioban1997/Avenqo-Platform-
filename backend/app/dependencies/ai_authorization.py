@@ -8,6 +8,11 @@ from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity
 from backend.app.models import CompanyMembership
 from backend.app.core.platform_privacy import require_business_identity
+from backend.app.services.trial_lifecycle_service import (
+    ACCESS_EXPIRED,
+    TRIAL_GRACE_PERIOD,
+    TrialLifecycleService,
+)
 
 
 def get_active_ai_membership(
@@ -26,5 +31,15 @@ def get_active_ai_membership(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="An active tenant membership is required for AI access.",
+        )
+    # Phase 8: block billable AI during read-only grace period or after access expiration
+    lifecycle = TrialLifecycleService(db).sync_state(identity.user.company_id)
+    if lifecycle["lifecycle_state"] in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED}:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=(
+                "AI calls are suspended during the grace period or after trial expiration. "
+                "Please activate your subscription in Billing."
+            ),
         )
     return membership

@@ -1,4 +1,4 @@
-"""Alembic 0103-0107 on SQLite (the unit-test dialect): additive, idempotent, no PostgreSQL-only SQL."""
+﻿"""Alembic 0103-0107 on SQLite (the unit-test dialect): additive, idempotent, no PostgreSQL-only SQL."""
 from pathlib import Path
 
 import pytest
@@ -51,7 +51,7 @@ def test_sqlite_upgrade_to_head_is_additive_and_idempotent(sqlite_config):
     assert "ui_preferences" in {c["name"] for c in inspector.get_columns("users")}
     assert inspector.has_table("company_sector_evidence")
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0124_phase7_workforce_tasks_and_skills"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
 
 
 def test_sqlite_downgrade_keeps_columns_and_data(sqlite_config):

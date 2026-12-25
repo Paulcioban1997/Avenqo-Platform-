@@ -1,0 +1,121 @@
+{
+  "catalog_version": "2026.12.24",
+  "generated_at": "2026-12-25T00:09:58Z",
+  "counts": {
+    "countries_m49": 249,
+    "countries_official_imported": 3,
+    "countries_nace_eu_mapped": 30,
+    "countries_isic_fallback": 216,
+    "economic_activities_total": 6728,
+    "isic_rev4_count": 766,
+    "scian_2022_count": 2059,
+    "us_naics_2022_count": 2125,
+    "eurostat_nace_r2_1_count": 1047,
+    "uk_sic_2007_count": 731,
+    "occupations_total": 1635,
+    "ilo_isco_08_count": 619,
+    "onet_soc_count": 1016,
+    "onet_alternate_titles_indexed": 6061
+  },
+  "sources": {
+    "un_m49": {
+      "name": "UN M49 / ISO-3166 Countries & Territories",
+      "version": "2024",
+      "url": "https://raw.githubusercontent.com/mledoze/countries/master/countries.json",
+      "license": "ODC-PDDL-1.0 (Open Data)",
+      "sha256": "58b5c76bfe021f534144a50b6df800f153182d83e0db053d846208afc8b0ff62",
+      "bytes": 1398344,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "isic_rev4_en": {
+      "name": "UN ISIC Rev. 4 (English)",
+      "version": "Rev. 4",
+      "url": "https://unstats.un.org/unsd/classifications/Econ/Download/In%20Text/ISIC_Rev_4_english_structure.Txt",
+      "license": "UN Open Data",
+      "sha256": "18b645efc5a0b001fda5852cfd0690eb579011651e405631e50cb2d271ee2cc6",
+      "bytes": 40195,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "isic_rev4_fr": {
+      "name": "UN CITI/ISIC Rév. 4 (Français)",
+      "version": "Rev. 4",
+      "url": "https://unstats.un.org/unsd/classifications/Econ/Download/In%20Text/ISIC_Rev_4_french_structure.Txt",
+      "license": "UN Open Data",
+      "sha256": "3b5421f0fd83255b7d5b99ba5ee5c9ab0b211072e43cd8718bb748807e214172",
+      "bytes": 45736,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "scian_2022_en": {
+      "name": "Statistics Canada NAICS / SCIAN 2022 (EN)",
+      "version": "2022 v1",
+      "url": "https://www.statcan.gc.ca/en/statistical-programs/document/naics-scian-2022-structure-v1-eng.csv",
+      "license": "Open Government Licence – Canada",
+      "sha256": "b141a22f08a9b825e55c7eebc49fcc842d3b2f3734a672052b7ae8fdb27eff80",
+      "bytes": 684721,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "scian_2022_fr": {
+      "name": "Statistique Canada SCIAN 2022 (FR)",
+      "version": "2022 v1",
+      "url": "https://www.statcan.gc.ca/fr/programmes-statistiques/document/naics-scian-2022-structure-v1-fra.csv",
+      "license": "Licence du gouvernement ouvert – Canada",
+      "sha256": "77bc6ba4f7af3994f88ed3dac7a74bd63b9cdd5e4f93e2f88e145e1a085c0673",
+      "bytes": 846864,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "us_naics_2022": {
+      "name": "US Census Bureau NAICS 2022",
+      "version": "2022",
+      "url": "https://www.census.gov/naics/2022NAICS/2-6%20digit_2022_Codes.xlsx",
+      "license": "US Government Public Domain",
+      "sha256": "be12ba41002803359f49181c9bf33a03fbd08578f4f4a4c0bbad7aadaaea0316",
+      "bytes": 82460,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "eurostat_nace_r2_1": {
+      "name": "Eurostat NACE Rev. 2.1",
+      "version": "Rev. 2.1",
+      "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/NACE_R2_1/latest?format=TSV",
+      "license": "EU Open Data / Eurostat Reuse Policy",
+      "sha256": "7f4379dd711e3413879fd8d47930de08e47737866992c8518a3f4790bb6e371e",
+      "bytes": 77436,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "uk_sic_2007": {
+      "name": "UK Companies House SIC 2007",
+      "version": "2007",
+      "url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/527619/SIC07_CH_condensed_list_en.csv",
+      "license": "Open Government Licence v3.0 (UK)",
+      "sha256": "2957cf040a4313dd166e72d170104bd1e40d553ad5176ac677e42e5738c02ddb",
+      "bytes": 36547,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "ilo_isco_08": {
+      "name": "ILO ISCO-08 International Standard Classification of Occupations",
+      "version": "ISCO-08 (2021 doc)",
+      "url": "https://www.ilo.org/ilostat-files/ISCO/newdocs-08-2021/ISCO-08/ISCO-08%20EN%20Structure%20and%20definitions.xlsx",
+      "license": "ILO Open Access",
+      "sha256": "df10744491b4216ed3580e8263b6324502e774c16667a1d7ecdbee50e85505e7",
+      "bytes": 303771,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "onet_occupations": {
+      "name": "US O*NET / SOC 29.2 Occupations",
+      "version": "29.2",
+      "url": "https://www.onetcenter.org/dl_files/database/db_29_2_text/Occupation%20Data.txt",
+      "license": "CC BY 4.0 (US DOL / O*NET)",
+      "sha256": "63e6029d3d30ff5c7cf39b5304a733b77a409e01c65ae7095fe92f6d18d74a66",
+      "bytes": 265794,
+      "imported_at": "2026-12-25T00:09:58Z"
+    },
+    "onet_alt_titles": {
+      "name": "US O*NET / SOC 29.2 Alternate Titles",
+      "version": "29.2",
+      "url": "https://www.onetcenter.org/dl_files/database/db_29_2_text/Alternate%20Titles.txt",
+      "license": "CC BY 4.0 (US DOL / O*NET)",
+      "sha256": "0a0cc54330c3f224349b6f4d458f70b59047373f1b295044b2eb0c46ade836d9",
+      "bytes": 2454067,
+      "imported_at": "2026-12-25T00:09:58Z"
+    }
+  }
+}

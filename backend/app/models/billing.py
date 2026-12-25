@@ -42,6 +42,24 @@ class BillingAccount(TimestampMixin, Base):
     # Credits already acquired by an existing Stripe subscription. Null means the
     # current catalog allowance applies. Existing Professional rows keep 20,000.
     acquired_monthly_ai_credits: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Phase 8 second-accurate Free Trial & Subscription Lifecycle fields (UTC)
+    lifecycle_state: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    trial_timezone: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    trial_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    trial_cutoff_exclusive_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    grace_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    grace_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    grace_cutoff_exclusive_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    access_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    subscription_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_payment_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    billing_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    billing_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_renewal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    subscription_cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    trial_notifications_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     company: Mapped["Company"] = relationship()
 

@@ -1063,6 +1063,32 @@ class BillingService:
         account.current_period_end = (
             datetime.fromtimestamp(period_end, timezone.utc) if period_end else None
         )
+        # Phase 8 Trial Lifecycle sync from verified Stripe subscription events
+        from backend.app.services.trial_lifecycle_service import (
+            SUBSCRIPTION_ACTIVE,
+            SUBSCRIPTION_CANCELLED,
+            SUBSCRIPTION_PAST_DUE,
+        )
+        period_start_ts = subscription.get("current_period_start") or core_item.get("current_period_start")
+        period_start_dt = datetime.fromtimestamp(int(period_start_ts), timezone.utc) if period_start_ts else None
+        if account.status == "active":
+            account.lifecycle_state = SUBSCRIPTION_ACTIVE
+            now_utc = datetime.now(timezone.utc)
+            if account.first_payment_confirmed_at is None:
+                account.first_payment_confirmed_at = now_utc
+            if account.subscription_started_at is None:
+                account.subscription_started_at = period_start_dt or now_utc
+            if period_start_dt is not None:
+                account.billing_period_start = period_start_dt
+            if account.current_period_end is not None:
+                account.billing_period_end = account.current_period_end
+                account.next_renewal_at = account.current_period_end
+        elif account.status == "past_due":
+            account.lifecycle_state = SUBSCRIPTION_PAST_DUE
+        elif account.status in {"canceled", "unpaid", "incomplete_expired"} or event_type == "customer.subscription.deleted":
+            account.lifecycle_state = SUBSCRIPTION_CANCELLED
+            if account.subscription_cancelled_at is None:
+                account.subscription_cancelled_at = datetime.now(timezone.utc)
         account.company.subscription_plan = plan_code
         self._sync_paid_addons(account, subscription)
         customer_id = account.stripe_customer_id
