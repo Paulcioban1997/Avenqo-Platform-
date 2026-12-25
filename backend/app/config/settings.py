@@ -198,6 +198,11 @@ class Settings(BaseSettings):
     # (Phase 28), mais le Resilient AI Gateway (Phase 32) utilise ces valeurs
     # spécifiques par fournisseur pour éviter les erreurs "modèle inconnu".
     openai_model: str = Field(default="gpt-6.2-sol", alias="OPENAI_MODEL")
+    openai_config_model: str | None = Field(default=None, alias="OPENAI_CONFIG_MODEL")
+    openai_use_responses_api: bool = Field(default=True, alias="OPENAI_USE_RESPONSES_API")
+    ai_assistant_enabled: bool = Field(default=True, alias="AI_ASSISTANT_ENABLED")
+    ai_workspace_config_enabled: bool = Field(default=True, alias="AI_WORKSPACE_CONFIG_ENABLED")
+    ai_monthly_budget_cad: Decimal | None = Field(default=None, gt=0, alias="AI_MONTHLY_BUDGET_CAD")
     anthropic_model: str = Field(default="claude-sonnet-4-6", alias="ANTHROPIC_MODEL")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     vertex_enabled: bool = Field(default=False, alias="VERTEX_ENABLED")

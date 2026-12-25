@@ -42,6 +42,7 @@ import { dataModeLabel, globalV3Text, officialSpaceLabel } from "@/lib/i18n/glob
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
+import { TrialLifecycleOverlays } from "@/components/billing/trial-lifecycle-modals";
 import "@/components/premium/premium-workspace.css";
 import { AssistantPanel } from "@/components/premium/assistant-panel";
 import { EnterpriseCta, NotificationBell, ProfileMenu, SidebarCredits, WorkspaceFooter } from "@/components/premium/workspace-chrome";
@@ -622,6 +623,7 @@ function AppShellContent({ children }: AppShellProps) {
         </div>
 
         <WorkspaceFooter locale={locale} canSecurity={allows(["company:manage"])} />
+        <TrialLifecycleOverlays enabled={Boolean(currentUser?.id && !currentUser?.is_platform_admin)} />
         <div aria-hidden="true" className="h-[var(--app-bottom-nav-h,0px)] md:hidden" />
       </div>
 

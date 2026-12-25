@@ -195,3 +195,43 @@ class CompanyEnterpriseConfigAudit(TimestampMixin, Base):
     actor_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     action: Mapped[str] = mapped_column(String(32), nullable=False)  # created | updated | template_applied
     changes_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class CompanyWorkspaceConfig(TimestampMixin, Base):
+    """Phase 8: Versioned AI-recommended or manual workspace configuration snapshot.
+
+    AI proposals stay in status='draft' until explicitly approved by an owner/admin.
+    Sensitive permissions are NEVER granted directly by AI.
+    """
+
+    __tablename__ = "company_workspace_configs"
+    __table_args__ = (
+        UniqueConstraint("company_id", "version", name="uq_company_workspace_configs_company_version"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    source_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="manual")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
+    economic_activity_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    classification_system: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    secondary_activity_codes_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    headcount_bracket: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exact_headcount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    site_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    org_geography: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    departments_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    roles_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    recommended_modules_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    recommended_kpis_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    recommended_tasks_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    recommended_connectors_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    ai_justifications_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    missing_capabilities_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    confidence_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ai_provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ai_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    approved_by_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

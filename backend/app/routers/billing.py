@@ -1183,6 +1183,30 @@ def list_enterprise_quotes(
 
 
 
+from backend.app.services.trial_lifecycle_service import TrialLifecycleService
+
+
+@router.get("/trial-lifecycle")
+def get_trial_lifecycle(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return exact second-accurate trial/grace/subscription lifecycle timestamps."""
+    return TrialLifecycleService(db).sync_state(identity.user.company_id)
+
+
+@router.post("/trial-lifecycle/ack")
+def acknowledge_trial_popup(
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    popup_type = str(payload.get("popup_type") or "").strip()
+    if popup_type not in {"reminder_96h", "last_day", "grace_period"}:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Type de rappel invalide")
+    return TrialLifecycleService(db).acknowledge_popup(identity.user.company_id, popup_type)
+
+
 @router.post("/webhook", include_in_schema=False)
 async def webhook(
     request: Request,

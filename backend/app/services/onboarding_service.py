@@ -748,6 +748,15 @@ class OnboardingService:
         # Ensure company is active
         company.status = CompanyStatus.ACTIVE
 
+        # Start the exact second-accurate 7-day free trial idempotently (ONLY for new non-legacy activations)
+        if not legacy:
+            from backend.app.services.trial_lifecycle_service import TrialLifecycleService
+            TrialLifecycleService(self._session).activate_trial_idempotent(
+                company.id,
+                plan_code=plan_code,
+                tz_name=company.timezone or "UTC",
+            )
+
         self._session.commit()
 
         return FinalizeOnboardingResponse(

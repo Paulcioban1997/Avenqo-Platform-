@@ -34,6 +34,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { formatTrialCountdown } from "@/lib/billing/trial-countdown";
+import { TrialLifecycleTimestampCard, type TrialLifecycleState } from "./trial-lifecycle-modals";
 
 interface ModuleEntitlementItem {
   key: string;
@@ -186,6 +187,7 @@ export function BillingView() {
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState<boolean>(false);
   const [submittingQuote, setSubmittingQuote] = useState<boolean>(false);
+  const [trialLifecycle, setTrialLifecycle] = useState<TrialLifecycleState | null>(null);
   const [quoteSuccessMsg, setQuoteSuccessMsg] = useState<string | null>(null);
   const [enterpriseForm, setEnterpriseForm] = useState({
     requested_modules: ["retail", "crm", "accounting", "marketing"],
@@ -204,14 +206,18 @@ export function BillingView() {
     setActionError(null);
     try {
       const headers = getAuthHeaders();
-      const [subRes, credRes, packRes, invRes, entRes, userRes] = await Promise.all([
+      const [subRes, credRes, packRes, invRes, entRes, userRes, tlRes] = await Promise.all([
         apiFetch("/api/v1/billing/subscription", { headers }).catch(() => null),
         apiFetch("/api/v1/billing/ai-credits", { headers }).catch(() => null),
         apiFetch("/api/v1/billing/credit-packs", { headers }).catch(() => null),
         apiFetch("/api/v1/billing/invoices/history?offset=0&limit=50", { headers }).catch(() => null),
         apiFetch("/api/v1/modules/entitlements", { headers }).catch(() => null),
         apiFetch("/api/v1/auth/me", { headers }).catch(() => null),
+        apiFetch("/api/v1/billing/trial-lifecycle", { headers }).catch(() => null),
       ]);
+      if (tlRes && tlRes.ok) {
+        setTrialLifecycle((await tlRes.json()) as TrialLifecycleState);
+      }
       if (version !== requestVersion.current) return;
 
       if (!credRes?.ok || !userRes?.ok) throw new Error("unavailable");
@@ -674,6 +680,9 @@ export function BillingView() {
           <span>{actionSuccess}</span>
         </div>
       )}
+
+      {/* 0. Phase 8 Exact Second-Accurate Trial Lifecycle Timestamp Card */}
+      {trialLifecycle && <TrialLifecycleTimestampCard state={trialLifecycle} />}
 
       {/* 1. PLAN ACTUEL (Subscription Overview) */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">

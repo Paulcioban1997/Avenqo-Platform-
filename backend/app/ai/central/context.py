@@ -61,13 +61,14 @@ class CentralAIContext:
         }
 
     def as_prompt_context(self) -> str:
+        from backend.app.ai.central.safety import redact_sensitive_mapping
         from backend.app.voice.caller_scope import is_public_voice_caller
         if is_public_voice_caller(self.permissions):
-            return json.dumps({"company_profile": self.company_profile, "conversation_language": self.user_language,
-                               "timezone": self.company_timezone, "caller_scope": "public", "personal_authentication_required_for_private_data": True},
+            return json.dumps(redact_sensitive_mapping({"company_profile": self.company_profile, "conversation_language": self.user_language,
+                               "timezone": self.company_timezone, "caller_scope": "public", "personal_authentication_required_for_private_data": True}),
                               separators=(",", ":")).replace("<", chr(92) + "u003c")
         return json.dumps(
-            {
+            redact_sensitive_mapping({
                 "tenant_id": str(self.tenant.company_id),
                 "company_profile": self.company_profile,
                 "plan_code": self.plan_code,
@@ -91,7 +92,7 @@ class CentralAIContext:
                 "upgrade_route": "/billing",
                 "paid_changes_require_confirmation": True,
                 "caller_identity": self.caller_identity,
-            },
+            }),
             separators=(",", ":"),
         ).replace("<", chr(92) + "u003c")
 

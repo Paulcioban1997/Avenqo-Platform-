@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Enum as SAEnum, Float, JSON, String, text
+from sqlalchemy import Boolean, CheckConstraint, Enum as SAEnum, Float, Integer, JSON, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -68,6 +68,16 @@ class Company(TimestampMixin, Base):
     sector_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Nested under sector_code. Null means the company has not chosen a subsector.
     subsector_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Phase 8 worldwide organizational & economic activity classification metadata (nullable additive)
+    headcount_bracket: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exact_headcount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    site_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    org_geography: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    primary_activity_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    primary_classification_system: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    secondary_activity_codes_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    business_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config_mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # classic: no automatic connector analysis. on_demand: owner-triggered only.
     # proactive: scheduler may evaluate due connector datasets.
     ai_analysis_mode: Mapped[str] = mapped_column(

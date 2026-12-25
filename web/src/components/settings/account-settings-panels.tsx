@@ -146,7 +146,6 @@ export function AccountSettingsShell({
   moduleLimit: number | null;
 }) {
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
   const tx = (french: string, english: string) => globalV3Text(locale, french, english);
 
   const [data, setData] = useState<AccountSettingsData | null>(null);
@@ -478,7 +477,7 @@ export function AccountSettingsShell({
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{fr ? sec.fr : sec.en}</span>
+                <span className="truncate">{tx(sec.fr, sec.en)}</span>
               </button>
             );
           })}

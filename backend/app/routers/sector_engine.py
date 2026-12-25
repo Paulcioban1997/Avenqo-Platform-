@@ -5,15 +5,26 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from backend.app.core.rate_limit import rate_limit
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity
 from backend.app.models.base import UserRole
 from backend.app.services.adaptive_business_engine_service import AdaptiveBusinessEngineService
+from backend.app.services.sector_intelligence_ai_service import (
+    HEADCOUNT_BRACKETS,
+    SectorIntelligenceAIService,
+)
 from backend.app.services.tenant_rls import apply_tenant_rls
+from shared.worldwide_catalogs import (
+    get_catalog_manifest,
+    search_countries,
+    search_economic_activities,
+    search_occupations,
+)
 
 router = APIRouter(prefix="/sector-engine", tags=["sector-engine"])
 _EDITORS = frozenset({UserRole.OWNER, UserRole.ADMIN})
@@ -177,3 +188,217 @@ def create_org_position(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+# --- Phase 8: Worldwide Catalogs, Hybrid Sector Intelligence AI & Internal Demonstrator ---
+
+
+class ClassifyActivityRequest(BaseModel):
+    description: str = Field(min_length=2, max_length=1500)
+    country_code: str | None = Field(default=None, max_length=8)
+    locale: str = Field(default="fr", max_length=16)
+    allow_ai: bool = True
+
+
+class RecommendWorkspaceRequest(BaseModel):
+    description: str = Field(default="", max_length=2000)
+    country_code: str | None = Field(default=None, max_length=8)
+    headcount_bracket: str | None = Field(default=None, max_length=32)
+    exact_headcount: int | None = Field(default=None, ge=1)
+    site_count: int | None = Field(default=1, ge=1)
+    org_geography: str | None = Field(default="single_site", max_length=32)
+    sector_code: str = Field(default="custom", max_length=64)
+    economic_activity_code: str | None = Field(default=None, max_length=32)
+    classification_system: str | None = Field(default=None, max_length=32)
+    locale: str = Field(default="fr", max_length=16)
+    allow_ai: bool = True
+
+
+class ApplyWorkspaceConfigRequest(BaseModel):
+    config_id: UUID | None = None
+    departments: list[str] | None = None
+    roles: list[dict[str, Any]] | None = None
+    headcount_bracket: str | None = Field(default=None, max_length=32)
+    exact_headcount: int | None = Field(default=None, ge=1)
+    site_count: int | None = Field(default=None, ge=1)
+    org_geography: str | None = Field(default=None, max_length=32)
+    primary_activity_code: str | None = Field(default=None, max_length=32)
+    primary_classification_system: str | None = Field(default=None, max_length=32)
+    secondary_activity_codes: list[str] | None = None
+    business_description: str | None = Field(default=None, max_length=2000)
+    config_mode: str = Field(default="manual", pattern="^(ai_recommended|manual)$")
+
+
+@router.get("/worldwide/manifest")
+def worldwide_manifest() -> dict[str, Any]:
+    """Return official versioned catalog provenance, counts, and headcount brackets."""
+    return {
+        **get_catalog_manifest(),
+        "headcount_brackets": list(HEADCOUNT_BRACKETS),
+    }
+
+
+@router.get("/worldwide/countries")
+def worldwide_countries(
+    q: str = Query(default="", max_length=120),
+    locale: str = Query(default="fr", max_length=16),
+    limit: int = Query(default=250, ge=1, le=300),
+) -> dict[str, Any]:
+    items = search_countries(q, locale=locale, limit=limit)
+    return {"count": len(items), "countries": items}
+
+
+@router.get("/worldwide/activities")
+def worldwide_activities(
+    q: str = Query(default="", max_length=160),
+    country: str | None = Query(default=None, max_length=8),
+    system: str | None = Query(default=None, max_length=32),
+    avenqo_sector: str | None = Query(default=None, max_length=64),
+    locale: str = Query(default="fr", max_length=16),
+    limit: int = Query(default=40, ge=1, le=200),
+) -> dict[str, Any]:
+    items = search_economic_activities(
+        q,
+        country_code=country,
+        system=system,
+        avenqo_sector=avenqo_sector,
+        locale=locale,
+        limit=limit,
+    )
+    return {"count": len(items), "activities": items}
+
+
+@router.get("/worldwide/occupations")
+def worldwide_occupations(
+    q: str = Query(default="", max_length=160),
+    department: str | None = Query(default=None, max_length=64),
+    system: str | None = Query(default=None, max_length=32),
+    limit: int = Query(default=40, ge=1, le=200),
+) -> dict[str, Any]:
+    items = search_occupations(q, department=department, system=system, limit=limit)
+    return {"count": len(items), "occupations": items}
+
+
+@router.post(
+    "/ai/classify-activity",
+    dependencies=[Depends(rate_limit("sector_ai_classify", "rate_limit_ai_per_minute"))],
+)
+async def ai_classify_activity(
+    payload: ClassifyActivityRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    return await SectorIntelligenceAIService(db).classify_activity(
+        description=payload.description,
+        country_code=payload.country_code,
+        locale=payload.locale,
+        allow_ai=payload.allow_ai,
+    )
+
+
+@router.post(
+    "/ai/recommend-workspace",
+    dependencies=[Depends(rate_limit("sector_ai_recommend", "rate_limit_ai_per_minute"))],
+)
+async def ai_recommend_workspace(
+    payload: RecommendWorkspaceRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if identity.user.role not in _EDITORS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    apply_tenant_rls(db, identity.user.company_id)
+    return await SectorIntelligenceAIService(db).recommend_workspace(
+        company_id=identity.user.company_id,
+        description=payload.description,
+        country_code=payload.country_code,
+        headcount_bracket=payload.headcount_bracket,
+        exact_headcount=payload.exact_headcount,
+        site_count=payload.site_count,
+        org_geography=payload.org_geography,
+        sector_code=payload.sector_code,
+        economic_activity_code=payload.economic_activity_code,
+        classification_system=payload.classification_system,
+        locale=payload.locale,
+        allow_ai=payload.allow_ai,
+        persist_draft=True,
+    )
+
+
+@router.post("/workspace-config/apply")
+def apply_workspace_config_route(
+    payload: ApplyWorkspaceConfigRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if identity.user.role not in _EDITORS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        return SectorIntelligenceAIService(db).apply_workspace_config(
+            identity.user.company_id,
+            actor_user_id=identity.user.id,
+            config_id=payload.config_id,
+            departments=payload.departments,
+            roles=payload.roles,
+            headcount_bracket=payload.headcount_bracket,
+            exact_headcount=payload.exact_headcount,
+            site_count=payload.site_count,
+            org_geography=payload.org_geography,
+            primary_activity_code=payload.primary_activity_code,
+            primary_classification_system=payload.primary_classification_system,
+            secondary_activity_codes=payload.secondary_activity_codes,
+            business_description=payload.business_description,
+            config_mode=payload.config_mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/workspace-config/rollback/{version}")
+def rollback_workspace_config_route(
+    version: int,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if identity.user.role not in _EDITORS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        return SectorIntelligenceAIService(db).rollback_workspace_config(
+            identity.user.company_id,
+            version,
+            actor_user_id=identity.user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/simulator/preview")
+async def simulator_preview_route(
+    payload: RecommendWorkspaceRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Stateless internal Sector Demonstrator preview — zero DB mutations & zero tenant side effects."""
+    is_platform = bool(getattr(identity.user, "is_platform_admin", False))
+    if identity.user.role not in _EDITORS and not is_platform:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
+    result = await SectorIntelligenceAIService(db).recommend_workspace(
+        company_id=None,
+        description=payload.description,
+        country_code=payload.country_code,
+        headcount_bracket=payload.headcount_bracket,
+        exact_headcount=payload.exact_headcount,
+        site_count=payload.site_count,
+        org_geography=payload.org_geography,
+        sector_code=payload.sector_code,
+        economic_activity_code=payload.economic_activity_code,
+        classification_system=payload.classification_system,
+        locale=payload.locale,
+        allow_ai=payload.allow_ai,
+        persist_draft=False,
+    )
+    result["synthetic_demo"] = True
+    return result

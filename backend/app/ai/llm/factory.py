@@ -20,7 +20,13 @@ logger = logging.getLogger("avenqo.ai.factory")
 
 class LLMProviderFactory:
     _BUILDERS = {
-        "openai": lambda settings: OpenAIProvider(settings.openai_api_key, settings.openai_model, settings.llm_temperature, settings.llm_max_tokens),
+        "openai": lambda settings: OpenAIProvider(
+            settings.openai_api_key,
+            settings.openai_model,
+            settings.llm_temperature,
+            settings.llm_max_tokens,
+            use_responses_api=settings.openai_use_responses_api,
+        ),
         "anthropic": lambda settings: AnthropicProvider(settings.anthropic_api_key, settings.anthropic_model, settings.llm_temperature, settings.llm_max_tokens),
         "gemini": lambda settings: GeminiProvider(settings.google_ai_api_key, settings.gemini_model, settings.llm_temperature, settings.llm_max_tokens),
         "vertex": lambda settings: VertexProvider(
@@ -100,6 +106,7 @@ class LLMProviderFactory:
                 settings.llm_temperature,
                 max_tokens,
                 spec.request_timeout_seconds,
+                use_responses_api=settings.openai_use_responses_api,
             ),
             "anthropic": lambda: AnthropicProvider(
                 settings.anthropic_api_key,

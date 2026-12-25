@@ -169,13 +169,12 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
       </LocaleProvider>
     );
 
-    // 1. Exact 5 top workspace tabs are present (including Tax & Filings)
+    // 1. Authorized accountant/write user automatically sees all 7 tabs on one shared ledger — NO visible Mode Entrepreneur / Mode Comptable toggle buttons
     await screen.findByText("Ventes mensuelles 2026-11");
-    expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /Grand Livre & Export/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Mode Comptable/i }));
+    expect(screen.queryByRole("button", { name: /Mode Entrepreneur/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mode Comptable/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("tab")).toHaveLength(7);
+    expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Ventes & reçus/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Temps réel/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
@@ -433,8 +432,8 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     expect(screen.getByText(/Montant facturé \(à taxer\) :/)).toBeInTheDocument();
     expect(screen.queryByText(/^Ventes :/)).not.toBeInTheDocument();
 
-    // 2. Switch to Grand Livre & Export tab and verify contextual source_dossier, scope toggle, CPA Class column, and Client PDF export
-    fireEvent.click(screen.getByRole("button", { name: /Mode Comptable/i }));
+    // 2. Switch to Grand Livre & Export tab directly (role-adapted automatically, no mode toggle button)
+    expect(screen.queryByRole("button", { name: /Mode Comptable/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /Grand Livre & Export/i }));
     const issuerMatches = await screen.findAllByText(/CIM TRANS Inc\./);
     expect(issuerMatches.length).toBeGreaterThanOrEqual(2);

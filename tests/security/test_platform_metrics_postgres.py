@@ -1,4 +1,4 @@
-"""PMC metrics under real PostgreSQL roles, grants and FORCE RLS (migrations 0109/0110)."""
+﻿"""PMC metrics under real PostgreSQL roles, grants and FORCE RLS (migrations 0109/0110)."""
 
 from __future__ import annotations
 
@@ -303,7 +303,7 @@ def test_migrations_0109_0110_downgrade_and_upgrade_keep_data(pg):
     assert _count(pg, "platform_health_probes") == before
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == "0124_phase7_workforce_tasks_and_skills"
+    assert pg.version() == "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
     assert _count(pg, "platform_health_probes") == before
 
 

@@ -4,7 +4,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AccountingView } from "@/components/accounting/accounting-view";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "en" }) }));
-vi.mock("@/lib/session-context", () => ({ useOptionalSession: () => null }));
+vi.mock("@/lib/session-context", () => ({
+  useOptionalSession: () => ({
+    identity: {
+      user: { id: "u-acc", role: "accountant", permissions: ["accounting:read", "accounting:write"] },
+      company: { id: "c-1" },
+    },
+    sourceRevision: 0,
+  }),
+}));
 vi.mock("@/components/accounting/ocr-accounting-inbox", () => ({ OcrAccountingInbox: () => null }));
 vi.mock("@/components/accounting/selected-document-invoices", () => ({ SelectedDocumentInvoices: () => null }));
 vi.mock("@/components/accounting/tax-intelligence-panel", () => ({ TaxIntelligencePanel: () => {
@@ -23,7 +31,7 @@ it("retains company ledger scope and mounted tax filters when History resumes", 
     return Response.json({});
   }));
   const { rerender } = render(<Activity mode="visible"><AccountingView /></Activity>);
-  fireEvent.click(await screen.findByRole("button", { name: "Accountant mode" }));
+  expect(screen.queryByRole("button", { name: /Accountant mode|Entrepreneur mode/i })).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole("tab", { name: /General Ledger/ }));
   fireEvent.click(screen.getByRole("button", { name: "Company Ledger" }));
   await waitFor(() => expect(requests).toContain("/api/v1/accounting/statements?scope=company"));

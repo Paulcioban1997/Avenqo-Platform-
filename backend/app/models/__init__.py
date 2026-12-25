@@ -55,6 +55,7 @@ from backend.app.models.sector_engine import (
     CompanyEnterpriseConfiguration,
     CompanyOrgPosition,
     CompanySectorConfiguration,
+    CompanyWorkspaceConfig,
     PharmacyInventoryItem,
     PharmacyPrepTask,
     TransportDispatch,

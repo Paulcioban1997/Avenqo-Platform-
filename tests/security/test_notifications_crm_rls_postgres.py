@@ -1,4 +1,4 @@
-"""Migrations 0111 (platform_notifications RLS) and 0112 (CRM/reservation tables) on real PostgreSQL roles."""
+﻿"""Migrations 0111 (platform_notifications RLS) and 0112 (CRM/reservation tables) on real PostgreSQL roles."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 R0110 = "0110_platform_health_probes"
 R0111 = "0111_platform_notifications_rls"
 R0112 = "0112_crm_reservation_tables"
-R_HEAD = "0124_phase7_workforce_tasks_and_skills"
+R_HEAD = "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
 CRM_TABLES = ("crm_leads", "crm_contacts", "crm_opportunities", "crm_activities", "product_reservations")
 DENIED = (ProgrammingError, DBAPIError)
 
