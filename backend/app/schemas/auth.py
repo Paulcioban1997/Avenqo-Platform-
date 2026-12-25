@@ -70,6 +70,9 @@ class RegisterRequest(BaseModel):
     current_tools: list[str] = Field(default_factory=list, max_length=20)
     selected_modules: list[str] = Field(default_factory=list, max_length=11)
     enterprise_config: EnterpriseConfigDraft | None = None
+    # Phase 8.2: 18+ default eligibility confirmation (minimal data: optional birth_year only)
+    is_adult_18_plus: bool = Field(default=True)
+    birth_year: int | None = Field(default=None, ge=1900, le=2100)
 
     @field_validator("company_logo_data_url", mode="before")
     @classmethod

@@ -614,7 +614,12 @@ class CRMService:
         if check_conflicts:
             try:
                 has_conflict, reason = await self._availability.check_booking_conflict(
-                    company_id, start_time, end_time, employee_id, data.get("service_id")
+                    company_id,
+                    start_time,
+                    end_time,
+                    employee_id,
+                    data.get("service_id"),
+                    allow_unconfigured_hours=True,
                 )
             except AvailabilityUnavailable as exc:
                 return None, str(exc)

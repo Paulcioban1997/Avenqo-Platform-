@@ -668,3 +668,300 @@ def get_settings_status(
             "price_professional_configured": bool(settings.stripe_price_professional),
         },
     }
+
+
+# --------------------------------------------------------------------------
+# MODULE 7 : AI FINANCIAL INTELLIGENCE, BUDGETS & ELIGIBILITY REVIEWS (PHASE 8.2)
+# --------------------------------------------------------------------------
+
+
+@router.get("/ai-financial-intelligence")
+def get_ai_financial_intelligence(
+    range_filter: str = Query("30d", pattern="^(7d|30d|90d)$", alias="range"),
+    identity: CurrentIdentity = Depends(
+        require_platform_role(
+            "PLATFORM_SUPER_ADMIN",
+            "PLATFORM_FINANCE",
+            "PLATFORM_SECURITY_AUDITOR",
+        )
+    ),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Executive AI spend, credit ledger totals, budgets & scale profitability (no tenant business content)."""
+    from decimal import Decimal
+    from sqlalchemy import text as sa_text
+    from backend.app.ai.usage.economics import simulate_scale_profitability
+    from backend.app.models.ai_usage import TenantAICreditBalance
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days={"7d": 7, "30d": 30, "90d": 90}[range_filter])
+
+    provider_rows = db.execute(
+        select(
+            TenantAIProviderAttempt.provider,
+            func.count(TenantAIProviderAttempt.id),
+            func.coalesce(func.sum(TenantAIProviderAttempt.input_tokens), 0),
+            func.coalesce(func.sum(TenantAIProviderAttempt.output_tokens), 0),
+            func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
+            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
+            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_released), 0),
+        )
+        .where(TenantAIProviderAttempt.created_at >= cutoff)
+        .group_by(TenantAIProviderAttempt.provider)
+    ).all()
+    by_provider = [
+        {
+            "provider": r[0],
+            "attempts": int(r[1]),
+            "input_tokens": int(r[2]),
+            "output_tokens": int(r[3]),
+            "provider_cost_usd": float(Decimal(str(r[4]))),
+            "credits_charged": int(r[5]),
+            "credits_released": int(r[6]),
+        }
+        for r in provider_rows
+    ]
+
+    company_rows = db.execute(
+        select(
+            TenantAIProviderAttempt.company_id,
+            func.count(TenantAIProviderAttempt.id),
+            func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
+            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
+        )
+        .where(TenantAIProviderAttempt.created_at >= cutoff)
+        .group_by(TenantAIProviderAttempt.company_id)
+        .order_by(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0).desc())
+        .limit(25)
+    ).all()
+    by_company = [
+        {
+            "company_id": str(r[0]),
+            "attempts": int(r[1]),
+            "provider_cost_usd": float(Decimal(str(r[2]))),
+            "credits_charged": int(r[3]),
+        }
+        for r in company_rows
+    ]
+
+    module_rows = db.execute(
+        select(
+            func.coalesce(TenantAIProviderAttempt.module_id, "central_ai"),
+            func.count(TenantAIProviderAttempt.id),
+            func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
+            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
+        )
+        .where(TenantAIProviderAttempt.created_at >= cutoff)
+        .group_by(func.coalesce(TenantAIProviderAttempt.module_id, "central_ai"))
+    ).all()
+    by_module = [
+        {
+            "module_id": str(r[0]),
+            "attempts": int(r[1]),
+            "provider_cost_usd": float(Decimal(str(r[2]))),
+            "credits_charged": int(r[3]),
+        }
+        for r in module_rows
+    ]
+
+    bal_totals = db.execute(
+        select(
+            func.coalesce(func.sum(TenantAICreditBalance.monthly_used), 0),
+            func.coalesce(func.sum(TenantAICreditBalance.included_reserved), 0),
+            func.coalesce(func.sum(TenantAICreditBalance.purchased_balance), 0),
+            func.coalesce(func.sum(TenantAICreditBalance.purchased_reserved), 0),
+        )
+    ).one()
+
+    total_provider_usd = sum(p["provider_cost_usd"] for p in by_provider)
+    budgets: list[dict[str, Any]] = []
+    try:
+        b_rows = db.execute(
+            sa_text(
+                "SELECT environment, provider, monthly_usd_cap, hard_stop_enabled, "
+                "alert_50_enabled, alert_75_enabled, alert_90_enabled, alert_100_enabled "
+                "FROM platform_ai_budgets ORDER BY environment, provider"
+            )
+        ).mappings().all()
+        budgets = [
+            {
+                "environment": r["environment"],
+                "provider": r["provider"],
+                "monthly_usd_cap": float(r["monthly_usd_cap"]) if r["monthly_usd_cap"] is not None else None,
+                "hard_stop_enabled": bool(r["hard_stop_enabled"]),
+                "alert_thresholds_enabled": [
+                    pct for pct, col in ((50, "alert_50_enabled"), (75, "alert_75_enabled"), (90, "alert_90_enabled"), (100, "alert_100_enabled"))
+                    if r[col]
+                ],
+            }
+            for r in b_rows
+        ]
+    except Exception:
+        budgets = []
+
+    cost_per_credit = settings.avenqo_provider_cost_per_credit_usd
+    return {
+        "time_window": range_filter,
+        "environment": settings.environment,
+        "total_provider_cost_usd": round(total_provider_usd, 6),
+        "provider_cost_per_credit_usd": float(cost_per_credit),
+        "by_provider": by_provider,
+        "by_company": by_company,
+        "by_module": by_module,
+        "credit_balances": {
+            "monthly_used_total": int(bal_totals[0]),
+            "included_reserved_total": int(bal_totals[1]),
+            "purchased_remaining_total": int(bal_totals[2]),
+            "purchased_reserved_total": int(bal_totals[3]),
+        },
+        "budgets": budgets,
+        "scale_simulations_100pct_burn": simulate_scale_profitability(
+            provider_cost_per_credit_usd=cost_per_credit,
+            utilization_rate=Decimal("1.0"),
+        ),
+        "scale_simulations_50pct_burn": simulate_scale_profitability(
+            provider_cost_per_credit_usd=cost_per_credit,
+            utilization_rate=Decimal("0.5"),
+        ),
+        "privacy_notice": "Aucun contenu métier confidentiel des entreprises clientes n'est exposé dans le Super Admin.",
+        "profitability_note": "Les simulations distinguent les coûts IA directs, frais Stripe et infrastructure; ne constituent pas un bénéfice net comptable.",
+    }
+
+
+@router.put("/ai-budgets")
+def upsert_platform_ai_budget(
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN", "PLATFORM_FINANCE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from sqlalchemy import text as sa_text
+    from uuid import uuid4
+
+    env_name = str(payload.get("environment") or "sandbox").strip().lower()
+    provider = str(payload.get("provider") or "all").strip().lower()
+    cap_usd = payload.get("monthly_usd_cap")
+    hard_stop = bool(payload.get("hard_stop_enabled", False))
+    if provider not in {"all", "openai", "anthropic", "gemini"}:
+        raise HTTPException(status_code=422, detail="Fournisseur invalide.")
+    if cap_usd is not None and float(cap_usd) <= 0:
+        raise HTTPException(status_code=422, detail="Le plafond budgétaire doit être positif.")
+
+    now = datetime.now(timezone.utc)
+    db.execute(
+        sa_text(
+            """
+            INSERT INTO platform_ai_budgets (
+                id, environment, provider, monthly_usd_cap, hard_stop_enabled,
+                updated_by_user_id, created_at, updated_at
+            ) VALUES (:id, :env, :prov, :cap, :hard, :uid, :now, :now)
+            ON CONFLICT (environment, provider) DO UPDATE SET
+                monthly_usd_cap = EXCLUDED.monthly_usd_cap,
+                hard_stop_enabled = EXCLUDED.hard_stop_enabled,
+                updated_by_user_id = EXCLUDED.updated_by_user_id,
+                updated_at = EXCLUDED.updated_at
+            """
+        ),
+        {
+            "id": str(uuid4()),
+            "env": env_name,
+            "prov": provider,
+            "cap": cap_usd,
+            "hard": hard_stop,
+            "uid": str(identity.user.id),
+            "now": now,
+        },
+    )
+    db.commit()
+    return {"environment": env_name, "provider": provider, "monthly_usd_cap": cap_usd, "hard_stop_enabled": hard_stop}
+
+
+@router.put("/company-limits/{company_id}")
+def upsert_company_ai_limit(
+    company_id: str,
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN", "PLATFORM_FINANCE")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from sqlalchemy import text as sa_text
+    from uuid import UUID as PyUUID, uuid4
+
+    cid = PyUUID(company_id)
+    cap_credits = payload.get("monthly_credit_cap")
+    cap_usd = payload.get("monthly_usd_cap")
+    hard_stop = bool(payload.get("hard_stop_enabled", True))
+    now = datetime.now(timezone.utc)
+    db.execute(
+        sa_text(
+            """
+            INSERT INTO company_ai_budget_limits (
+                id, company_id, monthly_credit_cap, monthly_usd_cap, hard_stop_enabled,
+                updated_by_user_id, created_at, updated_at
+            ) VALUES (:id, :cid, :cap_c, :cap_u, :hard, :uid, :now, :now)
+            ON CONFLICT (company_id) DO UPDATE SET
+                monthly_credit_cap = EXCLUDED.monthly_credit_cap,
+                monthly_usd_cap = EXCLUDED.monthly_usd_cap,
+                hard_stop_enabled = EXCLUDED.hard_stop_enabled,
+                updated_by_user_id = EXCLUDED.updated_by_user_id,
+                updated_at = EXCLUDED.updated_at
+            """
+        ),
+        {
+            "id": str(uuid4()),
+            "cid": str(cid),
+            "cap_c": cap_credits,
+            "cap_u": cap_usd,
+            "hard": hard_stop,
+            "uid": str(identity.user.id),
+            "now": now,
+        },
+    )
+    db.commit()
+    return {"company_id": str(cid), "monthly_credit_cap": cap_credits, "monthly_usd_cap": cap_usd, "hard_stop_enabled": hard_stop}
+
+
+@router.get("/eligibility-reviews")
+def list_eligibility_reviews(
+    status_filter: str | None = Query(default=None, alias="status"),
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN", "PLATFORM_SECURITY_AUDITOR")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from backend.app.services.age_eligibility_service import AgeEligibilityService, minor_exception_enabled
+
+    return {
+        "minor_exception_enabled": minor_exception_enabled(),
+        "applications": AgeEligibilityService(db).list_applications(status_filter=status_filter),
+    }
+
+
+@router.post("/eligibility-reviews/{application_id}")
+def review_eligibility_application(
+    application_id: str,
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from uuid import UUID as PyUUID
+    from backend.app.services.age_eligibility_service import AgeEligibilityService
+
+    decision = str(payload.get("decision") or "").strip()
+    note = str(payload.get("note") or "")
+    try:
+        return AgeEligibilityService(db).review_application(
+            application_id=PyUUID(application_id),
+            reviewer_user_id=identity.user.id,
+            decision=decision,
+            note=note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/sensitive-compliance-policies")
+def get_sensitive_compliance_policies(
+    identity: CurrentIdentity = Depends(
+        require_platform_role("PLATFORM_SUPER_ADMIN", "PLATFORM_SECURITY_AUDITOR", "PLATFORM_SUPPORT_READONLY")
+    ),
+) -> dict[str, Any]:
+    from backend.app.services.sensitive_compliance import list_all_policies
+
+    return {"policies": list_all_policies()}

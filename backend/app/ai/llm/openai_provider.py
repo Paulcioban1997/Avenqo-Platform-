@@ -398,8 +398,13 @@ class OpenAIProvider(LLMProvider):
                     {
                         "type": "function",
                         "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters_schema,
+                        "description": tool.description or tool.name,
+                        "parameters": {
+                            "type": "object",
+                            "properties": {},
+                            **(tool.parameters_schema if isinstance(tool.parameters_schema, dict) else {}),
+                        },
+                        "strict": False,
                     }
                     for tool in tools
                 ]

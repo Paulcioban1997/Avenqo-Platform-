@@ -31,7 +31,9 @@ async def included_central_usage(tenant: TenantContext = Depends(get_tenant_cont
 router = APIRouter(
     prefix="/ai/central",
     tags=["central-ai"],
-    dependencies=[Depends(get_active_ai_membership), Depends(included_central_usage)],
+    # Phase 8.2: every real Central AI provider call reserves, debits confirmed credits,
+    # and respects tenant/platform budgets. Deterministic actions without LLM cost 0.
+    dependencies=[Depends(get_active_ai_membership)],
 )
 
 
