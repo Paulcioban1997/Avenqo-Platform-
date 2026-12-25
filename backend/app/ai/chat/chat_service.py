@@ -341,6 +341,7 @@ class ChatService:
         prompt: str,
         *,
         tenant_id: UUID | None = None,
+        user_id: UUID | None = None,
         plan_code: str | None = None,
         request_id: str = "",
         allow_existing_reservation: bool = False,
@@ -356,6 +357,8 @@ class ChatService:
             requires_structured_output=True,
             plan_code=plan_code,
             avenqo_request_id=avenqo_request_id,
+            tenant_id=str(tenant_id) if tenant_id is not None else None,
+            user_id=str(user_id) if user_id is not None else None,
         )
         reservation_active = False
         reservation_owner = False

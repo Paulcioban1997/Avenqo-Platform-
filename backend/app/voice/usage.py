@@ -105,17 +105,19 @@ def voice_pricing_catalog(rate_card: dict[str, dict[str, object]] | None = None)
         },
     }
     for model, defaults_for_model in defaults.items():
+        provider_id = "gemini" if model.startswith("gemini-") else "openai"
         override = (
-            configured.get(f"openai:{model}")
+            configured.get(f"{provider_id}:{model}")
+            or configured.get(f"openai:{model}")
             or configured.get(model)
-            or configured.get("openai")
+            or configured.get(provider_id)
             or {}
         )
         if not isinstance(override, dict):
             override = {}
         rates = {**defaults_for_model, **override}
         entries.append(ProviderPricingEntry(
-            provider_id="openai",
+            provider_id=provider_id,
             model_id=model,
             input_cost_per_million_usd=Decimal(str(rates.get("input_cost_per_million_usd", "0"))),
             cached_input_cost_per_million_usd=Decimal(str(rates.get("cached_input_cost_per_million_usd", "0"))),
@@ -164,9 +166,10 @@ def _attempt(
     failure_category: str | None = None,
     request_status: str = "completed",
 ) -> LLMProviderAttempt:
-    pricing = catalog.lookup("openai", model)
+    provider_id = "gemini" if model.startswith("gemini-") else "openai"
+    pricing = catalog.lookup(provider_id, model)
     usage = LLMUsage(
-        provider="openai",
+        provider=provider_id,
         model=model,
         input_tokens=raw_usage.input_tokens,
         cached_input_tokens=raw_usage.cached_input_tokens,
@@ -190,7 +193,7 @@ def _attempt(
         idempotency_key=f"{request_id}:{provider_request_id or operation}",
     )
     return LLMProviderAttempt(
-        provider="openai",
+        provider=provider_id,
         model=model,
         operation=operation,
         attempt_number=attempt_number,

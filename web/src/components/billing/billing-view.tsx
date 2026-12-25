@@ -582,8 +582,24 @@ export function BillingView() {
   const purchasedRem = credits.purchased_remaining ?? credits.purchased_total_available ?? creditView.purchasedRemaining ?? 0;
   const reservedCredits = credits.reserved_credits ?? 0;
   const totalAvail = credits.available_credits ?? credits.total_available ?? creditView.remaining;
-  const consumedPercent = credits.consumed_percent ?? (monthlyAlloc && monthlyUsed !== null ? Math.round((monthlyUsed / monthlyAlloc) * 1000) / 10 : null);
-  const remainingPercent = credits.remaining_percent ?? null;
+  const rawConsumed = credits.consumed_percent ?? (monthlyAlloc && monthlyUsed !== null ? (monthlyUsed / monthlyAlloc) * 100 : null);
+  const consumedPercent = rawConsumed === null
+    ? null
+    : monthlyUsed !== null && monthlyAlloc && monthlyUsed > 0 && monthlyUsed < monthlyAlloc
+      ? Math.max(Math.round(rawConsumed * 100) / 100, 0.01)
+      : Math.round(rawConsumed * 100) / 100;
+  const rawRemaining = credits.remaining_percent ?? null;
+  const remainingPercent = rawRemaining === null
+    ? null
+    : totalAvail !== null && monthlyAlloc && totalAvail > 0 && monthlyUsed !== null && monthlyUsed > 0 && totalAvail < monthlyAlloc + (credits.purchased_remaining ?? 0)
+      ? Math.min(Math.round(rawRemaining * 100) / 100, 99.99)
+      : Math.round(rawRemaining * 100) / 100;
+  const formatPct = (val: number) => val.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const creditUnitLabel = (count: number) => {
+    if (locale.startsWith("fr")) return Math.abs(count) === 1 ? "crédit" : "crédits";
+    if (locale.startsWith("en")) return Math.abs(count) === 1 ? "credit" : "credits";
+    return billingTranslations.creditsUnit;
+  };
   const progressPercent = remainingPercent === null ? 0 : Math.min(100, Math.max(0, remainingPercent));
 
   const totalHistoryPages = Math.ceil(historyTotal / historyPageSize) || 1;
@@ -1011,8 +1027,8 @@ export function BillingView() {
                 .replace("{included}", monthlyAlloc?.toLocaleString(locale) ?? "—")}
             </span>
             <span className="font-bold text-slate-700 dark:text-slate-300">
-              {remainingPercent === null ? "—" : `${remainingPercent} % ${locale.startsWith("fr") ? "restants" : "remaining"}`}
-              {consumedPercent === null ? "" : ` · ${consumedPercent} % ${locale.startsWith("fr") ? "consommés" : "used"}`}
+              {remainingPercent === null ? "—" : `${formatPct(remainingPercent)} % ${locale.startsWith("fr") ? "restants" : "remaining"}`}
+              {consumedPercent === null ? "" : ` · ${formatPct(consumedPercent)} % ${locale.startsWith("fr") ? "consommés" : "used"}`}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
@@ -1077,7 +1093,7 @@ export function BillingView() {
                     {item.module}
                   </span>
                   <span className="text-xs font-bold text-[#0076FF] dark:text-[#00D4FF]">
-                    {item.credits_used.toLocaleString()} {billingTranslations.creditsUnit}
+                    {item.credits_used.toLocaleString()} {creditUnitLabel(item.credits_used)}
                   </span>
                 </div>
                 <div className="mt-3">

@@ -239,8 +239,13 @@ class AIUsageService:
         remaining_percent = None
         if included is not None and included > 0:
             consumed_percent = round((credits.monthly_used / included) * 100, 2)
+            if 0 < credits.monthly_used < included:
+                consumed_percent = max(consumed_percent, 0.01)
             if available is not None:
-                remaining_percent = round((available / max(included + purchased_remaining, 1)) * 100, 2)
+                total_pool = max(included + purchased_remaining, 1)
+                remaining_percent = round((available / total_pool) * 100, 2)
+                if 0 < available < total_pool:
+                    remaining_percent = min(remaining_percent, 99.99)
         thresholds = self.alert_thresholds_for(company_id)
         alert_level = None
         if consumed_percent is not None:
@@ -624,8 +629,8 @@ class AIUsageService:
         """Enforce server-side platform and company AI budgets (fail-closed when configured)."""
         try:
             from sqlalchemy import inspect as sa_inspect, text as sa_text
-            bind = self._db.get_bind()
-            tables = set(sa_inspect(bind).get_table_names())
+            conn = self._db.connection()
+            tables = set(sa_inspect(conn).get_table_names())
             if "company_ai_budget_limits" in tables:
                 row = self._db.execute(
                     sa_text(
@@ -654,13 +659,22 @@ class AIUsageService:
                     {"env": env_name},
                 ).mappings().first()
                 if p_row and p_row["hard_stop_enabled"] and p_row["monthly_usd_cap"] is not None:
-                    spent = self._db.execute(
-                        sa_text(
-                            "SELECT COALESCE(SUM(provider_cost_usd), 0) "
-                            "FROM tenant_ai_provider_attempts "
-                            "WHERE created_at >= date_trunc('month', NOW())"
+                    if conn.dialect.name == "postgresql":
+                        spent = self._db.execute(
+                            sa_text("SELECT public.avenqo_platform_monthly_ai_spend_usd()")
+                        ).scalar() or Decimal("0")
+                    else:
+                        month_start = datetime.now(timezone.utc).replace(
+                            day=1, hour=0, minute=0, second=0, microsecond=0
                         )
-                    ).scalar() or Decimal("0")
+                        spent = self._db.execute(
+                            sa_text(
+                                "SELECT COALESCE(SUM(provider_cost_usd), 0) "
+                                "FROM tenant_ai_provider_attempts "
+                                "WHERE created_at >= :month_start"
+                            ),
+                            {"month_start": month_start},
+                        ).scalar() or Decimal("0")
                     if Decimal(str(spent)) + estimated_cost_usd > Decimal(str(p_row["monthly_usd_cap"])):
                         raise AIQuotaExceededError(
                             "Plafond budgétaire IA mensuel de la plateforme atteint."

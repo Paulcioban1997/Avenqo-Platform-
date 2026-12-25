@@ -694,86 +694,140 @@ def get_ai_financial_intelligence(
     from backend.app.ai.usage.economics import simulate_scale_profitability
     from backend.app.models.ai_usage import TenantAICreditBalance
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days={"7d": 7, "30d": 30, "90d": 90}[range_filter])
+    days = {"7d": 7, "30d": 30, "90d": 90}[range_filter]
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    is_pg = db.get_bind().dialect.name == "postgresql"
+    cad_per_usd = Decimal("1") / Decimal("0.72")
 
-    provider_rows = db.execute(
-        select(
-            TenantAIProviderAttempt.provider,
-            func.count(TenantAIProviderAttempt.id),
-            func.coalesce(func.sum(TenantAIProviderAttempt.input_tokens), 0),
-            func.coalesce(func.sum(TenantAIProviderAttempt.output_tokens), 0),
-            func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
-            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
-            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_released), 0),
-        )
-        .where(TenantAIProviderAttempt.created_at >= cutoff)
-        .group_by(TenantAIProviderAttempt.provider)
-    ).all()
-    by_provider = [
-        {
-            "provider": r[0],
-            "attempts": int(r[1]),
-            "input_tokens": int(r[2]),
-            "output_tokens": int(r[3]),
-            "provider_cost_usd": float(Decimal(str(r[4]))),
-            "credits_charged": int(r[5]),
-            "credits_released": int(r[6]),
+    by_provider: list[dict[str, Any]] = []
+    by_model: list[dict[str, Any]] = []
+    by_module: list[dict[str, Any]] = []
+    by_company: list[dict[str, Any]] = []
+    daily_trend: list[dict[str, Any]] = []
+    monthly_spend_usd = Decimal("0")
+    historical_reclassifications: dict[str, Any] = {
+        "count": 0,
+        "provider_cost_usd": 0.0,
+        "raw_rows_preserved": True,
+        "rule": "model ILIKE gemini-% grouped under effective_provider=gemini",
+    }
+    bal_totals_dict = {
+        "monthly_used_total": 0,
+        "included_reserved_total": 0,
+        "purchased_remaining_total": 0,
+        "purchased_reserved_total": 0,
+    }
+
+    if is_pg:
+        summary_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_ai_financial_summary(:days)"),
+            {"days": days},
+        ).scalar()
+        summary = summary_raw if isinstance(summary_raw, dict) else {}
+        monthly_spend_usd = Decimal(str(summary.get("monthly_spend_usd") or 0))
+        by_provider = list(summary.get("by_provider") or [])
+        by_model = list(summary.get("by_model") or [])
+        by_module = list(summary.get("by_module") or [])
+        by_company = list(summary.get("by_company") or [])
+        daily_trend = list(summary.get("daily_trend") or [])
+        if isinstance(summary.get("credit_balances"), dict):
+            bal_totals_dict = {
+                "monthly_used_total": int(summary["credit_balances"].get("monthly_used_total") or 0),
+                "included_reserved_total": int(summary["credit_balances"].get("included_reserved_total") or 0),
+                "purchased_remaining_total": int(summary["credit_balances"].get("purchased_remaining_total") or 0),
+                "purchased_reserved_total": int(summary["credit_balances"].get("purchased_reserved_total") or 0),
+            }
+        if isinstance(summary.get("historical_reclassifications"), dict):
+            historical_reclassifications = summary["historical_reclassifications"]
+    else:
+        provider_rows = db.execute(
+            select(
+                TenantAIProviderAttempt.provider,
+                func.count(TenantAIProviderAttempt.id),
+                func.coalesce(func.sum(TenantAIProviderAttempt.input_tokens), 0),
+                func.coalesce(func.sum(TenantAIProviderAttempt.output_tokens), 0),
+                func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
+                func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
+                func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_released), 0),
+            )
+            .where(TenantAIProviderAttempt.created_at >= cutoff)
+            .group_by(TenantAIProviderAttempt.provider)
+        ).all()
+        by_provider = [
+            {
+                "provider": r[0],
+                "attempts": int(r[1]),
+                "succeeded": int(r[1]),
+                "failed": 0,
+                "error_rate_pct": 0.0,
+                "avg_latency_ms": 0.0,
+                "input_tokens": int(r[2]),
+                "output_tokens": int(r[3]),
+                "reasoning_tokens": 0,
+                "provider_cost_usd": float(Decimal(str(r[4]))),
+                "credits_charged": int(r[5]),
+                "credits_released": int(r[6]),
+            }
+            for r in provider_rows
+        ]
+        company_rows = db.execute(
+            select(
+                TenantAIProviderAttempt.company_id,
+                func.count(TenantAIProviderAttempt.id),
+                func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
+                func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
+            )
+            .where(TenantAIProviderAttempt.created_at >= cutoff)
+            .group_by(TenantAIProviderAttempt.company_id)
+            .order_by(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0).desc())
+            .limit(25)
+        ).all()
+        by_company = [
+            {
+                "company_id": str(r[0]),
+                "attempts": int(r[1]),
+                "provider_cost_usd": float(Decimal(str(r[2]))),
+                "credits_charged": int(r[3]),
+            }
+            for r in company_rows
+        ]
+        module_rows = db.execute(
+            select(
+                func.coalesce(TenantAIProviderAttempt.module_id, "central_ai"),
+                func.count(TenantAIProviderAttempt.id),
+                func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
+                func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
+            )
+            .where(TenantAIProviderAttempt.created_at >= cutoff)
+            .group_by(func.coalesce(TenantAIProviderAttempt.module_id, "central_ai"))
+        ).all()
+        by_module = [
+            {
+                "module_id": str(r[0]),
+                "attempts": int(r[1]),
+                "provider_cost_usd": float(Decimal(str(r[2]))),
+                "credits_charged": int(r[3]),
+            }
+            for r in module_rows
+        ]
+        bal_totals = db.execute(
+            select(
+                func.coalesce(func.sum(TenantAICreditBalance.monthly_used), 0),
+                func.coalesce(func.sum(TenantAICreditBalance.included_reserved), 0),
+                func.coalesce(func.sum(TenantAICreditBalance.purchased_balance), 0),
+                func.coalesce(func.sum(TenantAICreditBalance.purchased_reserved), 0),
+            )
+        ).one()
+        bal_totals_dict = {
+            "monthly_used_total": int(bal_totals[0]),
+            "included_reserved_total": int(bal_totals[1]),
+            "purchased_remaining_total": int(bal_totals[2]),
+            "purchased_reserved_total": int(bal_totals[3]),
         }
-        for r in provider_rows
-    ]
+        monthly_spend_usd = sum(Decimal(str(p["provider_cost_usd"])) for p in by_provider)
 
-    company_rows = db.execute(
-        select(
-            TenantAIProviderAttempt.company_id,
-            func.count(TenantAIProviderAttempt.id),
-            func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
-            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
-        )
-        .where(TenantAIProviderAttempt.created_at >= cutoff)
-        .group_by(TenantAIProviderAttempt.company_id)
-        .order_by(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0).desc())
-        .limit(25)
-    ).all()
-    by_company = [
-        {
-            "company_id": str(r[0]),
-            "attempts": int(r[1]),
-            "provider_cost_usd": float(Decimal(str(r[2]))),
-            "credits_charged": int(r[3]),
-        }
-        for r in company_rows
-    ]
-
-    module_rows = db.execute(
-        select(
-            func.coalesce(TenantAIProviderAttempt.module_id, "central_ai"),
-            func.count(TenantAIProviderAttempt.id),
-            func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0),
-            func.coalesce(func.sum(TenantAIProviderAttempt.avenqo_credits_charged), 0),
-        )
-        .where(TenantAIProviderAttempt.created_at >= cutoff)
-        .group_by(func.coalesce(TenantAIProviderAttempt.module_id, "central_ai"))
-    ).all()
-    by_module = [
-        {
-            "module_id": str(r[0]),
-            "attempts": int(r[1]),
-            "provider_cost_usd": float(Decimal(str(r[2]))),
-            "credits_charged": int(r[3]),
-        }
-        for r in module_rows
-    ]
-
-    bal_totals = db.execute(
-        select(
-            func.coalesce(func.sum(TenantAICreditBalance.monthly_used), 0),
-            func.coalesce(func.sum(TenantAICreditBalance.included_reserved), 0),
-            func.coalesce(func.sum(TenantAICreditBalance.purchased_balance), 0),
-            func.coalesce(func.sum(TenantAICreditBalance.purchased_reserved), 0),
-        )
-    ).one()
-
-    total_provider_usd = sum(p["provider_cost_usd"] for p in by_provider)
+    total_provider_usd = sum(float(p.get("provider_cost_usd") or 0) for p in by_provider)
+    total_provider_cad = round(total_provider_usd * float(cad_per_usd), 6)
     budgets: list[dict[str, Any]] = []
     try:
         b_rows = db.execute(
@@ -783,38 +837,58 @@ def get_ai_financial_intelligence(
                 "FROM platform_ai_budgets ORDER BY environment, provider"
             )
         ).mappings().all()
-        budgets = [
-            {
-                "environment": r["environment"],
-                "provider": r["provider"],
-                "monthly_usd_cap": float(r["monthly_usd_cap"]) if r["monthly_usd_cap"] is not None else None,
-                "hard_stop_enabled": bool(r["hard_stop_enabled"]),
-                "alert_thresholds_enabled": [
-                    pct for pct, col in ((50, "alert_50_enabled"), (75, "alert_75_enabled"), (90, "alert_90_enabled"), (100, "alert_100_enabled"))
-                    if r[col]
-                ],
-            }
-            for r in b_rows
-        ]
+        for r in b_rows:
+            cap = float(r["monthly_usd_cap"]) if r["monthly_usd_cap"] is not None else None
+            util_pct = (
+                round((float(monthly_spend_usd) / cap) * 100.0, 2)
+                if cap and cap > 0 and str(r["environment"]).lower() == str(settings.environment).lower()
+                else None
+            )
+            enabled_thresholds = [
+                pct for pct, col in ((50, "alert_50_enabled"), (75, "alert_75_enabled"), (90, "alert_90_enabled"), (100, "alert_100_enabled"))
+                if r[col]
+            ]
+            active_alerts = [pct for pct in enabled_thresholds if util_pct is not None and util_pct >= pct]
+            budgets.append(
+                {
+                    "environment": r["environment"],
+                    "provider": r["provider"],
+                    "monthly_usd_cap": cap,
+                    "monthly_usd_cap_cad_est": round(cap * float(cad_per_usd), 2) if cap is not None else None,
+                    "utilization_pct": util_pct,
+                    "hard_stop_enabled": bool(r["hard_stop_enabled"]),
+                    "alert_thresholds_enabled": enabled_thresholds,
+                    "active_alerts": active_alerts,
+                }
+            )
     except Exception:
         budgets = []
 
     cost_per_credit = settings.avenqo_provider_cost_per_credit_usd
     return {
+        "connected": True,
         "time_window": range_filter,
         "environment": settings.environment,
         "total_provider_cost_usd": round(total_provider_usd, 6),
+        "total_provider_cost_cad_est": total_provider_cad,
+        "monthly_spend_usd": round(float(monthly_spend_usd), 6),
+        "monthly_spend_cad_est": round(float(monthly_spend_usd * cad_per_usd), 6),
+        "fx_cad_per_usd_est": round(float(cad_per_usd), 4),
         "provider_cost_per_credit_usd": float(cost_per_credit),
+        "legacy_ai_monthly_budget_cad": float(settings.ai_monthly_budget_cad) if settings.ai_monthly_budget_cad is not None else None,
         "by_provider": by_provider,
+        "by_model": by_model,
         "by_company": by_company,
         "by_module": by_module,
-        "credit_balances": {
-            "monthly_used_total": int(bal_totals[0]),
-            "included_reserved_total": int(bal_totals[1]),
-            "purchased_remaining_total": int(bal_totals[2]),
-            "purchased_reserved_total": int(bal_totals[3]),
-        },
+        "daily_trend": daily_trend,
+        "credit_balances": bal_totals_dict,
         "budgets": budgets,
+        "historical_reclassifications": historical_reclassifications,
+        "data_provenance": {
+            "provider_costs_usd": "measured_from_provider_attempts",
+            "cad_conversion": "estimated_fx_0_72",
+            "scale_simulations": "theoretical_model",
+        },
         "scale_simulations_100pct_burn": simulate_scale_profitability(
             provider_cost_per_credit_usd=cost_per_credit,
             utilization_rate=Decimal("1.0"),
@@ -834,6 +908,7 @@ def upsert_platform_ai_budget(
     identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN", "PLATFORM_FINANCE")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    import json as _json
     from sqlalchemy import text as sa_text
     from uuid import uuid4
 
@@ -841,10 +916,23 @@ def upsert_platform_ai_budget(
     provider = str(payload.get("provider") or "all").strip().lower()
     cap_usd = payload.get("monthly_usd_cap")
     hard_stop = bool(payload.get("hard_stop_enabled", False))
+    a50 = bool(payload.get("alert_50_enabled", True))
+    a75 = bool(payload.get("alert_75_enabled", True))
+    a90 = bool(payload.get("alert_90_enabled", True))
+    a100 = bool(payload.get("alert_100_enabled", True))
+    note = (str(payload.get("note") or "")).strip()[:500] or None
     if provider not in {"all", "openai", "anthropic", "gemini"}:
         raise HTTPException(status_code=422, detail="Fournisseur invalide.")
     if cap_usd is not None and float(cap_usd) <= 0:
         raise HTTPException(status_code=422, detail="Le plafond budgétaire doit être positif.")
+
+    prev_row = db.execute(
+        sa_text(
+            "SELECT monthly_usd_cap FROM platform_ai_budgets "
+            "WHERE environment = :env AND provider = :prov LIMIT 1"
+        ),
+        {"env": env_name, "prov": provider},
+    ).scalar()
 
     now = datetime.now(timezone.utc)
     db.execute(
@@ -852,11 +940,16 @@ def upsert_platform_ai_budget(
             """
             INSERT INTO platform_ai_budgets (
                 id, environment, provider, monthly_usd_cap, hard_stop_enabled,
+                alert_50_enabled, alert_75_enabled, alert_90_enabled, alert_100_enabled,
                 updated_by_user_id, created_at, updated_at
-            ) VALUES (:id, :env, :prov, :cap, :hard, :uid, :now, :now)
+            ) VALUES (:id, :env, :prov, :cap, :hard, :a50, :a75, :a90, :a100, :uid, :now, :now)
             ON CONFLICT (environment, provider) DO UPDATE SET
                 monthly_usd_cap = EXCLUDED.monthly_usd_cap,
                 hard_stop_enabled = EXCLUDED.hard_stop_enabled,
+                alert_50_enabled = EXCLUDED.alert_50_enabled,
+                alert_75_enabled = EXCLUDED.alert_75_enabled,
+                alert_90_enabled = EXCLUDED.alert_90_enabled,
+                alert_100_enabled = EXCLUDED.alert_100_enabled,
                 updated_by_user_id = EXCLUDED.updated_by_user_id,
                 updated_at = EXCLUDED.updated_at
             """
@@ -867,12 +960,46 @@ def upsert_platform_ai_budget(
             "prov": provider,
             "cap": cap_usd,
             "hard": hard_stop,
+            "a50": a50,
+            "a75": a75,
+            "a90": a90,
+            "a100": a100,
             "uid": str(identity.user.id),
             "now": now,
         },
     )
+    alerts_list = [p for p, on in ((50, a50), (75, a75), (90, a90), (100, a100)) if on]
+    db.execute(
+        sa_text(
+            """
+            INSERT INTO platform_ai_budget_audit_logs (
+                id, environment, provider, previous_usd_cap, new_usd_cap,
+                hard_stop_enabled, alerts_json, actor_user_id, note, created_at
+            ) VALUES (:id, :env, :prov, :prev, :cap, :hard, :alerts, :uid, :note, :now)
+            """
+        ),
+        {
+            "id": str(uuid4()),
+            "env": env_name,
+            "prov": provider,
+            "prev": prev_row,
+            "cap": cap_usd,
+            "hard": hard_stop,
+            "alerts": _json.dumps(alerts_list),
+            "uid": str(identity.user.id),
+            "note": note,
+            "now": now,
+        },
+    )
     db.commit()
-    return {"environment": env_name, "provider": provider, "monthly_usd_cap": cap_usd, "hard_stop_enabled": hard_stop}
+    return {
+        "environment": env_name,
+        "provider": provider,
+        "previous_usd_cap": float(prev_row) if prev_row is not None else None,
+        "monthly_usd_cap": cap_usd,
+        "hard_stop_enabled": hard_stop,
+        "alert_thresholds_enabled": alerts_list,
+    }
 
 
 @router.put("/company-limits/{company_id}")

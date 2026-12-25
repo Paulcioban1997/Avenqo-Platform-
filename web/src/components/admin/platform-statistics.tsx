@@ -338,7 +338,7 @@ function AiCreditsCard({ view, locale, t }: { view: StatisticsView; locale: stri
           {t("Dernier compteur enregistré (période antérieure, non compté ce mois)", "Last recorded counter (earlier period, not counted this month)")}: {compactNumber(ai.last_recorded_stale_total, locale)}
         </p>
       )}
-      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t("Coût des modèles IA : non connecté.", "AI model cost: not connected.")}</p>
+      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t("Coût des modèles IA : disponible dans l’onglet Crédits IA.", "AI model cost: available in the AI Credits tab.")}</p>
     </div>
   );
 }

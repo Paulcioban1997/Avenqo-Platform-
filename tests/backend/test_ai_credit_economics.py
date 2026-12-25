@@ -15,7 +15,7 @@ def _settings() -> Settings:
         _env_file=None,
         AUTH_JWT_SECRET="a" * 32,
         OPENAI_MODEL="gpt-4o-mini",
-        ANTHROPIC_MODEL="claude-3-5-sonnet-20241022",
+        ANTHROPIC_MODEL="claude-sonnet-4-6",
         GEMINI_MODEL="gemini-flash-latest",
         AI_MODEL_RATE_CARD={},
         AVENQO_PROVIDER_COST_PER_CREDIT_USD=Decimal("0.00030"),
