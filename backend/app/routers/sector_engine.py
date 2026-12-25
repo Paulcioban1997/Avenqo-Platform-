@@ -27,6 +27,7 @@ from shared.worldwide_catalogs import (
 )
 
 router = APIRouter(prefix="/sector-engine", tags=["sector-engine"])
+public_worldwide_router = APIRouter(prefix="/sector-engine/worldwide", tags=["sector-engine-public"])
 _EDITORS = frozenset({UserRole.OWNER, UserRole.ADMIN})
 
 
@@ -229,7 +230,7 @@ class ApplyWorkspaceConfigRequest(BaseModel):
     config_mode: str = Field(default="manual", pattern="^(ai_recommended|manual)$")
 
 
-@router.get("/worldwide/manifest")
+@public_worldwide_router.get("/manifest")
 def worldwide_manifest() -> dict[str, Any]:
     """Return official versioned catalog provenance, counts, and headcount brackets."""
     return {
@@ -238,7 +239,7 @@ def worldwide_manifest() -> dict[str, Any]:
     }
 
 
-@router.get("/worldwide/countries")
+@public_worldwide_router.get("/countries")
 def worldwide_countries(
     q: str = Query(default="", max_length=120),
     locale: str = Query(default="fr", max_length=16),
@@ -248,7 +249,7 @@ def worldwide_countries(
     return {"count": len(items), "countries": items}
 
 
-@router.get("/worldwide/activities")
+@public_worldwide_router.get("/activities")
 def worldwide_activities(
     q: str = Query(default="", max_length=160),
     country: str | None = Query(default=None, max_length=8),
@@ -268,7 +269,7 @@ def worldwide_activities(
     return {"count": len(items), "activities": items}
 
 
-@router.get("/worldwide/occupations")
+@public_worldwide_router.get("/occupations")
 def worldwide_occupations(
     q: str = Query(default="", max_length=160),
     department: str | None = Query(default=None, max_length=64),
