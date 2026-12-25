@@ -39,7 +39,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
 
         if (url.endsWith("/auth/me")) {
           return Response.json({
-            user: { id: "u1", role: "owner", permissions: ["accounting:read", "accounting:write"] },
+            user: { id: "u1", role: "accountant", permissions: ["accounting:read", "accounting:write"] },
             company: { id: "c1", name: "Transports Québec Inc.", currency_code: "CAD" },
           });
         }
@@ -169,7 +169,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
       </LocaleProvider>
     );
 
-    // 1. Authorized accountant/write user automatically sees all 7 tabs on one shared ledger — NO visible Mode Entrepreneur / Mode Comptable toggle buttons
+    // 1. Authorized accountant automatically sees all 7 tabs on one shared ledger — NO visible Mode Entrepreneur / Mode Comptable toggle buttons
     await screen.findByText("Ventes mensuelles 2026-11");
     expect(screen.queryByRole("button", { name: /Mode Entrepreneur/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mode Comptable/i })).not.toBeInTheDocument();
@@ -253,7 +253,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
         requestedUrls.push(url);
         if (url.endsWith("/auth/me")) {
           return Response.json({
-            user: { id: "u1", role: "owner", permissions: ["accounting:read", "accounting:write"] },
+            user: { id: "u1", role: "accountant", permissions: ["accounting:read", "accounting:write"] },
             company: { id: "c1", name: "Produits Ero Inc.", currency_code: "CAD" },
           });
         }

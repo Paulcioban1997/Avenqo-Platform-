@@ -1118,14 +1118,45 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                     {isFr ? "Télécharger le PDF" : "Download PDF"}
                   </a>
                 </div>
-                <iframe
-                  sandbox={wordPreview ? "allow-same-origin allow-modals" : undefined}
-                  srcDoc={wordPreview || undefined}
-                  ref={pdfFrameRef}
-                  title={isFr ? "Aperçu PDF du document fiscal" : "Tax document PDF preview"}
-                  src={`${pdfPreviewUrl}#view=FitH`}
-                  className="w-full h-[65vh] rounded-md bg-white shadow-lg border-0"
-                />
+                {wordPreview ? (
+                  <iframe
+                    key="tax-word-preview"
+                    sandbox="allow-same-origin"
+                    srcDoc={wordPreview}
+                    ref={pdfFrameRef}
+                    title={isFr ? "Aperçu Word du document fiscal" : "Tax document Word preview"}
+                    className="w-full h-[65vh] rounded-md bg-white shadow-lg border border-slate-300"
+                  />
+                ) : (
+                  <iframe
+                    key="tax-pdf-preview"
+                    ref={pdfFrameRef}
+                    title={isFr ? "Aperçu PDF du document fiscal" : "Tax document PDF preview"}
+                    src={`${pdfPreviewUrl}#view=FitH`}
+                    className="w-full h-[65vh] rounded-md bg-white shadow-lg border border-slate-300"
+                  />
+                )}
+              </div>
+            )}
+            {pdfPreviewState === "unavailable" && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-200"
+              >
+                <span>
+                  {isFr
+                    ? "L'aperçu PDF n'a pas pu être chargé. Le récapitulatif structuré ci-dessous reste disponible."
+                    : "The PDF preview could not be loaded. The structured summary below remains available."}
+                </span>
+                {inspectedForm?.id && (
+                  <button
+                    type="button"
+                    onClick={() => void loadPdfPreview(inspectedForm.id!)}
+                    className="rounded-lg bg-rose-600 px-3 py-1 font-bold text-white hover:bg-rose-700"
+                  >
+                    {isFr ? "Réessayer" : "Retry"}
+                  </button>
+                )}
               </div>
             )}
 
@@ -1159,7 +1190,7 @@ export function TaxIntelligencePanel({ locale }: { locale: LocaleCode | string }
                   </thead>
                   <tbody>
                     {Object.entries(inspectedForm.summary || {})
-                      .filter(([k]) => !["label_fr", "label_en", "rule_version", "form_code"].includes(k.toLowerCase()))
+                      .filter(([k]) => !["label_fr", "label_en", "rule_version", "form_code", "tax_id_gst", "tax_id_qst"].includes(k.toLowerCase()))
                       .map(([k, v]) => (
                         <tr key={k} className="border-b border-slate-100">
                           <td className="py-1.5 pr-3 text-slate-700">{humanizeTaxKey(k)}</td>

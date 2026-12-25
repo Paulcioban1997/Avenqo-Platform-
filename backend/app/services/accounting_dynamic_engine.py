@@ -149,7 +149,17 @@ def ledger_headline_kpis(
     cash_out: list[Decimal] = []
     cash_excluded = False
 
+    # Deduplicate non-accounting order rows when a journal_entry exists for the same external reference
+    journal_refs = {
+        str(t.external_id or t.reference_id).strip()
+        for t in confirmed_txs
+        if getattr(t, "entry_kind", None) == "journal_entry" and (t.external_id or t.reference_id)
+    }
+
     for tx in confirmed_txs:
+        tx_ref = str(tx.external_id or tx.reference_id or "").strip()
+        if getattr(tx, "entry_kind", None) == "order" and tx_ref and tx_ref in journal_refs:
+            continue
         net = _tx_net_amount(tx)
         included = take(net, tx)
         imported = _is_imported_ledger_row(tx)
@@ -225,7 +235,9 @@ def ledger_headline_kpis(
         revenue = quantize_money(sum(revenue_parts, Decimal("0")) + sum(ar_parts, Decimal("0")))
 
     has_pnl_rows = has_revenue_rows or bool(expense_parts or ap_parts)
-    if not has_pnl_rows:
+    has_documented_expenses = bool(expense_parts or ap_parts or import_cogs)
+    only_imported_revenue_without_costs = bool(import_revenue and not has_documented_expenses)
+    if not has_pnl_rows or only_imported_revenue_without_costs:
         net_profit: float | None = None
     elif (
         not revenue_excluded
