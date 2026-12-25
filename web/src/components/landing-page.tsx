@@ -16,6 +16,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { TrustSections } from "@/components/trust-sections";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
 import { getLocalizedPlanPrice } from "@/lib/i18n/currency";
+import { localizeModuleDescription, localizeModuleName, localizeStatus } from "@/lib/i18n/status-labels";
 
 const moduleIcons = [
   ShoppingBag, Network, ReceiptText, FileScan, BarChart3, Megaphone,
@@ -39,7 +40,7 @@ const MODULE_SLUGS = [
   "analytics",
   "marketing",
   "voice",
-  "workflow",
+  "procurement",
   "media",
   "support",
   "chat",
@@ -133,8 +134,11 @@ export function LandingPage() {
           <motion.div className="section-heading split" {...fadeUp}><div><span className="section-kicker">{t.modulesSection.kicker}</span><h2>{t.modulesSection.title}</h2></div><p>{t.modulesSection.subtitle}</p></motion.div>
           <div className="module-grid">
             {t.modulesSection.items.map(({ name, description }, index) => {
-              const Icon = moduleIcons[index] ?? ShoppingBag;
               const slug = MODULE_SLUGS[index] ?? "retail";
+              const upcoming = slug === "procurement";
+              const Icon = upcoming ? ReceiptText : (moduleIcons[index] ?? ShoppingBag);
+              const title = upcoming ? localizeModuleName(slug, locale) : name;
+              const summary = upcoming ? localizeModuleDescription(slug, locale, description) : description;
               return (
                 <motion.article
                   className="module-card"
@@ -145,8 +149,10 @@ export function LandingPage() {
                   transition={{ duration: 0.5, delay: (index % 3) * 0.08, ease: "easeOut" }}
                   whileHover={{ y: -6 }}
                 >
-                  <div className="module-icon"><Icon size={21} /></div><h3>{name}</h3><p>{description}</p>
-                  <Link href={`/modules/${slug}`} aria-label={`${t.modulesSection.discover} ${name}`}>{t.modulesSection.discover} <ArrowRight size={15} /></Link>
+                  <div className="module-icon"><Icon size={21} /></div><h3>{title}</h3><p>{summary}</p>
+                  {upcoming ? <span>{localizeStatus("coming_soon", locale)}</span> : (
+                    <Link href={`/modules/${slug}`} aria-label={`${t.modulesSection.discover} ${name}`}>{t.modulesSection.discover} <ArrowRight size={15} /></Link>
+                  )}
                 </motion.article>
               );
             })}

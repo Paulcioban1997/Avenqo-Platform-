@@ -63,10 +63,17 @@ const MODULE_ICONS: Record<string, { icon: LucideIcon; gradient: string }> = {
   legal: { icon: Scale, gradient: "from-amber-500 to-orange-600" },
   trading: { icon: TrendingUp, gradient: "from-cyan-500 to-emerald-600" },
   workflow: { icon: Workflow, gradient: "from-indigo-500 to-purple-600" },
+  procurement: { icon: ShoppingBag, gradient: "from-emerald-500 to-teal-600" },
   ai_agents: { icon: Sparkles, gradient: "from-[#0076FF] to-[#00B4D8]" },
 };
 
 const DISPLAY_CURRENCIES = ["CAD", "USD", "EUR", "GBP", "CHF", "AUD", "JPY", "MXN", "NZD", "SEK", "NOK", "DKK"];
+
+function isCatalogModule(item: ModuleRow) {
+  if (item.key === "workflow") return item.active;
+  if (item.key === "procurement") return item.availability === "coming_soon" || item.availability === "available";
+  return item.availability === "available";
+}
 
 function plainName(value: string) {
   return value.replace(/\s+(AI|IA|KI)$/i, "").replace(/^(AI|IA)\s+/i, "").trim();
@@ -109,18 +116,18 @@ export function ModulesView() {
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return (data?.modules ?? [])
-      .filter((item) => item.availability === "available")
+      .filter(isCatalogModule)
       .filter((item) => {
         if (category !== "all" && item.category !== category) return false;
         if (status === "active" && !item.active) return false;
-        if (status === "available" && item.active) return false;
+        if (status === "available" && (item.active || item.availability !== "available")) return false;
         if (!needle) return true;
         return plainName(item.display_name).toLowerCase().includes(needle) || item.key.includes(needle);
       });
   }, [data, query, category, status]);
 
   const categories = useMemo(
-    () => Array.from(new Set((data?.modules ?? []).filter((item) => item.availability === "available").map((item) => item.category))),
+    () => Array.from(new Set((data?.modules ?? []).filter(isCatalogModule).map((item) => item.category))),
     [data],
   );
 
@@ -294,7 +301,7 @@ export function ModulesView() {
                         : "border border-slate-300/60 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-slate-300"
                     }`}
                   >
-                    {item.active ? localizeStatus("active", locale) : localizeStatus("available", locale)}
+                    {item.active ? localizeStatus("active", locale) : localizeStatus(item.availability, locale)}
                   </span>
                 </div>
                 <p className="my-4 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{localizeModuleDescription(item.key, locale, item.description)}</p>
@@ -307,7 +314,7 @@ export function ModulesView() {
                       {fr ? "Ouvrir" : "Open"}
                     </Link>
                   )}
-                  {canManage && (
+                  {canManage && (item.active || item.availability === "available") && (
                     <button
                       type="button"
                       disabled={busy === item.key}
