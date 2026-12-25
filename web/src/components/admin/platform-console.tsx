@@ -1332,18 +1332,28 @@ function CommercialCatalogPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                {catalog.credit_add_ons.map((pack) => (
-                  <tr key={pack.code}>
-                    <th scope="row" className="px-3 py-3 font-mono text-xs font-semibold">{pack.code}</th>
-                    <td className="px-3 py-3">
-                      <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">{t("Complément", "Add-on")}</span>
-                      {pack.credits === 25000 && <span className="sr-only">{t("Ce pack n’est pas l’inclusion mensuelle Professional.", "This pack is not the Professional monthly inclusion.")}</span>}
-                    </td>
-                    <td className="px-3 py-3 tabular-nums">{compactNumber(pack.credits, locale)}</td>
-                    <td className="px-3 py-3 tabular-nums">{cadLabel(pack.price_cad, locale)}</td>
-                    <td className="px-3 py-3">{pack.plan_code}</td>
-                  </tr>
-                ))}
+                {catalog.credit_add_ons.map((pack) => {
+                  const isLegacy = !pack.code.startsWith("credits_");
+                  return (
+                    <tr key={pack.code} className={isLegacy ? "opacity-65" : undefined}>
+                      <th scope="row" className="px-3 py-3 font-mono text-xs font-semibold">{pack.code}</th>
+                      <td className="px-3 py-3">
+                        {isLegacy ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">{t("Complément", "Add-on")}</span>
+                            <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">{t("Hérité · Inactif", "Legacy · Inactive")}</span>
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">{t("Complément", "Add-on")}</span>
+                        )}
+                        {pack.credits === 25000 && <span className="sr-only">{t("Ce pack n’est pas l’inclusion mensuelle Professional.", "This pack is not the Professional monthly inclusion.")}</span>}
+                      </td>
+                      <td className="px-3 py-3 tabular-nums">{compactNumber(pack.credits, locale)}</td>
+                      <td className="px-3 py-3 tabular-nums">{cadLabel(pack.price_cad, locale)}</td>
+                      <td className="px-3 py-3">{pack.plan_code}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

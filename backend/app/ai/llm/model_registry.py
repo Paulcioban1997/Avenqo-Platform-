@@ -272,6 +272,7 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
         "pricing_effective_from": "2026-10-01",
     },
     ("anthropic", "claude-3-5-sonnet-20241022"): {
+        "enabled": False,
         "capabilities": ["text", "tool_calling", "structured_output", "reasoning", "long_context"],
         "context_window": 200_000,
         "max_output_tokens": 8_192,
@@ -483,7 +484,7 @@ def model_spec(
         if Decimal(str(configured.get("reasoning_cost_per_million_usd", profile.get("reasoning_cost_per_million_usd")))) != 0:
             raise ValueError("Vertex reasoning is included in output tokens and must not be charged twice")
     rate_kwargs = {
-        "enabled": _enabled_value(configured),
+        "enabled": _enabled_value(configured) if "enabled" in configured else _enabled_value(profile),
         "input_cost_per_million_usd": _decimal_value(
             configured,
             "input_cost_per_million_usd",

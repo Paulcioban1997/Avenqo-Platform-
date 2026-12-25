@@ -319,6 +319,7 @@ class CentralAIService:
                         system_instruction,
                         prompt,
                         tenant_id=tenant.company_id,
+                        user_id=user_id,
                         plan_code=context.plan_code,
                         request_id=classification_request_id,
                         allow_existing_reservation=allow_existing_reservation,

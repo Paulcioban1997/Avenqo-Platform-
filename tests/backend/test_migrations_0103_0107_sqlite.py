@@ -51,7 +51,7 @@ def test_sqlite_upgrade_to_head_is_additive_and_idempotent(sqlite_config):
     assert "ui_preferences" in {c["name"] for c in inspector.get_columns("users")}
     assert inspector.has_table("company_sector_evidence")
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0127_fix_phase82_force_rls"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0128_phase84_ai_financial_intelligence_rpc"
 
 
 def test_sqlite_downgrade_keeps_columns_and_data(sqlite_config):
