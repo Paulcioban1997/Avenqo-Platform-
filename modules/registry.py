@@ -40,7 +40,9 @@ BUSINESS_MODULE_REGISTRY: tuple[BusinessModuleDefinition, ...] = (
     BusinessModuleDefinition("voice", "Voice AI", "Voice interaction automation.", ModuleAvailability.AVAILABLE, "communication", premium=True, credit_multiplier=2.0),
     BusinessModuleDefinition("media", "Media AI", "Authorized text generation with credit tracking and history.", ModuleAvailability.AVAILABLE, "content", premium=True, credit_multiplier=2.0),
     BusinessModuleDefinition("legal", "Legal AI", "Document analysis with explicit non-advice limits.", ModuleAvailability.AVAILABLE, "legal"),
+    # Retain legacy workflow entitlements until an explicit migration is approved.
     BusinessModuleDefinition("workflow", "Workflow Automation", "Tenant-scoped triggers, conditions and actions.", ModuleAvailability.AVAILABLE, "operations"),
+    BusinessModuleDefinition("procurement", "Procurement & Suppliers", "Purchase requests, quotes, supplier orders and spend analysis.", ModuleAvailability.COMING_SOON, "operations"),
     BusinessModuleDefinition("ai_agents", "AI Agents", "Catalog of implemented assistants with execution history.", ModuleAvailability.AVAILABLE, "automation", premium=True, credit_multiplier=2.0),
     BusinessModuleDefinition("trading", "Trading AI", "Optional module. Public crypto prices from Binance and Coinbase. No brokerage and no buy or sell advice.", ModuleAvailability.AVAILABLE, "markets"),
 )
