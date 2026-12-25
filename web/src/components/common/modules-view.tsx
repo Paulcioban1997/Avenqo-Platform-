@@ -110,6 +110,8 @@ export function ModulesView() {
     const needle = query.trim().toLowerCase();
     return (data?.modules ?? [])
       .filter((item) => item.availability === "available")
+      // Retire commercial Workflow Automation from catalog for new activations; keep existing entitlements intact
+      .filter((item) => item.key !== "workflow" || item.active)
       .filter((item) => {
         if (category !== "all" && item.category !== category) return false;
         if (status === "active" && !item.active) return false;
@@ -120,7 +122,14 @@ export function ModulesView() {
   }, [data, query, category, status]);
 
   const categories = useMemo(
-    () => Array.from(new Set((data?.modules ?? []).filter((item) => item.availability === "available").map((item) => item.category))),
+    () =>
+      Array.from(
+        new Set(
+          (data?.modules ?? [])
+            .filter((item) => item.availability === "available" && (item.key !== "workflow" || item.active))
+            .map((item) => item.category),
+        ),
+      ),
     [data],
   );
 

@@ -276,7 +276,8 @@ class CRMAvailabilityService:
 
     async def check_booking_conflict(self, company_id: UUID, start_time: datetime, end_time: datetime,
                                      employee_id: UUID | None = None, service_id: UUID | None = None,
-                                     exclude_appointment_id: UUID | None = None) -> tuple[bool, str | None]:
+                                     exclude_appointment_id: UUID | None = None,
+                                     *, allow_unconfigured_hours: bool = False) -> tuple[bool, str | None]:
         start = self.normalize(company_id, start_time)
         end = self.normalize(company_id, end_time)
         if start >= end:
@@ -284,9 +285,13 @@ class CRMAvailabilityService:
         service = self._resource(CRMService, company_id, service_id)
         padded_start = start - timedelta(minutes=service.buffer_before_minutes if service else 0)
         padded_end = end + timedelta(minutes=service.buffer_after_minutes if service else 0)
-        windows = self._windows(company_id, start.astimezone(self._zone(company_id)).date(), employee_id)
-        if not any(padded_start >= opened and padded_end <= closed for opened, closed in windows):
-            return True, "OUTSIDE_WORKING_HOURS"
+        try:
+            windows = self._windows(company_id, start.astimezone(self._zone(company_id)).date(), employee_id)
+            if not any(padded_start >= opened and padded_end <= closed for opened, closed in windows):
+                return True, "OUTSIDE_WORKING_HOURS"
+        except AvailabilityUnavailable as exc:
+            if not (allow_unconfigured_hours and str(exc) == "BUSINESS_HOURS_NOT_CONFIGURED"):
+                raise
         # Block booking if the assigned employee has an approved HR leave overlapping the appointment date
         if employee_id is not None:
             try:

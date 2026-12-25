@@ -68,6 +68,12 @@ class User(TimestampMixin, Base):
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Per-user UI prefs (theme_id, favorites). Not tenant business data.
     ui_preferences: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Phase 8.2: 18+ default access policy & minor entrepreneur safeguards
+    age_eligibility_status: Mapped[str] = mapped_column(String(40), nullable=False, default="adult_18_plus")
+    is_minor_restricted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    minor_ai_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    age_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     company: Mapped["Company"] = relationship(back_populates="users")
     auth_sessions: Mapped[list["AuthSession"]] = relationship(

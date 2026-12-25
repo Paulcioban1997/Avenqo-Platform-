@@ -3,7 +3,7 @@ from sqlalchemy import select
 from backend.app.models import User, VoiceCallerCredential, BillingAccount
 from tests.backend.test_auth import auth_environment, registration_payload, verify_and_login
 
-def test_central_http_endpoint_runs_included_when_subscription_inactive(auth_environment, monkeypatch):
+def test_central_http_endpoint_blocks_exhausted_credits_when_subscription_inactive(auth_environment, monkeypatch):
     from backend.app.dependencies.central_ai import get_central_ai_service
     from tests.backend.test_central_ai import make_service, MeteredStubProvider
     client, factory, notifier = auth_environment
@@ -16,7 +16,7 @@ def test_central_http_endpoint_runs_included_when_subscription_inactive(auth_env
         account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == user.company_id))
         account.status = "inactive"
         db.commit()
-    conversation = client.post("/api/v1/ai/chat/conversations", headers=headers, json={"title": "Central included"})
+    conversation = client.post("/api/v1/ai/chat/conversations", headers=headers, json={"title": "Central quota"})
     assert conversation.status_code == 201
     assert client.post(f"/api/v1/ai/chat/conversations/{conversation.json()['id']}/messages", headers=headers, json={"content": "Bonjour"}).status_code == 402
     with factory() as db:
@@ -37,11 +37,11 @@ def test_central_http_endpoint_runs_included_when_subscription_inactive(auth_env
         })
         try:
             response = client.post(f"/api/v1/ai/central/conversations/{conversation.json()['id']}/messages",
-                headers={**headers, "Idempotency-Key": "central-included-http"},
+                headers={**headers, "Idempotency-Key": "central-exhausted-http"},
                 json={"content": "Bonjour, aide-moi à utiliser Avenqo", "locale": "fr"})
             assert response.status_code == 200, response.text
-            assert response.json()["status"] == "success"
-            assert response.json()["answer"]
+            assert response.json()["status"] == "credits_exhausted"
+            assert provider.calls == 0
             assert response.json()["grounded_source"] is None
             assert usage.get_credit_balance(user.company_id, "base")["monthly_used"] == 100000
         finally:

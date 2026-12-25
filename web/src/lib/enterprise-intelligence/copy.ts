@@ -175,7 +175,7 @@ export const EI_COPY_FR: readonly string[] = [
   "Élevée",
   "Moyenne",
   "Faible",
-  "Contextuel · Enterprise Intelligence",
+  "Contextuel · Intelligence d'entreprise",
   "Bonjour ! Je peux analyser vos données, repérer des opportunités et recommander des actions concrètes.",
   "Analyser mes ventes ce mois-ci",
   "Prévoir mon chiffre d'affaires",

@@ -45,5 +45,5 @@ def test_0113_is_additive_idempotent_and_downgrade_is_non_destructive(sqlite_con
         assert connection.execute(text("SELECT count(*) FROM company_scheduler_opt_ins")).scalar_one() == 1
     command.upgrade(config, "head")
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0126_phase82_eligibility_and_ai_budgets"
         assert connection.execute(text("SELECT count(*) FROM company_scheduler_opt_ins")).scalar_one() == 1

@@ -74,7 +74,13 @@ describe("CosmicSignupWizard (8 steps)", () => {
     // No manual team size field anywhere
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
 
-    // Step 1: Account
+    // Step 1: Confirm 18+ age eligibility gate (1-click for adults) + Account
+    expect(screen.getByTestId("age-eligibility-gate")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("age-gate-minor-btn"));
+    expect(screen.getByTestId("age-gate-minor-notice")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+    expect(screen.queryByTestId("age-eligibility-gate")).not.toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText("Prénom"), { target: { value: "Claire" } });
     fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Tremblay" } });
     fireEvent.change(screen.getByLabelText("Courriel professionnel"), { target: { value: "claire@example.com" } });

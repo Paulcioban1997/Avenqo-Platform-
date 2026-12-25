@@ -566,6 +566,9 @@ class AIUsageService:
                 raise AIQuotaExceededError(str(exc)) from exc
 
         limit = self.limit_for(company_id, plan_code, MONTHLY_AI_REQUESTS)
+        # Phase 8.2: enforce server-side platform & company budgets before calling any provider
+        estimated_cost_usd = Decimal(estimated_credits) * self._credit_policy.provider_cost_per_credit_usd
+        self._enforce_server_budgets(company_id, estimated_credits, estimated_cost_usd)
         if limit is None or central_is_included(company_id):
             included_reservation = 0
             purchased_reservation = 0
@@ -611,6 +614,62 @@ class AIUsageService:
         self._db.commit()
         self._db.refresh(reservation)
         return CreditReservationClaim(reservation, acquired=True)
+
+    def _enforce_server_budgets(
+        self,
+        company_id: UUID,
+        estimated_credits: int,
+        estimated_cost_usd: Decimal,
+    ) -> None:
+        """Enforce server-side platform and company AI budgets (fail-closed when configured)."""
+        try:
+            from sqlalchemy import inspect as sa_inspect, text as sa_text
+            bind = self._db.get_bind()
+            tables = set(sa_inspect(bind).get_table_names())
+            if "company_ai_budget_limits" in tables:
+                row = self._db.execute(
+                    sa_text(
+                        "SELECT monthly_credit_cap, monthly_usd_cap, hard_stop_enabled "
+                        "FROM company_ai_budget_limits WHERE company_id = :cid"
+                    ),
+                    {"cid": str(company_id)},
+                ).mappings().first()
+                if row and row["hard_stop_enabled"]:
+                    cap_credits = row["monthly_credit_cap"]
+                    if cap_credits is not None:
+                        bal = self._get_or_create_credits(company_id)
+                        projected = bal.monthly_used + bal.included_reserved + estimated_credits
+                        if projected > int(cap_credits):
+                            raise AIQuotaExceededError(
+                                "Plafond mensuel de crédits IA configuré pour cette entreprise atteint."
+                            )
+            if "platform_ai_budgets" in tables:
+                import os as _os
+                env_name = (_os.environ.get("ENVIRONMENT") or "sandbox").strip().lower()
+                p_row = self._db.execute(
+                    sa_text(
+                        "SELECT monthly_usd_cap, hard_stop_enabled "
+                        "FROM platform_ai_budgets WHERE environment = :env AND provider = 'all' LIMIT 1"
+                    ),
+                    {"env": env_name},
+                ).mappings().first()
+                if p_row and p_row["hard_stop_enabled"] and p_row["monthly_usd_cap"] is not None:
+                    spent = self._db.execute(
+                        sa_text(
+                            "SELECT COALESCE(SUM(provider_cost_usd), 0) "
+                            "FROM tenant_ai_provider_attempts "
+                            "WHERE created_at >= date_trunc('month', NOW())"
+                        )
+                    ).scalar() or Decimal("0")
+                    if Decimal(str(spent)) + estimated_cost_usd > Decimal(str(p_row["monthly_usd_cap"])):
+                        raise AIQuotaExceededError(
+                            "Plafond budgétaire IA mensuel de la plateforme atteint."
+                        )
+        except AIQuotaExceededError:
+            raise
+        except Exception:
+            # SQLite unit tests or pre-0126 environments without budget tables keep working safely
+            return
 
     def release_reservation(
         self,

@@ -33,6 +33,7 @@ import { creditBalanceViewModel } from "@/lib/credit-balance";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
+import { localizeModuleCategory, localizeModuleName } from "@/lib/i18n/status-labels";
 import { formatTrialCountdown } from "@/lib/billing/trial-countdown";
 import { TrialLifecycleTimestampCard, type TrialLifecycleState } from "./trial-lifecycle-modals";
 
@@ -843,11 +844,11 @@ export function BillingView() {
                   >
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                     <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {modDef?.display_name || modKey.toUpperCase()}
+                      {localizeModuleName(modKey, locale)}
                     </span>
                     {modDef?.category && (
                       <span className="text-[10px] text-slate-400 dark:text-slate-500 bg-white/60 dark:bg-black/20 px-1.5 py-0.5 rounded">
-                        {modDef.category}
+                        {localizeModuleCategory(modDef.category, locale)}
                       </span>
                     )}
                   </div>

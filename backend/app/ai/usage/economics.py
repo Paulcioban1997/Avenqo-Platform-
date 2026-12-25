@@ -246,3 +246,65 @@ def _pack_economics(
         gross_margin=margin,
         safe_to_sell=margin >= MINIMUM_SAFE_GROSS_MARGIN,
     )
+
+
+def simulate_scale_profitability(
+    *,
+    provider_cost_per_credit_usd: Decimal = Decimal("0.00030"),
+    cad_to_usd: Decimal = Decimal("0.72"),
+    stripe_pct: Decimal = Decimal("0.029"),
+    stripe_fixed_cad: Decimal = Decimal("0.30"),
+    infra_per_company_cad: Decimal = Decimal("1.80"),
+    storage_per_company_cad: Decimal = Decimal("0.50"),
+    plan_mix: dict[str, Decimal] | None = None,
+    utilization_rate: Decimal = Decimal("1.0"),
+) -> list[dict[str, object]]:
+    """Deterministic SaaS contribution-margin simulation at 10, 100, 1,000, and 10,000 companies.
+
+    NOTE: Does NOT invent supplier rates — uses the configured `provider_cost_per_credit_usd`
+    and separates direct AI costs, Stripe fees, hosting/storage, and contribution margin
+    (never labeled 'net profit').
+    """
+    mix = plan_mix or {
+        "base": Decimal("0.50"),
+        "professional": Decimal("0.40"),
+        "enterprise": Decimal("0.10"),
+    }
+    plan_specs = {
+        "base": (Decimal("39.99"), Decimal("6500")),
+        "professional": (Decimal("89.99"), Decimal("25000")),
+        "enterprise": (Decimal("249.99"), Decimal("100000")),
+    }
+    usd_to_cad = Decimal("1") / cad_to_usd
+    rows: list[dict[str, object]] = []
+    for n_companies in (10, 100, 1_000, 10_000):
+        revenue_cad = Decimal("0")
+        total_credits = Decimal("0")
+        for plan_key, share in mix.items():
+            price_cad, credits = plan_specs[plan_key]
+            count = Decimal(n_companies) * share
+            revenue_cad += count * price_cad
+            total_credits += count * credits * utilization_rate
+        ai_cost_usd = total_credits * provider_cost_per_credit_usd
+        ai_cost_cad = ai_cost_usd * usd_to_cad
+        stripe_fees_cad = revenue_cad * stripe_pct + Decimal(n_companies) * stripe_fixed_cad
+        infra_cad = Decimal(n_companies) * (infra_per_company_cad + storage_per_company_cad)
+        contribution_cad = revenue_cad - ai_cost_cad - stripe_fees_cad - infra_cad
+        margin_pct = (contribution_cad / revenue_cad * Decimal("100")) if revenue_cad > 0 else Decimal("0")
+        ai_pct = (ai_cost_cad / revenue_cad * Decimal("100")) if revenue_cad > 0 else Decimal("0")
+        rows.append({
+            "companies": n_companies,
+            "utilization_pct": float(round(utilization_rate * Decimal("100"), 1)),
+            "revenue_cad": float(round(revenue_cad, 2)),
+            "total_credits_used": int(total_credits),
+            "ai_cost_usd": float(round(ai_cost_usd, 2)),
+            "ai_cost_cad": float(round(ai_cost_cad, 2)),
+            "ai_share_of_revenue_pct": float(round(ai_pct, 2)),
+            "stripe_fees_cad": float(round(stripe_fees_cad, 2)),
+            "infra_and_storage_cad": float(round(infra_cad, 2)),
+            "contribution_margin_cad": float(round(contribution_cad, 2)),
+            "contribution_margin_pct": float(round(margin_pct, 2)),
+            "label_note": "Marge de contribution estimée avant salaires, frais fixes et impôts (pas un bénéfice net).",
+        })
+    return rows
+
