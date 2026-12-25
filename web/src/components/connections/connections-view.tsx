@@ -784,7 +784,7 @@ export function ConnectionsView() {
   const maxFileBytes = commercialFileLimitMib * 1024 * 1024;
   useEffect(() => {
     let active = true;
-    void apiFetch("/api/v1/documents/vault/quota", { headers: getAuthHeaders() })
+    void apiFetch("/api/v1/documents-vault/quota", { headers: getAuthHeaders() })
       .then(async (res) => {
         if (!res.ok) return;
         const q = (await res.json()) as { max_file_bytes?: number };
