@@ -785,6 +785,105 @@ def review_transaction_proposal(
     }
 
 
+class AdjustTransactionRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=500)
+    reverse_original: bool = Field(default=True, description="Crée une écriture de contre-passation réversible.")
+    replacement_currency: str | None = Field(default=None, max_length=8)
+    replacement_amount: float | None = Field(default=None, ge=0)
+
+
+@router.post("/transactions/{transaction_id}/adjust")
+def adjust_confirmed_transaction_endpoint(
+    transaction_id: UUID,
+    payload: AdjustTransactionRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Create an audited, reversible adjustment/reversal entry (NEVER deletes or silently mutates confirmed entries)."""
+    from datetime import datetime, timezone
+    from backend.app.models.accounting import AccountingTransaction
+
+    original = db.get(AccountingTransaction, transaction_id)
+    if original is None or original.company_id != tenant.company_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Écriture introuvable pour cette entreprise.")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    created_ids: list[str] = []
+    if payload.reverse_original:
+        rev_type = "expense" if original.transaction_type == "revenue" else "revenue"
+        reversal = AccountingTransaction(
+            company_id=tenant.company_id,
+            transaction_date=datetime.now(timezone.utc),
+            transaction_type=rev_type,
+            entry_kind="journal_entry",
+            category=original.category,
+            description=f"Contre-passation auditée ({original.id}) — {payload.reason[:180]}",
+            amount=float(original.amount or 0),
+            currency=original.currency,
+            status="confirmed",
+            is_confirmed=True,
+            source_module="manual_adjustment",
+            reference_id=str(original.id),
+            dataset_id=original.dataset_id,
+            revision_history=[{
+                "action": "reversal",
+                "original_transaction_id": str(original.id),
+                "actor_user_id": str(identity.user_id),
+                "reason": payload.reason,
+                "at": now_iso,
+            }],
+        )
+        db.add(reversal)
+        db.flush()
+        created_ids.append(str(reversal.id))
+
+    if payload.replacement_amount is not None:
+        replacement = AccountingTransaction(
+            company_id=tenant.company_id,
+            transaction_date=original.transaction_date,
+            transaction_type=original.transaction_type,
+            entry_kind="journal_entry",
+            category=original.category,
+            description=f"Régularisation auditée ({original.id}) — {payload.reason[:180]}",
+            amount=float(payload.replacement_amount),
+            currency=(payload.replacement_currency or original.currency or "CAD").upper(),
+            status="confirmed",
+            is_confirmed=True,
+            source_module="manual_adjustment",
+            reference_id=str(original.id),
+            dataset_id=original.dataset_id,
+            revision_history=[{
+                "action": "replacement",
+                "original_transaction_id": str(original.id),
+                "actor_user_id": str(identity.user_id),
+                "reason": payload.reason,
+                "at": now_iso,
+            }],
+        )
+        db.add(replacement)
+        db.flush()
+        created_ids.append(str(replacement.id))
+
+    history = list(original.revision_history or [])
+    history.append({
+        "action": "adjusted_with_reversing_entry",
+        "adjustment_ids": created_ids,
+        "actor_user_id": str(identity.user_id),
+        "reason": payload.reason,
+        "at": now_iso,
+    })
+    original.revision_history = history
+    db.commit()
+    tenant_cache.invalidate_tenant(tenant.company_id)
+    return {
+        "original_transaction_id": str(original.id),
+        "created_adjustment_ids": created_ids,
+        "reason": payload.reason,
+        "original_preserved": True,
+    }
+
+
 @router.post("/transactions/{transaction_id}/reclassify")
 def reclassify_confirmed_transaction_endpoint(
     transaction_id: UUID,

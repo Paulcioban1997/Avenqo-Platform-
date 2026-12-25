@@ -759,13 +759,19 @@ class HRService:
         )
 
     def update_leave_status(
-        self, company_id: UUID, leave_id: UUID, approver_user_id: UUID, new_status: str
+        self,
+        company_id: UUID,
+        leave_id: UUID,
+        approver_user_id: UUID,
+        new_status: str,
+        *,
+        allow_solo_owner_self: bool = False,
     ) -> HRLeaveItem:
         leave = self._session.get(EmployeeLeave, leave_id)
         if leave is None or leave.company_id != company_id:
             raise ValueError("Demande de congé introuvable pour cette entreprise.")
 
-        if leave.user_id == approver_user_id:
+        if leave.user_id == approver_user_id and not allow_solo_owner_self:
             raise PermissionError("Vous ne pouvez pas approuver votre propre demande de congé.")
 
         leave.status = new_status

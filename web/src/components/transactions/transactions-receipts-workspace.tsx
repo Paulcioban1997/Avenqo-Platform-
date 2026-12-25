@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { useOptionalSession } from "@/lib/session-context";
+import { useLocale } from "@/lib/i18n/locale-context";
+import { localizeSourceType, localizeStatus } from "@/lib/i18n/status-labels";
 
 interface SalePayment {
   id: string;
@@ -64,6 +66,9 @@ export interface CommercialSaleDTO {
   total_minor: number;
   refunded_minor: number;
   status: string;
+  proof_status?: "available" | "missing" | string;
+  document_kind_default?: "invoice_client" | "order_summary" | string;
+  shipping_location?: string | null;
   items: SaleItem[];
   taxes: Array<{ name?: string; amount_minor?: number }>;
   payments: SalePayment[];
@@ -99,6 +104,7 @@ export function TransactionsReceiptsWorkspace({
 }: Props) {
   const searchParams = useSearchParams();
   const session = useOptionalSession();
+  const { locale } = useLocale();
   const paramOrder = initialOrderRef ?? searchParams?.get("order") ?? searchParams?.get("invoice") ?? "";
   const paramModeRaw = initialMode ?? searchParams?.get("mode");
   const activeSourceType = session?.sourceContext?.source_type;
@@ -116,7 +122,7 @@ export function TransactionsReceiptsWorkspace({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("receipts");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [search, setSearch] = useState(paramOrder);
-  const [pageFormat, setPageFormat] = useState<"thermal_58mm" | "thermal_80mm" | "a4">("thermal_80mm");
+  const [pageFormat, setPageFormat] = useState<"thermal_58mm" | "thermal_80mm" | "a4" | "letter">("a4");
   const [documentLanguage, setDocumentLanguage] = useState<string>("fr");
   const [offset, setOffset] = useState(0);
   const pageSize = 25;
@@ -194,12 +200,13 @@ export function TransactionsReceiptsWorkspace({
     ? Math.max(0, selected.total_minor - selected.refunded_minor - totalReceivedMinor)
     : 0;
 
-  const downloadPdf = async (kind: "invoice_client" | "invoice_merchant" | "payment_slip_client") => {
+  const downloadPdf = async (kind: "invoice_client" | "invoice_merchant" | "payment_slip_client" | "order_summary") => {
     if (!selected) return;
     setStatusNote("");
-    const qs = new URLSearchParams({ kind, format: pageFormat, lang: documentLanguage });
-    if (kind === "payment_slip_client" && primaryPayment) qs.set("payment_id", primaryPayment.id);
-    const res = await apiFetch(`/api/v1/commercial-receipts/sales/${selected.id}/pdf?${qs.toString()}`);
+    const effectiveKind = selected.document_kind_default === "order_summary" ? "order_summary" : kind;
+    const qs = new URLSearchParams({ kind: effectiveKind, format: pageFormat, lang: documentLanguage });
+    if (effectiveKind === "payment_slip_client" && primaryPayment) qs.set("payment_id", primaryPayment.id);
+    const res = await apiFetch(`/api/v1/commercial-receipts/sales/${encodeURIComponent(selected.id)}/pdf?${qs.toString()}`);
     if (!res.ok) {
       setStatusNote("Impossible de générer le PDF pour cette transaction.");
       return;
@@ -208,10 +215,14 @@ export function TransactionsReceiptsWorkspace({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${selected.invoice_number}_${kind}_${pageFormat}.pdf`;
+    a.download = `${selected.invoice_number}_${effectiveKind}_${pageFormat}.pdf`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusNote("PDF en marque blanche généré et archivé dans Documents & Données (0 crédit IA).");
+    setStatusNote(
+      effectiveKind === "order_summary"
+        ? "Récapitulatif de commande importée généré (non fiscal, 0 crédit IA)."
+        : "PDF en marque blanche généré et archivé dans Documents & Données (0 crédit IA).",
+    );
   };
 
   const renderPaperReceipt = (
@@ -582,7 +593,7 @@ export function TransactionsReceiptsWorkspace({
                             : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                         }`}
                       >
-                        {s.status}
+                        {localizeStatus(s.status, locale)}
                       </span>
                     </div>
                   </button>
@@ -620,7 +631,7 @@ export function TransactionsReceiptsWorkspace({
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-lg font-extrabold">{selected.invoice_number}</span>
                     <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
-                      {selected.status}
+                      {localizeStatus(selected.status, locale)}
                     </span>
                     {selected.original_document_ref ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 px-2 py-0.5 text-[10px] text-cyan-700 dark:text-cyan-200">
@@ -633,7 +644,8 @@ export function TransactionsReceiptsWorkspace({
                     )}
                   </div>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {selected.source_provider} · {selected.channel} · {selected.occurred_at?.slice(0, 16).replace("T", " ")}
+                    {localizeSourceType(selected.source_provider, locale)} · {localizeSourceType(selected.channel, locale)} · {selected.occurred_at?.slice(0, 16).replace("T", " ")}
+                    {selected.shipping_location ? ` · ${selected.shipping_location}` : ""}
                   </p>
                 </div>
 
@@ -685,11 +697,38 @@ export function TransactionsReceiptsWorkspace({
               </div>
 
               {inspectorTab === "receipts" && (
-                <div className="grid gap-4 xl:grid-cols-3 md:grid-cols-2">
-                  {renderPaperReceipt(selected, "invoice_client")}
-                  {renderPaperReceipt(selected, "invoice_merchant")}
-                  {renderPaperReceipt(selected, "payment_slip_client")}
-                </div>
+                selected.document_kind_default === "order_summary" ? (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
+                      <strong>Récapitulatif de commande importée</strong> — Aucune facture fiscale ni preuve de paiement originale n&apos;est attachée à cette ligne importée. Avenqo ne fabrique jamais de fausse facture.
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={pageFormat}
+                        onChange={(e) => setPageFormat(e.target.value as "thermal_58mm" | "thermal_80mm" | "a4" | "letter")}
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-white/15 dark:bg-[#081730] dark:text-white"
+                      >
+                        <option value="a4">A4</option>
+                        <option value="letter">Lettre US</option>
+                        <option value="thermal_80mm">Thermique 80 mm</option>
+                        <option value="thermal_58mm">Thermique 58 mm</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void downloadPdf("order_summary")}
+                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white"
+                      >
+                        <Download size={14} /> Télécharger le récapitulatif PDF (0 crédit IA)
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 xl:grid-cols-3 md:grid-cols-2">
+                    {renderPaperReceipt(selected, "invoice_client")}
+                    {renderPaperReceipt(selected, "invoice_merchant")}
+                    {renderPaperReceipt(selected, "payment_slip_client")}
+                  </div>
+                )
               )}
 
               {inspectorTab === "details" && (

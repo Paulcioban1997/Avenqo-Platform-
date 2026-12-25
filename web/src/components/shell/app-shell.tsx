@@ -227,8 +227,7 @@ function AppShellContent({ children }: AppShellProps) {
   const allMainModules: NavItem[] = [
     { href: "/home", label: globalV3Text(locale, "Accueil", "Home"), icon: Home },
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
-    { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read"] },
-    { href: "/retail", label: t.navigation.retailAi, icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
+    { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read", "retail:read"] },
     { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
     { href: "/accounting", label: t.navigation.accountingAi, icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
   ];
@@ -643,10 +642,11 @@ function AppShellContent({ children }: AppShellProps) {
             onClick={() => window.dispatchEvent(new Event("avenqo:dashboard-nav-reset"))}
           />
         )}
-        {allows(["retail:read"]) && entitlementsStatus === "success" && activeModuleKeys?.includes("retail") ? (
-          <BottomNavLink href="/retail" active={pathname.startsWith("/retail")} icon={<ShoppingBag size={18} />} label={t.navigation.retailAi} />
-        ) : allows(["data:read"]) ? (
-          <BottomNavLink href="/data" active={pathname.startsWith("/data")} icon={<Database size={18} />} label={t.navigation.dataHub} />
+        {allows(["data:read", "retail:read"]) ? (
+          <BottomNavLink href="/enterprise-intelligence" active={pathname.startsWith("/enterprise-intelligence") || pathname.startsWith("/retail")} icon={<Gem size={18} />} label={officialSpaceLabel(locale, "enterprise")} />
+        ) : null}
+        {allows(["data:read"]) ? (
+          <BottomNavLink href="/documents-storage" active={pathname.startsWith("/documents-storage") || pathname.startsWith("/data")} icon={<Database size={18} />} label={t.navigation.dataHub} />
         ) : null}
         {showCopilot && (
           <button

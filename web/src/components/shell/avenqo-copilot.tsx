@@ -1012,14 +1012,18 @@ export function AvenqoCopilot({
                   >
                     <div className="whitespace-pre-wrap">{m.content}</div>
 
-                    {m.sender === "copilot" && m.grounded && (
+                    {m.sender === "copilot" && m.grounded && (m.sourceName || activeSources.length > 0) ? (
                       <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
                         <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
                           <ShieldCheck className="w-3 h-3" />
                           {m.sourceName || t.copilot.groundedBadge}
                         </span>
                       </div>
-                    )}
+                    ) : m.sender === "copilot" && activeSources.length === 0 ? (
+                      <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
+                        <span className="italic">{t.copilot.noActiveSources}</span>
+                      </div>
+                    ) : null}
 
                     <div
                       className={`mt-1 text-[9px] text-right ${

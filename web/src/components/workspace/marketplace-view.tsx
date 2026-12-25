@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { localizeModuleCategory, localizeModuleDescription, localizeModuleName, localizeStatus } from "@/lib/i18n/status-labels";
 
 type ModuleEntitlement = {
   key: string;
@@ -350,10 +351,10 @@ export function MarketplaceView() {
                         </div>
                         <div>
                           <h3 className="font-extrabold text-slate-900 dark:text-white text-sm">
-                            {mod.display_name}
+                            {localizeModuleName(mod.key, locale, mod.display_name)}
                           </h3>
                           <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                            {mod.category}
+                            {localizeModuleCategory(mod.category, locale)}
                           </span>
                         </div>
                       </div>
@@ -363,12 +364,12 @@ export function MarketplaceView() {
                           ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
                           : "bg-slate-100 dark:bg-slate-800 text-slate-500"
                       }`}>
-                        {mod.active ? (fr ? "Actif" : "Active") : (fr ? "Inclus" : "Included")}
+                        {mod.active ? localizeStatus("active", locale) : (fr ? "Inclus" : "Included")}
                       </span>
                     </div>
 
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {mod.description}
+                      {localizeModuleDescription(mod.key, locale, mod.description)}
                     </p>
                   </div>
 

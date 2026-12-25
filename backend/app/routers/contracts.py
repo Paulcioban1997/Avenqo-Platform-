@@ -200,7 +200,7 @@ def get_wizard_status(
                     "version": c.version,
                     "status": c.status,
                     "execution_state": c.execution_state,
-                    "optional": c.contract_type == "PRIVATE_LICENSE",
+                    "optional": False,
                     "draft_pdf_available": True,
                 }
                 for c in contracts

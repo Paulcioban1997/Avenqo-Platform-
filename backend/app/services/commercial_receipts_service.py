@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 from uuid import UUID
 
@@ -262,6 +262,209 @@ class CommercialReceiptsService:
         self._db.commit()
         return self.serialize_sale(sale)
 
+    def _resolve_active_historical_dataset(self, company_id: UUID):
+        from backend.app.models.dataset import Dataset
+        from backend.app.models.retail_active_source import RetailActiveSource
+
+        active_src = self._db.scalar(
+            select(RetailActiveSource).where(RetailActiveSource.company_id == company_id)
+        )
+        if active_src and active_src.dataset_id:
+            ds = self._db.get(Dataset, active_src.dataset_id)
+            if ds and ds.company_id == company_id and getattr(ds, "source", None):
+                return ds
+        candidates = self._db.scalars(
+            select(Dataset)
+            .where(Dataset.company_id == company_id)
+            .order_by(Dataset.rows_count.desc())
+            .limit(10)
+        ).all()
+        for ds in candidates:
+            name_low = (ds.name or "").lower()
+            if any(k in name_low for k in ("superstore", "order", "sale", "shopify", "woocommerce")):
+                return ds
+        return candidates[0] if candidates else None
+
+    def _load_dataset_orders(
+        self,
+        *,
+        company_id: UUID,
+        identity_snapshot: dict[str, Any],
+        dataset_id_filter: str | None = None,
+    ) -> list[dict[str, Any]]:
+        import csv
+        from pathlib import Path
+        from backend.app.models.dataset import Dataset
+
+        ds = None
+        if dataset_id_filter:
+            try:
+                cand = self._db.get(Dataset, UUID(dataset_id_filter))
+                if cand and cand.company_id == company_id:
+                    ds = cand
+            except ValueError:
+                ds = None
+        if ds is None:
+            ds = self._resolve_active_historical_dataset(company_id)
+        if ds is None:
+            return []
+
+        src_path = Path(str(ds.source or ""))
+        if not src_path.is_file() or src_path.suffix.lower() != ".csv":
+            return []
+
+        def _pick(row: dict[str, Any], *keys: str) -> str:
+            low_map = {str(k).strip().lower(): v for k, v in row.items()}
+            for k in keys:
+                val = low_map.get(k.lower())
+                if val is not None and str(val).strip() != "":
+                    return str(val).strip()
+            return ""
+
+        grouped: dict[str, dict[str, Any]] = {}
+        try:
+            with src_path.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+                reader = csv.DictReader(fh)
+                for row in reader:
+                    oid = _pick(row, "order id", "order_id", "order_number", "invoice", "invoice_number", "name", "id")
+                    if not oid:
+                        continue
+                    sales_raw = _pick(row, "sales", "total", "total_price", "amount", "line_total", "revenue")
+                    qty_raw = _pick(row, "quantity", "qty", "units") or "1"
+                    try:
+                        line_dec = Decimal(sales_raw.replace(",", "").replace("$", "").strip() or "0")
+                    except InvalidOperation:
+                        line_dec = Decimal("0")
+                    try:
+                        qty_num = int(float(qty_raw))
+                    except ValueError:
+                        qty_num = 1
+                    cur = _pick(row, "currency", "currency_code") or (
+                        "USD" if "superstore" in (ds.name or "").lower() or _pick(row, "country").lower() in {"united states", "us", "usa"} else "CAD"
+                    )
+                    cur = cur.upper()[:8]
+                    line_minor = to_minor(line_dec, cur)
+                    order_date = _pick(row, "order date", "order_date", "date", "created_at", "transaction_date")
+                    customer = _pick(row, "customer name", "customer_name", "customer id", "customer_id", "email")
+                    city = _pick(row, "city", "shipping_city")
+                    state = _pick(row, "state", "province", "region")
+                    country = _pick(row, "country", "shipping_country")
+                    prod = _pick(row, "product name", "product_name", "sku", "category", "title") or f"Article ({oid})"
+
+                    entry = grouped.get(oid)
+                    if entry is None:
+                        entry = {
+                            "id": f"ds:{ds.id}:{oid}",
+                            "company_id": str(company_id),
+                            "source_provider": ds.name or "dataset_import",
+                            "external_sale_id": oid,
+                            "invoice_number": oid,
+                            "source_mode": "historical",
+                            "channel": "dataset_import",
+                            "establishment_name": None,
+                            "cashier_register": None,
+                            "customer_name": customer or None,
+                            "customer_email": None,
+                            "shipping_location": ", ".join(p for p in [city, state, country] if p) or None,
+                            "currency": cur,
+                            "subtotal_minor": 0,
+                            "discount_minor": 0,
+                            "shipping_minor": 0,
+                            "tax_total_minor": 0,
+                            "tip_minor": 0,
+                            "total_minor": 0,
+                            "refunded_minor": 0,
+                            "status": "imported_order",
+                            "proof_status": "missing",
+                            "document_kind_default": "order_summary",
+                            "sector_code": None,
+                            "items": [],
+                            "taxes": [],
+                            "payments": [],
+                            "company_identity_snapshot": identity_snapshot,
+                            "template_version": "order_summary_v1",
+                            "original_document_ref": None,
+                            "receipt_available": False,
+                            "occurred_at": order_date or None,
+                        }
+                        grouped[oid] = entry
+                    entry["items"].append({
+                        "name": prod,
+                        "quantity": qty_num,
+                        "unit_price_minor": int(line_minor / max(1, qty_num)),
+                        "total_minor": line_minor,
+                    })
+                    entry["subtotal_minor"] += line_minor
+                    entry["total_minor"] += line_minor
+        except OSError:
+            return []
+
+        return sorted(grouped.values(), key=lambda x: str(x.get("occurred_at") or ""), reverse=True)
+
+    def _load_accounting_order_rows(
+        self,
+        *,
+        company_id: UUID,
+        identity_snapshot: dict[str, Any],
+        existing_refs: set[str],
+    ) -> list[dict[str, Any]]:
+        from backend.app.models.accounting import AccountingTransaction
+
+        txs = self._db.scalars(
+            select(AccountingTransaction)
+            .where(
+                AccountingTransaction.company_id == company_id,
+                AccountingTransaction.transaction_type.in_(["order", "revenue"]),
+                AccountingTransaction.source_module.in_(["retail", "commerce", "shopify", "woocommerce"]),
+            )
+            .order_by(AccountingTransaction.transaction_date.desc())
+            .limit(200)
+        ).all()
+        out: list[dict[str, Any]] = []
+        seen = set(existing_refs)
+        for tx in txs:
+            ref = str(tx.external_id or tx.reference_id or tx.id)
+            if ref in seen:
+                continue
+            seen.add(ref)
+            cur = (tx.currency or "CAD").upper()
+            amt_minor = to_minor(Decimal(str(tx.amount or 0)), cur)
+            is_order = tx.entry_kind == "order"
+            out.append({
+                "id": f"tx:{tx.id}",
+                "company_id": str(company_id),
+                "source_provider": tx.source_module or "commerce",
+                "external_sale_id": ref,
+                "invoice_number": ref,
+                "source_mode": "historical" if tx.dataset_id else "realtime",
+                "channel": "ecommerce",
+                "establishment_name": None,
+                "cashier_register": None,
+                "customer_name": tx.description,
+                "customer_email": None,
+                "currency": cur,
+                "subtotal_minor": amt_minor,
+                "discount_minor": 0,
+                "shipping_minor": 0,
+                "tax_total_minor": to_minor(Decimal(str(tx.tax_amount or 0)), cur),
+                "tip_minor": 0,
+                "total_minor": amt_minor,
+                "refunded_minor": 0,
+                "status": "imported_order" if is_order else "invoice_issued",
+                "proof_status": "available" if tx.document_id else "missing",
+                "document_kind_default": "order_summary" if is_order else "invoice_client",
+                "sector_code": None,
+                "items": [{"name": tx.description or ref, "quantity": 1, "unit_price_minor": amt_minor, "total_minor": amt_minor}],
+                "taxes": [],
+                "payments": [],
+                "company_identity_snapshot": identity_snapshot,
+                "template_version": "canonical_tx_v1",
+                "original_document_ref": str(tx.document_id) if tx.document_id else None,
+                "receipt_available": bool(tx.document_id),
+                "occurred_at": tx.transaction_date.isoformat() if tx.transaction_date else None,
+            })
+        return out
+
     def list_sales(
         self,
         *,
@@ -296,7 +499,7 @@ class CommercialReceiptsService:
                 | CommercialSale.external_sale_id.ilike(term)
                 | CommercialSale.customer_name.ilike(term)
             )
-        total = int(
+        db_total = int(
             self._db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         )
         effective_limit = min(500, max(1, limit))
@@ -306,9 +509,58 @@ class CommercialReceiptsService:
             .offset(effective_offset)
             .limit(effective_limit)
         ).all()
+        db_items = [self.serialize_sale(s) for s in sales]
+        for item in db_items:
+            item.setdefault("proof_status", "available" if item.get("receipt_available") else "missing")
+            item.setdefault("document_kind_default", "invoice_client")
+
+        if db_total > 0 or tx_type in {"refund", "exchange"}:
+            return {
+                "items": db_items,
+                "count": len(db_items),
+                "total": db_total,
+                "limit": effective_limit,
+                "offset": effective_offset,
+                "ai_credits_consumed": 0,
+            }
+
+        # Unified fallback to historical dataset orders + synced commerce accounting rows (0 fake invoices!)
+        identity_snapshot = self.resolve_company_identity(company_id)
+        unified: list[dict[str, Any]] = []
+        seen_refs: set[str] = set()
+        if source_mode in {None, "", "historical", "all"}:
+            ds_orders = self._load_dataset_orders(company_id=company_id, identity_snapshot=identity_snapshot)
+            for row in ds_orders:
+                if row["external_sale_id"] not in seen_refs:
+                    seen_refs.add(row["external_sale_id"])
+                    unified.append(row)
+        acct_orders = self._load_accounting_order_rows(
+            company_id=company_id,
+            identity_snapshot=identity_snapshot,
+            existing_refs=seen_refs,
+        )
+        for row in acct_orders:
+            if source_mode in {None, "", "all"} or row["source_mode"] == source_mode:
+                unified.append(row)
+
+        if source_provider and source_provider != "all":
+            unified = [r for r in unified if r["source_provider"] == source_provider]
+        if status and status != "all":
+            unified = [r for r in unified if r["status"] == status]
+        if search and search.strip():
+            needle = search.strip().lower()
+            unified = [
+                r for r in unified
+                if needle in str(r.get("invoice_number") or "").lower()
+                or needle in str(r.get("external_sale_id") or "").lower()
+                or needle in str(r.get("customer_name") or "").lower()
+                or needle in str(r.get("shipping_location") or "").lower()
+            ]
+        total = len(unified)
+        page = unified[effective_offset : effective_offset + effective_limit]
         return {
-            "items": [self.serialize_sale(s) for s in sales],
-            "count": len(sales),
+            "items": page,
+            "count": len(page),
             "total": total,
             "limit": effective_limit,
             "offset": effective_offset,
@@ -370,6 +622,58 @@ class CommercialReceiptsService:
                 for p in payments
             ],
         }
+
+    def render_and_archive_pdf_by_ref(
+        self,
+        *,
+        company_id: UUID,
+        sale_ref: str,
+        document_kind: str = "order_summary",
+        page_format: str = "a4",
+        payment_id: UUID | None = None,
+        archive_to_vault: bool = False,
+        actor_user_id: UUID | None = None,
+    ) -> tuple[bytes, str, CompanyVaultDocument | None]:
+        """Generate white-label PDF for either a CommercialSale UUID, ds:<dataset_id>:<order_id>, or tx:<tx_id>."""
+        if sale_ref.startswith("ds:"):
+            parts = sale_ref.split(":", 2)
+            if len(parts) != 3:
+                raise FileNotFoundError("Référence de commande invalide.")
+            _, ds_id, order_id = parts
+            identity_snapshot = self.resolve_company_identity(company_id)
+            orders = self._load_dataset_orders(
+                company_id=company_id,
+                identity_snapshot=identity_snapshot,
+                dataset_id_filter=ds_id,
+            )
+            match = next((o for o in orders if o["external_sale_id"] == order_id), None)
+            if match is None:
+                raise FileNotFoundError("Commande importée introuvable.")
+            # NEVER fabricate a fiscal invoice for an imported row without original invoice
+            safe_kind = "order_summary"
+            pdf_bytes = generate_commercial_pdf(sale=match, document_kind=safe_kind, page_format=page_format, payment=None)
+            return pdf_bytes, f"{order_id}_{safe_kind}_{page_format}.pdf", None
+
+        if sale_ref.startswith("tx:"):
+            tx_uuid = UUID(sale_ref.split(":", 1)[1])
+            identity_snapshot = self.resolve_company_identity(company_id)
+            rows = self._load_accounting_order_rows(company_id=company_id, identity_snapshot=identity_snapshot, existing_refs=set())
+            match = next((r for r in rows if r["id"] == f"tx:{tx_uuid}"), None)
+            if match is None:
+                raise FileNotFoundError("Transaction introuvable.")
+            safe_kind = document_kind if match.get("document_kind_default") != "order_summary" else "order_summary"
+            pdf_bytes = generate_commercial_pdf(sale=match, document_kind=safe_kind, page_format=page_format, payment=None)
+            return pdf_bytes, f"{match['invoice_number']}_{safe_kind}_{page_format}.pdf", None
+
+        return self.render_and_archive_pdf(
+            company_id=company_id,
+            sale_id=UUID(sale_ref),
+            document_kind=document_kind,
+            page_format=page_format,
+            payment_id=payment_id,
+            archive_to_vault=archive_to_vault,
+            actor_user_id=actor_user_id,
+        )
 
     def render_and_archive_pdf(
         self,

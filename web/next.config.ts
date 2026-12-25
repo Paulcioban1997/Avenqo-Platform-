@@ -46,6 +46,8 @@ const nextConfig: NextConfig = {
       media-src 'self' blob:;
       font-src 'self' data: https:;
       connect-src 'self' https: wss:;
+      frame-src 'self' blob: data:;
+      object-src 'self' blob:;
       frame-ancestors 'self';
       form-action 'self';
       base-uri 'self';
