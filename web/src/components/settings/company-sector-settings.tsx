@@ -34,18 +34,20 @@ export interface CompanySectorProfile {
   can_edit: boolean;
 }
 
-const MODULE_NAMES: Record<string, string> = {
-  retail: "Retail AI",
-  crm: "CRM AI",
-  voice: "Voice AI",
-  accounting: "Accounting AI",
-  marketing: "Marketing AI",
-  ocr: "OCR AI",
-  hr: "HR AI",
+const MODULE_NAMES: Record<string, { fr: string; en: string }> = {
+  retail: { fr: "Intelligence d'entreprise", en: "Enterprise Intelligence" },
+  crm: { fr: "Relation client (CRM)", en: "CRM" },
+  voice: { fr: "Téléphonie & Voix", en: "Voice" },
+  accounting: { fr: "Comptabilité", en: "Accounting" },
+  marketing: { fr: "Marketing", en: "Marketing" },
+  ocr: { fr: "Documents & OCR", en: "Documents & OCR" },
+  hr: { fr: "Ressources humaines", en: "Human Resources" },
 };
 
-export function moduleDisplayName(key: string): string {
-  return MODULE_NAMES[key] ?? key;
+export function moduleDisplayName(key: string, locale = "fr"): string {
+  const entry = MODULE_NAMES[key];
+  if (!entry) return key;
+  return locale.startsWith("en") ? entry.en : entry.fr;
 }
 
 export function kpiLabel(kpi: { label_fr: string; label_en: string }, locale: string): string {
@@ -91,7 +93,7 @@ export function CompanySectorSettings() {
     }
   };
 
-  if (!profile || !profile.needs_confirmation) return null;
+  if (!profile) return null;
   const options = companySectorOptions(locale);
   const canEdit = profile.can_edit;
 
@@ -221,7 +223,7 @@ export function CompanySectorSettings() {
           <div className="flex flex-wrap gap-1.5">
             {profile.recommended_modules.map((key) => (
               <span key={key} className="px-2 py-0.5 rounded-md text-xs bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-                {moduleDisplayName(key)}
+                {moduleDisplayName(key, locale)}
               </span>
             ))}
           </div>

@@ -110,4 +110,51 @@ describe("Phase 7 Wave 4.1 — 44-language i18n certification", () => {
       }
     }
   });
+
+  it("localizes module names, categories, leave types, source types, and statuses in French with zero English leaks", async () => {
+    const {
+      localizeLeaveType,
+      localizeModuleCategory,
+      localizeModuleName,
+      localizeSourceType,
+      localizeStatus,
+    } = await import("@/lib/i18n/status-labels");
+
+    const frForbidden = [
+      "Retail Intelligence",
+      "Accounting",
+      "Customer",
+      "Growth",
+      "People",
+      "Workflow Automation",
+      "Active",
+      "Completed",
+      "Approved",
+      "Vacation",
+      "Dataset",
+      "Manual",
+    ];
+    const frValues = [
+      localizeModuleName("retail", "fr"),
+      localizeModuleName("accounting", "fr"),
+      localizeModuleName("workflow", "fr"),
+      localizeModuleCategory("customer", "fr"),
+      localizeModuleCategory("growth", "fr"),
+      localizeModuleCategory("people", "fr"),
+      localizeStatus("active", "fr"),
+      localizeStatus("completed", "fr"),
+      localizeStatus("approved", "fr"),
+      localizeLeaveType("vacation", "fr"),
+      localizeSourceType("dataset", "fr"),
+      localizeSourceType("manual", "fr"),
+    ];
+    for (const v of frValues) {
+      expect(frForbidden, `English term leaked in FR UI helper: ${v}`).not.toContain(v);
+    }
+    expect(localizeModuleName("retail", "fr")).toBe("Intelligence d'entreprise");
+    expect(localizeStatus("active", "fr")).toBe("Actif");
+    expect(localizeLeaveType("vacation", "fr")).toBe("Congés payés");
+    expect(localizeSourceType("dataset", "fr")).toBe("Jeu de données");
+    expect(localizeSourceType("manual", "fr")).toBe("Saisie manuelle");
+  });
 });

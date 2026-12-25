@@ -43,7 +43,7 @@ export function SectorEmptyGuidance({ profile, locale }: { profile: SectorGuidan
       {modules.length > 0 && (
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">{copy.recommendedModules}</h3>
-          <p className="text-xs text-slate-600 dark:text-slate-300">{modules.map(moduleDisplayName).join(" · ")}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">{modules.map((key) => moduleDisplayName(key, locale)).join(" · ")}</p>
         </div>
       )}
     </section>

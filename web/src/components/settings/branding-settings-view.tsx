@@ -121,6 +121,8 @@ export function BrandingSettingsView() {
       await persistDesign(next);
     } catch (err: any) {
       setErrorMessage(err.message || "Erreur de téléversement");
+    } finally {
+      e.target.value = "";
     }
   };
 

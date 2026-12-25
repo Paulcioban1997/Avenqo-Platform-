@@ -783,7 +783,7 @@ class OnboardingService:
             "accent_color": stored_design.get("accent_color") or default_theme.accent_color,
             "mode": stored_design.get("mode") or draft.get("theme_mode") or default_theme.mode,
             "background_style": stored_design.get("background_style") or default_theme.background_style,
-            "company_logo_url": stored_design.get("company_logo_url") or draft.get("company_logo_url") or "",
+            "company_logo_url": stored_design.get("company_logo_url") or draft.get("company_logo_url") or (company.logo_url if company and company.logo_url else ""),
             "company_emblem_url": stored_design.get("company_emblem_url") or "",
             "logo_placement": stored_design.get("logo_placement") or "both",
             "display_name": stored_design.get("display_name") or (company.name if company else ""),
@@ -832,6 +832,10 @@ class OnboardingService:
         draft["brand_color"] = design_data["primary_color"]
         draft["theme_mode"] = design_data["mode"]
         draft["company_logo_url"] = design_data["company_logo_url"]
+
+        if company is not None:
+            new_logo = design_data.get("company_logo_url")
+            company.logo_url = str(new_logo).strip() or None if isinstance(new_logo, str) else None
 
         record.draft_payload = draft
         self._session.commit()
