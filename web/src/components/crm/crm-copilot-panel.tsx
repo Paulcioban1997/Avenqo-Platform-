@@ -326,11 +326,45 @@ export function CRMCopilotPanel({
           ? `Aucun rappel n’a été envoyé. Cette entreprise a ${count} automatisation(s), dont ${active} active(s).`
           : `No reminder was sent. This company has ${count} automation(s), ${active} active.`;
       } else {
-        const response = await apiFetch("/api/v1/crm/kpis", { headers });
-        const kpis = await response.json() as { active_clients?: number; appointments_this_month?: number; total_revenue_generated?: number; currency?: string };
-        content = french
-          ? `Indicateurs CRM de cette entreprise : ${kpis.active_clients ?? 0} clients actifs, ${kpis.appointments_this_month ?? 0} rendez-vous ce mois, ${attendanceLabel(kpis, locale)} Revenus : ${kpis.total_revenue_generated ?? 0} ${kpis.currency || "CAD"}.`
-          : `This company’s CRM figures: ${kpis.active_clients ?? 0} active clients, ${kpis.appointments_this_month ?? 0} appointments this month, ${attendanceLabel(kpis, locale)} Revenue: ${kpis.total_revenue_generated ?? 0} ${kpis.currency || "CAD"}.`;
+        // Real AVENQO Central AI report grounded in authorized CRM context (never a static KPI echo)
+        let convId = conversationId;
+        if (!convId) {
+          const convRes = await apiFetch("/api/v1/ai/chat/conversations", {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ title: french ? "Rapport CRM IA" : "CRM AI Report", locale }),
+          });
+          if (convRes.ok) {
+            const convData = (await convRes.json()) as { id?: string };
+            convId = convData.id ? String(convData.id) : null;
+            if (convId) setConversationId(convId);
+          }
+        }
+        if (convId) {
+          const aiPrompt = french
+            ? "Génère un véritable rapport CRM synthétique et actionnable à partir de nos données autorisées (clients, rendez-vous, taux de présence, relances prioritaires et prochaines actions recommandées). Ne te limite pas à répéter les chiffres."
+            : "Generate an actionable CRM executive report grounded in our authorized data (clients, appointments, attendance, priority follow-ups, and recommended next actions). Do not merely echo raw KPIs.";
+          const aiRes = await apiFetch(`/api/v1/ai/central/conversations/${encodeURIComponent(convId)}/messages`, {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+            body: JSON.stringify({ content: aiPrompt, locale, page_context: "/crm" }),
+          });
+          if (aiRes.ok) {
+            const aiData = (await aiRes.json()) as { answer?: string };
+            window.dispatchEvent(new Event("avenqo:ai-credits-updated"));
+            if (typeof aiData.answer === "string" && aiData.answer.trim()) {
+              content = aiData.answer.trim();
+            } else {
+              content = errorPrompt;
+            }
+          } else {
+            content = french
+              ? "L'assistant IA est temporairement indisponible pour générer ce rapport complet. Réessayez dans un instant."
+              : "The AI assistant is temporarily unavailable to generate this report. Please retry shortly.";
+          }
+        } else {
+          content = errorPrompt;
+        }
       }
       appendMessage("copilot", content);
     } catch {

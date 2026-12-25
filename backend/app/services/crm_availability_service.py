@@ -287,6 +287,28 @@ class CRMAvailabilityService:
         windows = self._windows(company_id, start.astimezone(self._zone(company_id)).date(), employee_id)
         if not any(padded_start >= opened and padded_end <= closed for opened, closed in windows):
             return True, "OUTSIDE_WORKING_HOURS"
+        # Block booking if the assigned employee has an approved HR leave overlapping the appointment date
+        if employee_id is not None:
+            try:
+                from backend.app.models.crm import CRMEmployee
+                from backend.app.models.workspace import EmployeeLeave
+                emp = self._session.get(CRMEmployee, employee_id)
+                linked_user_id = getattr(emp, "user_id", None) if emp else None
+                if linked_user_id is not None:
+                    local_day = start.astimezone(self._zone(company_id)).date()
+                    leave_hit = self._session.scalars(
+                        select(EmployeeLeave.id).where(
+                            EmployeeLeave.company_id == company_id,
+                            EmployeeLeave.user_id == linked_user_id,
+                            EmployeeLeave.status == "approved",
+                            EmployeeLeave.start_date <= local_day,
+                            EmployeeLeave.end_date >= local_day,
+                        ).limit(1)
+                    ).first()
+                    if leave_hit is not None:
+                        return True, "EMPLOYEE_ON_APPROVED_LEAVE"
+            except Exception:
+                pass
         return await self.check_combined_conflict(company_id, padded_start, padded_end, employee_id, exclude_appointment_id)
 
     async def check_availability(self, company_id: UUID, start_time: datetime, duration_minutes: int = 60,
