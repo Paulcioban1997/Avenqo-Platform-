@@ -1,4 +1,4 @@
-"""Alembic 0109/0110 (PMC metrics) on SQLite: additive, idempotent, data kept on downgrade."""
+﻿"""Alembic 0109/0110 (PMC metrics) on SQLite: additive, idempotent, data kept on downgrade."""
 from pathlib import Path
 
 import pytest
@@ -29,9 +29,10 @@ def test_0109_and_0110_extend_the_single_linear_chain():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0124_phase7_workforce_tasks_and_skills"]
+    assert script.get_heads() == ["0125_phase8_worldwide_catalogs_and_trial_lifecycle"]
     chain = [r.revision for r in script.walk_revisions(base="0108_platform_statistics_provenance", head="heads")]
-    assert chain[:17] == [
+    assert chain[:18] == [
+        "0125_phase8_worldwide_catalogs_and_trial_lifecycle",
         "0124_phase7_workforce_tasks_and_skills",
         "0123_phase5b_whitelabel_receipts_document_vault",
         "0122_phase5a_enterprise_config_my_day",
@@ -80,7 +81,7 @@ def test_downgrade_is_non_destructive_and_reupgrade_is_idempotent(sqlite_config)
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0124_phase7_workforce_tasks_and_skills"
+            "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
         )
 
 

@@ -1,0 +1,395 @@
+"""Exact second-accurate Free Trial & Subscription Lifecycle Engine (Phase 8).
+
+SEPARATION OF PERIODS:
+1. Free trial: starts ONLY when Step 9 of onboarding completes (NOT account creation,
+   email verification, or plan selection). Activation day is offered in addition to the
+   7 following calendar days in the company's fixed reference IANA timezone, ending at
+   23:59:59 local (technical exclusive cutoff = next day 00:00:00 local stored in UTC).
+2. Grace period: 7 calendar days starting immediately at midnight local after trial ends.
+   Read-only + document downloads + Stripe subscription checkout allowed. Operational writes,
+   active connectors, automations, and billable AI are suspended.
+3. Paid subscription: starts ONLY upon verified signed Stripe webhook confirming payment.
+   Never activated by redirect alone, never counts trial tenants in Super Admin MRR/ARR.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.app.models.billing import BillingAccount
+from backend.app.models.company import Company
+from backend.app.models.platform_notification import PlatformNotification
+
+# Canonical lifecycle states
+ONBOARDING_IN_PROGRESS = "ONBOARDING_IN_PROGRESS"
+TRIAL_ACTIVE = "TRIAL_ACTIVE"
+TRIAL_GRACE_PERIOD = "TRIAL_GRACE_PERIOD"
+PAYMENT_PENDING = "PAYMENT_PENDING"
+SUBSCRIPTION_ACTIVE = "SUBSCRIPTION_ACTIVE"
+SUBSCRIPTION_PAST_DUE = "SUBSCRIPTION_PAST_DUE"
+ACCESS_EXPIRED = "ACCESS_EXPIRED"
+SUBSCRIPTION_CANCELLED = "SUBSCRIPTION_CANCELLED"
+
+TRIAL_REMINDER_HOURS = 96
+TRIAL_FULL_CALENDAR_DAYS = 7
+GRACE_CALENDAR_DAYS = 7
+
+
+def resolve_tz(tz_name: str | None) -> tuple[ZoneInfo, str]:
+    candidate = (tz_name or "UTC").strip() or "UTC"
+    try:
+        return ZoneInfo(candidate), candidate
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        return ZoneInfo("UTC"), "UTC"
+
+
+def ensure_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _local_midnight_utc(local_day: date, tz: ZoneInfo) -> datetime:
+    """DST-safe conversion of local 00:00:00 on `local_day` to UTC."""
+    return datetime(local_day.year, local_day.month, local_day.day, 0, 0, 0, tzinfo=tz).astimezone(timezone.utc)
+
+
+@dataclass(frozen=True, slots=True)
+class TrialSchedule:
+    activated_at_utc: datetime
+    reference_timezone: str
+    reminder_at_utc: datetime
+    trial_ends_at_utc: datetime
+    trial_cutoff_exclusive_utc: datetime
+    grace_started_at_utc: datetime
+    grace_ends_at_utc: datetime
+    grace_cutoff_exclusive_utc: datetime
+
+
+def compute_trial_schedule(activated_at_utc: datetime, tz_name: str | None) -> TrialSchedule:
+    """Compute exact second-accurate UTC timestamps for the 7-day trial + 7-day grace cycle.
+
+    Example (America/Toronto):
+      activated_at:            2027-01-10 14:32:18 EST
+      reminder_at (+96h):      2027-01-14 14:32:18 EST
+      trial_ends_at:           2027-01-17 23:59:59 EST
+      trial_cutoff_exclusive:  2027-01-18 00:00:00 EST  (= grace_started_at)
+      grace_ends_at:           2027-01-24 23:59:59 EST
+      grace_cutoff_exclusive:  2027-01-25 00:00:00 EST  (= access_expired_at if unpaid)
+    """
+    act_utc = ensure_utc(activated_at_utc) or datetime.now(timezone.utc)
+    # Truncate microseconds so timestamps are cleanly reproducible to the second
+    act_utc = act_utc.replace(microsecond=0)
+    tz, canonical_tz = resolve_tz(tz_name)
+    local_act_date = act_utc.astimezone(tz).date()
+
+    # Day 0 = activation day (partial, offered free); Days 1..7 = 7 full calendar days
+    trial_cutoff_day = local_act_date + timedelta(days=TRIAL_FULL_CALENDAR_DAYS + 1)
+    trial_cutoff_utc = _local_midnight_utc(trial_cutoff_day, tz)
+    trial_ends_utc = trial_cutoff_utc - timedelta(seconds=1)
+
+    grace_cutoff_day = trial_cutoff_day + timedelta(days=GRACE_CALENDAR_DAYS)
+    grace_cutoff_utc = _local_midnight_utc(grace_cutoff_day, tz)
+    grace_ends_utc = grace_cutoff_utc - timedelta(seconds=1)
+
+    return TrialSchedule(
+        activated_at_utc=act_utc,
+        reference_timezone=canonical_tz,
+        reminder_at_utc=act_utc + timedelta(hours=TRIAL_REMINDER_HOURS),
+        trial_ends_at_utc=trial_ends_utc,
+        trial_cutoff_exclusive_utc=trial_cutoff_utc,
+        grace_started_at_utc=trial_cutoff_utc,
+        grace_ends_at_utc=grace_ends_utc,
+        grace_cutoff_exclusive_utc=grace_cutoff_utc,
+    )
+
+
+def evaluate_lifecycle_state(account: BillingAccount, now_utc: datetime) -> str:
+    """Deterministically compute the real lifecycle state at `now_utc`."""
+    now = ensure_utc(now_utc) or datetime.now(timezone.utc)
+    stripe_status = str(account.status or "").strip().lower()
+
+    # Paid Stripe subscription takes precedence (never confuse with trial grace)
+    if account.stripe_subscription_id and stripe_status == "active":
+        return SUBSCRIPTION_ACTIVE
+    if account.stripe_subscription_id and stripe_status == "past_due":
+        return SUBSCRIPTION_PAST_DUE
+    if account.subscription_cancelled_at is not None and not account.stripe_subscription_id:
+        if account.lifecycle_state == SUBSCRIPTION_CANCELLED:
+            return SUBSCRIPTION_CANCELLED
+
+    # Legacy active account without stripe_subscription_id
+    if stripe_status == "active" and account.first_payment_confirmed_at is not None:
+        return SUBSCRIPTION_ACTIVE
+    if account.lifecycle_state == SUBSCRIPTION_ACTIVE and stripe_status == "active":
+        return SUBSCRIPTION_ACTIVE
+
+    trial_start = ensure_utc(account.trial_started_at)
+    if trial_start is None:
+        return account.lifecycle_state or ONBOARDING_IN_PROGRESS
+
+    trial_cutoff = ensure_utc(account.trial_cutoff_exclusive_at)
+    grace_cutoff = ensure_utc(account.grace_cutoff_exclusive_at)
+    if trial_cutoff is None or grace_cutoff is None:
+        sched = compute_trial_schedule(trial_start, account.trial_timezone)
+        trial_cutoff = trial_cutoff or sched.trial_cutoff_exclusive_utc
+        grace_cutoff = grace_cutoff or sched.grace_cutoff_exclusive_utc
+
+    if now < trial_cutoff:
+        return TRIAL_ACTIVE
+    if now < grace_cutoff:
+        return TRIAL_GRACE_PERIOD
+    return ACCESS_EXPIRED
+
+
+def is_counted_in_paid_mrr(account: BillingAccount) -> bool:
+    """Trial, grace, and expired tenants MUST NEVER count in Super Admin MRR/ARR or paid counts."""
+    if not account.stripe_subscription_id:
+        return False
+    return str(account.status or "").strip().lower() == "active"
+
+
+def format_local_ts(dt: datetime | None, tz_name: str | None) -> str | None:
+    utc_dt = ensure_utc(dt)
+    if utc_dt is None:
+        return None
+    tz, _ = resolve_tz(tz_name)
+    return utc_dt.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S")
+
+
+class TrialLifecycleService:
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def get_or_create_account(self, company_id: UUID) -> BillingAccount:
+        account = self._db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        if account is None:
+            company = self._db.get(Company, company_id)
+            account = BillingAccount(
+                company_id=company_id,
+                plan_code=(company.subscription_plan if company else "base") or "base",
+                status="inactive",
+                lifecycle_state=ONBOARDING_IN_PROGRESS,
+            )
+            self._db.add(account)
+            self._db.flush()
+        return account
+
+    def activate_trial_idempotent(
+        self,
+        company_id: UUID,
+        *,
+        activated_at_utc: datetime | None = None,
+        plan_code: str | None = None,
+        tz_name: str | None = None,
+    ) -> BillingAccount:
+        """Start the 7-day free trial EXACTLY ONCE when onboarding Step 9 completes.
+
+        IDEMPOTENT: Never resets or extends dates on refresh, re-login, profile/timezone
+        edit, or Railway restart.
+        """
+        account = self.get_or_create_account(company_id)
+        if account.onboarding_completed_at is not None or account.trial_started_at is not None:
+            return account
+
+        company = self._db.get(Company, company_id)
+        ref_tz = tz_name or (company.timezone if company else "UTC") or "UTC"
+        now = ensure_utc(activated_at_utc) or datetime.now(timezone.utc)
+        sched = compute_trial_schedule(now, ref_tz)
+
+        if plan_code:
+            account.plan_code = plan_code
+        account.status = "trialing"
+        account.lifecycle_state = TRIAL_ACTIVE
+        account.onboarding_completed_at = sched.activated_at_utc
+        account.trial_started_at = sched.activated_at_utc
+        account.trial_timezone = sched.reference_timezone
+        account.trial_reminder_at = sched.reminder_at_utc
+        account.trial_ends_at = sched.trial_ends_at_utc
+        account.trial_cutoff_exclusive_at = sched.trial_cutoff_exclusive_utc
+        account.grace_started_at = sched.grace_started_at_utc
+        account.grace_ends_at = sched.grace_ends_at_utc
+        account.grace_cutoff_exclusive_at = sched.grace_cutoff_exclusive_utc
+        account.current_period_end = sched.trial_ends_at_utc
+        account.trial_notifications_json = dict(account.trial_notifications_json or {})
+        self._db.commit()
+        return account
+
+    def sync_state(
+        self,
+        company_id: UUID,
+        *,
+        now_utc: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate current state, transition idempotently, and compute eligible pop-up."""
+        now = ensure_utc(now_utc) or datetime.now(timezone.utc)
+        account = self.get_or_create_account(company_id)
+        state = evaluate_lifecycle_state(account, now)
+        notifs = dict(account.trial_notifications_json or {})
+        changed = False
+
+        if account.lifecycle_state != state:
+            account.lifecycle_state = state
+            changed = True
+            if state == TRIAL_GRACE_PERIOD and account.status == "trialing":
+                account.status = "trial_grace_period"
+            elif state == ACCESS_EXPIRED:
+                if account.access_expired_at is None:
+                    account.access_expired_at = ensure_utc(account.grace_cutoff_exclusive_at) or now
+                if not account.stripe_subscription_id:
+                    # Honest local closure — never claim to cancel a non-existent Stripe subscription
+                    account.status = "expired"
+                self._record_notification_once(notifs, "expired_notice", now)
+                changed = True
+
+        # Ensure legacy trial rows always have exact computed boundaries in memory
+        tz_name = account.trial_timezone or "UTC"
+        tz, canonical_tz = resolve_tz(tz_name)
+        trial_start = ensure_utc(account.trial_started_at)
+        sched = compute_trial_schedule(trial_start, canonical_tz) if trial_start else None
+
+        reminder_at = ensure_utc(account.trial_reminder_at) or (sched.reminder_at_utc if sched else None)
+        trial_ends_at = ensure_utc(account.trial_ends_at) or (sched.trial_ends_at_utc if sched else None)
+        trial_cutoff = ensure_utc(account.trial_cutoff_exclusive_at) or (sched.trial_cutoff_exclusive_utc if sched else None)
+        grace_started_at = ensure_utc(account.grace_started_at) or (sched.grace_started_at_utc if sched else None)
+        grace_ends_at = ensure_utc(account.grace_ends_at) or (sched.grace_ends_at_utc if sched else None)
+        grace_cutoff = ensure_utc(account.grace_cutoff_exclusive_at) or (sched.grace_cutoff_exclusive_utc if sched else None)
+
+        active_popup: str | None = None
+        if state == TRIAL_ACTIVE and trial_start and reminder_at and trial_ends_at and trial_cutoff:
+            local_now_date = now.astimezone(tz).date()
+            local_end_date = trial_ends_at.astimezone(tz).date()
+            if local_now_date == local_end_date:
+                if not notifs.get("last_day_dismissed_at"):
+                    active_popup = "last_day"
+                    if self._record_notification_once(notifs, "last_day_notified", now):
+                        changed = True
+            elif now >= reminder_at:
+                if not notifs.get("reminder_96h_dismissed_at"):
+                    active_popup = "reminder_96h"
+                    if self._record_notification_once(notifs, "reminder_96h_notified", now):
+                        changed = True
+        elif state == TRIAL_GRACE_PERIOD:
+            if not notifs.get("grace_dismissed_today") == now.astimezone(tz).date().isoformat():
+                active_popup = "grace_period"
+            if self._record_notification_once(notifs, "grace_notified", now):
+                changed = True
+
+        if changed:
+            account.trial_notifications_json = notifs
+            self._db.commit()
+
+        # Compute days remaining cleanly for UI pop-ups
+        grace_days_remaining = 0
+        if state == TRIAL_GRACE_PERIOD and grace_cutoff is not None:
+            secs = max(0, (grace_cutoff - now).total_seconds())
+            grace_days_remaining = max(1, int((secs + 86399) // 86400))
+
+        trial_days_elapsed = 0
+        if state == TRIAL_ACTIVE and trial_start is not None:
+            trial_days_elapsed = min(7, max(0, int((now - trial_start).total_seconds() // 86400)))
+
+        return {
+            "company_id": str(company_id),
+            "lifecycle_state": state,
+            "stripe_status": account.status,
+            "plan_code": account.plan_code,
+            "reference_timezone": canonical_tz,
+            "onboarding_completed_at": ensure_utc(account.onboarding_completed_at).isoformat() if account.onboarding_completed_at else None,
+            "trial_started_at": trial_start.isoformat() if trial_start else None,
+            "trial_reminder_at": reminder_at.isoformat() if reminder_at else None,
+            "trial_ends_at": trial_ends_at.isoformat() if trial_ends_at else None,
+            "trial_cutoff_exclusive_at": trial_cutoff.isoformat() if trial_cutoff else None,
+            "grace_started_at": grace_started_at.isoformat() if grace_started_at else None,
+            "grace_ends_at": grace_ends_at.isoformat() if grace_ends_at else None,
+            "grace_cutoff_exclusive_at": grace_cutoff.isoformat() if grace_cutoff else None,
+            "access_expired_at": ensure_utc(account.access_expired_at).isoformat() if account.access_expired_at else None,
+            "subscription_started_at": ensure_utc(account.subscription_started_at).isoformat() if account.subscription_started_at else None,
+            "first_payment_confirmed_at": ensure_utc(account.first_payment_confirmed_at).isoformat() if account.first_payment_confirmed_at else None,
+            "billing_period_start": ensure_utc(account.billing_period_start).isoformat() if account.billing_period_start else None,
+            "billing_period_end": ensure_utc(account.billing_period_end).isoformat() if account.billing_period_end else None,
+            "next_renewal_at": ensure_utc(account.next_renewal_at).isoformat() if account.next_renewal_at else None,
+            "subscription_cancelled_at": ensure_utc(account.subscription_cancelled_at).isoformat() if account.subscription_cancelled_at else None,
+            "display_local": {
+                "activation": format_local_ts(account.onboarding_completed_at or trial_start, canonical_tz),
+                "reminder_96h": format_local_ts(reminder_at, canonical_tz),
+                "trial_ends": format_local_ts(trial_ends_at, canonical_tz),
+                "grace_started": format_local_ts(grace_started_at, canonical_tz),
+                "grace_ends": format_local_ts(grace_ends_at, canonical_tz),
+                "access_expires": format_local_ts(grace_cutoff, canonical_tz),
+                "next_renewal": format_local_ts(account.next_renewal_at, canonical_tz),
+            },
+            "active_popup": active_popup,
+            "trial_days_elapsed": trial_days_elapsed,
+            "grace_days_remaining": grace_days_remaining,
+            "read_only_mode": state == TRIAL_GRACE_PERIOD,
+            "operational_access_allowed": state in {TRIAL_ACTIVE, SUBSCRIPTION_ACTIVE, SUBSCRIPTION_PAST_DUE, ONBOARDING_IN_PROGRESS},
+            "ai_allowed": state in {TRIAL_ACTIVE, SUBSCRIPTION_ACTIVE},
+            "connectors_allowed": state in {TRIAL_ACTIVE, SUBSCRIPTION_ACTIVE},
+            "has_stripe_subscription": bool(account.stripe_subscription_id),
+            "counted_in_mrr": is_counted_in_paid_mrr(account),
+            "data_deleted_on_expiration": False,
+        }
+
+    def acknowledge_popup(self, company_id: UUID, popup_type: str, *, now_utc: datetime | None = None) -> dict[str, Any]:
+        now = ensure_utc(now_utc) or datetime.now(timezone.utc)
+        account = self.get_or_create_account(company_id)
+        notifs = dict(account.trial_notifications_json or {})
+        _, tz_name = resolve_tz(account.trial_timezone)
+        tz = ZoneInfo(tz_name)
+        if popup_type == "reminder_96h":
+            notifs["reminder_96h_dismissed_at"] = now.isoformat()
+        elif popup_type == "last_day":
+            notifs["last_day_dismissed_at"] = now.isoformat()
+        elif popup_type == "grace_period":
+            notifs["grace_dismissed_today"] = now.astimezone(tz).date().isoformat()
+        account.trial_notifications_json = notifs
+        self._db.commit()
+        return self.sync_state(company_id, now_utc=now)
+
+    def confirm_paid_subscription(
+        self,
+        company_id: UUID,
+        *,
+        stripe_subscription_id: str,
+        confirmed_at_utc: datetime,
+        period_start_utc: datetime | None = None,
+        period_end_utc: datetime | None = None,
+        plan_code: str | None = None,
+    ) -> BillingAccount:
+        """Transition to SUBSCRIPTION_ACTIVE ONLY after verified signed Stripe webhook."""
+        account = self.get_or_create_account(company_id)
+        confirmed = ensure_utc(confirmed_at_utc) or datetime.now(timezone.utc)
+        account.stripe_subscription_id = stripe_subscription_id
+        account.status = "active"
+        account.lifecycle_state = SUBSCRIPTION_ACTIVE
+        if plan_code:
+            account.plan_code = plan_code
+        if account.first_payment_confirmed_at is None:
+            account.first_payment_confirmed_at = confirmed
+        if account.subscription_started_at is None:
+            account.subscription_started_at = ensure_utc(period_start_utc) or confirmed
+        if period_start_utc is not None:
+            account.billing_period_start = ensure_utc(period_start_utc)
+        if period_end_utc is not None:
+            end_utc = ensure_utc(period_end_utc)
+            account.billing_period_end = end_utc
+            account.next_renewal_at = end_utc
+            account.current_period_end = end_utc
+        self._db.commit()
+        return account
+
+    def _record_notification_once(self, notifs: dict[str, Any], key: str, now_utc: datetime) -> bool:
+        if notifs.get(key):
+            return False
+        notifs[key] = now_utc.isoformat()
+        return True

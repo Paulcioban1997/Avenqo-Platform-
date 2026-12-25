@@ -607,6 +607,17 @@ export function PlatformConsole() {
       {loading && !data && <p role="status" className="mc-banner">{t("Chargement des données administratives vérifiées…", "Loading verified administrative data…")}</p>}
 
       {data && view === "mission" && (
+        <div className="mb-4 flex justify-end">
+          <a
+            href="/admin/sector-simulator"
+            className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/20"
+          >
+            <Globe2 size={14} />
+            {t("Simulateur sectoriel mondial", "Worldwide Sector Simulator")}
+          </a>
+        </div>
+      )}
+      {data && view === "mission" && (
         <MissionControlView
           data={data}
           notifications={notifications}

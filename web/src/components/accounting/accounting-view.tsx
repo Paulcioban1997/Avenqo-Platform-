@@ -582,12 +582,27 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
   const [forecast, setForecast] = useState<CashFlowForecast | null>(null);
 
-  // 4 Simple Tabs + Sub-views
+  const userRole = String(session?.identity?.user?.role ?? "").toLowerCase();
+  const isAccountantRole =
+    isPlatformAdmin ||
+    userRole === "accountant" ||
+    userPerms.includes("accounting:write") ||
+    userPerms.includes("accounting:ledger") ||
+    userPerms.includes("accounting:audit");
+
+  // 4 Simple Tabs + Sub-views (role-adapted automatically on one shared General Ledger)
   const [mainTab, setMainTab] = useState<MainTab>(initialTab ?? "overview");
-  const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">("entrepreneur");
+  const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">(
+    isAccountantRole ? "accountant" : "entrepreneur",
+  );
   useEffect(() => {
-    if (["ledger", "audit", "tax"].includes(mainTab)) setAccountingExperience("accountant");
-  }, [mainTab]);
+    setAccountingExperience(isAccountantRole ? "accountant" : "entrepreneur");
+  }, [isAccountantRole]);
+  useEffect(() => {
+    if (["ledger", "audit", "tax"].includes(mainTab) && isAccountantRole) {
+      setAccountingExperience("accountant");
+    }
+  }, [mainTab, isAccountantRole]);
   const [recordsView, setRecordsView] = useState<RecordsSubView>("transactions");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
@@ -2363,14 +2378,15 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 print:hidden" role="group" aria-label={isFr ? "Présentation comptable" : "Accounting presentation"}>
-        {(["entrepreneur", "accountant"] as const).map(experience => <button key={experience} type="button" aria-pressed={accountingExperience === experience} onClick={() => {
-          setAccountingExperience(experience);
-          if (experience === "entrepreneur") setMainTab("overview");
-        }} className={`rounded-xl border px-4 py-2 text-sm font-semibold ${accountingExperience === experience ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 dark:border-white/20"}`}>
-          {experience === "entrepreneur" ? (isFr ? "Mode Entrepreneur" : "Entrepreneur mode") : (isFr ? "Mode Comptable" : "Accountant mode")}
-        </button>)}
-        <span className="text-xs text-slate-500">{isFr ? "Un seul Grand Livre. Vos permissions restent applicables." : "One General Ledger. Your permissions still apply."}</span>
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/25 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-200">
+          {accountingExperience === "accountant"
+            ? (isFr ? "Espace comptable professionnel" : "Professional accounting workspace")
+            : (isFr ? "Vue financière dirigeant" : "Executive financial view")}
+        </span>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          {isFr ? "Un seul Grand Livre. Adapté automatiquement à votre rôle et vos permissions." : "One General Ledger. Automatically adapted to your role and permissions."}
+        </span>
       </div>
 
       {/* 2. Exact 4-Tab Bar + Right-Aligned "Personnaliser KPI" */}

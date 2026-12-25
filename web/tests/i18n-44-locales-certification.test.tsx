@@ -83,4 +83,31 @@ describe("Phase 7 Wave 4.1 — 44-language i18n certification", () => {
     const formatted = new Intl.NumberFormat("ro", { style: "currency", currency: "CAD" }).format(129.99);
     expect(formatted).toContain("CAD");
   });
+
+  it("translates account-settings and globalV3Text keys across non-FR/EN locales without English fallback", async () => {
+    const { globalV3Text } = await import("@/lib/i18n/global-v3-copy");
+    const sampleKeys: Array<[string, string]> = [
+      ["Mon profil", "My profile"],
+      ["Mon entreprise", "My company"],
+      ["Préférences", "Preferences"],
+      ["Intelligence artificielle", "Artificial intelligence"],
+      ["Confidentialité", "Privacy"],
+      ["Abonnement", "Subscription"],
+      ["Gestion du compte", "Account management"],
+      ["Logo de votre entreprise", "Company logo"],
+      ["Enregistrer le profil", "Save profile"],
+      ["Supprimer mon compte utilisateur", "Delete my user account"],
+    ];
+    // Legitimate identical cognates in European languages (e.g. Italian uses "Privacy" directly)
+    const allowedCognates = new Set(["it:Privacy", "nl:Privacy", "de:Preferences"]);
+    for (const loc of ["ro", "es", "de", "ar", "ja", "zh", "pt", "it", "nl", "hi", "am"]) {
+      for (const [fr, en] of sampleKeys) {
+        const translated = globalV3Text(loc, fr, en);
+        expect(translated.trim().length, `empty globalV3Text for ${loc}:${en}`).toBeGreaterThan(0);
+        if (!allowedCognates.has(`${loc}:${en}`)) {
+          expect(translated, `English fallback leaked in ${loc}:${en}`).not.toBe(en);
+        }
+      }
+    }
+  });
 });

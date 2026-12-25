@@ -1,4 +1,4 @@
-"""Test Alembic Migration 0085 on an isolated database copy (SQLite and PostgreSQL).
+﻿"""Test Alembic Migration 0085 on an isolated database copy (SQLite and PostgreSQL).
 
 Verifies:
 - Linear migration head integrity (only 1 head: 0085_reconcile_legacy_demo_stores).
@@ -62,7 +62,7 @@ def test_alembic_0085_linear_head():
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected 1 linear Alembic head, got {heads}"
-    assert heads[0] == "0124_phase7_workforce_tasks_and_skills"
+    assert heads[0] == "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
     rev = script.get_revision("0085_reconcile_legacy_demo_stores")
     assert rev.down_revision == "0084_commerce_demo_isolation"
 
