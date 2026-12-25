@@ -39,7 +39,7 @@ const MODULE_SLUGS = [
   "analytics",
   "marketing",
   "voice",
-  "workflow",
+  "hr",
   "media",
   "support",
   "chat",
@@ -133,20 +133,27 @@ export function LandingPage() {
           <motion.div className="section-heading split" {...fadeUp}><div><span className="section-kicker">{t.modulesSection.kicker}</span><h2>{t.modulesSection.title}</h2></div><p>{t.modulesSection.subtitle}</p></motion.div>
           <div className="module-grid">
             {t.modulesSection.items.map(({ name, description }, index) => {
-              const Icon = moduleIcons[index] ?? ShoppingBag;
               const slug = MODULE_SLUGS[index] ?? "retail";
+              const isHrReplacement = slug === "hr";
+              const Icon = moduleIcons[index] ?? ShoppingBag;
+              const title = isHrReplacement ? (isEn ? "Human Resources" : "Ressources humaines") : name;
+              const summary = isHrReplacement
+                ? (isEn
+                    ? "Employees, schedules, leave approvals, skills, and team tasks adapted to your sector."
+                    : "Employés, horaires, congés, compétences et tâches d'équipe adaptés à votre secteur.")
+                : description;
               return (
                 <motion.article
                   className="module-card"
-                  key={name}
+                  key={title}
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-60px" }}
                   transition={{ duration: 0.5, delay: (index % 3) * 0.08, ease: "easeOut" }}
                   whileHover={{ y: -6 }}
                 >
-                  <div className="module-icon"><Icon size={21} /></div><h3>{name}</h3><p>{description}</p>
-                  <Link href={`/modules/${slug}`} aria-label={`${t.modulesSection.discover} ${name}`}>{t.modulesSection.discover} <ArrowRight size={15} /></Link>
+                  <div className="module-icon"><Icon size={21} /></div><h3>{title}</h3><p>{summary}</p>
+                  <Link href={`/modules/${slug}`} aria-label={`${t.modulesSection.discover} ${title}`}>{t.modulesSection.discover} <ArrowRight size={15} /></Link>
                 </motion.article>
               );
             })}

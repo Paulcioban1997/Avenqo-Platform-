@@ -152,25 +152,26 @@ def refund_sale(
 
 @router.get("/sales/{sale_id}/pdf")
 def download_sale_pdf(
-    sale_id: UUID,
-    kind: str = Query(default="invoice_client", pattern="^(invoice_client|invoice_merchant|payment_slip_client|payment_slip_merchant)$"),
-    format: str = Query(default="thermal_80mm", pattern="^(thermal_58mm|thermal_80mm|a4)$"),
+    sale_id: str,
+    kind: str = Query(default="invoice_client", pattern="^(invoice_client|invoice_merchant|payment_slip_client|payment_slip_merchant|order_summary)$"),
+    format: str = Query(default="thermal_80mm", pattern="^(thermal_58mm|thermal_80mm|58mm|80mm|a4|letter)$"),
     payment_id: UUID | None = Query(default=None),
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> Response:
     apply_tenant_rls(db, identity.user.company_id)
+    normalized_format = {"80mm": "thermal_80mm", "58mm": "thermal_58mm"}.get(format, format)
     try:
-        pdf_bytes, filename, _ = CommercialReceiptsService(db).render_and_archive_pdf(
+        pdf_bytes, filename, _ = CommercialReceiptsService(db).render_and_archive_pdf_by_ref(
             company_id=identity.user.company_id,
-            sale_id=sale_id,
+            sale_ref=sale_id,
             document_kind=kind,
-            page_format=format,
+            page_format=normalized_format,
             payment_id=payment_id,
-            archive_to_vault=True,
+            archive_to_vault=not sale_id.startswith(("ds:", "tx:")),
             actor_user_id=identity.user.id,
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return Response(
         content=pdf_bytes,

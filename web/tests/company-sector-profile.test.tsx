@@ -105,11 +105,12 @@ describe("canonical company sector taxonomy", () => {
 });
 
 describe("company sector settings", () => {
-  it("hides the permanent sector selector once the company has declared a sector", async () => {
+  it("keeps the sector selector editable in Settings so owners can correct their declared sector", async () => {
     request.mockResolvedValueOnce(Response.json(profile()));
-    const { container } = render(<CompanySectorSettings />);
-    await waitFor(() => expect(request).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    render(<CompanySectorSettings />);
+    const select = await screen.findByLabelText(companySectorCopy("fr").primary);
+    expect(select).toHaveValue("retail");
+    expect(select).not.toBeDisabled();
   });
 
   it("lets the owner complete a missing sector without preselecting an inferred one", async () => {

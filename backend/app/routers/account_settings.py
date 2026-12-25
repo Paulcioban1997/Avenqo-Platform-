@@ -226,7 +226,7 @@ def get_account_settings(
             "industry": company.industry,
             "ai_analysis_mode": company.ai_analysis_mode,
             "status": str(getattr(company.status, "value", company.status)),
-            "company_logo_url": branding.get("company_logo_url") or "",
+            "company_logo_url": company.logo_url or branding.get("company_logo_url") or "",
             "company_emblem_url": branding.get("company_emblem_url") or "",
             "logo_placement": branding.get("logo_placement") or "both",
             "closure_request": closure_request,

@@ -194,6 +194,26 @@ def register(
 ) -> MessageResponse:
     """Crée atomiquement une organisation et son propriétaire."""
 
+    # Phase 8.2: enforce 18+ default policy server-side (cannot be bypassed by direct API)
+    from backend.app.services.age_eligibility_service import evaluate_age_from_birth_year, minor_exception_enabled
+    is_adult = bool(request.is_adult_18_plus)
+    if request.birth_year is not None:
+        try:
+            year_adult, _ = evaluate_age_from_birth_year(request.birth_year)
+            is_adult = is_adult and year_adult
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    if not is_adult:
+        detail = (
+            "AGE_ELIGIBILITY_REQUIRED: L'accès standard est réservé aux personnes de 18 ans et plus. "
+            + (
+                "Veuillez soumettre une demande d'exception entrepreneur mineur."
+                if minor_exception_enabled()
+                else "Le parcours exceptionnel pour mineurs est désactivé en attente de validation juridique et fournisseurs IA."
+            )
+        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
     try:
         _, _, verification_email_sent = service.register(request)
     except ConflictError as exc:
@@ -610,3 +630,42 @@ def reset_password(
             "Mot de passe modifié. Reconnectez-vous.",
         )
     )
+
+
+@router.get("/eligibility/policy")
+def get_age_eligibility_policy() -> dict[str, object]:
+    """Return the active 18+ default access policy and minor-exception flag."""
+    from backend.app.services.age_eligibility_service import (
+        MINOR_RESTRICTED_MODULES,
+        minor_exception_enabled,
+    )
+
+    return {
+        "minimum_standard_age": 18,
+        "minor_exception_enabled": minor_exception_enabled(),
+        "minor_ai_access_permitted": False,
+        "minor_restricted_modules": list(MINOR_RESTRICTED_MODULES),
+    }
+
+
+@router.post("/eligibility/minor-application", status_code=status.HTTP_201_CREATED)
+def submit_minor_eligibility_application(
+    payload: dict[str, object],
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Submit a minor entrepreneur exception application (feature-flagged OFF by default)."""
+    from backend.app.services.age_eligibility_service import AgeEligibilityService
+
+    try:
+        return AgeEligibilityService(db).submit_minor_application(
+            applicant_email=str(payload.get("email") or ""),
+            country_code=str(payload.get("country_code") or "CA"),
+            birth_year=int(str(payload.get("birth_year") or 0)),
+            business_registry_ref=str(payload.get("business_registry_ref") or ""),
+            guardian_name=str(payload.get("guardian_name") or "") or None,
+            guardian_email=str(payload.get("guardian_email") or "") or None,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc

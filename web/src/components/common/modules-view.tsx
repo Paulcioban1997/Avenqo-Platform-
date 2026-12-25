@@ -20,6 +20,7 @@ import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/lib/session-context";
 import { ModulesConnectionsTabs } from "@/components/common/modules-connections-tabs";
+import { localizeModuleCategory, localizeModuleDescription, localizeModuleName, localizeStatus } from "@/lib/i18n/status-labels";
 
 type ModuleRow = {
   key: string;
@@ -109,6 +110,8 @@ export function ModulesView() {
     const needle = query.trim().toLowerCase();
     return (data?.modules ?? [])
       .filter((item) => item.availability === "available")
+      // Retire commercial Workflow Automation from catalog for new activations; keep existing entitlements intact
+      .filter((item) => item.key !== "workflow" || item.active)
       .filter((item) => {
         if (category !== "all" && item.category !== category) return false;
         if (status === "active" && !item.active) return false;
@@ -119,7 +122,14 @@ export function ModulesView() {
   }, [data, query, category, status]);
 
   const categories = useMemo(
-    () => Array.from(new Set((data?.modules ?? []).filter((item) => item.availability === "available").map((item) => item.category))),
+    () =>
+      Array.from(
+        new Set(
+          (data?.modules ?? [])
+            .filter((item) => item.availability === "available" && (item.key !== "workflow" || item.active))
+            .map((item) => item.category),
+        ),
+      ),
     [data],
   );
 
@@ -228,7 +238,7 @@ export function ModulesView() {
           <option value="all">{fr ? "Toutes les catégories" : "All categories"}</option>
           {categories.map((item) => (
             <option key={item} value={item}>
-              {item}
+              {localizeModuleCategory(item, locale)}
             </option>
           ))}
         </select>
@@ -282,8 +292,8 @@ export function ModulesView() {
                       <Icon size={20} />
                     </div>
                     <div>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-white">{plainName(item.display_name)}</h2>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{item.category}</p>
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white">{localizeModuleName(item.key, locale, plainName(item.display_name))}</h2>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{localizeModuleCategory(item.category, locale)}</p>
                     </div>
                   </div>
                   <span
@@ -293,10 +303,10 @@ export function ModulesView() {
                         : "border border-slate-300/60 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-slate-300"
                     }`}
                   >
-                    {item.active ? (fr ? "Actif" : "Active") : fr ? "Disponible" : "Available"}
+                    {item.active ? localizeStatus("active", locale) : localizeStatus("available", locale)}
                   </span>
                 </div>
-                <p className="my-4 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{item.description}</p>
+                <p className="my-4 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{localizeModuleDescription(item.key, locale, item.description)}</p>
                 <div className="flex flex-wrap gap-2">
                   {item.active && PATHS[item.key] && (
                     <Link

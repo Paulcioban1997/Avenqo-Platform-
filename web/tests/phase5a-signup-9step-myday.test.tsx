@@ -55,6 +55,10 @@ describe("Phase 5A: 9-step signup wizard & My Day workspace", () => {
     render(<CosmicSignupWizard />);
     expect(screen.getByText(/Étape 1 sur 9/i)).toBeTruthy();
 
+    // Confirm 18+ age eligibility gate before Step 1
+    expect(screen.getByTestId("age-eligibility-gate")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+
     fireEvent.change(screen.getByLabelText("Prénom"), { target: { value: "Sophie" } });
     fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Roy" } });
     fireEvent.change(screen.getByLabelText("Courriel professionnel"), { target: { value: "sophie@example.com" } });

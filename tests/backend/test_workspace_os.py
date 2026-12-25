@@ -219,7 +219,48 @@ def test_media_refuses_without_provider(auth_environment, monkeypatch):
 
 def test_automation_idempotency_and_module_gate(auth_environment):
     client, factory, notifier = auth_environment
-    owner = _ready(client, factory, notifier, "auto@example.ca", "Auto Co", modules=("workflow",))
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from backend.app.models import CompanyModule, CompanyModuleStatus, Module
+    from backend.app.services.module_entitlement_service import ModuleUnavailable
+
+    owner = _ready(client, factory, notifier, "auto@example.ca", "Auto Co")
+    company_id = UUID(str(owner["company"]["id"]))
+    tenant = TenantContext(company_id)
+    with factory() as db:
+        service = ModuleEntitlementService(db)
+        # Phase 8.2: new commercial activations must fail; the historical
+        # entitlement and internal automation engine must continue to work.
+        with pytest.raises(ModuleUnavailable, match="retiré du catalogue"):
+            service.activate_module(tenant, "workflow")
+        assert "workflow" not in service.get_active_modules(tenant)
+
+        # Simulate an entitlement purchased before retirement, without
+        # bypassing the production activation guard.
+        module = db.scalar(select(Module).where(Module.code == "workflow"))
+        if module is None:
+            definition = BUSINESS_MODULES_BY_KEY["workflow"]
+            module = Module(
+                code=definition.key,
+                name=definition.display_name,
+                description=definition.description,
+            )
+            db.add(module)
+            db.flush()
+        entitlement = db.scalar(select(CompanyModule).where(
+            CompanyModule.company_id == company_id,
+            CompanyModule.module_id == module.id,
+        ))
+        if entitlement is None:
+            entitlement = CompanyModule(company_id=company_id, module_id=module.id)
+            db.add(entitlement)
+        entitlement.activated_at = datetime.now(timezone.utc)
+        entitlement.expires_at = None
+        entitlement.status = CompanyModuleStatus.ACTIVE
+        db.commit()
+        assert "workflow" in service.get_active_modules(tenant)
     created = client.post(
         "/api/v1/automations",
         headers=headers(owner),

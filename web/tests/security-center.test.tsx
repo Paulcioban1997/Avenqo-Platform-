@@ -35,9 +35,9 @@ it("unselected modules do not link to the operational module", async () => {
     ]
   })));
   render(<LocaleProvider><ModulesView /></LocaleProvider>);
-  await screen.findByRole("heading", { name: "Retail" });
+  await screen.findByRole("heading", { name: "Intelligence d'entreprise" });
   expect(screen.getAllByRole("link", { name: "Ouvrir" }).map(a => a.getAttribute("href"))).toEqual(["/crm", "/voice"]);
-  expect(screen.queryByRole("link", { name: "Retail" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Intelligence d'entreprise" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Retail/i })).not.toBeInTheDocument();
 });
 

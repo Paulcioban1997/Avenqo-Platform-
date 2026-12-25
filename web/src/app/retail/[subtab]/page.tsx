@@ -1,43 +1,22 @@
-import { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { AppShell } from "@/components/shell/app-shell";
-import { RetailIntelligenceView, RetailSubTab } from "@/components/retail/retail-intelligence-view";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Retail Intelligence & Data Cleaning | AVENQO",
-  description: "Pipeline universel de nettoyage de données par IA, prévision de demande et monitoring des stocks en temps réel.",
+const SUBTAB_TO_EI_TAB: Record<string, string> = {
+  overview: "overview",
+  sales: "sales",
+  products: "products",
+  customers: "customers",
+  inventory: "inventory",
+  forecasts: "forecasts",
+  anomalies: "anomalies",
+  recommendations: "recommendations",
 };
-
-const VALID_TABS: readonly RetailSubTab[] = [
-  "overview",
-  "sales",
-  "products",
-  "customers",
-  "inventory",
-  "anomalies",
-  "recommendations",
-];
-
-export function generateStaticParams() {
-  return VALID_TABS.map((subtab) => ({ subtab }));
-}
 
 interface RetailSubTabPageProps {
   params: Promise<{ subtab: string }> | { subtab: string };
 }
 
 export default async function RetailSubTabPage({ params }: RetailSubTabPageProps) {
-  const resolvedParams = await params;
-  const subtab = resolvedParams.subtab as RetailSubTab;
-
-  if (!VALID_TABS.includes(subtab)) {
-    notFound();
-  }
-
-  return (
-    <AppShell>
-      <RetailIntelligenceView defaultTab={subtab} />
-    </AppShell>
-  );
+  const resolved = await params;
+  const target = SUBTAB_TO_EI_TAB[resolved.subtab] ?? "overview";
+  redirect(`/enterprise-intelligence?tab=${encodeURIComponent(target)}`);
 }
-

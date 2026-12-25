@@ -583,12 +583,13 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   const [forecast, setForecast] = useState<CashFlowForecast | null>(null);
 
   const userRole = String(session?.identity?.user?.role ?? "").toLowerCase();
+  const userJobTitle = String((session?.identity?.user as { job_title?: string } | undefined)?.job_title ?? "").toLowerCase();
+  const isAccountantTitle = /\b(cpa|comptable|accountant|bookkeeper|auditeur|auditor|fiscaliste)\b/.test(userJobTitle);
   const isAccountantRole =
     isPlatformAdmin ||
     userRole === "accountant" ||
-    userPerms.includes("accounting:write") ||
-    userPerms.includes("accounting:ledger") ||
-    userPerms.includes("accounting:audit");
+    userPerms.includes("accounting:cpa_workspace") ||
+    (userRole !== "owner" && isAccountantTitle && userPerms.includes("accounting:write"));
 
   // 4 Simple Tabs + Sub-views (role-adapted automatically on one shared General Ledger)
   const [mainTab, setMainTab] = useState<MainTab>(initialTab ?? "overview");

@@ -53,6 +53,7 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
   const [revenueData, setRevenueData] = useState<any>(null);
   const [contractsData, setContractsData] = useState<any>(null);
   const [aiData, setAiData] = useState<any>(null);
+  const [aiFinData, setAiFinData] = useState<any>(null);
   const [connectorsData, setConnectorsData] = useState<any>(null);
   const [opsData, setOpsData] = useState<any>(null);
   const [securityData, setSecurityData] = useState<any>(null);
@@ -80,8 +81,12 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
         const res = await apiFetch(`/api/v1/ceo/contracts-queue`, { headers });
         if (res.ok) setContractsData(await res.json());
       } else if (activeTab === "ai") {
-        const res = await apiFetch(`/api/v1/ceo/ai-usage?range=${range}`, { headers });
+        const [res, finRes] = await Promise.all([
+          apiFetch(`/api/v1/ceo/ai-usage?range=${range}`, { headers }),
+          apiFetch(`/api/v1/ceo/ai-financial-intelligence?range=${range}`, { headers }),
+        ]);
         if (res.ok) setAiData(await res.json());
+        if (finRes.ok) setAiFinData(await finRes.json());
       } else if (activeTab === "connectors") {
         const res = await apiFetch(`/api/v1/ceo/connectors`, { headers });
         if (res.ok) setConnectorsData(await res.json());
@@ -542,6 +547,99 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
               <div className="text-xs text-slate-400 mt-1">Détection d'anomalies non validée</div>
             </div>
           </div>
+
+          {aiFinData && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                    {isFr ? "Dépenses réelles par fournisseur" : "Recorded spend by provider"}
+                  </h4>
+                  <div className="space-y-2 text-xs">
+                    {(aiFinData.by_provider ?? []).length === 0 ? (
+                      <p className="text-slate-400">{isFr ? "Aucune tentative enregistrée sur cette période." : "No recorded attempts in this period."}</p>
+                    ) : (
+                      aiFinData.by_provider.map((p: any) => (
+                        <div key={p.provider} className="flex items-center justify-between border-b border-slate-100 dark:border-white/5 pb-1.5">
+                          <span className="font-bold capitalize text-slate-800 dark:text-slate-200">{p.provider}</span>
+                          <span className="tabular-nums text-slate-600 dark:text-slate-300">
+                            ${Number(p.provider_cost_usd).toFixed(4)} USD · {p.credits_charged} crédits
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                    {isFr ? "Soldes globaux de crédits IA" : "Global AI credit balances"}
+                  </h4>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <span className="text-slate-400">{isFr ? "Consommés (mois)" : "Monthly used"}</span>
+                      <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums">
+                        {Number(aiFinData.credit_balances?.monthly_used_total ?? 0).toLocaleString()}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">{isFr ? "Réservés" : "Reserved"}</span>
+                      <div className="text-lg font-black text-amber-500 tabular-nums">
+                        {Number((aiFinData.credit_balances?.included_reserved_total ?? 0) + (aiFinData.credit_balances?.purchased_reserved_total ?? 0)).toLocaleString()}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">{isFr ? "Packs achetés restants" : "Purchased remaining"}</span>
+                      <div className="text-lg font-black text-cyan-500 tabular-nums">
+                        {Number(aiFinData.credit_balances?.purchased_remaining_total ?? 0).toLocaleString()}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">{isFr ? "Coût / crédit (USD)" : "Cost / credit (USD)"}</span>
+                      <div className="text-lg font-black text-emerald-500 tabular-nums">
+                        ${aiFinData.provider_cost_per_credit_usd}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm overflow-x-auto">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                  {isFr ? "Simulation de rentabilité — Consommation 100 % (pire cas)" : "Profitability simulation — 100% credit burn (worst case)"}
+                </h4>
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-left text-slate-400 border-b border-slate-200 dark:border-white/10">
+                      <th className="py-1.5 pr-3">{isFr ? "Entreprises" : "Companies"}</th>
+                      <th className="py-1.5 pr-3">{isFr ? "Revenus CAD" : "Revenue CAD"}</th>
+                      <th className="py-1.5 pr-3">{isFr ? "Coût IA CAD" : "AI cost CAD"}</th>
+                      <th className="py-1.5 pr-3">{isFr ? "% IA" : "AI %"}</th>
+                      <th className="py-1.5 pr-3">{isFr ? "Stripe CAD" : "Stripe CAD"}</th>
+                      <th className="py-1.5 pr-3">{isFr ? "Infra/S3 CAD" : "Infra/S3 CAD"}</th>
+                      <th className="py-1.5">{isFr ? "Marge contrib." : "Contrib. margin"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(aiFinData.scale_simulations_100pct_burn ?? []).map((row: any) => (
+                      <tr key={row.companies} className="border-b border-slate-100 dark:border-white/5 tabular-nums">
+                        <td className="py-1.5 pr-3 font-bold">{Number(row.companies).toLocaleString()}</td>
+                        <td className="py-1.5 pr-3">{Number(row.revenue_cad).toLocaleString()} $</td>
+                        <td className="py-1.5 pr-3">{Number(row.ai_cost_cad).toLocaleString()} $</td>
+                        <td className="py-1.5 pr-3 text-emerald-500 font-semibold">{row.ai_share_of_revenue_pct} %</td>
+                        <td className="py-1.5 pr-3">{Number(row.stripe_fees_cad).toLocaleString()} $</td>
+                        <td className="py-1.5 pr-3">{Number(row.infra_and_storage_cad).toLocaleString()} $</td>
+                        <td className="py-1.5 font-bold text-cyan-500">
+                          {Number(row.contribution_margin_cad).toLocaleString()} $ ({row.contribution_margin_pct} %)
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-[11px] text-slate-400">{aiFinData.profitability_note} {aiFinData.privacy_notice}</p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -169,7 +169,7 @@ export function SectorSection({ data }: { data: EnterpriseIntelligenceData }) {
             <div className="flex flex-wrap gap-2">
               {profile.recommended_modules.map((key) => (
                 <EiChip key={key} tone="blue">
-                  {moduleDisplayName(key)}
+                  {moduleDisplayName(key, locale)}
                 </EiChip>
               ))}
             </div>

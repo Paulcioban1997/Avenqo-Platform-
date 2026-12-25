@@ -20,6 +20,14 @@ def get_active_ai_membership(
     db: Session = Depends(get_db),
 ) -> CompanyMembership:
     require_business_identity(identity.user)
+    # Phase 8.2: hard server-side AI policy block for minor-restricted accounts
+    if bool(getattr(identity.user, "is_minor_restricted", False)) and bool(
+        getattr(identity.user, "minor_ai_blocked", True)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="MINOR_AI_POLICY_RESTRICTED: L'accès aux fonctionnalités IA est désactivé pour les comptes mineurs en attente de validation des fournisseurs.",
+        )
     membership = db.scalar(
         select(CompanyMembership).where(
             CompanyMembership.user_id == identity.user.id,

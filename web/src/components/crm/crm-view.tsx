@@ -294,15 +294,14 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
     year: "numeric",
   });
 
+  const isFr = locale.startsWith("fr");
   const navTabs = [
-    { id: "overview", label: t.crm.tabs.overview || "Aperçu", icon: LayoutDashboard },
-    { id: "clients", label: t.crm.tabs.clients || "Clients", icon: Users },
-    { id: "appointments", label: t.crm.tabs.appointments || "Rendez-vous", icon: CalendarIcon },
-    { id: "pipelines", label: t.crm.tabs.pipelines || "Pipelines & Deals", icon: TrendingUp },
-    { id: "automations", label: t.crm.tabs.automations || "Automatisations", icon: Zap },
-    { id: "campaigns", label: t.crm.tabs.campaigns || "Campagnes", icon: Megaphone },
-    { id: "reports", label: t.crm.tabs.reports || "Rapports", icon: BarChart3 },
-    { id: "connections", label: t.crm.tabs.connections || "Connexions", icon: Settings },
+    { id: "overview", label: isFr ? "Vue d'ensemble" : (t.crm.tabs.overview || "Overview"), icon: LayoutDashboard },
+    { id: "clients", label: isFr ? "Clients et contacts" : (t.crm.tabs.clients || "Clients & contacts"), icon: Users },
+    { id: "pipelines", label: isFr ? "Prospects et opportunités" : (t.crm.tabs.pipelines || "Leads & opportunities"), icon: TrendingUp },
+    { id: "appointments", label: isFr ? "Rendez-vous" : (t.crm.tabs.appointments || "Appointments"), icon: CalendarIcon },
+    { id: "automations", label: isFr ? "Communications et suivi" : "Communications & follow-up", icon: Zap },
+    { id: "reports", label: isFr ? "Rapports" : (t.crm.tabs.reports || "Reports"), icon: BarChart3 },
   ];
 
   if (loadError) return <RequestFailure error={loadError} retry={() => { void loadCRMData(); }} />;
@@ -343,6 +342,15 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
             >
               <Clock className="w-4 h-4 text-[#0076FF]" />
               <span className="hidden sm:inline">Horaires & Services</span>
+            </button>
+
+            <button
+              onClick={() => setCurrentTab("connections")}
+              className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+              title={isFr ? "Connexions calendrier & paramètres CRM" : "Calendar connections & CRM settings"}
+              aria-label={isFr ? "Connexions calendrier" : "Calendar connections"}
+            >
+              <Settings className="w-4 h-4" />
             </button>
 
             <button

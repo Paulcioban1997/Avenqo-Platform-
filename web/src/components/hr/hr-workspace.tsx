@@ -26,6 +26,7 @@ import { apiFetch, isModuleInactiveError } from "@/lib/api-request";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { localizeLeaveType, localizeStatus } from "@/lib/i18n/status-labels";
 import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
 
 interface HREmployeeItem {
@@ -807,7 +808,7 @@ export function HRWorkspace() {
                       <div className="flex items-center gap-2">
                         <strong className="text-xs text-white">{l.employee_name}</strong>
                         <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                          {l.leave_type}
+                          {localizeLeaveType(l.leave_type, locale)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400">
@@ -826,7 +827,7 @@ export function HRWorkspace() {
                             : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                         }`}
                       >
-                        {l.status === "approved" ? t("Approuvé", "Approved") : l.status === "rejected" ? t("Refusé", "Rejected") : t("En attente", "Pending")}
+                        {localizeStatus(l.status, locale)}
                       </span>
 
                       {l.status === "pending" && (

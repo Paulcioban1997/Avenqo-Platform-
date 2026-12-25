@@ -558,10 +558,69 @@ SECTOR_PROFILES: tuple[SectorProfile, ...] = (
 
 SECTOR_PROFILES_BY_ID = {profile.id: profile for profile in SECTOR_PROFILES}
 
+# Canonical aliases mapping COMPANY_SECTORS codes & engine_sector values
+# to their authoritative SECTOR_PROFILES entry (prevents silent fallback to other_custom).
+SECTOR_CODE_ALIASES: dict[str, str] = {
+    "retail": "retail_ecommerce",
+    "ecommerce": "retail_ecommerce",
+    "retail_commerce": "retail_ecommerce",
+    "commerce": "retail_ecommerce",
+    "wholesale": "retail_ecommerce",
+    "auto": "garage_auto",
+    "garage": "garage_auto",
+    "automotive": "garage_auto",
+    "medical": "health_clinic",
+    "health": "health_clinic",
+    "healthcare": "health_clinic",
+    "healthcare_services": "health_clinic",
+    "veterinary": "health_clinic",
+    "restaurant": "restaurant_cafe",
+    "food_service": "restaurant_cafe",
+    "restaurant_hospitality": "restaurant_cafe",
+    "hospitality": "hospitality_tourism",
+    "hotel": "hospitality_tourism",
+    "beauty": "hair_beauty",
+    "salon": "hair_beauty",
+    "wellness_beauty": "hair_beauty",
+    "fitness_gym": "hair_beauty",
+    "transport": "transport_logistics",
+    "delivery_courier": "transport_logistics",
+    "logistics": "transport_logistics",
+    "manufacturing": "manufacturing_distribution",
+    "manufacturing_industry": "manufacturing_distribution",
+    "agriculture": "manufacturing_distribution",
+    "accounting": "accounting_firms",
+    "finance": "professional_services",
+    "insurance": "professional_services",
+    "legal": "professional_services",
+    "consulting": "professional_services",
+    "hr_recruitment": "professional_services",
+    "cleaning_services": "service_companies",
+    "it_services": "service_companies",
+    "telecom": "service_companies",
+    "tech_saas": "service_companies",
+    "commercial_real_estate": "real_estate",
+    "property_management": "real_estate",
+    "nonprofit": "associations_nonprofit",
+    "public_services": "associations_nonprofit",
+    "events": "service_companies",
+    "pharmacy": "pharmacy",
+    "custom": "other_custom",
+    "other": "other_custom",
+}
+
+
+def resolve_sector_profile_id(sector_id: str | None) -> str:
+    """Resolve any short sector code, engine_sector, or profile id to a canonical profile id."""
+    norm = (sector_id or "").strip().lower()
+    if norm in SECTOR_PROFILES_BY_ID:
+        return norm
+    return SECTOR_CODE_ALIASES.get(norm, "other_custom")
+
 
 def get_sector_profile(sector_id: str) -> SectorProfile:
-    """Retrieve sector profile or fallback to other_custom."""
-    return SECTOR_PROFILES_BY_ID.get(sector_id, SECTOR_PROFILES_BY_ID["other_custom"])
+    """Retrieve sector profile via exact id or canonical alias, or fallback to other_custom."""
+    return SECTOR_PROFILES_BY_ID.get(resolve_sector_profile_id(sector_id), SECTOR_PROFILES_BY_ID["other_custom"])
 
 
 # ---------------------------------------------------------------------------
@@ -669,8 +728,13 @@ def build_sector_template(sector_code: str) -> dict[str, Any]:
     code = (sector_code or "custom").strip().lower()
     bp = get_sector_blueprint(code)
     sector_meta = next((s for s in COMPANY_SECTORS if s.code == code), None)
-    profile_id = sector_meta.engine_sector if sector_meta else "other_custom"
-    profile = get_sector_profile(code if code in SECTOR_PROFILES_BY_ID else profile_id)
+    resolved_from_code = resolve_sector_profile_id(code)
+    if resolved_from_code != "other_custom":
+        profile = get_sector_profile(resolved_from_code)
+    elif sector_meta:
+        profile = get_sector_profile(sector_meta.engine_sector)
+    else:
+        profile = SECTOR_PROFILES_BY_ID["other_custom"]
     subsectors = [
         {"code": sub.code, "label_fr": sub.labels.get("fr", sub.code), "label_en": sub.labels.get("en", sub.code)}
         for sub in COMPANY_SUBSECTORS

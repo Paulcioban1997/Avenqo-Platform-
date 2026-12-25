@@ -29,9 +29,11 @@ def test_0109_and_0110_extend_the_single_linear_chain():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0125_phase8_worldwide_catalogs_and_trial_lifecycle"]
+    assert script.get_heads() == ["0127_fix_phase82_force_rls"]
     chain = [r.revision for r in script.walk_revisions(base="0108_platform_statistics_provenance", head="heads")]
-    assert chain[:18] == [
+    assert chain == [
+        "0127_fix_phase82_force_rls",
+        "0126_phase82_eligibility_and_ai_budgets",
         "0125_phase8_worldwide_catalogs_and_trial_lifecycle",
         "0124_phase7_workforce_tasks_and_skills",
         "0123_phase5b_whitelabel_receipts_document_vault",
@@ -81,7 +83,7 @@ def test_downgrade_is_non_destructive_and_reupgrade_is_idempotent(sqlite_config)
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0125_phase8_worldwide_catalogs_and_trial_lifecycle"
+            "0127_fix_phase82_force_rls"
         )
 
 

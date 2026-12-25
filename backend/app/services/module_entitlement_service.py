@@ -133,6 +133,10 @@ class ModuleEntitlementService:
         state = self._state(tenant, module_key)
         if state == ModuleEntitlementState.ACTIVE:
             return self.summary(tenant)
+        if module_key == "workflow":
+            raise ModuleUnavailable(
+                "Le module commercial Automatisations est retiré du catalogue pour les nouvelles activations; le moteur reste intégré de façon transversale."
+            )
         if state == ModuleEntitlementState.LIMIT_REACHED:
             limit = self.get_module_limit(tenant)
             raise ModuleLimitReached(

@@ -257,7 +257,8 @@ class TrialLifecycleService:
                 changed = True
 
         # Ensure legacy trial rows always have exact computed boundaries in memory
-        tz_name = account.trial_timezone or "UTC"
+        company = self._db.get(Company, company_id)
+        tz_name = account.trial_timezone or (company.timezone if company else "UTC") or "UTC"
         tz, canonical_tz = resolve_tz(tz_name)
         trial_start = ensure_utc(account.trial_started_at)
         sched = compute_trial_schedule(trial_start, canonical_tz) if trial_start else None
@@ -268,6 +269,60 @@ class TrialLifecycleService:
         grace_started_at = ensure_utc(account.grace_started_at) or (sched.grace_started_at_utc if sched else None)
         grace_ends_at = ensure_utc(account.grace_ends_at) or (sched.grace_ends_at_utc if sched else None)
         grace_cutoff = ensure_utc(account.grace_cutoff_exclusive_at) or (sched.grace_cutoff_exclusive_utc if sched else None)
+
+        # Reconcile legacy active Stripe subscriptions against real BillingInvoice history (NEVER mutate acquired rights!)
+        first_paid_at = ensure_utc(account.first_payment_confirmed_at)
+        sub_started_at = ensure_utc(account.subscription_started_at)
+        next_renewal_at = ensure_utc(account.next_renewal_at)
+        last_payment_amount_cents: int | None = None
+        last_payment_currency: str | None = None
+        last_payment_at: datetime | None = None
+        price_schedule = str(getattr(account, "price_schedule", "current") or "current")
+        acquired_monthly_credits = getattr(account, "acquired_monthly_ai_credits", None)
+
+        if state in {SUBSCRIPTION_ACTIVE, SUBSCRIPTION_PAST_DUE} or (
+            account.stripe_subscription_id and str(account.status or "").lower() == "active"
+        ):
+            from backend.app.models.billing import BillingInvoice
+            paid_invoices = list(
+                self._db.scalars(
+                    select(BillingInvoice)
+                    .where(
+                        BillingInvoice.company_id == company_id,
+                        BillingInvoice.status == "paid",
+                    )
+                    .order_by(BillingInvoice.period_start.asc())
+                ).all()
+            )
+            if paid_invoices:
+                earliest = paid_invoices[0]
+                latest = paid_invoices[-1]
+                if first_paid_at is None:
+                    first_paid_at = ensure_utc(getattr(earliest, "period_start", None) or getattr(earliest, "created_at", None))
+                if sub_started_at is None:
+                    sub_started_at = ensure_utc(getattr(earliest, "period_start", None) or getattr(earliest, "created_at", None))
+                last_payment_amount_cents = int(getattr(latest, "amount_paid", 0) or 0)
+                last_payment_currency = str(getattr(latest, "currency", "cad") or "cad").upper()
+                last_payment_at = ensure_utc(getattr(latest, "period_start", None) or getattr(latest, "created_at", None))
+            elif first_paid_at is None and account.stripe_subscription_id:
+                first_paid_at = ensure_utc(getattr(account, "created_at", None))
+            if sub_started_at is None and account.stripe_subscription_id:
+                sub_started_at = first_paid_at or ensure_utc(getattr(account, "created_at", None))
+            if next_renewal_at is None:
+                next_renewal_at = ensure_utc(account.billing_period_end or account.current_period_end)
+
+        plan_key = (account.plan_code or "professional").strip().lower()
+        is_legacy = price_schedule.startswith("legacy")
+        if is_legacy and plan_key == "professional":
+            contractual_price_label = "49,99 $ CAD / mois (tarif acquis)"
+        elif is_legacy and plan_key == "base":
+            contractual_price_label = "29,99 $ CAD / mois (tarif acquis)"
+        elif plan_key == "base":
+            contractual_price_label = "39,99 $ CAD / mois"
+        elif plan_key == "enterprise":
+            contractual_price_label = "À partir de 249,99 $ CAD / mois"
+        else:
+            contractual_price_label = "89,99 $ CAD / mois"
 
         active_popup: str | None = None
         if state == TRIAL_ACTIVE and trial_start and reminder_at and trial_ends_at and trial_cutoff:
@@ -318,20 +373,27 @@ class TrialLifecycleService:
             "grace_ends_at": grace_ends_at.isoformat() if grace_ends_at else None,
             "grace_cutoff_exclusive_at": grace_cutoff.isoformat() if grace_cutoff else None,
             "access_expired_at": _iso_utc(account.access_expired_at),
-            "subscription_started_at": _iso_utc(account.subscription_started_at),
-            "first_payment_confirmed_at": _iso_utc(account.first_payment_confirmed_at),
+            "subscription_started_at": _iso_utc(sub_started_at),
+            "first_payment_confirmed_at": _iso_utc(first_paid_at),
             "billing_period_start": _iso_utc(account.billing_period_start),
-            "billing_period_end": _iso_utc(account.billing_period_end),
-            "next_renewal_at": _iso_utc(account.next_renewal_at),
+            "billing_period_end": _iso_utc(account.billing_period_end or account.current_period_end),
+            "next_renewal_at": _iso_utc(next_renewal_at),
             "subscription_cancelled_at": _iso_utc(account.subscription_cancelled_at),
+            "price_schedule": price_schedule,
+            "is_legacy_schedule": is_legacy,
+            "contractual_price_label": contractual_price_label,
+            "acquired_monthly_ai_credits": acquired_monthly_credits,
+            "last_payment_amount_cents": last_payment_amount_cents,
+            "last_payment_currency": last_payment_currency,
+            "last_payment_at": _iso_utc(last_payment_at),
             "display_local": {
-                "activation": format_local_ts(account.onboarding_completed_at or trial_start, canonical_tz),
+                "activation": format_local_ts(account.onboarding_completed_at or trial_start or sub_started_at, canonical_tz),
                 "reminder_96h": format_local_ts(reminder_at, canonical_tz),
                 "trial_ends": format_local_ts(trial_ends_at, canonical_tz),
                 "grace_started": format_local_ts(grace_started_at, canonical_tz),
                 "grace_ends": format_local_ts(grace_ends_at, canonical_tz),
                 "access_expires": format_local_ts(grace_cutoff, canonical_tz),
-                "next_renewal": format_local_ts(account.next_renewal_at, canonical_tz),
+                "next_renewal": format_local_ts(next_renewal_at, canonical_tz),
             },
             "active_popup": active_popup,
             "trial_days_elapsed": trial_days_elapsed,

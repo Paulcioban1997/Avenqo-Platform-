@@ -49,6 +49,15 @@ export function ForecastSection({
     />
   );
 
+  const lastHistoryLabel = history.length ? history[history.length - 1]?.label ?? "" : "";
+  const lastHistoryYearMatch = lastHistoryLabel.match(/\b(19|20)\d{2}\b/);
+  const lastHistoryYear = lastHistoryYearMatch ? Number(lastHistoryYearMatch[0]) : null;
+  const currentYear = new Date().getFullYear();
+  const isHistoricalLag = Boolean(
+    (forecast?.historical_context && forecast.historical_context.length > 0)
+    || (lastHistoryYear !== null && currentYear - lastHistoryYear >= 1),
+  );
+
   let body: React.ReactNode;
   if (resource.state === "loading") {
     body = <EiSkeleton style={{ height: full ? 300 : 240 }} />;
@@ -62,7 +71,7 @@ export function ForecastSection({
         title={shared.forecastUnavailable}
         body={shared.forecastNeedHistory}
         action={
-          <Link href="/data" className="ei-link no-underline">
+          <Link href="/documents-storage" className="ei-link no-underline">
             {c.connectData}
           </Link>
         }
@@ -71,6 +80,16 @@ export function ForecastSection({
   } else {
     body = (
       <div className="flex flex-col gap-3">
+        {isHistoricalLag ? (
+          <div
+            data-testid="ei-forecast-historical-notice"
+            className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+          >
+            {locale.startsWith("fr")
+              ? `Projection basée sur la période historique réelle des données${lastHistoryYear ? ` (jusqu'en ${lastHistoryYear})` : ""}. Elle ne représente pas une prévision en temps réel de ${currentYear}.`
+              : `Projection anchored to the dataset's actual historical period${lastHistoryYear ? ` (through ${lastHistoryYear})` : ""}. It does not represent a live ${currentYear} forecast.`}
+          </div>
+        ) : null}
         {forecast ? (
           <div className="flex flex-wrap items-end gap-x-8 gap-y-3" data-testid="ei-forecast-totals">
             <div>

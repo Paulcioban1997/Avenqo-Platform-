@@ -776,8 +776,27 @@ export function ConnectionsView() {
   const company = getApplicationCatalog(locale).company;
   const connector = company.connectorHub;
   const session = useOptionalSession();
-  const commercialFileLimitMib = 250;
+  const [vaultMaxFileMib, setVaultMaxFileMib] = useState<number>(() => {
+    const plan = String((session?.identity?.company as { subscription_plan?: string } | undefined)?.subscription_plan || "base").toLowerCase();
+    return plan === "enterprise" ? 5120 : plan === "professional" ? 1024 : 250;
+  });
+  const commercialFileLimitMib = vaultMaxFileMib;
   const maxFileBytes = commercialFileLimitMib * 1024 * 1024;
+  useEffect(() => {
+    let active = true;
+    void apiFetch("/api/v1/documents-vault/quota", { headers: getAuthHeaders() })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const q = (await res.json()) as { max_file_bytes?: number };
+        if (active && typeof q.max_file_bytes === "number" && q.max_file_bytes > 0) {
+          setVaultMaxFileMib(Math.max(1, Math.round(q.max_file_bytes / (1024 * 1024))));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);

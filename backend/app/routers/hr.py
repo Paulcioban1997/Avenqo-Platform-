@@ -10,6 +10,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
@@ -398,21 +399,41 @@ def update_leave_status(
         )
 
     # Règle de séparation des devoirs : un employé ne peut jamais approuver ses propres congés
+    # Exception explicite et auditée : propriétaire indépendant sans aucun autre superviseur actif.
+    is_solo_owner_self = False
     if leave.user_id == identity.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Vous ne pouvez pas approuver votre propre demande de congé.",
+        other_supervisors = list(
+            db.scalars(
+                select(User).where(
+                    User.company_id == identity.company_id,
+                    User.id != identity.user_id,
+                    User.is_active.is_(True),
+                    User.role.in_([UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER]),
+                )
+            ).all()
         )
+        if _get_user_role(identity) == UserRole.OWNER and len(other_supervisors) == 0:
+            is_solo_owner_self = True
+        else:
+            approver_names = ", ".join(
+                f"{u.first_name} {u.last_name}".strip() or u.email for u in other_supervisors[:3]
+            )
+            detail = (
+                f"Vous ne pouvez pas approuver votre propre demande de congé. Un autre responsable doit la valider ({approver_names})."
+                if approver_names
+                else "Vous ne pouvez pas approuver votre propre demande de congé."
+            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
     # Vérification des autorisations
-    if not _is_manager(identity):
+    if not is_solo_owner_self and not _is_manager(identity):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Seuls les managers et administrateurs peuvent valider une demande de congé.",
         )
 
     # Si manager non admin : restreint à son propre département
-    if _get_user_role(identity) == UserRole.MANAGER and not _is_owner_or_admin(identity):
+    if not is_solo_owner_self and _get_user_role(identity) == UserRole.MANAGER and not _is_owner_or_admin(identity):
         target_user = db.get(User, leave.user_id)
         caller_dept = getattr(identity.user, "department", None)
         if not target_user or not caller_dept or target_user.department != caller_dept:
@@ -427,6 +448,7 @@ def update_leave_status(
         leave_id=leave_id,
         approver_user_id=identity.user_id,
         new_status=payload.status,
+        allow_solo_owner_self=is_solo_owner_self,
     )
 
 
