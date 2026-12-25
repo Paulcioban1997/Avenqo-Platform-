@@ -19,4 +19,32 @@ describe("Render health endpoint", () => {
       git_sha: "abc123",
     });
   });
+
+  it("falls back to VERCEL_GIT_COMMIT_SHA when RENDER_GIT_COMMIT is absent", async () => {
+    vi.stubEnv("RENDER_GIT_COMMIT", "");
+    delete process.env.RENDER_GIT_COMMIT;
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "vercel-sha-456");
+    vi.stubEnv("NEXT_PUBLIC_GIT_SHA", "public-sha-789");
+
+    const response = GET();
+    await expect(response.json()).resolves.toMatchObject({ git_sha: "vercel-sha-456" });
+  });
+
+  it("falls back to NEXT_PUBLIC_GIT_SHA when Render and Vercel SHAs are absent", async () => {
+    delete process.env.RENDER_GIT_COMMIT;
+    delete process.env.VERCEL_GIT_COMMIT_SHA;
+    vi.stubEnv("NEXT_PUBLIC_GIT_SHA", "public-sha-789");
+
+    const response = GET();
+    await expect(response.json()).resolves.toMatchObject({ git_sha: "public-sha-789" });
+  });
+
+  it("returns unknown when no commit SHA env var is configured", async () => {
+    delete process.env.RENDER_GIT_COMMIT;
+    delete process.env.VERCEL_GIT_COMMIT_SHA;
+    delete process.env.NEXT_PUBLIC_GIT_SHA;
+
+    const response = GET();
+    await expect(response.json()).resolves.toMatchObject({ git_sha: "unknown" });
+  });
 });
