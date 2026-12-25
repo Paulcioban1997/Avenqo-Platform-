@@ -118,6 +118,7 @@ const MODULE_LABEL_MAP: Record<string, readonly [string, string]> = {
   media: ["Médias", "Media"],
   legal: ["Contrats & Juridique", "Legal & Contracts"],
   workflow: ["Automatisations", "Automations"],
+  procurement: ["Achats & fournisseurs", "Procurement & Suppliers"],
   ai_agents: ["Assistants IA", "AI Assistants"],
   trading: ["Marchés financiers", "Markets"],
 };
@@ -166,6 +167,10 @@ const MODULE_DESC_MAP: Record<string, readonly [string, string]> = {
   workflow: [
     "Déclencheurs, conditions et automatisations isolées par entreprise.",
     "Tenant-scoped triggers, conditions, and workflow automations.",
+  ],
+  procurement: [
+    "Demandes d’achat, devis, commandes fournisseurs et analyse des dépenses.",
+    "Purchase requests, quotes, supplier orders and spend analysis.",
   ],
   ai_agents: [
     "Catalogue d'assistants métier avec historique d'exécution.",
