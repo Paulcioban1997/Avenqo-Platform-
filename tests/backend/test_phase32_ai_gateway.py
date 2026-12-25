@@ -744,7 +744,7 @@ def test_smart_router_uses_long_context_compatible_model() -> None:
         LLMRoutingContext(context_tokens=300_000),
     )
 
-    assert [provider.name for provider in ranked] == ["gemini"]
+    assert [provider.name for provider in ranked] == ["gemini", "anthropic"]
 
 
 def test_smart_router_avoids_degraded_provider() -> None:
