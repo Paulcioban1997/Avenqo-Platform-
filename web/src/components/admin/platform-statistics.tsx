@@ -126,7 +126,7 @@ export function MonthlyChart({
   const toggle = (key: SeriesKey) => setHidden((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
   const formatMonth = (month: string) => {
     const [year, number] = month.split("-").map(Number);
-    return new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit" }).format(new Date(Date.UTC(year, number - 1, 1)));
+    return new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(Date.UTC(year, number - 1, 1)));
   };
   const hasAnyValue = totals.some((value) => value > 0);
 

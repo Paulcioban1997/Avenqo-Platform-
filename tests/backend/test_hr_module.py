@@ -10,7 +10,7 @@ from backend.app.models.company_membership import CompanyMembership
 from backend.app.models.user import User
 from backend.app.models.voice import VoiceCallerCredential
 from backend.app.models.workspace import EmployeeTask, EmployeeLeave, EmployeePerformanceReview
-from backend.app.services.hr_service import HRService
+from backend.app.services.hr_service import HRService, compute_leave_days
 
 
 @pytest.fixture
@@ -176,9 +176,9 @@ def test_hr_leave_lifecycle(hr_db_session):
     session, company, owner, manager, technician = hr_db_session
     service = HRService(session)
 
-    # 1. Création de demande de congé
+    # 1. Création de demande de congé (3 jours calendaires inclusifs : J+7, J+8, J+9)
     start = datetime.now(timezone.utc) + timedelta(days=7)
-    end = start + timedelta(days=3)
+    end = start + timedelta(days=2)
     leave = service.create_leave(
         company_id=company.id,
         user_id=technician.id,
@@ -205,6 +205,14 @@ def test_hr_leave_lifecycle(hr_db_session):
     )
     assert approved_leave.status == "approved"
     assert approved_leave.approved_by == "Alain Chef"
+
+
+def test_compute_leave_days_inclusive_guard():
+    start = datetime(2027, 1, 10, 9, 0, tzinfo=timezone.utc)
+    # Multi-day span (4 calendar days inclusive) overrides an erroneous 0.5-day input
+    assert compute_leave_days(start, start + timedelta(days=3), requested_days=0.5) == 4.0
+    # Single-day half-day remains valid
+    assert compute_leave_days(start, start, requested_days=0.5) == 0.5
 
 
 def test_hr_performance_review(hr_db_session):
