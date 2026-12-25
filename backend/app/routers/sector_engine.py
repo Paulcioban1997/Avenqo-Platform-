@@ -382,7 +382,7 @@ async def simulator_preview_route(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Stateless internal Sector Demonstrator preview — zero DB mutations & zero tenant side effects."""
-    is_platform = bool(getattr(identity.user, "is_platform_admin", False) or identity.user.role == UserRole.PLATFORM_ADMIN)
+    is_platform = bool(getattr(identity.user, "is_platform_admin", False))
     if identity.user.role not in _EDITORS and not is_platform:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission insuffisante")
     result = await SectorIntelligenceAIService(db).recommend_workspace(

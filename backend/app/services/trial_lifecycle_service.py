@@ -158,6 +158,11 @@ def is_counted_in_paid_mrr(account: BillingAccount) -> bool:
     return str(account.status or "").strip().lower() == "active"
 
 
+def _iso_utc(dt: datetime | None) -> str | None:
+    utc_dt = ensure_utc(dt)
+    return utc_dt.isoformat() if utc_dt is not None else None
+
+
 def format_local_ts(dt: datetime | None, tz_name: str | None) -> str | None:
     utc_dt = ensure_utc(dt)
     if utc_dt is None:
@@ -304,7 +309,7 @@ class TrialLifecycleService:
             "stripe_status": account.status,
             "plan_code": account.plan_code,
             "reference_timezone": canonical_tz,
-            "onboarding_completed_at": ensure_utc(account.onboarding_completed_at).isoformat() if account.onboarding_completed_at else None,
+            "onboarding_completed_at": _iso_utc(account.onboarding_completed_at),
             "trial_started_at": trial_start.isoformat() if trial_start else None,
             "trial_reminder_at": reminder_at.isoformat() if reminder_at else None,
             "trial_ends_at": trial_ends_at.isoformat() if trial_ends_at else None,
@@ -312,13 +317,13 @@ class TrialLifecycleService:
             "grace_started_at": grace_started_at.isoformat() if grace_started_at else None,
             "grace_ends_at": grace_ends_at.isoformat() if grace_ends_at else None,
             "grace_cutoff_exclusive_at": grace_cutoff.isoformat() if grace_cutoff else None,
-            "access_expired_at": ensure_utc(account.access_expired_at).isoformat() if account.access_expired_at else None,
-            "subscription_started_at": ensure_utc(account.subscription_started_at).isoformat() if account.subscription_started_at else None,
-            "first_payment_confirmed_at": ensure_utc(account.first_payment_confirmed_at).isoformat() if account.first_payment_confirmed_at else None,
-            "billing_period_start": ensure_utc(account.billing_period_start).isoformat() if account.billing_period_start else None,
-            "billing_period_end": ensure_utc(account.billing_period_end).isoformat() if account.billing_period_end else None,
-            "next_renewal_at": ensure_utc(account.next_renewal_at).isoformat() if account.next_renewal_at else None,
-            "subscription_cancelled_at": ensure_utc(account.subscription_cancelled_at).isoformat() if account.subscription_cancelled_at else None,
+            "access_expired_at": _iso_utc(account.access_expired_at),
+            "subscription_started_at": _iso_utc(account.subscription_started_at),
+            "first_payment_confirmed_at": _iso_utc(account.first_payment_confirmed_at),
+            "billing_period_start": _iso_utc(account.billing_period_start),
+            "billing_period_end": _iso_utc(account.billing_period_end),
+            "next_renewal_at": _iso_utc(account.next_renewal_at),
+            "subscription_cancelled_at": _iso_utc(account.subscription_cancelled_at),
             "display_local": {
                 "activation": format_local_ts(account.onboarding_completed_at or trial_start, canonical_tz),
                 "reminder_96h": format_local_ts(reminder_at, canonical_tz),

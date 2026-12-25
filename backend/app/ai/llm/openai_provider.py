@@ -21,16 +21,10 @@ def _normalize_openai_usage(response, fallback_model: str, *, tool_calls: int = 
     """Normalize usage from both OpenAI Responses API and Chat Completions API."""
     usage = getattr(response, "usage", None)
     # Responses API uses input_tokens / output_tokens; Chat Completions uses prompt_tokens / completion_tokens
-    input_tokens = int(
-        getattr(usage, "input_tokens", None)
-        if getattr(usage, "input_tokens", None) is not None
-        else (getattr(usage, "prompt_tokens", 0) or 0)
-    )
-    output_tokens = int(
-        getattr(usage, "output_tokens", None)
-        if getattr(usage, "output_tokens", None) is not None
-        else (getattr(usage, "completion_tokens", 0) or 0)
-    )
+    raw_in = getattr(usage, "input_tokens", None)
+    raw_out = getattr(usage, "output_tokens", None)
+    input_tokens = int(raw_in if raw_in is not None else (getattr(usage, "prompt_tokens", 0) or 0))
+    output_tokens = int(raw_out if raw_out is not None else (getattr(usage, "completion_tokens", 0) or 0))
     input_details = getattr(usage, "input_tokens_details", None) or getattr(usage, "prompt_tokens_details", None)
     output_details = getattr(usage, "output_tokens_details", None) or getattr(usage, "completion_tokens_details", None)
     return LLMUsage(
