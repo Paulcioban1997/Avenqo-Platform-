@@ -233,24 +233,12 @@ export function CommandPalette({
       },
       {
         id: "page-enterprise-intelligence",
-        permissions: ["data:read"],
+        permissions: ["data:read", "retail:read"],
         title: officialSpaceLabel(locale, "enterprise"),
         group: t.commandPalette.pagesGroup,
         icon: <Gem className="w-4 h-4 text-[#0076FF]" />,
         onSelect: () => {
           router.push("/enterprise-intelligence");
-          onClose();
-        },
-      },
-      {
-        id: "page-retail",
-        moduleKey: "retail",
-        permissions: ["retail:read"],
-        title: t.navigation.retailAi,
-        group: t.commandPalette.pagesGroup,
-        icon: <ShoppingBag className="w-4 h-4 text-[#00D4FF]" />,
-        onSelect: () => {
-          router.push("/retail");
           onClose();
         },
       },
@@ -341,7 +329,7 @@ export function CommandPalette({
         group: t.commandPalette.actionsGroup,
         icon: <Database className="w-4 h-4 text-emerald-400" />,
         onSelect: () => {
-          router.push("/retail");
+          router.push("/enterprise-intelligence?tab=sector");
           onClose();
           onTriggerAction?.("clean-data");
         },

@@ -25,7 +25,7 @@ from typing import Any
 
 from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, LETTER
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -145,6 +145,7 @@ def _render_thermal(
         "invoice_merchant": ("FACTURE", "COPIE DÉTAILLANT"),
         "payment_slip_client": ("RELEVÉ DE TRANSACTION", "COPIE CLIENT"),
         "payment_slip_merchant": ("RELEVÉ DE TRANSACTION", "COPIE DÉTAILLANT"),
+        "order_summary": ("RÉCAPITULATIF DE COMMANDE", "IMPORTÉE — NON FISCALE"),
     }
     main_title, copy_label = titles.get(document_kind, ("DOCUMENT", "COPIE"))
     c.setFont("Helvetica-Bold", font_md)
@@ -280,9 +281,9 @@ def _render_thermal(
     return buf.getvalue()
 
 
-def _render_a4(*, sale: dict[str, Any], payment: dict[str, Any] | None, document_kind: str) -> bytes:
+def _render_a4(*, sale: dict[str, Any], payment: dict[str, Any] | None, document_kind: str, pagesize: Any = A4) -> bytes:
     buf = BytesIO()
-    width, height = A4
+    width, height = pagesize
     margin = 18 * mm
     identity: dict[str, Any] = dict(sale.get("company_identity_snapshot") or {})
     currency = str(sale.get("currency") or "")
@@ -305,10 +306,15 @@ def _render_a4(*, sale: dict[str, Any], payment: dict[str, Any] | None, document
         "invoice_merchant": "FACTURE — COPIE DÉTAILLANT",
         "payment_slip_client": "RELEVÉ DE TRANSACTION — COPIE CLIENT",
         "payment_slip_merchant": "RELEVÉ DE TRANSACTION — COPIE DÉTAILLANT",
+        "order_summary": "RÉCAPITULATIF DE COMMANDE IMPORTÉE",
     }
     c.setFont("Helvetica-Bold", 10)
     c.setFillColor(colors.HexColor("#475569"))
     c.drawRightString(width - margin, y - 11 * mm, copy_titles.get(document_kind, "DOCUMENT"))
+    if document_kind == "order_summary":
+        c.setFont("Helvetica-Oblique", 7.8)
+        c.setFillColor(colors.HexColor("#b45309"))
+        c.drawRightString(width - margin, y - 16 * mm, "Ne constitue pas une facture fiscale ni une preuve de paiement.")
 
     y -= 24 * mm
     addr_lines = [p for p in [identity.get("address_street"), ", ".join(x for x in [identity.get("city"), identity.get("province_state"), identity.get("postal_code")] if x), identity.get("country"), identity.get("phone"), identity.get("email")] if p]
@@ -434,13 +440,15 @@ def generate_commercial_pdf(
     page_format: str = "thermal_80mm",
     payment: dict[str, Any] | None = None,
 ) -> bytes:
-    """Generate a 100% white-label PDF receipt/invoice (zero platform branding, zero AI credits)."""
-    if document_kind not in {"invoice_client", "invoice_merchant", "payment_slip_client", "payment_slip_merchant"}:
+    """Generate a 100% white-label PDF receipt/invoice/order summary (zero platform branding, zero AI credits)."""
+    if document_kind not in {"invoice_client", "invoice_merchant", "payment_slip_client", "payment_slip_merchant", "order_summary"}:
         raise ValueError(f"Unsupported document kind: {document_kind}")
     if page_format == "thermal_58mm":
         return _render_thermal(sale=sale, payment=payment, document_kind=document_kind, width_mm=58.0)
     if page_format == "thermal_80mm":
         return _render_thermal(sale=sale, payment=payment, document_kind=document_kind, width_mm=80.0)
     if page_format == "a4":
-        return _render_a4(sale=sale, payment=payment, document_kind=document_kind)
+        return _render_a4(sale=sale, payment=payment, document_kind=document_kind, pagesize=A4)
+    if page_format == "letter":
+        return _render_a4(sale=sale, payment=payment, document_kind=document_kind, pagesize=LETTER)
     raise ValueError(f"Unsupported format: {page_format}")

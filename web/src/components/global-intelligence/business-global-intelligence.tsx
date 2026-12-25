@@ -1201,6 +1201,15 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                         <span className="size-2 rounded-full bg-purple-400" />
                         <span>{selectedOp.status}</span>
                       </li>
+                      <li className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                        <span className="size-2 rounded-full bg-cyan-400/70" />
+                        <span>
+                          {t("Localisation : ", "Location type: ")}
+                          {selected.source_dataset || activeTab === "history"
+                            ? t("Adresse d'expédition (source importée)", "Shipping address (imported source)")
+                            : t("Lieu de vente / établissement autorisé", "Point of sale / authorized site")}
+                        </span>
+                      </li>
                     </ol>
                   ) : (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
