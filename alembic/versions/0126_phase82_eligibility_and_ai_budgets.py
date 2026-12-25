@@ -93,7 +93,7 @@ def upgrade() -> None:
         )
         if is_pg:
             op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE company_ai_budget_limits TO {APP_ROLE}")
-            apply_force_rls_policies(bind, "company_ai_budget_limits")
+            apply_force_rls_policies(bind, ("company_ai_budget_limits",))
 
     # 4. Minor entrepreneur exception applications (data-minimized, human Super Admin review required)
     if not inspector.has_table("age_eligibility_applications"):
@@ -125,7 +125,7 @@ def upgrade() -> None:
         op.create_index("ix_age_elig_apps_email_status", "age_eligibility_applications", ["applicant_email", "status"])
         if is_pg:
             op.execute(f"GRANT SELECT, INSERT, UPDATE ON TABLE age_eligibility_applications TO {APP_ROLE}")
-            apply_force_rls_policies(bind, "age_eligibility_applications")
+            apply_force_rls_policies(bind, ("age_eligibility_applications",))
 
     # 5. Immutable audit log for eligibility decisions
     if not inspector.has_table("age_eligibility_audit_logs"):

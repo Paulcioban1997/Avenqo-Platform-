@@ -86,3 +86,25 @@ def test_sensitive_compliance_blocks_autonomous_high_impact_actions():
     assert policy is not None
     assert policy["advisory_classification"] == "informational_only"
     assert policy["requires_qualified_human_review"] is True
+
+
+def test_alembic_apply_force_rls_policies_never_passed_bare_string():
+    import ast
+    from pathlib import Path
+
+    versions_dir = Path(__file__).resolve().parents[2] / "alembic" / "versions"
+    offenders: list[str] = []
+    for py_file in sorted(versions_dir.glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "apply_force_rls_policies"
+                and len(node.args) >= 2
+                and isinstance(node.args[1], ast.Constant)
+                and isinstance(node.args[1].value, str)
+            ):
+                offenders.append(f"{py_file.name}:{node.lineno}")
+    assert offenders == [], f"apply_force_rls_policies called with bare string: {offenders}"
+
