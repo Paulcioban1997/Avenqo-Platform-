@@ -58,7 +58,7 @@ class FakeProvider(LLMProvider):
 def _smart_router(providers: list[LLMProvider], health: ProviderHealthRegistry) -> SmartModelRouter:
     models = {
         "openai": "gpt-4o-mini",
-        "anthropic": "claude-3-5-sonnet-20241022",
+        "anthropic": "claude-sonnet-4-6",
         "gemini": "gemini-flash-latest",
     }
     return SmartModelRouter(
@@ -647,6 +647,31 @@ def test_smart_router_selects_strong_reasoning_model_for_complex_task() -> None:
     assert ranked[0].name == "anthropic"
 
 
+def test_smart_router_excludes_retired_anthropic_model() -> None:
+    retired = FakeProvider("anthropic")
+    active = FakeProvider("gemini")
+    retired_spec = model_spec("anthropic", "claude-3-5-sonnet-20241022")
+    assert not retired_spec.enabled
+    router = SmartModelRouter(
+        {
+            "anthropic": retired_spec,
+            "gemini": model_spec("gemini", "gemini-flash-latest"),
+        },
+        ProviderHealthRegistry(),
+    )
+
+    ranked = router.rank(
+        [retired, active],
+        LLMRoutingContext(
+            task_type=LLMTaskType.BUSINESS_REASONING,
+            complexity=LLMTaskComplexity.COMPLEX,
+            requires_reasoning=True,
+        ),
+    )
+
+    assert ranked == [active]
+
+
 def test_smart_router_filters_models_without_required_tool_capability() -> None:
     providers = [FakeProvider("gemini"), FakeProvider("openai")]
     providers[0].supports_tool_calling = False
@@ -770,7 +795,7 @@ async def test_gateway_calls_only_smart_router_primary_when_it_succeeds() -> Non
     health = ProviderHealthRegistry()
     models = {
         "gemini": "gemini-flash-latest",
-        "anthropic": "claude-3-5-sonnet-20241022",
+        "anthropic": "claude-sonnet-4-6",
     }
     rate_card = LLMRateCard.from_models(models)
     gateway = AvenqoAIGateway(
