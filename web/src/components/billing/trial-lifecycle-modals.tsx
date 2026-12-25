@@ -45,6 +45,13 @@ export interface TrialLifecycleState {
   read_only_mode: boolean;
   operational_access_allowed: boolean;
   has_stripe_subscription: boolean;
+  price_schedule?: string;
+  is_legacy_schedule?: boolean;
+  contractual_price_label?: string | null;
+  acquired_monthly_ai_credits?: number | null;
+  last_payment_amount_cents?: number | null;
+  last_payment_currency?: string | null;
+  last_payment_at?: string | null;
 }
 
 const PLAN_SUMMARY: Record<string, { label: string; price: string; detailFr: string; detailEn: string }> = {
@@ -104,12 +111,17 @@ export function TrialLifecycleTimestampCard({ state }: { state: TrialLifecycleSt
       <div className="mb-5 rounded-xl border border-white/10 bg-white/[0.04] p-4">
         <p className="text-xs text-slate-400">{tx("Abonnement sélectionné", "Selected plan")}</p>
         <p className="mt-0.5 text-xl font-bold">{plan.label}</p>
-        <p className="mt-1 text-2xl font-extrabold text-[#38BDF8]">{plan.price}</p>
+        <p className="mt-1 text-2xl font-extrabold text-[#38BDF8]">{state.contractual_price_label || plan.price}</p>
         <p className="mt-1 text-xs text-slate-400">
-          {state.first_payment_confirmed_at
+          {state.first_payment_confirmed_at || state.lifecycle_state === "SUBSCRIPTION_ACTIVE"
             ? tx("Paiement confirmé par Stripe", "Payment confirmed by Stripe")
             : tx("Aucun paiement effectué", "No payment made")}
         </p>
+        {state.last_payment_amount_cents != null && state.last_payment_amount_cents > 0 && (
+          <p className="mt-0.5 text-[11px] text-slate-300">
+            {tx("Dernier paiement", "Last payment")} : {(state.last_payment_amount_cents / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {state.last_payment_currency || "CAD"}
+          </p>
+        )}
       </div>
 
       <dl className="divide-y divide-white/10 text-sm">
@@ -117,14 +129,18 @@ export function TrialLifecycleTimestampCard({ state }: { state: TrialLifecycleSt
           <dt className="text-slate-400">{tx("Activation de votre espace", "Workspace activation")}</dt>
           <dd className="font-mono font-semibold">{state.display_local.activation ?? "—"}</dd>
         </div>
-        <div className="flex items-center justify-between py-2.5">
-          <dt className="text-slate-400">{tx("Fin de votre essai gratuit", "Free trial end")}</dt>
-          <dd className="font-mono font-semibold">{state.display_local.trial_ends ?? "—"}</dd>
-        </div>
-        <div className="flex items-center justify-between py-2.5">
-          <dt className="text-slate-400">{tx("Fin du délai supplémentaire", "Grace period end")}</dt>
-          <dd className="font-mono font-semibold">{state.display_local.grace_ends ?? "—"}</dd>
-        </div>
+        {(state.lifecycle_state !== "SUBSCRIPTION_ACTIVE" || state.display_local.trial_ends) && (
+          <div className="flex items-center justify-between py-2.5">
+            <dt className="text-slate-400">{tx("Fin de votre essai gratuit", "Free trial end")}</dt>
+            <dd className="font-mono font-semibold">{state.display_local.trial_ends ?? "—"}</dd>
+          </div>
+        )}
+        {(state.lifecycle_state !== "SUBSCRIPTION_ACTIVE" || state.display_local.grace_ends) && (
+          <div className="flex items-center justify-between py-2.5">
+            <dt className="text-slate-400">{tx("Fin du délai supplémentaire", "Grace period end")}</dt>
+            <dd className="font-mono font-semibold">{state.display_local.grace_ends ?? "—"}</dd>
+          </div>
+        )}
         <div className="flex items-center justify-between py-2.5">
           <dt className="text-slate-400">{tx("Activation de l'abonnement", "Subscription activation")}</dt>
           <dd className="font-mono font-semibold">

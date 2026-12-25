@@ -55,7 +55,11 @@ describe("Phase 5B & 5B.1: White-label Receipts & Documents Vault", () => {
       }),
     });
 
-    render(<TransactionsReceiptsWorkspace />);
+    render(
+      <LocaleProvider>
+        <TransactionsReceiptsWorkspace />
+      </LocaleProvider>,
+    );
     await waitFor(() => {
       expect(screen.getByTestId("receipt-preview-invoice_client")).toBeTruthy();
     });
