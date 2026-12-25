@@ -49,7 +49,10 @@ from backend.app.routers.sectors import router as sectors_router
 from backend.app.routers.security import router as security_router
 from backend.app.routers.tenant_locale import router as tenant_locale_router
 from backend.app.routers.company_sector import router as company_sector_router
-from backend.app.routers.sector_engine import router as sector_engine_router
+from backend.app.routers.sector_engine import (
+    public_worldwide_router as sector_worldwide_public_router,
+    router as sector_engine_router,
+)
 from backend.app.routers.transport import router as transport_router
 from backend.app.routers.pharmacy import router as pharmacy_router
 from backend.app.routers.my_day import router as my_day_router
@@ -228,6 +231,9 @@ api_router.include_router(
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
+# Read-only official worldwide catalogs (UN M49, ISIC, SCIAN, NAICS, NACE, UK SIC, ISCO-08, O*NET)
+# must be reachable during unauthenticated /signup onboarding before a tenant exists.
+api_router.include_router(sector_worldwide_public_router, prefix="/api/v1")
 api_router.include_router(
 	sector_engine_router,
 	prefix="/api/v1",
