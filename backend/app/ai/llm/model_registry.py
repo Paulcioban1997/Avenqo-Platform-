@@ -89,6 +89,12 @@ _DEFAULT_RATES: dict[tuple[str, str], dict[str, str]] = {
         "output_cost_per_million_usd": "15.00",
         "tool_call_cost_usd": "0",
     },
+    ("anthropic", "claude-sonnet-5-6"): {
+        "input_cost_per_million_usd": "2.00",
+        "cached_input_cost_per_million_usd": "0.10",
+        "output_cost_per_million_usd": "10.00",
+        "tool_call_cost_usd": "0",
+    },
     ("gemini", "gemini-2.5-flash"): {
         "input_cost_per_million_usd": "0.30",
         "cached_input_cost_per_million_usd": "0.03",
@@ -215,6 +221,17 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
         "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
         "pricing_version": "claude-sonnet-4-6-standard-2026-10-03",
         "pricing_effective_from": "2026-10-03",
+    },
+    ("anthropic", "claude-sonnet-5-6"): {
+        "capabilities": ["text", "tool_calling", "structured_output", "reasoning", "long_context"],
+        "context_window": 1_000_000,
+        "max_output_tokens": 128_000,
+        "quality_tier": 3,
+        "speed_tier": 2,
+        "task_suitability": ["business_question", "business_reasoning", "tool_orchestration"],
+        "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "pricing_version": "claude-sonnet-5-6-standard-2026-12-21",
+        "pricing_effective_from": "2026-12-21",
     },
     ("gemini", "gemini-2.5-flash"): {
         "capabilities": ["text", "tool_calling", "structured_output", "fast_response", "long_context", "reasoning"],
