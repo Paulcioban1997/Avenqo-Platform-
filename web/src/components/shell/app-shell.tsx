@@ -260,7 +260,6 @@ function AppShellContent({ children }: AppShellProps) {
 
   const platformModules = [
     { href: "/my-day", label: globalV3Text(locale, "Ma journée", "My Day"), icon: Compass },
-    { href: "/transactions", label: globalV3Text(locale, "Transactions & Reçus", "Transactions & Receipts"), icon: ReceiptText },
     { href: "/documents-storage", label: globalV3Text(locale, "Documents & Données", "Documents & Data"), icon: HardDrive },
     { href: "/workspace/modules", label: chrome.modules, icon: Sparkles, permissions: ["modules:manage"] },
     { href: "/connections", label: t.navigation.connections, icon: Plug, permissions: ["data:manage"] },

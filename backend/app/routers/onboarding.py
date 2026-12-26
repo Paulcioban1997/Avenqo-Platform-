@@ -193,10 +193,25 @@ async def update_branding(
 @router.post("/upload-asset")
 async def upload_asset(
     file: UploadFile = File(...),
+    kind: str = "logo",
     tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
     _: object = Depends(require_permission("company:manage")),
 ) -> dict[str, Any]:
-    """Téléversement sécurisé de logo/emblème entreprise (PNG, JPEG, WebP) normalisé via Pillow."""
+    """Téléversement sécurisé de logo/emblème entreprise (PNG, JPEG, WebP) stocké durablement et isolé par tenant."""
+    import hashlib
+    import os
+    from uuid import uuid4
+    from sqlalchemy import select
+    from backend.app.config.settings import get_settings
+    from backend.app.models.company import Company
+    from backend.app.models.workspace import CompanyBrandingAsset
+    from backend.app.services.document_vault_service import DocumentVaultService
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    apply_tenant_rls(db, tenant.company_id)
+    asset_kind = "emblem" if str(kind or "").strip().lower() == "emblem" else "logo"
+
     allowed_content_types = {
         "image/png": "png",
         "image/jpeg": "jpg",
@@ -239,7 +254,6 @@ async def upload_asset(
             processed.save(out_buf, format=out_format, **save_kwargs)
             encoded_bytes = out_buf.getvalue()
             if len(encoded_bytes) > max_encoded_bytes and out_format == "PNG":
-                # Downscale smoothly to keep tenant branding compact inside PostgreSQL.
                 processed.thumbnail((320, 320), Image.Resampling.LANCZOS)
                 out_buf = io.BytesIO()
                 processed.save(out_buf, format="PNG", optimize=True)
@@ -258,12 +272,180 @@ async def upload_asset(
             detail="Image invalide ou corrompue.",
         ) from exc
 
-    encoded = base64.b64encode(encoded_bytes).decode("ascii")
-    data_url = f"data:{out_mime};base64,{encoded}"
+    sha_hex = hashlib.sha256(encoded_bytes).hexdigest()
+    short_hash = sha_hex[:12]
+    safe_ext = "jpg" if out_mime == "image/jpeg" else "png"
+    safe_name = (file.filename or f"{asset_kind}.{safe_ext}").strip()[:180]
+
+    # Try private DOCUMENT_S3_* storage first; never touch BACKUP_S3_BUCKET.
+    storage_backend = "db"
+    storage_key: str | None = None
+    data_b64: str | None = None
+    try:
+        vault = DocumentVaultService(db)
+        s3_cfg = vault._s3_config()
+    except Exception:
+        s3_cfg = None
+    if s3_cfg:
+        try:
+            env_prefix = (os.getenv("ENVIRONMENT") or get_settings().environment or "sandbox").strip().lower()
+            env_prefix = "production" if env_prefix == "production" else "sandbox"
+            storage_key = f"{env_prefix}/{tenant.company_id}/branding/{asset_kind}_{short_hash}.{safe_ext}"
+            vault._s3_client(s3_cfg).put_object(
+                Bucket=s3_cfg["bucket"],
+                Key=storage_key,
+                Body=encoded_bytes,
+                ContentType=out_mime,
+            )
+            storage_backend = "s3"
+        except Exception:
+            storage_backend = "db"
+            storage_key = None
+
+    # Always keep compact b64 fallback when S3 isn't active (and small enough) for instant reliability.
+    if storage_backend == "db":
+        data_b64 = base64.b64encode(encoded_bytes).decode("ascii")
+
+    existing = db.scalar(
+        select(CompanyBrandingAsset).where(
+            CompanyBrandingAsset.company_id == tenant.company_id,
+            CompanyBrandingAsset.asset_kind == asset_kind,
+        )
+    )
+    if existing is None:
+        existing = CompanyBrandingAsset(
+            id=uuid4(),
+            company_id=tenant.company_id,
+            asset_kind=asset_kind,
+            filename=safe_name,
+            content_type=out_mime,
+            byte_size=len(encoded_bytes),
+            sha256_hex=sha_hex,
+            storage_backend=storage_backend,
+            storage_key=storage_key,
+            data_b64=data_b64,
+        )
+        db.add(existing)
+    else:
+        existing.filename = safe_name
+        existing.content_type = out_mime
+        existing.byte_size = len(encoded_bytes)
+        existing.sha256_hex = sha_hex
+        existing.storage_backend = storage_backend
+        existing.storage_key = storage_key
+        existing.data_b64 = data_b64
+
+    asset_url = (
+        f"/api/v1/onboarding/company-logo?v={short_hash}"
+        if asset_kind == "logo"
+        else f"/api/v1/onboarding/company-logo?kind=emblem&v={short_hash}"
+    )
+
+    if asset_kind == "logo":
+        company = db.get(Company, tenant.company_id)
+        if company is not None:
+            company.logo_url = asset_url
+    db.commit()
+
     return {
-        "asset_url": data_url,
-        "filename": file.filename or f"logo.{allowed_content_types[content_type]}",
+        "asset_url": asset_url,
+        "filename": safe_name,
         "content_type": out_mime,
         "width": width,
         "height": height,
+        "byte_size": len(encoded_bytes),
+        "storage_backend": storage_backend,
+        "sha256_8": sha_hex[:8],
     }
+
+
+@router.get("/company-logo")
+def get_company_logo(
+    kind: str = "logo",
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+):
+    """Retourne le logo privé de l'entreprise authentifiée (isolation stricte multi-tenant)."""
+    from fastapi.responses import Response
+    from sqlalchemy import select
+    from backend.app.models.workspace import CompanyBrandingAsset
+    from backend.app.services.document_vault_service import DocumentVaultService
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    apply_tenant_rls(db, tenant.company_id)
+    asset_kind = "emblem" if str(kind or "").strip().lower() == "emblem" else "logo"
+    asset = db.scalar(
+        select(CompanyBrandingAsset).where(
+            CompanyBrandingAsset.company_id == tenant.company_id,
+            CompanyBrandingAsset.asset_kind == asset_kind,
+        )
+    )
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Aucun logo configuré.")
+
+    raw: bytes | None = None
+    if asset.storage_backend == "s3" and asset.storage_key:
+        try:
+            vault = DocumentVaultService(db)
+            s3_cfg = vault._s3_config()
+            if s3_cfg:
+                obj = vault._s3_client(s3_cfg).get_object(Bucket=s3_cfg["bucket"], Key=asset.storage_key)
+                raw = obj["Body"].read()
+        except Exception:
+            raw = None
+    if raw is None and asset.data_b64:
+        raw = base64.b64decode(asset.data_b64)
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fichier logo introuvable.")
+
+    return Response(
+        content=raw,
+        media_type=asset.content_type or "image/png",
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete("/company-logo")
+def delete_company_logo(
+    kind: str = "logo",
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+    service: OnboardingService = Depends(get_onboarding_service),
+    _: object = Depends(require_permission("company:manage")),
+) -> dict[str, Any]:
+    """Supprime durablement le logo/emblème de l'entreprise connectée."""
+    from sqlalchemy import select
+    from backend.app.models.company import Company
+    from backend.app.models.workspace import CompanyBrandingAsset
+    from backend.app.services.document_vault_service import DocumentVaultService
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    apply_tenant_rls(db, tenant.company_id)
+    asset_kind = "emblem" if str(kind or "").strip().lower() == "emblem" else "logo"
+    asset = db.scalar(
+        select(CompanyBrandingAsset).where(
+            CompanyBrandingAsset.company_id == tenant.company_id,
+            CompanyBrandingAsset.asset_kind == asset_kind,
+        )
+    )
+    if asset is not None:
+        if asset.storage_backend == "s3" and asset.storage_key:
+            try:
+                vault = DocumentVaultService(db)
+                s3_cfg = vault._s3_config()
+                if s3_cfg:
+                    vault._s3_client(s3_cfg).delete_object(Bucket=s3_cfg["bucket"], Key=asset.storage_key)
+            except Exception:
+                pass
+        db.delete(asset)
+    if asset_kind == "logo":
+        company = db.get(Company, tenant.company_id)
+        if company is not None:
+            company.logo_url = None
+    db.commit()
+    field = "company_logo_url" if asset_kind == "logo" else "company_emblem_url"
+    service.update_tenant_branding(tenant, {field: ""})
+    return {"deleted": True, "kind": asset_kind}

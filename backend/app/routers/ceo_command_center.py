@@ -64,12 +64,14 @@ def get_executive_overview(
     total_companies = db.scalar(select(func.count(Company.id))) or 0
     new_signups = db.scalar(select(func.count(Company.id)).where(Company.created_at >= cutoff)) or 0
 
+    # Exclude strictly billing_mode='test' tenants from commercial paid/trial counts
     active_paid_stmt = (
         select(func.count(Company.id))
         .join(BillingAccount, BillingAccount.company_id == Company.id)
         .where(
             Company.status == "active",
             BillingAccount.status == "active",
+            BillingAccount.billing_mode != "test",
             BillingAccount.stripe_subscription_id.is_not(None),
             BillingAccount.plan_code.in_(["base", "professional", "enterprise"]),
         )
@@ -77,7 +79,10 @@ def get_executive_overview(
     active_paid_customers = db.scalar(active_paid_stmt) or 0
 
     trials_count = db.scalar(
-        select(func.count(BillingAccount.id)).where(BillingAccount.status == "trialing")
+        select(func.count(BillingAccount.id)).where(
+            BillingAccount.status == "trialing",
+            BillingAccount.billing_mode != "test",
+        )
     ) or 0
 
     # BillingAccount stores no authoritative price, cadence or discount. An

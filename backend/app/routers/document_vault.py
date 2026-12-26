@@ -214,6 +214,41 @@ def archive_vault_document(
     return svc.serialize(doc)
 
 
+@router.post("/bulk-trash")
+def bulk_trash_documents(
+    payload: BulkZipRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    apply_tenant_rls(db, identity.user.company_id)
+    count = DocumentVaultService(db).bulk_trash(user=identity.user, document_ids=payload.document_ids, restore=False)
+    return {"moved_to_trash": count}
+
+
+@router.post("/bulk-restore")
+def bulk_restore_documents(
+    payload: BulkZipRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    apply_tenant_rls(db, identity.user.company_id)
+    count = DocumentVaultService(db).bulk_trash(user=identity.user, document_ids=payload.document_ids, restore=True)
+    return {"restored": count}
+
+
+@router.post("/{document_id}/restore")
+def restore_vault_document(
+    document_id: UUID,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    count = DocumentVaultService(db).bulk_trash(user=identity.user, document_ids=[document_id], restore=True)
+    if count == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document introuvable.")
+    return {"restored": True, "id": str(document_id)}
+
+
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_vault_document(
     document_id: UUID,

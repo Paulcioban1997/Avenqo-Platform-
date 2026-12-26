@@ -673,6 +673,29 @@ class WorkspaceService:
             )
         )
         self._assign_job_tasks(user, locked)
+        # Phase 9: Persist personalized EmployeeWorkspaceProfile from invitation payload
+        if getattr(locked, "workspace_profile_json", None):
+            from backend.app.models.workspace import EmployeeWorkspaceProfile
+
+            self._session.add(
+                EmployeeWorkspaceProfile(
+                    company_id=locked.company_id,
+                    user_id=user.id,
+                    job_title=locked.job_title,
+                    occupation_code=getattr(locked, "occupation_code", None),
+                    department=locked.department,
+                    workplace=getattr(locked, "workplace", None),
+                    manager_user_id=getattr(locked, "manager_user_id", None),
+                    responsibilities_json=getattr(locked, "responsibilities_json", None),
+                    recurring_missions_json=getattr(locked, "recurring_missions_json", None),
+                    work_schedule_json=getattr(locked, "work_schedule_json", None),
+                    data_scope_json=getattr(locked, "data_scope_json", None),
+                    workspace_layout_json=getattr(locked, "workspace_profile_json", None),
+                    ai_proposed_json=getattr(locked, "workspace_profile_json", None),
+                    approved_by_user_id=locked.invited_by_user_id,
+                    approved_at=now,
+                )
+            )
         locked.accepted_at = now
         try:
             self._session.commit()

@@ -23,7 +23,7 @@ import { DataHubView } from "@/components/data/data-hub-view";
 
 interface VaultDoc {
   id: string;
-  item_type?: "document" | "dataset";
+  item_type?: "document" | "tenant_document" | "dataset";
   source_module: string;
   category: string;
   document_kind: string | null;
@@ -55,7 +55,6 @@ interface QuotaDTO {
 
 type HubTab =
   | "all"
-  | "invoice_receipt"
   | "contract"
   | "hr"
   | "sector"
@@ -65,7 +64,6 @@ type HubTab =
 
 const HUB_TABS: Array<{ key: HubTab; label: string }> = [
   { key: "all", label: "Tous les documents" },
-  { key: "invoice_receipt", label: "Factures & reçus" },
   { key: "contract", label: "Contrats" },
   { key: "hr", label: "Documents RH" },
   { key: "sector", label: "Documents sectoriels" },
@@ -125,9 +123,7 @@ export function DocumentStorageCenter({ initialTab = "all" }: { initialTab?: Hub
         "category",
         category === "all" || category === "dataset" || category === "trash" || category === "imports"
           ? "general"
-          : category === "invoice_receipt"
-            ? "invoice"
-            : category,
+          : category,
       );
       form.append("source_module", "manual");
       const res = await apiFetch("/api/v1/documents-vault/upload", { method: "POST", body: form });
@@ -206,14 +202,43 @@ export function DocumentStorageCenter({ initialTab = "all" }: { initialTab?: Hub
     }
   };
 
+  const handleBulkTrash = async (restore = false) => {
+    const ids = selected.filter((id) => {
+      const hit = docs.find((d) => d.id === id);
+      return hit && hit.item_type !== "dataset";
+    });
+    if (ids.length === 0) return;
+    setBusy(true);
+    try {
+      const endpoint = restore ? "/api/v1/documents-vault/bulk-restore" : "/api/v1/documents-vault/bulk-trash";
+      const res = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ document_ids: ids }),
+      });
+      if (!res.ok) {
+        setFeedback("Action impossible sur la sélection.");
+        return;
+      }
+      setFeedback(restore ? `${ids.length} document(s) restauré(s).` : `${ids.length} document(s) déplacé(s) dans la Corbeille.`);
+      setSelected([]);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleArchiveToggle = async (doc: VaultDoc, archived: boolean) => {
     if (doc.item_type === "dataset") return;
     setBusy(true);
     try {
-      const res = await apiFetch(`/api/v1/documents-vault/${doc.id}/archive`, {
+      const endpoint = doc.item_type === "tenant_document"
+        ? (archived ? "/api/v1/documents-vault/bulk-trash" : "/api/v1/documents-vault/bulk-restore")
+        : `/api/v1/documents-vault/${doc.id}/archive`;
+      const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ archived }),
+        body: JSON.stringify(doc.item_type === "tenant_document" ? { document_ids: [doc.id] } : { archived }),
       });
       if (!res.ok) {
         setFeedback("Action impossible sur ce document.");
@@ -229,6 +254,7 @@ export function DocumentStorageCenter({ initialTab = "all" }: { initialTab?: Hub
 
   const handleDelete = async (doc: VaultDoc) => {
     if (doc.item_type === "dataset") return;
+    if (!window.confirm(`Supprimer définitivement « ${doc.title} » ? Cette action est irréversible.`)) return;
     setBusy(true);
     try {
       const res = await apiFetch(`/api/v1/documents-vault/${doc.id}`, { method: "DELETE" });
@@ -282,6 +308,25 @@ export function DocumentStorageCenter({ initialTab = "all" }: { initialTab?: Hub
           >
             <Archive size={14} /> Télécharger ZIP ({selected.length})
           </button>
+          {category === "trash" ? (
+            <button
+              type="button"
+              disabled={selected.length === 0 || busy}
+              onClick={() => void handleBulkTrash(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-700 disabled:opacity-40 dark:text-emerald-200"
+            >
+              <RotateCcw size={14} /> Restaurer ({selected.length})
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={selected.length === 0 || busy}
+              onClick={() => void handleBulkTrash(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-700 disabled:opacity-40 dark:text-rose-200"
+            >
+              <Trash2 size={14} /> Corbeille ({selected.length})
+            </button>
+          )}
         </div>
       </header>
 

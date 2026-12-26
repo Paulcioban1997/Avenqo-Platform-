@@ -74,6 +74,8 @@ class User(TimestampMixin, Base):
     minor_ai_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     age_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Phase 9: Force personal password setup on first login from invitation
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     company: Mapped["Company"] = relationship(back_populates="users")
     auth_sessions: Mapped[list["AuthSession"]] = relationship(

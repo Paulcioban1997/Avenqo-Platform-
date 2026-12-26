@@ -89,6 +89,7 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
   const [companyName, setCompanyName] = useState<string>("");
   const [isMobileCopilotOpen, setIsMobileCopilotOpen] = useState(false);
+  const [isDesktopCopilotOpen, setIsDesktopCopilotOpen] = useState(false);
   const [actionNotice, setActionNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Drawers and Modals
@@ -297,11 +298,10 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
   const isFr = locale.startsWith("fr");
   const navTabs = [
     { id: "overview", label: isFr ? "Vue d'ensemble" : (t.crm.tabs.overview || "Overview"), icon: LayoutDashboard },
-    { id: "clients", label: isFr ? "Clients et contacts" : (t.crm.tabs.clients || "Clients & contacts"), icon: Users },
-    { id: "pipelines", label: isFr ? "Prospects et opportunités" : (t.crm.tabs.pipelines || "Leads & opportunities"), icon: TrendingUp },
+    { id: "clients", label: isFr ? "Clients" : (t.crm.tabs.clients || "Clients"), icon: Users },
+    { id: "pipelines", label: isFr ? "Opportunités" : (t.crm.tabs.pipelines || "Opportunities"), icon: TrendingUp },
     { id: "appointments", label: isFr ? "Rendez-vous" : (t.crm.tabs.appointments || "Appointments"), icon: CalendarIcon },
     { id: "automations", label: isFr ? "Communications et suivi" : "Communications & follow-up", icon: Zap },
-    { id: "reports", label: isFr ? "Rapports" : (t.crm.tabs.reports || "Reports"), icon: BarChart3 },
   ];
 
   if (loadError) return <RequestFailure error={loadError} retry={() => { void loadCRMData(); }} />;
@@ -359,6 +359,17 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
               title={t.crm.actions.syncNow}
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
+            </button>
+
+            {/* Desktop Collapsible Copilot Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsDesktopCopilotOpen((v) => !v)}
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/50 text-[#0076FF] dark:text-[#00D4FF] hover:bg-blue-100 transition text-xs font-semibold"
+              title={isFr ? "Afficher ou replier l'assistant IA" : "Toggle AI assistant"}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>{isDesktopCopilotOpen ? (isFr ? "Replier IA" : "Hide AI") : (isFr ? "Assistant IA" : "AI Assistant")}</span>
             </button>
 
             {/* Mobile Copilot Trigger */}
@@ -437,23 +448,58 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
           </div>
         </HorizontalScroller>
 
-        {/* REAL DATA KPI CARDS (Item 6) */}
-        <CRMKpiCards kpis={kpis} t={t} isLoading={isLoading} />
+        {/* REAL DATA KPI CARDS — shown ONLY on Overview to prevent repetition across tabs */}
+        {currentTab === "overview" && <CRMKpiCards kpis={kpis} t={t} isLoading={isLoading} />}
 
         {/* MAIN VIEW SECTIONS */}
         {currentTab === "overview" && (
-          <div className="space-y-6">
-            <CRMCalendarView
-              appointments={appointments}
-              services={services}
-              employees={employees}
-              currentDate={currentDate}
-              onDateChange={setCurrentDate}
-              onSelectAppointment={handleSelectAppointment}
-              onNewAppointmentClick={handleNewAppointmentClick}
-              isLoading={isLoading}
-              t={t}
-            />
+          <div className="space-y-4">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0B132B]">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {isFr ? "Prochains rendez-vous" : "Upcoming appointments"}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentTab("appointments")}
+                    className="text-xs font-semibold text-[#0076FF] dark:text-[#00D4FF] hover:underline"
+                  >
+                    {isFr ? "Ouvrir le calendrier →" : "Open calendar →"}
+                  </button>
+                </div>
+                {appointments.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isFr ? "Aucun rendez-vous planifié." : "No appointments scheduled."}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {appointments.slice(0, 6).map((apt) => (
+                      <li key={apt.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAppointment(apt)}
+                          className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-lg px-2 transition"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 dark:text-white truncate">
+                              {apt.client_name || apt.title || (isFr ? "Rendez-vous" : "Appointment")}
+                            </p>
+                            <p className="text-slate-500 dark:text-slate-400 truncate">
+                              {apt.service_name || ""}
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            {apt.start_time ? new Date(apt.start_time).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <CRMReportsView t={t} />
+            </div>
           </div>
         )}
 
@@ -490,20 +536,23 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
         )}
       </div>
 
-      {/* RIGHT: PERMANENT AVENQO COPILOT PANEL (Item 10, 11, 12) */}
-      <div className="hidden lg:block shrink-0">
-        <CRMCopilotPanel
-          t={t}
-          userName={companyName}
-          onAppointmentCreated={() => {
-            loadCRMData();
-          }}
-          onOpenAppointment={() => {
-            setCurrentTab("appointments");
-            setIsModalOpen(true);
-          }}
-        />
-      </div>
+      {/* RIGHT: COLLAPSIBLE AVENQO COPILOT PANEL — gives calendar full width by default */}
+      {isDesktopCopilotOpen && (
+        <div className="hidden lg:block shrink-0">
+          <CRMCopilotPanel
+            t={t}
+            userName={companyName}
+            onClose={() => setIsDesktopCopilotOpen(false)}
+            onAppointmentCreated={() => {
+              loadCRMData();
+            }}
+            onOpenAppointment={() => {
+              setCurrentTab("appointments");
+              setIsModalOpen(true);
+            }}
+          />
+        </div>
+      )}
 
       {/* MOBILE / TABLET FLOATING COPILOT DRAWER */}
       {isMobileCopilotOpen && (

@@ -133,25 +133,66 @@ class DocumentVaultService:
         return Path(self._settings.artifact_root) / "company_documents" / self._environment_prefix()
 
     def storage_quota(self, company_id: UUID) -> dict[str, Any]:
+        from backend.app.models.workspace import TenantDocument
+
         company = self._db.get(Company, company_id)
         plan_code = (company.subscription_plan or "base").strip().lower() if company else "base"
         quota_bytes = PLAN_STORAGE_QUOTA_BYTES.get(plan_code, PLAN_STORAGE_QUOTA_BYTES["base"])
-        used_bytes = int(
+        vault_used = int(
             self._db.scalar(
                 select(func.coalesce(func.sum(CompanyVaultDocument.byte_size), 0)).where(
                     CompanyVaultDocument.company_id == company_id,
+                    CompanyVaultDocument.deleted_at.is_(None),
                 )
             )
             or 0
         )
-        doc_count = int(
+        vault_count = int(
             self._db.scalar(
                 select(func.count(CompanyVaultDocument.id)).where(
                     CompanyVaultDocument.company_id == company_id,
+                    CompanyVaultDocument.deleted_at.is_(None),
                 )
             )
             or 0
         )
+        tenant_used = int(
+            self._db.scalar(
+                select(func.coalesce(func.sum(TenantDocument.byte_size), 0)).where(
+                    TenantDocument.company_id == company_id,
+                    TenantDocument.deleted_at.is_(None),
+                )
+            )
+            or 0
+        )
+        tenant_count = int(
+            self._db.scalar(
+                select(func.count(TenantDocument.id)).where(
+                    TenantDocument.company_id == company_id,
+                    TenantDocument.deleted_at.is_(None),
+                )
+            )
+            or 0
+        )
+        trash_count = int(
+            self._db.scalar(
+                select(func.count(CompanyVaultDocument.id)).where(
+                    CompanyVaultDocument.company_id == company_id,
+                    CompanyVaultDocument.deleted_at.is_not(None),
+                )
+            )
+            or 0
+        ) + int(
+            self._db.scalar(
+                select(func.count(TenantDocument.id)).where(
+                    TenantDocument.company_id == company_id,
+                    TenantDocument.deleted_at.is_not(None),
+                )
+            )
+            or 0
+        )
+        used_bytes = vault_used + tenant_used
+        doc_count = vault_count + tenant_count
         s3_cfg = self._s3_config()
         max_file_bytes = PLAN_MAX_FILE_BYTES.get(plan_code, PLAN_MAX_FILE_BYTES["base"])
         return {
@@ -162,6 +203,9 @@ class DocumentVaultService:
             "available_bytes": max(0, quota_bytes - used_bytes),
             "used_percent": round((used_bytes / quota_bytes) * 100, 4) if quota_bytes > 0 else 0.0,
             "documents_count": doc_count,
+            "vault_documents_count": vault_count,
+            "tenant_documents_count": tenant_count,
+            "trash_count": trash_count,
             "storage_backend": "s3" if s3_cfg else "local_volume",
             "environment_prefix": self._environment_prefix(),
             "ai_credits_consumed": 0,
@@ -494,14 +538,51 @@ class DocumentVaultService:
             for r in rows:
                 if not self._can_view(user, r):
                     continue
-                is_archived = bool((r.metadata_json or {}).get("archived"))
-                if want_trash and not is_archived:
+                is_trashed = (r.deleted_at is not None) or bool((r.metadata_json or {}).get("archived"))
+                if want_trash and not is_trashed:
                     continue
-                if not want_trash and not include_archived and is_archived:
+                if not want_trash and not include_archived and is_trashed:
                     continue
                 if cat == "imports" and (r.source_module or "").lower() not in {"manual", "data_hub", "import", "ocr", "commerce"}:
                     continue
                 items.append(self.serialize(r))
+
+        # Include TenantDocument (OCR / Legal uploads) so counts & storage ALWAYS match persisted files
+        if cat in {"all", "trash", "imports", "sector"}:
+            from backend.app.models.workspace import TenantDocument
+
+            td_stmt = select(TenantDocument).where(TenantDocument.company_id == user.company_id)
+            if search and search.strip():
+                term = f"%{search.strip()}%"
+                td_stmt = td_stmt.where(TenantDocument.filename.ilike(term))
+            td_rows = self._db.scalars(td_stmt.order_by(TenantDocument.created_at.desc()).limit(200)).all()
+            for td in td_rows:
+                td_trashed = td.deleted_at is not None
+                if want_trash and not td_trashed:
+                    continue
+                if not want_trash and td_trashed:
+                    continue
+                items.append({
+                    "id": str(td.id),
+                    "item_type": "tenant_document",
+                    "source_module": td.kind or "ocr",
+                    "category": "general" if td.kind != "legal" else "contract",
+                    "document_kind": td.kind or "ocr",
+                    "title": td.filename,
+                    "filename": td.filename,
+                    "mime_type": td.content_type or "application/octet-stream",
+                    "byte_size": int(td.byte_size or 0),
+                    "sha256_hex": td.sha256 or "",
+                    "storage_backend": "tenant_documents",
+                    "version_number": 1,
+                    "is_original": True,
+                    "is_archived": td_trashed,
+                    "deleted_at": td.deleted_at.isoformat() if td.deleted_at else None,
+                    "linked_sale_id": None,
+                    "download_url": f"/api/v1/documents/{td.id}/download",
+                    "created_at": td.created_at.isoformat() if td.created_at else None,
+                    "metadata": {"classification": td.classification},
+                })
 
         dataset_count = 0
         if include_datasets and not want_trash and cat in {"all", "dataset", "imports"}:
@@ -596,15 +677,51 @@ class DocumentVaultService:
         )
         if doc is None or not self._can_view(user, doc):
             raise FileNotFoundError("Document introuvable ou accès refusé.")
+        now = datetime.now(timezone.utc)
         meta = dict(doc.metadata_json or {})
         meta["archived"] = bool(archived)
-        meta["archived_at"] = datetime.now(timezone.utc).isoformat() if archived else None
+        meta["archived_at"] = now.isoformat() if archived else None
         meta["archived_by_user_id"] = str(user.id) if archived else None
         doc.metadata_json = meta
+        doc.deleted_at = now if archived else None
+        doc.deleted_by_user_id = user.id if archived else None
         flag_modified(doc, "metadata_json")
         self._db.commit()
         self._db.refresh(doc)
         return doc
+
+    def bulk_trash(self, *, user: User, document_ids: list[UUID], restore: bool = False) -> int:
+        from backend.app.models.workspace import TenantDocument
+
+        now = datetime.now(timezone.utc)
+        affected = 0
+        for doc_id in document_ids[:100]:
+            doc = self._db.scalar(
+                select(CompanyVaultDocument).where(
+                    CompanyVaultDocument.id == doc_id,
+                    CompanyVaultDocument.company_id == user.company_id,
+                )
+            )
+            if doc is not None and self._can_view(user, doc):
+                doc.deleted_at = None if restore else now
+                doc.deleted_by_user_id = None if restore else user.id
+                meta = dict(doc.metadata_json or {})
+                meta["archived"] = not restore
+                doc.metadata_json = meta
+                affected += 1
+                continue
+            td = self._db.scalar(
+                select(TenantDocument).where(
+                    TenantDocument.id == doc_id,
+                    TenantDocument.company_id == user.company_id,
+                )
+            )
+            if td is not None:
+                td.deleted_at = None if restore else now
+                td.deleted_by_user_id = None if restore else user.id
+                affected += 1
+        self._db.commit()
+        return affected
 
     def delete_document_safely(
         self,
@@ -612,6 +729,8 @@ class DocumentVaultService:
         user: User,
         document_id: UUID,
     ) -> None:
+        from backend.app.models.workspace import TenantDocument
+
         if user.role not in {UserRole.OWNER, UserRole.ADMIN}:
             raise PermissionError("Seul un propriétaire ou administrateur peut supprimer définitivement un document.")
         doc = self._db.scalar(
@@ -621,7 +740,17 @@ class DocumentVaultService:
             )
         )
         if doc is None:
-            raise FileNotFoundError("Document introuvable.")
+            td = self._db.scalar(
+                select(TenantDocument).where(
+                    TenantDocument.id == document_id,
+                    TenantDocument.company_id == user.company_id,
+                )
+            )
+            if td is None:
+                raise FileNotFoundError("Document introuvable.")
+            self._db.delete(td)
+            self._db.commit()
+            return
         # Conservation guard: refuse hard delete if linked to an accounting invoice, tax filing, or sale
         if doc.linked_sale_id is not None or doc.category in {"tax", "invoice", "receipt", "payment_slip"} and doc.is_original:
             raise RuntimeError(
