@@ -20,7 +20,7 @@ from typing import Any, Iterable
 
 from payments.plans import INTERNAL_COMPATIBILITY_PLANS, MODULE_NAMES
 
-CLASSIFICATIONS = ("commercial", "test", "demo", "to_verify")
+CLASSIFICATIONS = ("commercial", "test", "demo", "internal", "to_verify")
 STATISTICS_VIEWS = ("commercial", "test", "consolidated")
 MONTHS_WINDOW = 12
 

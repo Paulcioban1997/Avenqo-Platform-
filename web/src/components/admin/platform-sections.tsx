@@ -113,7 +113,7 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
   const cancelling = data.companies.filter((company) => company.classification === "commercial" && company.cancel_at_period_end).length;
   const rows = [...data.companies].sort((a, b) => a.name.localeCompare(b.name, locale));
   const statusKeys = [...new Set(Object.values(data.subscription_statuses).flatMap((statuses) => Object.keys(statuses)))].sort();
-  const classes = ["commercial", "test", "demo", "to_verify"] as const;
+  const classes = ["commercial", "test", "demo", "internal", "to_verify"] as const;
   return (
     <div className="space-y-6">
       <SectionHeader icon={<CreditCard size={14} />} kicker="Platform Admin" title={t("Abonnements", "Subscriptions")} body={t("États Stripe enregistrés par entreprise. Les essais sont séparés des abonnements payants; aucun MRR n’est déduit du catalogue.", "Stored Stripe states per company. Trials stay separate from paid subscriptions; no MRR is derived from the catalog.")} badge={<ReadOnlyBadge t={t} />} />
@@ -314,8 +314,8 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
     <div className="space-y-6">
       <SectionHeader icon={<Sparkles size={14} />} kicker="Platform Admin" title={t("Crédits IA", "AI credits")} body={t("Allocation mensuelle incluse consommée, coûts fournisseurs agrégés et ventes de packs. Les prompts et contenus IA des clients ne sont jamais chargés.", "Included monthly allocation used, aggregated provider costs, and credit-pack sales. Customer prompts and AI content are never loaded.")} badge={<ReadOnlyBadge t={t} />} />
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("Allocation incluse — filtre", "Included allocation — filter")} value={scopedLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period} · ${data.ai_credits_status ?? "stored"}`} />
-        <Stat label={t("Allocation observée — toutes", "Observed allocation — all")} value={compactNumber(allUsage, locale)} sub={`${compactNumber(observed.length, locale)} ${t("soldes présents", "balances present")}`} />
+        <Stat label={t("Crédits inclus — mois civil (filtre)", "Included credits — UTC month (filter)")} value={scopedLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period} · ${data.ai_credits_status ?? "stored"}`} />
+        <Stat label={t("Crédits inclus — mois civil (toutes)", "Included credits — UTC month (all)")} value={compactNumber(allUsage, locale)} sub={`${compactNumber(observed.length, locale)} ${t("soldes mensuels présents", "monthly balances present")}`} />
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Ventes de packs (Stripe Live commercial)", "Pack sales (commercial Stripe Live)")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={t("Zéro vérifié / aucune vente", "Verified zero / no sale")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements de packs", "Pack refunds")}</p><div className="mt-3"><Amounts values={data.credit_pack_refunds} locale={locale} empty={t("Aucun remboursement", "No refund")} /></div></article>
       </section>
@@ -601,17 +601,111 @@ export function InfrastructurePanel({ data, locale, t }: { data: Overview; local
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs text-slate-500">{t("Mois courant", "Current month")}</p><Amounts values={data.statistics.infrastructure_costs.current_month ?? []} locale={locale} empty={t("Aucune entrée ce mois", "No entry this month")} /></div>
             <div><p className="text-xs text-slate-500">{t("12 derniers mois", "Trailing 12 months")}</p><Amounts values={data.statistics.infrastructure_costs.trailing_12_months ?? []} locale={locale} empty="—" /></div>
-            <p className="text-xs text-slate-500 sm:col-span-2">{t("Saisis par la Finance (Rapports → Statistiques). La marge n’est pas calculée.", "Typed by Finance (Reports → Statistics). Margin is not computed.")}</p>
+            <p className="text-xs text-slate-500 sm:col-span-2">{t("Saisis par la Finance (append-only, audités). Aucun coût n’est estimé.", "Recorded by Finance (append-only, audited). No cost is estimated.")}</p>
           </div>
         ) : (
-          <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucun coût d’infrastructure n’a été saisi. La marge n’est pas calculée.", "No infrastructure cost has been entered. Margin is not computed.")} /></div>
+          <div className="mt-3"><Unavailable title={t("Aucun coût saisi", "No cost recorded")} body={t("Ajoutez une facture fournisseur ci-dessous (Railway, Render, S3, Vercel) pour calculer les marges réelles.", "Add a vendor invoice below (Railway, Render, S3, Vercel) to compute real margins.")} /></div>
         )}
+        <InfraCostEntryForm locale={locale} t={t} />
       </section>
     </div>
   );
 }
 
+function InfraCostEntryForm({ locale, t }: { locale: string; t: Translate }) {
+  const now = new Date();
+  const defaultPeriod = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const [period, setPeriod] = useState(defaultPeriod);
+  const [provider, setProvider] = useState("Railway");
+  const [category, setCategory] = useState("Hosting");
+  const [currency, setCurrency] = useState("USD");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = Number(String(amount).replace(",", "."));
+    if (!Number.isFinite(num) || num < 0) {
+      setFeedback({ ok: false, msg: t("Montant invalide.", "Invalid amount.") });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await apiFetch("/api/v1/platform/infrastructure-costs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          period,
+          provider: provider.trim(),
+          category: category.trim(),
+          currency: currency.trim().toUpperCase(),
+          amount_minor: Math.round(num * 100),
+          note: note.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        setFeedback({ ok: false, msg: err?.detail || t("Échec de l’enregistrement (rôle Finance requis).", "Save failed (Finance role required).") });
+        return;
+      }
+      setAmount("");
+      setNote("");
+      setFeedback({ ok: true, msg: t(`Coût ${provider} enregistré pour ${period}. Actualisez pour voir les totaux.`, `Recorded ${provider} cost for ${period}. Refresh to update totals.`) });
+    } catch {
+      setFeedback({ ok: false, msg: t("Erreur réseau.", "Network error.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-5 grid gap-3 border-t border-slate-200 pt-4 dark:border-white/[0.06] sm:grid-cols-2 lg:grid-cols-6">
+      <input value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="YYYY-MM" aria-label={t("Période", "Period")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required pattern="\d{4}-(0[1-9]|1[0-2])" />
+      <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="Fournisseur" aria-label={t("Fournisseur", "Provider")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required />
+      <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Catégorie" aria-label={t("Catégorie", "Category")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required />
+      <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label={t("Devise", "Currency")} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0b192a]">
+        <option value="USD">USD</option>
+        <option value="CAD">CAD</option>
+        <option value="EUR">EUR</option>
+      </select>
+      <input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={locale.startsWith("fr") ? "Montant (ex: 24,50)" : "Amount (e.g. 24.50)"} aria-label={t("Montant", "Amount")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required />
+      <button type="submit" disabled={busy} className="rounded-xl bg-[#0076FF] px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500 disabled:opacity-60">
+        {busy ? t("Enregistrement…", "Saving…") : t("Ajouter un coût", "Record cost")}
+      </button>
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Référence facture (facultatif)", "Invoice note (optional)")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10 sm:col-span-2 lg:col-span-6" maxLength={240} />
+      {feedback && (
+        <p className={`text-xs font-semibold sm:col-span-2 lg:col-span-6 ${feedback.ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+          {feedback.msg}
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function SecurityPanel({ data, t }: { data: Overview; t: Translate }) {
+  const [events, setEvents] = useState<Array<{ id?: string; action?: string; created_at?: string; actor_user_id?: string | null; company_id?: string | null; details?: Record<string, unknown> | null }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiFetch("/api/v1/ceo/security-audit")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (active) setEvents(Array.isArray(json?.events) ? json.events : []);
+      })
+      .catch((e) => {
+        if (active) setErr(String(e?.message || "unavailable"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <div className="space-y-6">
       <SectionHeader icon={<ShieldCheck size={14} />} kicker={t("Opérations", "Operations")} title={t("Sécurité", "Security")} body={t("Garanties appliquées par le serveur à cet espace Super Admin.", "Guarantees the server enforces for this Super Admin space.")} />
@@ -626,8 +720,43 @@ export function SecurityPanel({ data, t }: { data: Overview; t: Translate }) {
         <article className={surface}>
           <h2 className="mb-2 font-semibold">{t("Contrôles", "Controls")}</h2>
           <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">{t("Rôle PostgreSQL dédié sans contournement RLS, liste fermée de routes plateforme, aucun accès aux courriels, documents, comptabilité, CRM ou contenus IA des clients.", "Dedicated PostgreSQL role without RLS bypass, closed list of platform routes, no access to customer emails, documents, accounting, CRM or AI content.")}</p>
-          <div className="mt-4"><Unavailable title={t("Journal d’audit plateforme", "Platform audit log")} body={t("Non connecté à cet espace.", "Not connected to this space.")} /></div>
+          <p className="mt-3 text-xs text-slate-500">{t("CrowdStrike Falcon : en attente de licence (FALCON_CLIENT_ID).", "CrowdStrike Falcon: awaiting license (FALCON_CLIENT_ID).")}</p>
         </article>
+      </section>
+      <section className={surface}>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-semibold">{t("Journal d’audit plateforme", "Platform audit log")}</h2>
+          <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+            {loading ? "…" : `${events.length} ${t("événements récents", "recent events")}`}
+          </span>
+        </div>
+        {loading && <p className="text-sm text-slate-500">{t("Chargement du journal d’audit…", "Loading audit log…")}</p>}
+        {!loading && err && <Unavailable title={t("Journal indisponible", "Audit log unavailable")} body={err} />}
+        {!loading && !err && events.length === 0 && <p className="text-sm text-slate-500">{t("Aucun événement enregistré.", "No events recorded.")}</p>}
+        {!loading && !err && events.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-xs">
+              <thead className="text-[11px] uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">{t("Date (UTC)", "Date (UTC)")}</th>
+                  <th className="px-3 py-2">{t("Action", "Action")}</th>
+                  <th className="px-3 py-2">{t("Organisation", "Organization")}</th>
+                  <th className="px-3 py-2">{t("Acteur", "Actor")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                {events.slice(0, 25).map((ev, idx) => (
+                  <tr key={ev.id ?? idx}>
+                    <td className="px-3 py-2 font-mono text-slate-500">{ev.created_at ? ev.created_at.replace("T", " ").slice(0, 19) : "—"}</td>
+                    <td className="px-3 py-2 font-semibold">{ev.action || "—"}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500">{ev.company_id ? String(ev.company_id).slice(0, 8) : "—"}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500">{ev.actor_user_id ? String(ev.actor_user_id).slice(0, 8) : "system"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );
@@ -637,8 +766,8 @@ export function ReportsPanel({ data, locale, t, statistics }: { data: Overview; 
   return (
     <div className="space-y-6">
       <SectionHeader icon={<BarChart3 size={14} />} kicker={t("Opérations", "Operations")} title={t("Rapports", "Reports")} body={t("Agrégats SaaS calculés sur les entreprises classées commerciales.", "SaaS aggregates computed over companies classified commercial.")} badge={<ReadOnlyBadge t={t} />} />
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {(["commercial", "test", "demo", "to_verify"] as const).map((key) => (
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {(["commercial", "test", "demo", "internal", "to_verify"] as const).map((key) => (
           <Stat key={key} label={key} value={compactNumber(data.company_classifications[key] ?? 0, locale)} sub={t("Entreprises", "Companies")} />
         ))}
       </section>

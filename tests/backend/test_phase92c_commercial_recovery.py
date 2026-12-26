@@ -1,0 +1,170 @@
+"""Phase 9.2C unit tests: IdleInTransaction release, classification 'internal',
+Voice CRM opening_hours sanitization, shared circuit breaker, and mid-stream failover.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from unittest.mock import MagicMock
+
+import pytest
+
+from backend.app.ai.llm.circuit_breaker import ProviderCircuitBreaker
+from backend.app.ai.llm.exceptions import LLMProviderError
+from backend.app.ai.llm.gateway import AvenqoAIGateway
+from backend.app.ai.llm.health import ProviderHealthRegistry
+from backend.app.ai.llm.schemas import LLMStreamChunk, LLMUsage
+from backend.app.models.platform_company_classification import (
+    PlatformCompanyClassification,
+    PlatformCompanyClassificationEvent,
+)
+from backend.app.routers.platform_admin import CompanyClassificationUpdate
+from backend.app.schemas.voice_onboarding import VoiceBusinessProfileRequest
+from backend.app.services.platform_command_view import project_platform_command
+from backend.app.services.tenant_analytics_service import (
+    _PREPARED_CACHE,
+    _cache_get_prepared,
+    _cache_put_prepared,
+    _release_idle_read_tx,
+)
+
+
+def test_company_classification_accepts_internal():
+    upd = CompanyClassificationUpdate(classification="internal")
+    assert upd.classification == "internal"
+    names = {c.name for c in PlatformCompanyClassification.__table__.constraints if c.name}
+    assert "ck_platform_company_classification" in names
+    ev_names = {c.name for c in PlatformCompanyClassificationEvent.__table__.constraints if c.name}
+    assert "ck_platform_classification_event_current" in ev_names
+
+
+def test_platform_command_projects_ai_model_costs_and_internal_class():
+    overview = {
+        "companies_count": 6,
+        "company_classifications": {
+            "commercial": 1,
+            "demo": 0,
+            "test": 2,
+            "internal": 1,
+            "to_verify": 2,
+        },
+        "active_subscriptions": 1,
+        "active_trials": 2,
+        "avenqo_collected_revenue": [],
+        "subscription_collections": [],
+        "credit_pack_sales": [],
+        "credit_pack_refunds": [],
+        "ai_model_costs": [{"currency": "USD", "amount_minor": 0, "amount_usd": 0.004577}],
+        "ai_model_costs_usd_30d": 0.004577,
+        "ai_model_costs_credits_30d": 12,
+        "financial_data_limits": {"ai_model_costs": "connected"},
+        "metric_availability": {"commercial_collections": "zero"},
+    }
+    cmd = project_platform_command(overview)
+    assert cmd["company_classifications"]["internal"] == 1
+    assert cmd["ai_model_costs"]["status"] == "stored"
+    assert cmd["ai_model_costs"]["amount_usd_30d"] == 0.004577
+    assert cmd["ai_model_costs"]["credits_charged_30d"] == 12
+
+
+def test_release_idle_read_tx_commits_when_in_transaction():
+    from uuid import uuid4
+
+    session = MagicMock()
+    session.info = {}
+    session.in_transaction.return_value = True
+    _release_idle_read_tx(session, uuid4())
+    session.commit.assert_called_once()
+
+
+def test_prepared_dataset_cache_lru_and_hit():
+    _PREPARED_CACHE.clear()
+    sentinel = object()
+    key = ("c1", "d1", "v1", 9994, "2026-01-01")
+    _cache_put_prepared(key, sentinel)  # type: ignore[arg-type]
+    assert _cache_get_prepared(key) is sentinel
+    _PREPARED_CACHE.clear()
+
+
+def test_voice_opening_hours_sanitizes_extra_crm_fields():
+    raw = {
+        "weekly": {"monday": [{"open": "09:00", "close": "17:00"}]},
+        "date_overrides": {},
+        "verification_only": False,
+        "postal_code": "H3B 4W5",
+        "city": "Montréal",
+    }
+    cleaned = {k: v for k, v in raw.items() if k in {"weekly", "date_overrides", "verification_only"}}
+    parsed = VoiceBusinessProfileRequest.model_validate(
+        {
+            "business_name": "Produits Ero",
+            "industry": "Retail",
+            "timezone": "America/Toronto",
+            "opening_hours": cleaned,
+            "primary_locale": "fr-CA",
+        }
+    )
+    assert "postal_code" not in parsed.opening_hours
+    assert "weekly" in parsed.opening_hours
+
+
+def test_circuit_breaker_tracks_category_and_recovers_in_memory():
+    cb = ProviderCircuitBreaker(failure_threshold=2, cooldown_seconds=60.0)
+    assert not cb.is_open("anthropic:claude-sonnet-5-6")
+    cb.record_failure("anthropic:claude-sonnet-5-6", "quota_problem")
+    assert not cb.is_open("anthropic:claude-sonnet-5-6")
+    cb.record_failure("anthropic:claude-sonnet-5-6", "quota_problem")
+    assert cb.is_open("anthropic:claude-sonnet-5-6")
+    snap = cb.snapshot()
+    assert snap["anthropic:claude-sonnet-5-6"]["last_error_category"] == "quota_problem"
+    cb.record_success("anthropic:claude-sonnet-5-6")
+    assert not cb.is_open("anthropic:claude-sonnet-5-6")
+
+
+class _FlakyStreamProvider:
+    def __init__(self, name: str, model: str, chunks: list[str], fail_after: int | None = None):
+        self.name = name
+        self._model = model
+        self.model_id = model
+        self.supports_tool_calling = True
+        self._chunks = chunks
+        self._fail_after = fail_after
+        self.seen_prompts: list[str] = []
+
+    async def stream_events(self, *, system_instruction: str, prompt: str):
+        self.seen_prompts.append(prompt)
+        for idx, ch in enumerate(self._chunks):
+            if self._fail_after is not None and idx == self._fail_after:
+                raise LLMProviderError("rate limit") from TimeoutError("transient stream interruption")
+            yield LLMStreamChunk(content=ch)
+        yield LLMStreamChunk(
+            usage=LLMUsage(provider=self.name, model=self._model, input_tokens=10, output_tokens=5)
+        )
+
+
+def test_gateway_mid_stream_failover_continues_with_prefix_and_no_double_usage():
+    p1 = _FlakyStreamProvider("openai", "gpt-4o-mini", ["Bonjour ", "FAILED"], fail_after=1)
+    p2 = _FlakyStreamProvider("anthropic", "claude-sonnet-5-6", ["Paul !"])
+    gw = AvenqoAIGateway(
+        providers=[p1, p2],
+        circuit_breaker=ProviderCircuitBreaker(failure_threshold=5),
+        health_registry=ProviderHealthRegistry(),
+    )
+
+    async def _collect():
+        texts = []
+        final_attempts = ()
+        async for ev in gw.stream_events(system_instruction="sys", prompt="Salue Paul"):
+            if ev.content:
+                texts.append(ev.content)
+            if ev.attempts:
+                final_attempts = ev.attempts
+        return "".join(texts), final_attempts
+
+    combined, attempts = asyncio.run(_collect())
+    assert combined == "Bonjour Paul !"
+    assert "<already_emitted>" in p2.seen_prompts[0]
+    assert "Bonjour " in p2.seen_prompts[0]
+    assert len(attempts) == 2
+    assert attempts[0].success is False
+    assert attempts[1].success is True

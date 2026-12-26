@@ -516,15 +516,18 @@ export function ContractsView() {
         {(() => {
           const isFr = locale.startsWith("fr");
           const targetTypes = [
-            { type: "MUTUAL_NDA", label: isFr ? "Accord de confidentialité — NDA" : "Mutual Non-Disclosure Agreement — NDA" },
-            { type: "SAAS_SUBSCRIPTION", label: isFr ? "Contrat d'abonnement AVENQO" : "AVENQO Subscription Agreement" },
-            { type: "PRIVATE_LICENSE", label: isFr ? "Licence privée d'utilisation" : "Private Software License" },
+            { type: "MUTUAL_NDA", label: isFr ? "Accord de confidentialité — NDA" : "Mutual Non-Disclosure Agreement — NDA", optional: false },
+            { type: "SAAS_SUBSCRIPTION", label: isFr ? "Contrat d'abonnement AVENQO (MSA)" : "AVENQO Subscription Agreement (MSA)", optional: false },
+            { type: "DATA_PROCESSING_ADDENDUM", label: isFr ? "Accord de traitement des données (DPA)" : "Data Processing Addendum (DPA)", optional: false },
+            { type: "PRIVATE_LICENSE", label: isFr ? "Licence logicielle privée AVENQO" : "AVENQO Private Software License", optional: true },
           ];
           const rows = targetTypes.map((def) => ({
             ...def,
             item: contracts.find((c) => c.contract_type === def.type) ?? null,
           }));
-          const signedCount = rows.filter((r) => r.item && documentSigned(r.item)).length;
+          const mandatoryRows = rows.filter((r) => !r.optional);
+          const mandatoryTotal = mandatoryRows.length;
+          const signedCount = mandatoryRows.filter((r) => r.item && documentSigned(r.item)).length;
           return (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -533,11 +536,11 @@ export function ContractsView() {
                     {isFr ? "Contrats de mon entreprise" : "Company contracts"}
                   </h2>
                   <p className="text-xs text-cyan-100/75">
-                    {isFr ? "Documents obligatoires" : "Mandatory documents"}
+                    {isFr ? "Accords standards (la licence logicielle privée est facultative)" : "Standard agreements (private software license is optional)"}
                   </p>
                 </div>
                 <span className="rounded-full border border-cyan-300/30 bg-white/10 px-3 py-1 text-xs font-extrabold text-cyan-100">
-                  {signedCount} / 3
+                  {signedCount} / {mandatoryTotal}
                 </span>
               </div>
               <ol className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3 lg:grid-cols-6">
@@ -565,11 +568,11 @@ export function ContractsView() {
               <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#0076FF] to-[#00D4FF] transition-all"
-                  style={{ width: `${Math.round((signedCount / 3) * 100)}%` }}
+                  style={{ width: `${Math.round((signedCount / Math.max(1, mandatoryTotal)) * 100)}%` }}
                 />
               </div>
               <div className="space-y-2.5">
-                {rows.map(({ type, label, item }) => {
+                {rows.map(({ type, label, item, optional }) => {
                   const signed = item ? documentSigned(item) : false;
                   const pendingReview = item ? underReview(item) || item.status === "PENDING_REVIEW" : false;
                   return (
@@ -582,13 +585,22 @@ export function ContractsView() {
                           <FileText size={16} />
                         </div>
                         <div>
-                          <p className="text-sm font-bold text-white">{label}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-white">{label}</p>
+                            {optional && (
+                              <span className="rounded-full border border-slate-400/40 bg-slate-500/20 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                                {isFr ? "Facultatif" : "Optional"}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-blue-100/70">
                             {signed
-                              ? isFr ? "Signé et archivé" : "Signed and archived"
+                              ? isFr ? "Signé par le client" : "Signed by customer"
                               : pendingReview
-                                ? isFr ? "Vérification humaine requise" : "Human review required"
-                                : isFr ? "Signature requise" : "Signature required"}
+                                ? isFr ? "Révision juridique humaine requise avant signature" : "Human legal review required before signing"
+                                : optional
+                                  ? isFr ? "Optionnel — non requis pour un abonnement SaaS standard" : "Optional — not required for standard SaaS"
+                                  : isFr ? "Signature requise" : "Signature required"}
                           </p>
                         </div>
                       </div>
@@ -644,8 +656,8 @@ export function ContractsView() {
                 </p>
                 <p className="mt-1 leading-relaxed text-amber-100/85">
                   {isFr
-                    ? "Non rétroactif pour les clients existants. Les trois contrats obligatoires (abonnement, NDA, licence privée) peuvent être signés électroniquement ou téléchargés, signés à la main puis réimportés pour vérification humaine. Un import manuscrit n'est jamais validé automatiquement par simple OCR. Aucune donnée n'est supprimée en cas d'expiration."
-                    : "Non-retroactive for existing customers. All three mandatory contracts (subscription, NDA, private license) may be signed electronically or downloaded, signed by hand, and uploaded for human review. Handwritten uploads are never auto-validated by OCR alone. No data is deleted after expiration."}
+                    ? "Non rétroactif pour les clients existants. Les accords standards (abonnement SaaS, DPA et NDA approuvé juridiquement) peuvent être signés électroniquement ou téléchargés, signés à la main puis réimportés pour vérification humaine. La licence logicielle privée est facultative. Un import manuscrit n'est jamais validé automatiquement par simple OCR. Aucune donnée n'est supprimée en cas d'expiration."
+                    : "Non-retroactive for existing customers. Standard agreements (SaaS subscription, DPA, and legally approved NDA) may be signed electronically or downloaded, signed by hand, and uploaded for human review. The private software license is optional. Handwritten uploads are never auto-validated by OCR alone. No data is deleted after expiration."}
                 </p>
               </div>
             </>

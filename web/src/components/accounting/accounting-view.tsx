@@ -596,19 +596,9 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
     userPerms.includes("accounting:cpa_workspace") ||
     (userRole !== "owner" && isAccountantTitle && userPerms.includes("accounting:write"));
 
-  // 4 Simple Tabs + Sub-views (role-adapted automatically on one shared General Ledger)
+  // 4 Simple Tabs + Sub-views (role-adapted automatically from permissions — zero manual toggle)
   const [mainTab, setMainTab] = useState<MainTab>(initialTab ?? "overview");
-  const [accountingExperience, setAccountingExperience] = useState<"entrepreneur" | "accountant">(
-    isAccountantRole ? "accountant" : "entrepreneur",
-  );
-  useEffect(() => {
-    setAccountingExperience(isAccountantRole ? "accountant" : "entrepreneur");
-  }, [isAccountantRole]);
-  useEffect(() => {
-    if (["ledger", "audit", "tax"].includes(mainTab) && isAccountantRole) {
-      setAccountingExperience("accountant");
-    }
-  }, [mainTab, isAccountantRole]);
+  const accountingExperience: "entrepreneur" | "accountant" = isAccountantRole ? "accountant" : "entrepreneur";
   const [recordsView, setRecordsView] = useState<RecordsSubView>("transactions");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
@@ -859,13 +849,10 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
     if (modeParam === "historical" || modeParam === "history") setDeepLinkMode("historical");
     else if (modeParam === "realtime" || modeParam === "live") setDeepLinkMode("realtime");
     if (tabParam === "tax") {
-      setAccountingExperience("accountant");
       setMainTab("tax");
     } else if (tabParam === "ledger") {
-      setAccountingExperience("accountant");
       setMainTab("ledger");
     } else if (tabParam === "audit") {
-      setAccountingExperience("accountant");
       setMainTab("audit");
     } else if (tabParam === "sales" || tabParam === "transactions" || window.location.hash === "#transactions-receipts") {
       setMainTab("sales");
@@ -2522,45 +2509,15 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label={isFr ? "Expérience comptable" : "Accounting experience"}
-            className="inline-flex rounded-xl border border-slate-200/80 bg-slate-100/90 p-0.5 text-[11px] font-bold dark:border-white/10 dark:bg-[#0B132B]"
-          >
-            <button
-              type="button"
-              data-testid="accounting-mode-entrepreneur"
-              aria-pressed={accountingExperience === "entrepreneur"}
-              onClick={() => setAccountingExperience("entrepreneur")}
-              className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
-                accountingExperience === "entrepreneur"
-                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              {isFr ? "Espace propriétaire" : "Owner view"}
-            </button>
-            <button
-              type="button"
-              data-testid="accounting-mode-accountant"
-              aria-pressed={accountingExperience === "accountant"}
-              onClick={() => setAccountingExperience("accountant")}
-              className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
-                accountingExperience === "accountant"
-                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              {isFr ? "Espace comptable" : "Accountant view"}
-            </button>
-          </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {isFr
-              ? "Même Grand Livre unifié. Vocabulaire adapté à votre rôle."
-              : "Same unified General Ledger. Adapted to your role."}
-          </span>
-        </div>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          {accountingExperience === "accountant"
+            ? isFr
+              ? "Vue comptable professionnelle · Adaptée automatiquement à vos permissions."
+              : "Professional accountant workspace · Automatically adapted to your permissions."
+            : isFr
+              ? "Vue financière simplifiée · Adaptée automatiquement à votre rôle."
+              : "Simplified financial view · Automatically adapted to your role."}
+        </span>
         {accountingExperience === "entrepreneur" && (
           <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
             {isFr ? "Vue simplifiée dirigeant" : "Simplified executive view"}
@@ -2914,7 +2871,6 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
           <button
             type="button"
             onClick={() => {
-              setAccountingExperience("accountant");
               setMainTab("records");
               setRecordsView("transactions");
             }}

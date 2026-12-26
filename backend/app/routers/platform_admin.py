@@ -33,7 +33,7 @@ from payments.plans import platform_catalog_view
 
 router = APIRouter(prefix="/platform", tags=["platform-administration"])
 
-CompanyClass = Literal["commercial", "test", "demo", "to_verify"]
+CompanyClass = Literal["commercial", "test", "demo", "internal", "to_verify"]
 
 
 class CompanyClassificationUpdate(BaseModel):

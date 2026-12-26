@@ -190,6 +190,7 @@ export function MissionControlView({
     commercial: t("Commerciales", "Commercial"),
     test: t("Test", "Test"),
     demo: t("Démo", "Demo"),
+    internal: t("Interne", "Internal"),
   };
 
   return (

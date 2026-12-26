@@ -1,5 +1,5 @@
-export type Classification = "commercial" | "test" | "demo" | "to_verify";
-export type CompanyScope = "all" | "commercial" | "test" | "demo";
+export type Classification = "commercial" | "test" | "demo" | "internal" | "to_verify";
+export type CompanyScope = "all" | "commercial" | "test" | "demo" | "internal";
 export type Period = "today" | "week" | "month" | "quarter" | "year";
 export type CurrencyAmount = { currency: string; amount_minor: number };
 export type TrendPoint = { date: string; currency: string; amount_minor: number };

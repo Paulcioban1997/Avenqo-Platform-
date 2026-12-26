@@ -699,29 +699,48 @@ class GlobalIntelligenceService:
                 "operations": {"items": [], "total": 0, "page": page, "page_size": page_size, "has_more": False},
             }
 
+        # Release open read transaction BEFORE parsing large cleaned CSV/Excel files on disk
+        # so PostgreSQL idle_in_transaction_session_timeout never kills concurrent Globe 3D calls.
+        ds_id_val = ds.id
+        ds_name_val = ds.name
+        ds_rows_val = int(ds.rows_count or 0)
+        ds_uploaded_val = ds.uploaded_at.isoformat() if ds.uploaded_at else None
+        try:
+            in_tx = getattr(self._session, "in_transaction", None)
+            if callable(in_tx) and in_tx():
+                rls_info = self._session.info.get("avenqo_rls") if isinstance(self._session.info, dict) else None
+                self._session.commit()
+                if rls_info is not None:
+                    from backend.app.core.rls import apply_tenant_rls
+
+                    bypass = bool(rls_info.get("bypass", False)) if isinstance(rls_info, dict) else False
+                    apply_tenant_rls(self._session, tenant.company_id, bypass=bypass)
+        except Exception:
+            pass
+
         try:
             from backend.app.dependencies.datasets import build_company_dataset_ingestion_service
             ingestion = build_company_dataset_ingestion_service(self._session)
-            rows = list(ingestion.get_cleaned_rows(tenant, ds.id))
+            rows = list(ingestion.get_cleaned_rows(tenant, ds_id_val))
         except Exception:
             rows = []
 
-        dataset_kind = self._classify_dataset_kind(ds.name)
+        dataset_kind = self._classify_dataset_kind(ds_name_val)
         target_layer = "deliveries" if dataset_kind == "delivery" else "orders"
         if not rows:
             return {
                 "markers": [],
                 "selected_dataset": {
-                    "id": str(ds.id),
-                    "name": ds.name,
-                    "rows_count": int(ds.rows_count or 0),
+                    "id": str(ds_id_val),
+                    "name": ds_name_val,
+                    "rows_count": ds_rows_val,
                     "valid_coords_count": 0,
                     "distinct_orders": 0,
                     "total_revenue": None,
                     "period_start": None,
                     "period_end": None,
                     "dataset_kind": dataset_kind,
-                    "uploaded_at": ds.uploaded_at.isoformat() if ds.uploaded_at else None,
+                    "uploaded_at": ds_uploaded_val,
                 },
                 "summary_kpis": [],
                 "operations": {"items": [], "total": 0, "page": page, "page_size": page_size, "has_more": False},

@@ -134,12 +134,29 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
         "ai": {
             "period": overview.get("ai_credits_period"),
             "credits_used": overview.get("ai_credits_used"),
+            "credits_used_30d_attempts": overview.get("ai_model_costs_credits_30d"),
             "credits_status": overview.get("ai_credits_status"),
             "companies_with_balance": observed_credit_companies,
             "configured_provider_cost_per_credit_usd": str(credit_rate),
-            "estimated_provider_cost_usd": str(estimated_ai_usd.quantize(Decimal("0.000001"))),
-            "estimate_basis": "configured_conversion_not_invoice",
-            "invoice_status": "unavailable",
+            "estimated_provider_cost_usd": (
+                f"{float(overview['ai_model_costs_usd_30d']):.6f}"
+                if overview.get("ai_model_costs_usd_30d") is not None
+                else str(estimated_ai_usd.quantize(Decimal("0.000001")))
+            ),
+            "recorded_provider_cost_usd_30d": (
+                None if overview.get("ai_model_costs_usd_30d") is None
+                else f"{float(overview['ai_model_costs_usd_30d']):.6f}"
+            ),
+            "estimate_basis": (
+                "recorded_provider_attempts_30d"
+                if overview.get("ai_model_costs_usd_30d") is not None
+                else "configured_conversion_not_invoice"
+            ),
+            "invoice_status": (
+                "stored"
+                if (overview.get("metric_availability") or {}).get("ai_model_costs") in ("stored", "zero")
+                else "unavailable"
+            ),
         },
         "storage": {
             "status": "unavailable",

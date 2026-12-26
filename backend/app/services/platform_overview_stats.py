@@ -33,10 +33,10 @@ from backend.app.services.platform_statistics import (
     company_payment_profiles,
 )
 
-CompanyScope = Literal["all", "commercial", "test", "demo"]
-_CLASSIFICATIONS = ("commercial", "test", "demo", "to_verify")
+CompanyScope = Literal["all", "commercial", "test", "demo", "internal"]
+_CLASSIFICATIONS = ("commercial", "test", "demo", "internal", "to_verify")
 _PAID_CREDIT_STATUSES = ("paid", "partially_refunded", "refunded")
-_SCOPES = ("all", "commercial", "test", "demo")
+_SCOPES = ("all", "commercial", "test", "demo", "internal")
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -591,6 +591,44 @@ def build_platform_overview(
         statistics["recurring"] = recurring
     mrr_marker = recurring["status"]
 
+    # Unified canonical AI provider cost read from SECURITY DEFINER summary (same source as /ceo/ai-financial-intelligence).
+    ai_model_costs_rows: list[dict[str, Any]] = []
+    ai_model_costs_status = "unavailable"
+    ai_model_costs_limit = "not_connected"
+    ai_model_cost_usd_total: float | None = None
+    ai_model_cost_credits_30d: int | None = None
+    try:
+        raw_ai_summary = db.execute(
+            text("SELECT public.avenqo_platform_ai_financial_summary(30)")
+        ).scalar_one_or_none()
+        if isinstance(raw_ai_summary, dict):
+            total_usd = float(raw_ai_summary.get("total_provider_cost_usd") or 0.0)
+            ai_model_cost_usd_total = total_usd
+            by_prov = raw_ai_summary.get("by_provider") or []
+            if isinstance(by_prov, list):
+                ai_model_cost_credits_30d = sum(
+                    int((row or {}).get("credits_charged") or 0) for row in by_prov if isinstance(row, dict)
+                )
+            amount_minor = int(round(total_usd * 100))
+            if total_usd > 0 or (isinstance(by_prov, list) and len(by_prov) > 0):
+                ai_model_costs_rows = [
+                    {
+                        "currency": "USD",
+                        "amount_minor": amount_minor,
+                        "amount_usd": round(total_usd, 6),
+                        "window_days": 30,
+                        "credits_charged_30d": ai_model_cost_credits_30d,
+                    }
+                ]
+                ai_model_costs_status = "stored" if total_usd > 0 else "zero"
+                ai_model_costs_limit = "connected"
+    except Exception:
+        # Leave unavailable if RPC is not deployed in this DB (e.g., SQLite unit tests).
+        try:
+            db.rollback()
+        except Exception:
+            pass
+
     return {
         "scope": "platform_metadata_only",
         "company_scope": company_scope,
@@ -652,6 +690,9 @@ def build_platform_overview(
         "mrr": recurring["mrr"] if mrr_marker in ("stored", "zero") else [],
         "arr": recurring["arr"] if mrr_marker in ("stored", "zero") else [],
         "infrastructure_costs": infra.get("current_month", []) if infra_connected else [],
+        "ai_model_costs": ai_model_costs_rows,
+        "ai_model_costs_usd_30d": ai_model_cost_usd_total,
+        "ai_model_costs_credits_30d": ai_model_cost_credits_30d,
         "statistics": statistics,
         "commercial_data_status": commercial_data_status,
         "metric_availability": {
@@ -666,7 +707,7 @@ def build_platform_overview(
             "mrr": mrr_marker,
             "arr": mrr_marker,
             "infrastructure_costs": "stored" if infra_connected else "unavailable",
-            "ai_model_costs": "unavailable",
+            "ai_model_costs": ai_model_costs_status,
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",
             "last_activity": "unavailable",
@@ -675,7 +716,7 @@ def build_platform_overview(
             "mrr_arr": "connected" if mrr_marker in ("stored", "zero") else "not_connected",
             "arr": "connected" if mrr_marker in ("stored", "zero") else "not_connected",
             "infrastructure_costs": "connected" if infra_connected else "not_connected",
-            "ai_model_costs": "not_connected",
+            "ai_model_costs": ai_model_costs_limit,
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",
             "last_activity": "not_connected",

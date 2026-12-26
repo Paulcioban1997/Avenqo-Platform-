@@ -235,7 +235,6 @@ export function NotificationBell({
 export function ProfileMenu({
   locale,
   name,
-  subtitle,
   initials,
   canSettings,
   settingsLabel,
@@ -244,7 +243,7 @@ export function ProfileMenu({
 }: {
   locale: string;
   name: string;
-  subtitle: string;
+  subtitle?: string;
   initials: string;
   canSettings: boolean;
   settingsLabel: string;
@@ -267,8 +266,7 @@ export function ProfileMenu({
       >
         <span className="flex size-8 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--pw-primary),var(--pw-violet))] text-[12px] font-bold text-white">{initials}</span>
         <span className="hidden min-w-0 text-start leading-tight xl:block">
-          <span className="block max-w-28 truncate text-[12px] font-bold text-(--pw-text)">{name}</span>
-          <span className="block max-w-28 truncate text-[11px] text-(--pw-muted)">{subtitle}</span>
+          <span className="block max-w-36 truncate text-[12.5px] font-bold text-(--pw-text)">{name}</span>
         </span>
         <ChevronDown className="hidden size-3 text-(--pw-muted) xl:block" aria-hidden="true" />
       </button>
@@ -276,7 +274,6 @@ export function ProfileMenu({
         <div role="menu" className="absolute end-0 z-50 mt-2 w-56 rounded-xl border border-(--pw-border) bg-(--pw-card-solid) p-1.5 text-xs shadow-2xl">
           <div className="border-b border-(--pw-border-soft) px-2.5 pb-2 pt-1.5">
             <p className="truncate font-bold text-(--pw-text)">{name}</p>
-            <p className="truncate text-[11px] text-(--pw-muted)">{subtitle}</p>
           </div>
           {canSettings && (
             <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className="mt-1 flex items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-(--pw-text) hover:bg-(--pw-chip)">

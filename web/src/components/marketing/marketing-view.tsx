@@ -21,6 +21,7 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { ApiRequestError, apiFetch } from "@/lib/api-request";
 import { HorizontalScroller } from "@/components/shell/horizontal-scroller";
 import { useSession } from "@/lib/session-context";
+import { isAnyModuleActive } from "@/lib/modules/entitlements-check";
 import { MARKETING_SURFACE_COPY } from "@/lib/i18n/marketing-surface-copy";
 
 type CustomerAnalysis = { available: boolean; currency: string; source_context: { name?: string };
@@ -143,15 +144,18 @@ export function MarketingView() {
   useEffect(() => {
     if (!tenant || !showAdsConnectors) return;
     const abort = new AbortController();
-    void apiFetch("/api/v1/ads/status", { signal: abort.signal })
-      .then(r => r.json())
-      .then(d => { if (!abort.signal.aborted) setAdsStatus(d); })
-      .catch(() => {});
+    void isAnyModuleActive(["marketing"]).then((active) => {
+      if (!active || abort.signal.aborted) return;
+      void apiFetch("/api/v1/ads/status", { signal: abort.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && !abort.signal.aborted) setAdsStatus(d); })
+        .catch(() => {});
 
-    void apiFetch(`/api/v1/ads/performance/summary?period=${adsPeriod}`, { signal: abort.signal })
-      .then(r => r.json())
-      .then(d => { if (!abort.signal.aborted) setAdsPerformance(d); })
-      .catch(() => {});
+      void apiFetch(`/api/v1/ads/performance/summary?period=${adsPeriod}`, { signal: abort.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && !abort.signal.aborted) setAdsPerformance(d); })
+        .catch(() => {});
+    });
 
     return () => abort.abort();
   }, [tenant, showAdsConnectors, adsPeriod]);
