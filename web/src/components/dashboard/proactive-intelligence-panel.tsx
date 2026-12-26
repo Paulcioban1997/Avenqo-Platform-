@@ -244,7 +244,19 @@ export function ProactiveIntelligencePanel({
         setError(true);
         return;
       }
-      setData((await res.json()) as ProactiveBriefingPayload);
+      const body = (await res.json()) as Partial<ProactiveBriefingPayload> | null;
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !body.source_context ||
+        !Array.isArray(body.headline_kpis) ||
+        !Array.isArray(body.proactive_items)
+      ) {
+        setData(null);
+        setError(true);
+        return;
+      }
+      setData(body as ProactiveBriefingPayload);
     } catch {
       setError(true);
     } finally {
@@ -280,6 +292,7 @@ export function ProactiveIntelligencePanel({
   };
 
   if (loading) {
+    if (compact) return null;
     return (
       <div
         data-testid="proactive-intelligence-loading"
@@ -291,6 +304,7 @@ export function ProactiveIntelligencePanel({
   }
 
   if (error || !data) {
+    if (compact) return null;
     return (
       <div
         role="alert"
@@ -322,19 +336,19 @@ export function ProactiveIntelligencePanel({
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 size={12} />
-            {data.source_context.is_realtime
+            {data.source_context?.is_realtime
               ? isFr ? "Synchronisé" : "Synced"
-              : data.source_context.source_name
+              : data.source_context?.source_name
                 ? isFr ? "Source importée" : "Imported source"
                 : isFr ? "En attente de source" : "Awaiting source"}
           </span>
-          {data.source_context.source_name && (
+          {data.source_context?.source_name && (
             <span className="font-semibold text-slate-700 dark:text-slate-200">
               {data.source_context.source_name}
             </span>
           )}
           <span className="text-slate-500 dark:text-slate-400">
-            · {isFr ? data.source_context.note_fr : data.source_context.note_en}
+            · {isFr ? data.source_context?.note_fr : data.source_context?.note_en}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -525,7 +539,7 @@ export function ProactiveIntelligencePanel({
       </div>
 
       {/* 5 Executive Questions adapted by sector & role */}
-      {!compact && (
+      {!compact && Array.isArray(data.executive_questions) && data.executive_questions.length > 0 && (
         <div
           data-testid="proactive-executive-questions"
           className="grid gap-3 md:grid-cols-2 xl:grid-cols-5"
@@ -566,7 +580,7 @@ export function ProactiveIntelligencePanel({
       )}
 
       {/* Comparable Period Chart */}
-      {data.performance_series.available && (
+      {data.performance_series?.available && (
         <ComparableChart
           points={data.performance_series.points}
           currency={data.performance_series.currency}

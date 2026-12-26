@@ -427,10 +427,13 @@ class ProactiveIntelligenceService:
         # Load active source analytics strictly once (zero double-counting across overlapping sources)
         analytics = self._analytics
         if analytics is None:
-            from backend.app.dependencies.datasets import get_company_dataset_ingestion_service
-            from backend.app.config.settings import get_settings
+            from backend.app.dependencies.datasets import (
+                get_company_dataset_ingestion_service,
+                get_data_import_policy,
+            )
 
-            ingestion = get_company_dataset_ingestion_service(self._db, get_settings())
+            policy = get_data_import_policy(self._db)
+            ingestion = get_company_dataset_ingestion_service(self._db, policy)
             analytics = TenantAnalyticsService(self._db, ingestion)
         snapshot = analytics.load_for_dashboard(tenant)
         company_currency = (getattr(company, "currency_code", None) or snapshot.currency or "CAD").upper()
@@ -438,12 +441,13 @@ class ProactiveIntelligenceService:
         source_type = _source_type_from_snapshot(snapshot)
         synced_at = now.isoformat()
         if snapshot.datasets:
-            latest_ds_ts = max(
-                (getattr(d, "uploaded_at", None) for d in snapshot.datasets if getattr(d, "uploaded_at", None)),
-                default=None,
-            )
-            if latest_ds_ts is not None:
-                synced_at = latest_ds_ts.isoformat() if hasattr(latest_ds_ts, "isoformat") else str(latest_ds_ts)
+            uploaded_dates: list[datetime] = [
+                ts
+                for d in snapshot.datasets
+                if isinstance((ts := getattr(d, "uploaded_at", None)), datetime)
+            ]
+            if uploaded_dates:
+                synced_at = max(uploaded_dates).isoformat()
 
         signals = _detect_column_signals(snapshot, company_currency)
         currency = signals["currency"] or company_currency
@@ -473,13 +477,20 @@ class ProactiveIntelligenceService:
                 rev_change_pct = round((curr_rev - prev_rev) / prev_rev * 100.0, 1)
 
         total_sales = signals["sales_total"]
-        total_orders = None
+        total_orders: int | None = None
         if snapshot.prepared:
             ord_src = snapshot.source_for(BUSINESS_METRIC_FIELDS["orders"])
             if ord_src is not None:
                 try:
-                    summary = compute_sales_summary(ord_src.rows, {c: o for o, c in ord_src.canonical_columns.items()})
-                    total_orders = summary.get("orders")
+                    summary = compute_sales_summary(
+                        ord_src,
+                        date_from=None,
+                        date_to=None,
+                        product=None,
+                    )
+                    raw_ord = summary.get("orders")
+                    if isinstance(raw_ord, (int, float)):
+                        total_orders = int(raw_ord)
                 except Exception:
                     total_orders = None
             if total_orders is None:

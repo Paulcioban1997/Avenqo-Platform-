@@ -151,6 +151,7 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
         data-mode={choice}
         aria-selected={selected}
         aria-controls={`data-mode-panel-${choice}`}
+        data-dimension={dimTag}
         title={descriptionFor(choice)}
         tabIndex={selected || (!mode && index === 0) ? 0 : -1}
         onClick={() => select(choice)}
@@ -159,9 +160,6 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">{labelFor(choice)}</span>
-        <span className="hidden rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide opacity-80 xl:inline">
-          {dimTag}
-        </span>
       </button>;
     })}
   </div>;
@@ -181,6 +179,9 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
     </div>
     {!accounting && <div className="pw-source-line flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 empty:hidden">
       <p ref={setSubtitleSlot} className="text-[12px] text-(--pw-muted) empty:hidden" />
+      <p className="text-[11px] font-medium text-(--pw-muted)">
+        {t("Portée : Données globales · Temporalité : Temps réel & Historique", "Scope: Global data · Temporality: Real-time & Historical")}
+      </p>
       {mode === "history" && <p className="flex items-center gap-1.5 text-[12px] text-(--pw-muted)">
         <Info aria-hidden className="size-3 shrink-0 text-(--pw-accent)" />
         <span>{snapshotNotice}</span>
