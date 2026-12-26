@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "ဤတောင်းဆိုမှုအတွက် AI ခရက်ဒစ် မလုံလောက်ပါ။",
   assistantSource: "ရင်းမြစ်",
   intelligenceTitle: "လုပ်ငန်းဉာဏ်ရည်",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "ကျွန်ုပ်၏လုပ်ငန်း",
   planLabel: "{plan} အစီအစဉ်",
   notificationSync: "ထပ်တူပြုမှု အာရုံစိုက်ရန် လိုသည်: {provider}",
   datasetCoverage: "ရင်းမြစ် ကာလ: {from} → {to}",

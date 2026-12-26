@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "Kredit AI tidak mencukupi untuk permintaan ini.",
   assistantSource: "Sumber",
   intelligenceTitle: "Kepintaran perusahaan",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "Perniagaan Saya",
   planLabel: "Pelan {plan}",
   notificationSync: "Penyegerakan perlu perhatian: {provider}",
   datasetCoverage: "Julat sumber: {from} → {to}",

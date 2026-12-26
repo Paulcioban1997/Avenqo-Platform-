@@ -145,8 +145,8 @@ def _ai_usage_module(
         "trading": "Trading AI",
         "global": "Global Intelligence",
         "global_intelligence": "Global Intelligence",
-        "enterprise": "Enterprise Intelligence",
-        "enterprise_intelligence": "Enterprise Intelligence",
+        "enterprise": "My Business",
+        "enterprise_intelligence": "My Business",
     })
     if module_id in known_modules:
         return known_modules[module_id]

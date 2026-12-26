@@ -2,7 +2,7 @@ import type { LocaleCode } from "@/lib/i18n/types";
 import { resolveEiLocale } from "./copy";
 import { EI_FINISH_DATA } from "./finish-data";
 
-/** Additional Enterprise Intelligence strings (breakdowns, conversion, benchmark card). Order matches the data tuples. */
+/** Additional My Business strings (breakdowns, conversion, benchmark card). Order matches the data tuples. */
 export const EI_FINISH_KEYS = [
   "regionsTitle",
   "categoriesTitle",

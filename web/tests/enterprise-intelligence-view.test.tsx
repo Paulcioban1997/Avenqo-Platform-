@@ -54,7 +54,7 @@ function realShapedApi(url: string) {
   return emptyApi(url);
 }
 
-describe("Enterprise Intelligence view", () => {
+describe("My Business view", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     search.value = "";
@@ -63,8 +63,8 @@ describe("Enterprise Intelligence view", () => {
   it("shows pedagogical empty states and never invents figures", async () => {
     apiFetch.mockImplementation(async (url: string) => emptyApi(url));
     render(<EnterpriseIntelligenceView />);
-    expect(screen.getByRole("heading", { name: "Enterprise Intelligence" })).toBeInTheDocument();
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(6));
+    expect(screen.getByRole("heading", { name: "My Business" })).toBeInTheDocument();
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(7));
     const tiles = await screen.findByTestId("ei-overview");
     await waitFor(() => expect(tiles.querySelectorAll(".ei-skeleton").length).toBe(0));
     expect(tiles.textContent).not.toMatch(/\d{2,}\s?%/);
@@ -74,7 +74,7 @@ describe("Enterprise Intelligence view", () => {
   it("never sends a company identifier and only calls tenant-resolved endpoints", async () => {
     apiFetch.mockImplementation(async (url: string) => emptyApi(url));
     render(<EnterpriseIntelligenceView />);
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(7));
     for (const [url, init] of apiFetch.mock.calls as [string, RequestInit | undefined][]) {
       expect(url.startsWith("/api/v1/")).toBe(true);
       expect(url).not.toMatch(/company_id|companyId|c-1/);

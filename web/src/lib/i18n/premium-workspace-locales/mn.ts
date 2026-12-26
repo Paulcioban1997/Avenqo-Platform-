@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "Энэ хүсэлтэд AI кредит хүрэлцэхгүй байна.",
   assistantSource: "Эх сурвалж",
   intelligenceTitle: "Байгууллагын оюун ухаан",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "Миний бизнес",
   planLabel: "{plan} багц",
   notificationSync: "Синхрончлолд анхаарал хэрэгтэй: {provider}",
   datasetCoverage: "Эх сурвалжийн хүрээ: {from} → {to}",

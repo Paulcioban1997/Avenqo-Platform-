@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "ក្រេឌីត AI មិនគ្រប់គ្រាន់សម្រាប់សំណើនេះទេ។",
   assistantSource: "ប្រភព",
   intelligenceTitle: "ភាពវៃឆ្លាតសហគ្រាស",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "អាជីវកម្មរបស់ខ្ញុំ",
   planLabel: "គម្រោង {plan}",
   notificationSync: "ការធ្វើសមកាលកម្មត្រូវការការយកចិត្តទុកដាក់: {provider}",
   datasetCoverage: "ចន្លោះប្រភព: {from} → {to}",

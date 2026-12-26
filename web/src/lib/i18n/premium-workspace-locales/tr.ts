@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "Bu istek için yeterli yapay zekâ kredisi yok.",
   assistantSource: "Kaynak",
   intelligenceTitle: "Kurumsal zekâ",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "İşletmem",
   planLabel: "{plan} planı",
   notificationSync: "Senkronizasyon dikkat gerektiriyor: {provider}",
   datasetCoverage: "Kaynak aralığı: {from} → {to}",

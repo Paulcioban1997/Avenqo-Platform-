@@ -42,8 +42,8 @@ _AVAILABLE_SECTIONS: dict[str, dict[str, Any]] = {
     "dashboard": {"href": "/dashboard", "label_fr": "Tableau de bord", "label_en": "Dashboard", "module": None},
     "enterprise_intelligence": {
         "href": "/enterprise-intelligence",
-        "label_fr": "Intelligence d'entreprise",
-        "label_en": "Business Intelligence",
+        "label_fr": "Mon activité",
+        "label_en": "My Business",
         "module": "retail",
     },
     "accounting": {"href": "/accounting", "label_fr": "Comptabilité", "label_en": "Accounting", "module": "accounting"},

@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "இந்தக் கோரிக்கைக்குப் போதுமான AI கிரெடிட்கள் இல்லை.",
   assistantSource: "மூலம்",
   intelligenceTitle: "நிறுவன நுண்ணறிவு",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "எனது வணிகம்",
   planLabel: "{plan} திட்டம்",
   notificationSync: "ஒத்திசைவுக்குக் கவனம் தேவை: {provider}",
   datasetCoverage: "மூலக் காலம்: {from} → {to}",
