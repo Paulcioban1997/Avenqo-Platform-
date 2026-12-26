@@ -27,7 +27,7 @@ class _FakeGateway:
         self._payload = payload
         self.called = False
 
-    async def generate(self, messages: list[Any]) -> _FakeGen:
+    async def generate(self, *, system_instruction: str, prompt: str) -> _FakeGen:
         self.called = True
         return _FakeGen(content=json.dumps(self._payload, ensure_ascii=False))
 
@@ -70,7 +70,7 @@ def test_workforce_ai_synthesizes_custom_profession_without_elevating_permission
 
 def test_workforce_ai_fallback_when_gateway_fails() -> None:
     class _BrokenGateway:
-        async def generate(self, messages: list[Any]) -> Any:
+        async def generate(self, *, system_instruction: str, prompt: str) -> Any:
             raise RuntimeError("offline")
 
     res = analyze_role_with_ai(

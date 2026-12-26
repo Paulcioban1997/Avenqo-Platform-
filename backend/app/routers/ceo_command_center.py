@@ -520,20 +520,32 @@ def get_ai_usage_overview(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Usage enregistré par tous les tenants; aucun coût ni tier n'est extrapolé."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days={"7d": 7, "30d": 30, "90d": 90}[range_filter])
-    credits_consumed = db.scalar(
-        select(func.coalesce(func.sum(
-            -TenantAICreditLedgerEntry.included_delta - TenantAICreditLedgerEntry.purchased_delta
-        ), 0)).where(
-            TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
-            TenantAICreditLedgerEntry.created_at >= cutoff,
-        )
-    ) or 0
-    provider_cost = db.scalar(
-        select(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0)).where(
-            TenantAIProviderAttempt.created_at >= cutoff,
-        )
-    ) or 0
+    days_win = {"7d": 7, "30d": 30, "90d": 90}[range_filter]
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        summary_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_ai_financial_summary(:days)"),
+            {"days": days_win},
+        ).scalar()
+        summary = summary_raw if isinstance(summary_raw, dict) else {}
+        by_provider = list(summary.get("by_provider") or [])
+        credits_consumed = sum(int(p.get("credits_charged") or 0) for p in by_provider)
+        provider_cost = sum(float(p.get("provider_cost_usd") or 0.0) for p in by_provider)
+    else:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days_win)
+        credits_consumed = db.scalar(
+            select(func.coalesce(func.sum(
+                -TenantAICreditLedgerEntry.included_delta - TenantAICreditLedgerEntry.purchased_delta
+            ), 0)).where(
+                TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
+                TenantAICreditLedgerEntry.created_at >= cutoff,
+            )
+        ) or 0
+        provider_cost = db.scalar(
+            select(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0)).where(
+                TenantAIProviderAttempt.created_at >= cutoff,
+            )
+        ) or 0
 
     return {
         "time_window": range_filter,
