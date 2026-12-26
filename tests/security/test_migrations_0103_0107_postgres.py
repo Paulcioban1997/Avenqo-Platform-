@@ -1,4 +1,4 @@
-﻿"""Alembic 0103-0107 on real PostgreSQL: upgrade paths, downgrade safety, grants and RLS.
+"""Alembic 0103-0107 on real PostgreSQL: upgrade paths, downgrade safety, grants and RLS.
 
 Every test builds its own throw-away database on the isolated test server
 (never a deployed one). SQLite cannot see column grants, FORCE RLS or policies,
@@ -35,7 +35,7 @@ R0104 = "0104_company_sector_profile"
 R0105 = "0105_user_ui_preferences"
 R0106 = "0106_platform_self_ui_preferences"
 R0107 = "0107_users_platform_self_row_rls"
-R_HEAD = "0129_phase9_recovery_workforce_trash_billing_mode"
+R_HEAD = "0130_phase91_platform_ceo_rpcs_and_test_webhook_rls"
 
 _COMPANY = text(
     "INSERT INTO companies (id, name, slug, email, billing_email, country, timezone, business_hours, industry, "

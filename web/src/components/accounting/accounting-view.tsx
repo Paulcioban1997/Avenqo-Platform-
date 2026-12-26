@@ -2471,7 +2471,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
                 : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] text-slate-700 dark:text-[#F4F7FB] hover:bg-slate-100 dark:hover:bg-white/[0.05]"
             }`}
           >
-            <span>{isFr ? "Audit & contrôles" : "Audit & checks"}</span>
+            <span>{isFr ? "Trésorerie & Audit" : "Cash Flow & Audit"}</span>
             {auditIssuesCount > 0 && (
               <span className="px-1.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
                 {auditIssuesCount}
