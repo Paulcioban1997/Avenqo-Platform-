@@ -45,11 +45,15 @@ def get_my_business_workspace(
     data_mode: str = Query(default="auto", pattern="^(auto|history|live)$"),
     tenant: TenantContext = Depends(get_tenant_context),
     identity: CurrentIdentity = Depends(get_current_identity),
-    _: object = Depends(require_permission("data:read")),
     db: Session = Depends(get_db),
     analytics: TenantAnalyticsService = Depends(get_tenant_analytics_service),
 ) -> dict[str, Any]:
-    """Return the adaptive « Mon activité » workspace tailored to sector, role & permissions (0 AI credits)."""
+    """Return the adaptive « Mon activité » workspace tailored to sector, role & permissions (0 AI credits).
+
+    Accessible to every authenticated member of the active company; tabs, financial KPIs,
+    daily processes, and proactive alerts are strictly filtered server-side by the user's
+    role lens and effective permissions (never escalating privileges).
+    """
     return MyBusinessSectorService(db, analytics=analytics).build_workspace(
         tenant,
         identity.user,

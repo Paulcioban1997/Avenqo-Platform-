@@ -2325,23 +2325,18 @@ class MyBusinessSectorService:
                 reserved = True
 
             sys_instruction = (
-                "You are AVENQO Sector Intelligence Architect. Given a business activity description, "
-                "propose a structured JSON profile for the company's adaptive 'My Business' ('Mon activité') workspace. "
-                "STRICT RULES:\n"
-                "- Return STRICT JSON ONLY (no markdown).\n"
-                "- Allowed tab kinds: overview, crm_appointments, financial_profitability, forecasts, alerts_proactive, sector_workspace.\n"
-                "- Allowed connectors ONLY from: " + ", ".join(sorted(ALLOWED_CONNECTOR_IDS)) + ".\n"
-                "- Allowed modules ONLY from: " + ", ".join(sorted(VALID_MODULE_KEYS)) + ".\n"
-                "- NEVER include sensitive admin/billing/security permissions.\n"
-                "- NEVER invent numeric KPI values. Allowed KPI source_binding values: "
-                "analytics_sales_total, analytics_orders_count, analytics_aov, datasets_count, crm_clients_count, crm_appointments_count, no_data_binding.\n"
-                "JSON keys: sector_label_fr, sector_label_en, subtitle_fr, subtitle_en, main_activities_fr (list), main_activities_en (list), "
-                "tabs (list of 3-5 objects: id, label_fr, label_en, icon, kind, description_fr, description_en, allowed_role_lenses), "
-                "kpis (list of 3-5 objects: key, label_fr, label_en, formula, source_binding, unit, requires_financial_access), "
-                "business_objects (list of 3-4 objects: id, label_fr, label_en, icon, module_route), "
-                "daily_processes (list of 2-4 objects: id, label_fr, label_en, target_route), "
-                "compatible_connectors (list of ids), recommended_modules (list of keys), "
-                "automations_fr, automations_en, capabilities_fr, capabilities_en, limitations_fr, limitations_en."
+                "You are AVENQO Sector Architect. Return COMPACT STRICT JSON ONLY (no markdown, max 450 tokens). "
+                "Allowed tab kinds: overview, crm_appointments, financial_profitability, forecasts, alerts_proactive, sector_workspace. "
+                "Allowed connectors ONLY: " + ", ".join(sorted(ALLOWED_CONNECTOR_IDS)) + ". "
+                "Allowed modules ONLY: " + ", ".join(sorted(VALID_MODULE_KEYS)) + ". "
+                "Allowed KPI source_binding: analytics_sales_total, analytics_orders_count, analytics_aov, datasets_count, crm_clients_count, crm_appointments_count, no_data_binding. "
+                "NEVER invent numeric values or sensitive permissions. "
+                "Keys: sector_label_fr, sector_label_en, subtitle_fr, subtitle_en, "
+                "tabs (3 objects max: id,label_fr,label_en,icon,kind,description_fr,description_en), "
+                "kpis (3 objects max: key,label_fr,label_en,formula,source_binding,unit), "
+                "business_objects (2-3 objects: id,label_fr,label_en,icon,module_route), "
+                "daily_processes (2 objects: id,label_fr,label_en,target_route), "
+                "compatible_connectors (list of ids), recommended_modules (list of keys)."
             )
             prompt = wrap_untrusted_document(cleaned_desc, source_label="custom_sector_description")
             try:
@@ -2355,25 +2350,47 @@ class MyBusinessSectorService:
                     raw_text = raw_text.strip("`")
                     if raw_text.lower().startswith("json"):
                         raw_text = raw_text[4:].strip()
-                s = raw_text.find("{")
-                e = raw_text.rfind("}")
-                if s != -1 and e > s:
-                    parsed = json.loads(raw_text[s : e + 1])
-                    if isinstance(parsed, dict):
-                        raw_candidate = parsed
-                        ai_used = True
-                        ai_provider = getattr(gen, "provider", None)
-                        ai_model = getattr(gen, "model", None)
-                if reserved and usage_service is not None:
-                    res = usage_service.settle_reservation(
-                        tenant.company_id,
-                        plan_code,
-                        request_id,
-                        tokens=int((getattr(gen, "token_usage", {}) or {}).get("total_tokens", 0) or 0),
-                        attempts=attempts,
-                        count_request=True,
+                parsed: Any = None
+                try:
+                    parsed = json.loads(raw_text)
+                except ValueError:
+                    s = raw_text.find("{")
+                    if s != -1:
+                        try:
+                            parsed, _ = json.JSONDecoder().raw_decode(raw_text[s:])
+                        except ValueError:
+                            e = raw_text.rfind("}")
+                            if e > s:
+                                parsed = json.loads(raw_text[s : e + 1])
+                if isinstance(parsed, dict):
+                    raw_candidate = parsed
+                    ai_used = True
+                    ai_provider = getattr(gen, "provider", None)
+                    ai_model = getattr(gen, "model", None)
+                else:
+                    logger.warning(
+                        "Custom sector AI returned non-JSON payload (provider=%s, model=%s, len=%d)",
+                        getattr(gen, "provider", None),
+                        getattr(gen, "model", None),
+                        len(raw_text),
                     )
-                    credits_charged = int(getattr(res, "actual_credits", 0) or 0)
+                if reserved and usage_service is not None:
+                    if ai_used:
+                        res = usage_service.settle_reservation(
+                            tenant.company_id,
+                            plan_code,
+                            request_id,
+                            tokens=int((getattr(gen, "token_usage", {}) or {}).get("total_tokens", 0) or 0),
+                            attempts=attempts,
+                            count_request=True,
+                        )
+                        credits_charged = int(getattr(res, "actual_credits", 0) or 0)
+                    else:
+                        usage_service.release_reservation(
+                            tenant.company_id,
+                            request_id,
+                            reason="sector_profile_unparseable_output",
+                        )
             except Exception as exc:
                 logger.warning("Custom sector AI generation failed (%s); falling back deterministically", exc)
                 if reserved and usage_service is not None:

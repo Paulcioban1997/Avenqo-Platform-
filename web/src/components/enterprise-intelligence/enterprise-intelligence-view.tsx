@@ -209,7 +209,7 @@ export function EnterpriseIntelligenceView() {
               )}
               <button
                 type="button"
-                className="ei-btn hidden xl:inline-flex"
+                className="ei-btn hidden! xl:inline-flex!"
                 onClick={() => setDesktopAssistantOpen((v) => !v)}
                 aria-expanded={desktopAssistantOpen}
                 data-testid="ei-assistant-toggle"
