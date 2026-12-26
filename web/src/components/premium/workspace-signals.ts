@@ -140,7 +140,10 @@ export function useTaxAlerts(enabled: boolean, revision: unknown): { missingCoun
     void (async () => {
       try {
         const res = await apiFetch("/api/v1/tax/overview");
-        if (!res.ok) return;
+        if (res.status === 403 || !res.ok) {
+          if (!cancelled) setAlert(null);
+          return;
+        }
         const body = (await res.json()) as { kpis?: { missing_information?: number } };
         const missing = Number(body?.kpis?.missing_information ?? 0);
         if (!cancelled) setAlert({ missingCount: missing });

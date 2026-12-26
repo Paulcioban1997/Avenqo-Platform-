@@ -136,6 +136,12 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
     {choices.map((choice, index) => {
       const selected = mode === choice;
       const Icon = MODE_ICON[choice];
+      const dimTag =
+        choice === "global"
+          ? t("Portée", "Scope")
+          : choice === "live"
+            ? t("Opérationnel", "Operational")
+            : t("Analytique", "Analytical");
       return <button
         key={choice}
         ref={(element) => { tabRefs.current[choice] = element; }}
@@ -145,6 +151,7 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
         data-mode={choice}
         aria-selected={selected}
         aria-controls={`data-mode-panel-${choice}`}
+        title={descriptionFor(choice)}
         tabIndex={selected || (!mode && index === 0) ? 0 : -1}
         onClick={() => select(choice)}
         onKeyDown={(event) => onTabKeyDown(event, index)}
@@ -152,6 +159,9 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">{labelFor(choice)}</span>
+        <span className="hidden rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide opacity-80 xl:inline">
+          {dimTag}
+        </span>
       </button>;
     })}
   </div>;
