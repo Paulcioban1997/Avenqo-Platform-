@@ -447,6 +447,9 @@ def analyze_role(
         "job_title": clean_title,
         "archetype": archetype,
         "is_custom_role": archetype == "custom",
+        "ai_generated": False,
+        "ai_provider": None,
+        "ai_model": None,
         "sector_code": sector_code,
         "country": country,
         "language": lang,
@@ -465,6 +468,191 @@ def analyze_role(
         "guardrails": dict(bp.get("guardrails") or {}),
         "missing_optional_modules": missing_modules,
     }
+
+
+def _extract_json_object(raw_text: str) -> dict[str, Any] | None:
+    text = (raw_text or "").strip()
+    if not text:
+        return None
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        parsed = json.loads(text[start : end + 1])
+        return parsed if isinstance(parsed, dict) else None
+    except ValueError:
+        return None
+
+
+def analyze_role_with_ai(
+    *,
+    job_title: str,
+    sector_code: str = "custom",
+    country: str = "CA",
+    language: str = "fr",
+    department: str | None = None,
+    workplace: str | None = None,
+    responsibilities: list[str] | None = None,
+    active_modules: list[str] | None = None,
+    force_ai: bool = False,
+    gateway: Any = None,
+) -> dict[str, Any]:
+    """Enrich ANY custom or requested job title through the real Avenqo AI Gateway.
+
+    STRICT SAFETY INVARIANTS:
+    - Always keeps ``requires_owner_approval = True``.
+    - NEVER grants/elevates RBAC, admin, billing, or sensitive permissions.
+    - Only adapts descriptive workspace metadata (home_label, KPIs, quick actions,
+      missions, documents, AI context, navigation subset of valid section keys,
+      mobile_first, guardrails).
+    - Falls back cleanly to the deterministic blueprint when AI is unavailable.
+    """
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    base = analyze_role(
+        job_title=job_title,
+        sector_code=sector_code,
+        country=country,
+        language=language,
+        department=department,
+        workplace=workplace,
+        responsibilities=responsibilities,
+        active_modules=active_modules,
+    )
+    if not force_ai and not base.get("is_custom_role"):
+        return base
+
+    if gateway is None:
+        try:
+            from backend.app.ai.llm.factory import LLMProviderFactory
+            from backend.app.config.settings import get_settings
+
+            cfg = get_settings()
+            if not any((cfg.openai_api_key, cfg.anthropic_api_key, cfg.google_ai_api_key)):
+                return base
+            gateway = LLMProviderFactory.create_gateway(cfg)
+        except Exception:
+            return base
+
+    try:
+        valid_sections = sorted(_AVAILABLE_SECTIONS.keys())
+        lang_label = "English" if str(language or "").lower().startswith("en") else "French"
+        sys_prompt = (
+            "You are AVENQO Workforce Intelligence. Design a realistic, non-generic workspace "
+            f"profile in {lang_label} as STRICT JSON ONLY (no markdown prose) with keys:\n"
+            '{"home_label": str (2-5 words), "mobile_first": bool, '
+            '"sections": list[str] (subset of ' + json.dumps(valid_sections) + '), '
+            '"kpis": list[str] (3-5 role-specific KPIs), '
+            '"quick_actions": list[str] (3-4 practical actions), '
+            '"recurring_missions": list[str] (3-5 daily/weekly duties), '
+            '"required_documents": list[str] (2-4 typical documents), '
+            '"ai_context": str (1-2 sentences describing how the contextual assistant helps), '
+            '"guardrails": dict[str, bool] (optional safety flags)}.\n'
+            "NEVER grant admin, billing, owner, or permission keys."
+        )
+        user_prompt = json.dumps(
+            {
+                "job_title": base["job_title"],
+                "sector_code": sector_code,
+                "country": country,
+                "department": department,
+                "workplace": workplace,
+                "responsibilities": list(responsibilities or []),
+            },
+            ensure_ascii=False,
+        )
+        async def _call() -> Any:
+            return await gateway.generate(
+                system_instruction=sys_prompt,
+                prompt=user_prompt,
+            )
+
+        try:
+            asyncio.get_running_loop()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                gen = pool.submit(asyncio.run, _call()).result(timeout=20)
+        except RuntimeError:
+            gen = asyncio.run(_call())
+
+        raw_text = str(getattr(gen, "content", "") or getattr(gen, "text", "") or "")
+        parsed = _extract_json_object(raw_text)
+        if not parsed:
+            return base
+
+        # Merge strictly validated descriptive fields only — NEVER permissions!
+        lang = base["language"]
+        active_set = set(active_modules or [])
+        if isinstance(parsed.get("home_label"), str) and parsed["home_label"].strip():
+            base["home_label"] = parsed["home_label"].strip()[:80]
+        if isinstance(parsed.get("mobile_first"), bool):
+            base["mobile_first"] = parsed["mobile_first"]
+
+        raw_sections = parsed.get("sections")
+        if isinstance(raw_sections, list):
+            ai_nav: list[dict[str, Any]] = []
+            seen_sec: set[str] = set()
+            for sec in raw_sections:
+                key = str(sec or "").strip()
+                if key in seen_sec or key not in _AVAILABLE_SECTIONS or key == "team":
+                    continue
+                meta = _AVAILABLE_SECTIONS[key]
+                req_mod = meta["module"]
+                if req_mod and active_set and req_mod not in active_set:
+                    continue
+                seen_sec.add(key)
+                ai_nav.append({
+                    "key": key,
+                    "href": meta["href"],
+                    "label": meta["label_en"] if lang == "en" else meta["label_fr"],
+                    "module": req_mod,
+                })
+            if ai_nav:
+                # Always ensure home/my_day & settings stay reachable
+                for core_k in ("my_day", "settings"):
+                    if core_k not in seen_sec:
+                        meta = _AVAILABLE_SECTIONS[core_k]
+                        ai_nav.append({
+                            "key": core_k,
+                            "href": meta["href"],
+                            "label": meta["label_en"] if lang == "en" else meta["label_fr"],
+                            "module": None,
+                        })
+                base["navigation"] = ai_nav
+
+        for list_key, max_items in (
+            ("kpis", 6),
+            ("quick_actions", 5),
+            ("recurring_missions", 6),
+            ("required_documents", 5),
+        ):
+            val = parsed.get(list_key)
+            if isinstance(val, list):
+                cleaned = [str(x).strip()[:140] for x in val if str(x).strip()][:max_items]
+                if cleaned:
+                    base[list_key] = cleaned
+
+        if isinstance(parsed.get("ai_context"), str) and parsed["ai_context"].strip():
+            base["ai_context"] = parsed["ai_context"].strip()[:500]
+        if isinstance(parsed.get("guardrails"), dict):
+            merged_g = dict(base.get("guardrails") or {})
+            for gk, gv in parsed["guardrails"].items():
+                if isinstance(gv, bool) and str(gk).strip():
+                    merged_g[str(gk).strip()[:64]] = gv
+            base["guardrails"] = merged_g
+
+        # Preserve strict security invariant
+        base["requires_owner_approval"] = True
+        base["ai_generated"] = True
+        base["ai_provider"] = str(getattr(gen, "provider", "") or getattr(gen, "provider_name", "") or "") or None
+        base["ai_model"] = str(getattr(gen, "model", "") or getattr(gen, "model_id", "") or "") or None
+        return base
+    except Exception:
+        return base
 
 
 def resolve_user_workspace(db: Session, user: User) -> dict[str, Any]:

@@ -180,7 +180,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     expect(screen.queryByRole("tab", { name: /Transactions & Reçus/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Écritures à valider/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Audit & contrôles/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Trésorerie & Audit/i })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Audit/i })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Fiscalité$/i })).toBeInTheDocument();
 

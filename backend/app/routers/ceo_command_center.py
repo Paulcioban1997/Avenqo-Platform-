@@ -60,61 +60,86 @@ def get_executive_overview(
     days = days_map[range_filter]
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
 
-    # 1. Entreprises et abonnements réels
-    total_companies = db.scalar(select(func.count(Company.id))) or 0
-    new_signups = db.scalar(select(func.count(Company.id)).where(Company.created_at >= cutoff)) or 0
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        rpc_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_executive_overview(:days)"),
+            {"days": days},
+        ).scalar()
+        rpc = rpc_raw if isinstance(rpc_raw, dict) else {}
+        total_companies = int(rpc.get("total_companies") or 0)
+        new_signups = int(rpc.get("new_signups") or 0)
+        active_paid_customers = int(rpc.get("active_paid_customers") or 0)
+        active_test_customers = int(rpc.get("active_test_customers") or 0)
+        trials_count = int(rpc.get("trials_count") or 0)
+        failed_payments = int(rpc.get("failed_payments") or 0)
+        outstanding_contracts = int(rpc.get("outstanding_contracts") or 0)
+        security_alerts = int(rpc.get("security_alerts") or 0)
+        churn_rate_pct = None
+        mrr_cad = None
+        arr_cad = None
+    else:
+        # 1. Entreprises et abonnements réels
+        total_companies = db.scalar(select(func.count(Company.id))) or 0
+        new_signups = db.scalar(select(func.count(Company.id)).where(Company.created_at >= cutoff)) or 0
 
-    # Exclude strictly billing_mode='test' tenants from commercial paid/trial counts
-    active_paid_stmt = (
-        select(func.count(Company.id))
-        .join(BillingAccount, BillingAccount.company_id == Company.id)
-        .where(
-            Company.status == "active",
-            BillingAccount.status == "active",
-            BillingAccount.billing_mode != "test",
-            BillingAccount.stripe_subscription_id.is_not(None),
-            BillingAccount.plan_code.in_(["base", "professional", "enterprise"]),
+        # Exclude strictly billing_mode='test' tenants from commercial paid/trial counts
+        active_paid_stmt = (
+            select(func.count(Company.id))
+            .join(BillingAccount, BillingAccount.company_id == Company.id)
+            .where(
+                Company.status == "active",
+                BillingAccount.status == "active",
+                BillingAccount.billing_mode != "test",
+                BillingAccount.stripe_subscription_id.is_not(None),
+                BillingAccount.plan_code.in_(["base", "professional", "enterprise"]),
+            )
         )
-    )
-    active_paid_customers = db.scalar(active_paid_stmt) or 0
+        active_paid_customers = db.scalar(active_paid_stmt) or 0
+        active_test_customers = db.scalar(
+            select(func.count(BillingAccount.id)).where(
+                BillingAccount.status == "active",
+                BillingAccount.billing_mode == "test",
+            )
+        ) or 0
 
-    trials_count = db.scalar(
-        select(func.count(BillingAccount.id)).where(
-            BillingAccount.status == "trialing",
-            BillingAccount.billing_mode != "test",
-        )
-    ) or 0
+        trials_count = db.scalar(
+            select(func.count(BillingAccount.id)).where(
+                BillingAccount.status == "trialing",
+                BillingAccount.billing_mode != "test",
+            )
+        ) or 0
 
-    # BillingAccount stores no authoritative price, cadence or discount. An
-    # inferred list-price MRR or churn percentage would mislead operators.
-    churn_rate_pct = None
-    mrr_cad = None
-    arr_cad = None
+        # BillingAccount stores no authoritative price, cadence or discount. An
+        # inferred list-price MRR or churn percentage would mislead operators.
+        churn_rate_pct = None
+        mrr_cad = None
+        arr_cad = None
 
-    # 3. Incidents de facturation
-    failed_payments = db.scalar(
-        select(func.count(BillingInvoice.id)).where(BillingInvoice.status.in_(["unpaid", "past_due", "payment_failed"]))
-    ) or 0
+        # 3. Incidents de facturation
+        failed_payments = db.scalar(
+            select(func.count(BillingInvoice.id)).where(BillingInvoice.status.in_(["unpaid", "past_due", "payment_failed"]))
+        ) or 0
 
-    # 4. Étapes contractuelles en attente
-    outstanding_contracts = db.scalar(
-        select(func.count(CompanyContract.id)).where(
-            CompanyContract.status.in_([
-                ContractLifecycleStatus.PENDING_SIGNATURE.value,
-                ContractLifecycleStatus.PENDING_VERIFICATION.value,
-                ContractLifecycleStatus.CUSTOMER_SIGNED.value,
-                ContractLifecycleStatus.UPLOADED_FOR_REVIEW.value,
-            ])
-        )
-    ) or 0
+        # 4. Étapes contractuelles en attente
+        outstanding_contracts = db.scalar(
+            select(func.count(CompanyContract.id)).where(
+                CompanyContract.status.in_([
+                    ContractLifecycleStatus.PENDING_SIGNATURE.value,
+                    ContractLifecycleStatus.PENDING_VERIFICATION.value,
+                    ContractLifecycleStatus.CUSTOMER_SIGNED.value,
+                    ContractLifecycleStatus.UPLOADED_FOR_REVIEW.value,
+                ])
+            )
+        ) or 0
 
-    # 5. Alertes de sécurité (audit logs récents de type forbidden ou alerte)
-    security_alerts = db.scalar(
-        select(func.count(AuditLogEntry.id)).where(
-            AuditLogEntry.created_at >= cutoff,
-            AuditLogEntry.action.ilike("%security%"),
-        )
-    ) or 0
+        # 5. Alertes de sécurité (audit logs récents de type forbidden ou alerte)
+        security_alerts = db.scalar(
+            select(func.count(AuditLogEntry.id)).where(
+                AuditLogEntry.created_at >= cutoff,
+                AuditLogEntry.action.ilike("%security%"),
+            )
+        ) or 0
 
     return {
         "time_window": range_filter,
@@ -122,9 +147,21 @@ def get_executive_overview(
         "kpis": {
             "active_paid_customers": {
                 "value": active_paid_customers,
-                "label": "Abonnements Stripe actifs enregistrés",
-                "tooltip": "Comptes actifs avec identifiant d'abonnement Stripe enregistré; paiements non vérifiés en direct.",
-                "source": "companies + billing_accounts",
+                "label": "Abonnements Stripe LIVE actifs",
+                "tooltip": "Comptes commerciaux LIVE actifs (exclut strictement billing_mode='test').",
+                "source": "companies + billing_accounts (billing_mode != 'test')",
+            },
+            "active_test_customers": {
+                "value": active_test_customers,
+                "label": "Comptes TEST isolés actifs",
+                "tooltip": "Comptes internes en mode Stripe TEST, strictement exclus du MRR/ARR commercial.",
+                "source": "billing_accounts (billing_mode = 'test')",
+            },
+            "total_companies": {
+                "value": total_companies,
+                "label": "Organisations enregistrées",
+                "tooltip": "Nombre total d'organisations isolées dans la base.",
+                "source": "companies",
             },
             "trials_count": {
                 "value": trials_count,
@@ -200,6 +237,15 @@ def list_organizations(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Annuaire paginé des organisations clientes avec vue sur le profil légal et l'état contractuel."""
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        rpc_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_organizations_summary(:page, :size, :search, :plan)"),
+            {"page": page, "size": page_size, "search": search, "plan": plan_filter},
+        ).scalar()
+        if isinstance(rpc_raw, dict):
+            return rpc_raw
+
     stmt = select(Company)
     if search:
         search_pattern = f"%{search.strip()}%"
@@ -271,6 +317,33 @@ def get_revenue_and_subscriptions(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Analyse fine du cycle de vie des abonnements Stripe, mix d'offres et factures impayées."""
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        rpc_raw = db.execute(sa_text("SELECT public.avenqo_platform_revenue_summary()")).scalar()
+        rpc = rpc_raw if isinstance(rpc_raw, dict) else {}
+        plan_dist = dict(rpc.get("plan_distribution") or {"base": 0, "professional": 0, "enterprise": 0})
+        recent_inv = list(rpc.get("recent_invoices") or [])
+        return {
+            "plan_distribution": {
+                "base": int(plan_dist.get("base") or 0),
+                "professional": int(plan_dist.get("professional") or 0),
+                "enterprise": int(plan_dist.get("enterprise") or 0),
+            },
+            "test_accounts_count": int(rpc.get("test_accounts_count") or 0),
+            "mrr_by_plan": {
+                "base_cad": None,
+                "professional_cad": None,
+                "enterprise_cad": None,
+            },
+            "stripe_gateway_status": {
+                "configured": bool(settings.stripe_secret_key),
+                "test_mode": not bool(settings.stripe_secret_key and settings.stripe_secret_key.startswith("sk_live_")),
+                "automatic_tax": settings.stripe_automatic_tax_enabled,
+                "live_credit_packs_enabled": bool(getattr(settings, "stripe_live_credit_packs_enabled", False)),
+            },
+            "recent_invoices": recent_inv,
+        }
+
     plan_counts: dict[str, int] = {}
     for plan in ("base", "professional", "enterprise"):
         cnt = db.scalar(select(func.count(BillingAccount.id)).where(
@@ -338,6 +411,42 @@ def get_contracts_queue(
 ) -> dict[str, Any]:
     """File d'attente centralisée : revue juridique, signature client, contresignature."""
     from backend.app.services.contract_signature_service import ContractSignatureService
+
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        rows_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_contracts_queue(50)")
+        ).scalar()
+        rows = list(rows_raw) if isinstance(rows_raw, list) else []
+        queue = []
+        pending_countersign_tasks = []
+        pending_legal_review_tasks = []
+        for r in rows:
+            st_val = str(r.get("status") or "")
+            app_st = str(r.get("approval_status") or "UNDER_REVIEW")
+            needs_legal = (
+                st_val == ContractLifecycleStatus.PENDING_SIGNATURE.value
+                and app_st not in {"APPROVED_FOR_CUSTOMER_SIGNING", "APPROVED"}
+            )
+            cs_ready = st_val == ContractLifecycleStatus.CUSTOMER_SIGNED.value and not r.get("provider_signed_at")
+            item = {
+                **dict(r),
+                "is_legal_approval_ready": needs_legal,
+                "is_countersign_ready": cs_ready,
+            }
+            queue.append(item)
+            if cs_ready:
+                pending_countersign_tasks.append(item)
+            if needs_legal:
+                pending_legal_review_tasks.append(item)
+        return {
+            "total_in_queue": len(queue),
+            "pending_countersign_count": len(pending_countersign_tasks),
+            "pending_countersign_tasks": pending_countersign_tasks,
+            "pending_legal_review_count": len(pending_legal_review_tasks),
+            "pending_legal_review_tasks": pending_legal_review_tasks,
+            "contracts": queue,
+        }
 
     stmt = (
         select(CompanyContract)
@@ -411,20 +520,32 @@ def get_ai_usage_overview(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Usage enregistré par tous les tenants; aucun coût ni tier n'est extrapolé."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days={"7d": 7, "30d": 30, "90d": 90}[range_filter])
-    credits_consumed = db.scalar(
-        select(func.coalesce(func.sum(
-            -TenantAICreditLedgerEntry.included_delta - TenantAICreditLedgerEntry.purchased_delta
-        ), 0)).where(
-            TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
-            TenantAICreditLedgerEntry.created_at >= cutoff,
-        )
-    ) or 0
-    provider_cost = db.scalar(
-        select(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0)).where(
-            TenantAIProviderAttempt.created_at >= cutoff,
-        )
-    ) or 0
+    days_win = {"7d": 7, "30d": 30, "90d": 90}[range_filter]
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        summary_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_ai_financial_summary(:days)"),
+            {"days": days_win},
+        ).scalar()
+        summary = summary_raw if isinstance(summary_raw, dict) else {}
+        by_provider = list(summary.get("by_provider") or [])
+        credits_consumed = sum(int(p.get("credits_charged") or 0) for p in by_provider)
+        provider_cost = sum(float(p.get("provider_cost_usd") or 0.0) for p in by_provider)
+    else:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days_win)
+        credits_consumed = db.scalar(
+            select(func.coalesce(func.sum(
+                -TenantAICreditLedgerEntry.included_delta - TenantAICreditLedgerEntry.purchased_delta
+            ), 0)).where(
+                TenantAICreditLedgerEntry.transaction_type == "ai_settlement",
+                TenantAICreditLedgerEntry.created_at >= cutoff,
+            )
+        ) or 0
+        provider_cost = db.scalar(
+            select(func.coalesce(func.sum(TenantAIProviderAttempt.provider_cost_usd), 0)).where(
+                TenantAIProviderAttempt.created_at >= cutoff,
+            )
+        ) or 0
 
     return {
         "time_window": range_filter,
@@ -492,12 +613,21 @@ def get_connectors_health(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """État des 22 connecteurs d'entreprise canoniques, pulsation de synchronisation et statut d'erreur."""
+    counts_map: dict[str, int] | None = None
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        rpc_raw = db.execute(sa_text("SELECT public.avenqo_platform_connectors_summary()")).scalar()
+        counts_map = dict(rpc_raw) if isinstance(rpc_raw, dict) else {}
+
     results = []
     for c in CANONICAL_22_CONNECTORS:
         # Recherche des connexions réelles enregistrées pour ce connecteur
-        count = db.scalar(
-            select(func.count(CommerceConnection.id)).where(CommerceConnection.provider == c["id"])
-        ) or 0
+        if counts_map is not None:
+            count = int(counts_map.get(c["id"]) or 0)
+        else:
+            count = db.scalar(
+                select(func.count(CommerceConnection.id)).where(CommerceConnection.provider == c["id"])
+            ) or 0
 
         results.append({
             "id": c["id"],
@@ -580,6 +710,28 @@ def get_security_audit_events(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Journal d'audit des actions privilégiées, tentatives bloquées et intégrité multi-tenant."""
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text as sa_text
+        rpc_raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_security_audit(:lim)"),
+            {"lim": limit},
+        ).scalar()
+        rows = list(rpc_raw) if isinstance(rpc_raw, list) else []
+        events = [
+            {
+                "id": str(e.get("id") or ""),
+                "actor_user_id": e.get("actor_user_id"),
+                "company_id": e.get("company_id"),
+                "action": e.get("action"),
+                "target_type": e.get("target_type"),
+                "target_id": e.get("target_id"),
+                "created_at": e.get("created_at"),
+                "metadata": _redact_audit_metadata(e.get("metadata")),
+            }
+            for e in rows
+        ]
+        return {"events_count": len(events), "events": events}
+
     stmt = (
         select(AuditLogEntry)
         .order_by(AuditLogEntry.created_at.desc())

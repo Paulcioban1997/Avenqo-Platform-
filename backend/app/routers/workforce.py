@@ -10,9 +10,9 @@ Provides:
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from backend.app.core.security import hash_token
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -32,6 +32,7 @@ from backend.app.services.plan_limits_service import PlanLimitReached, PlanLimit
 from backend.app.services.tenant_rls import apply_tenant_rls
 from backend.app.services.workforce_intelligence_service import (
     analyze_role,
+    analyze_role_with_ai,
     resolve_user_workspace,
     search_occupations,
 )
@@ -57,6 +58,7 @@ class AnalyzeRoleRequest(BaseModel):
     workplace: str | None = Field(default=None, max_length=180)
     responsibilities: list[str] = Field(default_factory=list, max_length=15)
     language: str = Field(default="fr", max_length=12)
+    use_ai: bool = Field(default=False)
 
 
 class CreateCollaboratorInviteRequest(BaseModel):
@@ -117,7 +119,7 @@ def analyze_role_endpoint(
     _require_owner_or_admin(identity)
     apply_tenant_rls(db, identity.user.company_id)
     company = db.get(Company, identity.user.company_id)
-    return analyze_role(
+    return analyze_role_with_ai(
         job_title=payload.job_title,
         sector_code=(company.sector_code or "custom") if company else "custom",
         country=(company.country or "CA") if company else "CA",
@@ -125,6 +127,7 @@ def analyze_role_endpoint(
         department=payload.department,
         workplace=payload.workplace,
         responsibilities=payload.responsibilities,
+        force_ai=payload.use_ai,
     )
 
 
@@ -247,10 +250,10 @@ def create_collaborator_invitation(
     # STRICT: Only explicitly owner-approved permissions are persisted!
     approved_grants = _sanitize_grants(payload.approved_permissions)
     raw_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = hash_token(raw_token)
     raw_code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
     code_salt = secrets.token_hex(8)
-    code_hash = hashlib.sha256(f"{code_salt}:{raw_code}".encode("utf-8")).hexdigest()
+    code_hash = hash_token(f"{raw_code}:{code_salt}")
 
     now = datetime.now(timezone.utc)
     inv = EmployeeInvitation(
