@@ -174,7 +174,132 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
   );
 }
 
+type AIFinancialProviderRow = {
+  provider: string;
+  attempts: number;
+  succeeded?: number;
+  failed?: number;
+  error_rate_pct?: number;
+  avg_latency_ms?: number;
+  input_tokens: number;
+  output_tokens: number;
+  reasoning_tokens?: number;
+  provider_cost_usd: number;
+  credits_charged: number;
+};
+
+type AIFinancialModelRow = {
+  effective_provider: string;
+  raw_provider: string;
+  model: string;
+  reclassified_from_raw?: boolean;
+  attempts: number;
+  succeeded?: number;
+  failed?: number;
+  avg_latency_ms?: number;
+  input_tokens: number;
+  output_tokens: number;
+  reasoning_tokens?: number;
+  provider_cost_usd: number;
+  credits_charged: number;
+};
+
+type AIFinancialBudgetRow = {
+  environment: string;
+  provider: string;
+  monthly_usd_cap: number | null;
+  monthly_usd_cap_cad_est?: number | null;
+  utilization_pct?: number | null;
+  hard_stop_enabled: boolean;
+  alert_thresholds_enabled?: number[];
+  active_alerts?: number[];
+};
+
+type AIFinancialSummary = {
+  connected?: boolean;
+  environment: string;
+  time_window: string;
+  total_provider_cost_usd: number;
+  total_provider_cost_cad_est?: number;
+  monthly_spend_usd?: number;
+  monthly_spend_cad_est?: number;
+  legacy_ai_monthly_budget_cad?: number | null;
+  by_provider: AIFinancialProviderRow[];
+  by_model?: AIFinancialModelRow[];
+  budgets: AIFinancialBudgetRow[];
+  historical_reclassifications?: { count: number; provider_cost_usd: number; raw_rows_preserved: boolean };
+  credit_balances?: {
+    monthly_used_total: number;
+    included_reserved_total: number;
+    purchased_remaining_total: number;
+    purchased_reserved_total: number;
+  };
+};
+
 export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; locale: string; t: Translate; catalog: ReactNode }) {
+  const [range, setRange] = useState<"7d" | "30d" | "90d">("30d");
+  const [aiFin, setAiFin] = useState<AIFinancialSummary | null>(null);
+  const [aiFinLoading, setAiFinLoading] = useState(true);
+  const [aiFinError, setAiFinError] = useState("");
+  const [budgetDraft, setBudgetDraft] = useState("");
+  const [savingBudget, setSavingBudget] = useState(false);
+
+  const loadAiFinance = async (windowKey: "7d" | "30d" | "90d") => {
+    setAiFinLoading(true);
+    setAiFinError("");
+    try {
+      const response = await apiFetch(`/api/v1/ceo/ai-financial-intelligence?range=${windowKey}`, { cache: "no-store" });
+      const payload = (await response.json()) as Partial<AIFinancialSummary> | null;
+      if (!payload || typeof payload.total_provider_cost_usd !== "number" || !Array.isArray(payload.by_provider)) {
+        setAiFin(null);
+        setAiFinError(t("Format de réponse du registre des coûts IA invalide.", "Invalid AI cost registry response format."));
+        return;
+      }
+      setAiFin(payload as AIFinancialSummary);
+      const envBudget = payload.budgets?.find((b) => b.environment === payload.environment && b.provider === "all");
+      if (envBudget?.monthly_usd_cap != null) {
+        setBudgetDraft(String(envBudget.monthly_usd_cap));
+      }
+    } catch (err) {
+      setAiFin(null);
+      setAiFinError(err instanceof Error ? err.message : t("API coût IA indisponible.", "AI cost API unavailable."));
+    } finally {
+      setAiFinLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAiFinance(range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range]);
+
+  const saveBudget = async () => {
+    if (!aiFin) return;
+    const cap = Number(budgetDraft);
+    if (!Number.isFinite(cap) || cap <= 0) return;
+    setSavingBudget(true);
+    try {
+      await apiFetch("/api/v1/ceo/ai-budgets", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          environment: aiFin.environment,
+          provider: "all",
+          monthly_usd_cap: cap,
+          hard_stop_enabled: true,
+          alert_50_enabled: true,
+          alert_75_enabled: true,
+          alert_90_enabled: true,
+          alert_100_enabled: true,
+          note: "Updated via Super Admin Crédits IA console",
+        }),
+      });
+      await loadAiFinance(range);
+    } finally {
+      setSavingBudget(false);
+    }
+  };
+
   const usage = [...data.companies]
     .filter((company) => (company.ai_credits_used ?? 0) > 0)
     .sort((a, b) => (b.ai_credits_used ?? 0) - (a.ai_credits_used ?? 0));
@@ -183,9 +308,11 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
   const scopedLabel = data.ai_credits_used == null
     ? t("Indisponible", "Unavailable")
     : compactNumber(data.ai_credits_used, locale);
+  const activeBudget = aiFin?.budgets?.find((b) => b.environment === aiFin.environment && b.provider === "all");
+
   return (
     <div className="space-y-6">
-      <SectionHeader icon={<Sparkles size={14} />} kicker="Platform Admin" title={t("Crédits IA", "AI credits")} body={t("Allocation mensuelle incluse consommée et ventes de packs. Les prompts et contenus IA des clients ne sont jamais chargés.", "Included monthly allocation used and credit-pack sales. Customer prompts and AI content are never loaded.")} badge={<ReadOnlyBadge t={t} />} />
+      <SectionHeader icon={<Sparkles size={14} />} kicker="Platform Admin" title={t("Crédits IA", "AI credits")} body={t("Allocation mensuelle incluse consommée, coûts fournisseurs agrégés et ventes de packs. Les prompts et contenus IA des clients ne sont jamais chargés.", "Included monthly allocation used, aggregated provider costs, and credit-pack sales. Customer prompts and AI content are never loaded.")} badge={<ReadOnlyBadge t={t} />} />
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label={t("Allocation incluse — filtre", "Included allocation — filter")} value={scopedLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period} · ${data.ai_credits_status ?? "stored"}`} />
         <Stat label={t("Allocation observée — toutes", "Observed allocation — all")} value={compactNumber(allUsage, locale)} sub={`${compactNumber(observed.length, locale)} ${t("soldes présents", "balances present")}`} />
@@ -199,9 +326,101 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
           <CountList entries={usage.map((company) => [`${company.name} · ${company.plan}`, company.ai_credits_used ?? 0])} empty={t("Aucune consommation enregistrée sur la période.", "No usage recorded for the period.")} locale={locale} />
         </div>
       </section>
-      <section className={surface}>
-        <h2 className="font-semibold">{t("Coût des modèles IA", "AI model cost")}</h2>
-        <div className="mt-3"><Unavailable title={t("Non connecté", "Not connected")} body={t("Aucun coût fournisseur n’est enregistré. La marge IA n’est pas calculée.", "No provider cost is stored. AI margin is not computed.")} /></div>
+      <section className={surface} data-testid="ai-financial-intelligence-panel">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">{t("Coût des modèles IA", "AI model cost")}</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {t("Données mesurées depuis le registre agrégé SECURITY DEFINER (USD réels · CAD estimé FX 0,72). Aucun prompt client exposé.", "Measured from SECURITY DEFINER aggregate registry (real USD · estimated CAD FX 0.72). Zero customer prompts exposed.")}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 rounded-xl border border-slate-200 p-1 text-xs dark:border-white/10">
+            {(["7d", "30d", "90d"] as const).map((win) => (
+              <button key={win} type="button" onClick={() => setRange(win)} className={`rounded-lg px-2.5 py-1 font-semibold ${range === win ? "bg-blue-600 text-white" : "text-slate-600 dark:text-slate-300"}`}>
+                {win}
+              </button>
+            ))}
+          </div>
+        </div>
+        {aiFinLoading && <p className="mt-4 text-sm text-slate-500">{t("Chargement des coûts IA…", "Loading AI costs…")}</p>}
+        {!aiFinLoading && (aiFinError || !aiFin) && (
+          <div className="mt-3"><Unavailable title={t("Non connecté", "Not connected")} body={aiFinError || t("Impossible de joindre le registre des coûts IA.", "Unable to reach the AI cost registry.")} /></div>
+        )}
+        {!aiFinLoading && aiFin && (
+          <div className="mt-4 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10">
+                <p className="text-[11px] font-medium text-slate-500">{t(`Coût réel (${range}, USD)`, `Real cost (${range}, USD)`)}</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">${Number(aiFin.total_provider_cost_usd ?? 0).toFixed(4)} USD</p>
+                <p className="mt-1 text-[11px] text-slate-500">≈ ${(aiFin.total_provider_cost_cad_est ?? 0).toFixed(4)} CAD ({t("estimé", "est.")})</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10">
+                <p className="text-[11px] font-medium text-slate-500">{t("Dépense mois UTC (USD)", "UTC month spend (USD)")}</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">${(aiFin.monthly_spend_usd ?? 0).toFixed(4)} USD</p>
+                <p className="mt-1 text-[11px] text-slate-500">≈ ${(aiFin.monthly_spend_cad_est ?? 0).toFixed(4)} CAD ({t("estimé", "est.")})</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10">
+                <p className="text-[11px] font-medium text-slate-500">{t(`Budget plateforme (${aiFin.environment})`, `Platform budget (${aiFin.environment})`)}</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{activeBudget?.monthly_usd_cap != null ? `$${activeBudget.monthly_usd_cap.toFixed(2)} USD` : t("Non défini", "Not set")}</p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {activeBudget?.utilization_pct != null ? `${activeBudget.utilization_pct.toFixed(2)} % · ` : ""}
+                  {activeBudget?.hard_stop_enabled ? t("Arrêt strict actif", "Hard stop on") : t("Alerte seulement", "Alert only")}
+                  {activeBudget?.active_alerts && activeBudget.active_alerts.length > 0 ? ` · ⚠ ${activeBudget.active_alerts.join("/")}%` : ""}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10">
+                <p className="text-[11px] font-medium text-slate-500">{t("Modifier plafond USD", "Update USD cap")}</p>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <input type="number" step="0.5" min="1" value={budgetDraft} onChange={(e) => setBudgetDraft(e.target.value)} placeholder="15" className="w-24 rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-sm dark:border-white/15" />
+                  <button type="button" onClick={() => void saveBudget()} disabled={savingBudget} className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">
+                    {savingBudget ? "…" : t("Enregistrer", "Save")}
+                  </button>
+                </div>
+                {aiFin.legacy_ai_monthly_budget_cad != null && (
+                  <p className="mt-1 text-[10px] text-slate-400">{t("Info env CAD (non bloquant) :", "Info env CAD (non-blocking):")} {aiFin.legacy_ai_monthly_budget_cad} CAD</p>
+                )}
+              </div>
+            </div>
+            {aiFin.by_provider.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className="text-[11px] uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-2 py-2">{t("Fournisseur", "Provider")}</th>
+                      <th className="px-2 py-2">{t("Appels", "Calls")}</th>
+                      <th className="px-2 py-2">{t("Erreurs", "Errors")}</th>
+                      <th className="px-2 py-2">{t("Latence moy.", "Avg latency")}</th>
+                      <th className="px-2 py-2">{t("Tokens in / out / réf.", "Tokens in / out / reason.")}</th>
+                      <th className="px-2 py-2">{t("Coût USD", "Cost USD")}</th>
+                      <th className="px-2 py-2">{t("Crédits", "Credits")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                    {aiFin.by_provider.map((row) => (
+                      <tr key={row.provider}>
+                        <td className="px-2 py-2 font-semibold capitalize">{row.provider}</td>
+                        <td className="px-2 py-2 tabular-nums">{row.attempts.toLocaleString(locale)}</td>
+                        <td className="px-2 py-2 tabular-nums">{row.failed ?? 0} ({(row.error_rate_pct ?? 0).toFixed(1)}%)</td>
+                        <td className="px-2 py-2 tabular-nums">{(row.avg_latency_ms ?? 0).toFixed(0)} ms</td>
+                        <td className="px-2 py-2 tabular-nums">{row.input_tokens.toLocaleString(locale)} / {row.output_tokens.toLocaleString(locale)} / {(row.reasoning_tokens ?? 0).toLocaleString(locale)}</td>
+                        <td className="px-2 py-2 tabular-nums">${Number(row.provider_cost_usd).toFixed(4)}</td>
+                        <td className="px-2 py-2 tabular-nums">{row.credits_charged.toLocaleString(locale)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {aiFin.historical_reclassifications && aiFin.historical_reclassifications.count > 0 && (
+              <p className="text-[11px] text-slate-500">
+                {t(
+                  `Audit : ${aiFin.historical_reclassifications.count} tentatives historiques gemini-* enregistrées sous openai ($${Number(aiFin.historical_reclassifications.provider_cost_usd).toFixed(4)} USD) sont reclassées en lecture sous gemini. Données brutes préservées.`,
+                  `Audit: ${aiFin.historical_reclassifications.count} historical gemini-* attempts logged under openai ($${Number(aiFin.historical_reclassifications.provider_cost_usd).toFixed(4)} USD) are displayed under gemini. Raw rows preserved.`,
+                )}
+              </p>
+            )}
+          </div>
+        )}
       </section>
       {catalog}
     </div>

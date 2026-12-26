@@ -20,6 +20,8 @@ def _operator() -> SimpleNamespace:
         "/api/v1/ceo/revenue",
         "/api/v1/ceo/contracts-queue",
         "/api/v1/ceo/ai-usage",
+        "/api/v1/ceo/ai-financial-intelligence",
+        "/api/v1/ceo/sensitive-compliance-policies",
         "/api/v1/ceo/connectors",
         "/api/v1/ceo/operations-health",
         "/api/v1/ceo/security-audit",
@@ -29,6 +31,10 @@ def _operator() -> SimpleNamespace:
 )
 def test_platform_operator_can_open_ceo_reads(path: str) -> None:
     enforce_platform_route(_operator(), "GET", path)
+
+
+def test_platform_operator_can_update_platform_ai_budgets() -> None:
+    enforce_platform_route(_operator(), "PUT", "/api/v1/ceo/ai-budgets")
 
 
 def test_platform_operator_can_countersign_and_approve_legal_version() -> None:

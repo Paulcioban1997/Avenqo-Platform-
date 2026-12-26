@@ -210,7 +210,7 @@ def run_credits_scale_verification():
     print("\n[5/7] Testing multi-module accounting and tracking across all 6 business modules...")
     modules_to_test = [
         ("Central AI", "generate", "openai", "gpt-4o", Decimal("0.00060"), 2),
-        ("Retail AI", "retail_predictions", "anthropic", "claude-3-5-sonnet", Decimal("0.00090"), 3),
+        ("Retail AI", "retail_predictions", "anthropic", "claude-sonnet-4-6", Decimal("0.00090"), 3),
         ("CRM AI", "crm_summarize", "gemini", "gemini-1.5-pro", Decimal("0.00030"), 1),
         ("Voice AI", "voice_realtime_turn", "openai", "gpt-4o-realtime", Decimal("0.00150"), 5),
         ("OCR AI", "ocr_document_extraction", "custom", "avenqo-ocr-v2", Decimal("0.00060"), 2),
