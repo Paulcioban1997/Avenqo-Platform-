@@ -567,7 +567,12 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   const canWriteAccounting = isPlatformAdmin || userPerms.includes("accounting:write");
 
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadErrorState, setLoadErrorState] = useState<{
+    kind: "module_inactive" | "forbidden" | "error";
+    detail?: string;
+  } | null>(null);
+  const [partialWarnings, setPartialWarnings] = useState<string[]>([]);
+  const loadError = loadErrorState !== null;
   const [loadedSourceKey, setLoadedSourceKey] = useState<string | null>(null);
   const loadSequence = useRef(0);
   const activeLoadController = useRef<AbortController | null>(null);
@@ -667,30 +672,83 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
     const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
     const sequence = ++loadSequence.current;
     setLoading(true);
-    setLoadError(false);
+    setLoadErrorState(null);
+    setPartialWarnings([]);
     setSelectedInvoice(null);
     setHighlightedTxId(null);
     try {
       const headers = getAuthHeaders();
       const scopeSuffix = ledgerScope === "company" ? "&scope=company" : "";
       const signal = controller.signal;
-      const responses = await Promise.all([
-        fetch(`/api/v1/accounting/overview?period=${encodeURIComponent(periodFilter)}`, { headers, signal }),
-        fetch("/api/v1/accounting/margins", { headers, signal }),
-        fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }),
-        fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }),
-        fetch("/api/v1/accounting/anomalies", { headers, signal }),
-        fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers, signal }),
-      ]);
-      if (responses.some((response) => !response.ok)) throw new Error("Accounting request failed");
-      const [ovData, mgData, invData, txData, anomData, fcData] = await Promise.all(
-        responses.map((response) => response.json())
-      );
-      const stmtResp = await fetch(`/api/v1/accounting/statements?scope=${ledgerScope}`, {
+      const ovResp = await fetch(`/api/v1/accounting/overview?period=${encodeURIComponent(periodFilter)}`, {
         headers,
         signal,
-      }).catch(() => null);
-      const stmtData = stmtResp && stmtResp.ok ? await stmtResp.json().catch(() => null) : null;
+      });
+      if (!ovResp.ok) {
+        if (sequence !== loadSequence.current) return;
+        let errCode = "";
+        let errDetail = "";
+        try {
+          const body = (await ovResp.json()) as { detail?: string | { code?: string; message?: string; module?: string } };
+          if (typeof body?.detail === "object" && body.detail !== null) {
+            errCode = String(body.detail.code || "");
+            errDetail = String(body.detail.message || "");
+          } else if (typeof body?.detail === "string") {
+            errDetail = body.detail;
+          }
+        } catch {
+          /* ignore non-JSON body */
+        }
+        setOverview(null);
+        setMargins(null);
+        setStatements(null);
+        setInvoices([]);
+        setTransactions([]);
+        setAnomalies([]);
+        setForecast(null);
+        if (ovResp.status === 403 && (errCode === "module_inactive" || errCode === "MODULE_NOT_ENTITLED")) {
+          setLoadErrorState({ kind: "module_inactive", detail: errDetail || undefined });
+        } else if (ovResp.status === 403) {
+          setLoadErrorState({ kind: "forbidden", detail: errDetail || undefined });
+        } else {
+          setLoadErrorState({ kind: "error", detail: errDetail || undefined });
+        }
+        setLoadedSourceKey(sourceKey);
+        return;
+      }
+
+      const ovData = await ovResp.json();
+      const secondarySpecs: Array<{ label: string; promise: Promise<Response> }> = [
+        { label: isFr ? "Marges" : "Margins", promise: fetch("/api/v1/accounting/margins", { headers, signal }) },
+        { label: isFr ? "Factures" : "Invoices", promise: fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }) },
+        { label: isFr ? "Transactions" : "Transactions", promise: fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }) },
+        { label: isFr ? "Anomalies" : "Anomalies", promise: fetch("/api/v1/accounting/anomalies", { headers, signal }) },
+        { label: isFr ? "Prévisions de trésorerie" : "Cash flow forecast", promise: fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers, signal }) },
+        { label: isFr ? "États financiers" : "Financial statements", promise: fetch(`/api/v1/accounting/statements?scope=${ledgerScope}`, { headers, signal }) },
+      ];
+      const settled = await Promise.allSettled(secondarySpecs.map((s) => s.promise));
+      const warnings: string[] = [];
+      const parseOptional = async (idx: number) => {
+        const res = settled[idx];
+        if (res.status === "fulfilled" && res.value.ok) {
+          try {
+            return await res.value.json();
+          } catch {
+            warnings.push(secondarySpecs[idx].label);
+            return null;
+          }
+        }
+        warnings.push(secondarySpecs[idx].label);
+        return null;
+      };
+      const [mgData, invData, txData, anomData, fcData, stmtData] = await Promise.all([
+        parseOptional(0),
+        parseOptional(1),
+        parseOptional(2),
+        parseOptional(3),
+        parseOptional(4),
+        parseOptional(5),
+      ]);
       if (sequence !== loadSequence.current) return;
       const rawList: EnrichedInvoiceItem[] = Array.isArray(invData)
         ? invData
@@ -719,6 +777,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       );
       setAnomalies(Array.isArray(anomData?.anomalies) ? anomData.anomalies : []);
       setForecast(fcData);
+      setPartialWarnings(warnings);
       setLoadedSourceKey(sourceKey);
     } catch {
       if (sequence !== loadSequence.current) return;
@@ -729,7 +788,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       setTransactions([]);
       setAnomalies([]);
       setForecast(null);
-      setLoadError(true);
+      setLoadErrorState({ kind: "error" });
       setLoadedSourceKey(sourceKey);
     } finally {
       window.clearTimeout(timeoutId);
@@ -738,7 +797,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       }
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [invoiceLimit, ledgerScope, periodFilter, sourceKey, sourceSelectionState]);
+  }, [invoiceLimit, isFr, ledgerScope, periodFilter, sourceKey, sourceSelectionState]);
 
   useEffect(() => {
     void loadData();
@@ -1487,6 +1546,66 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   // A same-source refresh must not unmount the tax workspace and its filters.
   // Source changes and failures still hide stale or unauthorized data.
   if (loadedSourceKey !== sourceKey || loadError) {
+    if (!loading && loadErrorState?.kind === "module_inactive") {
+      return (
+        <div
+          role="status"
+          data-testid="accounting-module-inactive"
+          className="mx-auto my-6 max-w-2xl rounded-2xl border border-cyan-500/30 bg-white p-6 shadow-sm dark:bg-[#0B132B]"
+        >
+          <div className="flex items-start gap-4">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">
+              <Scale size={20} />
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {isFr
+                  ? "Le module Comptabilité n’est pas activé"
+                  : "The Accounting module is not active"}
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {isFr
+                  ? "Vos données sources sont intactes et prêtes à être analysées, mais la Comptabilité n’est pas sélectionnée dans la capacité de modules active de votre forfait."
+                  : "Your source data is intact and ready for analysis, but Accounting is not selected in your plan's active module capacity."}
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <a
+                  href="/workspace/modules"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white shadow hover:opacity-95"
+                >
+                  {isFr ? "Activer ou remplacer un module →" : "Activate or swap a module →"}
+                </a>
+                <a
+                  href="/dashboard"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5"
+                >
+                  {isFr ? "Retour au Tableau de bord" : "Back to Dashboard"}
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    if (!loading && loadErrorState?.kind === "forbidden") {
+      return (
+        <div
+          role="alert"
+          data-testid="accounting-permission-denied"
+          className="mx-auto my-6 max-w-2xl rounded-2xl border border-amber-400/40 bg-amber-50/70 p-6 dark:bg-amber-950/25"
+        >
+          <h2 className="text-base font-bold text-amber-900 dark:text-amber-200">
+            {isFr ? "Accès comptable non autorisé" : "Accounting access not permitted"}
+          </h2>
+          <p className="mt-1 text-sm text-amber-800 dark:text-amber-100/90">
+            {loadErrorState.detail ||
+              (isFr
+                ? "Votre rôle actuel ne dispose pas des permissions nécessaires pour consulter la comptabilité."
+                : "Your current role does not have permission to view accounting data.")}
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="p-6 space-y-3" role={loadError && !loading ? "alert" : "status"}>
         <p>
@@ -2379,16 +2498,224 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/25 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-200">
-          {accountingExperience === "accountant"
-            ? (isFr ? "Espace comptable professionnel" : "Professional accounting workspace")
-            : (isFr ? "Vue financière dirigeant" : "Executive financial view")}
-        </span>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          {isFr ? "Un seul Grand Livre. Adapté automatiquement à votre rôle et vos permissions." : "One General Ledger. Automatically adapted to your role and permissions."}
-        </span>
+      {partialWarnings.length > 0 && (
+        <div
+          role="status"
+          data-testid="accounting-partial-warning"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-900 print:hidden dark:bg-amber-950/25 dark:text-amber-100"
+        >
+          <span>
+            {isFr
+              ? `Certaines sections secondaires sont temporairement indisponibles : ${partialWarnings.join(", ")}.`
+              : `Some secondary sections are temporarily unavailable: ${partialWarnings.join(", ")}.`}
+          </span>
+          <button type="button" onClick={() => void loadData()} className="font-semibold underline">
+            {isFr ? "Actualiser" : "Refresh"}
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label={isFr ? "Expérience comptable" : "Accounting experience"}
+            className="inline-flex rounded-xl border border-slate-200/80 bg-slate-100/90 p-0.5 text-[11px] font-bold dark:border-white/10 dark:bg-[#0B132B]"
+          >
+            <button
+              type="button"
+              data-testid="accounting-mode-entrepreneur"
+              aria-pressed={accountingExperience === "entrepreneur"}
+              onClick={() => setAccountingExperience("entrepreneur")}
+              className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
+                accountingExperience === "entrepreneur"
+                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
+            >
+              {isFr ? "Espace propriétaire" : "Owner view"}
+            </button>
+            <button
+              type="button"
+              data-testid="accounting-mode-accountant"
+              aria-pressed={accountingExperience === "accountant"}
+              onClick={() => setAccountingExperience("accountant")}
+              className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
+                accountingExperience === "accountant"
+                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
+            >
+              {isFr ? "Espace comptable" : "Accountant view"}
+            </button>
+          </div>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {isFr
+              ? "Même Grand Livre unifié. Vocabulaire adapté à votre rôle."
+              : "Same unified General Ledger. Adapted to your role."}
+          </span>
+        </div>
+        {accountingExperience === "entrepreneur" && (
+          <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+            {isFr ? "Vue simplifiée dirigeant" : "Simplified executive view"}
+          </span>
+        )}
+        {accountingExperience === "accountant" && (
+          <span className="rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-200">
+            {isFr ? "Outils CPA · Déclarations préparatoires" : "CPA tools · Preparatory filings"}
+          </span>
+        )}
       </div>
+
+      {/* Adaptive Role Strip: Owner (Plain Language) vs Accountant (Professional Toolkit) */}
+      {mainTab === "overview" && (() => {
+        const cashKpi = [
+          ...(overview?.headline_kpis ?? []),
+          ...(overview?.visible_kpis ?? []),
+          ...(overview?.kpi_library ?? []),
+        ].find((k) => k.key === "cash_balance");
+        const cashValue =
+          cashKpi && cashKpi.calculable && typeof cashKpi.value === "number"
+            ? cashKpi.value
+            : null;
+        const importedTotals = (
+          (overview?.epistemological_tiers?.imported_financials as
+            | { totals?: Record<string, unknown> }
+            | undefined)?.totals ?? {}
+        ) as Record<string, unknown>;
+        const importedSales =
+          typeof importedTotals.sales === "number"
+            ? importedTotals.sales
+            : typeof importedTotals.sales_total === "number"
+              ? importedTotals.sales_total
+              : null;
+        const importedProfit =
+          typeof importedTotals.profit === "number"
+            ? importedTotals.profit
+            : typeof importedTotals.profit_total === "number"
+              ? importedTotals.profit_total
+              : null;
+        const apDue = Number(overview?.payables?.total_due ?? 0);
+        const arDue = Number(overview?.receivables?.total_due ?? 0);
+        const totalRevVal = Number(overview?.total_revenue ?? 0);
+        const totalExpVal = Number(overview?.total_expenses ?? 0);
+        return (
+        <section
+          data-testid={`accounting-role-strip-${accountingExperience}`}
+          className="rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-xs print:hidden dark:border-white/[0.08] dark:bg-[#0B132B]"
+        >
+          {accountingExperience === "entrepreneur" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {isFr ? "Vos finances en langage clair" : "Your finances in plain language"}
+                </h2>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {isFr ? "Aucun montant manquant n'est affiché comme zéro." : "Missing amounts are never displayed as zero."}
+                </span>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                {[
+                  {
+                    label: isFr ? "Argent disponible" : "Cash available",
+                    value: cashValue,
+                    hint: cashValue !== null
+                      ? (isFr ? "Solde rapproché" : "Reconciled balance")
+                      : (isFr ? "Banque non connectée" : "No bank connected"),
+                  },
+                  {
+                    label: isFr ? "Chiffre d'affaires" : "Revenue",
+                    value: totalRevVal > 0 ? totalRevVal : importedSales,
+                    hint: totalRevVal > 0
+                      ? (isFr ? "Comptabilisé" : "Posted")
+                      : (isFr ? "Importé (à vérifier)" : "Imported (to review)"),
+                  },
+                  {
+                    label: isFr ? "Dépenses" : "Expenses",
+                    value: totalExpVal > 0 ? totalExpVal : null,
+                    hint: totalExpVal > 0
+                      ? (isFr ? "Confirmées" : "Confirmed")
+                      : (isFr ? "Aucune dépense saisie" : "No expenses recorded"),
+                  },
+                  {
+                    label: isFr ? "Bénéfices" : "Profit",
+                    value: typeof overview?.net_income === "number" && totalExpVal > 0
+                      ? overview.net_income
+                      : importedProfit,
+                    hint: totalExpVal > 0
+                      ? (isFr ? "Résultat net comptable" : "Net accounting income")
+                      : (isFr ? "Profit source importée" : "Imported source profit"),
+                  },
+                  {
+                    label: isFr ? "Factures à payer" : "Bills to pay",
+                    value: apDue > 0 ? apDue : null,
+                    hint: apDue > 0
+                      ? (isFr ? "Fournisseurs ouverts" : "Open supplier bills")
+                      : (isFr ? "Aucune facture ouverte" : "No open bills"),
+                  },
+                  {
+                    label: isFr ? "Paiements à recevoir" : "Payments to receive",
+                    value: arDue > 0 ? arDue : null,
+                    hint: arDue > 0
+                      ? (isFr ? "Clients à encaisser" : "Open customer invoices")
+                      : (isFr ? "Aucun impayé client" : "No overdue receivables"),
+                  },
+                ].map((card) => (
+                  <div
+                    key={card.label}
+                    className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-white/[0.06] dark:bg-white/[0.03]"
+                  >
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{card.label}</p>
+                    <p className="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      {card.value !== null && Number.isFinite(card.value) ? (
+                        <DisplayAmount amount={card.value} currency={currency} locale={locale} />
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                          {isFr ? "Non disponible" : "Unavailable"}
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{card.hint}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
+                  {isFr ? "Poste de travail comptable (Grand Livre unique)" : "Accountant toolkit (Unified General Ledger)"}
+                </h2>
+                <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                  {isFr
+                    ? "Déclarations fiscales préparatoires uniquement — validation professionnelle requise avant dépôt officiel."
+                    : "Preparatory tax filings only — professional review required before official submission."}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                {[
+                  { label: isFr ? "Journaux & Grand Livre" : "Journals & GL", action: () => setMainTab("ledger") },
+                  { label: isFr ? "Rapprochements & Audit" : "Reconciliation & Audit", action: () => setMainTab("audit") },
+                  { label: isFr ? "Factures & Reçus (AR/AP)" : "Invoices & Receipts (AR/AP)", action: () => setMainTab("sales") },
+                  { label: isFr ? "Bilan & Résultats" : "Balance Sheet & P&L", action: () => { setStatementTab("balance_sheet"); setMainTab("ledger"); } },
+                  { label: isFr ? "Flux de trésorerie" : "Cash flow", action: () => setMainTab("audit") },
+                  { label: isFr ? "Fiscalité & exports" : "Taxes & exports", action: () => setMainTab("tax") },
+                ].map((tool) => (
+                  <button
+                    key={tool.label}
+                    type="button"
+                    onClick={tool.action}
+                    className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 font-semibold text-cyan-800 transition hover:bg-cyan-500/20 dark:text-cyan-200 cursor-pointer"
+                  >
+                    {tool.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+        );
+      })()}
 
       {/* 2. Exact 4-Tab Bar + Right-Aligned "Personnaliser KPI" */}
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">

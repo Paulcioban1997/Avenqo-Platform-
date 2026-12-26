@@ -670,6 +670,47 @@ class SemanticDatasetFinancialAnalyzer:
             found = [c for c, _ in symbol_counts.most_common()]
             return found[0], len(found) == 1, "detected_symbol", found
 
+        # Infer USD/CAD/EUR/GBP when a dataset carries unambiguous geographic country evidence
+        # (e.g. Superstore-utf8-cleaned.csv where all rows have Country == "United States").
+        if rows:
+            sample = rows[:500]
+            country_col = next(
+                (
+                    k
+                    for k in sample[0].keys()
+                    if normalize_col_token(str(k)) in {"country", "country_region", "pays", "region_country"}
+                ),
+                None,
+            )
+            if country_col:
+                country_counts: Counter[str] = Counter()
+                for r in sample:
+                    raw_c = str(r.get(country_col) or "").strip().lower()
+                    if raw_c:
+                        country_counts[raw_c] += 1
+                if len(country_counts) == 1:
+                    only_country = next(iter(country_counts.keys()))
+                    _COUNTRY_CURRENCY = {
+                        "united states": "USD",
+                        "united states of america": "USD",
+                        "usa": "USD",
+                        "us": "USD",
+                        "etats-unis": "USD",
+                        "états-unis": "USD",
+                        "canada": "CAD",
+                        "ca": "CAD",
+                        "united kingdom": "GBP",
+                        "uk": "GBP",
+                        "france": "EUR",
+                        "germany": "EUR",
+                        "spain": "EUR",
+                        "italy": "EUR",
+                        "romania": "RON",
+                    }
+                    inferred = _COUNTRY_CURRENCY.get(only_country)
+                    if inferred:
+                        return inferred, False, "inferred_from_country_unconfirmed", [inferred]
+
         return fallback, False, "company_default_unconfirmed", []
 
     @classmethod

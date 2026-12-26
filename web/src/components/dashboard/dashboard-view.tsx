@@ -43,6 +43,7 @@ import { ActivityPanel, DistributionPanel, ProductsPanel, QualityPanel, RegionPa
 import { useDatasetQuality, useProductSales, useQualitySources } from "@/components/premium/use-dashboard-extras";
 import { useSyncHistory, useSystemStatus } from "@/components/premium/workspace-signals";
 import { EnterpriseIntelligenceSummary } from "@/components/enterprise-intelligence/enterprise-intelligence-summary";
+import { ProactiveIntelligencePanel } from "@/components/dashboard/proactive-intelligence-panel";
 
 export interface DashboardViewProps {
   historicalOnly?: boolean;
@@ -599,6 +600,8 @@ export function DashboardView({
         <LiveDashboardPanel locale={locale} />
       ) : (
         <>
+          <ProactiveIntelligencePanel compact revision={session.sourceRevision} />
+
           {calendarReconnectNeeded && (
             <div className="pw-card flex flex-col items-start justify-between gap-3 border-amber-500/40 p-3.5 sm:flex-row sm:items-center">
               <div className="flex items-center gap-3">

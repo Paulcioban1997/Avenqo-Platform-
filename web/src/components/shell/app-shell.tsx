@@ -322,7 +322,8 @@ function AppShellContent({ children }: AppShellProps) {
   };
 
   const canSyncHistory = allows(["data:read", "data:manage"]);
-  const canTaxAlerts = allows(["accounting:read", "accounting:write"]) && !currentUser?.is_platform_admin;
+  const hasAccountingModule = entitlementsStatus === "success" && Array.isArray(activeModuleKeys) && activeModuleKeys.includes("accounting");
+  const canTaxAlerts = allows(["accounting:read", "accounting:write"]) && hasAccountingModule && !currentUser?.is_platform_admin;
   const syncHistory = useSyncHistory(canSyncHistory, session.sourceRevision);
   const taxAlerts = useTaxAlerts(canTaxAlerts, session.sourceRevision);
   const notifications = buildNotifications({ remaining: aiCreditsRemaining, limit: aiCreditsLimit }, syncHistory, null, taxAlerts);
