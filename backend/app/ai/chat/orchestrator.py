@@ -545,8 +545,13 @@ class ToolOrchestrator:
                 yield OrchestrationEvent(kind="status", status=STATUS_ANALYZING_BUSINESS_DATA)
 
                 calls = response.tool_calls[: max(0, effective_max_tools - tools_called)]
+                native_blocks = getattr(response, "anthropic_content_blocks", ())
                 messages.append(
-                    LLMMessage(role="assistant", content=response.content or "", tool_calls=calls)
+                    LLMMessage(
+                        role="assistant", content=response.content or "",
+                        tool_calls=response.tool_calls if native_blocks else calls,
+                        anthropic_content_blocks=native_blocks,
+                    )
                 )
                 for call in calls:
                     if await check_cancelled():
@@ -598,6 +603,14 @@ class ToolOrchestrator:
                     )
                     if tools_called >= effective_max_tools:
                         break
+                # Signed assistant turns cannot be shortened. Acknowledge skipped
+                # calls without executing them or relaxing the existing tool budget.
+                if native_blocks:
+                    for skipped_call in response.tool_calls[len(calls):]:
+                        messages.append(LLMMessage(
+                            role="tool", content='{"error":"tool_budget_exhausted"}',
+                            tool_call_id=skipped_call.id, name=skipped_call.name,
+                        ))
 
             yield OrchestrationEvent(
                 kind="final",

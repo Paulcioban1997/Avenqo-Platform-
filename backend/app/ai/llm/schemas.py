@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Any
 
 from backend.app.ai.tools.contracts import ToolCall, ToolDefinition
 
@@ -134,6 +135,9 @@ class LLMMessage:
     # (protocole exig\u00e9 par OpenAI/Anthropic/Gemini - sans ce tour, l'appel
     # suivant est rejet\u00e9 comme invalide par les 3 fournisseurs).
     tool_calls: tuple[ToolCall, ...] = ()
+    # Opaque provider protocol blocks, only for the transient tool loop.
+    # Do not log, persist, or return these blocks to clients.
+    anthropic_content_blocks: tuple[dict[str, Any], ...] = field(default_factory=tuple, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +151,9 @@ class LLMToolResponse:
     token_usage: dict[str, object] = field(default_factory=dict)
     attempts: tuple[LLMProviderAttempt, ...] = ()
     usage: LLMUsage | None = None
+    # Opaque provider protocol blocks, only for the transient tool loop.
+    # Do not log, persist, or return these blocks to clients.
+    anthropic_content_blocks: tuple[dict[str, Any], ...] = field(default_factory=tuple, repr=False, compare=False)
 
 
 __all__ = [
