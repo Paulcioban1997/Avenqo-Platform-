@@ -835,7 +835,12 @@ class OnboardingService:
 
         if company is not None:
             new_logo = design_data.get("company_logo_url")
-            company.logo_url = str(new_logo).strip() or None if isinstance(new_logo, str) else None
+            if isinstance(new_logo, str) and new_logo.strip():
+                trimmed = new_logo.strip()
+                # Never truncate/crash VARCHAR(500) on legacy data: URIs
+                company.logo_url = trimmed if len(trimmed) <= 500 else company.logo_url
+            else:
+                company.logo_url = None
 
         record.draft_payload = draft
         self._session.commit()

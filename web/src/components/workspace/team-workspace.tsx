@@ -5,6 +5,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { useSession } from "@/lib/session-context";
+import { WorkforceInviteWizard } from "@/components/workspace/workforce-invite-wizard";
 import {
   ACCESS_SUMMARY,
   COMPANY_RESPONSIBILITIES,
@@ -693,92 +694,22 @@ export function TeamWorkspace() {
         </div>
       )}
 
-      {/* INVITE MODAL */}
+      {/* PHASE 9: WORKFORCE INTELLIGENCE INVITE WIZARD */}
       {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B132B] shadow-2xl p-6 sm:p-7 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-blue-100 dark:bg-blue-950 text-[#0076FF]">
-                  <UserPlus className="w-5 h-5" />
-                </div>
-                <h3 className="font-extrabold text-slate-900 dark:text-white text-lg">
-                  {t("Inviter un collaborateur", "Invite Employee")}
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsInviteModalOpen(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleInvite} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                  {t("Courriels professionnels (séparés par des virgules pour invitations multiples)", "Work Emails (comma or space separated for bulk invite)")}
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="alice@votre-entreprise.ca, bob@votre-entreprise.ca"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5" htmlFor="invite-responsibility">
-                  {t("Responsabilité", "Responsibility")}
-                </label>
-                <select
-                  id="invite-responsibility"
-                  value={inviteResponsibilityId}
-                  onChange={(e) => setInviteResponsibilityId(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                >
-                  {COMPANY_SIZES.map((size) => (
-                    <optgroup key={size.id} label={t(size.fr, size.en)}>
-                      {COMPANY_RESPONSIBILITIES.filter((item) => item.size === size.id).map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {occupationTitle(item, locale)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                {(() => {
-                  const chosen = responsibilityById(inviteResponsibilityId);
-                  return (
-                    <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {`${occupationDepartment(chosen, locale)}. ${t(ACCESS_SUMMARY[chosen.access].fr, ACCESS_SUMMARY[chosen.access].en)}. ${t("Le poste n'est saisi qu'une fois.", "The position is entered once.")}`}
-                    </p>
-                  );
-                })()}
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsInviteModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-400"
-                >
-                  {t("Fermer", "Close")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={inviting}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0076FF] text-white font-bold text-xs shadow-md"
-                >
-                  {inviting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
-                  <span>{t("Envoyer l'invitation", "Send Invitation")}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <WorkforceInviteWizard
+          managers={team}
+          onClose={() => setIsInviteModalOpen(false)}
+          onInvited={(res) => {
+            setIsInviteModalOpen(false);
+            setSuccessNotice(
+              t(
+                `Invitation sécurisée créée pour ${res.email}. Code à usage unique : ${res.setup_code} — Lien : ${res.accept_url}`,
+                `Secure invitation created for ${res.email}. One-time code: ${res.setup_code} — Link: ${res.accept_url}`,
+              ),
+            );
+            void load();
+          }}
+        />
       )}
 
       {/* CREATE TASK MODAL */}

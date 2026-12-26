@@ -104,9 +104,11 @@ export function BrandingSettingsView() {
     try {
       const body = new FormData();
       body.append("file", file);
+      const kind = field === "company_emblem_url" ? "emblem" : "logo";
 
-      const res = await apiFetch("/api/v1/onboarding/upload-asset", {
+      const res = await apiFetch(`/api/v1/onboarding/upload-asset?kind=${kind}`, {
         method: "POST",
+        headers: getAuthHeaders(),
         body,
       });
 
@@ -123,6 +125,28 @@ export function BrandingSettingsView() {
       setErrorMessage(err.message || "Erreur de téléversement");
     } finally {
       e.target.value = "";
+    }
+  };
+
+  const handleDeleteLogo = async (field: "company_logo_url" | "company_emblem_url") => {
+    const kind = field === "company_emblem_url" ? "emblem" : "logo";
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiFetch(`/api/v1/onboarding/company-logo?kind=${kind}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error("Impossible de supprimer l'image.");
+      const next = { ...designState, [field]: "" };
+      setDesignState(next);
+      window.dispatchEvent(new CustomEvent("avenqo-branding", { detail: next }));
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err: any) {
+      setErrorMessage(err.message || "Erreur lors de la suppression.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -347,11 +371,7 @@ export function BrandingSettingsView() {
                   <button
                     type="button"
                     disabled={isSaving}
-                    onClick={() => {
-                      const next = { ...designState, company_logo_url: "" };
-                      setDesignState(next);
-                      void persistDesign(next);
-                    }}
+                    onClick={() => void handleDeleteLogo("company_logo_url")}
                     className="px-2.5 py-1.5 rounded-lg border border-rose-300/60 dark:border-rose-500/40 text-xs font-semibold text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer disabled:opacity-50"
                   >
                     Supprimer le logo

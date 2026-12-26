@@ -398,7 +398,15 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
                   <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {aiFin.by_provider.map((row) => (
                       <tr key={row.provider}>
-                        <td className="px-2 py-2 font-semibold capitalize">{row.provider}</td>
+                        <td className="px-2 py-2 font-semibold">
+                          {row.provider.toLowerCase() === "openai"
+                            ? "OpenAI"
+                            : row.provider.toLowerCase() === "anthropic"
+                              ? "Anthropic"
+                              : row.provider.toLowerCase() === "gemini"
+                                ? "Google Gemini"
+                                : row.provider}
+                        </td>
                         <td className="px-2 py-2 tabular-nums">{row.attempts.toLocaleString(locale)}</td>
                         <td className="px-2 py-2 tabular-nums">{row.failed ?? 0} ({(row.error_rate_pct ?? 0).toFixed(1)}%)</td>
                         <td className="px-2 py-2 tabular-nums">{(row.avg_latency_ms ?? 0).toFixed(0)} ms</td>

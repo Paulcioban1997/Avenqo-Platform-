@@ -48,7 +48,8 @@ def test_registry_does_not_advertise_unbuilt_modules():
     # HR has a tenant-scoped API and a dedicated RBAC test suite.
     assert BUSINESS_MODULES_BY_KEY["hr"].availability == ModuleAvailability.AVAILABLE
     assert BUSINESS_MODULES_BY_KEY["ocr"].is_available
-    assert BUSINESS_MODULES_BY_KEY["workflow"].is_available
+    assert BUSINESS_MODULES_BY_KEY["workflow"].availability == ModuleAvailability.UNAVAILABLE
+    assert BUSINESS_MODULES_BY_KEY["ai_agents"].availability == ModuleAvailability.UNAVAILABLE
 
 
 def test_totp_round_trip():

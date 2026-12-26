@@ -845,12 +845,13 @@ export function ConnectionsView() {
     setLoadError(null);
     try {
       const headers = getAuthHeaders();
-      const [dsRes, connRes, syncRes, sourceRes, platformRes] = await Promise.all([
+      const [dsRes, connRes, syncRes, sourceRes, platformRes, calRes] = await Promise.all([
         apiFetch("/api/v1/datasets", { headers }),
         apiFetch("/api/v1/connectors/connections", { headers }),
         apiFetch("/api/v1/connectors/sync/history?limit=10", { headers }),
         apiFetch("/api/v1/retail/sources", { headers }),
         apiFetch("/api/v1/connectors/platform-credentials", { headers }).catch(() => null),
+        apiFetch("/api/v1/crm/calendar/connection", { headers }).catch(() => null),
       ]);
       if (revision !== loadRevision.current) return;
 
@@ -862,11 +863,12 @@ export function ConnectionsView() {
         }
       }
 
+      const mergedConnections: CommerceConnectionItem[] = [];
       if (connRes && connRes.ok) {
         const connData = await connRes.json();
         if (revision !== loadRevision.current) return;
         if (Array.isArray(connData)) {
-          setConnections(connData.map((item) => ({
+          mergedConnections.push(...connData.map((item) => ({
             ...item,
             store_name: item.display_name || item.store_name,
             store_url: item.external_account_id || item.store_url,
@@ -875,6 +877,39 @@ export function ConnectionsView() {
             last_synced_at: item.last_successful_sync || item.last_synced_at,
           })));
         }
+      }
+
+      // Phase 9: Mirror live CRM Google Calendar / Outlook connection into /connections
+      if (calRes && calRes.ok) {
+        const calData = await calRes.json().catch(() => null);
+        const calItems = Array.isArray(calData)
+          ? calData
+          : calData && typeof calData === "object"
+            ? (Array.isArray(calData.connections) ? calData.connections : calData.connected ? [calData] : [])
+            : [];
+        for (const cal of calItems) {
+          if (!cal || typeof cal !== "object") continue;
+          const rawProv = String(cal.provider || "google").toLowerCase();
+          const mappedKey = rawProv.includes("outlook") || rawProv.includes("microsoft") ? "outlook_calendar" : "google_calendar";
+          const isConn = cal.connected === true || String(cal.sync_status || cal.status || "").toLowerCase() === "connected";
+          if (!isConn) continue;
+          mergedConnections.push({
+            id: String(cal.id || `crm-${mappedKey}`),
+            provider: mappedKey,
+            display_name: String(cal.account_email || cal.calendar_id || mappedKey),
+            store_name: String(cal.account_email || cal.calendar_id || "Google Calendar"),
+            external_account_id: String(cal.account_email || cal.calendar_id || ""),
+            store_url: String(cal.account_email || cal.calendar_id || ""),
+            connection_status: "CONNECTED",
+            status: "READY",
+            is_active: true,
+            last_synced_at: cal.last_synced_at || null,
+            last_successful_sync: cal.last_synced_at || null,
+          } as unknown as CommerceConnectionItem);
+        }
+      }
+      if (connRes && connRes.ok || (calRes && calRes.ok)) {
+        setConnections(mergedConnections);
       }
 
       if (syncRes && syncRes.ok) {

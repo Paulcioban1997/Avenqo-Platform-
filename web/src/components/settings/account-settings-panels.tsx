@@ -23,6 +23,7 @@ import {
   FileCheck2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
+import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { CompanyAiAnalysisSettings } from "@/components/settings/company-ai-analysis-settings";
@@ -293,7 +294,11 @@ export function AccountSettingsShell({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await apiFetch("/api/v1/onboarding/upload-asset", { method: "POST", body: formData });
+      const res = await apiFetch("/api/v1/onboarding/upload-asset?kind=logo", {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: formData,
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => null);
         showResult(false, "", err?.detail || tx("Format non autorisé (PNG, JPEG, WebP uniquement).", "Unsupported format (PNG, JPEG, WebP only)."));

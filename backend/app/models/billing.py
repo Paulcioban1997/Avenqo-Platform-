@@ -60,6 +60,10 @@ class BillingAccount(TimestampMixin, Base):
     next_renewal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subscription_cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     trial_notifications_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Phase 9: Strictly isolated per-tenant Stripe billing mode ('live' | 'test')
+    billing_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="live")
+    stripe_test_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    stripe_test_subscription_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
 
     company: Mapped["Company"] = relationship()
 

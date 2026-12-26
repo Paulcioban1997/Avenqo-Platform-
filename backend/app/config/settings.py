@@ -278,6 +278,13 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = Field(default=True, alias="SMTP_USE_TLS")
     avenqo_owner_notification_email: str | None = Field(default=None, alias="AVENQO_OWNER_NOTIFICATION_EMAIL")
     stripe_secret_key: str | None = Field(default=None, alias="STRIPE_SECRET_KEY")
+    # Phase 9: Optional isolated Stripe TEST credentials so designated TEST tenants
+    # (e.g., Produits Ero) can run real Stripe TEST subscriptions in Production without
+    # ever switching Production globally away from sk_live.
+    stripe_test_secret_key: str | None = Field(default=None, alias="STRIPE_TEST_SECRET_KEY")
+    stripe_test_webhook_secret: str | None = Field(default=None, alias="STRIPE_TEST_WEBHOOK_SECRET")
+    stripe_test_price_professional: str | None = Field(default=None, alias="STRIPE_TEST_PRICE_PROFESSIONAL")
+    stripe_test_price_professional_annual: str | None = Field(default=None, alias="STRIPE_TEST_PRICE_PROFESSIONAL_ANNUAL")
     stripe_automatic_tax_enabled: bool = Field(default=False, alias="STRIPE_AUTOMATIC_TAX_ENABLED")
     stripe_live_credit_packs_enabled: bool = Field(
         default=False,

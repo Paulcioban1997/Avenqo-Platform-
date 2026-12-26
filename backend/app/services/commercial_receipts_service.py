@@ -90,10 +90,36 @@ class CommercialReceiptsService:
                 if val:
                     tax_numbers[label] = str(val)
         logo_url = company.logo_url or draft.get("company_logo_url") or None
+        logo_data_url = logo_url if (isinstance(logo_url, str) and logo_url.startswith("data:image/")) else None
+        if not logo_data_url:
+            try:
+                import base64 as _b64
+                from backend.app.models.workspace import CompanyBrandingAsset
+                from backend.app.services.document_vault_service import DocumentVaultService
+                asset = self._db.scalar(
+                    select(CompanyBrandingAsset).where(
+                        CompanyBrandingAsset.company_id == company_id,
+                        CompanyBrandingAsset.asset_kind == "logo",
+                    )
+                )
+                if asset is not None:
+                    raw_logo: bytes | None = None
+                    if asset.storage_backend == "s3" and asset.storage_key:
+                        vault = DocumentVaultService(self._db)
+                        s3_cfg = vault._s3_config()
+                        if s3_cfg:
+                            raw_logo = vault._s3_client(s3_cfg).get_object(Bucket=s3_cfg["bucket"], Key=asset.storage_key)["Body"].read()
+                    if raw_logo is None and asset.data_b64:
+                        raw_logo = _b64.b64decode(asset.data_b64)
+                    if raw_logo:
+                        mime = asset.content_type or "image/png"
+                        logo_data_url = f"data:{mime};base64,{_b64.b64encode(raw_logo).decode('ascii')}"
+            except Exception:
+                logo_data_url = None
         return {
             "legal_name": (legal.legal_name if legal and getattr(legal, "legal_name", None) else company.name),
             "trade_name": (loc.get("trade_name") or company.name),
-            "logo_data_url": logo_url if (isinstance(logo_url, str) and logo_url.startswith("data:image/")) else None,
+            "logo_data_url": logo_data_url,
             "address_street": (getattr(legal, "address_line1", None) if legal else None) or loc.get("street") or "",
             "city": (getattr(legal, "city", None) if legal else None) or company.city or loc.get("city") or "",
             "province_state": (getattr(legal, "province_state", None) if legal else None) or loc.get("province_state") or "",
