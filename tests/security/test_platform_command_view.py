@@ -93,7 +93,7 @@ def test_command_splits_stored_classifications_and_keeps_currencies_apart():
         cash=[{"currency": "CAD", "amount_minor": 7960}],
     ))
     assert view["company_classifications"] == {
-        "commercial": 2, "demo": 1, "test": 3, "to_verify": 0,
+        "commercial": 2, "demo": 1, "test": 3, "internal": 0, "to_verify": 0,
     }
     assert view["revenue"]["status"] == "stored"
     assert view["revenue"]["amounts"] == [
@@ -104,6 +104,16 @@ def test_command_splits_stored_classifications_and_keeps_currencies_apart():
     assert view["cash"]["amounts"] == []
     assert "245320" not in str(view["mrr"])
     assert "7960" not in str(view["cash"])
+
+
+def test_command_keeps_internal_classification_separate():
+    view = project_platform_command(_overview(
+        companies_count=3,
+        company_classifications={"commercial": 1, "demo": 0, "test": 0, "internal": 2, "to_verify": 0},
+    ))
+    assert view["company_classifications"] == {
+        "commercial": 1, "demo": 0, "test": 0, "internal": 2, "to_verify": 0,
+    }
 
 
 def test_catalog_prices_are_not_turned_into_mrr_when_flag_is_disconnected():
@@ -211,7 +221,7 @@ def test_command_endpoint_returns_stored_revenue_and_empty_mrr(command_client):
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     assert body["company_classifications"] == {
-        "commercial": 1, "demo": 0, "test": 0, "to_verify": 1,
+        "commercial": 1, "demo": 0, "test": 0, "internal": 0, "to_verify": 1,
     }
     assert body["revenue"]["amounts"] == [{"currency": "CAD", "amount_minor": 500}]
     # No active commercial subscription with a Live invoice: verified empty, never invented.
@@ -243,3 +253,4 @@ def test_platform_command_get_is_allowlisted_and_writes_are_not():
             enforce_platform_route(user, method, "/api/v1/platform/command")
         assert exc.value.status_code == 403
         assert exc.value.detail == "platform_business_access_forbidden"
+
