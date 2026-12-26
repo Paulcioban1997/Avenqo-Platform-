@@ -77,6 +77,23 @@ def test_release_idle_read_tx_commits_when_in_transaction():
     session.commit.assert_called_once()
 
 
+def test_release_idle_read_tx_preserves_rls_without_reopening_transaction():
+    from uuid import uuid4
+
+    company_id = uuid4()
+    context = {"cid": str(company_id), "flag": "off", "platform": "off", "uid": str(uuid4())}
+    session = MagicMock()
+    session.info = {"avenqo_rls": context.copy()}
+    session.in_transaction.return_value = True
+
+    _release_idle_read_tx(session, company_id)
+
+    session.commit.assert_called_once()
+    session.connection.assert_not_called()
+    session.execute.assert_not_called()
+    assert session.info["avenqo_rls"] == context
+
+
 def test_prepared_dataset_cache_lru_and_hit():
     _PREPARED_CACHE.clear()
     sentinel = object()

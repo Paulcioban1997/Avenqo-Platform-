@@ -63,15 +63,11 @@ def _release_idle_read_tx(session: Session, company_id: UUID) -> None:
     isolation is preserved without holding a pooled PG connection idle-in-tx.
     """
     try:
-        rls_info = session.info.get("avenqo_rls") if isinstance(session.info, dict) else None
         in_tx = getattr(session, "in_transaction", None)
         if callable(in_tx) and in_tx():
+            # tenant_rls.after_begin restores the saved authenticated context
+            # on the next transaction; do not reopen one just to bind RLS.
             session.commit()
-            if rls_info is not None:
-                from backend.app.core.rls import apply_tenant_rls
-
-                bypass = bool(rls_info.get("bypass", False)) if isinstance(rls_info, dict) else False
-                apply_tenant_rls(session, company_id, bypass=bypass)
     except Exception:
         # Never swallow a real DB error in subsequent queries; just avoid breaking read cache.
         _log.debug("idle_read_tx_release_skipped company_id=%s", company_id, exc_info=True)

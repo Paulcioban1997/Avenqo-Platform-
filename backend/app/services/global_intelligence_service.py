@@ -708,13 +708,9 @@ class GlobalIntelligenceService:
         try:
             in_tx = getattr(self._session, "in_transaction", None)
             if callable(in_tx) and in_tx():
-                rls_info = self._session.info.get("avenqo_rls") if isinstance(self._session.info, dict) else None
+                # tenant_rls.after_begin restores the saved authenticated context
+                # on the next transaction; do not reopen one just to bind RLS.
                 self._session.commit()
-                if rls_info is not None:
-                    from backend.app.core.rls import apply_tenant_rls
-
-                    bypass = bool(rls_info.get("bypass", False)) if isinstance(rls_info, dict) else False
-                    apply_tenant_rls(self._session, tenant.company_id, bypass=bypass)
         except Exception:
             pass
 
