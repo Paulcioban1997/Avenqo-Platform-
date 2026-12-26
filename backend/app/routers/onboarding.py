@@ -281,12 +281,13 @@ async def upload_asset(
     storage_backend = "db"
     storage_key: str | None = None
     data_b64: str | None = None
+    vault: DocumentVaultService | None = None
     try:
         vault = DocumentVaultService(db)
         s3_cfg = vault._s3_config()
     except Exception:
         s3_cfg = None
-    if s3_cfg:
+    if s3_cfg and vault is not None:
         try:
             env_prefix = (os.getenv("ENVIRONMENT") or get_settings().environment or "sandbox").strip().lower()
             env_prefix = "production" if env_prefix == "production" else "sandbox"

@@ -169,18 +169,20 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
       </LocaleProvider>
     );
 
-    // 1. Authorized accountant automatically sees all 7 tabs on one shared ledger — NO visible Mode Entrepreneur / Mode Comptable toggle buttons
+    // 1. Authorized accountant automatically sees four primary tabs on one shared ledger — NO visible Mode Entrepreneur / Mode Comptable toggle buttons
     await screen.findByText("Ventes mensuelles 2026-11");
     expect(screen.queryByRole("button", { name: /Mode Entrepreneur/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mode Comptable/i })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(7);
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
     expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Ventes & reçus/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Temps réel/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Transactions & Reçus/i })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Temps réel/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Transactions & Reçus/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Écritures à valider/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Audit/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Fiscalité & Déclarations/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Audit & contrôles/i })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Audit/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Fiscalité$/i })).toBeInTheDocument();
 
     // Never claims "Tout est à jour" when 1 item is still pending!
     expect(screen.queryByText("Tout est à jour")).not.toBeInTheDocument();

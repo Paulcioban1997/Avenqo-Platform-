@@ -28,7 +28,7 @@ from backend.app.models.base import UserRole
 from backend.app.models.company import Company
 from backend.app.models.user import User
 from backend.app.models.workspace import EmployeeInvitation, EmployeeWorkspaceProfile
-from backend.app.services.plan_limits_service import PlanLimitsError, PlanLimitsService
+from backend.app.services.plan_limits_service import PlanLimitReached, PlanLimitsService
 from backend.app.services.tenant_rls import apply_tenant_rls
 from backend.app.services.workforce_intelligence_service import (
     analyze_role,
@@ -219,7 +219,7 @@ def create_collaborator_invitation(
     # Enforce subscription seat quota server-side
     try:
         PlanLimitsService(db).ensure_user_capacity(cid, adding=1)
-    except PlanLimitsError as exc:
+    except PlanLimitReached as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
     existing = db.scalar(select(User).where(User.email == clean_email))

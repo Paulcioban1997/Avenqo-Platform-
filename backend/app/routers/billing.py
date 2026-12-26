@@ -1244,7 +1244,7 @@ async def webhook_test(
     """
     from datetime import datetime, timezone
     from sqlalchemy import select
-    from backend.app.models.billing import BillingAccount, BillingWebhookEvent
+    from backend.app.models.billing import BillingAccount, StripeWebhookEvent
     from backend.app.models.company import Company
     from backend.app.services.stripe_gateway import StripeGateway
 
@@ -1276,7 +1276,7 @@ async def webhook_test(
     if not event_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="event.id manquant")
 
-    existing_evt = db.scalar(select(BillingWebhookEvent).where(BillingWebhookEvent.stripe_event_id == event_id))
+    existing_evt = db.scalar(select(StripeWebhookEvent).where(StripeWebhookEvent.stripe_event_id == event_id))
     if existing_evt is not None:
         return {"processed": False, "duplicate": True, "mode": "test"}
 
@@ -1299,7 +1299,7 @@ async def webhook_test(
 
     # Record idempotency event strictly
     db.add(
-        BillingWebhookEvent(
+        StripeWebhookEvent(
             stripe_event_id=event_id,
             event_type=f"test:{event_type}",
             processed_at=datetime.now(timezone.utc),
