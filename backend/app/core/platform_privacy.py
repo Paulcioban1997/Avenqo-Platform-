@@ -45,6 +45,7 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("GET", "/api/v1/ceo/ai-usage"),
     ("GET", "/api/v1/ceo/ai-financial-intelligence"),
     ("PUT", "/api/v1/ceo/ai-budgets"),
+    ("GET", "/api/v1/ceo/eligibility-reviews"),
     ("GET", "/api/v1/ceo/sensitive-compliance-policies"),
     ("GET", "/api/v1/ceo/connectors"),
     ("GET", "/api/v1/ceo/operations-health"),

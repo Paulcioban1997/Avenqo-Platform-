@@ -540,8 +540,6 @@ def analyze_role_with_ai(
             return base
 
     try:
-        from backend.app.ai.llm.schemas import LLMMessage
-
         valid_sections = sorted(_AVAILABLE_SECTIONS.keys())
         lang_label = "English" if str(language or "").lower().startswith("en") else "French"
         sys_prompt = (
@@ -568,13 +566,11 @@ def analyze_role_with_ai(
             },
             ensure_ascii=False,
         )
-        messages = [
-            LLMMessage(role="system", content=sys_prompt),
-            LLMMessage(role="user", content=user_prompt),
-        ]
-
         async def _call() -> Any:
-            return await gateway.generate(messages)
+            return await gateway.generate(
+                system_instruction=sys_prompt,
+                prompt=user_prompt,
+            )
 
         try:
             asyncio.get_running_loop()
@@ -652,8 +648,8 @@ def analyze_role_with_ai(
         # Preserve strict security invariant
         base["requires_owner_approval"] = True
         base["ai_generated"] = True
-        base["ai_provider"] = str(getattr(gen, "provider", "") or "") or None
-        base["ai_model"] = str(getattr(gen, "model", "") or "") or None
+        base["ai_provider"] = str(getattr(gen, "provider", "") or getattr(gen, "provider_name", "") or "") or None
+        base["ai_model"] = str(getattr(gen, "model", "") or getattr(gen, "model_id", "") or "") or None
         return base
     except Exception:
         return base
