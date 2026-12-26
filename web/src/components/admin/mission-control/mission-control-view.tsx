@@ -111,7 +111,7 @@ function ActionCard({ icon, title, sub, onClick }: { icon: ReactNode; title: str
 
 const subscribeNever = () => () => undefined;
 
-const SCOPES: CompanyScope[] = ["all", "commercial", "test", "demo"];
+const SCOPES: CompanyScope[] = ["all", "commercial", "test", "demo", "internal"];
 
 export function MissionControlView({
   data,
@@ -148,7 +148,7 @@ export function MissionControlView({
   const statistics = data.statistics;
   const view = activeStatisticsView(data, scope);
   const allowances = useMemo(() => planAllowances(catalog?.plans), [catalog]);
-  const chartMoney = useMemo(() => monthlyMoneySeries(statistics, scope === "all" ? "consolidated" : scope === "commercial" ? "commercial" : "test", range), [statistics, scope, range]);
+  const chartMoney = useMemo(() => monthlyMoneySeries(statistics, scope === "internal" ? "internal" : scope === "all" ? "consolidated" : scope === "commercial" ? "commercial" : "test", range), [statistics, scope, range]);
   const commercialMoney = useMemo(() => monthlyMoneySeries(statistics, "commercial", 12), [statistics]);
   const numbers = new Intl.NumberFormat(locale);
   const current = currentMonthKey(data);
@@ -167,11 +167,12 @@ export function MissionControlView({
   const mrrBars = mrrPoints.map((point) => point.closingMinor);
   const mrrValue = mrrCurrent ?? (mrrKnown ? { currency, mrrMinor } : null);
 
-  const activeCompanies = activeCompanyCount(data.companies);
-  const growth = companyGrowth(data.companies, now);
-  const companyBars = cumulativeCompaniesByMonth(data.companies, (statistics?.months ?? []).slice(-7));
+  const scopedCompanies = scope === "internal" ? data.companies.filter((company) => company.classification === "internal") : data.companies;
+  const activeCompanies = activeCompanyCount(scopedCompanies);
+  const growth = companyGrowth(scopedCompanies, now);
+  const companyBars = cumulativeCompaniesByMonth(scopedCompanies, (statistics?.months ?? []).slice(-7));
 
-  const aiUsed = view?.ai_credits.used ?? data.ai_credits_used;
+  const aiUsed = scope === "internal" ? (view?.ai_credits.used ?? null) : (view?.ai_credits.used ?? data.ai_credits_used);
   const utilization = view?.ai_credits.utilization_percent ?? null;
 
   const invoiceRows = commercialMoney ? statistics?.views.commercial.monthly.filter((row) => row.currency === commercialMoney.currency) ?? [] : [];
@@ -190,6 +191,7 @@ export function MissionControlView({
     commercial: t("Commerciales", "Commercial"),
     test: t("Test", "Test"),
     demo: t("Démo", "Demo"),
+    internal: t("Interne", "Internal"),
   };
 
   return (
@@ -224,7 +226,7 @@ export function MissionControlView({
             testId="kpi-mrr"
             tone="teal"
             icon={<Layers />}
-            label={t("Revenus mensuels (MRR)", "Monthly revenue (MRR)")}
+            label={scope === "internal" ? t("MRR commercial (global)", "Commercial MRR (global)") : t("Revenus mensuels (MRR)", "Monthly revenue (MRR)")}
             value={mrrValue ? moneyCompact(mrrValue.mrrMinor, mrrValue.currency, locale) : t("Non évalué", "Not evaluated")}
             unavailable={!mrrValue}
           >
@@ -287,7 +289,7 @@ export function MissionControlView({
             testId="kpi-invoices"
             tone="indigo"
             icon={<ReceiptText />}
-            label={t("Factures d’abonnement payées", "Paid subscription invoices")}
+            label={scope === "internal" ? t("Factures commerciales (global)", "Commercial invoices (global)") : t("Factures d’abonnement payées", "Paid subscription invoices")}
             value={invoicesReported ? numbers.format(invoicesTotal) : t("Non évalué", "Not evaluated")}
             unavailable={!invoicesReported}
           >

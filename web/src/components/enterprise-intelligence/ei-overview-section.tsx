@@ -29,12 +29,19 @@ function ConfidenceCard({ data }: { data: EnterpriseIntelligenceData }) {
     { id: "low", label: c.priorityLow, value: counts.low, color: "var(--ei-green)" },
   ];
   return (
-    <EiCard title={c.confidenceTitle} data-testid="ei-confidence-card">
+    <EiCard title={locale.startsWith("fr") ? "Priorités & provenance des données" : "Priorities & data provenance"} data-testid="ei-confidence-card">
       {data.recommendations.state === "loading" ? (
         <EiSkeleton style={{ height: 140 }} />
       ) : (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
-          <EiGauge percent={percent} label={percent === null ? c.confidenceNone : c.confidenceTitle} />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: "var(--ei-line-soft)" }}>
+            <span className="ei-muted">
+              {locale.startsWith("fr") ? "Méthode d'analyse" : "Analysis method"}
+            </span>
+            <span className="font-semibold" style={{ color: "var(--ei-accent)" }}>
+              {locale.startsWith("fr") ? "Règles déterministes · Données autorisées" : "Deterministic rules · Authorized data"}
+            </span>
+          </div>
           <ul className="m-0 flex min-w-[10rem] flex-1 list-none flex-col gap-2.5 p-0">
             {rows.map((row) => (
               <li key={row.id} className="text-xs">
@@ -50,6 +57,13 @@ function ConfidenceCard({ data }: { data: EnterpriseIntelligenceData }) {
               </li>
             ))}
           </ul>
+          {percent !== null && percent < 100 ? (
+            <p className="m-0 text-[11px] ei-muted">
+              {locale.startsWith("fr")
+                ? `Indice moyen des règles déclenchées : ${percent} % (${total} recommandation(s)).`
+                : `Average triggered-rule indicator: ${percent}% (${total} recommendation(s)).`}
+            </p>
+          ) : null}
         </div>
       )}
       {updatedText ? (

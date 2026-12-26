@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-_CLASSIFICATIONS = ("commercial", "demo", "test", "to_verify")
+_CLASSIFICATIONS = ("commercial", "demo", "test", "internal", "to_verify")
 _EMPTY_FLAGS = {"not_connected", "not_reconciled", "not_performed", "not_stored"}
 
 
@@ -101,8 +101,16 @@ def project_platform_command(overview: dict[str, Any]) -> dict[str, Any]:
         "infrastructure_costs": _optional_money(
             limit_map, "infrastructure_costs", overview.get("infrastructure_costs"), "not_connected",
         ),
-        "ai_model_costs": _optional_money(
-            limit_map, "ai_model_costs", overview.get("ai_model_costs"), "not_connected",
+        "ai_model_costs": (
+            {
+                "status": "stored" if (overview.get("ai_model_costs_usd_30d") or 0) > 0 else "zero",
+                "amounts": _money_rows(overview.get("ai_model_costs")),
+                "amount_usd_30d": round(float(overview.get("ai_model_costs_usd_30d") or 0.0), 6),
+                "credits_charged_30d": int(overview.get("ai_model_costs_credits_30d") or 0),
+                "window_days": 30,
+            }
+            if limit_map.get("ai_model_costs") == "connected"
+            else _closed("not_connected")
         ),
         "subscription_refunds": _optional_money(
             limit_map, "subscription_refunds", overview.get("subscription_refunds"), "not_reconciled",

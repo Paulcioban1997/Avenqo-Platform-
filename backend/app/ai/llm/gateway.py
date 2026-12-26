@@ -385,7 +385,7 @@ class AvenqoAIGateway(LLMProvider):
                     except LLMProviderError as exc:
                         category = classify_exception(exc.__cause__ or exc)
                         latency_ms = round((perf_counter() - started) * 1000)
-                        self._breaker.record_failure(candidate_id)
+                        self._breaker.record_failure(candidate_id, category.value)
                         self._health.record_failure(candidate_id, category, latency_ms)
                         last_error = exc
                         usage = exc.usage or self._empty_usage(provider)
@@ -496,6 +496,7 @@ class AvenqoAIGateway(LLMProvider):
         last_error: Exception | None = None
         attempts: list[LLMProviderAttempt] = []
         attempt_number = 0
+        accumulated_text: list[str] = []
         for provider in self._ordered_providers("stream"):
             candidate_id = self._candidate_id(provider)
             model_id = candidate_id.partition(":")[2]
@@ -510,22 +511,33 @@ class AvenqoAIGateway(LLMProvider):
             for retry_index in range(max_retries + 1):
                 attempt_number += 1
                 started = perf_counter()
-                emitted_content = False
+                emitted_this_attempt = False
                 usage: LLMUsage | None = None
+                effective_prompt = prompt
+                if accumulated_text:
+                    prefix = "".join(accumulated_text)
+                    effective_prompt = (
+                        f"{prompt}\n\n"
+                        "[INTERNAL CONTINUATION: The prefix below was already streamed before a transient "
+                        "provider interruption. Continue seamlessly from the EXACT next character without "
+                        "repeating any text already emitted.]\n"
+                        f"<already_emitted>\n{prefix}\n</already_emitted>"
+                    )
                 try:
                     async for event in provider.stream_events(
                         system_instruction=system_instruction,
-                        prompt=prompt,
+                        prompt=effective_prompt,
                     ):
                         if event.usage is not None:
                             usage = event.usage
                         if event.content:
-                            emitted_content = True
+                            emitted_this_attempt = True
+                            accumulated_text.append(event.content)
                             yield LLMStreamChunk(content=event.content)
                 except LLMProviderError as exc:
                     category = classify_exception(exc.__cause__ or exc)
                     latency_ms = round((perf_counter() - started) * 1000)
-                    self._breaker.record_failure(candidate_id)
+                    self._breaker.record_failure(candidate_id, category.value)
                     self._health.record_failure(candidate_id, category, latency_ms)
                     last_error = exc
                     failed_usage = exc.usage or usage or self._empty_usage(provider)
@@ -540,16 +552,23 @@ class AvenqoAIGateway(LLMProvider):
                         fallback_reason=category.value,
                         request_status="usage_unavailable" if category.value == "usage_unavailable" else "failed",
                     ))
-                    if emitted_content or not is_fallback_eligible(category):
+                    if not is_fallback_eligible(category):
                         exc.attempts = tuple(attempts)
                         raise
-                    if is_retryable(category) and retry_index < max_retries:
+                    if not emitted_this_attempt and is_retryable(category) and retry_index < max_retries:
                         await self._retry_delay(
                             retry_index,
                             base_delay=base_delay,
                             max_delay=max_delay,
                         )
                         continue
+                    logger.warning(
+                        "ai_gateway_stream_failover provider=%s model=%s category=%s prefix_chars=%d",
+                        provider.name,
+                        model_id,
+                        category.value,
+                        sum(len(c) for c in accumulated_text),
+                    )
                     break
                 else:
                     latency_ms = round((perf_counter() - started) * 1000)

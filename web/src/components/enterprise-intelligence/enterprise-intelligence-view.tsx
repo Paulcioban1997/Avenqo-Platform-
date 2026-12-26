@@ -196,17 +196,6 @@ export function EnterpriseIntelligenceView() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {workspace?.role_lens.can_configure_sector && (
-                <button
-                  type="button"
-                  className="ei-btn"
-                  onClick={() => setConfigOpen(true)}
-                  data-testid="my-business-configure-btn"
-                >
-                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                  {globalV3Text(locale, "Configurer mon secteur", "Configure my sector")}
-                </button>
-              )}
               <button
                 type="button"
                 className="ei-btn hidden! xl:inline-flex!"
@@ -251,7 +240,6 @@ export function EnterpriseIntelligenceView() {
                 <MyBusinessSectorTab
                   workspace={workspace!}
                   tab={activeTabDef}
-                  onOpenConfigure={workspace!.role_lens.can_configure_sector ? () => setConfigOpen(true) : undefined}
                 />
               )
             ) : (

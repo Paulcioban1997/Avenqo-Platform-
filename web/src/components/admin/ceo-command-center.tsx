@@ -202,7 +202,7 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
               Avenqo Platform Ops
             </span>
-            <span className="text-xs text-slate-400">P0 CEO Command Center (Phase 33 & 34)</span>
+            <span className="text-xs text-slate-400">{isFr ? "Pilotage Exécutif SaaS" : "Executive SaaS Governance"}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black tracking-tight mt-1">
             {isFr ? "Centre de Commandement Exécutif — Fondateur" : "Executive CEO Command Center"}
@@ -226,8 +226,8 @@ export function CEOCommandCenter({ isFr }: CEOCommandCenterProps) {
         </div>
       </div>
 
-      {/* Navigation Tabs (10 modules) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200/80 dark:border-white/[0.08] scrollbar-thin">
+      {/* Navigation Tabs (10 modules) — wrap cleanly so none are clipped */}
+      <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;

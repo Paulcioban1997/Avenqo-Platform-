@@ -113,7 +113,7 @@ describe("My Business adaptive sector workspace", () => {
     expect(screen.getByRole("tab", { name: /Livraisons/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Flotte/i })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Produits/i })).not.toBeInTheDocument();
-    expect(screen.getByTestId("my-business-configure-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("my-business-configure-btn")).not.toBeInTheDocument();
   });
 
   it("hides configure button and profitability tab for a Driver role lens", async () => {

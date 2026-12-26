@@ -25,6 +25,7 @@ import {
 import { apiFetch, isModuleInactiveError } from "@/lib/api-request";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { isAnyModuleActive } from "@/lib/modules/entitlements-check";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { localizeLeaveType, localizeStatus } from "@/lib/i18n/status-labels";
 import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
@@ -156,6 +157,12 @@ export function HRWorkspace() {
   async function loadHRData() {
     try {
       setLoading(true);
+      const active = await isAnyModuleActive(["hr"]);
+      if (!active) {
+        setModuleInactive(true);
+        setLoading(false);
+        return;
+      }
       const sectorQuery = selectedSector ? `?sector=${encodeURIComponent(selectedSector)}` : "";
 
       const [resOverview, resEmployees, resSOPs, resSkills, resLeaves] = await Promise.allSettled([

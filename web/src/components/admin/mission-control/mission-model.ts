@@ -26,6 +26,7 @@ export function statisticsViewFor(scope: CompanyScope): StatisticsViewKey {
 }
 
 export function activeStatisticsView(data: Overview, scope: CompanyScope): StatisticsView | null {
+  if (scope === "internal") return data.statistics?.internal_view ?? null;
   return data.statistics?.views?.[statisticsViewFor(scope)] ?? null;
 }
 
@@ -43,11 +44,11 @@ export interface MoneySeries {
 
 export function monthlyMoneySeries(
   statistics: PlatformStatistics | undefined,
-  view: StatisticsViewKey,
+  view: StatisticsViewKey | "internal",
   windowSize: number,
 ): MoneySeries | null {
-  const source = statistics?.views?.[view];
-  if (!statistics || !source) return null;
+  const source = view === "internal" ? statistics?.internal_view : statistics?.views?.[view];
+  if (!statistics || !source || (view === "internal" && source.companies.total === 0)) return null;
   const months = statistics.months.slice(-Math.max(1, windowSize));
   const totals = new Map<string, number>();
   for (const row of source.monthly) {

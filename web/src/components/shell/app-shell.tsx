@@ -582,7 +582,6 @@ function AppShellContent({ children }: AppShellProps) {
               <ProfileMenu
                 locale={locale}
                 name={displayName}
-                subtitle={occupationTitleFromStored(currentUser?.job_title || currentUser?.role || chrome.memberFallback, locale)}
                 initials={initials}
                 canSettings={canAdmin}
                 settingsLabel={t.navigation.settings}
@@ -646,7 +645,7 @@ function AppShellContent({ children }: AppShellProps) {
           <BottomNavLink href="/enterprise-intelligence" active={pathname.startsWith("/enterprise-intelligence") || pathname.startsWith("/retail")} icon={<Gem size={18} />} label={officialSpaceLabel(locale, "enterprise")} />
         ) : null}
         {allows(["data:read"]) ? (
-          <BottomNavLink href="/documents-storage" active={pathname.startsWith("/documents-storage") || pathname.startsWith("/data")} icon={<Database size={18} />} label={t.navigation.dataHub} />
+          <BottomNavLink href="/documents-storage" active={pathname.startsWith("/documents-storage") || pathname.startsWith("/data")} icon={<Database size={18} />} label={globalV3Text(locale, "Documents", "Documents")} />
         ) : null}
         {showCopilot && (
           <button
@@ -662,7 +661,7 @@ function AppShellContent({ children }: AppShellProps) {
           </button>
         )}
         {allows(["data:manage"]) && (
-          <BottomNavLink href="/connections" active={pathname.startsWith("/connections")} icon={<Plug size={18} />} label={t.navigation.connections} />
+          <BottomNavLink href="/connections" active={pathname.startsWith("/connections")} icon={<Plug size={18} />} label={globalV3Text(locale, "Réseaux", "Links")} />
         )}
         <button
           type="button"

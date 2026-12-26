@@ -95,7 +95,7 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     assert body["companies_count"] == 2
-    assert body["company_classifications"] == {"commercial": 1, "test": 0, "demo": 0, "to_verify": 1}
+    assert body["company_classifications"] == {"commercial": 1, "test": 0, "demo": 0, "internal": 0, "to_verify": 1}
     assert body["avenqo_collected_revenue"] == [
         {"currency": "CAD", "amount_minor": 500},
         {"currency": "USD", "amount_minor": 1200},
@@ -359,3 +359,4 @@ def test_owner_provisioning_is_explicit_verified_and_preserves_tenants(platform_
     assert user.platform_role == "PLATFORM_SUPER_ADMIN"
     assert not effective_permissions(user)
     assert all(db.get(Company, company.id) is not None for company in companies)
+

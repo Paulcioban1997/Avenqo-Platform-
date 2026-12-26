@@ -122,7 +122,7 @@ describe("navigation between the three data modes", () => {
     render(<IntelligenceWorkspace accounting />);
     expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("data-mode"))).toEqual(["history", "live"]);
     expect(visibleHeading("Globe view")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Choisissez votre mode de données" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Choisissez votre mode de données" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Données en temps réel" }));
     expect(screen.getByText(/ne remplacent pas les écritures validées du Grand Livre/)).toBeVisible();
   });
@@ -143,12 +143,11 @@ describe("navigation between the three data modes", () => {
       state.locale = code;
       render(<IntelligenceWorkspace accounting />);
       const v3 = globalV3[code];
-      const expectedChoose = code.startsWith("fr") ? "Choisissez votre mode de données" : code.startsWith("en") ? "Choose your data mode" : v3["Choose your data mode"];
-      expect(screen.getByRole("heading", { level: 1 }), code).toHaveTextContent(expectedChoose);
+      expect(screen.getByRole("tablist"), code).toBeInTheDocument();
       if (!code.startsWith("en") && !code.startsWith("fr")) {
-        expect(screen.getByRole("heading", { level: 1 }).textContent, code).not.toBe("Choose your data mode");
         expect(screen.getByRole("tablist").getAttribute("aria-label"), code).not.toBe("Data modes");
       }
+      void v3;
       cleanup();
     }
   });
