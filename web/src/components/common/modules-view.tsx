@@ -39,17 +39,16 @@ type Entitlements = {
 };
 
 const PATHS: Record<string, string> = {
-  retail: "/retail",
+  retail: "/enterprise-intelligence",
   crm: "/crm",
   accounting: "/accounting",
   marketing: "/marketing",
   voice: "/voice",
+  hr: "/hr",
   ocr: "/ocr",
   legal: "/legal",
   trading: "/trading",
-  workflow: "/automations",
   media: "/marketing",
-  ai_agents: "/workspace/modules",
 };
 
 const MODULE_ICONS: Record<string, { icon: LucideIcon; gradient: string }> = {
@@ -86,6 +85,8 @@ export function ModulesView() {
   const [category, setCategory] = useState("all");
   const [status, setStatus] = useState("all");
   const [displayCurrency, setDisplayCurrency] = useState("");
+  const [swapTarget, setSwapTarget] = useState<ModuleRow | null>(null);
+  const [swapOutKey, setSwapOutKey] = useState<string>("");
 
   const load = async () => {
     const response = await apiFetch("/api/v1/modules/entitlements");
@@ -110,8 +111,8 @@ export function ModulesView() {
     const needle = query.trim().toLowerCase();
     return (data?.modules ?? [])
       .filter((item) => item.availability === "available")
-      // Retire commercial Workflow Automation from catalog for new activations; keep existing entitlements intact
-      .filter((item) => item.key !== "workflow" || item.active)
+      // Retire commercial Workflow Automation, AI Agents (transversal), and Appointments (inside CRM) from billable catalog
+      .filter((item) => !["workflow", "ai_agents", "appointments"].includes(item.key))
       .filter((item) => {
         if (category !== "all" && item.category !== category) return false;
         if (status === "active" && !item.active) return false;
@@ -126,7 +127,7 @@ export function ModulesView() {
       Array.from(
         new Set(
           (data?.modules ?? [])
-            .filter((item) => item.availability === "available" && (item.key !== "workflow" || item.active))
+            .filter((item) => item.availability === "available" && !["workflow", "ai_agents", "appointments"].includes(item.key))
             .map((item) => item.category),
         ),
       ),
@@ -134,6 +135,14 @@ export function ModulesView() {
   );
 
   const toggle = async (key: string, active: boolean) => {
+    if (!active && atLimit) {
+      const target = data?.modules.find((m) => m.key === key) ?? null;
+      if (target && (data?.active_modules.length ?? 0) > 0) {
+        setSwapTarget(target);
+        setSwapOutKey(data?.active_modules[0] ?? "");
+        return;
+      }
+    }
     setBusy(key);
     setError("");
     const response = await apiFetch(`/api/v1/modules/${key}/${active ? "deactivate" : "activate"}`, { method: "POST" });
@@ -144,12 +153,35 @@ export function ModulesView() {
         typeof body.detail === "string"
           ? body.detail
           : fr
-            ? "La limite du forfait est atteinte. Bloquez d'abord un module ou personnalisez votre abonnement."
-            : "Plan limit reached. Block a module first or customize your subscription.",
+            ? "La limite du forfait est atteinte. Remplacez un module actif ou personnalisez votre abonnement."
+            : "Plan limit reached. Swap an active module or customize your subscription.",
       );
       return;
     }
     setData(body);
+  };
+
+  const confirmSwap = async () => {
+    if (!swapTarget || !swapOutKey) return;
+    setBusy(swapTarget.key);
+    setError("");
+    const offRes = await apiFetch(`/api/v1/modules/${swapOutKey}/deactivate`, { method: "POST" });
+    if (!offRes.ok) {
+      setBusy("");
+      setError(fr ? "Impossible de désactiver le module sélectionné." : "Could not deactivate the selected module.");
+      return;
+    }
+    const onRes = await apiFetch(`/api/v1/modules/${swapTarget.key}/activate`, { method: "POST" });
+    const body = await onRes.json().catch(() => ({}));
+    setBusy("");
+    if (!onRes.ok) {
+      await load();
+      setError(typeof body.detail === "string" ? body.detail : fr ? "Activation impossible." : "Activation failed.");
+      setSwapTarget(null);
+      return;
+    }
+    setData(body);
+    setSwapTarget(null);
   };
 
   const saveCurrency = async (next: string) => {
@@ -327,13 +359,62 @@ export function ModulesView() {
                           : "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm hover:opacity-95"
                       }`}
                     >
-                      {item.active ? (fr ? "Désactiver" : "Deactivate") : fr ? "Activer" : "Activate"}
+                      {item.active ? (fr ? "Désactiver" : "Deactivate") : atLimit ? (fr ? "Remplacer un module" : "Swap module") : fr ? "Activer" : "Activate"}
                     </button>
                   )}
                 </div>
               </section>
             );
           })}
+        </div>
+      )}
+
+      {swapTarget && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-cyan-400/30 bg-white p-6 shadow-2xl dark:bg-[#0B132B]">
+            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              {fr ? "Remplacer un module actif" : "Swap an active module"}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {fr
+                ? `Votre forfait permet ${limit} modules actifs. Choisissez le module à désactiver pour activer « ${localizeModuleName(swapTarget.key, locale, plainName(swapTarget.display_name))} » sans frais supplémentaires.`
+                : `Your plan allows ${limit} active modules. Choose which active module to deactivate to enable "${localizeModuleName(swapTarget.key, locale, plainName(swapTarget.display_name))}" at no extra cost.`}
+            </p>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {fr ? "Module à désactiver" : "Module to deactivate"}
+              <select
+                value={swapOutKey}
+                onChange={(e) => setSwapOutKey(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-white/15 dark:bg-slate-950 dark:text-white"
+              >
+                {(data?.active_modules ?? []).map((key) => {
+                  const found = data?.modules.find((m) => m.key === key);
+                  return (
+                    <option key={key} value={key}>
+                      {found ? localizeModuleName(found.key, locale, plainName(found.display_name)) : key}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSwapTarget(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 dark:border-white/15 dark:text-slate-200"
+              >
+                {fr ? "Annuler" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                disabled={busy === swapTarget.key || !swapOutKey}
+                onClick={() => void confirmSwap()}
+                className="rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {fr ? "Confirmer le remplacement" : "Confirm swap"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

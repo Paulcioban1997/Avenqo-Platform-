@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -70,6 +70,17 @@ class EmployeeInvitation(TimestampMixin, Base):
     code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     code_salt: Mapped[str | None] = mapped_column(String(32), nullable=True)
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Phase 9: Adaptive Workforce Intelligence invitation payload
+    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    occupation_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    workplace: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    manager_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    responsibilities_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    recurring_missions_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    work_schedule_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    data_scope_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    workspace_profile_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class EmployeeEmailCorrection(TimestampMixin, Base):
@@ -162,6 +173,55 @@ class TenantDocument(TimestampMixin, Base):
     analysis_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     analysis_disclaimer: Mapped[str | None] = mapped_column(Text, nullable=True)
     storage_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Phase 9: Soft-delete trash & restore support
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    deleted_by_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+
+
+class CompanyBrandingAsset(TimestampMixin, Base):
+    """Phase 9: Persistent private company logo/emblem asset (S3 or DB fallback)."""
+
+    __tablename__ = "company_branding_assets"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    asset_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="logo", index=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(80), nullable=False, default="image/png")
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sha256_hex: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_backend: Mapped[str] = mapped_column(String(24), nullable=False, default="db")
+    storage_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    data_b64: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class EmployeeWorkspaceProfile(TimestampMixin, Base):
+    """Phase 9: Personalized workspace definition per employee (never grants RBAC itself)."""
+
+    __tablename__ = "employee_workspace_profiles"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    job_title: Mapped[str] = mapped_column(String(160), nullable=False)
+    occupation_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    department: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    workplace: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    manager_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    responsibilities_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    recurring_missions_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    work_schedule_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    data_scope_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    workspace_layout_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    ai_proposed_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    approved_by_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class MediaGeneration(TimestampMixin, Base):

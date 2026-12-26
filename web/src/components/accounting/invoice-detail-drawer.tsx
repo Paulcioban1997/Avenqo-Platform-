@@ -404,9 +404,34 @@ export function InvoiceDetailDrawer({
     URL.revokeObjectURL(url);
   };
 
-  const handlePrintInvoice = () => {
+  const handlePrintInvoice = async () => {
     if (!canReadAccounting) return;
-    window.print();
+    try {
+      const resp = await fetch(`/api/v1/accounting/invoices/${detail.id}/export?format=pdf`, {
+        headers: getAuthHeaders(),
+      });
+      if (!resp.ok) return;
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      const iframe = document.createElement("iframe");
+      iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.src = url;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(() => {
+            iframe.remove();
+            URL.revokeObjectURL(url);
+          }, 2000);
+        }
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      // ignore print errors safely without dumping the entire page
+    }
   };
 
   const handleSaveCorrection = async () => {

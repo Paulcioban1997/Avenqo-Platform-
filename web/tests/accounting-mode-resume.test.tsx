@@ -32,10 +32,10 @@ it("retains company ledger scope and mounted tax filters when History resumes", 
   }));
   const { rerender } = render(<Activity mode="visible"><AccountingView /></Activity>);
   expect(screen.queryByRole("button", { name: /Accountant mode|Entrepreneur mode/i })).not.toBeInTheDocument();
-  fireEvent.click(await screen.findByRole("tab", { name: /General Ledger/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Ledger & Export" }));
   fireEvent.click(screen.getByRole("button", { name: "Company Ledger" }));
   await waitFor(() => expect(requests).toContain("/api/v1/accounting/statements?scope=company"));
-  fireEvent.click(screen.getByRole("tab", { name: /Tax.*Filings/ }));
+  fireEvent.click(screen.getByRole("tab", { name: "Taxes" }));
   fireEvent.change(screen.getByLabelText("Tax year"), { target: { value: "2025" } });
   requests.length = 0;
   rerender(<Activity mode="hidden"><AccountingView /></Activity>);

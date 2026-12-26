@@ -1,0 +1,75 @@
+"""Phase 9: Commercial Product Recovery & Adaptive Workforce Intelligence tests."""
+
+from __future__ import annotations
+
+import pytest
+
+from backend.app.services.workforce_intelligence_service import (
+    analyze_role,
+    load_occupations_catalog,
+    search_occupations,
+)
+from modules.registry import ModuleAvailability, get_business_module
+
+
+def test_module_catalog_retires_workflow_and_ai_agents() -> None:
+    wf = get_business_module("workflow")
+    agents = get_business_module("ai_agents")
+    appts = get_business_module("appointments")
+    assert wf is not None and wf.availability == ModuleAvailability.UNAVAILABLE
+    assert agents is not None and agents.availability == ModuleAvailability.UNAVAILABLE
+    assert appts is not None and appts.availability == ModuleAvailability.COMING_SOON
+
+
+def test_occupations_catalog_searchable_and_allows_custom_title() -> None:
+    catalog = load_occupations_catalog()
+    assert len(catalog) >= 48
+    res = search_occupations(query="dispatcher", locale="fr")
+    assert res["allow_custom_title"] is True
+    assert any("dispatch" in item["title"].lower() for item in res["items"])
+
+
+@pytest.mark.parametrize(
+    "title,expected_archetype,expect_mobile",
+    [
+        ("Comptable CPA", "accountant", False),
+        ("Chauffeur classe 1", "driver", True),
+        ("Dispatcher de flotte", "dispatcher", False),
+        ("Avocat commercial", "lawyer", False),
+        ("Journaliste d'enquête", "journalist", False),
+        ("Juge administratif", "judge", False),
+        ("Responsable RH", "hr", False),
+        ("Technicien CVC", "technician", True),
+        ("Caissier principal", "cashier", True),
+        ("Réceptionniste", "receptionist", False),
+        ("Sommelier moléculaire spatial", "custom", False),
+    ],
+)
+def test_analyze_role_tailors_workspace_and_never_auto_grants(
+    title: str,
+    expected_archetype: str,
+    expect_mobile: bool,
+) -> None:
+    proposal = analyze_role(job_title=title, sector_code="transport", language="fr")
+    assert proposal["archetype"] == expected_archetype
+    assert proposal["requires_owner_approval"] is True
+    assert proposal["mobile_first"] is expect_mobile
+    assert len(proposal["navigation"]) >= 2
+    assert len(proposal["kpis"]) >= 2
+    if expected_archetype == "judge":
+        assert proposal["guardrails"].get("no_ai_judicial_decisions") is True
+    if expected_archetype == "custom":
+        assert proposal["is_custom_role"] is True
+        assert title in proposal["ai_context"]
+
+
+def test_analyze_role_respects_active_modules() -> None:
+    proposal = analyze_role(
+        job_title="Comptable",
+        sector_code="retail",
+        language="fr",
+        active_modules=["crm"],  # accounting NOT active
+    )
+    nav_keys = [n["key"] for n in proposal["navigation"]]
+    assert "accounting" not in nav_keys
+    assert "accounting" in proposal["missing_optional_modules"]

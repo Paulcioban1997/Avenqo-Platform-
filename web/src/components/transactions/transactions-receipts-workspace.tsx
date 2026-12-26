@@ -200,6 +200,145 @@ export function TransactionsReceiptsWorkspace({
     ? Math.max(0, selected.total_minor - selected.refunded_minor - totalReceivedMinor)
     : 0;
 
+  const printIsolatedReceipt = async (
+    kind: "invoice_client" | "invoice_merchant" | "payment_slip_client" | "both",
+  ) => {
+    if (!selected) return;
+    setStatusNote("");
+    const printHtmlInHiddenFrame = (html: string) => {
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.setAttribute("aria-hidden", "true");
+      document.body.appendChild(iframe);
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        iframe.remove();
+        return;
+      }
+      doc.open();
+      doc.write(html);
+      doc.close();
+      const trigger = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(() => iframe.remove(), 1500);
+        }
+      };
+      setTimeout(trigger, 250);
+    };
+
+    const escapeHtml = (v: unknown) =>
+      String(v ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+
+    const idn = selected.company_identity_snapshot || {};
+    const merchantName = idn.trade_name || idn.legal_name || "";
+    const locationLine = [idn.city, idn.province_state, idn.country].filter(Boolean).join(", ");
+    const dateLabel = selected.occurred_at ? selected.occurred_at.slice(0, 16).replace("T", " ") : "";
+    const widthCss =
+      pageFormat === "thermal_58mm"
+        ? "58mm"
+        : pageFormat === "thermal_80mm"
+          ? "80mm"
+          : pageFormat === "letter"
+            ? "8.5in"
+            : "210mm";
+    const copyKinds: Array<"invoice_client" | "invoice_merchant" | "payment_slip_client"> =
+      kind === "both" ? ["invoice_client", "invoice_merchant"] : [kind];
+    const isTest = selected.source_mode === "test" || selected.source_provider.toLowerCase().includes("test") || selected.source_provider.toLowerCase().includes("demo");
+
+    const sections = copyKinds
+      .map((ck) => {
+        const copyLabel =
+          ck === "invoice_merchant"
+            ? "COPIE DÉTAILLANT"
+            : ck === "payment_slip_client"
+              ? "RELEVÉ DE TRANSACTION — CLIENT"
+              : "COPIE CLIENT";
+        const rowsHtml = (selected.items || [])
+          .map(
+            (it) =>
+              `<div class="row"><span>${escapeHtml(it.name || it.description || "Article")} × ${escapeHtml(it.quantity ?? 1)}</span><span>${escapeHtml(fmtMoney(it.total_minor ?? ((it.unit_price_minor ?? 0) * (it.quantity ?? 1)), selected.currency))}</span></div>`,
+          )
+          .join("");
+        const taxesHtml = (selected.taxes || [])
+          .map(
+            (txItem) =>
+              `<div class="row"><span>${escapeHtml(txItem.name || "Taxe")}</span><span>${escapeHtml(fmtMoney(txItem.amount_minor ?? 0, selected.currency))}</span></div>`,
+          )
+          .join("");
+        const payHtml = (selected.payments || [])
+          .map(
+            (p) =>
+              `<div class="row"><span>${escapeHtml(p.method)}${p.card_last4 ? ` •••• ${escapeHtml(p.card_last4)}` : ""}</span><span>${escapeHtml(fmtMoney(p.amount_minor, p.currency))}</span></div>`,
+          )
+          .join("");
+        return `
+          <div class="sheet">
+            <div class="center">
+              ${idn.logo_data_url ? `<img src="${escapeHtml(idn.logo_data_url)}" style="max-height:42px;max-width:120px;margin:0 auto 6px;display:block;object-fit:contain;" />` : ""}
+              <div class="merchant">${escapeHtml(merchantName)}</div>
+              ${locationLine ? `<div class="muted">${escapeHtml(locationLine)}</div>` : ""}
+            </div>
+            <div class="sep center">
+              <div class="bold">${ck === "payment_slip_client" ? "RELEVÉ DE TRANSACTION" : "REÇU DE VENTE / FACTURE"}</div>
+              <div class="small">${escapeHtml(copyLabel)}</div>
+              ${isTest ? `<div class="test-badge">EXEMPLE — TEST</div>` : ""}
+            </div>
+            <div class="row"><span>Transaction</span><span>${escapeHtml(selected.invoice_number)}</span></div>
+            <div class="row"><span>Date</span><span>${escapeHtml(dateLabel)}</span></div>
+            <div class="sep">${rowsHtml}</div>
+            <div class="sep">
+              <div class="row"><span>Sous-total</span><span>${escapeHtml(fmtMoney(selected.subtotal_minor, selected.currency))}</span></div>
+              ${selected.discount_minor > 0 ? `<div class="row"><span>Remise</span><span>-${escapeHtml(fmtMoney(selected.discount_minor, selected.currency))}</span></div>` : ""}
+              ${taxesHtml || `<div class="row"><span>Taxes</span><span>${escapeHtml(fmtMoney(selected.tax_total_minor, selected.currency))}</span></div>`}
+              <div class="row total"><span>TOTAL ${escapeHtml(selected.currency)}</span><span>${escapeHtml(fmtMoney(selected.total_minor, selected.currency))}</span></div>
+              ${selected.refunded_minor > 0 ? `<div class="row"><span>Remboursé</span><span>-${escapeHtml(fmtMoney(selected.refunded_minor, selected.currency))}</span></div>` : ""}
+            </div>
+            ${payHtml ? `<div class="sep">${payHtml}</div>` : ""}
+            ${ck === "invoice_client" && idn.thank_you_message ? `<div class="center muted" style="margin-top:8px;">${escapeHtml(idn.thank_you_message)}</div>` : ""}
+          </div>
+        `;
+      })
+      .join('<div class="page-break"></div>');
+
+    const html = `<!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>${escapeHtml(selected.invoice_number)}</title>
+          <style>
+            @page { size: ${widthCss} auto; margin: ${pageFormat.startsWith("thermal") ? "2mm" : "12mm"}; }
+            * { box-sizing: border-box; }
+            body { margin: 0; padding: 0; font-family: ${pageFormat.startsWith("thermal") ? "ui-monospace, Menlo, monospace" : "system-ui, -apple-system, sans-serif"}; font-size: ${pageFormat === "thermal_58mm" ? "10px" : "11.5px"}; color: #0f172a; background: #fff; }
+            .sheet { width: ${pageFormat.startsWith("thermal") ? widthCss : "100%"}; margin: 0 auto; padding: ${pageFormat.startsWith("thermal") ? "4px" : "12px"}; }
+            .center { text-align: center; }
+            .merchant { font-weight: 800; font-size: 13px; text-transform: uppercase; }
+            .muted { color: #475569; font-size: 10px; }
+            .small { font-size: 10px; font-weight: 600; }
+            .bold { font-weight: 800; }
+            .sep { border-top: 1px dashed #94a3b8; margin: 7px 0; padding-top: 6px; }
+            .row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
+            .total { font-weight: 800; font-size: 13px; margin-top: 4px; border-top: 1px solid #0f172a; padding-top: 4px; }
+            .test-badge { display: inline-block; margin-top: 4px; padding: 1px 6px; border: 1px solid #475569; font-size: 9px; font-weight: 700; }
+            .page-break { page-break-after: always; }
+          </style>
+        </head>
+        <body>${sections}</body>
+      </html>`;
+    printHtmlInHiddenFrame(html);
+  };
+
   const downloadPdf = async (kind: "invoice_client" | "invoice_merchant" | "payment_slip_client" | "order_summary") => {
     if (!selected) return;
     setStatusNote("");
@@ -371,10 +510,18 @@ export function TransactionsReceiptsWorkspace({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void printIsolatedReceipt(variant)}
+            data-testid={`print-isolated-${variant}`}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
           >
             <Printer size={12} /> Imprimer
+          </button>
+          <button
+            type="button"
+            onClick={() => void printIsolatedReceipt("both")}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
+          >
+            <Printer size={12} /> Deux copies
           </button>
           {variant === "invoice_client" && (
             <button
@@ -407,7 +554,7 @@ export function TransactionsReceiptsWorkspace({
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold">
             <ReceiptText className="text-cyan-400" size={24} />
-            Transactions &amp; Reçus
+            Ventes &amp; Reçus
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Registre canonique en marque blanche — {total.toLocaleString("fr-CA")} transaction(s) (0 crédit IA consommé).

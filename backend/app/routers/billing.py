@@ -1227,3 +1227,108 @@ async def webhook(
         logger.exception("Stripe webhook internal processing error")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Erreur interne lors du traitement du webhook Stripe") from exc
     return {"processed": processed}
+
+
+@router.post("/webhook/test", include_in_schema=False)
+async def webhook_test(
+    request: Request,
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Isolated signed Stripe TEST webhook handler.
+
+    Strictly verifies signature with STRIPE_TEST_WEBHOOK_SECRET (or STRIPE_WEBHOOK_SECRET
+    only when the environment itself is Sandbox sk_test_) and NEVER mutates any
+    billing_mode='live' commercial account.
+    """
+    from datetime import datetime, timezone
+    from sqlalchemy import select
+    from backend.app.models.billing import BillingAccount, StripeWebhookEvent
+    from backend.app.models.company import Company
+    from backend.app.services.stripe_gateway import StripeGateway
+
+    if not stripe_signature:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Signature Stripe TEST manquante")
+
+    env_is_sandbox_test = (
+        str(settings.environment or "").lower() == "sandbox"
+        and str(settings.stripe_secret_key or "").startswith("sk_test_")
+    )
+    test_secret = (settings.stripe_test_webhook_secret or (settings.stripe_webhook_secret if env_is_sandbox_test else "") or "").strip()
+    test_api_key = (settings.stripe_test_secret_key or (settings.stripe_secret_key if env_is_sandbox_test else "") or "").strip()
+    if not test_secret or not test_api_key.startswith("sk_test_"):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Stripe TEST webhook non configuré")
+
+    payload = await request.body()
+    gw = StripeGateway(test_api_key, automatic_tax_enabled=False)
+    try:
+        event = gw.construct_event(payload, stripe_signature, test_secret)
+    except (StripeWebhookSignatureError, ValueError) as exc:
+        logger.warning("Stripe TEST webhook signature rejected: %s", exc)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Signature Stripe TEST invalide") from exc
+
+    if event.get("livemode") is True:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Événement Stripe LIVE refusé sur /webhook/test")
+
+    event_id = str(event.get("id") or "").strip()
+    event_type = str(event.get("type") or "").strip()
+    if not event_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="event.id manquant")
+
+    existing_evt = db.scalar(select(StripeWebhookEvent).where(StripeWebhookEvent.stripe_event_id == event_id))
+    if existing_evt is not None:
+        return {"processed": False, "duplicate": True, "mode": "test"}
+
+    obj = (event.get("data") or {}).get("object") or {}
+    customer_id = str(obj.get("customer") or "").strip()
+    sub_id = str(obj.get("id") or "").strip() if event_type.startswith("customer.subscription.") else str(obj.get("subscription") or "").strip()
+    meta_company = str((obj.get("metadata") or {}).get("company_id") or "").strip()
+
+    account: BillingAccount | None = None
+    if sub_id:
+        account = db.scalar(select(BillingAccount).where(BillingAccount.stripe_test_subscription_id == sub_id))
+    if account is None and customer_id:
+        account = db.scalar(select(BillingAccount).where(BillingAccount.stripe_test_customer_id == customer_id))
+    if account is None and meta_company:
+        from uuid import UUID as _UUID
+        try:
+            account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == _UUID(meta_company)))
+        except ValueError:
+            account = None
+
+    # Record idempotency event strictly
+    db.add(
+        StripeWebhookEvent(
+            stripe_event_id=event_id,
+            event_type=f"test:{event_type}",
+            processed_at=datetime.now(timezone.utc),
+        )
+    )
+
+    if account is None or account.billing_mode != "test":
+        db.commit()
+        return {"processed": False, "ignored": "not_test_account", "mode": "test"}
+
+    if event_type in {"customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"}:
+        new_status = "canceled" if event_type.endswith("deleted") else str(obj.get("status") or account.status)
+        account.status = new_status
+        account.billing_mode = "test"
+        if customer_id:
+            account.stripe_test_customer_id = customer_id
+        if sub_id:
+            account.stripe_test_subscription_id = sub_id
+        account.cancel_at_period_end = bool(obj.get("cancel_at_period_end", False))
+        cpe = obj.get("current_period_end")
+        if isinstance(cpe, (int, float)):
+            account.current_period_end = datetime.fromtimestamp(cpe, tz=timezone.utc)
+        if new_status == "active":
+            account.lifecycle_state = "SUBSCRIPTION_ACTIVE"
+            account.price_schedule = "current"
+            account.acquired_monthly_ai_credits = None
+            comp = db.get(Company, account.company_id)
+            if comp is not None and not comp.subscription_plan:
+                comp.subscription_plan = account.plan_code
+
+    db.commit()
+    return {"processed": True, "mode": "test", "event_type": event_type}

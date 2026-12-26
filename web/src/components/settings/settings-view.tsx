@@ -172,7 +172,15 @@ export function SettingsView() {
   const [voiceMembers, setVoiceMembers] = useState<VoiceMemberItem[]>([]);
   const [accessToggling, setAccessToggling] = useState(false);
   const [revokingSessions, setRevokingSessions] = useState(false);
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>("company");
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>("profile");
+
+  useEffect(() => {
+    if (!user) return;
+    const isAdminOrOwner = user.role === "owner" || user.role === "admin" || Boolean(user.is_platform_admin);
+    if (!isAdminOrOwner && ["company", "ai", "team", "privacy", "subscription"].includes(activeSection)) {
+      setActiveSection("profile");
+    }
+  }, [user, activeSection]);
 
   const getHeaders = useCallback(() => {
     return {
@@ -546,9 +554,6 @@ export function SettingsView() {
           </div>
         </div>
       </div>
-
-      <CompanySectorSettings />
-      <CompanyAiAnalysisSettings />
 
       {/* Contracts & Legal Section Quick Access */}
       <div className="bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/80 dark:from-[#0B132B] dark:via-[#111D3D]/50 dark:to-[#0B132B] rounded-2xl p-6 border border-blue-200/60 dark:border-blue-900/40 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

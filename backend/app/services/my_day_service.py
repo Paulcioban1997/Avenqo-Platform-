@@ -151,8 +151,8 @@ class MyDayService:
             authorized_kpis.append({"label": "En attente pharmacien", "value": review_pending})
 
         elif sector_code in {"retail", "retail_ecommerce", "ecommerce", "commerce", "wholesale"}:
-            # Strictly retail/commerce operational KPIs & items (never fleet/dispatch/ELD)
-            from backend.app.models.accounting import AccountingTransaction
+            # Phase 9: NEVER synthesize fake operational missions from raw order rows!
+            # Respect strictly the single active selected dataset / commerce source.
             from backend.app.models.dataset import Dataset
             from backend.app.models.retail_active_source import RetailActiveSource
             from backend.app.models.commercial_documents import CommercialSale
@@ -160,47 +160,30 @@ class MyDayService:
             active_src = self._db.scalar(
                 select(RetailActiveSource).where(RetailActiveSource.company_id == company_id)
             )
-            sales_count = len(
-                self._db.scalars(
-                    select(CommercialSale.id)
-                    .where(CommercialSale.company_id == company_id)
-                    .limit(500)
-                ).all()
-            )
-            tx_rows = list(
-                self._db.scalars(
-                    select(AccountingTransaction)
-                    .where(AccountingTransaction.company_id == company_id)
-                    .order_by(AccountingTransaction.transaction_date.desc())
-                    .limit(8)
-                ).all()
-            )
-            for tx in tx_rows:
-                if tx.transaction_type in {"order", "revenue"}:
-                    missions.append({
-                        "id": str(tx.id),
-                        "reference": tx.reference_id or tx.external_id or "Vente",
-                        "title": tx.description or "Transaction commerciale",
-                        "subtitle": f"{tx.amount:,.2f} {tx.currency}".replace(",", " "),
-                        "status": tx.status or "confirmed",
-                        "due_at": tx.transaction_date.isoformat() if tx.transaction_date else None,
-                        "href": "/transactions",
-                    })
             ds_name = None
             if active_src and active_src.dataset_id:
                 ds = self._db.get(Dataset, active_src.dataset_id)
                 if ds and ds.company_id == company_id:
                     ds_name = ds.name
                     authorized_kpis.append({"label": "Lignes source active", "value": int(ds.rows_count or 0)})
-            authorized_kpis.append({"label": "Ventes & commandes", "value": sales_count or len(missions)})
+                    required_documents.append({
+                        "id": str(active_src.dataset_id),
+                        "title": f"Source historique active : {ds_name}",
+                        "status": "ready",
+                        "href": "/enterprise-intelligence",
+                    })
+            live_sales_count = len(
+                self._db.scalars(
+                    select(CommercialSale.id)
+                    .where(
+                        CommercialSale.company_id == company_id,
+                        CommercialSale.source_mode == "realtime",
+                    )
+                    .limit(500)
+                ).all()
+            )
+            authorized_kpis.append({"label": "Ventes temps réel", "value": live_sales_count})
             authorized_kpis.append({"label": "Source active", "value": ds_name or "Aucune"})
-            if ds_name:
-                required_documents.append({
-                    "id": str(active_src.dataset_id) if active_src and active_src.dataset_id else "retail-source",
-                    "title": f"Catalogue / source : {ds_name}",
-                    "status": "ready",
-                    "href": "/enterprise-intelligence",
-                })
 
         # Add role-assigned position missions if configured
         if position and position.missions_json:

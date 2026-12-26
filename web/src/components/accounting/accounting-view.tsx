@@ -2400,35 +2400,17 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
           >
             {(
               [
-                { id: "overview", label: ac.tabOverview },
-                { id: "sales", label: isFr ? "Ventes & reçus" : "Sales & receipts" },
-                { id: "realtime", label: isFr ? "Temps réel" : "Real-time" },
-                {
-                  id: "records",
-                  label: ac.tabRecords,
-                  badge:
-                    totalPendingCount > 0
-                      ? totalPendingCount
-                      : recordsCount > 0
-                        ? recordsCount
-                        : undefined,
-                  badgeTone: totalPendingCount > 0 ? "amber" : undefined,
-                },
-                { id: "ledger", label: ac.tabLedger },
-                {
-                  id: "audit",
-                  label: ac.tabAudit,
-                  badge: auditIssuesCount > 0 ? auditIssuesCount : undefined,
-                  badgeTone: auditIssuesCount > 0 ? "amber" : undefined,
-                },
-                { id: "tax", label: ac.tabTax },
+                { id: "overview", label: isFr ? "Résumé" : "Summary" },
+                { id: "sales", label: isFr ? "Ventes & Reçus" : "Sales & Receipts" },
+                { id: "ledger", label: isFr ? "Grand Livre & Export" : "Ledger & Export" },
+                { id: "tax", label: isFr ? "Fiscalité" : "Taxes" },
               ] as Array<{
                 id: MainTab;
                 label: string;
                 badge?: number;
                 badgeTone?: "amber";
               }>
-            ).filter(tab => accountingExperience === "accountant" || ["overview", "sales", "realtime", "records"].includes(tab.id)).map((tab) => {
+            ).map((tab) => {
               const active = mainTab === tab.id;
               return (
                 <button
@@ -2463,16 +2445,50 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
           </div>
         </HorizontalScroller>
 
-        {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setKpiDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+            onClick={() => setMainTab("records")}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+              mainTab === "records"
+                ? "border-amber-400 bg-amber-500/15 text-amber-700 dark:text-amber-200"
+                : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] text-slate-700 dark:text-[#F4F7FB] hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
           >
-            <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
-            <span>{ac.customizeKpis}</span>
+            <span>{isFr ? "Écritures à valider" : "Entries to review"}</span>
+            {totalPendingCount > 0 && (
+              <span className="px-1.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                {totalPendingCount}
+              </span>
+            )}
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => setMainTab("audit")}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+              mainTab === "audit"
+                ? "border-cyan-400 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200"
+                : "border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] text-slate-700 dark:text-[#F4F7FB] hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <span>{isFr ? "Audit & contrôles" : "Audit & checks"}</span>
+            {auditIssuesCount > 0 && (
+              <span className="px-1.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                {auditIssuesCount}
+              </span>
+            )}
+          </button>
+          {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setKpiDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0B132B] hover:bg-slate-100 dark:hover:bg-white/[0.05] text-xs font-semibold text-slate-700 dark:text-[#F4F7FB] transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal size={14} className="text-[#0076FF] dark:text-[#00D4FF]" />
+              <span>{ac.customizeKpis}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Slim Feedback / Alert Strip */}
