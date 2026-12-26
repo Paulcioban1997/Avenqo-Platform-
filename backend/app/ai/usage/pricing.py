@@ -92,8 +92,18 @@ class ProviderPricingEntry:
         cached_output = min(max(usage.cached_output_tokens, 0), text_output)
         uncached_input = max(text_input - cached_text_input, 0)
         uncached_output = max(text_output - cached_output, 0)
+        # Anthropic writes are included in uncached input, but billed at
+        # 1.25x (5 min) or 2x (1 hour) rather than the ordinary input rate.
+        cache_write_premium = Decimal("0")
+        if self.provider_id.casefold() == "anthropic":
+            writes = min(max(usage.cache_creation_input_tokens, 0), uncached_input)
+            writes_1h = min(max(usage.cache_creation_1h_input_tokens, 0), writes)
+            cache_write_premium = (
+                Decimal(writes - writes_1h) * Decimal("0.25") + Decimal(writes_1h)
+            ) * self.input_cost_per_million_usd
         return (
             Decimal(uncached_input) * self.input_cost_per_million_usd
+            + cache_write_premium
             + Decimal(cached_text_input) * self.cached_input_cost_per_million_usd
             + Decimal(uncached_output) * self.output_cost_per_million_usd
             + Decimal(cached_output) * self.cached_output_cost_per_million_usd

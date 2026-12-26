@@ -110,10 +110,11 @@ def test_rate_card_uses_configured_alias_rates_for_versioned_model_response() ->
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["generate", "generate_with_tools", "stream_events"])
-async def test_anthropic_adapter_matches_installed_message_api(operation, monkeypatch) -> None:
+@pytest.mark.parametrize("model", ["claude-sonnet-4-6", "claude-sonnet-5-6"])
+async def test_anthropic_adapter_matches_installed_message_api(operation, model, monkeypatch) -> None:
     from anthropic.resources.messages import AsyncMessages
 
-    response = SimpleNamespace(id="request-test", model="claude-sonnet-4-6",
+    response = SimpleNamespace(id="request-test", model=model,
         usage=SimpleNamespace(input_tokens=10, output_tokens=2),
         content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="text", text="OK")])
     create_signature = inspect.signature(AsyncMessages.create)
@@ -121,6 +122,8 @@ async def test_anthropic_adapter_matches_installed_message_api(operation, monkey
     async def create(**kwargs):
         create_signature.bind(object(), **kwargs)
         assert "temperature" not in kwargs
+        if model == "claude-sonnet-5-6":
+            assert kwargs["extra_body"] == {"output_config": {"effort": "low"}}
         assert kwargs.get("tools", []) is not None
         return response
     class Stream:
@@ -138,8 +141,10 @@ async def test_anthropic_adapter_matches_installed_message_api(operation, monkey
     def stream(**kwargs):
         stream_signature.bind(object(), **kwargs)
         assert "temperature" not in kwargs
+        if model == "claude-sonnet-5-6":
+            assert kwargs["extra_body"] == {"output_config": {"effort": "low"}}
         return Stream()
-    provider = AnthropicProvider("test-key", "claude-sonnet-4-6", 0.2, 80)
+    provider = AnthropicProvider("test-key", model, 0.2, 80)
     monkeypatch.setattr(provider, "_client", lambda: SimpleNamespace(messages=SimpleNamespace(create=AsyncMock(side_effect=create), stream=stream)))
     if operation == "generate":
         result = await provider.generate(system_instruction="sys", prompt="hello")
