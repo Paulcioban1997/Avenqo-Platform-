@@ -176,7 +176,7 @@ export function NotificationBell({
   const hrefFor = (item: WorkspaceNotification) => item.href || (item.kind === "credits" ? "/billing" : item.kind === "storage" ? "/documents-storage" : item.kind === "tax" ? "/accounting?tab=tax" : item.kind === "accounting" ? "/accounting" : "/connections");
   const actionLabelFor = (item: WorkspaceNotification) => {
     if (item.kind === "credits") return copy.notificationsGoBilling;
-    if (item.kind === "storage") return locale.startsWith("fr") ? "Ouvrir Documents & Stockage" : "Open Documents & Storage";
+    if (item.kind === "storage") return locale.startsWith("fr") ? "Ouvrir Documents & Données" : "Open Documents & Data";
     if (item.kind === "tax") return locale.startsWith("fr") ? "Compléter le profil fiscal" : "Complete tax profile";
     if (item.kind === "accounting") return locale.startsWith("fr") ? "Ouvrir la comptabilité" : "Open accounting";
     return copy.notificationsGoConnections;
