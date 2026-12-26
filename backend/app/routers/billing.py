@@ -1285,17 +1285,40 @@ async def webhook_test(
     sub_id = str(obj.get("id") or "").strip() if event_type.startswith("customer.subscription.") else str(obj.get("subscription") or "").strip()
     meta_company = str((obj.get("metadata") or {}).get("company_id") or "").strip()
 
-    account: BillingAccount | None = None
-    if sub_id:
-        account = db.scalar(select(BillingAccount).where(BillingAccount.stripe_test_subscription_id == sub_id))
-    if account is None and customer_id:
-        account = db.scalar(select(BillingAccount).where(BillingAccount.stripe_test_customer_id == customer_id))
-    if account is None and meta_company:
-        from uuid import UUID as _UUID
+    from uuid import UUID as _UUID
+    from sqlalchemy import text as sa_text
+    from backend.app.services.tenant_rls import apply_tenant_rls
+
+    resolved_company_id: _UUID | None = None
+    if db.get_bind().dialect.name == "postgresql":
+        found_cid = db.execute(
+            sa_text("SELECT public.avenqo_resolve_test_billing_company_id(:sub_id, :cus_id)"),
+            {"sub_id": sub_id or None, "cus_id": customer_id or None},
+        ).scalar()
+        if found_cid is not None:
+            resolved_company_id = found_cid if isinstance(found_cid, _UUID) else _UUID(str(found_cid))
+
+    if resolved_company_id is None and meta_company:
         try:
-            account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == _UUID(meta_company)))
+            resolved_company_id = _UUID(meta_company)
         except ValueError:
-            account = None
+            resolved_company_id = None
+
+    account: BillingAccount | None = None
+    if resolved_company_id is not None:
+        # Apply strict tenant RLS context before reading/updating billing_accounts (matches /webhook).
+        apply_tenant_rls(db, resolved_company_id)
+        account = db.scalar(
+            select(BillingAccount).where(
+                BillingAccount.company_id == resolved_company_id,
+                BillingAccount.billing_mode == "test",
+            )
+        )
+    if account is None and db.get_bind().dialect.name != "postgresql":
+        if sub_id:
+            account = db.scalar(select(BillingAccount).where(BillingAccount.stripe_test_subscription_id == sub_id))
+        if account is None and customer_id:
+            account = db.scalar(select(BillingAccount).where(BillingAccount.stripe_test_customer_id == customer_id))
 
     # Record idempotency event strictly
     db.add(

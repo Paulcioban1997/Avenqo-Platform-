@@ -236,6 +236,45 @@ class WooCommerceConnector(CommerceConnector):
                 )
         return ConnectorPage(tuple(refunds), orders.next_cursor)
 
+    async def create_refund(
+        self,
+        context: ConnectorSyncContext,
+        order_id: str | int,
+        *,
+        amount: str,
+        reason: str = "",
+        api_refund: bool = False,
+        api_restock: bool = False,
+    ) -> Mapping[str, Any]:
+        """Create a WooCommerce order refund.
+
+        Defaults to ``api_refund=False`` so manual/test orders without an active
+        payment gateway refund plugin succeed cleanly instead of returning HTTP 500
+        from WooCommerce's gateway dispatch layer.
+        """
+        clean_id = str(order_id).strip()
+        if not clean_id or not clean_id.isdigit():
+            raise WooCommerceConnectorError("WooCommerce order_id must be a positive integer")
+        payload: dict[str, Any] = {
+            "amount": str(amount).strip(),
+            "reason": str(reason or "").strip()[:255],
+            "api_refund": bool(api_refund),
+            "api_restock": bool(api_restock),
+        }
+        response = await self._request_api(
+            context,
+            "POST",
+            f"orders/{clean_id}/refunds",
+            json=payload,
+        )
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise WooCommerceConnectorError("WooCommerce returned an invalid refund response") from exc
+        if not isinstance(body, Mapping):
+            raise WooCommerceConnectorError("WooCommerce returned an invalid refund response")
+        return dict(body)
+
     async def initial_sync(
         self, context: ConnectorSyncContext
     ) -> Mapping[str, tuple[Mapping[str, Any], ...]]:

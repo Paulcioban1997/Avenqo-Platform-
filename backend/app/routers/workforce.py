@@ -32,6 +32,7 @@ from backend.app.services.plan_limits_service import PlanLimitReached, PlanLimit
 from backend.app.services.tenant_rls import apply_tenant_rls
 from backend.app.services.workforce_intelligence_service import (
     analyze_role,
+    analyze_role_with_ai,
     resolve_user_workspace,
     search_occupations,
 )
@@ -57,6 +58,7 @@ class AnalyzeRoleRequest(BaseModel):
     workplace: str | None = Field(default=None, max_length=180)
     responsibilities: list[str] = Field(default_factory=list, max_length=15)
     language: str = Field(default="fr", max_length=12)
+    use_ai: bool = Field(default=False)
 
 
 class CreateCollaboratorInviteRequest(BaseModel):
@@ -117,7 +119,7 @@ def analyze_role_endpoint(
     _require_owner_or_admin(identity)
     apply_tenant_rls(db, identity.user.company_id)
     company = db.get(Company, identity.user.company_id)
-    return analyze_role(
+    return analyze_role_with_ai(
         job_title=payload.job_title,
         sector_code=(company.sector_code or "custom") if company else "custom",
         country=(company.country or "CA") if company else "CA",
@@ -125,6 +127,7 @@ def analyze_role_endpoint(
         department=payload.department,
         workplace=payload.workplace,
         responsibilities=payload.responsibilities,
+        force_ai=payload.use_ai,
     )
 
 
