@@ -111,7 +111,7 @@ function ActionCard({ icon, title, sub, onClick }: { icon: ReactNode; title: str
 
 const subscribeNever = () => () => undefined;
 
-const SCOPES: CompanyScope[] = ["all", "commercial", "test", "demo"];
+const SCOPES: CompanyScope[] = ["all", "commercial", "test", "demo", "internal"];
 
 export function MissionControlView({
   data,

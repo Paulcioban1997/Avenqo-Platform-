@@ -1004,7 +1004,13 @@
     "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
     "Avenqo Command": "Commandement Avenqo",
     "My Business": "Mon activité",
-    "Internal": "Interne"
+    "Internal": "Interne",
+    "Commercial MRR (global)": "MRR commercial (global)",
+    "Commercial invoices (global)": "Factures commerciales (global)",
+    "Internal payments (ex-revenue)": "Paiements internes (hors revenu)",
+    "Commercial MRR outside this scope": "MRR commercial hors périmètre",
+    "Internal accounts are not commercial revenue.": "Les comptes internes ne constituent pas un revenu commercial.",
+    "Internal collections (ex-revenue)": "Encaissements internes (hors revenu)"
   },
   "en": {
     "Global Data": "Global Data",
@@ -2011,7 +2017,13 @@
     "No business module is active for this company yet.": "No business module is active for this company yet.",
     "Avenqo Command": "Avenqo Command",
     "My Business": "My Business",
-    "Internal": "Internal"
+    "Internal": "Internal",
+    "Commercial MRR (global)": "Commercial MRR (global)",
+    "Commercial invoices (global)": "Commercial invoices (global)",
+    "Internal payments (ex-revenue)": "Internal payments (ex-revenue)",
+    "Commercial MRR outside this scope": "Commercial MRR outside this scope",
+    "Internal accounts are not commercial revenue.": "Internal accounts are not commercial revenue.",
+    "Internal collections (ex-revenue)": "Internal collections (ex-revenue)"
   },
   "es": {
     "Global Data": "Datos globales",
@@ -3018,7 +3030,13 @@
     "No business module is active for this company yet.": "Todavía no hay ningún módulo de negocio activo para esta empresa.",
     "Avenqo Command": "Mando Avenqo",
     "My Business": "Mi negocio",
-    "Internal": "Interno"
+    "Internal": "Interno",
+    "Commercial MRR (global)": "MRR comercial (global)",
+    "Commercial invoices (global)": "Facturas comerciales (global)",
+    "Internal payments (ex-revenue)": "Pagos internos (sin ingresos)",
+    "Commercial MRR outside this scope": "MRR comercial fuera de este alcance",
+    "Internal accounts are not commercial revenue.": "Las cuentas internas no son ingresos comerciales.",
+    "Internal collections (ex-revenue)": "Cobros internos (sin ingresos)"
   },
   "pt": {
     "Global Data": "Dados globais",
@@ -4025,7 +4043,13 @@
     "No business module is active for this company yet.": "Ainda não há nenhum módulo de negócios ativo para esta empresa.",
     "Avenqo Command": "Comando Avenqo",
     "My Business": "Meu negócio",
-    "Internal": "Interno"
+    "Internal": "Interno",
+    "Commercial MRR (global)": "MRR comercial (global)",
+    "Commercial invoices (global)": "Faturas comerciais (global)",
+    "Internal payments (ex-revenue)": "Pagamentos internos (fora da receita)",
+    "Commercial MRR outside this scope": "MRR comercial fora deste escopo",
+    "Internal accounts are not commercial revenue.": "As contas internas não são receita comercial.",
+    "Internal collections (ex-revenue)": "Recebimentos internos (fora da receita)"
   },
   "fr-FR": {
     "Global Data": "Données globales",
@@ -5032,7 +5056,13 @@
     "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
     "Avenqo Command": "Commandement Avenqo",
     "My Business": "Mon activité",
-    "Internal": "Interne"
+    "Internal": "Interne",
+    "Commercial MRR (global)": "MRR commercial (global)",
+    "Commercial invoices (global)": "Factures commerciales (global)",
+    "Internal payments (ex-revenue)": "Paiements internes (hors revenu)",
+    "Commercial MRR outside this scope": "MRR commercial hors périmètre",
+    "Internal accounts are not commercial revenue.": "Les comptes internes ne constituent pas un revenu commercial.",
+    "Internal collections (ex-revenue)": "Encaissements internes (hors revenu)"
   },
   "en-GB": {
     "Global Data": "Global Data",
@@ -6039,7 +6069,13 @@
     "No business module is active for this company yet.": "No business module is active for this company yet.",
     "Avenqo Command": "Avenqo Command",
     "My Business": "My Business",
-    "Internal": "Internal"
+    "Internal": "Internal",
+    "Commercial MRR (global)": "Commercial MRR (global)",
+    "Commercial invoices (global)": "Commercial invoices (global)",
+    "Internal payments (ex-revenue)": "Internal payments (ex-revenue)",
+    "Commercial MRR outside this scope": "Commercial MRR outside this scope",
+    "Internal accounts are not commercial revenue.": "Internal accounts are not commercial revenue.",
+    "Internal collections (ex-revenue)": "Internal collections (ex-revenue)"
   },
   "ro": {
     "Global Data": "Date globale",
@@ -7046,7 +7082,13 @@
     "No business module is active for this company yet.": "Nu există încă niciun modul de afaceri activ pentru această companie.",
     "Avenqo Command": "Comandă Avenqo",
     "My Business": "Activitatea mea",
-    "Internal": "Intern"
+    "Internal": "Intern",
+    "Commercial MRR (global)": "MRR comercial (global)",
+    "Commercial invoices (global)": "Facturi comerciale (global)",
+    "Internal payments (ex-revenue)": "Plăți interne (exclus venit)",
+    "Commercial MRR outside this scope": "MRR comercial în afara acestui filtru",
+    "Internal accounts are not commercial revenue.": "Conturile interne nu reprezintă venit comercial.",
+    "Internal collections (ex-revenue)": "Încasări interne (exclus venit)"
   },
   "de": {
     "Global Data": "Globale Daten",
@@ -8053,7 +8095,13 @@
     "No business module is active for this company yet.": "Für dieses Unternehmen ist noch kein Geschäftsmodul aktiv.",
     "Avenqo Command": "Avenqo-Kommando",
     "My Business": "Mein Geschäft",
-    "Internal": "Intern"
+    "Internal": "Intern",
+    "Commercial MRR (global)": "Kommerzieller MRR (global)",
+    "Commercial invoices (global)": "Kommerzielle Rechnungen (global)",
+    "Internal payments (ex-revenue)": "Interne Zahlungen (ohne Umsatz)",
+    "Commercial MRR outside this scope": "Kommerzieller MRR außerhalb dieses Bereichs",
+    "Internal accounts are not commercial revenue.": "Interne Konten sind kein kommerzieller Umsatz.",
+    "Internal collections (ex-revenue)": "Interne Eingänge (ohne Umsatz)"
   },
   "it": {
     "Global Data": "Dati globali",
@@ -9060,7 +9108,13 @@
     "No business module is active for this company yet.": "Non è ancora attivo alcun modulo aziendale per questa società.",
     "Avenqo Command": "Comando Avenqo",
     "My Business": "La mia attività",
-    "Internal": "Interno"
+    "Internal": "Interno",
+    "Commercial MRR (global)": "MRR commerciale (globale)",
+    "Commercial invoices (global)": "Fatture commerciali (globale)",
+    "Internal payments (ex-revenue)": "Pagamenti interni (escl. ricavi)",
+    "Commercial MRR outside this scope": "MRR commerciale fuori da questo ambito",
+    "Internal accounts are not commercial revenue.": "Gli account interni non sono ricavi commerciali.",
+    "Internal collections (ex-revenue)": "Incassi interni (escl. ricavi)"
   },
   "nl": {
     "Global Data": "Globale gegevens",
@@ -10067,7 +10121,13 @@
     "No business module is active for this company yet.": "Er is nog geen bedrijfsmodule actief voor dit bedrijf.",
     "Avenqo Command": "Avenqo-commando",
     "My Business": "Mijn bedrijf",
-    "Internal": "Intern"
+    "Internal": "Intern",
+    "Commercial MRR (global)": "Commerciële MRR (globaal)",
+    "Commercial invoices (global)": "Commerciële facturen (globaal)",
+    "Internal payments (ex-revenue)": "Interne betalingen (excl. omzet)",
+    "Commercial MRR outside this scope": "Commerciële MRR buiten dit bereik",
+    "Internal accounts are not commercial revenue.": "Interne accounts zijn geen commerciële omzet.",
+    "Internal collections (ex-revenue)": "Interne ontvangsten (excl. omzet)"
   },
   "pl": {
     "Global Data": "Dane globalne",
@@ -11074,7 +11134,13 @@
     "No business module is active for this company yet.": "W tej firmie nie jest jeszcze aktywny żaden moduł biznesowy.",
     "Avenqo Command": "Dowództwo Avenqo",
     "My Business": "Moja działalność",
-    "Internal": "Wewnętrzny"
+    "Internal": "Wewnętrzny",
+    "Commercial MRR (global)": "Komercyjny MRR (globalny)",
+    "Commercial invoices (global)": "Faktury komercyjne (globalne)",
+    "Internal payments (ex-revenue)": "Płatności wewnętrzne (poza przychodem)",
+    "Commercial MRR outside this scope": "Komercyjny MRR poza tym zakresem",
+    "Internal accounts are not commercial revenue.": "Konta wewnętrzne nie stanowią przychodu komercyjnego.",
+    "Internal collections (ex-revenue)": "Wpływy wewnętrzne (poza przychodem)"
   },
   "ru": {
     "Global Data": "Глобальные данные",
@@ -12081,7 +12147,13 @@
     "No business module is active for this company yet.": "Для этой компании еще не активирован ни один бизнес-модуль.",
     "Avenqo Command": "Командование Avenqo",
     "My Business": "Мой бизнес",
-    "Internal": "Внутренний"
+    "Internal": "Внутренний",
+    "Commercial MRR (global)": "Коммерческий MRR (общий)",
+    "Commercial invoices (global)": "Коммерческие счета (общие)",
+    "Internal payments (ex-revenue)": "Внутренние платежи (вне выручки)",
+    "Commercial MRR outside this scope": "Коммерческий MRR вне этого фильтра",
+    "Internal accounts are not commercial revenue.": "Внутренние счета не являются коммерческой выручкой.",
+    "Internal collections (ex-revenue)": "Внутренние поступления (вне выручки)"
   },
   "uk": {
     "Global Data": "Глобальні дані",
@@ -13088,7 +13160,13 @@
     "No business module is active for this company yet.": "Для цієї компанії ще не активовано жодного бізнес-модуля.",
     "Avenqo Command": "Командування Avenqo",
     "My Business": "Мій бізнес",
-    "Internal": "Внутрішній"
+    "Internal": "Внутрішній",
+    "Commercial MRR (global)": "Комерційний MRR (загальний)",
+    "Commercial invoices (global)": "Комерційні рахунки (загальні)",
+    "Internal payments (ex-revenue)": "Внутрішні платежі (поза доходом)",
+    "Commercial MRR outside this scope": "Комерційний MRR поза цим фільтром",
+    "Internal accounts are not commercial revenue.": "Внутрішні акаунти не є комерційним доходом.",
+    "Internal collections (ex-revenue)": "Внутрішні надходження (поза доходом)"
   },
   "el": {
     "Global Data": "Καθολικά δεδομένα",
@@ -14095,7 +14173,13 @@
     "No business module is active for this company yet.": "Δεν υπάρχει ακόμη ενεργή επιχειρηματική ενότητα για αυτήν την εταιρεία.",
     "Avenqo Command": "Διοίκηση Avenqo",
     "My Business": "Η επιχείρησή μου",
-    "Internal": "Εσωτερικό"
+    "Internal": "Εσωτερικό",
+    "Commercial MRR (global)": "Εμπορικό MRR (συνολικό)",
+    "Commercial invoices (global)": "Εμπορικά τιμολόγια (συνολικά)",
+    "Internal payments (ex-revenue)": "Εσωτερικές πληρωμές (εκτός εσόδων)",
+    "Commercial MRR outside this scope": "Εμπορικό MRR εκτός εύρους",
+    "Internal accounts are not commercial revenue.": "Οι εσωτερικοί λογαριασμοί δεν είναι εμπορικά έσοδα.",
+    "Internal collections (ex-revenue)": "Εσωτερικές εισπράξεις (εκτός εσόδων)"
   },
   "sv": {
     "Global Data": "Globala data",
@@ -15102,7 +15186,13 @@
     "No business module is active for this company yet.": "Ingen affärsmodul är ännu aktiv för det här företaget.",
     "Avenqo Command": "Avenqo-ledning",
     "My Business": "Min verksamhet",
-    "Internal": "Internt"
+    "Internal": "Internt",
+    "Commercial MRR (global)": "Kommersiell MRR (global)",
+    "Commercial invoices (global)": "Kommersiella fakturor (global)",
+    "Internal payments (ex-revenue)": "Interna betalningar (exkl. intäkt)",
+    "Commercial MRR outside this scope": "Kommersiell MRR utanför detta urval",
+    "Internal accounts are not commercial revenue.": "Interna konton är inte kommersiella intäkter.",
+    "Internal collections (ex-revenue)": "Interna inbetalningar (exkl. intäkt)"
   },
   "tr": {
     "Global Data": "Küresel veriler",
@@ -16109,7 +16199,13 @@
     "No business module is active for this company yet.": "Bu şirket için henüz hiçbir iş modülü etkin değil.",
     "Avenqo Command": "Avenqo Komuta",
     "My Business": "İşletmem",
-    "Internal": "Dahili"
+    "Internal": "Dahili",
+    "Commercial MRR (global)": "Ticari MRR (genel)",
+    "Commercial invoices (global)": "Ticari faturalar (genel)",
+    "Internal payments (ex-revenue)": "Dahili ödemeler (gelir dışı)",
+    "Commercial MRR outside this scope": "Bu kapsam dışındaki ticari MRR",
+    "Internal accounts are not commercial revenue.": "Dahili hesaplar ticari gelir değildir.",
+    "Internal collections (ex-revenue)": "Dahili tahsilatlar (gelir dışı)"
   },
   "cs": {
     "Global Data": "Globální data",
@@ -17116,7 +17212,13 @@
     "No business module is active for this company yet.": "Pro tuto společnost zatím není aktivní žádný obchodní modul.",
     "Avenqo Command": "Velení Avenqo",
     "My Business": "Moje podnikání",
-    "Internal": "Interní"
+    "Internal": "Interní",
+    "Commercial MRR (global)": "Komerční MRR (globální)",
+    "Commercial invoices (global)": "Komerční faktury (globální)",
+    "Internal payments (ex-revenue)": "Interní platby (mimo výnosy)",
+    "Commercial MRR outside this scope": "Komerční MRR mimo tento rozsah",
+    "Internal accounts are not commercial revenue.": "Interní účty nejsou komerční výnos.",
+    "Internal collections (ex-revenue)": "Interní inkasa (mimo výnosy)"
   },
   "ka": {
     "Global Data": "გლობალური მონაცემები",
@@ -18123,7 +18225,13 @@
     "No business module is active for this company yet.": "ამ კომპანიისთვის ჯერ არცერთი ბიზნესმოდული არ არის აქტიური.",
     "Avenqo Command": "Avenqo მართვა",
     "My Business": "ჩემი ბიზნესი",
-    "Internal": "შიდა"
+    "Internal": "შიდა",
+    "Commercial MRR (global)": "კომერციული MRR (გლობალური)",
+    "Commercial invoices (global)": "კომერციული ინვოისები (გლობალური)",
+    "Internal payments (ex-revenue)": "შიდა გადახდები (შემოსავლის გარეშე)",
+    "Commercial MRR outside this scope": "კომერციული MRR ამ ფილტრის გარეთ",
+    "Internal accounts are not commercial revenue.": "შიდა ანგარიშები არ არის კომერციული შემოსავალი.",
+    "Internal collections (ex-revenue)": "შიდა შემოსვლები (შემოსავლის გარეშე)"
   },
   "hy": {
     "Global Data": "Գլոբալ տվյալներ",
@@ -19130,7 +19238,13 @@
     "No business module is active for this company yet.": "Այս ընկերության համար դեռևս որևէ բիզնես մոդուլ ակտիվ չէ։",
     "Avenqo Command": "Avenqo հրամանատարություն",
     "My Business": "Իմ բիզնեսը",
-    "Internal": "Ներքին"
+    "Internal": "Ներքին",
+    "Commercial MRR (global)": "Առևտրային MRR (ընդհանուր)",
+    "Commercial invoices (global)": "Առևտրային հաշիվներ (ընդհանուր)",
+    "Internal payments (ex-revenue)": "Ներքին վճարումներ (եկամտից դուրս)",
+    "Commercial MRR outside this scope": "Առևտրային MRR այս շրջանակից դուրս",
+    "Internal accounts are not commercial revenue.": "Ներքին հաշիվները առևտրային եկամուտ չեն:",
+    "Internal collections (ex-revenue)": "Ներքին մուտքեր (եկամտից դուրս)"
   },
   "ar": {
     "Global Data": "البيانات العالمية",
@@ -20137,7 +20251,13 @@
     "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
     "Avenqo Command": "قيادة أفينقو",
     "My Business": "نشاطي التجاري",
-    "Internal": "داخلي"
+    "Internal": "داخلي",
+    "Commercial MRR (global)": "الإيراد الشهري التجاري (إجمالي)",
+    "Commercial invoices (global)": "الفواتير التجارية (إجمالي)",
+    "Internal payments (ex-revenue)": "مدفوعات داخلية (خارج الإيرادات)",
+    "Commercial MRR outside this scope": "الإيراد الشهري التجاري خارج هذا النطاق",
+    "Internal accounts are not commercial revenue.": "الحسابات الداخلية لا تُعدّ إيرادات تجارية.",
+    "Internal collections (ex-revenue)": "تحصيلات داخلية (خارج الإيرادات)"
   },
   "ar-EG": {
     "Global Data": "البيانات العالمية",
@@ -21144,7 +21264,13 @@
     "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
     "Avenqo Command": "قيادة أفينقو",
     "My Business": "نشاطي التجاري",
-    "Internal": "داخلي"
+    "Internal": "داخلي",
+    "Commercial MRR (global)": "الإيراد الشهري التجاري (إجمالي)",
+    "Commercial invoices (global)": "الفواتير التجارية (إجمالي)",
+    "Internal payments (ex-revenue)": "مدفوعات داخلية (خارج الإيرادات)",
+    "Commercial MRR outside this scope": "الإيراد الشهري التجاري خارج هذا النطاق",
+    "Internal accounts are not commercial revenue.": "الحسابات الداخلية لا تُعدّ إيرادات تجارية.",
+    "Internal collections (ex-revenue)": "تحصيلات داخلية (خارج الإيرادات)"
   },
   "he": {
     "Global Data": "נתונים גלובליים",
@@ -22151,7 +22277,13 @@
     "No business module is active for this company yet.": "עדיין אין מודול עסקי פעיל עבור חברה זו.",
     "Avenqo Command": "פיקוד Avenqo",
     "My Business": "העסק שלי",
-    "Internal": "פנימי"
+    "Internal": "פנימי",
+    "Commercial MRR (global)": "MRR מסחרי (גלובלי)",
+    "Commercial invoices (global)": "חשבוניות מסחריות (גלובלי)",
+    "Internal payments (ex-revenue)": "תשלומים פנימיים (מחוץ להכנסות)",
+    "Commercial MRR outside this scope": "MRR מסחרי מחוץ לטווח זה",
+    "Internal accounts are not commercial revenue.": "חשבונות פנימיים אינם הכנסה מסחרית.",
+    "Internal collections (ex-revenue)": "גביות פנימיות (מחוץ להכנסות)"
   },
   "fa": {
     "Global Data": "داده های جهانی",
@@ -23158,7 +23290,13 @@
     "No business module is active for this company yet.": "هنوز هیچ ماژول تجاری برای این شرکت فعال نیست.",
     "Avenqo Command": "فرماندهی Avenqo",
     "My Business": "کسب‌وکار من",
-    "Internal": "داخلی"
+    "Internal": "داخلی",
+    "Commercial MRR (global)": "MRR تجاری (کلی)",
+    "Commercial invoices (global)": "فاکتورهای تجاری (کلی)",
+    "Internal payments (ex-revenue)": "پرداخت‌های داخلی (خارج از درآمد)",
+    "Commercial MRR outside this scope": "MRR تجاری خارج از این محدوده",
+    "Internal accounts are not commercial revenue.": "حساب‌های داخلی درآمد تجاری محسوب نمی‌شوند.",
+    "Internal collections (ex-revenue)": "دریافت‌های داخلی (خارج از درآمد)"
   },
   "sw": {
     "Global Data": "Data za kimataifa",
@@ -24165,7 +24303,13 @@
     "No business module is active for this company yet.": "Bado hakuna moduli ya biashara iliyoamilishwa kwa ajili ya kampuni hii.",
     "Avenqo Command": "Amri ya Avenqo",
     "My Business": "Biashara Yangu",
-    "Internal": "Ya ndani"
+    "Internal": "Ya ndani",
+    "Commercial MRR (global)": "MRR ya kibiashara (jumla)",
+    "Commercial invoices (global)": "Ankara za kibiashara (jumla)",
+    "Internal payments (ex-revenue)": "Malipo ya ndani (nje ya mapato)",
+    "Commercial MRR outside this scope": "MRR ya kibiashara nje ya wigo huu",
+    "Internal accounts are not commercial revenue.": "Akaunti za ndani si mapato ya kibiashara.",
+    "Internal collections (ex-revenue)": "Makusanyo ya ndani (nje ya mapato)"
   },
   "am": {
     "Global Data": "ዓለም አቀፍ ውሂብ",
@@ -25172,7 +25316,13 @@
     "No business module is active for this company yet.": "ለዚህ ኩባንያ ገና ምንም የንግድ ሞጁል ገባሪ አይደለም።",
     "Avenqo Command": "የAvenqo ትዕዛዝ",
     "My Business": "የእኔ ንግድ",
-    "Internal": "ውስጣዊ"
+    "Internal": "ውስጣዊ",
+    "Commercial MRR (global)": "የንግድ MRR (አጠቃላይ)",
+    "Commercial invoices (global)": "የንግድ ደረሰኞች (አጠቃላይ)",
+    "Internal payments (ex-revenue)": "የውስጥ ክፍያዎች (ከገቢ ውጭ)",
+    "Commercial MRR outside this scope": "የንግድ MRR ከዚህ ወሰን ውጭ",
+    "Internal accounts are not commercial revenue.": "የውስጥ መለያዎች የንግድ ገቢ አይደሉም።",
+    "Internal collections (ex-revenue)": "የውስጥ ስብስቦች (ከገቢ ውጭ)"
   },
   "af": {
     "Global Data": "Globale data",
@@ -26179,7 +26329,13 @@
     "No business module is active for this company yet.": "Geen besigheidsmodule is nog vir hierdie maatskappy aktief nie.",
     "Avenqo Command": "Avenqo-bevel",
     "My Business": "My besigheid",
-    "Internal": "Intern"
+    "Internal": "Intern",
+    "Commercial MRR (global)": "Kommersiële MRR (globaal)",
+    "Commercial invoices (global)": "Kommersiële fakture (globaal)",
+    "Internal payments (ex-revenue)": "Interne betalings (buite inkomste)",
+    "Commercial MRR outside this scope": "Kommersiële MRR buite hierdie omvang",
+    "Internal accounts are not commercial revenue.": "Interne rekeninge is nie kommersiële inkomste nie.",
+    "Internal collections (ex-revenue)": "Interne invorderings (buite inkomste)"
   },
   "ha": {
     "Global Data": "Bayanan duniya",
@@ -27186,7 +27342,13 @@
     "No business module is active for this company yet.": "Babu wani tsarin kasuwanci da yake aiki ga wannan kamfanin tukuna.",
     "Avenqo Command": "Umarnin Avenqo",
     "My Business": "Kasuwancina",
-    "Internal": "Na ciki"
+    "Internal": "Na ciki",
+    "Commercial MRR (global)": "MRR na kasuwanci (gaba ɗaya)",
+    "Commercial invoices (global)": "Rasitocin kasuwanci (gaba ɗaya)",
+    "Internal payments (ex-revenue)": "Biyan kuɗin ciki (ba riba ba)",
+    "Commercial MRR outside this scope": "MRR na kasuwanci wajen wannan iyaka",
+    "Internal accounts are not commercial revenue.": "Asusun ciki ba kudin shiga na kasuwanci ba ne.",
+    "Internal collections (ex-revenue)": "Karɓar kuɗin ciki (ba riba ba)"
   },
   "zh": {
     "Global Data": "全球数据",
@@ -28193,7 +28355,13 @@
     "No business module is active for this company yet.": "此公司尚无处于活动状态的业务模块。",
     "Avenqo Command": "Avenqo 指挥",
     "My Business": "我的业务",
-    "Internal": "内部"
+    "Internal": "内部",
+    "Commercial MRR (global)": "商业 MRR（全局）",
+    "Commercial invoices (global)": "商业发票（全局）",
+    "Internal payments (ex-revenue)": "内部付款（不计入收入）",
+    "Commercial MRR outside this scope": "此范围之外的商业 MRR",
+    "Internal accounts are not commercial revenue.": "内部账户不计入商业收入。",
+    "Internal collections (ex-revenue)": "内部收款（不计入收入）"
   },
   "ja": {
     "Global Data": "グローバルデータ",
@@ -29200,7 +29368,13 @@
     "No business module is active for this company yet.": "この会社ではまだどのビジネスモジュールも有効になっていません。",
     "Avenqo Command": "Avenqo コマンド",
     "My Business": "マイビジネス",
-    "Internal": "内部"
+    "Internal": "内部",
+    "Commercial MRR (global)": "商用 MRR（全体）",
+    "Commercial invoices (global)": "商用請求書（全体）",
+    "Internal payments (ex-revenue)": "社内決済（収益除外）",
+    "Commercial MRR outside this scope": "この範囲外の商用 MRR",
+    "Internal accounts are not commercial revenue.": "社内アカウントは商用収益ではありません。",
+    "Internal collections (ex-revenue)": "社内回収（収益除外）"
   },
   "ko": {
     "Global Data": "글로벌 데이터",
@@ -30207,7 +30381,13 @@
     "No business module is active for this company yet.": "이 회사에 대해 아직 활성화된 비즈니스 모듈이 없습니다.",
     "Avenqo Command": "Avenqo 지휘",
     "My Business": "내 비즈니스",
-    "Internal": "내부"
+    "Internal": "내부",
+    "Commercial MRR (global)": "상업 MRR(전체)",
+    "Commercial invoices (global)": "상업 청구서(전체)",
+    "Internal payments (ex-revenue)": "내부 결제(매출 제외)",
+    "Commercial MRR outside this scope": "이 범위 밖의 상업 MRR",
+    "Internal accounts are not commercial revenue.": "내부 계정은 상업 매출이 아닙니다.",
+    "Internal collections (ex-revenue)": "내부 수금(매출 제외)"
   },
   "hi": {
     "Global Data": "वैश्विक डेटा",
@@ -31214,7 +31394,13 @@
     "No business module is active for this company yet.": "इस कंपनी के लिए अभी तक कोई भी बिज़नेस मॉड्यूल ऐक्टिव नहीं है।",
     "Avenqo Command": "एवेन्को कमान",
     "My Business": "मेरा व्यवसाय",
-    "Internal": "आंतरिक"
+    "Internal": "आंतरिक",
+    "Commercial MRR (global)": "वाणिज्यिक MRR (कुल)",
+    "Commercial invoices (global)": "वाणिज्यिक चालान (कुल)",
+    "Internal payments (ex-revenue)": "आंतरिक भुगतान (राजस्व से बाहर)",
+    "Commercial MRR outside this scope": "इस दायरे से बाहर वाणिज्यिक MRR",
+    "Internal accounts are not commercial revenue.": "आंतरिक खाते वाणिज्यिक राजस्व नहीं हैं।",
+    "Internal collections (ex-revenue)": "आंतरिक संग्रह (राजस्व से बाहर)"
   },
   "bn": {
     "Global Data": "বৈশ্বিক ডেটা",
@@ -32221,7 +32407,13 @@
     "No business module is active for this company yet.": "এই কোম্পানির জন্য এখনও কোনও ব্যবসায়িক মডিউল সক্রিয় নেই।",
     "Avenqo Command": "অ্যাভেঙ্কো কমান্ড",
     "My Business": "আমার ব্যবসা",
-    "Internal": "অভ্যন্তরীণ"
+    "Internal": "অভ্যন্তরীণ",
+    "Commercial MRR (global)": "বাণিজ্যিক MRR (মোট)",
+    "Commercial invoices (global)": "বাণিজ্যিক চালান (মোট)",
+    "Internal payments (ex-revenue)": "অভ্যন্তরীণ পেমেন্ট (আয় বহির্ভূত)",
+    "Commercial MRR outside this scope": "এই পরিসরের বাইরে বাণিজ্যিক MRR",
+    "Internal accounts are not commercial revenue.": "অভ্যন্তরীণ অ্যাকাউন্ট বাণিজ্যিক আয় নয়।",
+    "Internal collections (ex-revenue)": "অভ্যন্তরীণ সংগ্রহ (আয় বহির্ভূত)"
   },
   "ur": {
     "Global Data": "عالمی ڈیٹا",
@@ -33228,7 +33420,13 @@
     "No business module is active for this company yet.": "اس کمپنی کے لیے ابھی تک کوئی کاروباری ماڈیول فعال نہیں ہے۔",
     "Avenqo Command": "ایوینقو کمانڈ",
     "My Business": "میرا کاروبار",
-    "Internal": "اندرونی"
+    "Internal": "اندرونی",
+    "Commercial MRR (global)": "تجارتی MRR (مجموعی)",
+    "Commercial invoices (global)": "تجارتی انوائسز (مجموعی)",
+    "Internal payments (ex-revenue)": "اندرونی ادائیگیاں (آمدنی سے باہر)",
+    "Commercial MRR outside this scope": "اس دائرے سے باہر تجارتی MRR",
+    "Internal accounts are not commercial revenue.": "اندرونی اکاؤنٹس تجارتی آمدنی نہیں ہیں۔",
+    "Internal collections (ex-revenue)": "اندرونی وصولیاں (آمدنی سے باہر)"
   },
   "ta": {
     "Global Data": "உலகளாவிய தரவு",
@@ -34235,7 +34433,13 @@
     "No business module is active for this company yet.": "இந்த நிறுவனத்திற்கு இன்னும் எந்த வணிகத் தொகுதியும் செயலில் இல்லை.",
     "Avenqo Command": "அவென்கோ கட்டளை",
     "My Business": "எனது வணிகம்",
-    "Internal": "உள்"
+    "Internal": "உள்",
+    "Commercial MRR (global)": "வணிக MRR (மொத்தம்)",
+    "Commercial invoices (global)": "வணிக விலைப்பட்டியல்கள் (மொத்தம்)",
+    "Internal payments (ex-revenue)": "உள் கொடுப்பனவுகள் (வருவாய் நீங்கலாக)",
+    "Commercial MRR outside this scope": "இந்த வரம்பிற்கு வெளியே வணிக MRR",
+    "Internal accounts are not commercial revenue.": "உள் கணக்குகள் வணிக வருவாய் அல்ல.",
+    "Internal collections (ex-revenue)": "உள் வசூல்கள் (வருவாய் நீங்கலாக)"
   },
   "pa": {
     "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
@@ -35242,7 +35446,13 @@
     "No business module is active for this company yet.": "ਇਸ ਕੰਪਨੀ ਲਈ ਅਜੇ ਕੋਈ ਕਾਰੋਬਾਰੀ ਮੋਡੀਊਲ ਕਿਰਿਆਸ਼ੀਲ ਨਹੀਂ ਹੈ।",
     "Avenqo Command": "ਐਵੈਂਕੋ ਕਮਾਂਡ",
     "My Business": "ਮੇਰਾ ਕਾਰੋਬਾਰ",
-    "Internal": "ਅੰਦਰੂਨੀ"
+    "Internal": "ਅੰਦਰੂਨੀ",
+    "Commercial MRR (global)": "ਵਪਾਰਕ MRR (ਕੁੱਲ)",
+    "Commercial invoices (global)": "ਵਪਾਰਕ ਇਨਵੌਇਸ (ਕੁੱਲ)",
+    "Internal payments (ex-revenue)": "ਅੰਦਰੂਨੀ ਭੁਗਤਾਨ (ਆਮਦਨ ਤੋਂ ਬਾਹਰ)",
+    "Commercial MRR outside this scope": "ਇਸ ਦਾਇਰੇ ਤੋਂ ਬਾਹਰ ਵਪਾਰਕ MRR",
+    "Internal accounts are not commercial revenue.": "ਅੰਦਰੂਨੀ ਖਾਤੇ ਵਪਾਰਕ ਆਮਦਨ ਨਹੀਂ ਹਨ।",
+    "Internal collections (ex-revenue)": "ਅੰਦਰੂਨੀ ਉਗਰਾਹੀ (ਆਮਦਨ ਤੋਂ ਬਾਹਰ)"
   },
   "ne": {
     "Global Data": "विश्वव्यापी डेटा",
@@ -36249,7 +36459,13 @@
     "No business module is active for this company yet.": "यस कम्पनीका लागि अहिलेसम्म कुनै पनि व्यवसाय मोड्युल सक्रिय छैन ।",
     "Avenqo Command": "एभेन्को कमान्ड",
     "My Business": "मेरो व्यवसाय",
-    "Internal": "आन्तरिक"
+    "Internal": "आन्तरिक",
+    "Commercial MRR (global)": "व्यावसायिक MRR (कुल)",
+    "Commercial invoices (global)": "व्यावसायिक बीजक (कुल)",
+    "Internal payments (ex-revenue)": "आन्तरिक भुक्तानी (राजस्व बाहेक)",
+    "Commercial MRR outside this scope": "यो दायरा बाहिरको व्यावसायिक MRR",
+    "Internal accounts are not commercial revenue.": "आन्तरिक खाताहरू व्यावसायिक राजस्व होइनन्।",
+    "Internal collections (ex-revenue)": "आन्तरिक संकलन (राजस्व बाहेक)"
   },
   "vi": {
     "Global Data": "Dữ liệu toàn cầu",
@@ -37256,7 +37472,13 @@
     "No business module is active for this company yet.": "Chưa có mô-đun kinh doanh nào đang hoạt động cho công ty này.",
     "Avenqo Command": "Chỉ huy Avenqo",
     "My Business": "Doanh nghiệp của tôi",
-    "Internal": "Nội bộ"
+    "Internal": "Nội bộ",
+    "Commercial MRR (global)": "MRR thương mại (toàn cục)",
+    "Commercial invoices (global)": "Hóa đơn thương mại (toàn cục)",
+    "Internal payments (ex-revenue)": "Thanh toán nội bộ (ngoài doanh thu)",
+    "Commercial MRR outside this scope": "MRR thương mại ngoài phạm vi này",
+    "Internal accounts are not commercial revenue.": "Tài khoản nội bộ không phải doanh thu thương mại.",
+    "Internal collections (ex-revenue)": "Thu nội bộ (ngoài doanh thu)"
   },
   "th": {
     "Global Data": "ข้อมูลทั่วโลก",
@@ -38263,7 +38485,13 @@
     "No business module is active for this company yet.": "บริษัทยังไม่มีโมดูลธุรกิจที่ใช้งานอยู่",
     "Avenqo Command": "ศูนย์บัญชาการ Avenqo",
     "My Business": "ธุรกิจของฉัน",
-    "Internal": "ภายใน"
+    "Internal": "ภายใน",
+    "Commercial MRR (global)": "MRR เชิงพาณิชย์ (รวม)",
+    "Commercial invoices (global)": "ใบแจ้งหนี้เชิงพาณิชย์ (รวม)",
+    "Internal payments (ex-revenue)": "การชำระเงินภายใน (ไม่รวมรายได้)",
+    "Commercial MRR outside this scope": "MRR เชิงพาณิชย์นอกขอบเขตนี้",
+    "Internal accounts are not commercial revenue.": "บัญชีภายในไม่ใช่รายได้เชิงพาณิชย์",
+    "Internal collections (ex-revenue)": "การเรียกเก็บภายใน (ไม่รวมรายได้)"
   },
   "id": {
     "Global Data": "Data global",
@@ -39270,7 +39498,13 @@
     "No business module is active for this company yet.": "Belum ada modul bisnis yang aktif untuk perusahaan ini.",
     "Avenqo Command": "Komando Avenqo",
     "My Business": "Bisnis Saya",
-    "Internal": "Internalis"
+    "Internal": "Internalis",
+    "Commercial MRR (global)": "MRR komersial (global)",
+    "Commercial invoices (global)": "Faktur komersial (global)",
+    "Internal payments (ex-revenue)": "Pembayaran internal (di luar pendapatan)",
+    "Commercial MRR outside this scope": "MRR komersial di luar cakupan ini",
+    "Internal accounts are not commercial revenue.": "Akun internal bukan pendapatan komersial.",
+    "Internal collections (ex-revenue)": "Penagihan internal (di luar pendapatan)"
   },
   "ms": {
     "Global Data": "Data global",
@@ -40277,7 +40511,13 @@
     "No business module is active for this company yet.": "Tiada modul perniagaan yang aktif untuk syarikat ini setakat ini.",
     "Avenqo Command": "Perintah Avenqo",
     "My Business": "Perniagaan Saya",
-    "Internal": "Dalaman"
+    "Internal": "Dalaman",
+    "Commercial MRR (global)": "MRR komersial (global)",
+    "Commercial invoices (global)": "Invois komersial (global)",
+    "Internal payments (ex-revenue)": "Bayaran dalaman (luar hasil)",
+    "Commercial MRR outside this scope": "MRR komersial di luar skop ini",
+    "Internal accounts are not commercial revenue.": "Akaun dalaman bukan hasil komersial.",
+    "Internal collections (ex-revenue)": "Kutipan dalaman (luar hasil)"
   },
   "tl": {
     "Global Data": "Pandaigdigang datos",
@@ -41284,7 +41524,13 @@
     "No business module is active for this company yet.": "Wala pang aktibong business module para sa kompanyang ito.",
     "Avenqo Command": "Utos ng Avenqo",
     "My Business": "Aking Negosyo",
-    "Internal": "Panloob"
+    "Internal": "Panloob",
+    "Commercial MRR (global)": "Komersyal na MRR (pangkalahatan)",
+    "Commercial invoices (global)": "Mga komersyal na invoice (pangkalahatan)",
+    "Internal payments (ex-revenue)": "Panloob na bayad (hindi kita)",
+    "Commercial MRR outside this scope": "Komersyal na MRR sa labas ng saklaw na ito",
+    "Internal accounts are not commercial revenue.": "Ang mga panloob na account ay hindi komersyal na kita.",
+    "Internal collections (ex-revenue)": "Panloob na koleksyon (hindi kita)"
   },
   "my": {
     "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
@@ -42291,7 +42537,13 @@
     "No business module is active for this company yet.": "ဤကုမ္ပဏီအတွက် လုပ်ငန်းမော်ဂျူးတစ်ခုမျှ မရှိသေးပါ။",
     "Avenqo Command": "Avenqo ကွပ်ကဲမှု",
     "My Business": "ကျွန်ုပ်၏လုပ်ငန်း",
-    "Internal": "အတွင်းပိုင်း"
+    "Internal": "အတွင်းပိုင်း",
+    "Commercial MRR (global)": "စီးပွားရေး MRR (စုစုပေါင်း)",
+    "Commercial invoices (global)": "စီးပွားရေး ဘောင်ချာများ (စုစုပေါင်း)",
+    "Internal payments (ex-revenue)": "အတွင်းပိုင်း ပေးချေမှု (ဝင်ငွေပြင်ပ)",
+    "Commercial MRR outside this scope": "ဤနယ်ပယ်ပြင်ပရှိ စီးပွားရေး MRR",
+    "Internal accounts are not commercial revenue.": "အတွင်းပိုင်းအကောင့်များသည် စီးပွားရေးဝင်ငွေ မဟုတ်ပါ။",
+    "Internal collections (ex-revenue)": "အတွင်းပိုင်း ကောက်ခံမှု (ဝင်ငွေပြင်ပ)"
   },
   "km": {
     "Global Data": "ទិន្នន័យសកល",
@@ -43298,7 +43550,13 @@
     "No business module is active for this company yet.": "មិនទាន់មានម៉ូឌុលអាជីវកម្មណាមួយសកម្មសម្រាប់ក្រុមហ៊ុននេះទេ។",
     "Avenqo Command": "បញ្ជាការ Avenqo",
     "My Business": "អាជីវកម្មរបស់ខ្ញុំ",
-    "Internal": "ផ្ទៃក្នុង"
+    "Internal": "ផ្ទៃក្នុង",
+    "Commercial MRR (global)": "MRR ពាណិជ្ជកម្ម (សរុប)",
+    "Commercial invoices (global)": "វិក្កយបត្រពាណិជ្ជកម្ម (សរុប)",
+    "Internal payments (ex-revenue)": "ការទូទាត់ផ្ទៃក្នុង (មិនរាប់ចំណូល)",
+    "Commercial MRR outside this scope": "MRR ពាណិជ្ជកម្មក្រៅវិសាលភាពនេះ",
+    "Internal accounts are not commercial revenue.": "គណនីផ្ទៃក្នុងមិនមែនជាចំណូលពាណិជ្ជកម្មទេ។",
+    "Internal collections (ex-revenue)": "ការប្រមូលផ្ទៃក្នុង (មិនរាប់ចំណូល)"
   },
   "mn": {
     "Global Data": "Глобал өгөгдөл",
@@ -44305,6 +44563,12 @@
     "No business module is active for this company yet.": "Энэ компанид одоогоор ямар ч бизнесийн модуль идэвхтэй биш байна.",
     "Avenqo Command": "Avenqo командлал",
     "My Business": "Миний бизнес",
-    "Internal": "Дотоод"
+    "Internal": "Дотоод",
+    "Commercial MRR (global)": "Арилжааны MRR (нийт)",
+    "Commercial invoices (global)": "Арилжааны нэхэмжлэх (нийт)",
+    "Internal payments (ex-revenue)": "Дотоод төлбөр (орлогоос гадна)",
+    "Commercial MRR outside this scope": "Энэ хүрээнээс гадуурх арилжааны MRR",
+    "Internal accounts are not commercial revenue.": "Дотоод дансууд нь арилжааны орлого биш.",
+    "Internal collections (ex-revenue)": "Дотоод орлого төвлөрүүлэлт (орлогоос гадна)"
   }
 }
