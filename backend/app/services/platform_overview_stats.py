@@ -1,6 +1,6 @@
 """Super Admin SaaS overview aggregates.
 
-Commercial Live collections stay isolated from test/demo money. Catalog prices
+Commercial Live collections stay isolated from test/demo/internal money. Catalog prices
 are never multiplied into MRR/ARR. Missing balances stay null; true zeros stay
 zeros; unsourced metrics stay unavailable.
 """
@@ -37,6 +37,7 @@ CompanyScope = Literal["all", "commercial", "test", "demo", "internal"]
 _CLASSIFICATIONS = ("commercial", "test", "demo", "internal", "to_verify")
 _PAID_CREDIT_STATUSES = ("paid", "partially_refunded", "refunded")
 _SCOPES = ("all", "commercial", "test", "demo", "internal")
+_NON_COMMERCIAL_SCOPES = ("test", "demo", "internal")
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -376,6 +377,16 @@ def build_platform_overview(
             "live": defaultdict(int),
             "test_mode": defaultdict(int),
         },
+        "internal": {
+            "subscriptions": defaultdict(int),
+            "credit_sales": defaultdict(int),
+            "credit_refunds": defaultdict(int),
+            "collected": defaultdict(int),
+            "periods": {key: defaultdict(int) for key in starts},
+            "trend": defaultdict(int),
+            "live": defaultdict(int),
+            "test_mode": defaultdict(int),
+        },
     }
     excluded_provenance = {
         "commercial_non_live_invoices": 0,
@@ -425,7 +436,7 @@ def build_platform_overview(
                 excluded_provenance["commercial_non_live_invoices"] += 1
             else:
                 excluded_provenance["commercial_unknown_livemode_invoices"] += 1
-        elif company_class in ("test", "demo"):
+        elif company_class in _NON_COMMERCIAL_SCOPES:
             buckets[company_class]["subscriptions"][currency] += amount
             add_collection(
                 buckets[company_class], currency, amount, row.paid_at, livemode=livemode,
@@ -448,7 +459,7 @@ def build_platform_overview(
                 excluded_provenance["commercial_non_live_credit_purchases"] += 1
             else:
                 excluded_provenance["commercial_unknown_livemode_credit_purchases"] += 1
-        elif company_class in ("test", "demo"):
+        elif company_class in _NON_COMMERCIAL_SCOPES:
             buckets[company_class]["credit_sales"][currency] += amount
             buckets[company_class]["credit_refunds"][currency] += refunded
             add_collection(
@@ -486,7 +497,7 @@ def build_platform_overview(
     if company_scope == "commercial":
         active_bucket = commercial_bucket
         collections_status = commercial_collections_status
-    elif company_scope in ("test", "demo"):
+    elif company_scope in _NON_COMMERCIAL_SCOPES:
         active_bucket = buckets[company_scope]
         cohort = classification_counts[company_scope]
         collected = _currency_totals(active_bucket["collected"])
@@ -535,7 +546,7 @@ def build_platform_overview(
                 for (day, currency), amount in sorted(bucket["trend"].items())
             ],
         }
-        if name in ("test", "demo"):
+        if name in _NON_COMMERCIAL_SCOPES:
             payload["live_collections"] = _currency_totals(bucket["live"])
             payload["test_mode_collections"] = _currency_totals(bucket["test_mode"])
         return payload
@@ -685,6 +696,7 @@ def build_platform_overview(
             "commercial": pack_bucket("commercial"),
             "test": pack_bucket("test"),
             "demo": pack_bucket("demo"),
+            "internal": pack_bucket("internal"),
         },
         "excluded_provenance": excluded_provenance,
         "mrr": recurring["mrr"] if mrr_marker in ("stored", "zero") else [],

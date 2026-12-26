@@ -16,7 +16,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
-import { amountLabel, compactNumber, type CurrencyAmount, type Overview, type Period } from "./platform-types";
+import { amountLabel, compactNumber, metricLabel, type CurrencyAmount, type Overview, type Period } from "./platform-types";
 import { StatisticsPreferencesCard } from "./platform-statistics-preferences";
 import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 
@@ -448,9 +448,10 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
   const connected = data.commercial_data_status === "connected";
   const testCollected = data.collections_by_classification?.test?.collected ?? [];
   const demoCollected = data.collections_by_classification?.demo?.collected ?? [];
+  const internalCollected = data.collections_by_classification?.internal;
   return (
     <div className="space-y-6">
-      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion. Les paiements test/démo sont listés à part.", "Stripe Live collections from companies classified commercial, per currency. No conversion. Test/demo payments are listed separately.")} badge={<ReadOnlyBadge t={t} />} />
+      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion. Les paiements test/démo/internes sont listés à part.", "Stripe Live collections from companies classified commercial, per currency. No conversion. Test/demo/internal payments are listed separately.")} badge={<ReadOnlyBadge t={t} />} />
       {!connected && <Unavailable title={t("Aucune entreprise commerciale classée", "No classified commercial company")} body={t("Sans cohorte commerciale, le revenu reste indisponible (pas un zéro inventé).", "Without a commercial cohort, revenue stays unavailable (not an invented zero).")} />}
       <section className={surface}>
         <h2 className="font-semibold">{t("Encaissements commerciaux par période", "Commercial collections by period")}</h2>
@@ -472,6 +473,7 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Packs de crédits", "Credit packs")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={connected ? t("Zéro vérifié", "Verified zero") : "—"} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements test (hors revenu)", "Test payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={testCollected} locale={locale} empty={t("Aucun / indisponible", "None / unavailable")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements démo (hors revenu)", "Demo payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={demoCollected} locale={locale} empty={t("Aucun / indisponible", "None / unavailable")} /></div></article>
+        {internalCollected && <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements internes (hors revenu)", "Internal payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={internalCollected.collected} locale={locale} empty={metricLabel(internalCollected.status, t, t("Aucun", "None"))} /></div></article>}
       </section>
       <section className="grid gap-4 sm:grid-cols-2">
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements d’abonnements", "Subscription refunds")}</p><div className="mt-3"><Unavailable title={t("Non rapprochés", "Not reconciled")} body={t("Présentés séparément une fois rapprochés.", "Shown separately once reconciled.")} /></div></article>

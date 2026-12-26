@@ -28,6 +28,7 @@ VIEW_CLASSES: dict[str, tuple[str, ...]] = {
     "commercial": ("commercial",),
     "test": ("test", "demo"),
     "consolidated": CLASSIFICATIONS,
+    "internal": ("internal",),
 }
 
 VIEW_LABELS: dict[str, dict[str, str]] = {
@@ -42,6 +43,12 @@ VIEW_LABELS: dict[str, dict[str, str]] = {
         "label_en": "Test and demo — not revenue",
         "description_fr": "Entreprises de test et de démonstration. Aucun montant de cette vue n’est un revenu commercial.",
         "description_en": "Test and demo companies. No amount in this view is commercial revenue.",
+    },
+    "internal": {
+        "label_fr": "Interne — hors revenu",
+        "label_en": "Internal — not revenue",
+        "description_fr": "Encaissements des comptes internes, hors revenu commercial.",
+        "description_en": "Internal account collections, excluded from commercial revenue.",
     },
     "consolidated": {
         "label_fr": "Consolidé — toutes les entreprises",
@@ -490,7 +497,7 @@ def build_statistics(
 ) -> dict[str, Any]:
     month_keys = _month_keys(current)
     views: dict[str, Any] = {}
-    for key in STATISTICS_VIEWS:
+    for key in (*STATISTICS_VIEWS, "internal"):
         classes = VIEW_CLASSES[key]
         scoped = [company for company in companies if company["classification"] in classes]
         money, monthly = _money_views(invoice_facts, credit_facts, classes, month_keys)
@@ -522,6 +529,7 @@ def build_statistics(
         "schema": "platform_statistics_v2",
         "months": month_keys,
         "revenue_rule": "classification=commercial AND stripe_livemode=true",
+        "internal_view": views.pop("internal"),
         "views": views,
         "recurring": commercial_recurring(companies, invoice_facts),
         "historical_revenue": historical_revenue(invoice_facts, credit_facts, current),

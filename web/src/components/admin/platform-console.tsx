@@ -725,12 +725,15 @@ function Dashboard({
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const commercialCount = data.company_classifications.commercial ?? 0;
-  const scopedCollections = data.scoped_collections;
+  const internalScope = companyScope === "internal";
+  const scopedCollections = internalScope
+    ? data.collections_by_classification?.internal
+    : data.scoped_collections;
   const selectedRevenue = (scopedCollections?.collected_by_period?.[selectedPeriod]
-    ?? data.collected_by_period[selectedPeriod]
+    ?? (internalScope ? [] : data.collected_by_period[selectedPeriod])
     ?? []);
   const collectionsStatus = scopedCollections?.status
-    ?? data.metric_availability?.commercial_collections
+    ?? (internalScope ? "unavailable" : data.metric_availability?.commercial_collections)
     ?? (data.commercial_data_status === "connected" ? "zero" : "unavailable");
   const collectionsConnected = collectionsStatus === "stored" || collectionsStatus === "zero";
   const periodLabels: Record<Period, string> = {
@@ -752,10 +755,11 @@ function Dashboard({
   const planTotal = planItems.reduce((sum, [, count]) => sum + count, 0);
   const testCollections = data.collections_by_classification?.test;
   const demoCollections = data.collections_by_classification?.demo;
+  const internalCollections = data.collections_by_classification?.internal;
   const aiCreditsLabel = data.ai_credits_used == null
     ? metricLabel(data.ai_credits_status ?? "unavailable", t, "")
     : compactNumber(data.ai_credits_used, locale);
-  const trendSeries = scopedCollections?.revenue_trend ?? data.revenue_trend;
+  const trendSeries = scopedCollections?.revenue_trend ?? (internalScope ? [] : data.revenue_trend);
   const planGradient = planItems.reduce((state, [, count], index) => {
     const start = state.offset;
     const end = start + (planTotal ? count / planTotal * 100 : 0);
@@ -889,8 +893,8 @@ function Dashboard({
         })}
         <p className="w-full px-1 pt-1 text-[11px] leading-5 text-slate-500">
           {t(
-            "Les encaissements commerciaux Live restent séparés des paiements test/démo. Aucune transaction fictive n’est créée.",
-            "Commercial Live collections stay separate from test/demo payments. No fictional transaction is created.",
+            "Les encaissements commerciaux Live restent séparés des paiements test/démo/internes. Aucune transaction fictive n’est créée.",
+            "Commercial Live collections stay separate from test/demo/internal payments. No fictional transaction is created.",
           )}
         </p>
       </section>
@@ -921,7 +925,9 @@ function Dashboard({
             <div>
               <h2 className="font-semibold">{t("Encaissements vérifiés par période", "Verified collections by period")}</h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {companyScope === "test" || companyScope === "demo"
+                {internalScope
+                  ? t("Paiements des comptes internes, hors revenu commercial", "Internal account payments, excluded from commercial revenue")
+                  : companyScope === "test" || companyScope === "demo"
                   ? t("Paiements des entreprises classées test/démo, séparés du revenu commercial", "Payments from companies classified test/demo, separate from commercial revenue")
                   : t("Stripe Live uniquement · classés commerciaux · devises non converties", "Stripe Live only · classified commercial · currencies not converted")}
               </p>
@@ -954,7 +960,7 @@ function Dashboard({
             <SmallMetric label={t("ARR", "ARR")} value={t("Indisponible", "Unavailable")} />
             <SmallMetric label={t("Coûts d’infrastructure", "Infrastructure costs")} value={t("Indisponible", "Unavailable")} />
           </div>
-          {(testCollections || demoCollections) && (
+          {(testCollections || demoCollections || internalCollections) && (
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <SourceCard
                 label={t("Paiements test (hors revenu)", "Test payments (ex-revenue)")}
@@ -968,6 +974,7 @@ function Dashboard({
                 emptyLabel={metricLabel(demoCollections?.status, t, t("Aucun", "None"))}
                 locale={locale}
               />
+              {internalCollections && <SourceCard label={t("Paiements internes (hors revenu)", "Internal payments (ex-revenue)")} values={internalCollections.collected} emptyLabel={metricLabel(internalCollections.status, t, t("Aucun", "None"))} locale={locale} />}
             </div>
           )}
         </article>
@@ -1169,6 +1176,7 @@ function PlatformCommandPanel({
             <MetricCard title={t("Commercial", "Commercial")} value={count(command.company_classifications.commercial)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="cyan" />
             <MetricCard title={t("Démonstration", "Demo")} value={count(command.company_classifications.demo)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="blue" />
             <MetricCard title={t("Test", "Test")} value={count(command.company_classifications.test)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="amber" />
+            {typeof command.company_classifications.internal === "number" && <MetricCard title={t("Interne", "Internal")} value={count(command.company_classifications.internal)} sub={t("Hors revenu commercial", "Excluded from commercial revenue")} icon={<Building2 size={18} />} tone="blue" />}
             <MetricCard title={t("À vérifier", "To verify")} value={count(command.company_classifications.to_verify ?? 0)} sub={`${count(command.companies_count)} ${t("entreprises au total", "companies in total")}`} icon={<AlertCircle size={18} />} tone="violet" />
           </section>
           <section className="grid gap-4 lg:grid-cols-2">

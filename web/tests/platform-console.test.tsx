@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
+import { monthlyMoneySeries } from "@/components/admin/mission-control/mission-model";
+import type { PlatformStatistics } from "@/components/admin/platform-types";
 import { companySectorLabel } from "@/lib/sectors/company-sectors";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
@@ -205,6 +207,28 @@ it("reloads overview when switching commercial and test cohort filters", async (
     expect.anything(),
   ));
   expect(screen.getByRole("button", { name: "Test" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Interne" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/api/v1/platform/overview?company_scope=internal"),
+    expect.anything(),
+  ));
+  expect(screen.getByRole("button", { name: "Interne" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("uses only internal collections in the internal trend and never falls back to test or commercial", () => {
+  const row = (commercial: number, nonCommercial: number) => ({
+    month: "2026-12", currency: "CAD", revenue_commercial_live: commercial,
+    revenue_subscriptions: commercial, revenue_credit_packs: 0,
+    cashed_live_non_commercial: nonCommercial, stripe_test_mode: 0, unknown_mode: 0,
+  });
+  const stats = {
+    months: ["2026-12"],
+    views: { commercial: { monthly: [row(4999, 0)] }, test: { monthly: [row(0, 2500)] } },
+    internal_view: { companies: { total: 1 }, monthly: [row(0, 900)] },
+    recurring: { mrr: [] },
+  } as unknown as PlatformStatistics;
+  expect(monthlyMoneySeries(stats, "internal", 1)).toMatchObject({ revenue: [0], testMode: [900] });
+  expect(monthlyMoneySeries({ ...stats, internal_view: undefined }, "internal", 1)).toBeNull();
 });
 
 it("keeps Mission Control and Platform Management in one Super Admin space", async () => {

@@ -173,9 +173,10 @@ export function RevenuePanel({
   const [tab, setTab] = useState<TrendTab>("revenue");
   const [currencyPick, setCurrencyPick] = useState<string | null>(null);
   const view = statisticsViewFor(scope);
-  const live = view !== "test";
+  const live = view !== "test" && scope !== "internal";
   const withTest = view !== "commercial";
   const currency = money?.currency ?? "CAD";
+  const nonCommercialLabel = scope === "internal" ? t("Paiements internes (hors revenu)", "Internal payments (ex-revenue)") : t("Paiements test", "Test payments");
 
   const revenueSeries: ChartSeries[] = [];
   if (money) {
@@ -184,7 +185,7 @@ export function RevenuePanel({
       revenueSeries.push({ key: "subscriptions", label: t("Abonnements", "Subscriptions"), values: money.subscriptions, color: "#8b5cf6" });
     }
     if (withTest) {
-      revenueSeries.push({ key: "test", label: t("Paiements test", "Test payments"), values: money.testMode, color: "#f5a524", dashed: true });
+      revenueSeries.push({ key: "test", label: nonCommercialLabel, values: money.testMode, color: "#f5a524", dashed: true });
     }
   }
   const paymentSeries: ChartSeries[] = [];
@@ -194,13 +195,13 @@ export function RevenuePanel({
       paymentSeries.push({ key: "packs", label: t("Packs de crédits", "Credit packs"), values: money.creditPacks, color: "#22d3ee" });
     }
     if (withTest) {
-      paymentSeries.push({ key: "test", label: t("Paiements test", "Test payments"), values: money.testMode, color: "#f5a524" });
+      paymentSeries.push({ key: "test", label: nonCommercialLabel, values: money.testMode, color: "#f5a524" });
     }
   }
   const hasRevenue = revenueSeries.some((entry) => entry.values.some((value) => value > 0));
 
   const mrrScope = view === "test" ? "test" : "commercial";
-  const mrrView = metrics.mrr.state === "ready" ? mrrViewFor(metrics.mrr.data, mrrScope) : null;
+  const mrrView = scope !== "internal" && metrics.mrr.state === "ready" ? mrrViewFor(metrics.mrr.data, mrrScope) : null;
   const currencies = mrrCurrenciesOf(mrrView);
   const mrrCurrency = currencyPick && currencies.includes(currencyPick)
     ? currencyPick
@@ -217,14 +218,16 @@ export function RevenuePanel({
     { key: "contraction", label: t("Contraction", "Contraction"), values: points.map((point) => point.contractionMinor), color: "#f5a524" },
     { key: "churn", label: t("Résiliation", "Churn"), values: points.map((point) => point.churnMinor), color: "#ff5d73" },
   ];
-  const mrrEmptyTitle = metrics.mrr.state === "loading"
+  const mrrEmptyTitle = scope === "internal"
+    ? t("MRR commercial hors périmètre", "Commercial MRR outside this scope")
+    : metrics.mrr.state === "loading"
     ? t("Chargement de l’historique MRR…", "Loading MRR history…")
     : mrrView?.status === "zero"
       ? t("Aucune facture récurrente enregistrée sur la période", "No recurring invoice recorded in this period")
       : points.length === 1
         ? t("Historique MRR en cours de constitution", "MRR history is being built")
         : t("Historique MRR non enregistré", "MRR history not recorded");
-  const mrrEmptyBody = t(
+  const mrrEmptyBody = scope === "internal" ? t("Les comptes internes ne sont pas des revenus commerciaux.", "Internal accounts are not commercial revenue.") : t(
     "Le MRR est calculé à partir des abonnements récurrents actifs, jamais à partir des revenus mensuels encaissés. Il apparaît ici dès que deux mois sont enregistrés.",
     "MRR is computed from active recurring subscriptions, never from monthly cash-in revenue. It appears here once two months are recorded.",
   );
@@ -242,7 +245,7 @@ export function RevenuePanel({
   const money$ = (value: number) => moneyCompact(value, currency, locale);
   return (
     <Panel
-      title={t("Évolution des revenus SaaS", "SaaS revenue trend")}
+      title={scope === "internal" ? t("Encaissements internes (hors revenu)", "Internal collections (ex-revenue)") : t("Évolution des revenus SaaS", "SaaS revenue trend")}
       icon={<LineChart className="mc-panel-icon" size={22} />}
       testId="mission-revenue"
       headerExtra={(
