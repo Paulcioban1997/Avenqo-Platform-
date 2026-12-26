@@ -689,8 +689,14 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
         let errCode = "";
         let errDetail = "";
         try {
-          const body = (await ovResp.json()) as { detail?: string | { code?: string; message?: string; module?: string } };
-          if (typeof body?.detail === "object" && body.detail !== null) {
+          const body = (await ovResp.json()) as {
+            detail?: string | { code?: string; message?: string; module?: string };
+            error?: { code?: string; message?: string; details?: { module?: string } };
+          };
+          if (body?.error && typeof body.error === "object") {
+            errCode = String(body.error.code || "");
+            errDetail = String(body.error.message || "");
+          } else if (typeof body?.detail === "object" && body.detail !== null) {
             errCode = String(body.detail.code || "");
             errDetail = String(body.detail.message || "");
           } else if (typeof body?.detail === "string") {
