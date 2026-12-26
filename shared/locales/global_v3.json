@@ -1003,7 +1003,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
     "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
     "Avenqo Command": "Commandement Avenqo",
-    "My Business": "Mon activité"
+    "My Business": "Mon activité",
+    "Internal": "Interne"
   },
   "en": {
     "Global Data": "Global Data",
@@ -2009,7 +2010,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "No responsibility has been assigned yet. Ask your manager.",
     "No business module is active for this company yet.": "No business module is active for this company yet.",
     "Avenqo Command": "Avenqo Command",
-    "My Business": "My Business"
+    "My Business": "My Business",
+    "Internal": "Internal"
   },
   "es": {
     "Global Data": "Datos globales",
@@ -3015,7 +3017,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Todavía no hay ninguna responsabilidad asignada. Pídasela a su responsable.",
     "No business module is active for this company yet.": "Todavía no hay ningún módulo de negocio activo para esta empresa.",
     "Avenqo Command": "Mando Avenqo",
-    "My Business": "Mi negocio"
+    "My Business": "Mi negocio",
+    "Internal": "Interno"
   },
   "pt": {
     "Global Data": "Dados globais",
@@ -4021,7 +4024,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Ainda não foi atribuída nenhuma responsabilidade. Pergunte ao seu gerente.",
     "No business module is active for this company yet.": "Ainda não há nenhum módulo de negócios ativo para esta empresa.",
     "Avenqo Command": "Comando Avenqo",
-    "My Business": "Meu negócio"
+    "My Business": "Meu negócio",
+    "Internal": "Interno"
   },
   "fr-FR": {
     "Global Data": "Données globales",
@@ -5027,7 +5031,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
     "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
     "Avenqo Command": "Commandement Avenqo",
-    "My Business": "Mon activité"
+    "My Business": "Mon activité",
+    "Internal": "Interne"
   },
   "en-GB": {
     "Global Data": "Global Data",
@@ -6033,7 +6038,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "No responsibility has been assigned yet. Ask your manager.",
     "No business module is active for this company yet.": "No business module is active for this company yet.",
     "Avenqo Command": "Avenqo Command",
-    "My Business": "My Business"
+    "My Business": "My Business",
+    "Internal": "Internal"
   },
   "ro": {
     "Global Data": "Date globale",
@@ -7039,7 +7045,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Nu a fost atribuită încă nicio responsabilitate. Întrebați-vă managerul.",
     "No business module is active for this company yet.": "Nu există încă niciun modul de afaceri activ pentru această companie.",
     "Avenqo Command": "Comandă Avenqo",
-    "My Business": "Activitatea mea"
+    "My Business": "Activitatea mea",
+    "Internal": "Intern"
   },
   "de": {
     "Global Data": "Globale Daten",
@@ -8045,7 +8052,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Es wurde noch keine Verantwortung zugewiesen. Fragen Sie Ihren Manager.",
     "No business module is active for this company yet.": "Für dieses Unternehmen ist noch kein Geschäftsmodul aktiv.",
     "Avenqo Command": "Avenqo-Kommando",
-    "My Business": "Mein Geschäft"
+    "My Business": "Mein Geschäft",
+    "Internal": "Intern"
   },
   "it": {
     "Global Data": "Dati globali",
@@ -9051,7 +9059,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Non è stata ancora assegnata alcuna responsabilità. Chiedi al tuo manager.",
     "No business module is active for this company yet.": "Non è ancora attivo alcun modulo aziendale per questa società.",
     "Avenqo Command": "Comando Avenqo",
-    "My Business": "La mia attività"
+    "My Business": "La mia attività",
+    "Internal": "Interno"
   },
   "nl": {
     "Global Data": "Globale gegevens",
@@ -10057,7 +10066,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Er is nog geen verantwoordelijkheid toegewezen. Vraag het aan je manager.",
     "No business module is active for this company yet.": "Er is nog geen bedrijfsmodule actief voor dit bedrijf.",
     "Avenqo Command": "Avenqo-commando",
-    "My Business": "Mijn bedrijf"
+    "My Business": "Mijn bedrijf",
+    "Internal": "Intern"
   },
   "pl": {
     "Global Data": "Dane globalne",
@@ -11063,7 +11073,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Nie przypisano jeszcze żadnej odpowiedzialności. Zapytaj swojego menedżera.",
     "No business module is active for this company yet.": "W tej firmie nie jest jeszcze aktywny żaden moduł biznesowy.",
     "Avenqo Command": "Dowództwo Avenqo",
-    "My Business": "Moja działalność"
+    "My Business": "Moja działalność",
+    "Internal": "Wewnętrzny"
   },
   "ru": {
     "Global Data": "Глобальные данные",
@@ -12069,7 +12080,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Ответственность еще не назначена. Обратитесь к своему менеджеру.",
     "No business module is active for this company yet.": "Для этой компании еще не активирован ни один бизнес-модуль.",
     "Avenqo Command": "Командование Avenqo",
-    "My Business": "Мой бизнес"
+    "My Business": "Мой бизнес",
+    "Internal": "Внутренний"
   },
   "uk": {
     "Global Data": "Глобальні дані",
@@ -13075,7 +13087,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Відповідальність ще не призначено. Запитайте свого менеджера.",
     "No business module is active for this company yet.": "Для цієї компанії ще не активовано жодного бізнес-модуля.",
     "Avenqo Command": "Командування Avenqo",
-    "My Business": "Мій бізнес"
+    "My Business": "Мій бізнес",
+    "Internal": "Внутрішній"
   },
   "el": {
     "Global Data": "Καθολικά δεδομένα",
@@ -14081,7 +14094,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Δεν έχει ανατεθεί ακόμη καμία ευθύνη. Ρωτήστε τον/την προϊστάμενό σας.",
     "No business module is active for this company yet.": "Δεν υπάρχει ακόμη ενεργή επιχειρηματική ενότητα για αυτήν την εταιρεία.",
     "Avenqo Command": "Διοίκηση Avenqo",
-    "My Business": "Η επιχείρησή μου"
+    "My Business": "Η επιχείρησή μου",
+    "Internal": "Εσωτερικό"
   },
   "sv": {
     "Global Data": "Globala data",
@@ -15087,7 +15101,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Inget ansvar har tilldelats ännu. Fråga din chef.",
     "No business module is active for this company yet.": "Ingen affärsmodul är ännu aktiv för det här företaget.",
     "Avenqo Command": "Avenqo-ledning",
-    "My Business": "Min verksamhet"
+    "My Business": "Min verksamhet",
+    "Internal": "Internt"
   },
   "tr": {
     "Global Data": "Küresel veriler",
@@ -16093,7 +16108,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Henüz bir sorumluluk atanmadı. Yöneticinize sorun.",
     "No business module is active for this company yet.": "Bu şirket için henüz hiçbir iş modülü etkin değil.",
     "Avenqo Command": "Avenqo Komuta",
-    "My Business": "İşletmem"
+    "My Business": "İşletmem",
+    "Internal": "Dahili"
   },
   "cs": {
     "Global Data": "Globální data",
@@ -17099,7 +17115,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Zatím nebyla přiřazena žádná odpovědnost. Zeptejte se svého manažera.",
     "No business module is active for this company yet.": "Pro tuto společnost zatím není aktivní žádný obchodní modul.",
     "Avenqo Command": "Velení Avenqo",
-    "My Business": "Moje podnikání"
+    "My Business": "Moje podnikání",
+    "Internal": "Interní"
   },
   "ka": {
     "Global Data": "გლობალური მონაცემები",
@@ -18105,7 +18122,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "პასუხისმგებლობა ჯერ არავის დაეკისრა. ჰკითხეთ თქვენს მენეჯერს.",
     "No business module is active for this company yet.": "ამ კომპანიისთვის ჯერ არცერთი ბიზნესმოდული არ არის აქტიური.",
     "Avenqo Command": "Avenqo მართვა",
-    "My Business": "ჩემი ბიზნესი"
+    "My Business": "ჩემი ბიზნესი",
+    "Internal": "შიდა"
   },
   "hy": {
     "Global Data": "Գլոբալ տվյալներ",
@@ -19111,7 +19129,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Դեռևս որևէ պատասխանատվություն չի վերագրվել։ Հարցրեք ձեր կառավարչին։",
     "No business module is active for this company yet.": "Այս ընկերության համար դեռևս որևէ բիզնես մոդուլ ակտիվ չէ։",
     "Avenqo Command": "Avenqo հրամանատարություն",
-    "My Business": "Իմ բիզնեսը"
+    "My Business": "Իմ բիզնեսը",
+    "Internal": "Ներքին"
   },
   "ar": {
     "Global Data": "البيانات العالمية",
@@ -20117,7 +20136,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "لم يتم تعيين أي مسؤولية بعد. اسأل مديرك.",
     "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
     "Avenqo Command": "قيادة أفينقو",
-    "My Business": "نشاطي التجاري"
+    "My Business": "نشاطي التجاري",
+    "Internal": "داخلي"
   },
   "ar-EG": {
     "Global Data": "البيانات العالمية",
@@ -21123,7 +21143,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "لم يتم تعيين أي مسؤولية بعد. اسأل مديرك.",
     "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
     "Avenqo Command": "قيادة أفينقو",
-    "My Business": "نشاطي التجاري"
+    "My Business": "نشاطي التجاري",
+    "Internal": "داخلي"
   },
   "he": {
     "Global Data": "נתונים גלובליים",
@@ -22129,7 +22150,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "עדיין לא הוקצתה אחריות. יש לפנות למנהל/ת שלכם.",
     "No business module is active for this company yet.": "עדיין אין מודול עסקי פעיל עבור חברה זו.",
     "Avenqo Command": "פיקוד Avenqo",
-    "My Business": "העסק שלי"
+    "My Business": "העסק שלי",
+    "Internal": "פנימי"
   },
   "fa": {
     "Global Data": "داده های جهانی",
@@ -23135,7 +23157,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "هنوز هیچ مسئولیتی تعیین نشده است. از مدیر خود بپرسید.",
     "No business module is active for this company yet.": "هنوز هیچ ماژول تجاری برای این شرکت فعال نیست.",
     "Avenqo Command": "فرماندهی Avenqo",
-    "My Business": "کسب‌وکار من"
+    "My Business": "کسب‌وکار من",
+    "Internal": "داخلی"
   },
   "sw": {
     "Global Data": "Data za kimataifa",
@@ -24141,7 +24164,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Hakuna jukumu lililokabidhiwa bado. Muulize msimamizi wako.",
     "No business module is active for this company yet.": "Bado hakuna moduli ya biashara iliyoamilishwa kwa ajili ya kampuni hii.",
     "Avenqo Command": "Amri ya Avenqo",
-    "My Business": "Biashara Yangu"
+    "My Business": "Biashara Yangu",
+    "Internal": "Ya ndani"
   },
   "am": {
     "Global Data": "ዓለም አቀፍ ውሂብ",
@@ -25147,7 +25171,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "እስካሁን ምንም ዓይነት ኃላፊነት አልተሰጠም። አስተዳዳሪዎን ይጠይቁ።",
     "No business module is active for this company yet.": "ለዚህ ኩባንያ ገና ምንም የንግድ ሞጁል ገባሪ አይደለም።",
     "Avenqo Command": "የAvenqo ትዕዛዝ",
-    "My Business": "የእኔ ንግድ"
+    "My Business": "የእኔ ንግድ",
+    "Internal": "ውስጣዊ"
   },
   "af": {
     "Global Data": "Globale data",
@@ -26153,7 +26178,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Geen verantwoordelikheid is nog toegewys nie. Vra jou bestuurder.",
     "No business module is active for this company yet.": "Geen besigheidsmodule is nog vir hierdie maatskappy aktief nie.",
     "Avenqo Command": "Avenqo-bevel",
-    "My Business": "My besigheid"
+    "My Business": "My besigheid",
+    "Internal": "Intern"
   },
   "ha": {
     "Global Data": "Bayanan duniya",
@@ -27159,7 +27185,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Ba a ba da wani nauyi ba tukuna. Ka tambayi manajan ka.",
     "No business module is active for this company yet.": "Babu wani tsarin kasuwanci da yake aiki ga wannan kamfanin tukuna.",
     "Avenqo Command": "Umarnin Avenqo",
-    "My Business": "Kasuwancina"
+    "My Business": "Kasuwancina",
+    "Internal": "Na ciki"
   },
   "zh": {
     "Global Data": "全球数据",
@@ -28165,7 +28192,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "尚未分配任何职责。请咨询您的经理。",
     "No business module is active for this company yet.": "此公司尚无处于活动状态的业务模块。",
     "Avenqo Command": "Avenqo 指挥",
-    "My Business": "我的业务"
+    "My Business": "我的业务",
+    "Internal": "内部"
   },
   "ja": {
     "Global Data": "グローバルデータ",
@@ -29171,7 +29199,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "まだ責任が割り当てられていません。マネージャーに確認してください。",
     "No business module is active for this company yet.": "この会社ではまだどのビジネスモジュールも有効になっていません。",
     "Avenqo Command": "Avenqo コマンド",
-    "My Business": "マイビジネス"
+    "My Business": "マイビジネス",
+    "Internal": "内部"
   },
   "ko": {
     "Global Data": "글로벌 데이터",
@@ -30177,7 +30206,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "아직 책임이 할당되지 않았습니다. 관리자에게 문의하세요.",
     "No business module is active for this company yet.": "이 회사에 대해 아직 활성화된 비즈니스 모듈이 없습니다.",
     "Avenqo Command": "Avenqo 지휘",
-    "My Business": "내 비즈니스"
+    "My Business": "내 비즈니스",
+    "Internal": "내부"
   },
   "hi": {
     "Global Data": "वैश्विक डेटा",
@@ -31183,7 +31213,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "अभी तक कोई ज़िम्मेदारी असाइन नहीं की गई है। अपने मैनेजर से पूछें।",
     "No business module is active for this company yet.": "इस कंपनी के लिए अभी तक कोई भी बिज़नेस मॉड्यूल ऐक्टिव नहीं है।",
     "Avenqo Command": "एवेन्को कमान",
-    "My Business": "मेरा व्यवसाय"
+    "My Business": "मेरा व्यवसाय",
+    "Internal": "आंतरिक"
   },
   "bn": {
     "Global Data": "বৈশ্বিক ডেটা",
@@ -32189,7 +32220,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "এখনও কোনও দায়িত্ব দেওয়া হয়নি। আপনার ম্যানেজারকে জিজ্ঞাসা করুন।",
     "No business module is active for this company yet.": "এই কোম্পানির জন্য এখনও কোনও ব্যবসায়িক মডিউল সক্রিয় নেই।",
     "Avenqo Command": "অ্যাভেঙ্কো কমান্ড",
-    "My Business": "আমার ব্যবসা"
+    "My Business": "আমার ব্যবসা",
+    "Internal": "অভ্যন্তরীণ"
   },
   "ur": {
     "Global Data": "عالمی ڈیٹا",
@@ -33195,7 +33227,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "ابھی تک کوئی ذمہ داری تفویض نہیں کی گئی ہے۔ اپنے مینیجر سے پوچھیں۔",
     "No business module is active for this company yet.": "اس کمپنی کے لیے ابھی تک کوئی کاروباری ماڈیول فعال نہیں ہے۔",
     "Avenqo Command": "ایوینقو کمانڈ",
-    "My Business": "میرا کاروبار"
+    "My Business": "میرا کاروبار",
+    "Internal": "اندرونی"
   },
   "ta": {
     "Global Data": "உலகளாவிய தரவு",
@@ -34201,7 +34234,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "இதுவரை எந்தப் பொறுப்பும் ஒதுக்கப்படவில்லை. உங்கள் மேலாளரிடம் கேளுங்கள்.",
     "No business module is active for this company yet.": "இந்த நிறுவனத்திற்கு இன்னும் எந்த வணிகத் தொகுதியும் செயலில் இல்லை.",
     "Avenqo Command": "அவென்கோ கட்டளை",
-    "My Business": "எனது வணிகம்"
+    "My Business": "எனது வணிகம்",
+    "Internal": "உள்"
   },
   "pa": {
     "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
@@ -35207,7 +35241,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "ਅਜੇ ਤੱਕ ਕੋਈ ਜ਼ਿੰਮੇਵਾਰੀ ਸੌਂਪੀ ਨਹੀਂ ਗਈ ਹੈ। ਆਪਣੇ ਮੈਨੇਜਰ ਨੂੰ ਪੁੱਛੋ।",
     "No business module is active for this company yet.": "ਇਸ ਕੰਪਨੀ ਲਈ ਅਜੇ ਕੋਈ ਕਾਰੋਬਾਰੀ ਮੋਡੀਊਲ ਕਿਰਿਆਸ਼ੀਲ ਨਹੀਂ ਹੈ।",
     "Avenqo Command": "ਐਵੈਂਕੋ ਕਮਾਂਡ",
-    "My Business": "ਮੇਰਾ ਕਾਰੋਬਾਰ"
+    "My Business": "ਮੇਰਾ ਕਾਰੋਬਾਰ",
+    "Internal": "ਅੰਦਰੂਨੀ"
   },
   "ne": {
     "Global Data": "विश्वव्यापी डेटा",
@@ -36213,7 +36248,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "अहिलेसम्म कुनै जिम्मेवारी तोकिएको छैन । आफ्नो प्रबन्धकलाई सोध्नुहोस् ।",
     "No business module is active for this company yet.": "यस कम्पनीका लागि अहिलेसम्म कुनै पनि व्यवसाय मोड्युल सक्रिय छैन ।",
     "Avenqo Command": "एभेन्को कमान्ड",
-    "My Business": "मेरो व्यवसाय"
+    "My Business": "मेरो व्यवसाय",
+    "Internal": "आन्तरिक"
   },
   "vi": {
     "Global Data": "Dữ liệu toàn cầu",
@@ -37219,7 +37255,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Chưa có trách nhiệm nào được chỉ định. Hãy hỏi người quản lý của bạn.",
     "No business module is active for this company yet.": "Chưa có mô-đun kinh doanh nào đang hoạt động cho công ty này.",
     "Avenqo Command": "Chỉ huy Avenqo",
-    "My Business": "Doanh nghiệp của tôi"
+    "My Business": "Doanh nghiệp của tôi",
+    "Internal": "Nội bộ"
   },
   "th": {
     "Global Data": "ข้อมูลทั่วโลก",
@@ -38225,7 +38262,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "ยังไม่มีการมอบหมายความรับผิดชอบ โปรดสอบถามผู้จัดการของคุณ",
     "No business module is active for this company yet.": "บริษัทยังไม่มีโมดูลธุรกิจที่ใช้งานอยู่",
     "Avenqo Command": "ศูนย์บัญชาการ Avenqo",
-    "My Business": "ธุรกิจของฉัน"
+    "My Business": "ธุรกิจของฉัน",
+    "Internal": "ภายใน"
   },
   "id": {
     "Global Data": "Data global",
@@ -39231,7 +39269,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Belum ada tanggung jawab yang ditetapkan. Tanyakan kepada manajer Anda.",
     "No business module is active for this company yet.": "Belum ada modul bisnis yang aktif untuk perusahaan ini.",
     "Avenqo Command": "Komando Avenqo",
-    "My Business": "Bisnis Saya"
+    "My Business": "Bisnis Saya",
+    "Internal": "Internalis"
   },
   "ms": {
     "Global Data": "Data global",
@@ -40237,7 +40276,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Tiada tanggungjawab yang telah diberikan lagi. Tanya pengurus anda.",
     "No business module is active for this company yet.": "Tiada modul perniagaan yang aktif untuk syarikat ini setakat ini.",
     "Avenqo Command": "Perintah Avenqo",
-    "My Business": "Perniagaan Saya"
+    "My Business": "Perniagaan Saya",
+    "Internal": "Dalaman"
   },
   "tl": {
     "Global Data": "Pandaigdigang datos",
@@ -41243,7 +41283,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "Wala pang nakatalagang responsibilidad. Tanungin ang iyong manager.",
     "No business module is active for this company yet.": "Wala pang aktibong business module para sa kompanyang ito.",
     "Avenqo Command": "Utos ng Avenqo",
-    "My Business": "Aking Negosyo"
+    "My Business": "Aking Negosyo",
+    "Internal": "Panloob"
   },
   "my": {
     "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
@@ -42249,7 +42290,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "တာဝန်ဝတ္တရားကို မသတ်မှတ်ရသေးပါ။ သင့်မန်နေဂျာကို မေးပါ။",
     "No business module is active for this company yet.": "ဤကုမ္ပဏီအတွက် လုပ်ငန်းမော်ဂျူးတစ်ခုမျှ မရှိသေးပါ။",
     "Avenqo Command": "Avenqo ကွပ်ကဲမှု",
-    "My Business": "ကျွန်ုပ်၏လုပ်ငန်း"
+    "My Business": "ကျွန်ုပ်၏လုပ်ငန်း",
+    "Internal": "အတွင်းပိုင်း"
   },
   "km": {
     "Global Data": "ទិន្នន័យសកល",
@@ -43255,7 +43297,8 @@
     "No responsibility has been assigned yet. Ask your manager.": "មិនទាន់មានការចាត់តាំងទំនួលខុសត្រូវណាមួយនៅឡើយទេ។ សូមសាកសួរអ្នកគ្រប់គ្រងរបស់អ្នក។",
     "No business module is active for this company yet.": "មិនទាន់មានម៉ូឌុលអាជីវកម្មណាមួយសកម្មសម្រាប់ក្រុមហ៊ុននេះទេ។",
     "Avenqo Command": "បញ្ជាការ Avenqo",
-    "My Business": "អាជីវកម្មរបស់ខ្ញុំ"
+    "My Business": "អាជីវកម្មរបស់ខ្ញុំ",
+    "Internal": "ផ្ទៃក្នុង"
   },
   "mn": {
     "Global Data": "Глобал өгөгдөл",
@@ -44261,6 +44304,7 @@
     "No responsibility has been assigned yet. Ask your manager.": "Одоогоор хариуцлага хуваарилагдаагүй байна. Менежерээсээ асуугаарай.",
     "No business module is active for this company yet.": "Энэ компанид одоогоор ямар ч бизнесийн модуль идэвхтэй биш байна.",
     "Avenqo Command": "Avenqo командлал",
-    "My Business": "Миний бизнес"
+    "My Business": "Миний бизнес",
+    "Internal": "Дотоод"
   }
 }

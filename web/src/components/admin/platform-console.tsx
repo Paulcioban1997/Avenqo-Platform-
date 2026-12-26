@@ -183,6 +183,7 @@ function isPlatformCommand(payload: unknown): payload is PlatformCommand {
   if (!counts) return false;
   for (const key of ["commercial", "demo", "test", "internal", "to_verify"] as const) {
     const value = counts[key];
+    if (key === "internal" && value === undefined) continue;
     if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return false;
   }
   if (typeof command.active_subscriptions !== "number" || typeof command.active_trials !== "number") return false;
@@ -1168,7 +1169,7 @@ function PlatformCommandPanel({
             <MetricCard title={t("Commercial", "Commercial")} value={count(command.company_classifications.commercial)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="cyan" />
             <MetricCard title={t("Démonstration", "Demo")} value={count(command.company_classifications.demo)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="blue" />
             <MetricCard title={t("Test", "Test")} value={count(command.company_classifications.test)} sub={t("Classification enregistrée", "Stored classification")} icon={<Building2 size={18} />} tone="amber" />
-            <MetricCard title={t("À vérifier", "To verify")} value={count(command.company_classifications.to_verify)} sub={`${count(command.companies_count)} ${t("entreprises au total", "companies in total")}`} icon={<AlertCircle size={18} />} tone="violet" />
+            <MetricCard title={t("À vérifier", "To verify")} value={count(command.company_classifications.to_verify ?? 0)} sub={`${count(command.companies_count)} ${t("entreprises au total", "companies in total")}`} icon={<AlertCircle size={18} />} tone="violet" />
           </section>
           <section className="grid gap-4 lg:grid-cols-2">
             <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/[0.07] dark:bg-[#0b192a]">

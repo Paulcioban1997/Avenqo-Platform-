@@ -233,7 +233,7 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
 it("shows the canonical catalog as read-only and labels the 25000 pack as an add-on", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Facturation SaaS" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   const plans = await within(catalog).findByRole("table", { name: "Forfaits mensuels" });
@@ -272,7 +272,7 @@ it("refuses a catalog that still presents 20000 as the Professional monthly incl
       : overview,
   )));
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Facturation SaaS" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   expect(await within(catalog).findByRole("alert")).toHaveTextContent("ne correspond pas");

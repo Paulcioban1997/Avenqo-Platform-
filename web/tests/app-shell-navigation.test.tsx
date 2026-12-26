@@ -122,7 +122,7 @@ describe("workspace navigation", () => {
     render(<AppShell><p>content</p></AppShell>);
     const nav = screen.getByTestId("mobile-bottom-nav");
     const t = getAppTranslations("fr");
-    for (const label of [t.navigation.dashboard, t.navigation.dataHub, t.shell.copilotButton, t.navigation.connections, t.shell.workspace]) {
+    for (const label of [t.navigation.dashboard, "Documents", t.shell.copilotButton, "Réseaux", t.shell.workspace]) {
       const text = within(nav).getByText(label);
       expect(text.className).toContain("line-clamp-2");
       expect(text.className).not.toContain("truncate");
