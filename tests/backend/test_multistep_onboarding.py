@@ -234,7 +234,12 @@ def test_asset_upload_security(multistep_env):
         files={"file": ("logo.png", png_data, "image/png")},
     )
     assert res_valid.status_code == 200, res_valid.text
-    assert res_valid.json()["asset_url"].startswith("data:image/png;base64,")
+    png_url = res_valid.json()["asset_url"]
+    assert png_url.startswith("/api/v1/onboarding/company-logo?v=")
+    assert len(png_url) < 500
+    get_png = client.get(png_url, headers=headers)
+    assert get_png.status_code == 200
+    assert get_png.headers["content-type"].startswith("image/png")
 
     jpeg_buf = io.BytesIO()
     Image.new("RGB", (1, 1), (0, 120, 255)).save(jpeg_buf, format="JPEG")
@@ -245,7 +250,17 @@ def test_asset_upload_security(multistep_env):
         files={"file": ("logo.jpg", jpeg_data, "image/jpeg")},
     )
     assert res_jpeg.status_code == 200, res_jpeg.text
-    assert res_jpeg.json()["asset_url"].startswith("data:image/jpeg;base64,")
+    jpg_url = res_jpeg.json()["asset_url"]
+    assert jpg_url.startswith("/api/v1/onboarding/company-logo?v=")
+    assert len(jpg_url) < 500
+    get_jpg = client.get(jpg_url, headers=headers)
+    assert get_jpg.status_code == 200
+    assert get_jpg.headers["content-type"].startswith("image/jpeg")
+
+    # Suppression propre du logo
+    del_res = client.delete("/api/v1/onboarding/company-logo", headers=headers)
+    assert del_res.status_code == 200
+    assert client.get("/api/v1/onboarding/company-logo", headers=headers).status_code == 404
 
     # Rejet fichier non image
     res_invalid = client.post(
