@@ -10,9 +10,9 @@ Provides:
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from backend.app.core.security import hash_token
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -250,10 +250,10 @@ def create_collaborator_invitation(
     # STRICT: Only explicitly owner-approved permissions are persisted!
     approved_grants = _sanitize_grants(payload.approved_permissions)
     raw_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = hash_token(raw_token)
     raw_code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
     code_salt = secrets.token_hex(8)
-    code_hash = hashlib.sha256(f"{code_salt}:{raw_code}".encode("utf-8")).hexdigest()
+    code_hash = hash_token(f"{raw_code}:{code_salt}")
 
     now = datetime.now(timezone.utc)
     inv = EmployeeInvitation(

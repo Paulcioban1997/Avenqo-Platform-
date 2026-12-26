@@ -35,7 +35,7 @@ R0104 = "0104_company_sector_profile"
 R0105 = "0105_user_ui_preferences"
 R0106 = "0106_platform_self_ui_preferences"
 R0107 = "0107_users_platform_self_row_rls"
-R_HEAD = "0130_phase91_platform_ceo_rpcs_and_test_webhook_rls"
+R_HEAD = "0131_phase91_invitation_resolver_rpc"
 
 _COMPANY = text(
     "INSERT INTO companies (id, name, slug, email, billing_email, country, timezone, business_hours, industry, "

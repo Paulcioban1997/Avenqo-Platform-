@@ -740,6 +740,19 @@ class WorkspaceService:
         consume_failure: bool,
     ) -> EmployeeInvitation:
         now = datetime.now(timezone.utc)
+        if self._session.get_bind().dialect.name == "postgresql":
+            from sqlalchemy import text as sa_text
+            from backend.app.services.tenant_rls import apply_tenant_rls
+
+            lookup_hash = hash_token(token) if token else None
+            lookup_email = email.strip().lower() if email else None
+            resolved_cid = self._session.execute(
+                sa_text("SELECT public.avenqo_resolve_invitation_company_id(:th, :em)"),
+                {"th": lookup_hash, "em": lookup_email},
+            ).scalar()
+            if resolved_cid is not None:
+                cid_uuid = resolved_cid if isinstance(resolved_cid, UUID) else UUID(str(resolved_cid))
+                apply_tenant_rls(self._session, cid_uuid)
         if code and email:
             normalized_email = email.strip().lower()
             rows = list(
