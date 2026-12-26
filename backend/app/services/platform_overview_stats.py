@@ -613,9 +613,19 @@ def build_platform_overview(
             text("SELECT public.avenqo_platform_ai_financial_summary(30)")
         ).scalar_one_or_none()
         if isinstance(raw_ai_summary, dict):
-            total_usd = float(raw_ai_summary.get("total_provider_cost_usd") or 0.0)
-            ai_model_cost_usd_total = total_usd
             by_prov = raw_ai_summary.get("by_provider") or []
+            explicit_total = float(raw_ai_summary.get("total_provider_cost_usd") or 0.0)
+            if explicit_total > 0:
+                total_usd = explicit_total
+            elif isinstance(by_prov, list):
+                total_usd = sum(
+                    float((row or {}).get("provider_cost_usd") or 0.0)
+                    for row in by_prov
+                    if isinstance(row, dict)
+                )
+            else:
+                total_usd = 0.0
+            ai_model_cost_usd_total = total_usd
             if isinstance(by_prov, list):
                 ai_model_cost_credits_30d = sum(
                     int((row or {}).get("credits_charged") or 0) for row in by_prov if isinstance(row, dict)
