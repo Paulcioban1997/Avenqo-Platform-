@@ -51,6 +51,7 @@ export type RetailSubTab =
 export interface RetailIntelligenceViewProps {
   tenantName?: string;
   defaultTab?: RetailSubTab;
+  hideInnerTabs?: boolean;
 }
 
 interface ProductItem {
@@ -185,6 +186,7 @@ function retailFreshnessStatus(status: RetailStatus | null): string {
 export function RetailIntelligenceView({
   tenantName = "",
   defaultTab = "overview",
+  hideInnerTabs = false,
 }: RetailIntelligenceViewProps) {
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
@@ -194,6 +196,11 @@ export function RetailIntelligenceView({
   const connector = company.connectorHub;
 
   const [activeTab, setActiveTab] = useState<RetailSubTab>(defaultTab);
+  useEffect(() => {
+    if (hideInnerTabs) {
+      setActiveTab(defaultTab);
+    }
+  }, [defaultTab, hideInnerTabs]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiRequestError | null>(null);
   const loadRevision = useRef(0);
@@ -531,7 +538,8 @@ export function RetailIntelligenceView({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
-      {/* Header */}
+      {/* Header (hidden when embedded in unified « Mon activité » tabs) */}
+      {!hideInnerTabs && (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">
         <div>
           <div className="flex items-center gap-2">
@@ -664,8 +672,10 @@ export function RetailIntelligenceView({
 
         </div>
       </div>
+      )}
 
-      {/* 8-Tab Subnavigation Bar */}
+      {/* 8-Tab Subnavigation Bar (hidden when embedded in unified « Mon activité » tabs) */}
+      {!hideInnerTabs && (
       <HorizontalScroller>
         <nav className="flex w-max items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08]">
           {navTabs.map((tab) => {
@@ -692,6 +702,7 @@ export function RetailIntelligenceView({
           })}
         </nav>
       </HorizontalScroller>
+      )}
 
       {/* Tab 1: Overview backed by tenant source data */}
       {activeTab === "overview" && (

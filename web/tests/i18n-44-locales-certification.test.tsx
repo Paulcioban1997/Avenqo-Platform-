@@ -151,7 +151,7 @@ describe("Phase 7 Wave 4.1 — 44-language i18n certification", () => {
     for (const v of frValues) {
       expect(frForbidden, `English term leaked in FR UI helper: ${v}`).not.toContain(v);
     }
-    expect(localizeModuleName("retail", "fr")).toBe("Intelligence d'entreprise");
+    expect(localizeModuleName("retail", "fr")).toBe("Mon activité");
     expect(localizeStatus("active", "fr")).toBe("Actif");
     expect(localizeLeaveType("vacation", "fr")).toBe("Congés payés");
     expect(localizeSourceType("dataset", "fr")).toBe("Jeu de données");

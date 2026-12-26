@@ -81,7 +81,7 @@ export function dataModeLabel(locale: string, mode: DataModeName): string {
 export type OfficialSpaceName = "enterprise" | "predictive" | "comparative";
 
 const OFFICIAL_SPACE_COPY: Record<OfficialSpaceName, readonly [string, string]> = {
-  enterprise: ["Intelligence d'entreprise", "Enterprise Intelligence"],
+  enterprise: ["Mon activité", "My Business"],
   predictive: ["Analyses prédictives", "Predictive Analytics"],
   comparative: ["Analyses comparatives", "Comparative Analytics"],
 };

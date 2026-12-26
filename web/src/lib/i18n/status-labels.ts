@@ -107,7 +107,7 @@ const MODULE_CATEGORY_MAP: Record<string, readonly [string, string]> = {
 };
 
 const MODULE_LABEL_MAP: Record<string, readonly [string, string]> = {
-  retail: ["Intelligence d'entreprise", "Enterprise Intelligence"],
+  retail: ["Mon activité", "My Business"],
   crm: ["Relation client (CRM)", "CRM"],
   marketing: ["Marketing", "Marketing"],
   appointments: ["Rendez-vous", "Appointments"],

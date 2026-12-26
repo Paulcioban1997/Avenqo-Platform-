@@ -76,7 +76,8 @@ describe("Enterprise Intelligence i18n consistency (44 locales)", () => {
             if (script) {
               if (!script.test(value)) leaks.push(`${locale}.${key}: "${value}" has no ${base} script`);
             } else if (value === english[key] && !(COGNATES[base] ?? []).includes(value)) {
-              if (value.replace(/Enterprise Intelligence/g, "").trim().length && !isNeutral(value.replace(/Enterprise Intelligence/g, "").trim()) && (COGNATES[base] ?? []).includes(value.replace(/ · Enterprise Intelligence/, ""))) continue;
+              const stripBrand = (text: string) => text.replace(/ · .*/, "").replace(/My Business|Enterprise Intelligence/g, "").trim();
+              if (stripBrand(value).length && !isNeutral(stripBrand(value)) && (COGNATES[base] ?? []).includes(stripBrand(value))) continue;
               leaks.push(`${locale}.${key}: "${value}" is identical to English`);
             }
           }

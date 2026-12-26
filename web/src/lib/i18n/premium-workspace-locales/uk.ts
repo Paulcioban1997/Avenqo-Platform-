@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "Недостатньо кредитів ШІ для цього запиту.",
   assistantSource: "Джерело",
   intelligenceTitle: "Корпоративна аналітика",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "Мій бізнес",
   planLabel: "Тариф {plan}",
   notificationSync: "Синхронізація потребує уваги: {provider}",
   datasetCoverage: "Період джерела: {from} → {to}",

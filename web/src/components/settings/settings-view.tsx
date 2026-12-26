@@ -663,7 +663,7 @@ export function SettingsView() {
                 </span>
               ) : (
                 <span className="text-amber-600 dark:text-amber-400">
-                  {tx("Configurez votre NIP pour accéder à Intelligence d'entreprise et Comptabilité", "Configure PIN for private tools")}
+                  {tx("Configurez votre NIP pour accéder à Mon activité et Comptabilité", "Configure PIN for private tools")}
                 </span>
               )}
             </div>
@@ -867,7 +867,7 @@ export function SettingsView() {
             </div>
 
             <p className="text-xs text-slate-500">
-              {tx("Le NIP vocal à 6 chiffres protège vos données confidentielles (Intelligence d'entreprise, Comptabilité, CRM interne). Une réauthentification web forte est exigée.", "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.")}
+              {tx("Le NIP vocal à 6 chiffres protège vos données confidentielles (Mon activité, Comptabilité, CRM interne). Une réauthentification web forte est exigée.", "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.")}
             </p>
 
             {pinFormError && (

@@ -4,8 +4,8 @@ import { EnterpriseIntelligenceView } from "@/components/enterprise-intelligence
 import { localizedPageMetadata } from "@/lib/i18n/page-metadata";
 
 export async function generateMetadata() {
-  return localizedPageMetadata("Intelligence d'entreprise", "Enterprise Intelligence", {
-    description: "Sector intelligence, forecasts, anomaly detection and AI recommendations from your authorised data.",
+  return localizedPageMetadata("Mon activité", "My Business", {
+    description: "Adaptive sector intelligence, operational KPIs, anomaly detection and AI recommendations tailored to your business and role.",
     robots: { index: false, follow: false },
   });
 }

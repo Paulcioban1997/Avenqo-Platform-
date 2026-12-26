@@ -35,7 +35,7 @@ export interface CompanySectorProfile {
 }
 
 const MODULE_NAMES: Record<string, { fr: string; en: string }> = {
-  retail: { fr: "Intelligence d'entreprise", en: "Enterprise Intelligence" },
+  retail: { fr: "Mon activité", en: "My Business" },
   crm: { fr: "Relation client (CRM)", en: "CRM" },
   voice: { fr: "Téléphonie & Voix", en: "Voice" },
   accounting: { fr: "Comptabilité", en: "Accounting" },
