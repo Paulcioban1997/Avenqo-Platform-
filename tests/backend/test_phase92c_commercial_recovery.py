@@ -21,12 +21,13 @@ from backend.app.models.platform_company_classification import (
 from backend.app.routers.platform_admin import CompanyClassificationUpdate
 from backend.app.schemas.voice_onboarding import VoiceBusinessProfileRequest
 from backend.app.services.platform_command_view import project_platform_command
-from backend.app.services.tenant_analytics_service import (
-    _PREPARED_CACHE,
-    _cache_get_prepared,
-    _cache_put_prepared,
-    _release_idle_read_tx,
+from backend.app.services.tenant_analytics_service import _release_idle_read_tx
+from backend.app.core.cache import tenant_cache
+from backend.app.services.prepared_dataset_cache import (
+    PREPARED_DATASET_NAMESPACE,
+    get_or_build_prepared_dataset,
 )
+from shared.ai_engine.dataset_ingestion.prepared_dataset import PreparedCompanyDataset
 
 
 def test_company_classification_accepts_internal():
@@ -94,13 +95,31 @@ def test_release_idle_read_tx_preserves_rls_without_reopening_transaction():
     assert session.info["avenqo_rls"] == context
 
 
-def test_prepared_dataset_cache_lru_and_hit():
-    _PREPARED_CACHE.clear()
-    sentinel = object()
-    key = ("c1", "d1", "v1", 9994, "2026-01-01")
-    _cache_put_prepared(key, sentinel)  # type: ignore[arg-type]
-    assert _cache_get_prepared(key) is sentinel
-    _PREPARED_CACHE.clear()
+def test_prepared_dataset_cache_hit_and_tenant_invalidation():
+    from uuid import uuid4
+
+    company_id, dataset_id = uuid4(), uuid4()
+    first = MagicMock(spec=PreparedCompanyDataset)
+    second = MagicMock(spec=PreparedCompanyDataset)
+    for prepared in (first, second):
+        prepared.company_id = company_id
+        prepared.dataset_id = dataset_id
+
+    builder = MagicMock(side_effect=[first, second])
+    kwargs = dict(company_id=company_id, dataset_id=dataset_id, version=1, builder=builder)
+
+    try:
+        assert get_or_build_prepared_dataset(**kwargs) is first
+        assert get_or_build_prepared_dataset(**kwargs) is first
+        builder.assert_called_once()
+
+        # The ingestion write paths use this invalidation. A read with the
+        # same version must not return a stale second-layer snapshot.
+        tenant_cache.invalidate_tenant(company_id, PREPARED_DATASET_NAMESPACE)
+        assert get_or_build_prepared_dataset(**kwargs) is second
+        assert builder.call_count == 2
+    finally:
+        tenant_cache.invalidate_tenant(company_id, PREPARED_DATASET_NAMESPACE)
 
 
 def test_voice_opening_hours_sanitizes_extra_crm_fields():

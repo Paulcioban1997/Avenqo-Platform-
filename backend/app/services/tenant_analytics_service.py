@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import logging
-import threading
-import time
-from collections import OrderedDict
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
@@ -49,10 +46,6 @@ _ADDITIVE_FIELDS = frozenset(
 # Large imports must never be fully reconstructed inside an API request. For
 # business analytics we read fixed-size summaries prepared by a background worker.
 _DASHBOARD_MAX_PREPARED_ROWS = 50_000
-_PREPARED_CACHE_MAX_ENTRIES = 24
-_PREPARED_CACHE_TTL_SECONDS = 120.0
-_PREPARED_CACHE_LOCK = threading.Lock()
-_PREPARED_CACHE: OrderedDict[tuple[object, ...], tuple[float, PreparedCompanyDataset]] = OrderedDict()
 _log = logging.getLogger(__name__)
 
 
@@ -71,29 +64,6 @@ def _release_idle_read_tx(session: Session, company_id: UUID) -> None:
     except Exception:
         # Never swallow a real DB error in subsequent queries; just avoid breaking read cache.
         _log.debug("idle_read_tx_release_skipped company_id=%s", company_id, exc_info=True)
-
-
-def _cache_get_prepared(key: tuple[object, ...]) -> PreparedCompanyDataset | None:
-    now = time.monotonic()
-    with _PREPARED_CACHE_LOCK:
-        entry = _PREPARED_CACHE.get(key)
-        if entry is None:
-            return None
-        expires_at, value = entry
-        if now >= expires_at:
-            _PREPARED_CACHE.pop(key, None)
-            return None
-        _PREPARED_CACHE.move_to_end(key)
-        return value
-
-
-def _cache_put_prepared(key: tuple[object, ...], value: PreparedCompanyDataset) -> None:
-    expires_at = time.monotonic() + _PREPARED_CACHE_TTL_SECONDS
-    with _PREPARED_CACHE_LOCK:
-        _PREPARED_CACHE[key] = (expires_at, value)
-        _PREPARED_CACHE.move_to_end(key)
-        while len(_PREPARED_CACHE) > _PREPARED_CACHE_MAX_ENTRIES:
-            _PREPARED_CACHE.popitem(last=False)
 
 
 def _safe_float(value: object | None, default: float = 0.0) -> float:
@@ -716,17 +686,8 @@ class TenantAnalyticsService:
                 else:
                     deferred_dataset_ids.add(dataset.id)
                 continue
-            cache_key = (
-                str(tenant.company_id),
-                str(dataset.id),
-                str(getattr(version, "id", "") or ""),
-                int(row_count or 0),
-                str(getattr(dataset, "uploaded_at", "") or ""),
-            )
-            cached_prep = _cache_get_prepared(cache_key)
-            if cached_prep is not None:
-                result.append(cached_prep)
-                continue
+            # The ingestion service owns the versioned prepared-dataset cache.
+            # Do not cache again here: ingestion invalidates its cache on writes.
             # Release open DB transaction BEFORE reading/parsing heavy CSV/Excel from disk
             # so PostgreSQL's idle_in_transaction_session_timeout never terminates the request.
             _release_idle_read_tx(self._session, tenant.company_id)
@@ -751,7 +712,6 @@ class TenantAnalyticsService:
                         )
                         if hydrated is not None:
                             prep = hydrated
-                _cache_put_prepared(cache_key, prep)
                 result.append(prep)
             except Exception:
                 fallback = self._prepared_from_connector_records(tenant, dataset.id)
