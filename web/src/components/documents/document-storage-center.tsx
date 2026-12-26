@@ -210,7 +210,7 @@ export function DocumentStorageCenter({ initialTab = "all" }: { initialTab?: Hub
     if (ids.length === 0) return;
     setBusy(true);
     try {
-      const endpoint = restore ? "/api/v1/documents-vault/bulk-restore" : "/api/v1/documents-vault/bulk-trash";
+      const endpoint = restore ? "/api/v1/documents-vault/bulk-untrash" : "/api/v1/documents-vault/bulk-trash";
       const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -233,7 +233,7 @@ export function DocumentStorageCenter({ initialTab = "all" }: { initialTab?: Hub
     setBusy(true);
     try {
       const endpoint = doc.item_type === "tenant_document"
-        ? (archived ? "/api/v1/documents-vault/bulk-trash" : "/api/v1/documents-vault/bulk-restore")
+        ? (archived ? "/api/v1/documents-vault/bulk-trash" : "/api/v1/documents-vault/bulk-untrash")
         : `/api/v1/documents-vault/${doc.id}/archive`;
       const res = await apiFetch(endpoint, {
         method: "POST",

@@ -225,8 +225,8 @@ def bulk_trash_documents(
     return {"moved_to_trash": count}
 
 
-@router.post("/bulk-restore")
-def bulk_restore_documents(
+@router.post("/bulk-untrash")
+def bulk_untrash_documents(
     payload: BulkZipRequest,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
@@ -236,8 +236,8 @@ def bulk_restore_documents(
     return {"restored": count}
 
 
-@router.post("/{document_id}/restore")
-def restore_vault_document(
+@router.post("/{document_id}/untrash")
+def untrash_vault_document(
     document_id: UUID,
     identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
