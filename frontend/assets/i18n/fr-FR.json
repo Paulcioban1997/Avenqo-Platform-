@@ -335,7 +335,7 @@
     "avenqoAi": "Avenqo IA",
     "agentComingSoon": "Ce sp??cialiste arrive bient??t.",
     "unsupportedIntent": "Avenqo ne peut pas encore acheminer cette demande vers un sp??cialiste disponible.",
-    "retailNotEntitled": "Intelligence d'entreprise n'est pas inclus dans votre abonnement actuel.",
+    "retailNotEntitled": "Mon activité n'est pas inclus dans votre abonnement actuel.",
     "creditsExhausted": "Vos crédits IA sont épuisés. Ajoutez des crédits pour continuer.",
     "requestUnavailable": "Avenqo n'a pas pu traiter cette demande.",
     "remainingCredits": "Cr??dits IA restants",
@@ -1072,7 +1072,7 @@
     "industry": "Secteur",
     "notProvided": "non renseigné",
     "humanResources": "Ressources humaines",
-    "enterpriseLabel": "Intelligence d'entreprise",
+    "enterpriseLabel": "Mon activité",
     "predictiveLabel": "Analyses prédictives",
     "comparativeLabel": "Analyses comparatives"
   }

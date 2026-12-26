@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "ამ მოთხოვნისთვის AI კრედიტები საკმარისი არ არის.",
   assistantSource: "წყარო",
   intelligenceTitle: "საწარმოს ინტელექტი",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "ჩემი ბიზნესი",
   planLabel: "გეგმა {plan}",
   notificationSync: "სინქრონიზაცია საჭიროებს ყურადღებას: {provider}",
   datasetCoverage: "წყაროს პერიოდი: {from} → {to}",

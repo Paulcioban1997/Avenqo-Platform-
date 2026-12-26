@@ -15,6 +15,8 @@ import {
 import type { EnterpriseIntelligenceData } from "@/lib/enterprise-intelligence/types";
 import { fillCount, useEiCopy } from "@/lib/enterprise-intelligence/use-ei-copy";
 import { useEnterpriseIntelligenceData } from "@/lib/enterprise-intelligence/use-enterprise-intelligence-data";
+import { officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { EiCard, EiPlate, EiRoot, EiSkeleton, EiSpark, type EiTone } from "./cosmic-primitives";
 
 export const ENTERPRISE_INTELLIGENCE_PATH = "/enterprise-intelligence";
@@ -178,10 +180,11 @@ function SelfFetchingSummary({ className, href }: { className: string; href: str
 
 function SummaryBody({ data, className, href }: { data: EnterpriseIntelligenceData; className: string; href: string }) {
   const { c } = useEiCopy();
+  const { locale } = useLocale();
   return (
     <EiRoot className={className} data-testid="ei-summary">
       <EiCard
-        title="Enterprise Intelligence"
+        title={officialSpaceLabel(locale, "enterprise")}
         action={
           <Link href={href} className="ei-link no-underline">
             {c.viewFull}

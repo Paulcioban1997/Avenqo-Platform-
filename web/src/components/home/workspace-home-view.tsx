@@ -63,7 +63,7 @@ export function WorkspaceHomeView() {
 
   const quickLinks = [
     { href: "/dashboard", icon: Globe2, title: isFr ? "Tableau de bord Global 3D" : "Global 3D Dashboard", desc: isFr ? "Portée globale, Temps réel et Historique" : "Global scope, Real-time and History" },
-    { href: "/enterprise-intelligence", icon: Sparkles, title: isFr ? "Intelligence d'entreprise" : "Enterprise Intelligence", desc: isFr ? "Produits, ventes, marges et prévisions" : "Products, sales, margins and forecasts" },
+    { href: "/enterprise-intelligence", icon: Sparkles, title: isFr ? "Mon activité" : "My Business", desc: isFr ? "Espace adaptatif selon votre secteur et votre rôle" : "Adaptive workspace tailored to your sector and role" },
     { href: "/accounting", icon: ReceiptText, title: isFr ? "Comptabilité & Ventes" : "Accounting & Sales", desc: isFr ? "Grand Livre unique, Ventes & Reçus, Fiscalité" : "Unified Ledger, Sales & Receipts, Taxes" },
     { href: "/my-day", icon: Compass, title: isFr ? "Ma journée" : "My Day", desc: isFr ? "Horaires, priorités et tâches du jour" : "Schedule, priorities and daily tasks" },
     { href: "/documents-storage", icon: HardDrive, title: isFr ? "Documents & Données" : "Documents & Data", desc: isFr ? "Coffre privé S3, sources CSV et corbeille" : "Private S3 vault, CSV sources and trash" },

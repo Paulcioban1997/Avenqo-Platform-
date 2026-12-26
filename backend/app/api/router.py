@@ -25,6 +25,7 @@ from backend.app.routers.crm import (
 from backend.app.routers.cross_agent import router as cross_agent_router
 from backend.app.routers.dashboard import router as dashboard_router
 from backend.app.routers.proactive_intelligence import router as proactive_intelligence_router
+from backend.app.routers.my_business import router as my_business_router
 from backend.app.routers.kpi_preferences import router as kpi_preferences_router
 from backend.app.routers.theme_preferences import router as theme_preferences_router
 from backend.app.routers.locale_preferences import router as locale_preferences_router
@@ -268,6 +269,11 @@ api_router.include_router(
 )
 api_router.include_router(
 	proactive_intelligence_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	my_business_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )

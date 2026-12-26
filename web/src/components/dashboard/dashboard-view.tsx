@@ -307,11 +307,32 @@ export function DashboardView({
           ? `/api/v1/dashboard?period=custom&date_from=${encodeURIComponent(customFrom)}&date_to=${encodeURIComponent(customTo)}`
           : `/api/v1/dashboard?period=${periodKey}`;
 
-      let res = await apiFetch(query, { headers });
+      const fetchWithTransientRetry = async () => {
+        try {
+          return await apiFetch(query, { headers });
+        } catch (firstErr) {
+          const transient =
+            firstErr instanceof ApiRequestError
+            && (firstErr.category === "timeout"
+              || firstErr.status === 502
+              || firstErr.status === 503
+              || firstErr.status === 504
+              || (firstErr.category === "backend_error" && firstErr.status === undefined));
+          if (!transient) throw firstErr;
+          await new Promise((resolve) => setTimeout(resolve, 650));
+          if (revision !== loadRevision.current) return null;
+          return apiFetch(query, { headers });
+        }
+      };
+
+      let res = await fetchWithTransientRetry();
+      if (!res || revision !== loadRevision.current) return;
       let data = res.ok ? await res.json() : null;
       if (revision !== loadRevision.current) return;
       if (data && !dashboardMatchesSelection(data.source_scope, selectedSource.current)) {
-        res = await apiFetch(query, { headers });
+        const retryRes = await fetchWithTransientRetry();
+        if (!retryRes || revision !== loadRevision.current) return;
+        res = retryRes;
         data = res.ok ? await res.json() : null;
         if (revision !== loadRevision.current) return;
       }

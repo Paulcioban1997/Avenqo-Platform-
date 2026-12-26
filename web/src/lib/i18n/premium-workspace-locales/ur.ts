@@ -98,7 +98,7 @@ const copy: Record<PremiumKey, string> = {
   assistantNoCredits: "اس درخواست کے لیے اے آئی کریڈٹس ناکافی ہیں۔",
   assistantSource: "سورس",
   intelligenceTitle: "ادارہ جاتی ذہانت",
-  intelligenceSection: "Enterprise Intelligence",
+  intelligenceSection: "میرا کاروبار",
   planLabel: "{plan} پلان",
   notificationSync: "سنک پر توجہ درکار ہے: {provider}",
   datasetCoverage: "سورس کی مدت: {from} → {to}",

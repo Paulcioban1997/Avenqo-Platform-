@@ -432,7 +432,7 @@
     "Measurement gaps": "Lacunes de mesure",
     "No measurement gap detected.": "Aucune lacune de mesure détectée.",
     "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période.",
-    "Enterprise Intelligence": "Intelligence d'entreprise",
+    "Enterprise Intelligence": "Mon activité",
     "Predictive Analytics": "Analyses prédictives",
     "Comparative Analytics": "Analyses comparatives",
     "Sites": "Sites",
@@ -931,7 +931,7 @@
     "Your Voice PIN": "Votre NIP Vocal",
     "Temporarily locked (max attempts)": "Compte temporairement verrouillé (tentatives max)",
     "Ready for voice calls": "Prêt pour les appels vocaux",
-    "Configure PIN for private tools": "Configurez votre NIP pour accéder à Intelligence d'entreprise et Comptabilité",
+    "Configure PIN for private tools": "Configurez votre NIP pour accéder à Mon activité et Comptabilité",
     "Linked Phone": "Numéro lié",
     "Secure caller identity match": "Reconnaissance d'appel sécurisée",
     "Active Phone Sessions": "Sessions Téléphoniques",
@@ -953,7 +953,7 @@
     "PIN secret strictly redacted": "Secret NIP strictement masqué et non conservé",
     "Change your Voice PIN": "Modifier votre NIP Vocal",
     "Create your Voice PIN": "Créer votre NIP Vocal",
-    "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.": "Le NIP vocal à 6 chiffres protège vos données confidentielles (Intelligence d'entreprise, Comptabilité, CRM interne). Une réauthentification web forte est exigée.",
+    "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.": "Le NIP vocal à 6 chiffres protège vos données confidentielles (Mon activité, Comptabilité, CRM interne). Une réauthentification web forte est exigée.",
     "New Voice PIN (6 digits)": "Nouveau NIP Vocal (6 chiffres)",
     "Confirm PIN": "Confirmer le NIP",
     "Current account password (Strong re-auth)": "Mot de passe actuel du compte (Réauthentification forte)",
@@ -1002,7 +1002,8 @@
     "deadline(s) today.": "échéance(s) aujourd'hui.",
     "No responsibility has been assigned yet. Ask your manager.": "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
     "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
-    "Avenqo Command": "Commandement Avenqo"
+    "Avenqo Command": "Commandement Avenqo",
+    "My Business": "Mon activité"
   },
   "en": {
     "Global Data": "Global Data",
@@ -1437,7 +1438,7 @@
     "Measurement gaps": "Measurement gaps",
     "No measurement gap detected.": "No measurement gap detected.",
     "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period.",
-    "Enterprise Intelligence": "Enterprise Intelligence",
+    "Enterprise Intelligence": "My Business",
     "Predictive Analytics": "Predictive Analytics",
     "Comparative Analytics": "Comparative Analytics",
     "Sites": "Sites",
@@ -2007,7 +2008,8 @@
     "deadline(s) today.": "deadline(s) today.",
     "No responsibility has been assigned yet. Ask your manager.": "No responsibility has been assigned yet. Ask your manager.",
     "No business module is active for this company yet.": "No business module is active for this company yet.",
-    "Avenqo Command": "Avenqo Command"
+    "Avenqo Command": "Avenqo Command",
+    "My Business": "My Business"
   },
   "es": {
     "Global Data": "Datos globales",
@@ -2442,7 +2444,7 @@
     "Measurement gaps": "Lagunas de medición",
     "No measurement gap detected.": "No se detectó ninguna laguna de medición.",
     "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: la disponibilidad solo refleja una parte del período.",
-    "Enterprise Intelligence": "Inteligencia empresarial",
+    "Enterprise Intelligence": "Mi negocio",
     "Predictive Analytics": "Análisis predictivos",
     "Comparative Analytics": "Análisis comparativos",
     "Sites": "Sitios",
@@ -3012,7 +3014,8 @@
     "deadline(s) today.": "vencimiento(s) hoy.",
     "No responsibility has been assigned yet. Ask your manager.": "Todavía no hay ninguna responsabilidad asignada. Pídasela a su responsable.",
     "No business module is active for this company yet.": "Todavía no hay ningún módulo de negocio activo para esta empresa.",
-    "Avenqo Command": "Mando Avenqo"
+    "Avenqo Command": "Mando Avenqo",
+    "My Business": "Mi negocio"
   },
   "pt": {
     "Global Data": "Dados globais",
@@ -3447,7 +3450,7 @@
     "Measurement gaps": "Lacunas de medição",
     "No measurement gap detected.": "Nenhuma lacuna de medição detectada.",
     "Partial coverage: availability only reflects part of the period.": "Cobertura parcial: a disponibilidade reflete apenas parte do período.",
-    "Enterprise Intelligence": "Inteligência empresarial",
+    "Enterprise Intelligence": "Meu negócio",
     "Predictive Analytics": "Análises preditivas",
     "Comparative Analytics": "Análises comparativas",
     "Sites": "Sedes",
@@ -4017,7 +4020,8 @@
     "deadline(s) today.": "prazo(s) hoje.",
     "No responsibility has been assigned yet. Ask your manager.": "Ainda não foi atribuída nenhuma responsabilidade. Pergunte ao seu gerente.",
     "No business module is active for this company yet.": "Ainda não há nenhum módulo de negócios ativo para esta empresa.",
-    "Avenqo Command": "Comando Avenqo"
+    "Avenqo Command": "Comando Avenqo",
+    "My Business": "Meu negócio"
   },
   "fr-FR": {
     "Global Data": "Données globales",
@@ -4452,7 +4456,7 @@
     "Measurement gaps": "Lacunes de mesure",
     "No measurement gap detected.": "Aucune lacune de mesure détectée.",
     "Partial coverage: availability only reflects part of the period.": "Couverture partielle : la disponibilité ne reflète qu’une partie de la période.",
-    "Enterprise Intelligence": "Intelligence d'entreprise",
+    "Enterprise Intelligence": "Mon activité",
     "Predictive Analytics": "Analyses prédictives",
     "Comparative Analytics": "Analyses comparatives",
     "Sites": "Sites",
@@ -4951,7 +4955,7 @@
     "Your Voice PIN": "Votre NIP Vocal",
     "Temporarily locked (max attempts)": "Compte temporairement verrouillé (tentatives max)",
     "Ready for voice calls": "Prêt pour les appels vocaux",
-    "Configure PIN for private tools": "Configurez votre NIP pour accéder à Intelligence d'entreprise et Comptabilité",
+    "Configure PIN for private tools": "Configurez votre NIP pour accéder à Mon activité et Comptabilité",
     "Linked Phone": "Numéro lié",
     "Secure caller identity match": "Reconnaissance d'appel sécurisée",
     "Active Phone Sessions": "Sessions Téléphoniques",
@@ -4973,7 +4977,7 @@
     "PIN secret strictly redacted": "Secret NIP strictement masqué et non conservé",
     "Change your Voice PIN": "Modifier votre NIP Vocal",
     "Create your Voice PIN": "Créer votre NIP Vocal",
-    "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.": "Le NIP vocal à 6 chiffres protège vos données confidentielles (Intelligence d'entreprise, Comptabilité, CRM interne). Une réauthentification web forte est exigée.",
+    "The 6-digit Voice PIN protects confidential company data. Strong web re-authentication is required.": "Le NIP vocal à 6 chiffres protège vos données confidentielles (Mon activité, Comptabilité, CRM interne). Une réauthentification web forte est exigée.",
     "New Voice PIN (6 digits)": "Nouveau NIP Vocal (6 chiffres)",
     "Confirm PIN": "Confirmer le NIP",
     "Current account password (Strong re-auth)": "Mot de passe actuel du compte (Réauthentification forte)",
@@ -5022,7 +5026,8 @@
     "deadline(s) today.": "échéance(s) aujourd'hui.",
     "No responsibility has been assigned yet. Ask your manager.": "Aucune responsabilité n'est encore attribuée. Demandez-les à votre gestionnaire.",
     "No business module is active for this company yet.": "Aucun module métier n'est encore activé pour cette entreprise.",
-    "Avenqo Command": "Commandement Avenqo"
+    "Avenqo Command": "Commandement Avenqo",
+    "My Business": "Mon activité"
   },
   "en-GB": {
     "Global Data": "Global Data",
@@ -5457,7 +5462,7 @@
     "Measurement gaps": "Measurement gaps",
     "No measurement gap detected.": "No measurement gap detected.",
     "Partial coverage: availability only reflects part of the period.": "Partial coverage: availability only reflects part of the period.",
-    "Enterprise Intelligence": "Enterprise Intelligence",
+    "Enterprise Intelligence": "My Business",
     "Predictive Analytics": "Predictive Analytics",
     "Comparative Analytics": "Comparative Analytics",
     "Sites": "Sites",
@@ -6027,7 +6032,8 @@
     "deadline(s) today.": "deadline(s) today.",
     "No responsibility has been assigned yet. Ask your manager.": "No responsibility has been assigned yet. Ask your manager.",
     "No business module is active for this company yet.": "No business module is active for this company yet.",
-    "Avenqo Command": "Avenqo Command"
+    "Avenqo Command": "Avenqo Command",
+    "My Business": "My Business"
   },
   "ro": {
     "Global Data": "Date globale",
@@ -6462,7 +6468,7 @@
     "Measurement gaps": "Goluri de măsurare",
     "No measurement gap detected.": "Nu a fost detectat niciun gol de măsurare.",
     "Partial coverage: availability only reflects part of the period.": "Acoperire parțială: disponibilitatea reflectă doar o parte din perioadă.",
-    "Enterprise Intelligence": "Inteligență de întreprindere",
+    "Enterprise Intelligence": "Activitatea mea",
     "Predictive Analytics": "Analize predictive",
     "Comparative Analytics": "Analize comparative",
     "Sites": "Sedii",
@@ -7032,7 +7038,8 @@
     "deadline(s) today.": "termen(e)-limită astăzi.",
     "No responsibility has been assigned yet. Ask your manager.": "Nu a fost atribuită încă nicio responsabilitate. Întrebați-vă managerul.",
     "No business module is active for this company yet.": "Nu există încă niciun modul de afaceri activ pentru această companie.",
-    "Avenqo Command": "Comandă Avenqo"
+    "Avenqo Command": "Comandă Avenqo",
+    "My Business": "Activitatea mea"
   },
   "de": {
     "Global Data": "Globale Daten",
@@ -7467,7 +7474,7 @@
     "Measurement gaps": "Messlücken",
     "No measurement gap detected.": "Keine Messlücke erkannt.",
     "Partial coverage: availability only reflects part of the period.": "Teilabdeckung: Die Verfügbarkeit bildet nur einen Teil des Zeitraums ab.",
-    "Enterprise Intelligence": "Unternehmensintelligenz",
+    "Enterprise Intelligence": "Mein Geschäft",
     "Predictive Analytics": "Prädiktive Analysen",
     "Comparative Analytics": "Vergleichende Analysen",
     "Sites": "Standorte",
@@ -8037,7 +8044,8 @@
     "deadline(s) today.": "Frist(en) heute.",
     "No responsibility has been assigned yet. Ask your manager.": "Es wurde noch keine Verantwortung zugewiesen. Fragen Sie Ihren Manager.",
     "No business module is active for this company yet.": "Für dieses Unternehmen ist noch kein Geschäftsmodul aktiv.",
-    "Avenqo Command": "Avenqo-Kommando"
+    "Avenqo Command": "Avenqo-Kommando",
+    "My Business": "Mein Geschäft"
   },
   "it": {
     "Global Data": "Dati globali",
@@ -8472,7 +8480,7 @@
     "Measurement gaps": "Lacune di misurazione",
     "No measurement gap detected.": "Nessuna lacuna di misurazione rilevata.",
     "Partial coverage: availability only reflects part of the period.": "Copertura parziale: la disponibilità riflette solo una parte del periodo.",
-    "Enterprise Intelligence": "Intelligenza aziendale",
+    "Enterprise Intelligence": "La mia attività",
     "Predictive Analytics": "Analisi predittive",
     "Comparative Analytics": "Analisi comparative",
     "Sites": "Sedi",
@@ -9042,7 +9050,8 @@
     "deadline(s) today.": "scadenza/e oggi.",
     "No responsibility has been assigned yet. Ask your manager.": "Non è stata ancora assegnata alcuna responsabilità. Chiedi al tuo manager.",
     "No business module is active for this company yet.": "Non è ancora attivo alcun modulo aziendale per questa società.",
-    "Avenqo Command": "Comando Avenqo"
+    "Avenqo Command": "Comando Avenqo",
+    "My Business": "La mia attività"
   },
   "nl": {
     "Global Data": "Globale gegevens",
@@ -9477,7 +9486,7 @@
     "Measurement gaps": "Meetlacunes",
     "No measurement gap detected.": "Geen meetlacune gedetecteerd.",
     "Partial coverage: availability only reflects part of the period.": "Gedeeltelijke dekking: beschikbaarheid weerspiegelt slechts een deel van de periode.",
-    "Enterprise Intelligence": "Bedrijfsintelligentie",
+    "Enterprise Intelligence": "Mijn bedrijf",
     "Predictive Analytics": "Voorspellende analyses",
     "Comparative Analytics": "Vergelijkende analyses",
     "Sites": "Vestigingen",
@@ -10047,7 +10056,8 @@
     "deadline(s) today.": "deadline(s) vandaag.",
     "No responsibility has been assigned yet. Ask your manager.": "Er is nog geen verantwoordelijkheid toegewezen. Vraag het aan je manager.",
     "No business module is active for this company yet.": "Er is nog geen bedrijfsmodule actief voor dit bedrijf.",
-    "Avenqo Command": "Avenqo-commando"
+    "Avenqo Command": "Avenqo-commando",
+    "My Business": "Mijn bedrijf"
   },
   "pl": {
     "Global Data": "Dane globalne",
@@ -10482,7 +10492,7 @@
     "Measurement gaps": "Luki w pomiarach",
     "No measurement gap detected.": "Nie wykryto luk w pomiarach.",
     "Partial coverage: availability only reflects part of the period.": "Pokrycie częściowe: dostępność odzwierciedla tylko część okresu.",
-    "Enterprise Intelligence": "Inteligencja przedsiębiorstwa",
+    "Enterprise Intelligence": "Moja działalność",
     "Predictive Analytics": "Analizy predykcyjne",
     "Comparative Analytics": "Analizy porównawcze",
     "Sites": "Lokalizacje",
@@ -11052,7 +11062,8 @@
     "deadline(s) today.": "termin(y) upływa(ją) dziś.",
     "No responsibility has been assigned yet. Ask your manager.": "Nie przypisano jeszcze żadnej odpowiedzialności. Zapytaj swojego menedżera.",
     "No business module is active for this company yet.": "W tej firmie nie jest jeszcze aktywny żaden moduł biznesowy.",
-    "Avenqo Command": "Dowództwo Avenqo"
+    "Avenqo Command": "Dowództwo Avenqo",
+    "My Business": "Moja działalność"
   },
   "ru": {
     "Global Data": "Глобальные данные",
@@ -11487,7 +11498,7 @@
     "Measurement gaps": "Пропуски измерений",
     "No measurement gap detected.": "Пропусков измерений не обнаружено.",
     "Partial coverage: availability only reflects part of the period.": "Частичное покрытие: доступность отражает только часть периода.",
-    "Enterprise Intelligence": "Корпоративная аналитика",
+    "Enterprise Intelligence": "Мой бизнес",
     "Predictive Analytics": "Прогнозная аналитика",
     "Comparative Analytics": "Сравнительная аналитика",
     "Sites": "Площадки",
@@ -12057,7 +12068,8 @@
     "deadline(s) today.": "крайний(-ие) срок(-и) сегодня.",
     "No responsibility has been assigned yet. Ask your manager.": "Ответственность еще не назначена. Обратитесь к своему менеджеру.",
     "No business module is active for this company yet.": "Для этой компании еще не активирован ни один бизнес-модуль.",
-    "Avenqo Command": "Командование Avenqo"
+    "Avenqo Command": "Командование Avenqo",
+    "My Business": "Мой бизнес"
   },
   "uk": {
     "Global Data": "Глобальні дані",
@@ -12492,7 +12504,7 @@
     "Measurement gaps": "Прогалини вимірювання",
     "No measurement gap detected.": "Прогалин вимірювання не виявлено.",
     "Partial coverage: availability only reflects part of the period.": "Часткове покриття: доступність відображає лише частину періоду.",
-    "Enterprise Intelligence": "Корпоративна аналітика",
+    "Enterprise Intelligence": "Мій бізнес",
     "Predictive Analytics": "Прогнозна аналітика",
     "Comparative Analytics": "Порівняльна аналітика",
     "Sites": "Майданчики",
@@ -13062,7 +13074,8 @@
     "deadline(s) today.": "термін(-и) виконання – сьогодні.",
     "No responsibility has been assigned yet. Ask your manager.": "Відповідальність ще не призначено. Запитайте свого менеджера.",
     "No business module is active for this company yet.": "Для цієї компанії ще не активовано жодного бізнес-модуля.",
-    "Avenqo Command": "Командування Avenqo"
+    "Avenqo Command": "Командування Avenqo",
+    "My Business": "Мій бізнес"
   },
   "el": {
     "Global Data": "Καθολικά δεδομένα",
@@ -13497,7 +13510,7 @@
     "Measurement gaps": "Κενά μέτρησης",
     "No measurement gap detected.": "Δεν εντοπίστηκε κενό μέτρησης.",
     "Partial coverage: availability only reflects part of the period.": "Μερική κάλυψη: η διαθεσιμότητα αντανακλά μόνο μέρος της περιόδου.",
-    "Enterprise Intelligence": "Επιχειρηματική νοημοσύνη",
+    "Enterprise Intelligence": "Η επιχείρησή μου",
     "Predictive Analytics": "Προγνωστικές αναλύσεις",
     "Comparative Analytics": "Συγκριτικές αναλύσεις",
     "Sites": "Εγκαταστάσεις",
@@ -14067,7 +14080,8 @@
     "deadline(s) today.": "προθεσμία/-ες σήμερα.",
     "No responsibility has been assigned yet. Ask your manager.": "Δεν έχει ανατεθεί ακόμη καμία ευθύνη. Ρωτήστε τον/την προϊστάμενό σας.",
     "No business module is active for this company yet.": "Δεν υπάρχει ακόμη ενεργή επιχειρηματική ενότητα για αυτήν την εταιρεία.",
-    "Avenqo Command": "Διοίκηση Avenqo"
+    "Avenqo Command": "Διοίκηση Avenqo",
+    "My Business": "Η επιχείρησή μου"
   },
   "sv": {
     "Global Data": "Globala data",
@@ -14502,7 +14516,7 @@
     "Measurement gaps": "Mätluckor",
     "No measurement gap detected.": "Ingen mätlucka upptäckt.",
     "Partial coverage: availability only reflects part of the period.": "Partiell täckning: tillgängligheten speglar endast en del av perioden.",
-    "Enterprise Intelligence": "Företagsintelligens",
+    "Enterprise Intelligence": "Min verksamhet",
     "Predictive Analytics": "Prediktiva analyser",
     "Comparative Analytics": "Jämförande analyser",
     "Sites": "Anläggningar",
@@ -15072,7 +15086,8 @@
     "deadline(s) today.": "tidsfrist(er) idag.",
     "No responsibility has been assigned yet. Ask your manager.": "Inget ansvar har tilldelats ännu. Fråga din chef.",
     "No business module is active for this company yet.": "Ingen affärsmodul är ännu aktiv för det här företaget.",
-    "Avenqo Command": "Avenqo-ledning"
+    "Avenqo Command": "Avenqo-ledning",
+    "My Business": "Min verksamhet"
   },
   "tr": {
     "Global Data": "Küresel veriler",
@@ -15507,7 +15522,7 @@
     "Measurement gaps": "Ölçüm boşlukları",
     "No measurement gap detected.": "Ölçüm boşluğu tespit edilmedi.",
     "Partial coverage: availability only reflects part of the period.": "Kısmi kapsam: kullanılabilirlik yalnızca dönemin bir bölümünü yansıtır.",
-    "Enterprise Intelligence": "Kurumsal zekâ",
+    "Enterprise Intelligence": "İşletmem",
     "Predictive Analytics": "Öngörücü analizler",
     "Comparative Analytics": "Karşılaştırmalı analizler",
     "Sites": "Lokasyonlar",
@@ -16077,7 +16092,8 @@
     "deadline(s) today.": "son teslim tarihi/tarihleri bugün.",
     "No responsibility has been assigned yet. Ask your manager.": "Henüz bir sorumluluk atanmadı. Yöneticinize sorun.",
     "No business module is active for this company yet.": "Bu şirket için henüz hiçbir iş modülü etkin değil.",
-    "Avenqo Command": "Avenqo Komuta"
+    "Avenqo Command": "Avenqo Komuta",
+    "My Business": "İşletmem"
   },
   "cs": {
     "Global Data": "Globální data",
@@ -16512,7 +16528,7 @@
     "Measurement gaps": "Mezery v měření",
     "No measurement gap detected.": "Nebyla zjištěna žádná mezera v měření.",
     "Partial coverage: availability only reflects part of the period.": "Částečné pokrytí: dostupnost odráží jen část období.",
-    "Enterprise Intelligence": "Podniková inteligence",
+    "Enterprise Intelligence": "Moje podnikání",
     "Predictive Analytics": "Prediktivní analýzy",
     "Comparative Analytics": "Srovnávací analýzy",
     "Sites": "Provozovny",
@@ -17082,7 +17098,8 @@
     "deadline(s) today.": "termín(y) dnes.",
     "No responsibility has been assigned yet. Ask your manager.": "Zatím nebyla přiřazena žádná odpovědnost. Zeptejte se svého manažera.",
     "No business module is active for this company yet.": "Pro tuto společnost zatím není aktivní žádný obchodní modul.",
-    "Avenqo Command": "Velení Avenqo"
+    "Avenqo Command": "Velení Avenqo",
+    "My Business": "Moje podnikání"
   },
   "ka": {
     "Global Data": "გლობალური მონაცემები",
@@ -17517,7 +17534,7 @@
     "Measurement gaps": "გაზომვის ხარვეზები",
     "No measurement gap detected.": "გაზომვის ხარვეზი არ დაფიქსირებულა.",
     "Partial coverage: availability only reflects part of the period.": "ნაწილობრივი დაფარვა: ხელმისაწვდომობა ასახავს პერიოდის მხოლოდ ნაწილს.",
-    "Enterprise Intelligence": "საწარმოს ინტელექტი",
+    "Enterprise Intelligence": "ჩემი ბიზნესი",
     "Predictive Analytics": "პროგნოზული ანალიზი",
     "Comparative Analytics": "შედარებითი ანალიზი",
     "Sites": "ობიექტები",
@@ -18087,7 +18104,8 @@
     "deadline(s) today.": "ბოლო ვადა(ები) დღეს.",
     "No responsibility has been assigned yet. Ask your manager.": "პასუხისმგებლობა ჯერ არავის დაეკისრა. ჰკითხეთ თქვენს მენეჯერს.",
     "No business module is active for this company yet.": "ამ კომპანიისთვის ჯერ არცერთი ბიზნესმოდული არ არის აქტიური.",
-    "Avenqo Command": "Avenqo მართვა"
+    "Avenqo Command": "Avenqo მართვა",
+    "My Business": "ჩემი ბიზნესი"
   },
   "hy": {
     "Global Data": "Գլոբալ տվյալներ",
@@ -18522,7 +18540,7 @@
     "Measurement gaps": "Չափման բացեր",
     "No measurement gap detected.": "Չափման բացեր չեն հայտնաբերվել։",
     "Partial coverage: availability only reflects part of the period.": "Մասնակի ընդգրկվածություն. հասանելիությունն արտացոլում է ժամանակահատվածի միայն մի մասը։",
-    "Enterprise Intelligence": "Ձեռնարկության հետախուզություն",
+    "Enterprise Intelligence": "Իմ բիզնեսը",
     "Predictive Analytics": "Կանխատեսող վերլուծություններ",
     "Comparative Analytics": "Համեմատական վերլուծություններ",
     "Sites": "Տեղակայքեր",
@@ -19092,7 +19110,8 @@
     "deadline(s) today.": "վերջնաժամկետ(ներ)՝ այսօր։",
     "No responsibility has been assigned yet. Ask your manager.": "Դեռևս որևէ պատասխանատվություն չի վերագրվել։ Հարցրեք ձեր կառավարչին։",
     "No business module is active for this company yet.": "Այս ընկերության համար դեռևս որևէ բիզնես մոդուլ ակտիվ չէ։",
-    "Avenqo Command": "Avenqo հրամանատարություն"
+    "Avenqo Command": "Avenqo հրամանատարություն",
+    "My Business": "Իմ բիզնեսը"
   },
   "ar": {
     "Global Data": "البيانات العالمية",
@@ -19527,7 +19546,7 @@
     "Measurement gaps": "فجوات القياس",
     "No measurement gap detected.": "لم يتم رصد أي فجوة قياس.",
     "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة.",
-    "Enterprise Intelligence": "ذكاء المؤسسة",
+    "Enterprise Intelligence": "نشاطي التجاري",
     "Predictive Analytics": "التحليلات التنبؤية",
     "Comparative Analytics": "التحليلات المقارنة",
     "Sites": "المواقع",
@@ -20097,7 +20116,8 @@
     "deadline(s) today.": "الموعد (المواعيد) النهائي (النهائية) اليوم.",
     "No responsibility has been assigned yet. Ask your manager.": "لم يتم تعيين أي مسؤولية بعد. اسأل مديرك.",
     "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
-    "Avenqo Command": "قيادة أفينقو"
+    "Avenqo Command": "قيادة أفينقو",
+    "My Business": "نشاطي التجاري"
   },
   "ar-EG": {
     "Global Data": "البيانات العالمية",
@@ -20532,7 +20552,7 @@
     "Measurement gaps": "فجوات القياس",
     "No measurement gap detected.": "لم يتم رصد أي فجوة قياس.",
     "Partial coverage: availability only reflects part of the period.": "تغطية جزئية: تعكس الإتاحة جزءًا فقط من الفترة.",
-    "Enterprise Intelligence": "ذكاء المؤسسة",
+    "Enterprise Intelligence": "نشاطي التجاري",
     "Predictive Analytics": "التحليلات التنبؤية",
     "Comparative Analytics": "التحليلات المقارنة",
     "Sites": "المواقع",
@@ -21102,7 +21122,8 @@
     "deadline(s) today.": "الموعد (المواعيد) النهائي (النهائية) اليوم.",
     "No responsibility has been assigned yet. Ask your manager.": "لم يتم تعيين أي مسؤولية بعد. اسأل مديرك.",
     "No business module is active for this company yet.": "لا توجد وحدة أعمال نشطة لهذه الشركة حتى الآن.",
-    "Avenqo Command": "قيادة أفينقو"
+    "Avenqo Command": "قيادة أفينقو",
+    "My Business": "نشاطي التجاري"
   },
   "he": {
     "Global Data": "נתונים גלובליים",
@@ -21537,7 +21558,7 @@
     "Measurement gaps": "פערי מדידה",
     "No measurement gap detected.": "לא זוהה פער מדידה.",
     "Partial coverage: availability only reflects part of the period.": "כיסוי חלקי: הזמינות משקפת רק חלק מהתקופה.",
-    "Enterprise Intelligence": "בינה עסקית",
+    "Enterprise Intelligence": "העסק שלי",
     "Predictive Analytics": "ניתוחים חזויים",
     "Comparative Analytics": "ניתוחים השוואתיים",
     "Sites": "אתרים",
@@ -22107,7 +22128,8 @@
     "deadline(s) today.": "מועד(י) אחרון(ים) היום.",
     "No responsibility has been assigned yet. Ask your manager.": "עדיין לא הוקצתה אחריות. יש לפנות למנהל/ת שלכם.",
     "No business module is active for this company yet.": "עדיין אין מודול עסקי פעיל עבור חברה זו.",
-    "Avenqo Command": "פיקוד Avenqo"
+    "Avenqo Command": "פיקוד Avenqo",
+    "My Business": "העסק שלי"
   },
   "fa": {
     "Global Data": "داده های جهانی",
@@ -22542,7 +22564,7 @@
     "Measurement gaps": "شکاف‌های اندازه‌گیری",
     "No measurement gap detected.": "هیچ شکاف اندازه‌گیری شناسایی نشد.",
     "Partial coverage: availability only reflects part of the period.": "پوشش جزئی: دسترس‌پذیری فقط بخشی از بازه زمانی را نشان می‌دهد.",
-    "Enterprise Intelligence": "هوش سازمانی",
+    "Enterprise Intelligence": "کسب‌وکار من",
     "Predictive Analytics": "تحلیل‌های پیش‌بینانه",
     "Comparative Analytics": "تحلیل‌های مقایسه‌ای",
     "Sites": "سایت‌ها",
@@ -23112,7 +23134,8 @@
     "deadline(s) today.": "مهلت(های) امروز.",
     "No responsibility has been assigned yet. Ask your manager.": "هنوز هیچ مسئولیتی تعیین نشده است. از مدیر خود بپرسید.",
     "No business module is active for this company yet.": "هنوز هیچ ماژول تجاری برای این شرکت فعال نیست.",
-    "Avenqo Command": "فرماندهی Avenqo"
+    "Avenqo Command": "فرماندهی Avenqo",
+    "My Business": "کسب‌وکار من"
   },
   "sw": {
     "Global Data": "Data za kimataifa",
@@ -23547,7 +23570,7 @@
     "Measurement gaps": "Mapengo ya vipimo",
     "No measurement gap detected.": "Hakuna pengo la kipimo lililogunduliwa.",
     "Partial coverage: availability only reflects part of the period.": "Ufunikaji wa sehemu: upatikanaji unaonyesha sehemu tu ya kipindi.",
-    "Enterprise Intelligence": "Akili ya biashara",
+    "Enterprise Intelligence": "Biashara Yangu",
     "Predictive Analytics": "Uchambuzi wa utabiri",
     "Comparative Analytics": "Uchambuzi linganishi",
     "Sites": "Maeneo",
@@ -24117,7 +24140,8 @@
     "deadline(s) today.": "tarehe(za) ya mwisho leo.",
     "No responsibility has been assigned yet. Ask your manager.": "Hakuna jukumu lililokabidhiwa bado. Muulize msimamizi wako.",
     "No business module is active for this company yet.": "Bado hakuna moduli ya biashara iliyoamilishwa kwa ajili ya kampuni hii.",
-    "Avenqo Command": "Amri ya Avenqo"
+    "Avenqo Command": "Amri ya Avenqo",
+    "My Business": "Biashara Yangu"
   },
   "am": {
     "Global Data": "ዓለም አቀፍ ውሂብ",
@@ -24552,7 +24576,7 @@
     "Measurement gaps": "የመለኪያ ክፍተቶች",
     "No measurement gap detected.": "ምንም የመለኪያ ክፍተት አልተገኘም።",
     "Partial coverage: availability only reflects part of the period.": "ከፊል ሽፋን፦ ተደራሽነት የጊዜ ወቅቱን ከፊል ብቻ ያንጸባርቃል።",
-    "Enterprise Intelligence": "የድርጅት ብልህነት",
+    "Enterprise Intelligence": "የእኔ ንግድ",
     "Predictive Analytics": "ትንበያዊ ትንታኔዎች",
     "Comparative Analytics": "ንጽጽራዊ ትንታኔዎች",
     "Sites": "ጣቢያዎች",
@@ -25122,7 +25146,8 @@
     "deadline(s) today.": "የጊዜ ገደብ(ቦች) ዛሬ።",
     "No responsibility has been assigned yet. Ask your manager.": "እስካሁን ምንም ዓይነት ኃላፊነት አልተሰጠም። አስተዳዳሪዎን ይጠይቁ።",
     "No business module is active for this company yet.": "ለዚህ ኩባንያ ገና ምንም የንግድ ሞጁል ገባሪ አይደለም።",
-    "Avenqo Command": "የAvenqo ትዕዛዝ"
+    "Avenqo Command": "የAvenqo ትዕዛዝ",
+    "My Business": "የእኔ ንግድ"
   },
   "af": {
     "Global Data": "Globale data",
@@ -25557,7 +25582,7 @@
     "Measurement gaps": "Metingsgapings",
     "No measurement gap detected.": "Geen metingsgaping bespeur nie.",
     "Partial coverage: availability only reflects part of the period.": "Gedeeltelike dekking: beskikbaarheid weerspieël slegs 'n deel van die tydperk.",
-    "Enterprise Intelligence": "Ondernemingsintelligensie",
+    "Enterprise Intelligence": "My besigheid",
     "Predictive Analytics": "Voorspellende ontledings",
     "Comparative Analytics": "Vergelykende ontledings",
     "Sites": "Terreine",
@@ -26127,7 +26152,8 @@
     "deadline(s) today.": "sperdatum(s) vandag.",
     "No responsibility has been assigned yet. Ask your manager.": "Geen verantwoordelikheid is nog toegewys nie. Vra jou bestuurder.",
     "No business module is active for this company yet.": "Geen besigheidsmodule is nog vir hierdie maatskappy aktief nie.",
-    "Avenqo Command": "Avenqo-bevel"
+    "Avenqo Command": "Avenqo-bevel",
+    "My Business": "My besigheid"
   },
   "ha": {
     "Global Data": "Bayanan duniya",
@@ -26562,7 +26588,7 @@
     "Measurement gaps": "Gibin awo",
     "No measurement gap detected.": "Ba a gano gibin awo ba.",
     "Partial coverage: availability only reflects part of the period.": "Rufewa a wani ɓangare: samuwa yana nuna wani ɓangare ne kawai na lokacin.",
-    "Enterprise Intelligence": "Hankalin kamfani",
+    "Enterprise Intelligence": "Kasuwancina",
     "Predictive Analytics": "Nazarin hasashe",
     "Comparative Analytics": "Nazarin kwatance",
     "Sites": "Wurare",
@@ -27132,7 +27158,8 @@
     "deadline(s) today.": "ranar ƙarshe(a) yau.",
     "No responsibility has been assigned yet. Ask your manager.": "Ba a ba da wani nauyi ba tukuna. Ka tambayi manajan ka.",
     "No business module is active for this company yet.": "Babu wani tsarin kasuwanci da yake aiki ga wannan kamfanin tukuna.",
-    "Avenqo Command": "Umarnin Avenqo"
+    "Avenqo Command": "Umarnin Avenqo",
+    "My Business": "Kasuwancina"
   },
   "zh": {
     "Global Data": "全球数据",
@@ -27567,7 +27594,7 @@
     "Measurement gaps": "测量缺口",
     "No measurement gap detected.": "未检测到测量缺口。",
     "Partial coverage: availability only reflects part of the period.": "部分覆盖：可用性仅反映该时段的一部分。",
-    "Enterprise Intelligence": "企业智能",
+    "Enterprise Intelligence": "我的业务",
     "Predictive Analytics": "预测分析",
     "Comparative Analytics": "对比分析",
     "Sites": "站点",
@@ -28137,7 +28164,8 @@
     "deadline(s) today.": "今天有  个截止日期。",
     "No responsibility has been assigned yet. Ask your manager.": "尚未分配任何职责。请咨询您的经理。",
     "No business module is active for this company yet.": "此公司尚无处于活动状态的业务模块。",
-    "Avenqo Command": "Avenqo 指挥"
+    "Avenqo Command": "Avenqo 指挥",
+    "My Business": "我的业务"
   },
   "ja": {
     "Global Data": "グローバルデータ",
@@ -28572,7 +28600,7 @@
     "Measurement gaps": "計測ギャップ",
     "No measurement gap detected.": "計測ギャップは検出されませんでした。",
     "Partial coverage: availability only reflects part of the period.": "部分的なカバレッジ：可用性は期間の一部のみを反映しています。",
-    "Enterprise Intelligence": "エンタープライズインテリジェンス",
+    "Enterprise Intelligence": "マイビジネス",
     "Predictive Analytics": "予測分析",
     "Comparative Analytics": "比較分析",
     "Sites": "拠点",
@@ -29142,7 +29170,8 @@
     "deadline(s) today.": "本日が締め切りです。",
     "No responsibility has been assigned yet. Ask your manager.": "まだ責任が割り当てられていません。マネージャーに確認してください。",
     "No business module is active for this company yet.": "この会社ではまだどのビジネスモジュールも有効になっていません。",
-    "Avenqo Command": "Avenqo コマンド"
+    "Avenqo Command": "Avenqo コマンド",
+    "My Business": "マイビジネス"
   },
   "ko": {
     "Global Data": "글로벌 데이터",
@@ -29577,7 +29606,7 @@
     "Measurement gaps": "측정 공백",
     "No measurement gap detected.": "감지된 측정 공백이 없습니다.",
     "Partial coverage: availability only reflects part of the period.": "부분 커버리지: 가용성은 기간의 일부만 반영합니다.",
-    "Enterprise Intelligence": "엔터프라이즈 인텔리전스",
+    "Enterprise Intelligence": "내 비즈니스",
     "Predictive Analytics": "예측 분석",
     "Comparative Analytics": "비교 분석",
     "Sites": "사업장",
@@ -30147,7 +30176,8 @@
     "deadline(s) today.": "오늘 마감 기한이 있는 항목 개.",
     "No responsibility has been assigned yet. Ask your manager.": "아직 책임이 할당되지 않았습니다. 관리자에게 문의하세요.",
     "No business module is active for this company yet.": "이 회사에 대해 아직 활성화된 비즈니스 모듈이 없습니다.",
-    "Avenqo Command": "Avenqo 지휘"
+    "Avenqo Command": "Avenqo 지휘",
+    "My Business": "내 비즈니스"
   },
   "hi": {
     "Global Data": "वैश्विक डेटा",
@@ -30582,7 +30612,7 @@
     "Measurement gaps": "माप अंतराल",
     "No measurement gap detected.": "कोई माप अंतराल नहीं मिला।",
     "Partial coverage: availability only reflects part of the period.": "आंशिक कवरेज: उपलब्धता केवल अवधि के एक हिस्से को दर्शाती है।",
-    "Enterprise Intelligence": "उद्यम बुद्धिमत्ता",
+    "Enterprise Intelligence": "मेरा व्यवसाय",
     "Predictive Analytics": "पूर्वानुमान विश्लेषण",
     "Comparative Analytics": "तुलनात्मक विश्लेषण",
     "Sites": "स्थल",
@@ -31152,7 +31182,8 @@
     "deadline(s) today.": "आज की डेडलाइन।",
     "No responsibility has been assigned yet. Ask your manager.": "अभी तक कोई ज़िम्मेदारी असाइन नहीं की गई है। अपने मैनेजर से पूछें।",
     "No business module is active for this company yet.": "इस कंपनी के लिए अभी तक कोई भी बिज़नेस मॉड्यूल ऐक्टिव नहीं है।",
-    "Avenqo Command": "एवेन्को कमान"
+    "Avenqo Command": "एवेन्को कमान",
+    "My Business": "मेरा व्यवसाय"
   },
   "bn": {
     "Global Data": "বৈশ্বিক ডেটা",
@@ -31587,7 +31618,7 @@
     "Measurement gaps": "পরিমাপের ফাঁক",
     "No measurement gap detected.": "কোনো পরিমাপের ফাঁক শনাক্ত হয়নি।",
     "Partial coverage: availability only reflects part of the period.": "আংশিক কভারেজ: প্রাপ্যতা কেবল সময়কালের একটি অংশ প্রতিফলিত করে।",
-    "Enterprise Intelligence": "এন্টারপ্রাইজ ইন্টেলিজেন্স",
+    "Enterprise Intelligence": "আমার ব্যবসা",
     "Predictive Analytics": "পূর্বাভাসমূলক বিশ্লেষণ",
     "Comparative Analytics": "তুলনামূলক বিশ্লেষণ",
     "Sites": "সাইট",
@@ -32157,7 +32188,8 @@
     "deadline(s) today.": "আজ  টি ডেডলাইন।",
     "No responsibility has been assigned yet. Ask your manager.": "এখনও কোনও দায়িত্ব দেওয়া হয়নি। আপনার ম্যানেজারকে জিজ্ঞাসা করুন।",
     "No business module is active for this company yet.": "এই কোম্পানির জন্য এখনও কোনও ব্যবসায়িক মডিউল সক্রিয় নেই।",
-    "Avenqo Command": "অ্যাভেঙ্কো কমান্ড"
+    "Avenqo Command": "অ্যাভেঙ্কো কমান্ড",
+    "My Business": "আমার ব্যবসা"
   },
   "ur": {
     "Global Data": "عالمی ڈیٹا",
@@ -32592,7 +32624,7 @@
     "Measurement gaps": "پیمائش کے خلا",
     "No measurement gap detected.": "پیمائش میں کوئی خلا نہیں ملا۔",
     "Partial coverage: availability only reflects part of the period.": "جزوی کوریج: دستیابی مدت کے صرف ایک حصے کی عکاسی کرتی ہے۔",
-    "Enterprise Intelligence": "ادارہ جاتی ذہانت",
+    "Enterprise Intelligence": "میرا کاروبار",
     "Predictive Analytics": "پیش گوئی تجزیات",
     "Comparative Analytics": "تقابلی تجزیات",
     "Sites": "مقامات",
@@ -33162,7 +33194,8 @@
     "deadline(s) today.": "آج کی آخری تاریخ(تاریخیں)۔",
     "No responsibility has been assigned yet. Ask your manager.": "ابھی تک کوئی ذمہ داری تفویض نہیں کی گئی ہے۔ اپنے مینیجر سے پوچھیں۔",
     "No business module is active for this company yet.": "اس کمپنی کے لیے ابھی تک کوئی کاروباری ماڈیول فعال نہیں ہے۔",
-    "Avenqo Command": "ایوینقو کمانڈ"
+    "Avenqo Command": "ایوینقو کمانڈ",
+    "My Business": "میرا کاروبار"
   },
   "ta": {
     "Global Data": "உலகளாவிய தரவு",
@@ -33597,7 +33630,7 @@
     "Measurement gaps": "அளவீட்டு இடைவெளிகள்",
     "No measurement gap detected.": "அளவீட்டு இடைவெளி எதுவும் கண்டறியப்படவில்லை.",
     "Partial coverage: availability only reflects part of the period.": "பகுதி கவரேஜ்: கிடைப்புத்தன்மை காலத்தின் ஒரு பகுதியை மட்டுமே பிரதிபலிக்கிறது.",
-    "Enterprise Intelligence": "நிறுவன நுண்ணறிவு",
+    "Enterprise Intelligence": "எனது வணிகம்",
     "Predictive Analytics": "முன்கணிப்பு பகுப்பாய்வு",
     "Comparative Analytics": "ஒப்பீட்டு பகுப்பாய்வு",
     "Sites": "தளங்கள்",
@@ -34167,7 +34200,8 @@
     "deadline(s) today.": "இன்றைய காலக்கெடு(க்கள்).",
     "No responsibility has been assigned yet. Ask your manager.": "இதுவரை எந்தப் பொறுப்பும் ஒதுக்கப்படவில்லை. உங்கள் மேலாளரிடம் கேளுங்கள்.",
     "No business module is active for this company yet.": "இந்த நிறுவனத்திற்கு இன்னும் எந்த வணிகத் தொகுதியும் செயலில் இல்லை.",
-    "Avenqo Command": "அவென்கோ கட்டளை"
+    "Avenqo Command": "அவென்கோ கட்டளை",
+    "My Business": "எனது வணிகம்"
   },
   "pa": {
     "Global Data": "ਗਲੋਬਲ ਡਾਟਾ",
@@ -34602,7 +34636,7 @@
     "Measurement gaps": "ਮਾਪ ਦੇ ਅੰਤਰਾਲ",
     "No measurement gap detected.": "ਕੋਈ ਮਾਪ ਅੰਤਰਾਲ ਨਹੀਂ ਮਿਲਿਆ।",
     "Partial coverage: availability only reflects part of the period.": "ਅੰਸ਼ਕ ਕਵਰੇਜ: ਉਪਲਬਧਤਾ ਸਿਰਫ਼ ਮਿਆਦ ਦੇ ਇੱਕ ਹਿੱਸੇ ਨੂੰ ਦਰਸਾਉਂਦੀ ਹੈ।",
-    "Enterprise Intelligence": "ਐਂਟਰਪ੍ਰਾਈਜ਼ ਇੰਟੈਲੀਜੈਂਸ",
+    "Enterprise Intelligence": "ਮੇਰਾ ਕਾਰੋਬਾਰ",
     "Predictive Analytics": "ਭਵਿੱਖਬਾਣੀ ਵਿਸ਼ਲੇਸ਼ਣ",
     "Comparative Analytics": "ਤੁਲਨਾਤਮਕ ਵਿਸ਼ਲੇਸ਼ਣ",
     "Sites": "ਸਾਈਟਾਂ",
@@ -35172,7 +35206,8 @@
     "deadline(s) today.": "ਅੱਜ ਦੀ(ਆਂ) ਅੰਤਿਮ ਤਾਰੀਖ(ਾਂ)।",
     "No responsibility has been assigned yet. Ask your manager.": "ਅਜੇ ਤੱਕ ਕੋਈ ਜ਼ਿੰਮੇਵਾਰੀ ਸੌਂਪੀ ਨਹੀਂ ਗਈ ਹੈ। ਆਪਣੇ ਮੈਨੇਜਰ ਨੂੰ ਪੁੱਛੋ।",
     "No business module is active for this company yet.": "ਇਸ ਕੰਪਨੀ ਲਈ ਅਜੇ ਕੋਈ ਕਾਰੋਬਾਰੀ ਮੋਡੀਊਲ ਕਿਰਿਆਸ਼ੀਲ ਨਹੀਂ ਹੈ।",
-    "Avenqo Command": "ਐਵੈਂਕੋ ਕਮਾਂਡ"
+    "Avenqo Command": "ਐਵੈਂਕੋ ਕਮਾਂਡ",
+    "My Business": "ਮੇਰਾ ਕਾਰੋਬਾਰ"
   },
   "ne": {
     "Global Data": "विश्वव्यापी डेटा",
@@ -35607,7 +35642,7 @@
     "Measurement gaps": "मापन अन्तरालहरू",
     "No measurement gap detected.": "कुनै मापन अन्तराल फेला परेन।",
     "Partial coverage: availability only reflects part of the period.": "आंशिक कभरेज: उपलब्धताले अवधिको केही भाग मात्र झल्काउँछ।",
-    "Enterprise Intelligence": "उद्यम बुद्धिमत्ता",
+    "Enterprise Intelligence": "मेरो व्यवसाय",
     "Predictive Analytics": "पूर्वानुमान विश्लेषण",
     "Comparative Analytics": "तुलनात्मक विश्लेषण",
     "Sites": "साइटहरू",
@@ -36177,7 +36212,8 @@
     "deadline(s) today.": "आजको (का) अन्तिम म्याद(हरू)।",
     "No responsibility has been assigned yet. Ask your manager.": "अहिलेसम्म कुनै जिम्मेवारी तोकिएको छैन । आफ्नो प्रबन्धकलाई सोध्नुहोस् ।",
     "No business module is active for this company yet.": "यस कम्पनीका लागि अहिलेसम्म कुनै पनि व्यवसाय मोड्युल सक्रिय छैन ।",
-    "Avenqo Command": "एभेन्को कमान्ड"
+    "Avenqo Command": "एभेन्को कमान्ड",
+    "My Business": "मेरो व्यवसाय"
   },
   "vi": {
     "Global Data": "Dữ liệu toàn cầu",
@@ -36612,7 +36648,7 @@
     "Measurement gaps": "Khoảng trống đo lường",
     "No measurement gap detected.": "Không phát hiện khoảng trống đo lường.",
     "Partial coverage: availability only reflects part of the period.": "Độ phủ một phần: tính khả dụng chỉ phản ánh một phần của kỳ.",
-    "Enterprise Intelligence": "Trí tuệ doanh nghiệp",
+    "Enterprise Intelligence": "Doanh nghiệp của tôi",
     "Predictive Analytics": "Phân tích dự báo",
     "Comparative Analytics": "Phân tích so sánh",
     "Sites": "Cơ sở",
@@ -37182,7 +37218,8 @@
     "deadline(s) today.": "hạn chót hôm nay.",
     "No responsibility has been assigned yet. Ask your manager.": "Chưa có trách nhiệm nào được chỉ định. Hãy hỏi người quản lý của bạn.",
     "No business module is active for this company yet.": "Chưa có mô-đun kinh doanh nào đang hoạt động cho công ty này.",
-    "Avenqo Command": "Chỉ huy Avenqo"
+    "Avenqo Command": "Chỉ huy Avenqo",
+    "My Business": "Doanh nghiệp của tôi"
   },
   "th": {
     "Global Data": "ข้อมูลทั่วโลก",
@@ -37617,7 +37654,7 @@
     "Measurement gaps": "ช่วงที่ขาดการวัด",
     "No measurement gap detected.": "ไม่พบช่วงที่ขาดการวัด",
     "Partial coverage: availability only reflects part of the period.": "ครอบคลุมบางส่วน: ความพร้อมใช้งานสะท้อนเพียงบางส่วนของช่วงเวลา",
-    "Enterprise Intelligence": "ปัญญาองค์กร",
+    "Enterprise Intelligence": "ธุรกิจของฉัน",
     "Predictive Analytics": "การวิเคราะห์เชิงพยากรณ์",
     "Comparative Analytics": "การวิเคราะห์เปรียบเทียบ",
     "Sites": "สถานที่",
@@ -38187,7 +38224,8 @@
     "deadline(s) today.": "กำหนดเวลา  รายการในวันนี้",
     "No responsibility has been assigned yet. Ask your manager.": "ยังไม่มีการมอบหมายความรับผิดชอบ โปรดสอบถามผู้จัดการของคุณ",
     "No business module is active for this company yet.": "บริษัทยังไม่มีโมดูลธุรกิจที่ใช้งานอยู่",
-    "Avenqo Command": "ศูนย์บัญชาการ Avenqo"
+    "Avenqo Command": "ศูนย์บัญชาการ Avenqo",
+    "My Business": "ธุรกิจของฉัน"
   },
   "id": {
     "Global Data": "Data global",
@@ -38622,7 +38660,7 @@
     "Measurement gaps": "Celah pengukuran",
     "No measurement gap detected.": "Tidak ada celah pengukuran yang terdeteksi.",
     "Partial coverage: availability only reflects part of the period.": "Cakupan parsial: ketersediaan hanya mencerminkan sebagian periode.",
-    "Enterprise Intelligence": "Intelijen perusahaan",
+    "Enterprise Intelligence": "Bisnis Saya",
     "Predictive Analytics": "Analitik prediktif",
     "Comparative Analytics": "Analitik komparatif",
     "Sites": "Lokasi",
@@ -39192,7 +39230,8 @@
     "deadline(s) today.": "batas waktu hari ini.",
     "No responsibility has been assigned yet. Ask your manager.": "Belum ada tanggung jawab yang ditetapkan. Tanyakan kepada manajer Anda.",
     "No business module is active for this company yet.": "Belum ada modul bisnis yang aktif untuk perusahaan ini.",
-    "Avenqo Command": "Komando Avenqo"
+    "Avenqo Command": "Komando Avenqo",
+    "My Business": "Bisnis Saya"
   },
   "ms": {
     "Global Data": "Data global",
@@ -39627,7 +39666,7 @@
     "Measurement gaps": "Jurang pengukuran",
     "No measurement gap detected.": "Tiada jurang pengukuran dikesan.",
     "Partial coverage: availability only reflects part of the period.": "Liputan separa: ketersediaan hanya mencerminkan sebahagian daripada tempoh.",
-    "Enterprise Intelligence": "Kepintaran perusahaan",
+    "Enterprise Intelligence": "Perniagaan Saya",
     "Predictive Analytics": "Analitik ramalan",
     "Comparative Analytics": "Analitik perbandingan",
     "Sites": "Tapak",
@@ -40197,7 +40236,8 @@
     "deadline(s) today.": "tarikh akhir hari ini.",
     "No responsibility has been assigned yet. Ask your manager.": "Tiada tanggungjawab yang telah diberikan lagi. Tanya pengurus anda.",
     "No business module is active for this company yet.": "Tiada modul perniagaan yang aktif untuk syarikat ini setakat ini.",
-    "Avenqo Command": "Perintah Avenqo"
+    "Avenqo Command": "Perintah Avenqo",
+    "My Business": "Perniagaan Saya"
   },
   "tl": {
     "Global Data": "Pandaigdigang datos",
@@ -40632,7 +40672,7 @@
     "Measurement gaps": "Mga puwang sa pagsukat",
     "No measurement gap detected.": "Walang natukoy na puwang sa pagsukat.",
     "Partial coverage: availability only reflects part of the period.": "Bahagyang saklaw: ang availability ay sumasalamin lamang sa bahagi ng panahon.",
-    "Enterprise Intelligence": "Katalinuhan ng negosyo",
+    "Enterprise Intelligence": "Aking Negosyo",
     "Predictive Analytics": "Paghuhulang pagsusuri",
     "Comparative Analytics": "Paghahambing na pagsusuri",
     "Sites": "Mga site",
@@ -41202,7 +41242,8 @@
     "deadline(s) today.": "deadline(mga) ngayong araw.",
     "No responsibility has been assigned yet. Ask your manager.": "Wala pang nakatalagang responsibilidad. Tanungin ang iyong manager.",
     "No business module is active for this company yet.": "Wala pang aktibong business module para sa kompanyang ito.",
-    "Avenqo Command": "Utos ng Avenqo"
+    "Avenqo Command": "Utos ng Avenqo",
+    "My Business": "Aking Negosyo"
   },
   "my": {
     "Global Data": "ကမ္ဘာလုံးဆိုင်ရာ ဒေတာ",
@@ -41637,7 +41678,7 @@
     "Measurement gaps": "တိုင်းတာမှု ကွာဟချက်များ",
     "No measurement gap detected.": "တိုင်းတာမှု ကွာဟချက် မတွေ့ရှိပါ။",
     "Partial coverage: availability only reflects part of the period.": "တစ်စိတ်တစ်ပိုင်း အကျုံးဝင်မှု - ရရှိနိုင်မှုသည် ကာလ၏ အစိတ်အပိုင်းတစ်ခုကိုသာ ထင်ဟပ်သည်။",
-    "Enterprise Intelligence": "လုပ်ငန်းဉာဏ်ရည်",
+    "Enterprise Intelligence": "ကျွန်ုပ်၏လုပ်ငန်း",
     "Predictive Analytics": "ခန့်မှန်းဆန်းစစ်ချက်",
     "Comparative Analytics": "နှိုင်းယှဉ်ဆန်းစစ်ချက်",
     "Sites": "နေရာများ",
@@ -42207,7 +42248,8 @@
     "deadline(s) today.": "နောက်ဆုံးရက်(များ) ယနေ့။",
     "No responsibility has been assigned yet. Ask your manager.": "တာဝန်ဝတ္တရားကို မသတ်မှတ်ရသေးပါ။ သင့်မန်နေဂျာကို မေးပါ။",
     "No business module is active for this company yet.": "ဤကုမ္ပဏီအတွက် လုပ်ငန်းမော်ဂျူးတစ်ခုမျှ မရှိသေးပါ။",
-    "Avenqo Command": "Avenqo ကွပ်ကဲမှု"
+    "Avenqo Command": "Avenqo ကွပ်ကဲမှု",
+    "My Business": "ကျွန်ုပ်၏လုပ်ငန်း"
   },
   "km": {
     "Global Data": "ទិន្នន័យសកល",
@@ -42642,7 +42684,7 @@
     "Measurement gaps": "ចន្លោះនៃការវាស់វែង",
     "No measurement gap detected.": "រកមិនឃើញចន្លោះនៃការវាស់វែងទេ។",
     "Partial coverage: availability only reflects part of the period.": "ការគ្របដណ្តប់មួយផ្នែក៖ ភាពអាចរកបានឆ្លុះបញ្ចាំងតែផ្នែកមួយនៃរយៈពេលប៉ុណ្ណោះ។",
-    "Enterprise Intelligence": "ភាពវៃឆ្លាតសហគ្រាស",
+    "Enterprise Intelligence": "អាជីវកម្មរបស់ខ្ញុំ",
     "Predictive Analytics": "ការវិភាគព្យាករណ៍",
     "Comparative Analytics": "ការវិភាគប្រៀបធៀប",
     "Sites": "ទីតាំង",
@@ -43212,7 +43254,8 @@
     "deadline(s) today.": "ថ្ងៃផុតកំណត់នៅថ្ងៃនេះ។",
     "No responsibility has been assigned yet. Ask your manager.": "មិនទាន់មានការចាត់តាំងទំនួលខុសត្រូវណាមួយនៅឡើយទេ។ សូមសាកសួរអ្នកគ្រប់គ្រងរបស់អ្នក។",
     "No business module is active for this company yet.": "មិនទាន់មានម៉ូឌុលអាជីវកម្មណាមួយសកម្មសម្រាប់ក្រុមហ៊ុននេះទេ។",
-    "Avenqo Command": "បញ្ជាការ Avenqo"
+    "Avenqo Command": "បញ្ជាការ Avenqo",
+    "My Business": "អាជីវកម្មរបស់ខ្ញុំ"
   },
   "mn": {
     "Global Data": "Глобал өгөгдөл",
@@ -43647,7 +43690,7 @@
     "Measurement gaps": "Хэмжилтийн цоорхойнууд",
     "No measurement gap detected.": "Хэмжилтийн цоорхой илрээгүй.",
     "Partial coverage: availability only reflects part of the period.": "Хэсэгчилсэн хамрах хүрээ: хүртээмж нь хугацааны зөвхөн нэг хэсгийг тусгана.",
-    "Enterprise Intelligence": "Байгууллагын оюун ухаан",
+    "Enterprise Intelligence": "Миний бизнес",
     "Predictive Analytics": "Таамаглалын шинжилгээ",
     "Comparative Analytics": "Харьцуулсан шинжилгээ",
     "Sites": "Байршил",
@@ -44217,6 +44260,7 @@
     "deadline(s) today.": "Өнөөдрийн хугацаа(нууд).",
     "No responsibility has been assigned yet. Ask your manager.": "Одоогоор хариуцлага хуваарилагдаагүй байна. Менежерээсээ асуугаарай.",
     "No business module is active for this company yet.": "Энэ компанид одоогоор ямар ч бизнесийн модуль идэвхтэй биш байна.",
-    "Avenqo Command": "Avenqo командлал"
+    "Avenqo Command": "Avenqo командлал",
+    "My Business": "Миний бизнес"
   }
 }

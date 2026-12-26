@@ -225,15 +225,15 @@ describe("Avenqo canonical localization", () => {
     const globalV3Catalogs = JSON.parse(
       readFileSync(resolve(process.cwd(), "../shared/locales/global_v3.json"), "utf8"),
     ) as Record<string, Record<string, string>>;
-    expect(officialSpaceLabel("fr", "enterprise")).toBe("Intelligence d'entreprise");
-    expect(officialSpaceLabel("en", "enterprise")).toBe("Enterprise Intelligence");
+    expect(officialSpaceLabel("fr", "enterprise")).toBe("Mon activité");
+    expect(officialSpaceLabel("en", "enterprise")).toBe("My Business");
     expect(officialSpaceLabel("fr", "predictive")).toBe("Analyses prédictives");
     expect(officialSpaceLabel("en", "predictive")).toBe("Predictive Analytics");
     expect(officialSpaceLabel("fr", "comparative")).toBe("Analyses comparatives");
     expect(officialSpaceLabel("en", "comparative")).toBe("Comparative Analytics");
     for (const locale of LOCALES) {
       const catalog = globalV3Catalogs[locale.code];
-      for (const key of ["Enterprise Intelligence", "Predictive Analytics", "Comparative Analytics"] as const) {
+      for (const key of ["My Business", "Predictive Analytics", "Comparative Analytics"] as const) {
         expect(catalog[key]?.trim(), `${locale.code}:${key}`).toBeTruthy();
         if (!locale.code.startsWith("en")) {
           expect(catalog[key], `${locale.code}:${key}`).not.toBe(key);
