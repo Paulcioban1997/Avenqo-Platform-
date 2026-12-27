@@ -204,3 +204,64 @@ def test_gateway_mid_stream_failover_continues_with_prefix_and_no_double_usage()
     assert len(attempts) == 2
     assert attempts[0].success is False
     assert attempts[1].success is True
+
+
+def test_platform_overview_sums_ai_provider_costs_from_by_provider_when_total_absent():
+    from backend.app.services.platform_overview_stats import build_platform_overview
+
+    # Build a minimal mock Session where avenqo_platform_ai_financial_summary(30)
+    # returns by_provider[*].provider_cost_usd without a top-level total_provider_cost_usd.
+    class _ScalarRes:
+        def __init__(self, val):
+            self._val = val
+
+        def scalar_one_or_none(self):
+            return self._val
+
+        def scalar(self):
+            return self._val
+
+        def scalars(self):
+            return self
+
+        def all(self):
+            return self._val if isinstance(self._val, list) else []
+
+        def mappings(self):
+            return self
+
+        def fetchall(self):
+            return []
+
+        def first(self):
+            return None
+
+    summary_payload = {
+        "window_days": 30,
+        "by_provider": [
+            {"provider": "openai", "provider_cost_usd": 0.3550, "credits_charged": 66},
+            {"provider": "gemini", "provider_cost_usd": 0.054704, "credits_charged": 867},
+            {"provider": "anthropic", "provider_cost_usd": 0.0, "credits_charged": 1},
+        ],
+    }
+
+    db = MagicMock()
+
+    def _exec(stmt, *args, **kwargs):
+        sql = str(stmt)
+        if "avenqo_platform_ai_financial_summary" in sql:
+            return _ScalarRes(summary_payload)
+        return _ScalarRes([])
+
+    db.execute.side_effect = _exec
+    db.scalars.return_value = _ScalarRes([])
+    db.scalar.return_value = None
+
+    overview = build_platform_overview(db)
+    assert overview["financial_data_limits"]["ai_model_costs"] == "connected"
+    assert overview["ai_model_costs_usd_30d"] == pytest.approx(0.409704, rel=1e-6)
+    assert overview["ai_model_costs_credits_30d"] == 934
+    cmd = project_platform_command(overview)
+    assert cmd["ai_model_costs"]["status"] == "stored"
+    assert cmd["ai_model_costs"]["amount_usd_30d"] == pytest.approx(0.409704, rel=1e-6)
+    assert cmd["ai_model_costs"]["credits_charged_30d"] == 934
