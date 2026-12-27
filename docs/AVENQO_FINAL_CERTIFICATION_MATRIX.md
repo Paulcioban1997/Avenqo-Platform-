@@ -27,3 +27,8 @@ FULL GREEN: **non déclaré** (CrowdStrike externe payant, Stripe Test catalog c
 | Authentification & E2E Sandbox (`Produits_Ero`) | **NOT RUN** | `TEST_USER_EMAIL` / `TEST_USER_PW` absents de cette VM ; aucun mot de passe réinitialisé. PR #252 pas encore déployée sur `sandbox.avenqo.ca`. |
 | `sandbox.avenqo.ca` | **NOT THIS CANDIDATE** | API `https://avenqo-platform-sandbox.up.railway.app/api/v1/health` sert `fcf547c15ab6cbf7ab4c6bf6748233cf4cd5eb41` ; Frontend sur **Render** (`x-render-origin-server: Render`). |
 | `avenqo.ca` (Production) | **NO-GO** | API `https://api.avenqo.ca/api/v1/health` sert `50f74479145cdd537c370baf0614d5f205112e4b`. Aucun changement Production sans GO explicite après certification Sandbox. |
+
+
+## Addendum 2026-12-27 — phase 9.2E
+
+Les résultats historiques ci-dessus sont conservés; ils ne constituent pas la certification du nouveau candidat. Voir [matrice de reprise 9.2E](certification/AVQ_CERT_001_PHASE92E_RECOVERY_20261227.md) pour les contrôles identifiés avec SHA et preuves. CI baseline Sandbox #322 PASS, déploiements Sandbox cohérents, test de charge contrôlé NOT_RUN, CrowdStrike BLOCKED, xAI inférence BLOCKED d'après la PR #322, parcours Stripe Test intégral NOT_RUN, aucun GO Production. Le nouveau candidat carte-first est désactivé par défaut et doit être certifié avant activation.
