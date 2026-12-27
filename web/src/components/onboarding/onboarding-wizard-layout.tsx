@@ -82,7 +82,8 @@ export function OnboardingWizardLayout({
     }
   };
 
-  const progressPercent = Math.round((currentStepIndex / 8) * 100);
+  const displayStepIndex = currentStepIndex + 1;
+  const progressPercent = Math.round((displayStepIndex / 9) * 100);
 
   return (
     <div className="min-h-screen bg-[#060B13] text-[#F4F7FB] flex flex-col selection:bg-[#0076FF] selection:text-white">
@@ -135,8 +136,8 @@ export function OnboardingWizardLayout({
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span className="font-semibold text-white">
               {copy.navigation.stepOf
-                .replace("{current}", String(currentStepIndex))
-                .replace("{total}", "8")}
+                .replace("{current}", String(displayStepIndex))
+                .replace("{total}", "9")}
             </span>
             <span className="font-mono text-blue-400 font-bold">{progressPercent}%</span>
           </div>
@@ -152,6 +153,9 @@ export function OnboardingWizardLayout({
           {/* Responsive Stepper Pills */}
           <nav aria-label={t("Progression de l'onboarding", "Onboarding progress")} className="pt-2 overflow-x-auto scrollbar-none">
             <ol className="flex items-center justify-between min-w-[700px] gap-2">
+              <li className="flex-1" aria-label={t("Création du compte terminée", "Account creation completed")}>
+                <div className="flex items-center gap-2 p-2 rounded-xl border border-white/[0.06] text-slate-300"><CheckCircle2 className="w-5 h-5 text-emerald-400" /><div className="text-xs">{t("Étape 1 — Compte", "Step 1 — Account")}</div></div>
+              </li>
               {STEPS.map((step) => {
                 const Icon = step.icon;
                 const isCurrent = step.index === currentStepIndex;
@@ -184,7 +188,7 @@ export function OnboardingWizardLayout({
                       </div>
                       <div className="truncate">
                         <div className="text-[10px] uppercase font-semibold text-slate-400 leading-none">
-                          {t("Étape", "Step")} {step.index}
+                          {t("Étape", "Step")} {step.index + 1}
                         </div>
                         <div className="text-xs font-medium truncate mt-0.5">{stepTitle}</div>
                       </div>
@@ -251,4 +255,5 @@ export function OnboardingWizardLayout({
     </div>
   );
 }
+
 
