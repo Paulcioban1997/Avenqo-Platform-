@@ -1,15 +1,16 @@
 """Sandbox Stripe recovery and pilot contract acceptance. Production gates stay closed."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.config.settings import get_settings
+from backend.app.config.settings import Settings, get_settings
 from backend.app.models.base import Base, CompanyStatus, UserRole
 from backend.app.models.billing import BillingAccount, BillingInvoice
+from backend.app.models.billing_addon import BillingAddon
 from backend.app.models.company import Company
 from backend.app.models.company_contract import CompanyContract
 from backend.app.models.platform_notification import PlatformNotification
@@ -36,6 +37,9 @@ class _Settings:
         self.legal_signing_enabled = False
         self.provider_contracts_published = False
         self.artifact_root = values.get("artifact_root", ".")
+        self.stripe_addon_prices = values.get("stripe_addon_prices", {})
+
+    stripe_addon_code = Settings.stripe_addon_code
 
     def stripe_price_id(self, plan_code: str, currency: str, interval: str = "month") -> str:
         return "price_professional_existing"
@@ -532,6 +536,26 @@ def test_cancel_requires_linked_stripe_subscription(db_session):
     service = BillingService(db_session, object(), _Settings(), None, None)
     with pytest.raises(BillingOperationError):
         service.cancel(company.id)
+    assert account.cancel_at_period_end is False
+    account.cancel_at_period_end = True
+    db_session.commit()
+    with pytest.raises(BillingOperationError):
+        service.reactivate(company.id)
+    assert account.cancel_at_period_end is True
+
+
+def test_genuine_local_trial_can_cancel_and_reactivate_without_stripe(db_session):
+    company = _company(db_session)
+    now = datetime.now(timezone.utc)
+    account = BillingAccount(
+        company_id=company.id, plan_code="base", status="trialing",
+        trial_started_at=now, current_period_end=now + timedelta(days=7),
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    assert service.cancel(company.id).cancel_at_period_end is True
+    assert service.reactivate(company.id).cancel_at_period_end is False
 
 
 def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_session, monkeypatch):
@@ -563,7 +587,9 @@ def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_
                                 {
                                     "price": {"id": "price_professional_existing"},
                                     "current_period_end": 1_900_000_000,
-                                }
+                                },
+                                {"price": {"id": "price_extra_site_test"}, "quantity": 2},
+                                {"price": {"id": "price_unknown_test"}, "quantity": 10},
                             ]
                         },
                     }
@@ -572,6 +598,7 @@ def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_
 
     settings = _Settings()
     settings.stripe_webhook_secret = "whsec_test"
+    settings.stripe_addon_prices = {"extra_site": {"month": "price_extra_site_test"}}
     settings.stripe_price_professional = "price_professional_existing"
     settings.stripe_price_demo = "price_base_existing"
     settings.stripe_price_base = "price_base_existing"
@@ -595,6 +622,10 @@ def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_
     assert reloaded.stripe_subscription_id == "sub_paid"
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
+    rows = list(db_session.scalars(select(BillingAddon).where(BillingAddon.company_id == company.id)))
+    assert len(rows) == 1
+    assert (rows[0].addon_code, rows[0].quantity, rows[0].status) == ("extra_site", 2, "active")
+
 
 
 def test_webhook_invoice_cross_tenant_is_rejected(db_session):

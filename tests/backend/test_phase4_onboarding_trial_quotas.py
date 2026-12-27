@@ -15,7 +15,7 @@ from backend.app.models.base import Base, CompanyStatus, UserRole
 from backend.app.schemas.auth import RegisterRequest
 from backend.app.schemas.employees import EmployeeCreateRequest
 from backend.app.services.account_notifications import AccountNotifier
-from backend.app.services.addon_service import capacity_snapshot
+from backend.app.services.addon_service import AddonError, capacity_snapshot, quote_addons
 from backend.app.services.auth_service import AuthService
 from backend.app.services.contract_signature_service import (
     REQUIRED_POST_TRIAL_CONTRACTS,
@@ -197,7 +197,9 @@ def test_base_plan_user_quota_enforced_and_capacity_snapshot_transparent(db_sess
     assert snap["active_users"] == 3
     assert snap["available_seats"] == 0
     assert snap["extra_user_addon_price_cad"] == 7.99
-    assert snap["extensible_via_addon"] is True
+    assert snap["extensible_via_addon"] is False
+    with pytest.raises(AddonError, match="absolute_plan_seat_cap"):
+        quote_addons(db_session, company.id, {"extra_user": 1}, "month")
     assert snap["data_deleted"] is False
 
 

@@ -483,11 +483,23 @@ class BillingService:
         )
         return account
 
+    @staticmethod
+    def _is_local_trial(account: BillingAccount) -> bool:
+        # An unlinked paid entitlement is not proof that Stripe has stopped
+        # charging. Only a genuinely local trial can be changed locally.
+        return (
+            str(account.status or "").lower() == "trialing"
+            and account.trial_started_at is not None
+            and not account.stripe_customer_id
+            and not account.stripe_test_customer_id
+            and not account.stripe_test_subscription_id
+        )
+
     def cancel(self, company_id: UUID, *, actor_user_id: UUID | None = None) -> BillingAccount:
         account = self.get_account(company_id)
         if account.stripe_subscription_id:
             self.provider.cancel_subscription(account.stripe_subscription_id)
-        elif str(account.status or "").lower() not in {"active", "trialing"}:
+        elif not self._is_local_trial(account):
             raise BillingOperationError("Aucun abonnement Stripe actif")
         account.cancel_at_period_end = True
         from backend.app.models.audit_log import AuditLogEntry
@@ -520,8 +532,9 @@ class BillingService:
             if period_end <= datetime.now(timezone.utc):
                 raise BillingOperationError("La période payée est déjà expirée.")
         if account.stripe_subscription_id:
-            if hasattr(self.provider, "reactivate_subscription"):
-                self.provider.reactivate_subscription(account.stripe_subscription_id)
+            self.provider.reactivate_subscription(account.stripe_subscription_id)
+        elif not self._is_local_trial(account):
+            raise BillingOperationError("Aucun abonnement Stripe actif")
         account.cancel_at_period_end = False
         from backend.app.models.audit_log import AuditLogEntry
         self._session.add(AuditLogEntry(
