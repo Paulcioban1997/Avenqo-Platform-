@@ -122,6 +122,7 @@ class AuthService:
             industry=request.industry.strip(),
             website=request.website.strip() if request.website else None,
             public_description=request.public_description.strip() if request.public_description else None,
+            business_description=request.business_description.strip() if request.business_description else None,
             platform_globe_visible=coordinates is not None,
             region=request.region.strip(),
             company_size=request.company_size.strip(),
@@ -576,3 +577,4 @@ class AuthService:
     @staticmethod
     def _aware(value: datetime) -> datetime:
         return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
