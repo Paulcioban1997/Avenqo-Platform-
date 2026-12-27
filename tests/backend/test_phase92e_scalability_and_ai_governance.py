@@ -267,6 +267,49 @@ async def test_approved_models_filter_excludes_unapproved_model() -> None:
     assert result.content == "reply-from-gemini"
 
 
+# --------------------------------------------------------------------------- live benchmark regressions
+
+
+def test_gemini_reasoning_budget_is_capped_to_protect_visible_answer() -> None:
+    from google.genai import types
+
+    from backend.app.ai.llm.gemini_provider import GeminiProvider
+
+    cfg = GeminiProvider("k", "gemini-3.8-flash", 0.2, 800)._thinking_config(types)
+    assert cfg.thinking_budget == 200
+    assert GeminiProvider("k", "gemini-3.8-flash", 0.2, 220)._thinking_config(types).thinking_budget == 128
+
+
+@pytest.mark.asyncio
+async def test_anthropic_empty_text_stream_is_an_error_for_every_model() -> None:
+    from backend.app.ai.llm.anthropic_provider import AnthropicProvider
+
+    class _Stream:
+        def __init__(self) -> None:
+            async def _texts():
+                if False:
+                    yield ""
+            self.text_stream = _texts()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get_final_message(self):
+            return SimpleNamespace(
+                usage=SimpleNamespace(input_tokens=10, output_tokens=220, cache_read_input_tokens=0, cache_creation_input_tokens=0),
+                model="claude-haiku-5-5", id="msg_1", content=[],
+            )
+
+    provider = AnthropicProvider("k", "claude-haiku-5-5", 0.2, 220)
+    provider._client = lambda: SimpleNamespace(messages=SimpleNamespace(stream=lambda **_: _Stream()))  # type: ignore[method-assign]
+    with pytest.raises(LLMProviderError):
+        async for _ in provider.stream_events(system_instruction="s", prompt="p"):
+            pass
+
+
 # --------------------------------------------------------------------------- RBAC allowlist
 
 

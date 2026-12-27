@@ -82,7 +82,7 @@ class AnthropicProvider(LLMProvider):
                 system=system_instruction, messages=[{"role": "user", "content": prompt}], **self._request_options())
             usage = _normalize_anthropic_usage(response, self._model)
             text = "".join(str(getattr(block, "text", "")) for block in response.content if getattr(block, "type", None) == "text")
-            if self._model == "claude-sonnet-5-6" and not text.strip():
+            if not text.strip():
                 raise LLMProviderError("Le fournisseur IA n’a produit aucun texte", usage=usage)
             return LLMGeneration(
                 text,
@@ -120,7 +120,7 @@ class AnthropicProvider(LLMProvider):
                     yield LLMStreamChunk(content=text)
                 response = await stream.get_final_message()
                 final_usage = _normalize_anthropic_usage(response, self._model)
-                if self._model == "claude-sonnet-5-6" and not has_text:
+                if not has_text:
                     raise LLMProviderError("Le fournisseur IA n’a produit aucun texte", usage=final_usage)
                 yield LLMStreamChunk(usage=final_usage)
         except LLMProviderError:

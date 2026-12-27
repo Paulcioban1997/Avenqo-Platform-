@@ -227,6 +227,15 @@ class GeminiProvider(LLMProvider):
         )
         return self._client_instance
 
+    def _thinking_config(self, types: Any):
+        """Bound hidden reasoning so it never consumes the whole visible answer budget.
+
+        Live Phase 9.2E benchmark: gemini-3.8-flash spent 764/796 output tokens on
+        reasoning and truncated the user-visible answer. Reasoning is capped at 25 %
+        of `max_output_tokens` (minimum 128) so Avenqo IA always answers fully.
+        """
+        return types.ThinkingConfig(thinking_budget=max(128, int(self._max_tokens) // 4))
+
     async def _async_client(self):
         return await asyncio.to_thread(self._client)
 
@@ -236,7 +245,7 @@ class GeminiProvider(LLMProvider):
             client = await self._async_client()
             response = await client.aio.models.generate_content(model=self._model, contents=prompt,
                 config=types.GenerateContentConfig(system_instruction=system_instruction, temperature=self._temperature,
-                max_output_tokens=self._max_tokens))
+                max_output_tokens=self._max_tokens, thinking_config=self._thinking_config(types)))
             usage = _normalize_gemini_usage(response, self._model, provider=self.name)
             return LLMGeneration(
                 response.text or "",
@@ -270,7 +279,7 @@ class GeminiProvider(LLMProvider):
             client = await self._async_client()
             stream = await client.aio.models.generate_content_stream(model=self._model, contents=prompt,
                 config=types.GenerateContentConfig(system_instruction=system_instruction, temperature=self._temperature,
-                max_output_tokens=self._max_tokens))
+                max_output_tokens=self._max_tokens, thinking_config=self._thinking_config(types)))
             async for event in stream:
                 if getattr(event, "usage_metadata", None) is not None:
                     final_response = event
@@ -352,6 +361,7 @@ class GeminiProvider(LLMProvider):
                 system_instruction=system_instruction,
                 temperature=self._temperature,
                 max_output_tokens=self._max_tokens,
+                thinking_config=self._thinking_config(types),
                 automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
                 tools=[types.Tool(function_declarations=declarations)] if declarations else None,
             )
