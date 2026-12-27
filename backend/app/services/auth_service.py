@@ -87,6 +87,9 @@ class AuthService:
         from backend.app.core.locale_catalog import currency_for_country
 
         settings = get_settings()
+        card_first = getattr(settings, "sandbox_card_first_signup_enabled", False) and not plan.requires_sales_contact
+        if card_first and (not request.trial_terms_accepted or "trial_terms_accepted" not in request.model_fields_set):
+            raise ValueError("Explicit acceptance of the free trial terms is required")
         coordinates = None
         if settings.city_geocoding_enabled:
             coordinates = CityGeocodingService(settings).geocode(
@@ -199,10 +202,15 @@ class AuthService:
         billing_account = BillingAccount(
             company_id=company.id,
             plan_code=plan_code,
-            status="pending_contract" if enterprise else "trialing",
+            status="pending_contract" if enterprise else ("pending_card" if card_first else "trialing"),
             cancel_at_period_end=False,
-            trial_started_at=None if enterprise else now,
-            current_period_end=None if enterprise else now + timedelta(days=trial_days),
+            billing_mode="test" if card_first else "live",
+            trial_started_at=None if enterprise or card_first else now,
+            current_period_end=None if enterprise or card_first else now + timedelta(days=trial_days),
+            trial_notifications_json={
+                "card_first_signup": True,
+                "card_first_interval": "year" if request.billing_cycle == "annual" else "month",
+            } if card_first else None,
         )
         self._session.add(billing_account)
         self._session.flush()
@@ -216,8 +224,9 @@ class AuthService:
             "selected_modules": list(request.selected_modules),
             "trial_policy": {
                 "duration_days": trial_days,
-                "started_at": None if enterprise else now.isoformat(),
-                "ends_at": None if enterprise else (now + timedelta(days=trial_days)).isoformat(),
+                "started_at": None if enterprise or card_first else now.isoformat(),
+                "ends_at": None if enterprise or card_first else (now + timedelta(days=trial_days)).isoformat(),
+                "card_first_required": card_first,
                 "ai_credits_proposed_cap": trial_ai_credits,
                 "trial_terms_accepted": bool(request.trial_terms_accepted),
                 "outbound_voice_restricted": not enterprise,
@@ -239,6 +248,7 @@ class AuthService:
         onboarding = CompanyOnboarding(
             company_id=company.id,
             status=OnboardingStatus.PENDING,
+            current_step="contracts" if card_first else None,
             business_goals=request.business_goals,
             current_tools=request.current_tools,
             team_size=request.company_size,
@@ -247,10 +257,11 @@ class AuthService:
         )
         self._session.add(onboarding)
         self._session.flush()
-        OnboardingService(self._session).activate_selected_modules(
-            TenantContext(company.id),
-            tuple(request.selected_modules),
-        )
+        if not card_first:
+            OnboardingService(self._session).activate_selected_modules(
+                TenantContext(company.id),
+                tuple(request.selected_modules),
+            )
         from backend.app.services.contract_signature_service import ContractSignatureService
 
         ContractSignatureService(self._session).ensure_contracts_for_company(company)
