@@ -12,6 +12,8 @@ ARCHITECTURAL INVARIANTS:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -387,6 +389,47 @@ class SectorIntelligenceAIService:
         bp = get_sector_blueprint(sector_code)
         is_solo = headcount_bracket == "1"
         clean_desc = redact_sensitive_text(description or "").strip()[:2000]
+        req_id = f"ws_cfg_{uuid4().hex[:12]}"
+        # Only custom onboarding recommendations are reused by input; existing
+        # explicit configuration workflows keep their historical behavior.
+        if persist_draft and company_id is not None and sector_code == "custom":
+            fingerprint = hashlib.sha256(json.dumps(
+                [str(company_id), clean_desc, country_code, headcount_bracket,
+                 exact_headcount, site_count, org_geography, sector_code,
+                 economic_activity_code, classification_system, locale, allow_ai],
+                ensure_ascii=False, separators=(",", ":"),
+            ).encode("utf-8")).hexdigest()
+            req_id = f"ws_cfg_v2_{fingerprint}"
+            # Serialize requests for one tenant on PostgreSQL, avoiding concurrent
+            # provider calls and duplicate version numbers.
+            self._db.scalar(select(Company).where(Company.id == company_id).with_for_update())
+            cached = self._db.scalar(
+                select(CompanyWorkspaceConfig).where(
+                    CompanyWorkspaceConfig.company_id == company_id,
+                    CompanyWorkspaceConfig.request_id == req_id,
+                    CompanyWorkspaceConfig.status.in_(("draft", "active")),
+                ).order_by(desc(CompanyWorkspaceConfig.version))
+            )
+            if cached is not None:
+                result = validate_workspace_recommendation({
+                    "economic_activity_code": cached.economic_activity_code,
+                    "classification_system": cached.classification_system,
+                    "departments": cached.departments_json,
+                    "roles": cached.roles_json,
+                    "recommended_modules": cached.recommended_modules_json,
+                    "recommended_kpis": cached.recommended_kpis_json,
+                    "recommended_tasks": cached.recommended_tasks_json,
+                    "recommended_connectors": cached.recommended_connectors_json,
+                    "justifications": cached.ai_justifications_json,
+                    "missing_capabilities": cached.missing_capabilities_json,
+                    "confidence_score": cached.confidence_score,
+                }, fallback_sector=sector_code, headcount_bracket=headcount_bracket)
+                result.update(config_id=str(cached.id), version=cached.version,
+                              status=cached.status, request_id=req_id,
+                              ai_used=bool(cached.ai_provider), ai_provider=cached.ai_provider,
+                              ai_model=cached.ai_model, reused=True)
+                self._db.commit()
+                return result
         base_modules = [m for m in SECTOR_TO_MODULES.get(sector_code, ["accounting", "crm", "ocr"]) if m in VALID_MODULE_KEYS]
         base_proposal = {
             "economic_activity_code": economic_activity_code,
@@ -417,7 +460,6 @@ class SectorIntelligenceAIService:
         ai_used = False
         ai_provider: str | None = None
         ai_model: str | None = None
-        req_id = f"ws_cfg_{uuid4().hex[:12]}"
         raw_proposal = base_proposal
 
         provider = _build_openai_provider() if allow_ai else None
@@ -560,6 +602,11 @@ class SectorIntelligenceAIService:
         company = self._db.get(Company, company_id)
         if company is None:
             raise ValueError("Entreprise introuvable")
+
+        if config_id is not None:
+            supplied = self._db.get(CompanyWorkspaceConfig, config_id)
+            if supplied is None or supplied.company_id != company_id:
+                raise ValueError("Workspace configuration not found for this company")
 
         # Update company metadata (non-escalating)
         if headcount_bracket is not None:
@@ -704,3 +751,4 @@ class SectorIntelligenceAIService:
             "departments": list(target.departments_json or []),
             "roles": list(target.roles_json or []),
         }
+
