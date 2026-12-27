@@ -102,11 +102,18 @@ export default function OnboardingCheckoutPage() {
   const enterprise = selectedPlanCode === "enterprise";
   const planName = selectedPlanCode === "base" ? "Base" : selectedPlanCode === "enterprise" ? "Enterprise" : "Professional";
   const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
-  const planPrice = enterprise
-    ? (billingCycle === "annual" ? "À partir de 2 499,99 $ CAD" : "À partir de 249,99 $ CAD")
-    : billingCycle === "annual"
-    ? (selectedPlanCode === "base" ? "399,99 $ CAD" : "899,99 $ CAD")
-    : (selectedPlanCode === "base" ? "39,99 $ CAD" : "89,99 $ CAD");
+  const cardFirstPending = state.subscription?.status === "pending_card";
+  const plan = state.subscription?.plans?.find((item: { code: string }) => item.code === selectedPlanCode);
+  const currency = String(state.subscription?.currency || "CAD").toUpperCase();
+  const catalogAmount = billingCycle === "annual"
+    ? (currency === "CAD" ? plan?.annual_price_cad : null)
+    : currency === "CAD" ? plan?.monthly_price_cad : currency === "USD" ? plan?.monthly_price_usd : null;
+  const planPrice = enterprise ? t("Sur devis", "Custom quote") : catalogAmount != null && Number.isFinite(Number(catalogAmount))
+    ? new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", { style: "currency", currency, currencyDisplay: "code" }).format(Number(catalogAmount))
+    : t("Confirmé dans Stripe", "Confirmed in Stripe");
+  const checkoutAction = cardFirstPending
+    ? t("Enregistrer ma carte et démarrer l’essai", "Save my card and start the trial")
+    : t("Continuer vers Stripe", "Continue to Stripe");
 
   return (
     <OnboardingWizardLayout
@@ -114,7 +121,7 @@ export default function OnboardingCheckoutPage() {
       title={copy.checkout.title}
       subtitle={copy.checkout.subtitle}
       onNext={enterprise || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
-      nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : t("Payer avec Stripe", "Pay with Stripe")}
+      nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
@@ -144,17 +151,17 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Montant dû aujourd’hui", "Amount due today")}</span>
-              <span>{t("0,00 $ pendant l’essai Stripe test", "0.00 during the Stripe test trial")}</span>
+              <span>{cardFirstPending ? t("0,00 $ — Stripe Test", "0.00 — Stripe Test") : t("Confirmé dans Stripe", "Confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
-              <span>{planPrice} · {new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(locale.startsWith("fr") ? "fr-CA" : "en-CA")}</span>
+              <span>{cardFirstPending ? t("Après 7 jours, sauf annulation", "After 7 days, unless cancelled") : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
-              <span>{billingCycle === "annual"
-                ? t("Annuel automatique après l’essai de 7 jours, sauf annulation", "Automatic yearly charge after the 7-day trial, unless cancelled")
-                : t("Mensuel automatique après l’essai de 7 jours, sauf annulation", "Automatic monthly charge after the 7-day trial, unless cancelled")}</span>
+              <span>{cardFirstPending
+                ? t("Automatique si vous acceptez et n’annulez pas l’essai", "Automatic if you consent and do not cancel the trial")
+                : t("Selon les conditions confirmées dans Stripe", "Subject to the terms confirmed in Stripe")}</span>
             </div>
           </div>
 
@@ -168,7 +175,7 @@ export default function OnboardingCheckoutPage() {
               </span>
             ) : (
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold">
-                {t("En attente de règlement", "Awaiting payment")}
+                {cardFirstPending ? t("Carte requise — essai non commencé", "Card required — trial not started") : t("En attente de confirmation Stripe", "Awaiting Stripe confirmation")}
               </span>
             )}
           </div>
@@ -180,7 +187,7 @@ export default function OnboardingCheckoutPage() {
           <div className="text-xs text-slate-300 space-y-1">
             <span className="font-bold text-white block">{t("Paiement garanti et sécurisé par Stripe", "Payment guaranteed and secured by Stripe")}</span>
             <p className="leading-relaxed text-slate-400">
-              {copy.checkout.secureStripeNotice} {t("Avenqo ne stocke aucun numéro de carte bancaire sur ses serveurs. L'accès est conditionné à la confirmation cryptographique du paiement.", "Avenqo does not store card numbers on its servers. Access depends on cryptographic payment confirmation.")}
+              {copy.checkout.secureStripeNotice} {t("Avenqo ne stocke aucun numéro de carte bancaire. L’accès dépend de la confirmation serveur de Stripe, non de la redirection.", "Avenqo does not store card numbers. Access depends on server-side Stripe confirmation, not the redirect.")}
             </p>
           </div>
         </div>
@@ -209,11 +216,11 @@ export default function OnboardingCheckoutPage() {
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />
-              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : copy.checkout.payWithStripe}</span>
+              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : checkoutAction}</span>
               <ExternalLink className="w-4 h-4" />
             </button>
             <p className="text-[11px] text-slate-500 mt-2">
-              {copy.checkout.simulatedSuccessNotice}
+              {cardFirstPending ? t("Votre essai commence uniquement après confirmation de Stripe. Ce parcours est en mode test, aucun prélèvement réel. Annulez le renouvellement depuis la facturation avant la fin de l’essai.", "Your trial starts only after Stripe confirms. This flow is in test mode, with no real charge. Cancel renewal from billing before the trial ends.") : copy.checkout.simulatedSuccessNotice}
             </p>
           </div>
         )}
