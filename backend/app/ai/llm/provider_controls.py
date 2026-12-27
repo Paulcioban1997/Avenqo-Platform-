@@ -53,6 +53,14 @@ def _default_states() -> dict[str, ProviderControlState]:
     }
 
 
+def _iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value) or None
+
+
 def _parse_models(raw: Any) -> list[str]:
     if raw is None:
         return []
@@ -136,11 +144,7 @@ class ProviderControlRegistry:
             for r in rows:
                 code = str(r["provider"]).casefold()
                 updated_at_raw = r.get("updated_at")
-                updated_at_iso = (
-                    updated_at_raw.isoformat()
-                    if hasattr(updated_at_raw, "isoformat")
-                    else (str(updated_at_raw) if updated_at_raw else None)
-                )
+                updated_at_iso = _iso(updated_at_raw)
                 cap_raw = r.get("monthly_usd_cap")
                 self._states[code] = ProviderControlState(
                     provider=code,
@@ -166,6 +170,15 @@ class ProviderControlRegistry:
         with self._lock:
             st = self._states.get(code)
             return _DEFAULT_RANKS.get(code, 100) if st is None else int(st.priority_rank)
+
+    def has_custom_priority(self) -> bool:
+        """True only when a Super Admin changed at least one default priority rank."""
+        self._sync_from_db_if_stale()
+        with self._lock:
+            return any(
+                int(st.priority_rank) != _DEFAULT_RANKS.get(code, 100)
+                for code, st in self._states.items()
+            )
 
     def approved_models(self, provider: str) -> list[str]:
         self._sync_from_db_if_stale()
@@ -197,11 +210,7 @@ class ProviderControlRegistry:
                         monthly_usd_cap=float(cap_raw) if cap_raw is not None else None,
                         note=str(r["note"]) if r.get("note") is not None else None,
                         updated_by=str(r["updated_by"]) if r.get("updated_by") is not None else None,
-                        updated_at=(
-                            updated_at_raw.isoformat()
-                            if hasattr(updated_at_raw, "isoformat")
-                            else (str(updated_at_raw) if updated_at_raw else None)
-                        ),
+                        updated_at=_iso(updated_at_raw),
                     )
                 with self._lock:
                     self._states = fresh

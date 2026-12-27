@@ -221,10 +221,10 @@ class TenantMemoryCache:
         qui trouve alors le résultat en cache. Yield ``True`` pour le leader.
         """
         full_key = "coalesce:" + self._build_key(namespace, company_id, key)
+        leader_event = Event()
         with self._lock:
             existing = self._inflight.get(full_key)
             if existing is None:
-                leader_event = Event()
                 self._inflight[full_key] = leader_event
             else:
                 self._inflight_coalesced += 1

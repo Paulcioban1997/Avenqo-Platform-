@@ -1234,7 +1234,7 @@ def _provider_control_rows(db: Session, settings: Settings) -> list[dict[str, An
             "updated_at": st.updated_at if st else None,
             "circuit_status": "open" if open_count else "closed",
             "open_circuits": open_count,
-            "consecutive_failures": max((int(c.get("consecutive_failures") or 0) for c in provider_circuits.values()), default=0),
+            "consecutive_failures": max((int(str(c.get("consecutive_failures") or 0)) for c in provider_circuits.values()), default=0),
             "last_error_category": last_err,
         })
     return sorted(rows, key=lambda r: (r["priority_rank"], r["provider"]))

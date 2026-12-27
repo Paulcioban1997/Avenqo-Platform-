@@ -35,7 +35,7 @@ R0104 = "0104_company_sector_profile"
 R0105 = "0105_user_ui_preferences"
 R0106 = "0106_platform_self_ui_preferences"
 R0107 = "0107_users_platform_self_row_rls"
-R_HEAD = "0132_phase92c_classification_and_ai_circuits"
+R_HEAD = "0133_phase93_ai_provider_controls_and_backup_grants"
 
 _COMPANY = text(
     "INSERT INTO companies (id, name, slug, email, billing_email, country, timezone, business_hours, industry, "

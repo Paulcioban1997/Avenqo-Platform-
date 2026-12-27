@@ -189,15 +189,19 @@ class AvenqoAIGateway(LLMProvider):
             logger.warning("ai_gateway_no_enabled_providers operation=%s", operation)
             return []
 
+        custom_priority = controls.has_custom_priority()
         if self._router is None:
+            if not custom_priority:
+                return enabled_providers
             return sorted(enabled_providers, key=lambda p: controls.priority_rank(p.name))
 
         decision = self._router.decide(enabled_providers, context)
         self._last_router_decision = decision
         ranked = self._router.rank(enabled_providers, context)
-        # Honor Super Admin priority_rank as primary tie-breaking/governance order
-        # when explicitly configured, preserving router order within equal ranks.
-        ranked_with_gov = [
+        # The Smart Router (quality/cost/latency/health) stays authoritative by
+        # default. An explicit Super Admin priority override reorders providers
+        # while preserving router order within equal ranks.
+        ranked_with_gov = ranked if not custom_priority else [
             provider
             for _, provider in sorted(
                 enumerate(ranked),
