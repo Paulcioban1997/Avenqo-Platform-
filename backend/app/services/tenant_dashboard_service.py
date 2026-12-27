@@ -53,6 +53,21 @@ class TenantDashboardService:
         date_from: date | None = None,
         date_to: date | None = None,
     ) -> dict[str, Any]:
+        """Single-flight wrapper: concurrent identical requests compute once."""
+        from backend.app.core.cache import tenant_cache
+
+        coalesce_key = f"{period_key or 'all'}:{date_from or ''}:{date_to or ''}"
+        with tenant_cache.coalesce("dashboard_view_sf", tenant.company_id, coalesce_key):
+            return self._build_impl(tenant, period_key, date_from=date_from, date_to=date_to)
+
+    def _build_impl(
+        self,
+        tenant: TenantContext,
+        period_key: str | None = None,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> dict[str, Any]:
         import copy
         from sqlalchemy import func, select
         from backend.app.core.cache import tenant_cache

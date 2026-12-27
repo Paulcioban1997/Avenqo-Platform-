@@ -1100,7 +1100,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 px-3 py-2 font-semibold text-cyan-800 hover:bg-cyan-500/10 dark:text-cyan-100"
                     >
                       <Receipt size={13} />
-                      {t("Transactions & Reçus", "Transactions & Receipts")}
+                      {t("Ventes et reçus", "Sales & Receipts")}
                     </Link>
                   </div>
                 </div>

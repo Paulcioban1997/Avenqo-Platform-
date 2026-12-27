@@ -1272,20 +1272,23 @@ class AccountingDynamicEngine:
 
         from backend.app.core.cache import tenant_cache
         shared_key = repr(cache_key)
-        shared_cached = tenant_cache.get("acct_analyses", tenant.company_id, shared_key)
-        if shared_cached is not None:
-            self._analyses_cache[cache_key] = shared_cached
-            return shared_cached
+        def _compute_analyses():
+            return UniversalDataIntelligenceEngine(self._db).analyze_scope(
+                tenant,
+                scope=dataset_ids,
+                company_currency=company_currency,
+                period_start=period_start,
+                period_end=period_end,
+            )
 
-        result = UniversalDataIntelligenceEngine(self._db).analyze_scope(
-            tenant,
-            scope=dataset_ids,
-            company_currency=company_currency,
-            period_start=period_start,
-            period_end=period_end,
+        result = tenant_cache.get_or_compute(
+            "acct_analyses",
+            tenant.company_id,
+            shared_key,
+            _compute_analyses,
+            ttl_seconds=45,
         )
         self._analyses_cache[cache_key] = result
-        tenant_cache.set("acct_analyses", tenant.company_id, shared_key, result, ttl_seconds=45)
         return result
 
     @staticmethod

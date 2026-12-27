@@ -1068,6 +1068,7 @@ def get_ai_financial_intelligence(
         "provider_cost_per_credit_usd": float(cost_per_credit),
         "legacy_ai_monthly_budget_cad": float(settings.ai_monthly_budget_cad) if settings.ai_monthly_budget_cad is not None else None,
         "provider_catalog_status": provider_catalog_status,
+        "provider_controls": _safe_provider_control_rows(db, settings),
         "by_provider": by_provider,
         "by_model": by_model,
         "by_company": by_company,
@@ -1094,6 +1095,151 @@ def get_ai_financial_intelligence(
     }
 
 
+@router.get("/ai-provider-controls")
+def get_ai_provider_controls(
+    identity: CurrentIdentity = Depends(
+        require_platform_role(
+            "PLATFORM_SUPER_ADMIN",
+            "PLATFORM_FINANCE",
+            "PLATFORM_SECURITY_AUDITOR",
+        )
+    ),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """4-provider AI governance state (never exposes API key values)."""
+    return {"environment": settings.environment, "providers": _provider_control_rows(db, settings)}
+
+
+@router.put("/ai-provider-controls/{provider}")
+def update_ai_provider_control(
+    provider: str,
+    payload: dict[str, Any],
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_SUPER_ADMIN")),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    import json as _json
+    from uuid import uuid4
+    from sqlalchemy import text as sa_text
+    from backend.app.ai.llm.provider_controls import SUPPORTED_PROVIDERS, get_provider_controls
+
+    code = provider.strip().lower()
+    if code not in SUPPORTED_PROVIDERS:
+        raise HTTPException(status_code=422, detail="Fournisseur invalide.")
+    controls = get_provider_controls()
+    current = controls.get_all(db).get(code)
+    enabled = bool(payload.get("enabled", current.enabled if current else True))
+    try:
+        rank = int(payload.get("priority_rank", current.priority_rank if current else 100))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Priorité invalide.")
+    if rank < 1 or rank > 1000:
+        raise HTTPException(status_code=422, detail="La priorité doit être comprise entre 1 et 1000.")
+    raw_models = payload.get("approved_models", current.approved_models if current else [])
+    if not isinstance(raw_models, list) or len(raw_models) > 20:
+        raise HTTPException(status_code=422, detail="Liste de modèles invalide.")
+    cap_raw = payload.get("monthly_usd_cap", current.monthly_usd_cap if current else None)
+    cap: float | None = None
+    if cap_raw not in (None, ""):
+        try:
+            cap = float(cap_raw)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Plafond invalide.")
+        if cap <= 0:
+            raise HTTPException(status_code=422, detail="Le plafond budgétaire doit être positif.")
+    note = (str(payload.get("note") or "")).strip()[:500] or None
+    previous_cap = current.monthly_usd_cap if current else None
+    state = controls.update_control(
+        db,
+        code,
+        enabled=enabled,
+        priority_rank=rank,
+        approved_models=[str(m) for m in raw_models],
+        monthly_usd_cap=cap,
+        note=note,
+        updated_by=identity.user.id,
+    )
+    try:
+        db.execute(
+            sa_text(
+                "INSERT INTO platform_ai_budget_audit_logs (id, environment, provider, previous_usd_cap, "
+                "new_usd_cap, hard_stop_enabled, alerts_json, actor_user_id, note, created_at) "
+                "VALUES (:id, :env, :prov, :prev, :cap, :hard, :alerts, :uid, :note, :now)"
+            ),
+            {
+                "id": str(uuid4()),
+                "env": str(settings.environment).lower(),
+                "prov": code,
+                "prev": previous_cap,
+                "cap": cap,
+                "hard": not enabled,
+                "alerts": _json.dumps({
+                    "governance": "provider_control",
+                    "enabled": enabled,
+                    "priority_rank": rank,
+                    "approved_models": state.approved_models,
+                }),
+                "uid": str(identity.user.id),
+                "note": note,
+                "now": datetime.now(timezone.utc),
+            },
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning("ai_provider_control_audit_failed provider=%s", code)
+    rows = {row["provider"]: row for row in _provider_control_rows(db, settings)}
+    return rows[code]
+
+
+def _safe_provider_control_rows(db: Session, settings: Settings) -> list[dict[str, Any]]:
+    try:
+        return _provider_control_rows(db, settings)
+    except Exception:
+        db.rollback()
+        logger.warning("ai_provider_controls_unavailable")
+        return []
+
+
+def _provider_control_rows(db: Session, settings: Settings) -> list[dict[str, Any]]:
+    from backend.app.ai.llm.circuit_breaker import get_circuit_breaker
+    from backend.app.ai.llm.provider_controls import SUPPORTED_PROVIDERS, get_provider_controls
+
+    labels = {
+        "openai": ("OpenAI (GPT)", settings.openai_api_key, settings.openai_model),
+        "anthropic": ("Anthropic (Claude)", settings.anthropic_api_key, settings.anthropic_model),
+        "gemini": ("Google Gemini", settings.google_ai_api_key, settings.gemini_model),
+        "xai": ("xAI (Grok)", settings.xai_api_key, settings.xai_model),
+    }
+    states = get_provider_controls().get_all(db)
+    circuits = get_circuit_breaker().snapshot()
+    rows: list[dict[str, Any]] = []
+    for code in SUPPORTED_PROVIDERS:
+        label, key, model = labels[code]
+        st = states.get(code)
+        provider_circuits = {cid: c for cid, c in circuits.items() if cid.split(":", 1)[0] == code}
+        open_count = sum(1 for c in provider_circuits.values() if c.get("status") == "open")
+        last_err = next((c.get("last_error_category") for c in provider_circuits.values() if c.get("last_error_category")), None)
+        rows.append({
+            "provider": code,
+            "label": label,
+            "configured": bool((key or "").strip()),
+            "default_model": model,
+            "enabled": bool(st.enabled) if st else True,
+            "priority_rank": int(st.priority_rank) if st else 100,
+            "approved_models": list(st.approved_models) if st else [],
+            "monthly_usd_cap": st.monthly_usd_cap if st else None,
+            "note": st.note if st else None,
+            "updated_at": st.updated_at if st else None,
+            "circuit_status": "open" if open_count else "closed",
+            "open_circuits": open_count,
+            "consecutive_failures": max((int(c.get("consecutive_failures") or 0) for c in provider_circuits.values()), default=0),
+            "last_error_category": last_err,
+        })
+    return sorted(rows, key=lambda r: (r["priority_rank"], r["provider"]))
+
+
 @router.put("/ai-budgets")
 def upsert_platform_ai_budget(
     payload: dict[str, Any],
@@ -1113,7 +1259,7 @@ def upsert_platform_ai_budget(
     a90 = bool(payload.get("alert_90_enabled", True))
     a100 = bool(payload.get("alert_100_enabled", True))
     note = (str(payload.get("note") or "")).strip()[:500] or None
-    if provider not in {"all", "openai", "anthropic", "gemini"}:
+    if provider not in {"all", "openai", "anthropic", "gemini", "xai"}:
         raise HTTPException(status_code=422, detail="Fournisseur invalide.")
     if cap_usd is not None and float(cap_usd) <= 0:
         raise HTTPException(status_code=422, detail="Le plafond budgétaire doit être positif.")

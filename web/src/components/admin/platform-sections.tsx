@@ -405,7 +405,9 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
                               ? "Anthropic"
                               : row.provider.toLowerCase() === "gemini"
                                 ? "Google Gemini"
-                                : row.provider}
+                                : row.provider.toLowerCase() === "xai"
+                                  ? "xAI (Grok)"
+                                  : row.provider}
                         </td>
                         <td className="px-2 py-2 tabular-nums">{row.attempts.toLocaleString(locale)}</td>
                         <td className="px-2 py-2 tabular-nums">{row.failed ?? 0} ({(row.error_rate_pct ?? 0).toFixed(1)}%)</td>
@@ -430,8 +432,154 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
           </div>
         )}
       </section>
+      <ProviderGovernanceCard t={t} />
       {catalog}
     </div>
+  );
+}
+
+type ProviderControlRow = {
+  provider: string;
+  label: string;
+  configured: boolean;
+  default_model: string;
+  enabled: boolean;
+  priority_rank: number;
+  approved_models: string[];
+  monthly_usd_cap: number | null;
+  note: string | null;
+  updated_at: string | null;
+  circuit_status: "open" | "closed";
+  consecutive_failures: number;
+  last_error_category: string | null;
+};
+
+type ProviderDraft = { enabled: boolean; priority_rank: string; approved_models: string; monthly_usd_cap: string };
+
+function ProviderGovernanceCard({ t }: { t: Translate }) {
+  const [rows, setRows] = useState<ProviderControlRow[] | null>(null);
+  const [error, setError] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, ProviderDraft>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState("");
+
+  const load = async () => {
+    setError("");
+    try {
+      const response = await apiFetch("/api/v1/ceo/ai-provider-controls", { cache: "no-store" });
+      const payload = (await response.json()) as { providers?: ProviderControlRow[] } | null;
+      if (!payload || !Array.isArray(payload.providers)) {
+        setRows(null);
+        setError(t("Réponse de gouvernance IA invalide.", "Invalid AI governance response."));
+        return;
+      }
+      setRows(payload.providers);
+      setDrafts(Object.fromEntries(payload.providers.map((p) => [p.provider, {
+        enabled: p.enabled,
+        priority_rank: String(p.priority_rank),
+        approved_models: (p.approved_models ?? []).join(", "),
+        monthly_usd_cap: p.monthly_usd_cap != null ? String(p.monthly_usd_cap) : "",
+      }])));
+    } catch (err) {
+      setRows(null);
+      setError(err instanceof Error ? err.message : t("Gouvernance IA indisponible.", "AI governance unavailable."));
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async (provider: string) => {
+    const draft = drafts[provider];
+    if (!draft) return;
+    setSaving(provider);
+    setSavedMsg("");
+    try {
+      const cap = draft.monthly_usd_cap.trim();
+      await apiFetch(`/api/v1/ceo/ai-provider-controls/${provider}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: draft.enabled,
+          priority_rank: Number(draft.priority_rank) || 100,
+          approved_models: draft.approved_models.split(",").map((m) => m.trim()).filter(Boolean),
+          monthly_usd_cap: cap ? Number(cap) : null,
+        }),
+      });
+      setSavedMsg(t("Paramètres enregistrés et appliqués à tous les serveurs (≤ 5 s).", "Settings saved and applied to all servers (≤ 5 s)."));
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Échec de l’enregistrement.", "Save failed."));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const update = (provider: string, patch: Partial<ProviderDraft>) =>
+    setDrafts((prev) => ({ ...prev, [provider]: { ...prev[provider], ...patch } }));
+
+  return (
+    <section className={surface} data-testid="ai-provider-governance-panel">
+      <h2 className="font-semibold">{t("Gouvernance des 4 fournisseurs IA", "4-provider AI governance")}</h2>
+      <p className="mt-1 text-xs text-slate-500">
+        {t(
+          "Activez ou désactivez un fournisseur, ajustez sa priorité de basculement, ses modèles approuvés et son plafond. Les utilisateurs ne voient qu’Avenqo IA. Aucune clé API n’est affichée.",
+          "Enable or disable a provider, adjust failover priority, approved models and cap. Users only see Avenqo AI. No API key is ever displayed.",
+        )}
+      </p>
+      {error && <div className="mt-3"><Unavailable title={t("Non connecté", "Not connected")} body={error} /></div>}
+      {savedMsg && <p className="mt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400">{savedMsg}</p>}
+      {rows && (
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          {rows.map((row) => {
+            const draft = drafts[row.provider];
+            if (!draft) return null;
+            return (
+              <article key={row.provider} className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10" data-testid={`ai-provider-${row.provider}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold">{row.label}</p>
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                    <span className={`rounded-full px-2 py-0.5 ${row.configured ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                      {row.configured ? t("Clé configurée", "Key configured") : t("Clé absente", "Key missing")}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 ${row.circuit_status === "open" ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-slate-500/10 text-slate-600 dark:text-slate-300"}`}>
+                      {row.circuit_status === "open" ? t("Circuit ouvert", "Circuit open") : t("Circuit fermé", "Circuit closed")}
+                    </span>
+                  </div>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {t("Modèle par défaut", "Default model")} : {row.default_model}
+                  {row.last_error_category ? ` · ${t("Dernière erreur", "Last error")} : ${row.last_error_category}` : ""}
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <label className="col-span-2 flex items-center gap-2 font-medium">
+                    <input type="checkbox" checked={draft.enabled} onChange={(e) => update(row.provider, { enabled: e.target.checked })} />
+                    {draft.enabled ? t("Actif dans le routage", "Active in routing") : t("Désactivé", "Disabled")}
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-slate-500">{t("Priorité (1 = premier)", "Priority (1 = first)")}</span>
+                    <input type="number" min="1" max="1000" value={draft.priority_rank} onChange={(e) => update(row.provider, { priority_rank: e.target.value })} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 dark:border-white/15" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-slate-500">{t("Plafond mensuel USD", "Monthly USD cap")}</span>
+                    <input type="number" min="0" step="0.5" value={draft.monthly_usd_cap} placeholder={t("Aucun", "None")} onChange={(e) => update(row.provider, { monthly_usd_cap: e.target.value })} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 dark:border-white/15" />
+                  </label>
+                  <label className="col-span-2 flex flex-col gap-1">
+                    <span className="text-slate-500">{t("Modèles approuvés (vide = tous)", "Approved models (empty = all)")}</span>
+                    <input type="text" value={draft.approved_models} onChange={(e) => update(row.provider, { approved_models: e.target.value })} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 dark:border-white/15" />
+                  </label>
+                </div>
+                <button type="button" onClick={() => void save(row.provider)} disabled={saving === row.provider} className="mt-3 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                  {saving === row.provider ? "…" : t("Enregistrer", "Save")}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 

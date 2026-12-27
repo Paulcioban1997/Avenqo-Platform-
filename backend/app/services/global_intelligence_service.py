@@ -403,6 +403,35 @@ class GlobalIntelligenceService:
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
+        """Single-flight wrapper (non-live modes) around the Global Intelligence snapshot."""
+        from backend.app.core.cache import tenant_cache
+
+        kwargs: dict[str, Any] = dict(
+            mode=mode, layers=layers, crm_allowed=crm_allowed, dataset_id=dataset_id,
+            connector_id=connector_id, period=period, page=page, page_size=page_size,
+        )
+        if mode == "live":
+            return self._snapshot_impl(tenant, **kwargs)
+        coalesce_key = (
+            f"{mode}:{period}:{','.join(sorted(layers or []))}:{int(bool(crm_allowed))}:"
+            f"{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
+        )
+        with tenant_cache.coalesce("global_intel_sf", tenant.company_id, coalesce_key):
+            return self._snapshot_impl(tenant, **kwargs)
+
+    def _snapshot_impl(
+        self,
+        tenant: TenantContext,
+        *,
+        mode: str = "global",
+        layers: list[str] | None = None,
+        crm_allowed: bool = False,
+        dataset_id: UUID | None = None,
+        connector_id: str | None = None,
+        period: str = "all",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
         import copy
         from backend.app.core.cache import tenant_cache
 

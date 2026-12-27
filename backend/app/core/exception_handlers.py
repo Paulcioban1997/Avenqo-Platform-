@@ -7,6 +7,7 @@ from typing import Any, cast
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.core.error_localization import (
@@ -118,7 +119,36 @@ async def internal_exception_handler(request: Request, exc: Exception) -> JSONRe
     )
 
 
+async def db_pool_timeout_handler(request: Request, exc: SQLAlchemyTimeoutError) -> JSONResponse:
+    """Retourne HTTP 503 propre (Retry-After) si le pool PostgreSQL est saturé."""
+    request_id = getattr(request.state, "request_id", None)
+    accept_language = request.headers.get("accept-language") or ""
+    logger.warning("db_pool_busy request_id=%s path=%s err=%s", request_id, request.url.path, type(exc).__name__)
+    is_fr = not accept_language.lower().startswith("en")
+    msg = (
+        "Service temporairement surchargé, veuillez réessayer."
+        if is_fr
+        else "Service temporarily overloaded, please retry shortly."
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        headers={"Retry-After": "2"},
+        content={
+            "success": False,
+            "detail": msg,
+            "code": "db_pool_busy",
+            "error": {
+                "code": "db_pool_busy",
+                "message": msg,
+                "details": None,
+            },
+            "request_id": request_id,
+        },
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, cast(Any, http_exception_handler))
     app.add_exception_handler(RequestValidationError, cast(Any, validation_exception_handler))
+    app.add_exception_handler(SQLAlchemyTimeoutError, cast(Any, db_pool_timeout_handler))
     app.add_exception_handler(Exception, cast(Any, internal_exception_handler))

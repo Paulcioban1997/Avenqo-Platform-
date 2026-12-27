@@ -2018,6 +2018,24 @@ class MyBusinessSectorService:
         *,
         data_mode: str = "auto",
     ) -> dict[str, Any]:
+        """Single-flight wrapper around the « Mon activité » workspace builder."""
+        import hashlib
+        from backend.app.core.cache import tenant_cache
+
+        if data_mode == "live":
+            return self._build_workspace_impl(tenant, user, effective_permissions, data_mode=data_mode)
+        perm_hash = hashlib.sha256(",".join(sorted(effective_permissions)).encode("utf-8")).hexdigest()[:12]
+        with tenant_cache.coalesce("my_business_ws_sf", tenant.company_id, f"{user.id}:{data_mode}:{perm_hash}"):
+            return self._build_workspace_impl(tenant, user, effective_permissions, data_mode=data_mode)
+
+    def _build_workspace_impl(
+        self,
+        tenant: TenantContext,
+        user: User,
+        effective_permissions: set[str] | frozenset[str],
+        *,
+        data_mode: str = "auto",
+    ) -> dict[str, Any]:
         """Build the adapted « Mon activité » workspace (ALWAYS 0 AI credits!)."""
         import copy
         import hashlib

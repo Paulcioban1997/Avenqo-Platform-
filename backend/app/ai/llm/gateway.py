@@ -155,15 +155,55 @@ class AvenqoAIGateway(LLMProvider):
             self._routing_context.reset(token)
 
     def _ordered_providers(self, operation: str) -> list[LLMProvider]:
+        from backend.app.ai.llm.provider_controls import get_provider_controls
+
         context = self._routing_context.get() or LLMRoutingContext(
             requires_tool_calling=operation == "generate_with_tools",
         )
         if operation == "generate_with_tools" and not context.requires_tool_calling:
             context = replace(context, requires_tool_calling=True)
+
+        controls = get_provider_controls()
+        enabled_providers: list[LLMProvider] = []
+        for provider in self._providers:
+            if not controls.is_enabled(provider.name):
+                logger.info(
+                    "ai_gateway_provider_disabled_by_governance provider=%s operation=%s",
+                    provider.name,
+                    operation,
+                )
+                continue
+            approved = controls.approved_models(provider.name)
+            model_id = self._candidate_id(provider).partition(":")[2]
+            if approved and model_id and model_id not in approved:
+                logger.info(
+                    "ai_gateway_model_excluded_by_governance provider=%s model=%s operation=%s",
+                    provider.name,
+                    model_id,
+                    operation,
+                )
+                continue
+            enabled_providers.append(provider)
+
+        if not enabled_providers:
+            logger.warning("ai_gateway_no_enabled_providers operation=%s", operation)
+            return []
+
         if self._router is None:
-            return list(self._providers)
-        decision = self._router.decide(self._providers, context)
+            return sorted(enabled_providers, key=lambda p: controls.priority_rank(p.name))
+
+        decision = self._router.decide(enabled_providers, context)
         self._last_router_decision = decision
+        ranked = self._router.rank(enabled_providers, context)
+        # Honor Super Admin priority_rank as primary tie-breaking/governance order
+        # when explicitly configured, preserving router order within equal ranks.
+        ranked_with_gov = [
+            provider
+            for _, provider in sorted(
+                enumerate(ranked),
+                key=lambda item: (controls.priority_rank(item[1].name), item[0]),
+            )
+        ]
         logger.info(
             "ai_router_decision operation=%s selected_provider=%s selected_model=%s reason=%s candidates=%s",
             operation,
@@ -172,7 +212,7 @@ class AvenqoAIGateway(LLMProvider):
             decision.reason,
             ",".join(f"{provider}:{model}" for provider, model in decision.eligible_candidates),
         )
-        return self._router.rank(self._providers, context)
+        return ranked_with_gov
 
     def _retry_policy(self, provider: LLMProvider) -> tuple[int, float, float]:
         if self._rate_card is None:
