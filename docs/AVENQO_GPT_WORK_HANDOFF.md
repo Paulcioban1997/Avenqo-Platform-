@@ -298,3 +298,8 @@ Restent incomplets: sous-secteur (la taxonomie n’en a pas), séparation compl�
 - Pillow 13.1.0 non publié: le scan CVE Python ne peut pas passer sans affaiblir la porte.
 - Stripe Test Mode non certifié: noms de secrets absents de cette VM.
 - NO-GO publication commerciale. NO-GO Production. FULL GREEN non déclaré.
+
+
+## Reprise 9.2E → 9.3C — 2026-12-27
+
+Source Antigravity `bd5142fe6018a17efe396fa9a7884af70b5c7cb6` vérifiée comme HEAD de la PR #322, squash `8f681216378cbd4caa4ed68bded3ee8f9f49fc0e` déployé en Sandbox. Les cinq jobs CI du commit fusionné sont verts. CrowdStrike scanner reste BLOCKED. Branche de reprise isolée `codex/phase92e-93c-certification-20261227`; aucun changement de Production ni opération Stripe LIVE. Correctifs billing et candidat inscription carte-first derrière un verrou Sandbox Test désactivé. La preuve détaillée, la distinction tests CI / preuves hébergées et les blocages actuels figurent dans [AVQ-CERT-001 Phase 9.2E](certification/AVQ_CERT_001_PHASE92E_RECOVERY_20261227.md). Les anciens travaux et les droits acquis sont préservés.
