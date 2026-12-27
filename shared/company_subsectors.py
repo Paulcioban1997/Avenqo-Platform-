@@ -1,14 +1,14 @@
-"""Canonical company subsectors nested under the 30 primary sector codes.
+"""Canonical company subsectors nested under the primary sector codes.
 
 Each primary sector has a closed list. Codes are ``{sector}.{slug}``. Labels
-exist in English and French; other locales fall back to English. A company
-must choose a subsector at signup and onboarding. Existing companies without a
-stored subsector keep a null value.
+exist in English and French; other locales fall back to English. A company may leave the subsector unset at signup or onboarding.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from shared.company_sector_extensions import EXTENDED_SECTORS
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +128,7 @@ COMPANY_SUBSECTORS: tuple[CompanySubsector, ...] = (
     _sub("cleaning_services", "commercial", "Commercial cleaning", "Nettoyage commercial"),
     _sub("cleaning_services", "residential", "Residential cleaning", "Nettoyage résidentiel"),
     _sub("cleaning_services", "other", "Other cleaning", "Autre nettoyage"),
+    *(_sub(code, slug, en, fr) for code, _en, _fr, _engine, _modules, subs in EXTENDED_SECTORS for slug, en, fr in subs),
     _sub("custom", "general", "General", "Général"),
     _sub("custom", "other", "Other", "Autre"),
 )
@@ -157,3 +158,4 @@ def company_subsector_label(code: object, locale: str = "en") -> str:
         return str(code or "")
     base = str(locale or "en").split("-")[0]
     return item.labels.get(locale) or item.labels.get(base) or item.labels["en"]
+
