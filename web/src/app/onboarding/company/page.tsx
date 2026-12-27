@@ -26,7 +26,7 @@ import {
   getLocalizedCategory,
   getLocalizedIndustryItem,
 } from "@/components/voice/voice-industry-catalog";
-import { companySubsectorOptions, isCompanySectorCode, isCompanySubsectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
+import { companySectorOptions, companySectorLabel, companySubsectorOptions, isCompanySectorCode, isCompanySubsectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
 
 const MODULE_BADGES: Record<string, readonly [string, string]> = {
   retail: ["Retail IA", "Retail AI"],
@@ -235,6 +235,7 @@ export default function OnboardingCompanyPage() {
     return true;
   });
 
+  const extraSectors = companySectorOptions(locale).filter(option => !INDUSTRY_CATALOG.some(item => item.id === option.code));
   const activeSector = INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ?? null;
 
   const recommendations = getSectorRecommendations(formData.industry);
@@ -482,6 +483,13 @@ export default function OnboardingCompanyPage() {
             })}
           </div>
 
+          {selectedCategory === "all" || selectedCategory === "other" ? (
+            <div className="flex flex-wrap gap-2">
+              {extraSectors.filter(option => option.label.toLocaleLowerCase().includes(industrySearch.trim().toLocaleLowerCase()) || option.code === formData.sector_code).map(option => (
+                <button key={option.code} type="button" aria-pressed={formData.sector_code === option.code} onClick={() => setFormData(prev => ({ ...prev, sector_code: option.code, industry: companySectorLabel(option.code, locale), subsector_code: "" }))} className={`rounded-xl border p-3 text-sm ${formData.sector_code === option.code ? "border-blue-400 bg-blue-900" : "border-white/10 bg-slate-900"}`}>{option.label}</button>
+              ))}
+            </div>
+          ) : null}
           {formData.sector_code === "custom" ? (
             <div className="space-y-3 rounded-2xl border border-blue-500/20 p-5">
               <label className="block text-sm font-semibold" htmlFor="custom-sector-name">{t("Nom de votre secteur *", "Your sector name *")}</label>
@@ -539,6 +547,8 @@ export default function OnboardingCompanyPage() {
               <span>{t("Conformité & Sécurité", "Compliance and security")}: {t(recommendations.compliance[0], recommendations.compliance[1])}</span>
             </div>
           </div>
+          ) : formData.sector_code ? (
+            <p className="text-sm text-slate-300">{companySectorLabel(formData.sector_code, locale)}</p>
           ) : (
             <p className="text-xs text-slate-400">
               {t("Choisissez un secteur avant de continuer. Aucun secteur n’est présélectionné.", "Choose a sector before continuing. No sector is preselected.")}
