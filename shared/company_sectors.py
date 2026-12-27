@@ -226,6 +226,22 @@ def company_sector(code: Any) -> CompanySector:
     return COMPANY_SECTORS_BY_CODE.get(str(code or "").strip().lower(), COMPANY_SECTORS_BY_CODE[CUSTOM_SECTOR_CODE])
 
 
+def validate_custom_sector_name(value: object) -> str:
+    """A custom choice must contain an actual activity, not the menu label."""
+    name = str(value or "").strip()
+    if not 2 <= len(name) <= 120:
+        raise ValueError("Custom sector name must contain 2 to 120 characters")
+    labels = next((entry["labels"] for entry in load_taxonomy()["sectors"] if entry["code"] == CUSTOM_SECTOR_CODE), {})
+    def comparable(text: str) -> str:
+        return " ".join("".join(ch if ch.isalnum() else " " for ch in unicodedata.normalize("NFKC", text).casefold()).split())
+
+    placeholders = {comparable(label) for label in labels.values()}
+    placeholders.update({"custom", "other", "autre", "autre secteur personnalise"})
+    if comparable(name) in placeholders or not comparable(name):
+        raise ValueError("Enter the actual custom business sector")
+    return name
+
+
 def company_sector_label(code: Any, locale: str = "en") -> str:
     target = company_sector(code).code
     for entry in load_taxonomy()["sectors"]:
@@ -234,3 +250,4 @@ def company_sector_label(code: Any, locale: str = "en") -> str:
             base = str(locale or "en").split("-")[0]
             return labels.get(locale) or labels.get(base) or labels["en"]
     return target
+
