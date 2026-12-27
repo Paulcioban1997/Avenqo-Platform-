@@ -37,7 +37,7 @@ class _Settings:
         self.provider_contracts_published = False
         self.artifact_root = values.get("artifact_root", ".")
 
-    def stripe_price_id(self, plan_code: str, currency: str) -> str:
+    def stripe_price_id(self, plan_code: str, currency: str, interval: str = "month") -> str:
         return "price_professional_existing"
 
 
@@ -311,7 +311,7 @@ def test_sandbox_checkout_uses_the_existing_price_after_pilot_saas_acceptance(db
         def create_customer(self, email: str, name: str, company_id: str) -> str:
             return "cus_checkout_test"
 
-        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None, trial_days=7):
+        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None, trial_days=7, interval="month"):
             assert customer_id == "cus_checkout_test"
             assert price_id == "price_professional_existing"
             assert "checkout=success" in success_url
@@ -386,7 +386,7 @@ def test_sandbox_trial_is_offered_only_once_per_company(db_session):
 
         def create_checkout(
             self, customer_id, price_id, company_id, success_url, cancel_url,
-            *, idempotency_key=None, trial_days=7,
+            *, idempotency_key=None, trial_days=7, interval="month",
         ):
             self.trial_days.append(trial_days)
             return "https://checkout.stripe.test/session"
@@ -941,3 +941,59 @@ def test_non_credit_charge_refund_modern_invoice_pricing_and_stale_canceled_upda
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
     assert reloaded.company.subscription_plan == "professional"
+
+
+@pytest.mark.parametrize("remote_id", [None, "sub_other", "sub_card_trial"])
+def test_zero_due_checkout_never_invents_paid_subscription(db_session, remote_id):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="inactive",
+        stripe_customer_id="cus_card_trial",
+    )
+    db_session.add(account)
+    db_session.commit()
+
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            assert customer_id == "cus_card_trial"
+            if remote_id is None:
+                return None
+            return {"id": remote_id, "status": "trialing", "trial_start": 1798400000,
+                    "current_period_end": 1799004800, "items": {"data": []}}
+
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    service._sync_subscription_checkout({
+        "payment_status": "no_payment_required", "customer": "cus_card_trial",
+        "subscription": "sub_card_trial", "metadata": {"avenqo_company_id": str(company.id)},
+    })
+    if remote_id == "sub_card_trial":
+        assert account.stripe_subscription_id == remote_id
+        assert account.status == "trialing"
+        assert account.trial_started_at is not None
+    else:
+        assert account.stripe_subscription_id is None
+        assert account.status == "inactive"
+    assert account.first_payment_confirmed_at is None
+
+
+def test_annual_checkout_forwards_interval_to_gateway(db_session):
+    company = _company(db_session)
+
+    class Provider:
+        def find_customer_by_company(self, company_id):
+            return None
+
+        def get_active_subscription(self, customer_id):
+            return None
+
+        def create_customer(self, email, name, company_id):
+            return "cus_annual_interval"
+
+        def create_checkout(self, *args, **kwargs):
+            assert kwargs["interval"] == "year"
+            assert kwargs["trial_days"] == 7
+            return "https://checkout.stripe.test/annual"
+
+    assert BillingService(db_session, Provider(), _Settings(), None, None).create_checkout(
+        company, "professional", interval="year",
+    ) == "https://checkout.stripe.test/annual"
