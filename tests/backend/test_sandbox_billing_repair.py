@@ -997,3 +997,46 @@ def test_annual_checkout_forwards_interval_to_gateway(db_session):
     assert BillingService(db_session, Provider(), _Settings(), None, None).create_checkout(
         company, "professional", interval="year",
     ) == "https://checkout.stripe.test/annual"
+
+
+@pytest.mark.parametrize("with_card", [False, True])
+def test_card_first_trial_requires_test_payment_method_and_never_resets(db_session, with_card):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    trial = {
+        "id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
+        "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
+        "default_payment_method": "pm_example" if with_card else None,
+        "items": {"data": [{"price": {"id": "price_professional_existing"}}]},
+    }
+    assert service._apply_remote_subscription(account, trial) is with_card
+    if not with_card:
+        assert account.status == "pending_card" and account.trial_started_at is None
+        return
+    assert account.status == "trialing"
+    assert account.trial_cutoff_exclusive_at == datetime.fromtimestamp(trial["trial_end"], timezone.utc)
+    assert account.first_payment_confirmed_at is None
+    start = account.trial_started_at
+    assert service._apply_remote_subscription(account, trial)
+    assert account.trial_started_at == start
+
+
+def test_card_first_never_accepts_live_or_active_without_trial(db_session):
+    company = _company(db_session)
+    account = BillingAccount(company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"})
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    event = {"id": "sub_card_first", "customer": "cus_card_first", "livemode": True,
+        "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
+        "default_payment_method": "pm_example"}
+    assert not service._apply_remote_subscription(account, event)
+    assert not service._apply_remote_subscription(account, {**event, "livemode": False, "status": "active"})
+    assert account.status == "pending_card" and account.trial_started_at is None
