@@ -132,11 +132,11 @@ def _company_for(sessions, email: str) -> Company:
 # --- Canonical taxonomy -----------------------------------------------------
 
 
-def test_taxonomy_has_30_sectors_labelled_in_all_44_locales() -> None:
+def test_taxonomy_has_expanded_sectors_with_locale_fallbacks() -> None:
     taxonomy = load_taxonomy()
     assert len(LOCALES) == 44 and taxonomy["locales"] == LOCALES
     assert [entry["code"] for entry in taxonomy["sectors"]] == [sector.code for sector in COMPANY_SECTORS]
-    assert len(taxonomy["sectors"]) == 30
+    assert len(taxonomy["sectors"]) >= 54
     for entry in taxonomy["sectors"]:
         assert set(entry["labels"]) == set(LOCALES)
         assert all(label.strip() for label in entry["labels"].values()), entry["code"]
@@ -520,3 +520,38 @@ def test_profile_for_unknown_company_text_keeps_the_wording(tmp_path: Path) -> N
         assert profile["primary"]["code"] == "custom"
         assert profile["primary"]["custom_name"] == "Fabrique de bougies"
         assert profile["primary"]["declared_source"] == "inferred"
+
+
+
+def test_signup_custom_sector_without_subsector_persists_private_description(api) -> None:
+    client, sessions, notifier = api
+    status, token = _register(
+        client, notifier, "apiary@sector.ca",
+        industry="Apiculture biologique", sector_code="custom",
+        business_description="Gestion des ruches et récoltes saisonnières",
+    )
+    assert status == 201 and token
+    company = _company_for(sessions, "apiary@sector.ca")
+    assert company.sector_code == "custom"
+    assert company.subsector_code is None
+    assert company.industry == "Apiculture biologique"
+    assert company.business_description == "Gestion des ruches et récoltes saisonnières"
+    state = client.get("/api/v1/onboarding/state", headers=_auth(token)).json()
+    assert state["company_info"]["description"] == company.business_description
+    assert state["company_info"]["subsector_code"] is None
+    bad, _ = _register(client, notifier, "placeholder@sector.ca", industry="Autre", sector_code="custom")
+    assert bad == 422
+
+
+def test_optional_subsector_can_be_cleared_and_resume(api) -> None:
+    client, sessions, notifier = api
+    status, token = _register(client, notifier, "clear@sector.ca", industry="Commerce", sector_code="retail", subsector_code="retail.store")
+    assert status == 201 and token
+    saved = client.put("/api/v1/onboarding/step/company", headers=_auth(token), json={
+        "industry": "Commerce", "sector_code": "retail", "subsector_code": "",
+    })
+    assert saved.status_code == 200, saved.text
+    assert _company_for(sessions, "clear@sector.ca").subsector_code is None
+    resumed = client.get("/api/v1/onboarding/state", headers=_auth(token)).json()
+    assert resumed["company_info"]["subsector_code"] is None
+    assert "account" in resumed["completed_steps"]
