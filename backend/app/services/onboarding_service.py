@@ -283,7 +283,16 @@ class OnboardingService:
             "/data",
         ]
 
-        if invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
+        card_first = bool(account and (account.trial_notifications_json or {}).get("card_first_signup"))
+        if card_first and record.status != OnboardingStatus.COMPLETED:
+            workspace_open = False
+            activation_state = "contracts_pending"
+            next_path = (
+                "/settings/contracts" if not saas_accepted
+                else "/onboarding/complete" if stripe_confirmed
+                else "/onboarding/checkout"
+            )
+        elif invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
             next_path = "/dashboard"
             workspace_open = True
             activation_state = "commercial_active"
@@ -599,6 +608,7 @@ class OnboardingService:
                         "max_selectable_modules": p.max_selectable_modules,
                         "monthly_price_cad": p.monthly_price_cad,
                         "monthly_price_usd": p.monthly_price_usd,
+                        "annual_price_cad": p.annual_price_cad,
                         "monthly_ai_credits": p.monthly_ai_credits,
                         "max_users": p.max_users,
                         "requires_sales_contact": p.requires_sales_contact,
@@ -721,6 +731,9 @@ class OnboardingService:
         selected_modules = draft.get("selected_modules") or []
         plan_code = (draft.get("selected_plan", {}).get("plan_code") or company.subscription_plan or "base").lower()
         legacy = self._legacy_operating_session(tenant, company)
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
+        if account and (account.trial_notifications_json or {}).get("card_first_signup"):
+            legacy = record.status == OnboardingStatus.COMPLETED and legacy
         contract_service = ContractSignatureService(self._session)
         if not legacy:
             if not contract_service.required_saas_accepted(company.id):
