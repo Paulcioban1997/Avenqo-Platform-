@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.models import BillingAccount, Company, CompanyContract, CompanyMembership, User
+from backend.app.models import Base, BillingAccount, Company, CompanyContract, CompanyMembership, User
 from backend.app.models.base import Base, CompanyStatus, UserRole
 from backend.app.schemas.auth import RegisterRequest
 from backend.app.schemas.employees import EmployeeCreateRequest
@@ -199,3 +199,35 @@ def test_base_plan_user_quota_enforced_and_capacity_snapshot_transparent(db_sess
     assert snap["extra_user_addon_price_cad"] == 7.99
     assert snap["extensible_via_addon"] is True
     assert snap["data_deleted"] is False
+
+
+def test_card_first_sandbox_signup_waits_for_stripe(db_session, monkeypatch):
+    from backend.app.config.settings import get_settings
+    monkeypatch.setenv("ENVIRONMENT", "sandbox")
+    monkeypatch.setenv("AUTH_JWT_SECRET", uuid4().hex + uuid4().hex)
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_" + uuid4().hex)
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_" + uuid4().hex)
+    monkeypatch.setenv("SANDBOX_CARD_FIRST_SIGNUP_ENABLED", "true")
+    monkeypatch.setenv("CITY_GEOCODING_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        auth = AuthService(db_session, _NoopNotifier())
+        with pytest.raises(ValueError, match="Explicit acceptance"):
+            auth.register(RegisterRequest(**_base_payload(trial_terms_accepted=False)))
+        payload = _base_payload()
+        payload.pop("trial_terms_accepted")
+        with pytest.raises(ValueError, match="Explicit acceptance"):
+            auth.register(RegisterRequest(**payload))
+        company, user, _ = auth.register(RegisterRequest(**_base_payload(selected_modules=["crm"])))
+        account = db_session.query(BillingAccount).filter_by(company_id=company.id).one()
+        assert account.status == "pending_card"
+        assert account.billing_mode == "test"
+        assert account.trial_started_at is None and account.current_period_end is None
+        tenant = TenantContext(company_id=company.id, user_id=user.id)
+        onboarding = OnboardingService(db_session)
+        assert onboarding._active_module_codes(tenant) == ()
+        access = onboarding.workspace_access(tenant)
+        assert not access["workspace_open"] and not access["trial_active"]
+        assert not access["stripe_confirmed"]
+    finally:
+        get_settings.cache_clear()
