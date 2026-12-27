@@ -44,6 +44,7 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("GET", "/api/v1/ceo/contracts-queue"),
     ("GET", "/api/v1/ceo/ai-usage"),
     ("GET", "/api/v1/ceo/ai-financial-intelligence"),
+    ("GET", "/api/v1/ceo/ai-provider-controls"),
     ("PUT", "/api/v1/ceo/ai-budgets"),
     ("GET", "/api/v1/ceo/eligibility-reviews"),
     ("GET", "/api/v1/ceo/sensitive-compliance-policies"),
@@ -56,6 +57,9 @@ PLATFORM_HTTP_ROUTES = frozenset({
 
 _PLATFORM_CLASSIFICATION_ROUTE = re.compile(
     r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/classification"
+)
+_PLATFORM_AI_PROVIDER_CONTROL_ROUTE = re.compile(
+    r"/api/v1/ceo/ai-provider-controls/(openai|anthropic|gemini|xai)"
 )
 _PLATFORM_CONTRACT_ACTION_ROUTE = re.compile(
     r"/api/v1/contracts/[A-Za-z0-9_]+/(countersign|approve-legal-version)"
@@ -78,6 +82,8 @@ def enforce_platform_route(user: object, method: str, path: str) -> None:
     if (method.upper(), normalized_path) in PLATFORM_HTTP_ROUTES:
         return
     if method.upper() == "PATCH" and _PLATFORM_CLASSIFICATION_ROUTE.fullmatch(normalized_path):
+        return
+    if method.upper() == "PUT" and _PLATFORM_AI_PROVIDER_CONTROL_ROUTE.fullmatch(normalized_path):
         return
     if method.upper() == "POST" and _PLATFORM_CONTRACT_ACTION_ROUTE.fullmatch(normalized_path):
         return

@@ -667,7 +667,7 @@ export function LiveDashboardPanel({
               href="/accounting#transactions-receipts"
               className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 font-semibold text-cyan-800 hover:bg-cyan-500/20 dark:text-cyan-100"
             >
-              {localeTag.startsWith("fr") ? "Transactions & Reçus" : "Transactions & Receipts"}
+              {localeTag.startsWith("fr") ? "Ventes et reçus" : "Sales & Receipts"}
             </Link>
             <button
               type="button"

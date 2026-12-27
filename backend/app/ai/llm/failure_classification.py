@@ -66,9 +66,11 @@ def classify_exception(exc: BaseException) -> FailureCategory:
 
     if "usage metadata unavailable" in text:
         return FailureCategory.USAGE_UNAVAILABLE
-    if any(marker in text for marker in ("credit balance", "insufficient balance", "insufficient_quota", "billing")):
+    if any(marker in text for marker in ("credit balance", "insufficient balance", "insufficient_quota", "billing", "run out of credits", "spending-limit", "payment required")):
         return FailureCategory.QUOTA_PROBLEM
     status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    if status_code == 402:
+        return FailureCategory.QUOTA_PROBLEM
     if status_code in (401, 403):
         return FailureCategory.AUTH_CONFIG
     if status_code == 404:
@@ -93,7 +95,7 @@ def classify_exception(exc: BaseException) -> FailureCategory:
         return FailureCategory.NETWORK
     if any(marker in text for marker in ("content polic", "content_polic", "safety", "moderat", "reject")):
         return FailureCategory.CONTENT_REJECTED
-    if any(marker in text for marker in ("quota", "insufficient_quota", "billing")):
+    if any(marker in text for marker in ("quota", "insufficient_quota", "billing", "402")):
         return FailureCategory.QUOTA_PROBLEM
     if any(marker in text for marker in ("invalid", "400", "bad request", "validation")):
         return FailureCategory.INVALID_REQUEST

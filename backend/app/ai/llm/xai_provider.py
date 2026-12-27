@@ -54,6 +54,10 @@ def _raise_for_xai_status(resp: httpx.Response, model: str) -> None:
     if resp.status_code < 400:
         return
     status = resp.status_code
+    if status == 402:
+        raise LLMProviderError(
+            f"xAI billing/credit quota exhausted (402 payment required / spending-limit) for model {model}"
+        )
     if status in (401, 403):
         raise LLMProviderError(f"xAI authentication error ({status}) for model {model}")
     if status == 429:

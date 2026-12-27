@@ -14,10 +14,12 @@ Garantit :
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import wraps
 import logging
-from threading import Lock
+from threading import Event, Lock
 import time
 from typing import Any, Callable
 from uuid import UUID
@@ -41,9 +43,11 @@ class TenantMemoryCache:
         self._max_entries = max_entries
         self._storage: dict[str, CacheEntry] = {}
         self._tenant_index: dict[str, set[str]] = {}
+        self._inflight: dict[str, Event] = {}
         self._lock = Lock()
         self._hits = 0
         self._misses = 0
+        self._inflight_coalesced = 0
 
     def _build_key(self, namespace: str, company_id: UUID | str, key: str) -> str:
         return f"{namespace}:{str(company_id)}:{key}"
@@ -143,13 +147,107 @@ class TenantMemoryCache:
             self._delete_key(k, cid)
         return len(expired_keys)
 
+    def get_or_compute(
+        self,
+        namespace: str,
+        company_id: UUID | str,
+        key: str,
+        compute_fn: Callable[[], Any],
+        *,
+        ttl_seconds: int | None = None,
+        wait_timeout_seconds: float = 15.0,
+    ) -> Any:
+        """Récupère une entrée ou la calcule une seule fois en mode single-flight.
+
+        Si plusieurs threads demandent simultanément la même clé froide
+        (cache stampede), seul le premier exécute ``compute_fn`` ; les autres
+        attendent l'événement et relisent le cache sans saturer PostgreSQL.
+        """
+        full_key = self._build_key(namespace, company_id, key)
+        while True:
+            now = time.time()
+            event_to_wait: Event | None = None
+            is_leader = False
+            with self._lock:
+                entry = self._storage.get(full_key)
+                if entry is not None:
+                    if entry.expires_at > now:
+                        entry.hits += 1
+                        self._hits += 1
+                        return entry.value
+                    self._delete_key(full_key, str(company_id))
+                existing_event = self._inflight.get(full_key)
+                if existing_event is not None:
+                    event_to_wait = existing_event
+                    self._inflight_coalesced += 1
+                else:
+                    self._misses += 1
+                    leader_event = Event()
+                    self._inflight[full_key] = leader_event
+                    is_leader = True
+
+            if event_to_wait is not None:
+                event_to_wait.wait(timeout=wait_timeout_seconds)
+                cached = self.get(namespace, company_id, key)
+                if cached is not None:
+                    return cached
+                # Le leader a échoué ou expiré : retenter proprement (un seul nouveau leader)
+                continue
+
+            if is_leader:
+                leader_event = self._inflight[full_key]
+                try:
+                    value = compute_fn()
+                    self.set(namespace, company_id, key, value, ttl_seconds=ttl_seconds)
+                    return value
+                finally:
+                    with self._lock:
+                        self._inflight.pop(full_key, None)
+                        leader_event.set()
+
+    @contextmanager
+    def coalesce(
+        self,
+        namespace: str,
+        company_id: UUID | str,
+        key: str,
+        *,
+        wait_timeout_seconds: float = 15.0,
+    ) -> Iterator[bool]:
+        """Sérialise les calculs concurrents identiques (anti cache-stampede).
+
+        Le premier appelant (leader) exécute le bloc ; les appelants simultanés
+        sur la même clé attendent la fin du leader puis exécutent leur bloc,
+        qui trouve alors le résultat en cache. Yield ``True`` pour le leader.
+        """
+        full_key = "coalesce:" + self._build_key(namespace, company_id, key)
+        leader_event = Event()
+        with self._lock:
+            existing = self._inflight.get(full_key)
+            if existing is None:
+                self._inflight[full_key] = leader_event
+            else:
+                self._inflight_coalesced += 1
+        if existing is not None:
+            existing.wait(timeout=wait_timeout_seconds)
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            with self._lock:
+                self._inflight.pop(full_key, None)
+            leader_event.set()
+
     def clear(self) -> None:
         """Vide l'intégralité du cache."""
         with self._lock:
             self._storage.clear()
             self._tenant_index.clear()
+            self._inflight.clear()
             self._hits = 0
             self._misses = 0
+            self._inflight_coalesced = 0
 
     def get_metrics(self) -> dict[str, Any]:
         """Retourne les métriques de performance du cache."""
@@ -161,6 +259,7 @@ class TenantMemoryCache:
                 "active_tenants": len(self._tenant_index),
                 "total_hits": self._hits,
                 "total_misses": self._misses,
+                "inflight_coalesced": self._inflight_coalesced,
                 "hit_ratio_pct": round(hit_ratio, 2),
                 "max_entries": self._max_entries,
                 "default_ttl_seconds": self._default_ttl,

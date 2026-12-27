@@ -4377,8 +4377,8 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
                 </div>
                 <p className="text-xs text-slate-500 dark:text-[#94A3B8] max-w-xl mx-auto">
                   {isFr
-                    ? "Approuvez les propositions dans « Transactions & Reçus » ou ajoutez une écriture manuelle pour alimenter vos états financiers."
-                    : "Approve proposals in 'Transactions & Reçus' or add a manual entry to populate your official statements."}
+                    ? "Approuvez les propositions dans « Ventes et reçus » ou ajoutez une écriture manuelle pour alimenter vos états financiers."
+                    : "Approve proposals in 'Sales & Receipts' or add a manual entry to populate your official statements."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {totalPendingCount > 0 && (
