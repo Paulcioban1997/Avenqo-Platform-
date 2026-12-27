@@ -44,6 +44,7 @@ import {
   IndustryItem,
   getLocalizedCategory,
   getLocalizedIndustry,
+  getIndustryCapabilityModule,
   getVoiceIndustryUi,
 } from "./voice-industry-catalog";
 
@@ -750,7 +751,10 @@ export function VoiceOnboardingWizard({
         const q = industrySearch.trim().toLowerCase();
         const matchFr = item.nameFr.toLowerCase().includes(q) || item.descFr.toLowerCase().includes(q);
         const matchEn = item.nameEn.toLowerCase().includes(q) || item.descEn.toLowerCase().includes(q);
-        return matchFr || matchEn;
+        const localized = getLocalizedIndustry(item.id, locale);
+        const matchLocalized = localized != null && [localized.name, localized.desc]
+          .some((value) => value.toLowerCase().includes(q));
+        return matchLocalized || matchFr || matchEn;
       }
       return true;
     });
@@ -1517,7 +1521,8 @@ export function VoiceOnboardingWizard({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
                         {(activeLocalizedPrimary?.suggestedCapabilities || (fr ? activePrimaryIndustry.suggestedCapabilitiesFr : activePrimaryIndustry.suggestedCapabilitiesEn)).map((cap, i) => {
                           const lower = cap.toLowerCase();
-                          const isCrm =
+                          const requiredModule = getIndustryCapabilityModule(activePrimaryIndustry.id, i);
+                          const isCrm = requiredModule === undefined ? (
                             lower.includes("rendez-vous") ||
                             lower.includes("appointment") ||
                             lower.includes("booking") ||
@@ -1526,8 +1531,9 @@ export function VoiceOnboardingWizard({
                             lower.includes("consultation") ||
                             lower.includes("agenda") ||
                             lower.includes("visite") ||
-                            lower.includes("crm");
-                          const isRetail = lower.includes("stock") || lower.includes("pièce") || lower.includes("inventaire") || lower.includes("article") || lower.includes("produit") || lower.includes("inventory") || lower.includes("parts") || lower.includes("order") || lower.includes("commande");
+                            lower.includes("crm")
+                          ) : requiredModule === "crm";
+                          const isRetail = requiredModule === undefined ? (lower.includes("stock") || lower.includes("pièce") || lower.includes("inventaire") || lower.includes("article") || lower.includes("produit") || lower.includes("inventory") || lower.includes("parts") || lower.includes("order") || lower.includes("commande")) : requiredModule === "retail";
 
                           let badgeText = ui.generalQa;
                           let badgeClass = "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700";

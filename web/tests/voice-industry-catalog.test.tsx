@@ -5,6 +5,7 @@ import {
   INDUSTRY_CATALOG,
   INDUSTRY_CATEGORIES,
   getLocalizedCategory,
+  getIndustryCapabilityModule,
   getLocalizedIndustry,
   getVoiceIndustryCatalog,
   getVoiceIndustryUi,
@@ -12,21 +13,25 @@ import {
 import { VoiceOnboardingWizard } from "../src/components/voice/voice-onboarding-wizard";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import type { LocaleCode } from "@/lib/i18n/types";
+import { COMPANY_SECTORS } from "@/lib/sectors/company-sectors";
 
+const localeState = vi.hoisted(() => ({ current: "fr" }));
 vi.mock("@/lib/i18n/locale-context", () => ({
-  useLocale: () => ({ locale: "fr", setLocale: vi.fn() }),
+  useLocale: () => ({ locale: localeState.current, setLocale: vi.fn() }),
 }));
 
 describe("Voice AI Industry Expansion & Verification Suite", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localeState.current = "fr";
   });
 
-  it("contains 30 distinct industry sectors with complete FR/EN descriptions and tailored capabilities", () => {
-    expect(INDUSTRY_CATALOG.length).toBe(30);
+  it("contains 54 distinct industry sectors with complete FR/EN descriptions and tailored capabilities", () => {
+    expect(INDUSTRY_CATALOG.length).toBe(54);
 
     const ids = new Set(INDUSTRY_CATALOG.map((ind) => ind.id));
-    expect(ids.size).toBe(30);
+    expect(ids.size).toBe(54);
+    expect([...ids].sort()).toEqual(COMPANY_SECTORS.map((sector) => sector.code).sort());
 
     for (const ind of INDUSTRY_CATALOG) {
       expect(ind.id).toBeTruthy();
@@ -49,6 +54,7 @@ describe("Voice AI Industry Expansion & Verification Suite", () => {
       const code = loc.code as LocaleCode;
       const catalog = getVoiceIndustryCatalog(code);
       expect(catalog).toBeDefined();
+      expect(Object.keys(catalog.industries).sort()).toEqual(INDUSTRY_CATALOG.map((ind) => ind.id).sort());
 
       // UI strings
       expect(catalog.ui.sectionTitle).toBeTruthy();
@@ -73,6 +79,7 @@ describe("Voice AI Industry Expansion & Verification Suite", () => {
         expect(item!.name).toBeTruthy();
         expect(item!.desc).toBeTruthy();
         expect(item!.suggestedCapabilities.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(item!.suggestedCapabilities).size).toBe(item!.suggestedCapabilities.length);
       }
     }
   });
@@ -175,10 +182,12 @@ describe("Voice AI Industry Expansion & Verification Suite", () => {
     expect(toggleBtn).toBeInTheDocument();
     fireEvent.click(toggleBtn);
 
-    // Now all 30 industries including Construction and Avocats should be visible
+    // Now all 54 industries including Construction and Avocats should be visible
     expect(screen.getByText("Construction / Entrepreneurs")).toBeInTheDocument();
     expect(screen.getByText("Avocats / Notaires")).toBeInTheDocument();
     expect(screen.getByText("Pharmacie / Parapharmacie")).toBeInTheDocument();
+    expect(screen.getByText("Foresterie et bois")).toBeInTheDocument();
+    expect(screen.getByText("Cybersécurité")).toBeInTheDocument();
 
     // Toggle button changes to "Réduire la liste"
     expect(screen.getByRole("button", { name: /Réduire la liste/i })).toBeInTheDocument();
@@ -356,6 +365,25 @@ describe("Voice AI Industry Expansion & Verification Suite", () => {
         expect(cap).not.toMatch(/\b(booking|tracking|lookup)\b/i);
       }
     }
+  });
+
+  it("finds a newly added sector in its actual language and displays its scoped capabilities", async () => {
+    localeState.current = "es";
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    render(<VoiceOnboardingWizard tenantId="tenant-test-a" canManage={true} businessName="Test" />);
+    fireEvent.click(await screen.findByText(/2\. My AI Receptionist/i));
+    const ui = getVoiceIndustryUi("es");
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(ui.expandButton) }));
+    const name = getLocalizedIndustry("cybersecurity", "es")!.name;
+    fireEvent.change(screen.getByPlaceholderText(ui.searchPlaceholder), { target: { value: name } });
+    expect(screen.getByText(name)).toBeInTheDocument();
+    expect(screen.queryByText(getLocalizedIndustry("auto", "es")!.name)).toBeNull();
+    fireEvent.click(screen.getByText(name));
+    const profile = getLocalizedIndustry("cybersecurity", "es")!;
+    for (const cap of profile.suggestedCapabilities) expect(screen.getByText(cap)).toBeInTheDocument();
+    expect(getIndustryCapabilityModule("cybersecurity", 0)).toBe("crm");
+    expect(getIndustryCapabilityModule("cybersecurity", 2)).toBeNull();
+    expect(screen.getByText(ui.suggestionsDisclaimer, { exact: false })).toBeInTheDocument();
   });
 
   it("handles image onError without looping and renders fallback SVG safely", async () => {

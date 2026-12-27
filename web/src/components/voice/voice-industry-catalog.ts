@@ -1,6 +1,6 @@
 /**
  * Avenqo Voice AI — Extensible International Industry Catalog
- * 30+ Sectors with representative photography, reliable SVG fallbacks,
+ * 54 Sectors with representative photography, reliable SVG fallbacks,
  * domain categories, and tailored Voice AI capability suggestions.
  */
 
@@ -775,17 +775,6 @@ const LEGACY_INDUSTRY_CATALOG: IndustryItem[] = [
   },
 ];
 
-import { COMPANY_SECTORS, companySectorLabel } from "@/lib/sectors/company-sectors";
-
-const legacyIds = new Set(LEGACY_INDUSTRY_CATALOG.map((item) => item.id));
-export const INDUSTRY_CATALOG: IndustryItem[] = [
-  ...LEGACY_INDUSTRY_CATALOG,
-  ...COMPANY_SECTORS.filter((sector) => !legacyIds.has(sector.code)).map((sector): IndustryItem => {
-    const fallbackSvg = createSvgFallback("AVENQO", "◈", '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#164e63"/>');
-    return { id: sector.code, nameFr: sector.labels.fr, nameEn: sector.labels.en, category: "other", icon: "◈", descFr: sector.labels.fr, descEn: sector.labels.en, image: fallbackSvg, fallbackSvg, suggestedCapabilitiesFr: [], suggestedCapabilitiesEn: [] };
-  }),
-];
-
 import {
   getLocalizedCategory,
   getLocalizedIndustry,
@@ -794,6 +783,29 @@ import {
   type LocalizedIndustry,
   type VoiceIndustryCatalog,
 } from "@/lib/i18n/voice-industry-copy";
+import { COMPANY_SECTORS, companySectorLabel } from "@/lib/sectors/company-sectors";
+import extensions from "@/lib/i18n/voice-industry-extensions.generated.json";
+
+const legacyIds = new Set(LEGACY_INDUSTRY_CATALOG.map((item) => item.id));
+export const INDUSTRY_CATALOG: IndustryItem[] = [
+  ...LEGACY_INDUSTRY_CATALOG,
+  ...COMPANY_SECTORS.filter((sector) => !legacyIds.has(sector.code)).map((sector): IndustryItem => {
+    const profile = extensions.profiles[sector.code as keyof typeof extensions.profiles];
+    const fr = getLocalizedIndustry(sector.code, "fr");
+    const en = getLocalizedIndustry(sector.code, "en");
+    const representative = LEGACY_INDUSTRY_CATALOG.find((item) => item.id === profile?.imageFrom);
+    if (!fr || !en || !representative) throw new Error(`Incomplete Voice industry profile: ${sector.code}`);
+    const fallbackSvg = createSvgFallback(fr.name, fr.icon, '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#164e63"/>');
+    return {
+      id: sector.code, nameFr: fr.name, nameEn: en.name,
+      category: fr.category as IndustryItem["category"], icon: fr.icon,
+      descFr: fr.desc, descEn: en.desc, image: representative.image, fallbackSvg,
+      suggestedCapabilitiesFr: fr.suggestedCapabilities, suggestedCapabilitiesEn: en.suggestedCapabilities,
+    };
+  }),
+];
+
+
 
 export {
   getLocalizedCategory,
@@ -803,6 +815,16 @@ export {
   type LocalizedIndustry,
   type VoiceIndustryCatalog,
 };
+
+/** Stable action metadata, independent of presentation language.
+ * Undefined identifies a legacy capability; null identifies an extension with
+ * no CRM/Retail suggestion. This is not an entitlement or tool authorization.
+ */
+export function getIndustryCapabilityModule(id: string, index: number): "crm" | "retail" | null | undefined {
+  const profile = extensions.profiles[id as keyof typeof extensions.profiles];
+  const module = profile?.capabilityModules[index];
+  return module === "crm" || module === "retail" || module === null ? module : undefined;
+}
 
 export function getIndustryItem(id: string): IndustryItem | undefined {
   return INDUSTRY_CATALOG.find((ind) => ind.id === id);
