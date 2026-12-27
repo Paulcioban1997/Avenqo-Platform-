@@ -1,7 +1,6 @@
 """Canonical company sector taxonomy shared by the backend, web and Flutter.
 
-The 30 codes are the industries already shown in onboarding and Voice, whose
-labels exist in all 44 locales. Each code maps to exactly one engine sector of
+The original catalog remains stable; additional activities are maintained separately. Each code maps to exactly one engine sector of
 ``industry_intelligence_catalog`` (KPI definitions are never invented here) and
 lists the official business modules worth recommending first.
 
@@ -19,6 +18,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from shared.company_sector_extensions import EXTENDED_SECTORS
 
 TAXONOMY_JSON_PATH = Path(__file__).resolve().parent / "company_sector_taxonomy.generated.json"
 CUSTOM_SECTOR_CODE = "custom"
@@ -94,7 +95,8 @@ COMPANY_SECTORS: tuple[CompanySector, ...] = (
                   ("livraison", "delivery", "courier", "coursier", "courrier", "messagerie", "colis", "parcel")),
     CompanySector("cleaning_services", "professional_services", ("crm", "voice", "accounting"),
                   ("nettoyage", "cleaning", "janitor", "entretien menager", "menage", "conciergerie")),
-    CompanySector(CUSTOM_SECTOR_CODE, "custom", ("crm", "accounting", "retail"),
+    *(CompanySector(code, engine, modules) for code, _en, _fr, engine, modules, _subs in EXTENDED_SECTORS),
+    CompanySector(CUSTOM_SECTOR_CODE, "custom", ("crm", "accounting"),
                   ("autre", "other", "custom", "personnalise")),
 )
 
