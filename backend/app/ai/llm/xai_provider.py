@@ -30,7 +30,8 @@ from backend.app.ai.tools.contracts import ToolCall
 
 
 def _normalize_xai_usage(payload: dict[str, Any], fallback_model: str, *, tool_calls: int = 0) -> LLMUsage:
-    usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    raw_usage = payload.get("usage")
+    usage: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
     input_tokens = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
     output_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
     in_details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}

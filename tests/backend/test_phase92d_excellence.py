@@ -19,7 +19,7 @@ from backend.app.ai.llm.factory import LLMProviderFactory
 from backend.app.ai.llm.model_registry import LLMRateCard
 from backend.app.ai.llm.provider_registry import DEFAULT_LLM_PROVIDER_REGISTRY
 from backend.app.ai.llm.schemas import LLMMessage, ToolDefinition
-from backend.app.ai.llm.xai_provider import XAIProvider
+from backend.app.ai.llm.xai_provider import XAIProvider, _normalize_xai_usage
 from backend.app.core.cache import tenant_cache
 from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
 from backend.app.services.dynamic_kpi_engine import DetectedFinancialDatasetAnalysis
@@ -84,6 +84,17 @@ def test_provider_registry_and_nextgen_models_present():
     assert rc.spec_for("anthropic", "claude-opus-5-6").quality_tier == 4
     assert rc.spec_for("gemini", "gemini-2.5-pro").quality_tier == 4
     assert rc.spec_for("anthropic", "claude-haiku-5-5").speed_tier == 1
+
+
+@pytest.mark.parametrize("payload", [{}, {"usage": None}, {"usage": []}, {"usage": "invalid"}])
+def test_xai_usage_missing_or_invalid_is_safe(payload):
+    usage = _normalize_xai_usage(payload, "grok-4.7")
+    assert usage.provider == "xai"
+    assert usage.model == "grok-4.7"
+    assert usage.input_tokens == 0
+    assert usage.output_tokens == 0
+    assert usage.cached_input_tokens == 0
+    assert usage.reasoning_tokens == 0
 
 
 def test_xai_provider_generate_stream_tools_and_missing_key():
