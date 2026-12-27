@@ -222,6 +222,8 @@ jobs:
           tests/backend/test_phase33_billing_admin.py
           tests/backend/test_billing.py
           tests/backend/test_sandbox_billing_repair.py
+          tests/backend/test_sandbox_trial_checkout.py
+          tests/backend/test_phase4_onboarding_trial_quotas.py
           tests/backend/test_stripe_sdk_price_shape.py
           tests/backend/test_cursor_invoice_tax_compatibility.py
           tests/backend/test_invoice_tax.py
