@@ -669,8 +669,8 @@ export function CosmicSignupWizard() {
       setSuccessMsg(
         data.message ||
           t(
-            "Votre espace d'essai gratuit de 7 jours est créé ! Vérifiez votre courriel pour confirmer votre compte.",
-            "Your 7-day free trial workspace is created! Check your email to verify your account.",
+            "Votre compte est créé. Vérifiez votre courriel pour poursuivre l'activation.",
+            "Your account is created. Verify your email to continue activation.",
           ),
       );
     } catch (err) {
@@ -694,8 +694,8 @@ export function CosmicSignupWizard() {
           <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{successMsg}</p>
           <p className="mt-2 text-xs text-slate-500 dark:text-cyan-200/80">
             {t(
-              "Votre essai gratuit de 7 jours démarre sans prélèvement immédiat. Les contrats définitifs seront à valider à la fin des 7 jours.",
-              "Your 7-day free trial starts with no immediate charge. Final contracts are validated after the 7 days.",
+              "L'inscription ne déclenche aucun prélèvement. Les accords et les étapes d'activation applicables seront présentés après la vérification du courriel.",
+              "Registration does not trigger a charge. Applicable agreements and activation steps will be presented after email verification.",
             )}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -1707,8 +1707,8 @@ export function CosmicSignupWizard() {
                 <p className="font-bold">{t("Conditions de l'essai gratuit de 7 jours", "7-day free trial terms")}</p>
                 <p className="mt-1 leading-relaxed opacity-90">
                   {t(
-                    "Accès fonctionnel à AVENQO Central, la Terre 3D, vos tableaux de bord et les modules sélectionnés pendant 7 jours sans prélèvement immédiat. À l'issue des 7 jours, les 3 contrats obligatoires (abonnement, NDA, licence privée) sont à signer électroniquement ou à importer signés pour validation humaine. Aucune donnée n'est supprimée en cas d'expiration.",
-                    "Functional access to AVENQO Central, the 3D Earth, dashboards, and selected modules for 7 days with no immediate charge. After 7 days, the 3 mandatory contracts (subscription, NDA, private license) are signed electronically or uploaded signed for human verification. No data is deleted upon expiration.",
+                    "L'essai admissible offre 7 jours sans prélèvement immédiat. Vous devrez vérifier votre courriel, accepter les accords applicables et terminer les étapes d'activation indiquées. Les modalités de paiement et d'annulation sont confirmées avant tout abonnement. Aucune donnée n'est supprimée en cas d'expiration.",
+                    "The eligible trial offers 7 days with no immediate charge. Verify your email, accept the applicable agreements, and complete the indicated activation steps. Payment and cancellation terms are confirmed before any subscription. No data is deleted upon expiration.",
                   )}
                 </p>
               </div>
@@ -1761,7 +1761,7 @@ export function CosmicSignupWizard() {
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] via-[#00B4D8] to-[#8B5CF6] px-6 py-2.5 text-xs font-bold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
               >
                 {submitBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                {t("Démarrer mon essai gratuit de 7 jours", "Start my 7-day free trial")}
+                {t("Créer mon compte", "Create my account")}
               </button>
             )}
           </div>
