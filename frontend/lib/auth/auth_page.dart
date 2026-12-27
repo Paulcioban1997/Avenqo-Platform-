@@ -51,6 +51,8 @@ class _AuthPageState extends State<AuthPage> {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _website = TextEditingController();
+  final _customSectorName = TextEditingController();
+  final _businessDescription = TextEditingController();
   final _country = TextEditingController(text: 'Canada');
   final _region = TextEditingController(text: 'North America');
   final _companySize = TextEditingController();
@@ -86,6 +88,8 @@ class _AuthPageState extends State<AuthPage> {
       _firstName,
       _lastName,
       _website,
+      _customSectorName,
+      _businessDescription,
       _country,
       _region,
       _companySize,
@@ -132,11 +136,11 @@ class _AuthPageState extends State<AuthPage> {
         case AuthMode.register:
           if (_signupStep == 0 &&
               (!isCompanySectorCode(_signupSectorCode) ||
-                  !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
+                  (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)))) {
             _show(
               _localeCode.startsWith('fr')
-                  ? 'Choisissez le secteur et le sous-secteur de l’entreprise.'
-                  : 'Choose the company sector and subsector.',
+                  ? 'Choisissez le secteur de l’entreprise.'
+                  : 'Choose the company sector.',
               isError: true,
             );
             return;
@@ -146,7 +150,7 @@ class _AuthPageState extends State<AuthPage> {
             return;
           }
           if (!isCompanySectorCode(_signupSectorCode) ||
-              !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)) {
+              (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
             _show(t.genericError, isError: true);
             return;
           }
@@ -194,7 +198,8 @@ class _AuthPageState extends State<AuthPage> {
         'timezone': 'America/Toronto',
         'sector_code': _signupSectorCode,
         'subsector_code': _signupSubsectorCode,
-        'industry': companySectorLabel(_signupSectorCode, _localeCode),
+        'industry': _signupSectorCode == 'custom' ? _customSectorName.text.trim() : companySectorLabel(_signupSectorCode, _localeCode),
+        if (_signupSectorCode == 'custom') 'business_description': _businessDescription.text.trim(),
         'plan_code': _signupPlan,
         'selected_modules': _signupModules.toList(),
       };
@@ -493,23 +498,29 @@ class _AuthPageState extends State<AuthPage> {
               _signupSubsectorCode = null;
             }),
           ),
+          if (_signupSectorCode == 'custom') ...[
+            const SizedBox(height: 14),
+            _field(_customSectorName, _localeCode.startsWith('fr') ? 'Nom de votre secteur' : 'Your sector name', t: t),
+            _field(_businessDescription, _localeCode.startsWith('fr') ? 'Décrivez votre activité' : 'Describe your business', t: t, optional: true),
+          ],
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             key: ValueKey('signup-subsector-${_signupSectorCode ?? 'none'}'),
             initialValue: _signupSubsectorCode,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur' : 'Subsector',
+              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur (facultatif)' : 'Subsector (optional)',
             ),
-            items: companySubsectorsFor(_signupSectorCode, _localeCode)
+            items: [
+              DropdownMenuItem(value: "", child: Text(_localeCode.startsWith("fr") ? "Aucun sous-secteur" : "No subsector")),
+              ...companySubsectorsFor(_signupSectorCode, _localeCode)
                 .map((item) => DropdownMenuItem(
                       value: item.code,
                       child: Text(item.label(_localeCode), overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
-            validator: (value) => isCompanySubsectorCode(value, _signupSectorCode)
-                ? null
-                : (_localeCode.startsWith('fr') ? 'Choisissez un sous-secteur' : 'Choose a subsector'),
+            ],
+            validator: (value) => value == null || value.isEmpty || isCompanySubsectorCode(value, _signupSectorCode) ? null : t.genericError,
             onChanged: _signupSectorCode == null
                 ? null
                 : (value) => setState(
@@ -1068,3 +1079,4 @@ class _FormCard extends StatelessWidget {
     );
   }
 }
+
