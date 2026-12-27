@@ -127,6 +127,10 @@ export default function OnboardingCompanyPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [industrySearch, setIndustrySearch] = useState<string>("");
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [proposal, setProposal] = useState<{config_id: string; ai_used: boolean; status: string; recommended_modules: string[]; recommended_kpis: string[]; recommended_tasks: string[]; roles: {title: string}[]} | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalFingerprint, setProposalFingerprint] = useState("");
+  const [proposalError, setProposalError] = useState("");
 
   const [formData, setFormData] = useState({
     commercial_name: "",
@@ -186,9 +190,11 @@ export default function OnboardingCompanyPage() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (["industry", "description", "country", "team_size"].includes(name)) setProposal(null);
   };
 
   const handleSelectSector = (item: IndustryItem) => {
+    setProposal(null);
     setFormData((prev) => ({
       ...prev,
       industry: item.id === "custom" ? (prev.sector_code === "custom" ? prev.industry : "") : (isFr ? item.nameFr : item.nameEn),
@@ -209,6 +215,9 @@ export default function OnboardingCompanyPage() {
       if (res.ok) {
         setSaveStatus("saved");
         router.push("/onboarding/modules");
+      } else {
+        setSaveStatus("idle");
+        setProposalError(t("Impossible d’enregistrer cette étape.", "Could not save this step."));
       }
     } catch (err) {
       console.error("Erreur lors de la sauvegarde de l'étape:", err);
@@ -216,7 +225,44 @@ export default function OnboardingCompanyPage() {
     }
   };
 
+  const proposalInput = JSON.stringify([formData.industry, formData.description, formData.country, formData.team_size, locale]);
+  const analyzeCustomSector = async () => {
+    setProposalBusy(true);
+    setProposalError("");
+    try {
+      const headers = getAuthHeaders();
+      const saved = await apiFetch("/api/v1/onboarding/step/company", { method: "PUT", headers, body: JSON.stringify(formData) });
+      if (!saved.ok) throw new Error("save");
+      const response = await apiFetch("/api/v1/sector-engine/ai/recommend-workspace", {
+        method: "POST", headers,
+        body: JSON.stringify({sector_code: "custom", description: [formData.industry, formData.description].filter(Boolean).join("\n").slice(0, 2000), headcount_bracket: formData.team_size, locale, allow_ai: true}),
+      });
+      if (!response.ok) throw new Error("recommend");
+      setProposal(await response.json());
+      setProposalFingerprint(proposalInput);
+    } catch {
+      setProposalError(t("Analyse indisponible. Vous pouvez poursuivre manuellement.", "Analysis unavailable. You can continue manually."));
+    } finally { setProposalBusy(false); }
+  };
+
+  const approveCustomSector = async () => {
+    if (!proposal || proposal.status === "active" || proposalFingerprint !== proposalInput) return;
+    setProposalBusy(true);
+    setProposalError("");
+    try {
+      const response = await apiFetch("/api/v1/sector-engine/workspace-config/apply", {
+        method: "POST", headers: getAuthHeaders(),
+        body: JSON.stringify({config_id: proposal.config_id, config_mode: proposal.ai_used ? "ai_recommended" : "manual"}),
+      });
+      if (!response.ok) throw new Error("approval");
+      setProposal({...proposal, status: "active"});
+    } catch {
+      setProposalError(t("Configuration non enregistrée. Réessayez.", "Configuration not saved. Try again."));
+    } finally { setProposalBusy(false); }
+  };
+
   const filteredIndustries = INDUSTRY_CATALOG.filter((item) => {
+    if (item.id === "custom") return true;
     if (selectedCategory !== "all" && item.category !== selectedCategory) {
       return false;
     }
@@ -618,7 +664,7 @@ export default function OnboardingCompanyPage() {
                 type="url"
                 value={formData.website}
                 onChange={handleChange}
-                placeholder="https://eroproduits.com"
+                placeholder="https://example.com"
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF]"
               />
             </div>
@@ -641,6 +687,24 @@ export default function OnboardingCompanyPage() {
               )}
               className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF] resize-none"
             />
+            {formData.sector_code === "custom" && (
+              <div className="mt-3 space-y-3 rounded-xl border border-blue-500/30 p-4">
+                <button type="button" disabled={proposalBusy || formData.industry.trim().length < 2 || !formData.description.trim()} onClick={() => void analyzeCustomSector()} className="rounded-lg bg-blue-700 px-4 py-2 text-white disabled:opacity-50">
+                  {proposalBusy ? t("Analyse…", "Analyzing…") : t("Analyser mon activité", "Analyze my business")}
+                </button>
+                {proposalError && <p role="alert" className="text-sm text-amber-300">{proposalError}</p>}
+                {proposal && proposalFingerprint === proposalInput && <div className="space-y-2 text-sm">
+                  <p>{proposal.ai_used ? t("Recommandation IA", "AI recommendation") : t("Proposition basée sur le catalogue (IA indisponible)", "Catalog-based proposal (AI unavailable)")}</p>
+                  <p>{t("Modules proposés", "Proposed modules")}: {proposal.recommended_modules.join(", ")}</p>
+                  <p>{t("Indicateurs proposés", "Proposed indicators")}: {proposal.recommended_kpis.join(", ")}</p>
+                  <p>{t("Métiers proposés", "Proposed jobs")}: {proposal.roles.map(role => role.title).join(", ")}</p>
+                  <p>{t("Tâches proposées", "Proposed tasks")}: {proposal.recommended_tasks.join(", ")}</p>
+                  <button type="button" disabled={proposalBusy || proposal.status === "active"} onClick={() => void approveCustomSector()} className="rounded-lg border border-blue-400 px-4 py-2 text-white disabled:opacity-50">
+                    {proposal.status === "active" ? t("Configuration approuvée", "Configuration approved") : t("Valider cette configuration", "Approve this configuration")}
+                  </button>
+                </div>}
+              </div>
+            )}
           </div>
         </div>
 
