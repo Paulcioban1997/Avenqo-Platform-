@@ -358,6 +358,7 @@ class BillingService:
                 f"{self._settings.frontend_url.rstrip('/')}/pricing?checkout=cancelled",
                 idempotency_key=idempotency_key,
                 trial_days=7 if account.trial_started_at is None else None,
+                interval=interval,
             )
 
         # 1. Vérification locale immédiate : abonnement déjà lié et actif
@@ -403,6 +404,7 @@ class BillingService:
             f"{self._settings.frontend_url.rstrip('/')}/pricing?checkout=cancelled",
             idempotency_key=idempotency_key,
             trial_days=7 if self._sandbox_test_stripe() and account.trial_started_at is None else None,
+            interval=interval,
         )
 
     def change_plan(self, company_id: UUID, plan_code: str) -> BillingAccount:
@@ -981,7 +983,8 @@ class BillingService:
 
     def _sync_subscription_checkout(self, checkout: dict[str, Any]) -> None:
         """Reconcile a completed subscription checkout if subscription/invoice webhooks are delayed or missing."""
-        if str(checkout.get("payment_status") or "") not in {"paid", "no_payment_required"}:
+        payment_status = str(checkout.get("payment_status") or "")
+        if payment_status not in {"paid", "no_payment_required"}:
             return
         company_id = self._resolve_stripe_company_id(
             metadata_company_id=(checkout.get("metadata") or {}).get("avenqo_company_id"),
@@ -993,7 +996,9 @@ class BillingService:
         if customer_id and not account.stripe_customer_id:
             account.stripe_customer_id = customer_id
         sub_id = str(checkout.get("subscription") or "")
-        if sub_id and not account.stripe_subscription_id:
+        # A zero-due Checkout is not proof of a paid subscription. Wait for
+        # the matching Stripe subscription (or its signed subscription event).
+        if payment_status == "paid" and sub_id and not account.stripe_subscription_id:
             account.stripe_subscription_id = sub_id
             account.status = "active"
         get_sub = getattr(self.provider, "get_active_subscription", None)
@@ -1003,8 +1008,12 @@ class BillingService:
             except StripeCustomerNotFoundError:
                 remote = None
             if remote:
-                self._apply_remote_subscription(account, remote)
                 remote_dict = self._resource_dict(remote)
+                if payment_status == "no_payment_required" and (
+                    not sub_id or str(remote_dict.get("id") or "") != sub_id
+                ):
+                    return
+                self._apply_remote_subscription(account, remote)
                 items = ((remote_dict.get("items") or {}).get("data") or [])
                 for item in items:
                     price_id = str((item.get("price") or {}).get("id") or "")
@@ -1014,6 +1023,10 @@ class BillingService:
                         account.plan_code = mapped_plan
                         account.company.subscription_plan = mapped_plan
                         break
+            elif payment_status == "no_payment_required":
+                return
+        elif payment_status == "no_payment_required":
+            return
         if customer_id:
             self._heal_paid_subscription_credits(company_id, customer_id)
         self._record_subscription_notification(
