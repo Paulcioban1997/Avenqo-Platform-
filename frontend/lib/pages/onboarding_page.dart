@@ -71,10 +71,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
       setState(() => _error = t.teamSizeRequired);
       return;
     }
-    if (!isCompanySectorCode(_sectorCode) || !isCompanySubsectorCode(_subsectorCode, _sectorCode)) {
+    if (!isCompanySectorCode(_sectorCode) || (_subsectorCode != null && !isCompanySubsectorCode(_subsectorCode, _sectorCode))) {
       setState(() => _error = AvenqoLocaleScope.of(context).code.startsWith('fr')
-          ? 'Choisissez le secteur et le sous-secteur de l’entreprise.'
-          : 'Choose the company sector and subsector.');
+          ? 'Choisissez le secteur de l’entreprise.'
+          : 'Choose the company sector.');
       return;
     }
     setState(() {
@@ -255,8 +255,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   hintText: AvenqoLocaleScope.of(context).code.startsWith('fr')
-                      ? 'Choisir un sous-secteur'
-                      : 'Choose a subsector',
+                      ? 'Sous-secteur (facultatif)'
+                      : 'Subsector (optional)',
                   filled: true,
                   fillColor: colors.surface,
                   border: OutlineInputBorder(
@@ -264,12 +264,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     borderSide: BorderSide(color: colors.line),
                   ),
                 ),
-                items: companySubsectorsFor(_sectorCode, AvenqoLocaleScope.of(context).code)
+                items: [
+                  DropdownMenuItem(value: "", child: Text(AvenqoLocaleScope.of(context).code.startsWith("fr") ? "Aucun sous-secteur" : "No subsector")),
+                  ...companySubsectorsFor(_sectorCode, AvenqoLocaleScope.of(context).code)
                     .map((item) => DropdownMenuItem(
                           value: item.code,
                           child: Text(item.label(AvenqoLocaleScope.of(context).code), overflow: TextOverflow.ellipsis),
                         ))
                     .toList(),
+                ],
                 onChanged: _submitting
                     ? null
                     : (value) => setState(
@@ -429,3 +432,4 @@ class _OnboardingValuePanel extends StatelessWidget {
     );
   }
 }
+
