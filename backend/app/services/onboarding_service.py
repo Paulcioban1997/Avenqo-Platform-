@@ -38,7 +38,7 @@ from backend.app.schemas.onboarding import (
     OnboardingSubmitRequest,
 )
 from backend.app.services.company_sector_profile import CompanySectorError, declare_company_sectors
-from shared.company_sectors import is_company_sector_code
+from shared.company_sectors import is_company_sector_code, validate_custom_sector_name
 from .contract_signature_service import (
     REQUIRED_POST_TRIAL_CONTRACTS,
     REQUIRED_SAAS_CONTRACTS,
@@ -88,7 +88,9 @@ class OnboardingService:
         text = str(industry or "").strip()
         code = str(sector_code or "").strip().lower()
         if not is_company_sector_code(code):
-            return
+            raise ValueError("Unknown sector code")
+        if code == "custom":
+            text = validate_custom_sector_name(text)
         try:
             declare_company_sectors(
                 self._session,
@@ -461,10 +463,10 @@ class OnboardingService:
             "sector_code": company.sector_code if company and is_company_sector_code(company.sector_code) else (
                 stored_company_info.get("sector_code") if is_company_sector_code(stored_company_info.get("sector_code")) else None
             ),
-            "subsector_code": company.subsector_code if company and company.subsector_code else stored_company_info.get("subsector_code"),
+            "subsector_code": company.subsector_code if company else stored_company_info.get("subsector_code"),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
-            "description": stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
+            "description": (company.business_description if company else None) or stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
             "authorized_rep_first_name": stored_company_info.get("authorized_rep_first_name") or (owner.first_name if owner else ""),
             "authorized_rep_last_name": stored_company_info.get("authorized_rep_last_name") or (owner.last_name if owner else ""),
             "authorized_rep_title": stored_company_info.get("authorized_rep_title") or "Dirigeant",
@@ -527,8 +529,8 @@ class OnboardingService:
         stripe_confirmed = self._stripe_confirmed(subscription_account)
 
         # Check completed steps
-        completed_steps = []
-        if company_info.get("commercial_name") and company_info.get("authorized_rep_first_name"):
+        completed_steps = ["account"]
+        if company_info.get("commercial_name") and company_info.get("authorized_rep_first_name") and is_company_sector_code(company_info.get("sector_code")):
             completed_steps.append("company")
         if selected_modules:
             completed_steps.append("modules")
@@ -548,7 +550,7 @@ class OnboardingService:
         if current_step not in ONBOARDING_STEPS_ORDER:
             current_step = "company"
 
-        progress_percent = int((len(completed_steps) / len(ONBOARDING_STEPS_ORDER)) * 100)
+        progress_percent = int((len(completed_steps) / (len(ONBOARDING_STEPS_ORDER) + 1)) * 100)
 
         missing_requirements = []
         if "company" not in completed_steps:
@@ -631,6 +633,10 @@ class OnboardingService:
 
         if step_id == "company":
             company_info = data.get("company_info") or data
+            if "sector_code" in company_info and not is_company_sector_code(company_info["sector_code"]):
+                raise ValueError("A valid primary sector is required")
+            if "description" in company_info and len(str(company_info["description"] or "").strip()) > 2000:
+                raise ValueError("Business description exceeds 2000 characters")
             draft["company_info"] = company_info
             if company:
                 if company_info.get("commercial_name"):
@@ -660,8 +666,10 @@ class OnboardingService:
                     cleaned_team_size = str(company_info["team_size"]).strip()
                     record.team_size = cleaned_team_size
                     company.company_size = cleaned_team_size
-                if company_info.get("description"):
-                    record.business_goals = [str(company_info["description"]).strip()]
+                if "description" in company_info:
+                    company.business_description = str(company_info["description"] or "").strip() or None
+                    if company.business_description:
+                        record.business_goals = [company.business_description]
 
             # Sync legal profile if rep info provided
             legal_profile = self._session.scalar(
@@ -858,3 +866,4 @@ class OnboardingService:
         record.draft_payload = draft
         self._session.commit()
         return self.get_tenant_branding(tenant)
+
