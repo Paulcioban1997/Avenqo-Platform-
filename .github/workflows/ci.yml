@@ -257,6 +257,7 @@ jobs:
           tests/backend/test_source_module_bridge.py
           tests/backend/test_sector_company_dashboard.py
           tests/backend/test_company_sector_profile.py
+          tests/backend/test_worldwide_catalogs_and_sector_ai.py
           tests/backend/test_tenant_dashboard.py
           tests/backend/test_live_business_intelligence_engine.py
           tests/backend/test_live_security_regressions.py
