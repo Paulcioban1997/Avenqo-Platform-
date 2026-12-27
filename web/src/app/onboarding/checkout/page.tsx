@@ -155,12 +155,12 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
-              <span>{cardFirstPending ? t("Après 7 jours, sauf annulation", "After 7 days, unless cancelled") : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
+              <span>{cardFirstPending ? t("Après 7 jours uniquement si vous confirmez", "After 7 days only if you confirm") : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
               <span>{cardFirstPending
-                ? t("Automatique si vous acceptez et n’annulez pas l’essai", "Automatic if you consent and do not cancel the trial")
+                ? t("Désactivé par défaut ; confirmation requise", "Off by default; confirmation required")
                 : t("Selon les conditions confirmées dans Stripe", "Subject to the terms confirmed in Stripe")}</span>
             </div>
           </div>
@@ -220,7 +220,7 @@ export default function OnboardingCheckoutPage() {
               <ExternalLink className="w-4 h-4" />
             </button>
             <p className="text-[11px] text-slate-500 mt-2">
-              {cardFirstPending ? t("Votre essai commence uniquement après confirmation de Stripe. Ce parcours est en mode test, aucun prélèvement réel. Annulez le renouvellement depuis la facturation avant la fin de l’essai.", "Your trial starts only after Stripe confirms. This flow is in test mode, with no real charge. Cancel renewal from billing before the trial ends.") : copy.checkout.simulatedSuccessNotice}
+              {cardFirstPending ? t("Votre essai commence uniquement après confirmation de Stripe. Ce parcours est en mode test, aucun prélèvement réel. Sans confirmation de poursuite dans la facturation, l’essai expire sans prélèvement.", "Your trial starts only after Stripe confirms. This flow is in test mode, with no real charge. Unless you confirm continuation in billing, the trial expires without a charge.") : copy.checkout.simulatedSuccessNotice}
             </p>
           </div>
         )}

@@ -1044,6 +1044,7 @@ def test_card_first_trial_requires_test_payment_method_and_never_resets(db_sessi
         "id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
         "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
         "default_payment_method": "pm_example" if with_card else None,
+        "cancel_at_period_end": True,
         "items": {"data": [{"price": {"id": "price_professional_existing"}}]},
     }
     assert service._apply_remote_subscription(account, trial) is with_card
@@ -1071,3 +1072,120 @@ def test_card_first_never_accepts_live_or_active_without_trial(db_session):
     assert not service._apply_remote_subscription(account, event)
     assert not service._apply_remote_subscription(account, {**event, "livemode": False, "status": "active"})
     assert account.status == "pending_card" and account.trial_started_at is None
+
+
+def test_card_first_setup_never_creates_subscription_checkout(db_session):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            return None
+        def create_card_first_setup(self, *args, **kwargs):
+            assert args[:3] == ("cus_card_first", "price_professional_existing", str(company.id))
+            return "https://checkout.stripe.test/setup"
+        def create_checkout(self, *args, **kwargs):
+            pytest.fail("Card-first must use setup mode, not subscription Checkout")
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    assert service.create_checkout(company, "professional") == "https://checkout.stripe.test/setup"
+    assert account.trial_started_at is None
+
+
+def test_card_first_setup_webhook_starts_nonrenewing_trial_once(db_session, monkeypatch):
+    import time
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    created = []
+    renewed = []
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            return None
+        def reactivate_subscription(self, subscription_id):
+            renewed.append(subscription_id)
+        def create_cancelled_by_default_trial(self, *args, **kwargs):
+            created.append(kwargs["idempotency_key"])
+            start = int(time.time())
+            return {"id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
+                    "status": "trialing", "trial_start": start, "trial_end": start + 7 * 86400,
+                    "cancel_at_period_end": True, "default_payment_method": "pm_example",
+                    "items": {"data": [{"price": {"id": "price_professional_existing"}}]}}
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    monkeypatch.setattr(service, "_record_subscription_notification", lambda **kwargs: None)
+    checkout = {"mode": "setup", "status": "complete", "payment_status": "no_payment_required",
+                "livemode": False, "setup_intent": "seti_example", "customer": "cus_card_first",
+                "_avenqo_event_created": int(time.time()),
+                "metadata": {"avenqo_card_first": "1", "avenqo_company_id": str(company.id),
+                             "avenqo_price_id": "price_professional_existing"}}
+    service._sync_card_first_setup(checkout)
+    assert account.status == "trialing"
+    assert account.cancel_at_period_end is True
+    assert account.first_payment_confirmed_at is None
+    service._sync_card_first_setup(checkout)
+    assert created == [f"card_first_trial_{company.id}"]
+    assert renewed == []
+    # Only the existing explicit, audited continuation action enables renewal.
+    service.reactivate(company.id)
+    assert renewed == ["sub_card_first"]
+    assert account.cancel_at_period_end is False
+    service.reactivate(company.id)
+    assert renewed == ["sub_card_first"]
+
+
+def test_card_first_rejects_automatic_renewal(db_session):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    trial = {"id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
+             "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
+             "default_payment_method": "pm_example", "cancel_at_period_end": False,
+             "items": {"data": [{"price": {"id": "price_professional_existing"}}]}}
+    assert not service._apply_remote_subscription(account, trial)
+    assert account.trial_started_at is None
+
+
+@pytest.mark.parametrize("change", ["live", "wrong_customer", "wrong_price", "expired"])
+def test_card_first_setup_rejects_untrusted_or_stale_events(db_session, change):
+    import time
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            return None
+        def create_cancelled_by_default_trial(self, *args, **kwargs):
+            pytest.fail("Invalid event must not create a subscription")
+    checkout = {"mode": "setup", "status": "complete", "payment_status": "no_payment_required",
+                "livemode": False, "setup_intent": "seti_example", "customer": "cus_card_first",
+                "_avenqo_event_created": int(time.time()),
+                "metadata": {"avenqo_card_first": "1", "avenqo_company_id": str(company.id),
+                             "avenqo_price_id": "price_professional_existing"}}
+    if change == "live":
+        checkout["livemode"] = True
+    elif change == "wrong_customer":
+        checkout["customer"] = "cus_other"
+    elif change == "wrong_price":
+        checkout["metadata"]["avenqo_price_id"] = "price_other"
+    else:
+        checkout["_avenqo_event_created"] -= 24 * 3600
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    with pytest.raises(BillingOperationError):
+        service._sync_card_first_setup(checkout)
+    assert account.trial_started_at is None

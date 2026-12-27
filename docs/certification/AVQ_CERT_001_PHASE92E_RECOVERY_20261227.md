@@ -43,3 +43,25 @@ No commercial FULL GREEN or Production GO.
 - Verified repository contains 30 sectors, 107 subsectors, 48 occupations in the international occupation catalog, 44 locales; these are catalog counts, not 25-role/30-sector E2E certification.
 - Remaining NOT_RUN: exhaustive module and role-specific E2E, custom professions/sectors, invitations, temporary codes, workflow contracts, 3D geography live/history consistency, Super Admin KPI reconciliation, responsive and locale checks, progressive load, production release prerequisites. No claim these are complete.
 - Preserve separate source/caches and tenant isolation, prior prices/quotas/rights. Obtain independent proof before PASS. CrowdStrike remains BLOCKED with missing license; do not circumvent.
+
+## Continuation after CI #1452 (27 December 2026, Montreal)
+- PR #323 is still draft/open, HEAD `7163ae337d8819b43b5113dc56b434ab434271ea`, base `8f681216378cbd4caa4ed68bded3ee8f9f49fc0e`. CI run [52182069849](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/52182069849) passed all five jobs for the HEAD. Native security and SBOM passed in run 52182069881; CrowdStrike actual scan remains BLOCKED. The old deployed baseline is not proof of the new candidate.
+- Found an unfulfilled commercial invariant: subscription-mode Checkout with a saved card could auto-charge at trial end without a subsequent affirmative continuation. Missing-payment-method cancellation does not protect a saved-card trial.
+- Candidate changes: Test-mode Setup Checkout without a payment or subscription intent, verified setup completion bound to tenant/customer/price, then a seven-day Stripe trial created with `cancel_at_period_end=True` in the initial API write (not a later webhook patch). The existing explicit billing reactivation action is the opt-in; UI now states default non-renewal and requests confirmation. Legacy and paid subscription paths are unchanged. Stale setup events, mismatched customer/price and LIVE events are rejected. The existing row lock and Stripe idempotency key protect repeated setup webhooks. No payment method number or CVC stored.
+- Tests: 69 targeted Python tests and 5 subtests passed locally (billing repair, Stripe price shape, onboarding quotas, account mismatch, tax policy, SDK webhook); reactivation opt-in test rerun after stronger assertion, 1 passed. An older concurrency test was independently reproduced failing on the untouched HEAD; repaired its mock to supply the actual expected CAD catalog price, retaining all assertions. Targeted Pyright 0 errors; TypeScript 0 errors.
+- Local environment limitation: the repository's security-pinned Pillow source cannot compile here because JPEG headers are absent. Targeted local test environment used the resolver's Pillow wheel, not the repository's patched source. No requirements file or security check was changed. These results are partial local evidence, not a full pinned-dependency CI or release certification.
+- No branch ref advanced, no Sandbox redeploy, no real Stripe Test Checkout, no live operations. The card-first pilot must remain off until the entire setup/trial/confirmation/cancellation flow is proven against actual Stripe TEST, signed events, taxes and webhook replay.
+
+| Control | Result | Evidence / remaining |
+|---|---|---|
+| 92E-CI-1452 | PASS | Prior HEAD; five GitHub CI jobs |
+| 92E-INFRA-SBX | PARTIAL | API and both crons SUCCESS and Render live on old base 8f681216; two PostgreSQL services online; candidate not deployed |
+| 92E-BILL-CONSENT | PARTIAL | Candidate offline tests positive/negative; Stripe Test end-to-end and time clock still NOT_RUN |
+| 92E-BILL-CARD-REMOVAL | NOT_RUN | Test card removal in authenticated portal, without payment |
+| 92E-BILL-TAX | PARTIAL | Existing tax-policy unit tests; exercise actual setup address, tax ID, totals and subscription tax before activation |
+| 92E-REG-9 | NOT_RUN | Nine screenshots and video require deployed, enabled candidate and isolated test tenant |
+| 92E-I18N | PARTIAL | 54×44 catalog verification previous HEAD; new consent UI copy currently FR/EN, not fully localized |
+| 92E-AI-4 / LOAD | NOT_RUN | Live provider tests, measured costs, 1–100 concurrency and RLS on deployed candidate |
+| 92E-SEC-CROWDSTRIKE | BLOCKED | Licence not proven |
+| 92E-SEC-REQUIRED | BLOCKED | Required branch rules / GitGuardian exact candidate not independently proven |
+| 92E-RELEASE | NO-GO | No merge or deployment; no phase 9.3/9.3C or Production action |

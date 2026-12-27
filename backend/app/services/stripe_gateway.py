@@ -57,6 +57,14 @@ class BillingProvider(Protocol):
         trial_days: int | None = 7,
         interval: str = "month",
     ) -> str: ...
+    def create_card_first_setup(
+        self, customer_id: str, price_id: str, company_id: str,
+        success_url: str, cancel_url: str, *, idempotency_key: str, interval: str,
+    ) -> str: ...
+    def create_cancelled_by_default_trial(
+        self, customer_id: str, price_id: str, company_id: str, setup_intent_id: str,
+        *, idempotency_key: str, interval: str,
+    ) -> dict[str, Any]: ...
     def retrieve_price(self, price_id: str) -> dict[str, Any]: ...
     def create_credit_checkout(
         self,
@@ -256,6 +264,71 @@ class StripeGateway:
         if not checkout.url:
             raise RuntimeError("Stripe n'a pas retournÃ© d'URL Checkout")
         return checkout.url
+
+    def create_card_first_setup(
+        self, customer_id: str, price_id: str, company_id: str,
+        success_url: str, cancel_url: str, *, idempotency_key: str, interval: str,
+    ) -> str:
+        """Save a card without creating a subscription or a PaymentIntent."""
+        if not self._api_key.startswith("sk_test_"):
+            raise StripeGatewayError("Card-first setup requires Stripe Test")
+        price = self._require_monthly_price(price_id)
+        if price.get("livemode") is not False or (price.get("recurring") or {}).get("interval") != interval:
+            raise StripeGatewayError("Card-first setup requires the matching Test price")
+        tax = self._tax_options(subscription_price=price)
+        metadata = {"avenqo_company_id": company_id, "avenqo_card_first": "1", "avenqo_price_id": price_id}
+        params: dict[str, Any] = {
+            "mode": "setup", "customer": customer_id, "currency": price["currency"],
+            "payment_method_types": ["card"], "metadata": metadata,
+            "setup_intent_data": {"metadata": metadata},
+            "client_reference_id": company_id, "success_url": success_url, "cancel_url": cancel_url,
+        }
+        if tax:
+            params.update(billing_address_collection="required", customer_update={"address": "auto", "name": "auto"})
+        checkout = stripe.checkout.Session.create(
+            **cast(Any, params), api_key=self._api_key, idempotency_key=idempotency_key,
+        )
+        if checkout.livemode is not False or not checkout.url:
+            raise StripeGatewayError("Stripe did not return a Test setup session")
+        return checkout.url
+
+    def create_cancelled_by_default_trial(
+        self, customer_id: str, price_id: str, company_id: str, setup_intent_id: str,
+        *, idempotency_key: str, interval: str,
+    ) -> dict[str, Any]:
+        """An unconfirmed trial must be non-renewing from its first API write."""
+        if not self._api_key.startswith("sk_test_"):
+            raise StripeGatewayError("Card-first trial requires Stripe Test")
+        price = self._require_monthly_price(price_id)
+        if price.get("livemode") is not False or (price.get("recurring") or {}).get("interval") != interval:
+            raise StripeGatewayError("Card-first trial requires the matching Test price")
+        setup = _stripe_obj_to_dict(stripe.SetupIntent.retrieve(setup_intent_id, api_key=self._api_key), recursive=True)
+        metadata = setup.get("metadata") or {}
+        if (
+            setup.get("livemode") is not False or setup.get("status") != "succeeded"
+            or setup.get("customer") != customer_id or not setup.get("payment_method")
+            or metadata.get("avenqo_company_id") != company_id
+            or metadata.get("avenqo_card_first") != "1"
+            or metadata.get("avenqo_price_id") != price_id
+        ):
+            raise StripeGatewayError("Stripe setup intent does not match the verified trial")
+        tax = self._tax_options(subscription_price=price)
+        params: dict[str, Any] = {
+            "customer": customer_id, "items": [{"price": price_id, "quantity": 1}],
+            "default_payment_method": setup["payment_method"],
+            "trial_period_days": 7, "cancel_at_period_end": True,
+            "trial_settings": {"end_behavior": {"missing_payment_method": "cancel"}},
+            "metadata": {"avenqo_company_id": company_id, "avenqo_card_first": "1"},
+        }
+        if tax:
+            params["automatic_tax"] = tax["automatic_tax"]
+        subscription = stripe.Subscription.create(
+            **cast(Any, params), api_key=self._api_key, idempotency_key=idempotency_key,
+        )
+        result = _stripe_obj_to_dict(subscription, recursive=True)
+        if result.get("livemode") is not False or result.get("cancel_at_period_end") is not True:
+            raise StripeGatewayError("Stripe did not confirm a non-renewing Test trial")
+        return result
 
     def create_credit_checkout(
         self,

@@ -209,6 +209,7 @@ class BillingService:
             or subscription.get("livemode") is not False
             or subscription.get("status") != "trialing"
             or not subscription.get("default_payment_method")
+            or subscription.get("cancel_at_period_end") is not True
             or str(subscription.get("customer") or "") != str(account.stripe_customer_id or "")
         ):
             return False
@@ -413,6 +414,13 @@ class BillingService:
                 f"card_first_{company.id}_{price_id}" if card_first_pending
                 else f"checkout_{company.id}_{price_id}_{window_bucket}"
             )
+            if card_first_pending:
+                return self.provider.create_card_first_setup(
+                    account.stripe_customer_id, price_id, str(company.id),
+                    f"{self._settings.frontend_url.rstrip('/')}/onboarding/checkout?checkout=success",
+                    f"{self._settings.frontend_url.rstrip('/')}/onboarding/checkout?checkout=cancelled",
+                    idempotency_key=f"{idempotency_key}_{window_bucket}", interval=interval,
+                )
             return self.provider.create_checkout(
                 account.stripe_customer_id,
                 price_id,
@@ -798,6 +806,8 @@ class BillingService:
         }:
             if str(data.get("mode") or "") == "subscription":
                 self._sync_subscription_checkout(data)
+            elif str(data.get("mode") or "") == "setup":
+                self._sync_card_first_setup(data)
             else:
                 self._fulfill_credit_checkout(
                     data,
@@ -1056,6 +1066,54 @@ class BillingService:
             return get_ai_credit_pack(code)
         except ValueError as exc:
             raise BillingOperationError("Pack de crédits inconnu") from exc
+
+    def _sync_card_first_setup(self, checkout: dict[str, Any]) -> None:
+        """Signed Setup Checkout event, tenant-bound; never create a renewing trial."""
+        metadata = checkout.get("metadata") or {}
+        if metadata.get("avenqo_card_first") != "1":
+            return
+        if (
+            not self._sandbox_test_stripe() or checkout.get("livemode") is not False
+            or checkout.get("status") != "complete"
+            or checkout.get("payment_status") != "no_payment_required"
+            or not checkout.get("setup_intent") or not checkout.get("customer")
+        ):
+            raise BillingOperationError("Card-first setup is not a completed Stripe Test setup")
+        company_id = self._resolve_stripe_company_id(
+            metadata_company_id=metadata.get("avenqo_company_id"),
+            customer_id=str(checkout["customer"]),
+            missing_message="Tenant introuvable pour le setup Stripe",
+        )
+        account = self._session.scalar(
+            select(BillingAccount).where(BillingAccount.company_id == company_id).with_for_update()
+        )
+        if account is None or not self._card_first_pending(account):
+            return
+        customer_id = account.stripe_customer_id
+        if not customer_id or customer_id != checkout["customer"]:
+            raise BillingOperationError("Setup customer does not match the trial account")
+        interval = (account.trial_notifications_json or {}).get("card_first_interval")
+        if interval not in {"month", "year"}:
+            raise BillingOperationError("Invalid trial billing period")
+        price_id = self._required_price(PlanCode(account.plan_code), account.company.currency_code, interval=interval)
+        if metadata.get("avenqo_price_id") != price_id:
+            raise BillingOperationError("Setup price does not match the selected trial")
+        remote = self.provider.get_active_subscription(customer_id)
+        if remote is None:
+            # Never recreate from a stale event after Stripe's idempotency retention.
+            event_created = checkout.get("_avenqo_event_created")
+            if not isinstance(event_created, (int, float)) or not 0 <= time.time() - event_created < 23 * 3600:
+                raise BillingOperationError("Expired setup event requires a fresh checkout")
+            remote = self.provider.create_cancelled_by_default_trial(
+                customer_id, price_id, str(company_id), str(checkout["setup_intent"]),
+                idempotency_key=f"card_first_trial_{company_id}", interval=interval,
+            )
+        if not self._apply_remote_subscription(account, remote):
+            raise BillingOperationError("Stripe did not confirm the matching non-renewing trial")
+        self._record_subscription_notification(
+            company_id=company_id, subscription_id=account.stripe_subscription_id or "",
+            status=account.status, plan_code=account.plan_code,
+        )
 
     def _sync_subscription_checkout(self, checkout: dict[str, Any]) -> None:
         """Reconcile a completed subscription checkout if subscription/invoice webhooks are delayed or missing."""

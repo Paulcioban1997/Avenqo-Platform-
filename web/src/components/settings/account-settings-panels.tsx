@@ -364,6 +364,10 @@ export function AccountSettingsShell({
   };
 
   const handleAutoRenewToggle = async (action: "cancel" | "reactivate") => {
+    if (action === "reactivate" && data?.subscription.status === "trialing" && !window.confirm(tx(
+      "Confirmez-vous la poursuite payante au tarif convenu à la fin de votre essai ? Sans confirmation, aucun renouvellement ne sera activé.",
+      "Do you confirm continuing on the agreed paid plan at the end of your trial? Without confirmation, renewal remains disabled.",
+    ))) return;
     setBusy(true);
     try {
       const res = await apiFetch(`/api/v1/billing/${action}`, { method: "POST" });
@@ -843,7 +847,7 @@ export function AccountSettingsShell({
                 {isAdminOrOwner && (
                   data?.subscription.cancel_at_period_end ? (
                     <button type="button" disabled={busy} onClick={() => void handleAutoRenewToggle("reactivate")} className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-200">
-                      {tx("Réactiver le renouvellement automatique", "Reactivate auto-renewal")}
+                      {data?.subscription.status === "trialing" ? tx("Confirmer la poursuite payante", "Confirm paid continuation") : tx("Réactiver le renouvellement automatique", "Reactivate auto-renewal")}
                     </button>
                   ) : (
                     <button type="button" disabled={busy} onClick={() => void handleAutoRenewToggle("cancel")} className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 dark:border-white/20 dark:text-white dark:hover:bg-white/[0.06]">
