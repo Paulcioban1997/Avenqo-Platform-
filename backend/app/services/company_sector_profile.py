@@ -173,7 +173,7 @@ def declare_company_sectors(
         if not is_company_subsector_code(chosen_subsector, primary_code):
             raise CompanySectorError("unknown_subsector_code")
         company.subsector_code = chosen_subsector
-    elif company.subsector_code and not is_company_subsector_code(company.subsector_code, primary_code):
+    elif source == "onboarding" or (company.subsector_code and not is_company_subsector_code(company.subsector_code, primary_code)):
         company.subsector_code = None
     if declared_text:
         company.industry = declared_text[:120]
@@ -414,3 +414,4 @@ def company_sector_profile(session: Session, company_id: UUID, *, locale: str | 
             "activates_unsubscribed_modules": False,
         },
     }
+
