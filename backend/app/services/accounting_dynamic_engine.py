@@ -1270,6 +1270,13 @@ class AccountingDynamicEngine:
         if cached is not None:
             return cached
 
+        from backend.app.core.cache import tenant_cache
+        shared_key = repr(cache_key)
+        shared_cached = tenant_cache.get("acct_analyses", tenant.company_id, shared_key)
+        if shared_cached is not None:
+            self._analyses_cache[cache_key] = shared_cached
+            return shared_cached
+
         result = UniversalDataIntelligenceEngine(self._db).analyze_scope(
             tenant,
             scope=dataset_ids,
@@ -1278,6 +1285,7 @@ class AccountingDynamicEngine:
             period_end=period_end,
         )
         self._analyses_cache[cache_key] = result
+        tenant_cache.set("acct_analyses", tenant.company_id, shared_key, result, ttl_seconds=45)
         return result
 
     @staticmethod
@@ -1298,7 +1306,22 @@ class AccountingDynamicEngine:
             currs = {i.currency.upper() for i in confirmed_invs if i.currency}
             if len(currs) == 1:
                 return next(iter(currs)), True, "confirmed_invoices"
+        # Preserve unambiguous source-dataset currency (e.g. USD inferred from
+        # Country == "United States" across all rows) instead of silently
+        # relabeling imported USD figures as the company's CAD default.
         if analyses:
+            inferred_currs = {
+                (a.currency or "").strip().upper()
+                for a in analyses
+                if (a.currency or "").strip()
+                and a.currency_provenance != "company_default_unconfirmed"
+            }
+            if len(inferred_currs) == 1:
+                primary = next(
+                    a for a in analyses
+                    if (a.currency or "").strip().upper() in inferred_currs
+                )
+                return primary.currency, primary.currency_confirmed, primary.currency_provenance
             return analyses[0].currency, analyses[0].currency_confirmed, analyses[0].currency_provenance
         return company_currency, True, "company_default"
 
@@ -1435,6 +1458,24 @@ class AccountingDynamicEngine:
             for _k, b in sorted(merged_years.items())
         ]
 
+        # Keep imported dataset totals stamped in the dataset's own verified/inferred
+        # currency (never silently relabeled to a CAD company default or mixed ledger).
+        imp_currency = currency
+        imp_currency_confirmed = currency_confirmed
+        imp_currency_prov = currency_prov
+        src_currs = {
+            (a.currency or "").strip().upper()
+            for a in analyses
+            if (a.currency or "").strip()
+        }
+        if len(src_currs) == 1:
+            only_src = next(iter(src_currs))
+            src_sample = next(a for a in analyses if (a.currency or "").strip().upper() == only_src)
+            if src_sample.currency_provenance != "company_default_unconfirmed":
+                imp_currency = only_src
+                imp_currency_confirmed = bool(src_sample.currency_confirmed)
+                imp_currency_prov = src_sample.currency_provenance
+
         return {
             "sources": sources_meta,
             "totals": {
@@ -1457,9 +1498,9 @@ class AccountingDynamicEngine:
                 "imported_orders_count": orders_total,
                 "imported_rows_count": rows_total,
                 "imported_duplicate_rows": dup_rows,
-                "currency": currency,
-                "currency_confirmed": currency_confirmed,
-                "currency_provenance": currency_prov,
+                "currency": imp_currency,
+                "currency_confirmed": imp_currency_confirmed,
+                "currency_provenance": imp_currency_prov,
             },
             "profitability_by_product": analyses[0].profitable_products + analyses[0].loss_making_products if analyses else [],
             "profitability_by_department": analyses[0].department_profitability if analyses else [],

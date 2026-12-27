@@ -128,7 +128,7 @@ class TenantRecommendationsService:
                 })
             return {
                 "status": snapshot.status,
-                "currency": snapshot.currency,
+                "currency": snapshot.effective_currency,
                 "generated_at": generated_at,
                 "recommendation_state": "PERIOD_EMPTY",
                 "order_count": 0,
@@ -163,7 +163,7 @@ class TenantRecommendationsService:
         if not signals:
             return {
                 "status": snapshot.status,
-                "currency": snapshot.currency,
+                "currency": snapshot.effective_currency,
                 "generated_at": generated_at,
                 "recommendation_state": "INSUFFICIENT_DATA" if order_count < _MIN_RECOMMENDATION_ORDERS else "NO_RECOMMENDATIONS",
                 "order_count": order_count,
@@ -229,7 +229,7 @@ class TenantRecommendationsService:
             )
         return {
             "status": snapshot.status,
-            "currency": snapshot.currency,
+            "currency": snapshot.effective_currency,
             "generated_at": generated_at,
             "recommendation_state": "READY",
             "data_freshness": freshness.as_dict(),

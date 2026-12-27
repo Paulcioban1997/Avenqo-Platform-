@@ -1022,6 +1022,40 @@ def get_ai_financial_intelligence(
         budgets = []
 
     cost_per_credit = settings.avenqo_provider_cost_per_credit_usd
+    provider_catalog_status = [
+        {
+            "provider": "openai",
+            "label": "OpenAI (GPT)",
+            "configured": bool((settings.openai_api_key or "").strip()),
+            "status": "configured" if (settings.openai_api_key or "").strip() else "not_configured",
+            "default_model": settings.openai_model,
+            "prerequisite": None if (settings.openai_api_key or "").strip() else "Set OPENAI_API_KEY in Railway environment",
+        },
+        {
+            "provider": "anthropic",
+            "label": "Anthropic (Claude)",
+            "configured": bool((settings.anthropic_api_key or "").strip()),
+            "status": "configured" if (settings.anthropic_api_key or "").strip() else "not_configured",
+            "default_model": settings.anthropic_model,
+            "prerequisite": None if (settings.anthropic_api_key or "").strip() else "Set ANTHROPIC_API_KEY in Railway environment",
+        },
+        {
+            "provider": "gemini",
+            "label": "Google Gemini",
+            "configured": bool((settings.google_ai_api_key or "").strip()),
+            "status": "configured" if (settings.google_ai_api_key or "").strip() else "not_configured",
+            "default_model": settings.gemini_model,
+            "prerequisite": None if (settings.google_ai_api_key or "").strip() else "Set GOOGLE_AI_API_KEY in Railway environment",
+        },
+        {
+            "provider": "xai",
+            "label": "xAI (Grok)",
+            "configured": bool((settings.xai_api_key or "").strip()),
+            "status": "configured" if (settings.xai_api_key or "").strip() else "not_configured",
+            "default_model": settings.xai_model,
+            "prerequisite": None if (settings.xai_api_key or "").strip() else "Set XAI_API_KEY in Railway environment (https://api.x.ai/v1)",
+        },
+    ]
     return {
         "connected": True,
         "time_window": range_filter,
@@ -1033,6 +1067,7 @@ def get_ai_financial_intelligence(
         "fx_cad_per_usd_est": round(float(cad_per_usd), 4),
         "provider_cost_per_credit_usd": float(cost_per_credit),
         "legacy_ai_monthly_budget_cad": float(settings.ai_monthly_budget_cad) if settings.ai_monthly_budget_cad is not None else None,
+        "provider_catalog_status": provider_catalog_status,
         "by_provider": by_provider,
         "by_model": by_model,
         "by_company": by_company,

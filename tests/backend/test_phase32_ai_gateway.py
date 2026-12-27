@@ -521,7 +521,7 @@ def test_llm_factory_rejects_unknown_model_without_catalog_metadata() -> None:
 
 
 def test_default_provider_registry_exposes_all_supported_provider_codes() -> None:
-    assert DEFAULT_LLM_PROVIDER_REGISTRY.codes() == ("openai", "anthropic", "gemini", "vertex")
+    assert DEFAULT_LLM_PROVIDER_REGISTRY.codes() == ("openai", "anthropic", "gemini", "xai", "vertex")
     assert DEFAULT_LLM_PROVIDER_REGISTRY.get("OPENAI").model_setting == "openai_model"
 
 

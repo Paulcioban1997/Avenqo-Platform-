@@ -205,6 +205,8 @@ class Settings(BaseSettings):
     ai_monthly_budget_cad: Decimal | None = Field(default=None, gt=0, alias="AI_MONTHLY_BUDGET_CAD")
     anthropic_model: str = Field(default="claude-sonnet-4-6", alias="ANTHROPIC_MODEL")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
+    xai_model: str = Field(default="grok-4.3", alias="XAI_MODEL")
+    xai_base_url: str = Field(default="https://api.x.ai/v1", alias="XAI_BASE_URL")
     vertex_enabled: bool = Field(default=False, alias="VERTEX_ENABLED")
     vertex_project: str = Field(default="", alias="VERTEX_PROJECT")
     vertex_location: str = Field(default="", alias="VERTEX_LOCATION")
@@ -216,6 +218,7 @@ class Settings(BaseSettings):
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
     anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     google_ai_api_key: str | None = Field(default=None, alias="GOOGLE_AI_API_KEY")
+    xai_api_key: str | None = Field(default=None, alias="XAI_API_KEY")
     auth_access_minutes: int = Field(default=15, alias="AUTH_ACCESS_MINUTES")
     auth_refresh_days: int = Field(default=30, alias="AUTH_REFRESH_DAYS")
     auth_jwt_secret: str = Field(
@@ -586,8 +589,8 @@ class Settings(BaseSettings):
         default=5, ge=1, alias="RATE_LIMIT_SIGNING_CHALLENGE_PER_MINUTE"
     )
     rate_limit_default_per_minute: int = Field(default=120, ge=1, alias="RATE_LIMIT_DEFAULT_PER_MINUTE")
-    db_pool_size: int = Field(default=10, ge=1, le=100, alias="AVENQO_DB_POOL_SIZE")
-    db_max_overflow: int = Field(default=20, ge=0, le=100, alias="AVENQO_DB_MAX_OVERFLOW")
+    db_pool_size: int = Field(default=6, ge=1, le=100, alias="AVENQO_DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=12, ge=0, le=100, alias="AVENQO_DB_MAX_OVERFLOW")
     db_pool_timeout: float = Field(default=5.0, ge=1.0, le=60.0, alias="AVENQO_DB_POOL_TIMEOUT")
     # statement_timeout applies only to running SQL, not to LLM HTTP awaits.
     # After Central AI releases the pooled connection, a slow model cannot trip it.
@@ -704,7 +707,7 @@ class Settings(BaseSettings):
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
 
-    @field_validator("openai_api_key", "anthropic_api_key", "google_ai_api_key", mode="before")
+    @field_validator("openai_api_key", "anthropic_api_key", "google_ai_api_key", "xai_api_key", mode="before")
     @classmethod
     def normalize_ai_api_key(cls, value: object) -> object:
         # A copied trailing newline makes HTTP authorization headers invalid.

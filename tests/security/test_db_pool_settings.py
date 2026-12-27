@@ -4,8 +4,10 @@ from backend.app.database.session import _postgres_connect_args
 
 def test_db_pool_defaults_stay_conservative() -> None:
     settings = Settings(AUTH_JWT_SECRET="a" * 32)
-    assert settings.db_pool_size == 10
-    assert settings.db_max_overflow == 20
+    # Phase 9.2D uses two web workers by default; each pool is capped at 18.
+    assert settings.db_pool_size == 6
+    assert settings.db_max_overflow == 12
+    assert settings.db_pool_size + settings.db_max_overflow == 18
     assert settings.db_pool_timeout == 5.0
 
 
