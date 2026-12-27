@@ -13,6 +13,7 @@ from backend.app.ai.llm.openai_provider import OpenAIProvider
 from backend.app.ai.llm.provider_registry import DEFAULT_LLM_PROVIDER_REGISTRY
 from backend.app.ai.llm.router import SmartModelRouter
 from backend.app.ai.llm.vertex_provider import VertexProvider
+from backend.app.ai.llm.xai_provider import XAIProvider
 from backend.app.config.settings import Settings
 
 logger = logging.getLogger("avenqo.ai.factory")
@@ -29,6 +30,13 @@ class LLMProviderFactory:
         ),
         "anthropic": lambda settings: AnthropicProvider(settings.anthropic_api_key, settings.anthropic_model, settings.llm_temperature, settings.llm_max_tokens),
         "gemini": lambda settings: GeminiProvider(settings.google_ai_api_key, settings.gemini_model, settings.llm_temperature, settings.llm_max_tokens),
+        "xai": lambda settings: XAIProvider(
+            settings.xai_api_key,
+            settings.xai_model,
+            settings.llm_temperature,
+            settings.llm_max_tokens,
+            base_url=settings.xai_base_url,
+        ),
         "vertex": lambda settings: VertexProvider(
             settings.vertex_project,
             settings.vertex_location,
@@ -121,6 +129,14 @@ class LLMProviderFactory:
                 settings.llm_temperature,
                 max_tokens,
                 spec.request_timeout_seconds,
+            ),
+            "xai": lambda: XAIProvider(
+                settings.xai_api_key,
+                spec.model_id,
+                settings.llm_temperature,
+                max_tokens,
+                spec.request_timeout_seconds,
+                base_url=settings.xai_base_url,
             ),
             "vertex": lambda: VertexProvider(
                 settings.vertex_project,

@@ -53,7 +53,31 @@ class TenantDashboardService:
         date_from: date | None = None,
         date_to: date | None = None,
     ) -> dict[str, Any]:
+        import copy
+        from sqlalchemy import func, select
+        from backend.app.core.cache import tenant_cache
+        from backend.app.models.dataset import Dataset
         from backend.app.services.dashboard_dynamic_kpi_builder import build_dashboard_dynamic_kpis
+
+        ds_fp = ""
+        session_for_fp = getattr(self._analytics, "_session", None)
+        if session_for_fp is not None:
+            try:
+                rows_fp = session_for_fp.execute(
+                    select(Dataset.id, Dataset.status, Dataset.rows_count, Dataset.uploaded_at)
+                    .where(Dataset.company_id == tenant.company_id)
+                ).all()
+                ds_fp = "|".join(
+                    sorted(f"{r[0]}:{getattr(r[1], 'value', r[1])}:{r[2]}:{r[3]}" for r in rows_fp)
+                )
+            except Exception:
+                ds_fp = ""
+
+        dash_cache_key = f"{period_key or 'all'}:{date_from.isoformat() if date_from else ''}:{date_to.isoformat() if date_to else ''}:{hash(ds_fp) if ds_fp else 'empty'}"
+        if session_for_fp is not None:
+            cached_dash = tenant_cache.get("dashboard_view", tenant.company_id, dash_cache_key)
+            if cached_dash is not None:
+                return copy.deepcopy(cached_dash)
 
         snapshot = self._analytics.load_for_dashboard(tenant)
         metrics_service = BusinessMetricsService()
@@ -86,7 +110,7 @@ class TenantDashboardService:
             period["start"] = min(starts) if starts else None
             period["end"] = max(ends) if ends else None
         kpis = [
-            self._kpi(key, snapshot, snapshot.currency, period, period_key, metrics_service)
+            self._kpi(key, snapshot, snapshot.effective_currency, period, period_key, metrics_service)
             for key in BUSINESS_METRIC_FIELDS
         ]
         recommendations = self._recommendations.build_from_snapshot(
@@ -156,7 +180,7 @@ class TenantDashboardService:
             "status": snapshot.status,
             "generated_at": datetime.now(timezone.utc),
             "company": {
-                "currency": snapshot.currency,
+                "currency": snapshot.effective_currency,
                 "plan_code": snapshot.company.subscription_plan if snapshot.company is not None else "",
             },
             "period": period,
@@ -226,8 +250,10 @@ class TenantDashboardService:
                 tenant,
                 snapshot=snapshot,
             )
+            tenant_cache.set("dashboard_view", tenant.company_id, dash_cache_key, copy.deepcopy(payload), ttl_seconds=45)
             return payload
         payload["source_scope"] = self._source_scope(snapshot)
+        tenant_cache.set("dashboard_view", tenant.company_id, dash_cache_key, copy.deepcopy(payload), ttl_seconds=45)
         return payload
 
     @staticmethod

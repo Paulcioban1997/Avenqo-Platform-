@@ -102,6 +102,35 @@ class TenantAnalyticsSnapshot:
     def currency(self) -> str:
         return self.company.currency_code if self.company is not None else "USD"
 
+    @property
+    def effective_currency(self) -> str:
+        """Return the dataset's unambiguous currency (explicit or country-inferred)
+        without silently relabeling imported USD figures to the company's CAD default."""
+        base = (self.company.currency_code if self.company is not None else "USD") or "USD"
+        if not self.prepared:
+            return base
+        try:
+            from backend.app.services.dynamic_kpi_engine import SemanticDatasetFinancialAnalyzer
+            inferred: set[str] = set()
+            for prep in self.prepared:
+                rows = list(prep.rows)
+                if not rows:
+                    continue
+                cols = list(rows[0].keys())
+                detected = SemanticDatasetFinancialAnalyzer.detect_columns(
+                    cols, rows, existing_canonical=prep.canonical_columns
+                )
+                cur, _conf, prov, _found = SemanticDatasetFinancialAnalyzer.detect_currency(
+                    detected, rows, base
+                )
+                if cur and prov != "company_default_unconfirmed":
+                    inferred.add(cur.upper())
+            if len(inferred) == 1:
+                return next(iter(inferred))
+        except Exception:
+            pass
+        return base
+
     def source_for(
         self,
         required_fields: frozenset[str],

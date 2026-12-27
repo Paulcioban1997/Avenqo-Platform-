@@ -403,11 +403,20 @@ class GlobalIntelligenceService:
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
+        import copy
+        from backend.app.core.cache import tenant_cache
+
         normalized_mode = mode if mode in ALLOWED_MODES else "global"
         normalized_period = period if period in ALLOWED_PERIODS else "all"
         requested = [layer for layer in (layers or list(ALLOWED_LAYERS)) if layer in ALLOWED_LAYERS]
         if not requested:
             requested = ["sites"]
+
+        gi_cache_key = f"{normalized_mode}:{normalized_period}:{','.join(sorted(requested))}:{int(bool(crm_allowed))}:{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
+        if normalized_mode != "live":
+            cached_gi = tenant_cache.get("global_intel_snapshot", tenant.company_id, gi_cache_key)
+            if cached_gi is not None:
+                return copy.deepcopy(cached_gi)
 
         company = self._session.scalar(select(Company).where(Company.id == tenant.company_id))
         if company is None:
@@ -586,7 +595,7 @@ class GlobalIntelligenceService:
 
         view = suggest_scale(markers)
         overlays = self._overlays(tenant.company_id, company, markers, normalized_mode, crm_allowed)
-        return {
+        payload = {
             "scope": "tenant_authorized_geography",
             "mode": normalized_mode,
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -606,6 +615,9 @@ class GlobalIntelligenceService:
             "operations": operations_page,
             "kpis": self._legacy_kpis(markers),
         }
+        if normalized_mode != "live":
+            tenant_cache.set("global_intel_snapshot", tenant.company_id, gi_cache_key, copy.deepcopy(payload), ttl_seconds=45)
+        return payload
 
     def _workspace_payload(
         self,
