@@ -164,7 +164,7 @@ export default function OnboardingCompanyPage() {
               sector_code: isCompanySectorCode(data.company_info.sector_code) ? data.company_info.sector_code : prev.sector_code,
               subsector_code: isCompanySubsectorCode(data.company_info.subsector_code, data.company_info.sector_code)
                 ? data.company_info.subsector_code
-                : prev.subsector_code,
+                : "",
               team_size: data.company_info.team_size || prev.team_size,
               website: data.company_info.website || prev.website,
               description: data.company_info.description || prev.description,
@@ -191,7 +191,7 @@ export default function OnboardingCompanyPage() {
   const handleSelectSector = (item: IndustryItem) => {
     setFormData((prev) => ({
       ...prev,
-      industry: isFr ? item.nameFr : item.nameEn,
+      industry: item.id === "custom" ? (prev.sector_code === "custom" ? prev.industry : "") : (isFr ? item.nameFr : item.nameEn),
       sector_code: isCompanySectorCode(item.id) ? item.id : "",
       subsector_code: "",
     }));
@@ -249,7 +249,7 @@ export default function OnboardingCompanyPage() {
     formData.authorized_rep_first_name.trim().length >= 1 &&
     formData.authorized_rep_last_name.trim().length >= 1 &&
     isCompanySectorCode(formData.sector_code) &&
-    isCompanySubsectorCode(formData.subsector_code, formData.sector_code) &&
+    (!formData.subsector_code || isCompanySubsectorCode(formData.subsector_code, formData.sector_code)) &&
     formData.industry.trim().length >= 2;
 
   if (isLoading) {
@@ -482,7 +482,13 @@ export default function OnboardingCompanyPage() {
             })}
           </div>
 
-          {activeSector ? (
+          {formData.sector_code === "custom" ? (
+            <div className="space-y-3 rounded-2xl border border-blue-500/20 p-5">
+              <label className="block text-sm font-semibold" htmlFor="custom-sector-name">{t("Nom de votre secteur *", "Your sector name *")}</label>
+              <input id="custom-sector-name" name="industry" value={formData.industry} onChange={handleChange} required minLength={2} maxLength={120} className="w-full rounded-xl bg-slate-900 border border-white/10 p-3" />
+              <p className="text-xs text-slate-300">{t("Décrivez vos activités ci-dessous pour personnaliser votre environnement professionnel.", "Describe your activities below to personalize your workspace.")}</p>
+            </div>
+          ) : activeSector ? (
           <div className="p-5 rounded-2xl bg-gradient-to-br from-[#0B1536] to-[#0A1026] border border-blue-500/20 space-y-4 shadow-lg">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
@@ -541,7 +547,7 @@ export default function OnboardingCompanyPage() {
           {isCompanySectorCode(formData.sector_code) ? (
             <div className="space-y-3">
               <p className="text-xs font-semibold text-slate-300">
-                {t("Choisissez le sous-secteur de l’entreprise. Aucun sous-secteur n’est présélectionné.", "Choose the company subsector. No subsector is preselected.")}
+                {t("Sous-secteur (facultatif). Vous pouvez continuer sans en choisir.", "Subsector (optional). You can continue without selecting one.")}
               </p>
               <div className="flex flex-wrap gap-2">
                 {companySubsectorOptions(formData.sector_code, locale).map((option) => {
@@ -550,7 +556,8 @@ export default function OnboardingCompanyPage() {
                     <button
                       key={option.code}
                       type="button"
-                      onClick={() => setFormData((prev) => ({ ...prev, subsector_code: option.code }))}
+                      aria-pressed={selected}
+                      onClick={() => setFormData((prev) => ({ ...prev, subsector_code: selected ? "" : option.code }))}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
                         selected
                           ? "bg-[#0076FF] text-white"
@@ -615,6 +622,7 @@ export default function OnboardingCompanyPage() {
               id="description"
               name="description"
               rows={2}
+              maxLength={2000}
               value={formData.description}
               onChange={handleChange}
               placeholder={t(
@@ -695,3 +703,4 @@ export default function OnboardingCompanyPage() {
     </OnboardingWizardLayout>
   );
 }
+
