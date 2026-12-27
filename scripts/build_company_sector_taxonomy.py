@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from shared.company_sectors import COMPANY_SECTORS  # noqa: E402
-from shared.company_sector_extensions import EXTENDED_SECTORS  # noqa: E402
+from shared.company_sector_extensions import EXTENDED_SECTORS, extension_labels  # noqa: E402
 from shared.company_subsectors import subsectors_for  # noqa: E402
 
 LOCALES = [entry["code"] for entry in json.loads((ROOT / "shared/locales/canonical_locales.json").read_text(encoding="utf-8"))]
@@ -96,8 +96,8 @@ def build() -> dict:
     extensions = {code: (en, fr) for code, en, fr, _engine, _modules, _subs in EXTENDED_SECTORS}
     for sector in COMPANY_SECTORS:
         if sector.code in extensions:
-            en, fr = extensions[sector.code]
-            labels = {locale: fr if locale.startswith("fr") else en for locale in LOCALES}
+            translated = extension_labels(sector.code)
+            labels = {locale: translated[locale] for locale in LOCALES}
         else:
             labels = {locale: voice[locale]["industries"][sector.code]["name"] for locale in LOCALES}
         voice_entry = voice["en"]["industries"].get(sector.code, {})
@@ -107,7 +107,7 @@ def build() -> dict:
                 "code": item.code,
                 "sector_code": item.sector_code,
                 "labels": {
-                    locale: item.labels.get(locale) or item.labels.get(locale.split("-")[0]) or item.labels["en"]
+                    locale: item.labels[locale] if sector.code in extensions else (item.labels.get(locale) or item.labels.get(locale.split("-")[0]) or item.labels["en"])
                     for locale in LOCALES
                 },
             })

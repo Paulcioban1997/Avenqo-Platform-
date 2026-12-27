@@ -27,6 +27,7 @@ from backend.app.models import (
     Base,
     Company,
     CompanyMembership,
+    CompanyOnboarding,
     CompanySectorEvidence,
     LiveIndustryProfile,
     User,
@@ -555,3 +556,35 @@ def test_optional_subsector_can_be_cleared_and_resume(api) -> None:
     resumed = client.get("/api/v1/onboarding/state", headers=_auth(token)).json()
     assert resumed["company_info"]["subsector_code"] is None
     assert "account" in resumed["completed_steps"]
+
+def test_description_update_preserves_business_goals(api) -> None:
+    client, sessions, notifier = api
+    status, token = _register(client, notifier, "goals@sector.ca", sector_code="retail")
+    assert status == 201 and token
+    company = _company_for(sessions, "goals@sector.ca")
+    initial = client.put("/api/v1/onboarding/step/company", headers=_auth(token), json={"description": "Initial description"})
+    assert initial.status_code == 200, initial.text
+    with sessions() as session:
+        record = session.get(CompanyOnboarding, company.id)
+        assert record is not None
+        record.business_goals = ["Improve customer retention"]
+        session.commit()
+    for description in ("  Seasonal distribution  ", ""):
+        saved = client.put("/api/v1/onboarding/step/company", headers=_auth(token), json={"description": description})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["company_info"]["description"] == description.strip()
+        with sessions() as session:
+            record = session.get(CompanyOnboarding, company.id)
+            assert record is not None
+            assert record.business_goals == ["Improve customer retention"]
+        assert _company_for(sessions, "goals@sector.ca").business_description == (description.strip() or None)
+
+def test_extended_sector_labels_have_explicit_translation_for_every_locale() -> None:
+    from shared.company_sector_extensions import EXTENDED_SECTORS, extension_labels
+
+    for code, *_ in EXTENDED_SECTORS:
+        sector_labels = extension_labels(code)
+        assert set(sector_labels) == set(LOCALES)
+        assert all(sector_labels[locale] != sector_labels["en"] for locale in LOCALES if locale not in {"en", "en-GB"})
+        for index in range(2):
+            assert set(extension_labels(code, index)) == set(LOCALES)

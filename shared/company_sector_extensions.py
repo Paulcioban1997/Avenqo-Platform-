@@ -2,8 +2,11 @@
 
 Coverage is informed by NAICS Canada 2022, ISIC Rev.4 and NACE Rev.2.1.
 The identifiers remain AVENQO identifiers; no official concordance is implied.
-Until reviewed translations exist, clients use the English label outside FR.
+The extension translations are explicit for the 44 supported locales; linguistic review is pending.
 """
+from functools import lru_cache
+from pathlib import Path
+
 # code, English label, French label, existing intelligence engine, suggestions, subactivities
 EXTENDED_SECTORS = (
     ("forestry", "Forestry and timber", "Foresterie et bois", "agriculture", ("accounting", "ocr", "hr"), (("logging", "Logging", "Exploitation forestière"), ("nurseries", "Forest nurseries", "Pépinières forestières"))),
@@ -31,3 +34,28 @@ EXTENDED_SECTORS = (
     ("home_services", "Home and personal services", "Services à domicile et à la personne", "professional_services", ("crm", "voice", "accounting"), (("maintenance", "Home maintenance", "Entretien à domicile"), ("personal", "Personal assistance", "Assistance personnelle"))),
     ("crafts", "Artisan crafts and repair", "Artisanat et réparation", "custom", ("crm", "accounting", "ocr"), (("craft", "Artisan production", "Production artisanale"), ("repair", "Specialized repair", "Réparation spécialisée"))),
 )
+
+@lru_cache(maxsize=1)
+def _translation_rows() -> tuple[str, ...]:
+    return tuple(line for line in Path(__file__).with_name("company_sector_extension_translations.txt").read_text(encoding="utf-8").splitlines() if line and not line.startswith("#"))
+
+
+def extension_labels(code: str, sub_index: int | None = None) -> dict[str, str]:
+    """Return explicit translations, with no English fallback for new entries."""
+    index = next(i for i, entry in enumerate(EXTENDED_SECTORS) if entry[0] == code)
+    entry = EXTENDED_SECTORS[index]
+    if sub_index is None:
+        labels = {"en": entry[1], "fr": entry[2]}
+    else:
+        _, en, fr = entry[5][sub_index]
+        labels = {"en": en, "fr": fr}
+    for line in _translation_rows():
+        locale, *columns = line.split("|")
+        if len(columns) != len(EXTENDED_SECTORS) or locale in labels:
+            raise ValueError("Invalid extension translation row")
+        triple = columns[index].split("~")
+        if len(triple) != 3 or not all(triple):
+            raise ValueError("Incomplete extension translation")
+        labels[locale] = triple[0 if sub_index is None else sub_index + 1]
+    labels.update({"en-GB": labels["en"], "fr-FR": labels["fr"], "ar-EG": labels["ar"]})
+    return labels

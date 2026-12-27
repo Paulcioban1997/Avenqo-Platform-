@@ -123,8 +123,8 @@ describe("live-ops copy and sector chart specs", () => {
     expect(getLiveOpsCopy("xx").wizardTitle).toBe(en.wizardTitle);
   });
 
-  it("defines an explicit chart spec for each of the 30 company sectors", () => {
-    expect(COMPANY_SECTORS).toHaveLength(30);
+  it("defines an explicit chart spec for each of the 54 company sectors", () => {
+    expect(COMPANY_SECTORS).toHaveLength(54);
     for (const code of LIVE_SECTOR_CHART_CODES) {
       expect(LIVE_SECTOR_CHARTS[code], code).toBeDefined();
       expect(LIVE_SECTOR_CHARTS[code].emphasis.length, code).toBeGreaterThanOrEqual(3);
@@ -337,3 +337,4 @@ describe("LiveDashboardPanel real-time extension", () => {
     expect(opened).toEqual(["history", "global"]);
   });
 });
+

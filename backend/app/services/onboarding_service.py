@@ -466,7 +466,7 @@ class OnboardingService:
             "subsector_code": company.subsector_code if company else stored_company_info.get("subsector_code"),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
-            "description": (company.business_description if company else None) or stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
+            "description": ((company.business_description if company else None) or "") if "description" in stored_company_info else ((company.business_description if company else None) or (record.business_goals[0] if record.business_goals else "")),
             "authorized_rep_first_name": stored_company_info.get("authorized_rep_first_name") or (owner.first_name if owner else ""),
             "authorized_rep_last_name": stored_company_info.get("authorized_rep_last_name") or (owner.last_name if owner else ""),
             "authorized_rep_title": stored_company_info.get("authorized_rep_title") or "Dirigeant",
@@ -668,8 +668,6 @@ class OnboardingService:
                     company.company_size = cleaned_team_size
                 if "description" in company_info:
                     company.business_description = str(company_info["description"] or "").strip() or None
-                    if company.business_description:
-                        record.business_goals = [company.business_description]
 
             # Sync legal profile if rep info provided
             legal_profile = self._session.scalar(

@@ -52,7 +52,7 @@ function createSvgFallback(title: string, icon: string, bgGradient: string): str
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-export const INDUSTRY_CATALOG: IndustryItem[] = [
+const LEGACY_INDUSTRY_CATALOG: IndustryItem[] = [
   // 1. Automobile / Pièces
   {
     id: "auto",
@@ -775,6 +775,17 @@ export const INDUSTRY_CATALOG: IndustryItem[] = [
   },
 ];
 
+import { COMPANY_SECTORS, companySectorLabel } from "@/lib/sectors/company-sectors";
+
+const legacyIds = new Set(LEGACY_INDUSTRY_CATALOG.map((item) => item.id));
+export const INDUSTRY_CATALOG: IndustryItem[] = [
+  ...LEGACY_INDUSTRY_CATALOG,
+  ...COMPANY_SECTORS.filter((sector) => !legacyIds.has(sector.code)).map((sector): IndustryItem => {
+    const fallbackSvg = createSvgFallback("AVENQO", "◈", '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#164e63"/>');
+    return { id: sector.code, nameFr: sector.labels.fr, nameEn: sector.labels.en, category: "other", icon: "◈", descFr: sector.labels.fr, descEn: sector.labels.en, image: fallbackSvg, fallbackSvg, suggestedCapabilitiesFr: [], suggestedCapabilitiesEn: [] };
+  }),
+];
+
 import {
   getLocalizedCategory,
   getLocalizedIndustry,
@@ -803,9 +814,10 @@ export function getLocalizedIndustryItem(id: string, locale: string = "fr") {
   const localized = getLocalizedIndustry(id, locale);
   return {
     ...item,
-    name: localized?.name ?? (locale.startsWith("fr") ? item.nameFr : item.nameEn),
-    desc: localized?.desc ?? (locale.startsWith("fr") ? item.descFr : item.descEn),
+    name: localized?.name ?? companySectorLabel(id, locale),
+    desc: localized?.desc ?? companySectorLabel(id, locale),
     suggestedCapabilities: localized?.suggestedCapabilities ?? (locale.startsWith("fr") ? item.suggestedCapabilitiesFr : item.suggestedCapabilitiesEn),
   };
 }
+
 
