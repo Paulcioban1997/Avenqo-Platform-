@@ -12,7 +12,6 @@ export function PlanComparison({ locale, interval }: { locale: string; interval:
   const columns = ["Base", "Professional", "Enterprise"];
   const rows = [
     [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
-    [c.users, num(base.maxUsers), num(professional.maxUsers), c.custom],
     [c.monthlyCredits, num(base.monthlyCredits), num(professional.monthlyCredits), c.custom],
     [c.sites, num(base.sites), num(professional.sites), c.custom],
     [c.totalStorage, size(base.storageQuotaBytes), size(professional.storageQuotaBytes), c.upTo.replace("{n}", size(enterprise.storageQuotaBytes))],

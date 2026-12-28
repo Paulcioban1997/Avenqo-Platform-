@@ -90,14 +90,14 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     assert plans["base"]["monthly_price_cad"] == 39.99
     assert plans["base"]["included_monthly_credits"] == 6_500
     assert plans["base"]["max_selectable_modules"] == 2
-    assert plans["base"]["max_users"] == 3
+    assert plans["base"]["max_users"] is None
     assert plans["base"]["max_sites"] == 1
     assert plans["base"]["max_voice_agents"] == 1
     assert plans["base"]["max_concurrent_calls"] == 1
     assert plans["professional"]["monthly_price_cad"] == 89.99
     assert plans["professional"]["included_monthly_credits"] == 25_000
     assert plans["professional"]["max_selectable_modules"] == 5
-    assert plans["professional"]["max_users"] == 10
+    assert plans["professional"]["max_users"] is None
     assert plans["professional"]["max_sites"] == 3
     assert plans["professional"]["max_voice_agents"] == 3
     assert plans["professional"]["max_concurrent_calls"] == 2

@@ -36,7 +36,7 @@ ADDON_OFFERS: tuple[AddonOffer, ...] = (
         "max_users",
         1,
         False,
-        "absolute_plan_seat_cap",
+        "users_included_unlimited",
     ),
     AddonOffer("extra_site", "Site supplémentaire", "capacity", Decimal("14.99"), "month", "site", "max_sites", 1, True, None),
     AddonOffer("extra_module", "Module métier supplémentaire", "capacity", Decimal("19.99"), "month", "module", "max_selectable_modules", 1, True, None),
@@ -131,13 +131,11 @@ def recommend_upgrade(plan_code: str, quantities: dict[str, int]) -> str | None:
     if plan_code not in {"base", "demo"}:
         return None
     extra_modules = max(int(quantities.get("extra_module") or 0), 0)
-    extra_users = max(int(quantities.get("extra_user") or 0), 0)
     extra_sites = max(int(quantities.get("extra_site") or 0), 0)
     monthly = Decimal("39.99")
     monthly += Decimal("19.99") * extra_modules
-    monthly += Decimal("7.99") * extra_users
     monthly += Decimal("14.99") * extra_sites
-    fits_professional = (2 + extra_modules) <= 5 and (3 + extra_users) <= 10 and (1 + extra_sites) <= 3
+    fits_professional = (2 + extra_modules) <= 5 and (1 + extra_sites) <= 3
     if fits_professional and monthly >= Decimal("89.99"):
         return "professional"
     return None

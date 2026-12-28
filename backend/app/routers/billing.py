@@ -280,6 +280,7 @@ def plans() -> list[PlanResponse]:
         monthly_price=plan.monthly_price_cad if plan.monthly_price_cad is not None else plan.monthly_price_usd,
         currency="CAD",
         module_limit=plan.max_selectable_modules,
+        max_users=plan.max_users,
         modules=[{"key": module.key, "display_name": module.display_name,
             "description": module.description, "availability": module.availability.value,
             "selectable": module.is_available and module.availability == ModuleAvailability.AVAILABLE}

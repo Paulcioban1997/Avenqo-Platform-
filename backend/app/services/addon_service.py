@@ -182,8 +182,8 @@ def sync_subscription_addons(session: Session, account: BillingAccount, subscrip
 def capacity_snapshot(session: Session, company_id: UUID) -> dict[str, object]:
     """Return canonical limits, usage, pending seats, modules, and regularization notices.
 
-    Never deletes customer data. Exposes the $7.99 CAD/mo extra_user add-on transparency
-    so the founder can compare absolute cap vs extensible quota without silent changes.
+    Never deletes customer data. Seat usage remains observable, without a paid seat add-on
+    on the public plans. Historical entitlements are retained for reconciliation.
     """
 
     from backend.app.services.addon_entitlements import paid_capacity_bonus
@@ -226,7 +226,7 @@ def capacity_snapshot(session: Session, company_id: UUID) -> dict[str, object]:
         "available_seats": available_seats,
         "max_modules": plan.max_selectable_modules,
         "active_modules_count": len(active_modules),
-        "extra_user_addon_price_cad": float(extra_user_offer.unit_price_cad) if extra_user_offer else None,
+        "extra_user_addon_price_cad": float(extra_user_offer.unit_price_cad) if extra_user_offer and extra_user_offer.purchase_enabled else None,
         "extensible_via_addon": bool(extra_user_offer and extra_user_offer.purchase_enabled),
         "regularization_notices": notices,
         "data_deleted": False,

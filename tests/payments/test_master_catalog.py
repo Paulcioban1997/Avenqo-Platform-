@@ -1,0 +1,49 @@
+from decimal import Decimal
+
+import pytest
+
+from payments.master_catalog import (
+    EXTENSIONS, GB, MB, OFFERS, TB, GROWTH_COMPANIES, MonthlyDirectCosts,
+    margin_for_offer, master_catalog_view,
+)
+
+
+def test_owner_approved_master_catalog_is_not_a_live_entitlement():
+    assert [(o.monthly_cad_cents, o.annual_cad_cents) for o in OFFERS] == [
+        (6999, 74999), (19999, 214999), (44999, 479999)
+    ]
+    assert [o.modules for o in OFFERS] == [2, 5, 10]
+    assert [o.monthly_ai_credits for o in OFFERS] == [6500, 25000, 50000]
+    assert [o.document_storage_bytes for o in OFFERS] == [100 * GB, 300 * GB, TB]
+    assert [o.max_document_bytes for o in OFFERS] == [250 * MB, GB, 2 * GB]
+    assert [o.logical_database_bytes for o in OFFERS] == [2 * GB, 4 * GB, 10 * GB]
+    assert [o.max_import_bytes for o in OFFERS] == [100 * MB, 250 * MB, 500 * MB]
+    assert [o.locations for o in OFFERS] == [1, 3, 10]
+    assert all(o.max_users is None and o.self_service and o.trial_days == 7 for o in OFFERS)
+    assert master_catalog_view()["saleable"] is False
+    assert master_catalog_view()["capacity_certified"] is False
+    assert master_catalog_view()["historical_entitlements_unchanged"] is True
+    assert all(not x.purchase_enabled for x in EXTENSIONS)
+    assert [x.unit_amount_cents for x in EXTENSIONS] == [3499, 1499, 4999, 7999, 1999, 6999, 2999, 2499]
+
+
+@pytest.mark.parametrize("offer", OFFERS)
+@pytest.mark.parametrize("interval", ["month", "year"])
+@pytest.mark.parametrize("companies", GROWTH_COMPANIES)
+def test_margin_scenario_with_explicit_example_inputs(offer, interval, companies):
+    # Synthetic test values only, not costs observed in production.
+    costs = MonthlyDirectCosts(*(Decimal("1") for _ in range(11)))
+    inputs = dict(companies=companies, platform_monthly_cad=Decimal("100"),
+                  stripe_rate=Decimal("0.029"), stripe_fixed_cad=Decimal("0.30"))
+    normal = margin_for_offer(offer, interval, costs, **inputs)
+    stress = margin_for_offer(offer, interval, costs, provider_multiplier=Decimal("1.2"), **inputs)
+    assert normal["direct_cost_cad"] * Decimal("1.2") == stress["direct_cost_cad"]
+    assert stress["margin"] < normal["margin"]
+    assert normal["monthly_cost_budget_at_85_percent"] < normal["monthly_cost_budget_at_70_percent"]
+    if interval == "year":
+        assert normal["payment_fee_cad"] == Decimal(offer.annual_cad_cents) / 100 * Decimal("0.029") + Decimal("0.30")
+
+
+def test_negative_cost_rejected():
+    with pytest.raises(ValueError):
+        MonthlyDirectCosts(Decimal("-1"), *(Decimal(0) for _ in range(10))).total()

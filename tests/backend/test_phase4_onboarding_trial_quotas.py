@@ -152,7 +152,7 @@ def test_post_trial_three_contracts_status_tracks_missing_and_signed(db_session,
     assert status_pending["all_validated"] is False
 
 
-def test_base_plan_user_quota_enforced_and_capacity_snapshot_transparent(db_session, monkeypatch):
+def test_base_plan_unlimited_users_and_capacity_snapshot_transparent(db_session, monkeypatch):
     monkeypatch.setenv("CITY_GEOCODING_ENABLED", "false")
     from backend.app.config.settings import get_settings
 
@@ -164,7 +164,7 @@ def test_base_plan_user_quota_enforced_and_capacity_snapshot_transparent(db_sess
     emp_svc = EmployeeService(db_session, _NoopNotifier())
     tag = uuid4().hex[:6]
     # Owner = seat 1; create seat 2 and seat 3 -> allowed
-    for idx in (2, 3):
+    for idx in (2, 3, 4):
         emp_svc.create(
             owner,
             EmployeeCreateRequest(
@@ -176,29 +176,15 @@ def test_base_plan_user_quota_enforced_and_capacity_snapshot_transparent(db_sess
                 job_title="Analyst",
             ),
         )
-    # Seat 4 on Base (max_users=3) -> MUST fail
-    with pytest.raises(PlanLimitReached):
-        emp_svc.create(
-            owner,
-            EmployeeCreateRequest(
-                first_name="Emp4",
-                last_name="Test",
-                email=f"emp4-{tag}@example.com",
-                password="StrongPassword!123",
-                role=UserRole.USER,
-                job_title="Analyst",
-            ),
-        )
-
     snap = capacity_snapshot(db_session, company.id)
     assert snap["plan_code"] == "base"
-    assert snap["included_users"] == 3
-    assert snap["max_users"] == 3
-    assert snap["active_users"] == 3
-    assert snap["available_seats"] == 0
-    assert snap["extra_user_addon_price_cad"] == 7.99
+    assert snap["included_users"] is None
+    assert snap["max_users"] is None
+    assert snap["active_users"] == 4
+    assert snap["available_seats"] is None
+    assert snap["extra_user_addon_price_cad"] is None
     assert snap["extensible_via_addon"] is False
-    with pytest.raises(AddonError, match="absolute_plan_seat_cap"):
+    with pytest.raises(AddonError, match="users_included_unlimited"):
         quote_addons(db_session, company.id, {"extra_user": 1}, "month")
     assert snap["data_deleted"] is False
 

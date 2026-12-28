@@ -12,15 +12,15 @@ export function commercialPlanCopy(locale: string) {
   const copy = commercialBillingCopy(locale);
   const { base, professional } = COMMERCIAL_PREVIEW;
   const num = (n: number) => new Intl.NumberFormat(locale).format(n);
-  const items = (seats: number, credits: number, storage: number, index: number) => [
-    copy.seats.replace("{n}", num(seats)), copy.credits.replace("{n}", num(credits)),
+  const items = (credits: number, storage: number, index: number) => [
+    copy.credits.replace("{n}", num(credits)),
     `${copy.comparison.totalStorage}: ${formatCommercialCapacity(storage, locale)}`, ...copy.benefits[index],
   ];
   return [
     { title: copy.baseTitle, moduleCount: commercialModuleCount(locale, base.modules), moduleSubtitle: copy.chooseSubtitle,
-      items: items(base.maxUsers, base.monthlyCredits, base.storageQuotaBytes, 0) },
+      items: items(base.monthlyCredits, base.storageQuotaBytes, 0) },
     { title: copy.proTitle, moduleCount: commercialModuleCount(locale, professional.modules), moduleSubtitle: copy.chooseSubtitle,
-      items: items(professional.maxUsers, professional.monthlyCredits, professional.storageQuotaBytes, 1) },
+      items: items(professional.monthlyCredits, professional.storageQuotaBytes, 1) },
     { title: copy.enterpriseTitle, moduleCount: commercialModuleCount(locale, null), moduleSubtitle: copy.allSubtitle,
       items: copy.benefits[2] },
   ];

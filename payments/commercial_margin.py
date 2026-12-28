@@ -33,9 +33,9 @@ def voice_pack_cost_cad(minutes: int) -> Decimal:
 # certification. These are deliberately not runtime entitlements or Stripe
 # prices. Document storage is separate from the dataset import limits.
 CAPACITY_TARGETS = {
-    "base": (10, 6_500, 500, 1),
-    "professional": (50, 25_000, 2_048, 3),
-    "enterprise": (200, 50_000, 3_072, 10),
+    "base": (None, 6_500, 500, 1),
+    "professional": (None, 25_000, 2_048, 3),
+    "enterprise": (None, 50_000, 3_072, 10),
 }
 MINIMUM_TARGET_MARGIN = Decimal("0.70")
 

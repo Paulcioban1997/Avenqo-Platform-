@@ -69,7 +69,7 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         ALL_MODULES,
         max_selectable_modules=2,
         exact_modules_count=2,
-        max_users=3,
+        max_users=None,
         max_sites=1,
         max_voice_agents=1,
         max_concurrent_calls=1,
@@ -84,7 +84,7 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         ALL_MODULES,
         max_selectable_modules=5,
         exact_modules_count=5,
-        max_users=10,
+        max_users=None,
         max_sites=3,
         max_voice_agents=3,
         max_concurrent_calls=2,
@@ -111,7 +111,7 @@ INTERNAL_COMPATIBILITY_PLANS: tuple[SubscriptionPlan, ...] = (
         ALL_MODULES,
         max_selectable_modules=2,
         exact_modules_count=2,
-        max_users=3,
+        max_users=None,
         max_sites=1,
         max_voice_agents=1,
         max_concurrent_calls=1,
@@ -286,6 +286,8 @@ def platform_catalog_view() -> dict[str, Any]:
     codes à 25 000 crédits, est un complément et ne remplace pas l'inclusion.
     """
 
+    from payments.master_catalog import master_catalog_view
+
     canonical_codes = {pack.code for pack in AI_CREDIT_PACKS}
     canonical_by_identity = {id(pack): pack.code for pack in AI_CREDIT_PACKS}
     return {
@@ -293,6 +295,7 @@ def platform_catalog_view() -> dict[str, Any]:
         "currency": "CAD",
         "read_only": True,
         "business_access": False,
+        "master_candidate": master_catalog_view(),
         "plans": [
             {
                 "code": plan.code.value,

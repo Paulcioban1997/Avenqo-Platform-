@@ -18,10 +18,11 @@ describe("commercial comparison", () => {
     expect(row(c.totalStorage)).toEqual([capacity(base.storageQuotaBytes), capacity(professional.storageQuotaBytes), c.upTo.replace("{n}", capacity(enterprise.storageQuotaBytes))]);
     expect(row(c.maxFile)).toEqual([capacity(base.maxFileBytes), capacity(professional.maxFileBytes), capacity(enterprise.maxFileBytes)]);
     expect(row(c.dataImportFile)).toEqual(Array(3).fill(capacity(DATA_IMPORT_MAX_FILE_BYTES)));
-    for (const label of [c.users, c.monthlyCredits, c.sites]) expect(row(label)[2]).toBe(c.custom);
+    expect(within(table).queryByRole("rowheader", { name: c.users })).not.toBeInTheDocument();
+    for (const label of [c.monthlyCredits, c.sites]) expect(row(label)[2]).toBe(c.custom);
     expect(screen.getByText(c.quoteNote)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: commercialBillingCopy(locale).quote })).toHaveAttribute("href", `/contact?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}`);
-    expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(11);
+    expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(10);
   });
   it("clear French copy and units correspond to the existing server quotas", () => {
     const c = commercialBillingCopy("fr").comparison;

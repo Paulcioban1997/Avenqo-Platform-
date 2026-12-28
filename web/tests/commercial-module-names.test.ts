@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import { COMMERCIAL_MODULE_KEYS, commercialModuleName } from "@/lib/i18n/commercial-module-names";
 import { localizeModuleName } from "@/lib/i18n/status-labels";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan-copy";
 
 describe("commercial catalog", () => {
@@ -27,15 +28,20 @@ describe("commercial catalog", () => {
     expect(commercialModuleCount("en", null, 12)).toBe("12 of 12 modules");
   });
 
-  it("distinguishes module caps from seats and credits", () => {
+  it("distinguishes module caps and credits without a per-plan employee row", () => {
     const [base, pro, enterprise] = commercialPlanCopy("fr");
     expect(base.moduleCount).toBe("2 modules sur 10");
-    expect(base.items).toContain("3 utilisateurs inclus");
+    expect(base.items).not.toContain("Utilisateurs illimités");
     expect(pro.moduleCount).toBe("5 modules sur 10");
-    expect(pro.items).toContain("10 utilisateurs inclus");
+    expect(pro.items).not.toContain("Utilisateurs illimités");
     expect(enterprise.moduleCount).toBe("10 modules sur 10");
+    expect(enterprise.items).not.toContain("Utilisateurs illimités");
     expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 500 Go");
     expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 2 To");
     expect(enterprise.moduleSubtitle).toContain("catalogue AVENQO");
+    for (const { code } of CANONICAL_LOCALES) {
+      const copy = commercialBillingCopy(code);
+      for (const plan of commercialPlanCopy(code)) expect(plan.items, code).not.toContain(copy.unlimitedUsers);
+    }
   });
 });

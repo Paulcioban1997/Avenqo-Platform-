@@ -20,6 +20,7 @@ const copy = {
     "enterpriseTitle": "Pour les organisations aux besoins avancés",
     "chooseSubtitle": "Au choix selon votre activité",
     "allSubtitle": "Accès à l’ensemble du catalogue AVENQO",
+    "unlimitedUsers": "Utilisateurs illimités",
     "benefits": [
       [
         "Tableau de bord personnalisé",
@@ -39,7 +40,6 @@ const copy = {
       ],
       [
         "Fonctionnalités communes du forfait Professional",
-        "Nombre d’utilisateurs adapté à votre organisation",
         "Crédits IA adaptés à votre utilisation",
         "Stockage adapté aux besoins de l’entreprise",
         "Configuration de l’organisation et des équipes",
@@ -66,7 +66,7 @@ const copy = {
       "included": "Inclus",
       "selected": "Selon les modules choisis",
       "upTo": "Jusqu’à {n}",
-      "quoteNote": "Pour Enterprise, le nombre d’utilisateurs, les crédits IA mensuels et les emplacements sont définis avec vous dans une offre commerciale avant tout engagement.",
+      "quoteNote": "Crédits IA par mois · Emplacements professionnels · Stockage total des documents par entreprise — Sur devis personnalisé",
       "dataImportFile": "Import de données : taille maximale par fichier"
     }
   },
@@ -90,6 +90,7 @@ const copy = {
     "enterpriseTitle": "For organizations with advanced needs",
     "chooseSubtitle": "Choose according to your business",
     "allSubtitle": "Access to the entire AVENQO catalog",
+    "unlimitedUsers": "Unlimited users",
     "benefits": [
       [
         "Personalized dashboard",
@@ -109,7 +110,6 @@ const copy = {
       ],
       [
         "Common Professional platform features",
-        "User capacity tailored to your organization",
         "AI credits tailored to your usage",
         "Storage tailored to business needs",
         "Organization and team configuration",
@@ -136,7 +136,7 @@ const copy = {
       "included": "Included",
       "selected": "By selected module",
       "upTo": "Up to {n}",
-      "quoteNote": "For Enterprise, users, monthly AI credits and locations are agreed with you in a commercial quote before you commit.",
+      "quoteNote": "AI credits per month · Business locations · Total document storage per company — Custom quote",
       "dataImportFile": "Data import: maximum size per file"
     }
   },
@@ -160,6 +160,7 @@ const copy = {
     "enterpriseTitle": "Para organizaciones con necesidades avanzadas",
     "chooseSubtitle": "Elige según tu actividad",
     "allSubtitle": "Acceso a todo el catálogo de AVENQO",
+    "unlimitedUsers": "Usuarios ilimitados",
     "benefits": [
       [
         "Panel personalizado",
@@ -179,7 +180,6 @@ const copy = {
       ],
       [
         "Funciones comunes de Professional",
-        "Usuarios, créditos IA y almacenamiento según necesidades",
         "Configuración de organización y equipos",
         "Espacios personalizados y acceso según puesto",
         "Capacidades detalladas en la oferta",
@@ -203,7 +203,7 @@ const copy = {
       "included": "Incluido",
       "selected": "Según los módulos elegidos",
       "upTo": "Hasta {n}",
-      "quoteNote": "En Enterprise, acordamos contigo los usuarios, créditos mensuales de IA y ubicaciones en una oferta antes de contratar.",
+      "quoteNote": "Créditos de IA al mes · Ubicaciones comerciales · Almacenamiento total de documentos por empresa — Presupuesto personalizado",
       "dataImportFile": "Importación de datos: tamaño máximo por archivo"
     }
   },
@@ -227,6 +227,7 @@ const copy = {
     "enterpriseTitle": "Para organizações com necessidades avançadas",
     "chooseSubtitle": "Escolha conforme sua atividade",
     "allSubtitle": "Acesso a todo o catálogo AVENQO",
+    "unlimitedUsers": "Usuários ilimitados",
     "benefits": [
       [
         "Painel personalizado",
@@ -246,7 +247,6 @@ const copy = {
       ],
       [
         "Recursos comuns do Professional",
-        "Usuários, créditos de IA e armazenamento conforme as necessidades",
         "Configuração de organização e equipes",
         "Espaços personalizados e acesso por função",
         "Capacidades detalhadas na proposta",
@@ -270,7 +270,7 @@ const copy = {
       "included": "Incluído",
       "selected": "Conforme os módulos escolhidos",
       "upTo": "Até {n}",
-      "quoteNote": "No Enterprise, usuários, créditos mensais de IA e locais são definidos com você em uma proposta antes da contratação.",
+      "quoteNote": "Créditos de IA por mês · Locais comerciais · Armazenamento total de documentos por empresa — Proposta personalizada",
       "dataImportFile": "Importação de dados: tamanho máximo por arquivo"
     }
   },
@@ -294,6 +294,7 @@ const copy = {
     "enterpriseTitle": "Pentru organizații cu nevoi avansate",
     "chooseSubtitle": "Alege în funcție de activitate",
     "allSubtitle": "Acces la întregul catalog AVENQO",
+    "unlimitedUsers": "Utilizatori nelimitați",
     "benefits": [
       [
         "Tablou de bord personalizat",
@@ -313,7 +314,6 @@ const copy = {
       ],
       [
         "Funcții comune Professional",
-        "Utilizatori, credite IA și stocare adaptate nevoilor",
         "Configurarea organizației și echipelor",
         "Spații personalizate și acces după rol",
         "Capacități detaliate în ofertă",
@@ -337,7 +337,7 @@ const copy = {
       "included": "Inclus",
       "selected": "Conform modulelor selectate",
       "upTo": "Până la {n}",
-      "quoteNote": "Pentru Enterprise, utilizatorii, creditele IA lunare și locațiile sunt stabilite împreună cu dumneavoastră într-o ofertă înainte de contractare.",
+      "quoteNote": "Credite IA pe lună · Locații profesionale · Stocare totală a documentelor per companie — Ofertă personalizată",
       "dataImportFile": "Import de date: dimensiune maximă per fișier"
     }
   },
@@ -361,6 +361,7 @@ const copy = {
     "enterpriseTitle": "Für Organisationen mit erweiterten Anforderungen",
     "chooseSubtitle": "Passend zu Ihrer Tätigkeit auswählen",
     "allSubtitle": "Zugang zum gesamten AVENQO-Katalog",
+    "unlimitedUsers": "Unbegrenzte Nutzer",
     "benefits": [
       [
         "Personalisiertes Dashboard",
@@ -380,7 +381,6 @@ const copy = {
       ],
       [
         "Gemeinsame Professional-Funktionen",
-        "Nutzer, KI-Credits und Speicher nach Bedarf",
         "Organisation und Teams konfigurieren",
         "Personalisierte Arbeitsbereiche und rollenbasierter Zugriff",
         "Kapazitäten im Angebot detailliert",
@@ -404,7 +404,7 @@ const copy = {
       "included": "Enthalten",
       "selected": "Nach gewählten Modulen",
       "upTo": "Bis zu {n}",
-      "quoteNote": "Für Enterprise vereinbaren wir Nutzerzahl, monatliches KI-Guthaben und Standorte vor Vertragsabschluss im Angebot.",
+      "quoteNote": "KI-Guthaben pro Monat · Geschäftsstandorte · Gesamter Dokumentspeicher pro Unternehmen — Individuelles Angebot",
       "dataImportFile": "Datenimport: maximale Größe pro Datei"
     }
   },
@@ -428,6 +428,7 @@ const copy = {
     "enterpriseTitle": "Per organizzazioni con esigenze avanzate",
     "chooseSubtitle": "Scegli in base alla tua attività",
     "allSubtitle": "Accesso all’intero catalogo AVENQO",
+    "unlimitedUsers": "Utenti illimitati",
     "benefits": [
       [
         "Dashboard personalizzata",
@@ -447,7 +448,6 @@ const copy = {
       ],
       [
         "Funzioni comuni di Professional",
-        "Utenti, crediti IA e spazio secondo le esigenze",
         "Configurazione dell’organizzazione e dei team",
         "Spazi personalizzati e accessi per ruolo",
         "Capacità dettagliate nell’offerta",
@@ -471,7 +471,7 @@ const copy = {
       "included": "Incluso",
       "selected": "Secondo i moduli scelti",
       "upTo": "Fino a {n}",
-      "quoteNote": "Per Enterprise utenti, crediti IA mensili e sedi sono concordati in un preventivo prima di ogni impegno.",
+      "quoteNote": "Crediti IA al mese · Sedi aziendali · Spazio totale per documenti per azienda — Preventivo personalizzato",
       "dataImportFile": "Importazione dati: dimensione massima per file"
     }
   },
@@ -495,6 +495,7 @@ const copy = {
     "enterpriseTitle": "Voor organisaties met geavanceerde behoeften",
     "chooseSubtitle": "Kies op basis van je activiteiten",
     "allSubtitle": "Toegang tot de volledige AVENQO-catalogus",
+    "unlimitedUsers": "Onbeperkt aantal gebruikers",
     "benefits": [
       [
         "Gepersonaliseerd dashboard",
@@ -514,7 +515,6 @@ const copy = {
       ],
       [
         "Gemeenschappelijke Professional-functies",
-        "Gebruikers, AI-tegoeden en opslag op maat",
         "Organisatie en teams configureren",
         "Persoonlijke werkruimten en toegang per rol",
         "Capaciteiten vermeld in de offerte",
@@ -538,7 +538,7 @@ const copy = {
       "included": "Inbegrepen",
       "selected": "Volgens gekozen modules",
       "upTo": "Tot {n}",
-      "quoteNote": "Voor Enterprise worden het aantal gebruikers, maandelijkse AI-tegoeden en locaties vóór de overeenkomst met u vastgelegd in een offerte.",
+      "quoteNote": "AI-tegoeden per maand · Bedrijfslocaties · Totale documentopslag per bedrijf — Offerte op maat",
       "dataImportFile": "Gegevensimport: maximale grootte per bestand"
     }
   },
@@ -562,6 +562,7 @@ const copy = {
     "enterpriseTitle": "Dla organizacji o zaawansowanych potrzebach",
     "chooseSubtitle": "Wybierz zgodnie z działalnością",
     "allSubtitle": "Dostęp do całego katalogu AVENQO",
+    "unlimitedUsers": "Nieograniczona liczba użytkowników",
     "benefits": [
       [
         "Spersonalizowany pulpit",
@@ -581,7 +582,6 @@ const copy = {
       ],
       [
         "Wspólne funkcje Professional",
-        "Użytkownicy, kredyty AI i pamięć według potrzeb",
         "Konfiguracja organizacji i zespołów",
         "Własne przestrzenie i dostęp według ról",
         "Limity opisane w ofercie",
@@ -605,7 +605,7 @@ const copy = {
       "included": "W cenie",
       "selected": "Według wybranych modułów",
       "upTo": "Do {n}",
-      "quoteNote": "W Enterprise liczba użytkowników, miesięczne kredyty AI i lokalizacje są ustalane wspólnie w ofercie przed zawarciem umowy.",
+      "quoteNote": "Kredyty AI miesięcznie · Lokalizacje firmy · Łączna pamięć dokumentów na firmę — Indywidualna oferta",
       "dataImportFile": "Import danych: maksymalny rozmiar pliku"
     }
   },
@@ -629,6 +629,7 @@ const copy = {
     "enterpriseTitle": "Для организаций с расширенными потребностями",
     "chooseSubtitle": "Выберите по виду деятельности",
     "allSubtitle": "Доступ ко всему каталогу AVENQO",
+    "unlimitedUsers": "Неограниченное число пользователей",
     "benefits": [
       [
         "Персональная панель",
@@ -648,7 +649,6 @@ const copy = {
       ],
       [
         "Общие функции Professional",
-        "Пользователи, кредиты ИИ и хранилище по потребностям",
         "Настройка организации и команд",
         "Персональные пространства и доступ по ролям",
         "Лимиты подробно указаны в предложении",
@@ -672,7 +672,7 @@ const copy = {
       "included": "Включено",
       "selected": "По выбранным модулям",
       "upTo": "До {n}",
-      "quoteNote": "Для Enterprise число пользователей, ежемесячные кредиты ИИ и точки бизнеса согласовываются в предложении до заключения договора.",
+      "quoteNote": "Кредиты ИИ в месяц · Офисы и точки бизнеса · Общее хранилище документов на компанию — Индивидуальное предложение",
       "dataImportFile": "Импорт данных: максимальный размер файла"
     }
   },
@@ -696,6 +696,7 @@ const copy = {
     "enterpriseTitle": "Для організацій з розширеними потребами",
     "chooseSubtitle": "Оберіть за видом діяльності",
     "allSubtitle": "Доступ до всього каталогу AVENQO",
+    "unlimitedUsers": "Необмежена кількість користувачів",
     "benefits": [
       [
         "Персональна панель",
@@ -715,7 +716,6 @@ const copy = {
       ],
       [
         "Спільні функції Professional",
-        "Користувачі, кредити ШІ та сховище за потребами",
         "Налаштування організації і команд",
         "Персональні простори та доступ за ролями",
         "Ліміти деталізовані у пропозиції",
@@ -739,7 +739,7 @@ const copy = {
       "included": "Включено",
       "selected": "За обраними модулями",
       "upTo": "До {n}",
-      "quoteNote": "Для Enterprise кількість користувачів, щомісячні кредити ШІ та локації погоджуються в пропозиції до укладення договору.",
+      "quoteNote": "Кредити ШІ на місяць · Робочі локації · Загальне сховище документів на компанію — Індивідуальна пропозиція",
       "dataImportFile": "Імпорт даних: максимальний розмір файлу"
     }
   },
@@ -763,6 +763,7 @@ const copy = {
     "enterpriseTitle": "Για οργανισμούς με προηγμένες ανάγκες",
     "chooseSubtitle": "Επιλέξτε ανάλογα με τη δραστηριότητά σας",
     "allSubtitle": "Πρόσβαση σε όλο τον κατάλογο AVENQO",
+    "unlimitedUsers": "Απεριόριστοι χρήστες",
     "benefits": [
       [
         "Εξατομικευμένος πίνακας ελέγχου",
@@ -782,7 +783,6 @@ const copy = {
       ],
       [
         "Κοινές λειτουργίες Professional",
-        "Χρήστες, πιστώσεις ΤΝ και αποθήκευση ανά ανάγκη",
         "Διαμόρφωση οργανισμού και ομάδων",
         "Προσαρμοσμένοι χώροι και πρόσβαση ανά ρόλο",
         "Χωρητικότητες αναλυτικά στην προσφορά",
@@ -806,7 +806,7 @@ const copy = {
       "included": "Περιλαμβάνεται",
       "selected": "Ανά επιλεγμένη ενότητα",
       "upTo": "Έως {n}",
-      "quoteNote": "Για το Enterprise, οι χρήστες, οι μηνιαίες πιστώσεις ΤΝ και οι τοποθεσίες συμφωνούνται σε προσφορά πριν από τη δέσμευση.",
+      "quoteNote": "Πιστώσεις ΤΝ ανά μήνα · Επαγγελματικές τοποθεσίες · Συνολικός χώρος εγγράφων ανά εταιρεία — Εξατομικευμένη προσφορά",
       "dataImportFile": "Εισαγωγή δεδομένων: μέγιστο μέγεθος ανά αρχείο"
     }
   },
@@ -830,6 +830,7 @@ const copy = {
     "enterpriseTitle": "För organisationer med avancerade behov",
     "chooseSubtitle": "Välj enligt din verksamhet",
     "allSubtitle": "Tillgång till hela AVENQO-katalogen",
+    "unlimitedUsers": "Obegränsat antal användare",
     "benefits": [
       [
         "Personlig instrumentpanel",
@@ -849,7 +850,6 @@ const copy = {
       ],
       [
         "Gemensamma Professional-funktioner",
-        "Användare, AI-krediter och lagring efter behov",
         "Konfigurera organisation och team",
         "Personliga arbetsytor och rollbaserad åtkomst",
         "Kapacitet anges i offerten",
@@ -873,7 +873,7 @@ const copy = {
       "included": "Ingår",
       "selected": "Enligt valda moduler",
       "upTo": "Upp till {n}",
-      "quoteNote": "För Enterprise fastställs användare, månatliga AI-krediter och platser i en offert innan avtal ingås.",
+      "quoteNote": "AI-krediter per månad · Verksamhetsplatser · Totalt dokumentlagringsutrymme per företag — Anpassad offert",
       "dataImportFile": "Dataimport: maximal storlek per fil"
     }
   },
@@ -897,6 +897,7 @@ const copy = {
     "enterpriseTitle": "Gelişmiş ihtiyaçları olan kuruluşlar için",
     "chooseSubtitle": "Faaliyetinize göre seçin",
     "allSubtitle": "Tüm AVENQO kataloğuna erişim",
+    "unlimitedUsers": "Sınırsız kullanıcı",
     "benefits": [
       [
         "Kişiselleştirilmiş gösterge paneli",
@@ -916,7 +917,6 @@ const copy = {
       ],
       [
         "Professional ortak özellikleri",
-        "İhtiyaca göre kullanıcı, AI kredisi ve depolama",
         "Organizasyon ve ekip yapılandırması",
         "Kişisel çalışma alanları ve rol bazlı erişim",
         "Kapasiteler teklifte belirtilir",
@@ -940,7 +940,7 @@ const copy = {
       "included": "Dahil",
       "selected": "Seçilen modüllere göre",
       "upTo": "En fazla {n}",
-      "quoteNote": "Enterprise için kullanıcı sayısı, aylık yapay zekâ kredileri ve iş yerleri sözleşmeden önce teklif kapsamında birlikte belirlenir.",
+      "quoteNote": "Aylık yapay zekâ kredisi · İş yerleri · Şirket başına toplam belge depolama — Özel teklif",
       "dataImportFile": "Veri aktarımı: dosya başına en büyük boyut"
     }
   },
@@ -964,6 +964,7 @@ const copy = {
     "enterpriseTitle": "Pro organizace s pokročilými potřebami",
     "chooseSubtitle": "Vyberte podle své činnosti",
     "allSubtitle": "Přístup k celému katalogu AVENQO",
+    "unlimitedUsers": "Neomezený počet uživatelů",
     "benefits": [
       [
         "Personalizovaný přehled",
@@ -983,7 +984,6 @@ const copy = {
       ],
       [
         "Společné funkce Professional",
-        "Uživatelé, AI kredity a úložiště podle potřeb",
         "Nastavení organizace a týmů",
         "Personalizované prostory a přístup podle rolí",
         "Kapacity podrobně v nabídce",
@@ -1007,7 +1007,7 @@ const copy = {
       "included": "Zahrnuto",
       "selected": "Podle vybraných modulů",
       "upTo": "Až {n}",
-      "quoteNote": "U Enterprise se počty uživatelů, měsíční kredity AI a provozovny dohodnou v nabídce před uzavřením smlouvy.",
+      "quoteNote": "Kredity AI za měsíc · Provozovny · Celkové úložiště dokumentů na firmu — Individuální nabídka",
       "dataImportFile": "Import dat: maximální velikost souboru"
     }
   },
@@ -1031,6 +1031,7 @@ const copy = {
     "enterpriseTitle": "გაფართოებული საჭიროებების მქონე ორგანიზაციებისთვის",
     "chooseSubtitle": "აირჩიეთ საქმიანობის მიხედვით",
     "allSubtitle": "AVENQO-ს სრული კატალოგის წვდომა",
+    "unlimitedUsers": "მომხმარებელთა შეუზღუდავი რაოდენობა",
     "benefits": [
       [
         "პერსონალიზებული მართვის პანელი",
@@ -1050,7 +1051,6 @@ const copy = {
       ],
       [
         "Professional-ის საერთო ფუნქციები",
-        "მომხმარებლები, AI კრედიტები და საცავი საჭიროების მიხედვით",
         "ორგანიზაციისა და გუნდების კონფიგურაცია",
         "პერსონალური სივრცეები და როლებზე დაფუძნებული წვდომა",
         "მოცულობები შეთავაზებაშია მითითებული",
@@ -1074,7 +1074,7 @@ const copy = {
       "included": "შედის",
       "selected": "შერჩეული მოდულების მიხედვით",
       "upTo": "მაქსიმუმ {n}",
-      "quoteNote": "Enterprise-ში მომხმარებლები, ყოველთვიური AI კრედიტები და ლოკაციები შეთანხმდება შეთავაზებაში ხელშეკრულებამდე.",
+      "quoteNote": "AI კრედიტები თვეში · ბიზნესის ლოკაციები · დოკუმენტების საერთო საცავი თითო კომპანიაზე — ინდივიდუალური შეთავაზება",
       "dataImportFile": "მონაცემების იმპორტი: ფაილის მაქსიმალური ზომა"
     }
   },
@@ -1098,6 +1098,7 @@ const copy = {
     "enterpriseTitle": "Ընդլայնված կարիքներով կազմակերպությունների համար",
     "chooseSubtitle": "Ընտրեք ըստ գործունեության",
     "allSubtitle": "Մուտք AVENQO-ի ամբողջ կատալոգին",
+    "unlimitedUsers": "Անսահմանափակ թվով օգտատերեր",
     "benefits": [
       [
         "Անհատականացված վահանակ",
@@ -1117,7 +1118,6 @@ const copy = {
       ],
       [
         "Professional-ի ընդհանուր գործառույթներ",
-        "Օգտատերեր, ԱԲ կրեդիտներ և պահեստ ըստ կարիքների",
         "Կազմակերպության և թիմերի կարգավորում",
         "Անհատական տարածքներ և դերային մուտք",
         "Ծավալները մանրամասնված են առաջարկում",
@@ -1141,7 +1141,7 @@ const copy = {
       "included": "Ներառված է",
       "selected": "Ըստ ընտրված մոդուլների",
       "upTo": "Մինչև {n}",
-      "quoteNote": "Enterprise-ի օգտատերերը, ամսական ԱԲ կրեդիտները և վայրերը համաձայնեցվում են առաջարկում մինչև պայմանագիր կնքելը։",
+      "quoteNote": "ԱԲ կրեդիտներ ամսական · Բիզնեսի վայրեր · Փաստաթղթերի ընդհանուր պահեստ մեկ ընկերության համար — Անհատական առաջարկ",
       "dataImportFile": "Տվյալների ներմուծում՝ ֆայլի առավելագույն չափ"
     }
   },
@@ -1165,6 +1165,7 @@ const copy = {
     "enterpriseTitle": "للمؤسسات ذات الاحتياجات المتقدمة",
     "chooseSubtitle": "اختر حسب نشاطك",
     "allSubtitle": "الوصول إلى كامل كتالوج AVENQO",
+    "unlimitedUsers": "عدد غير محدود من المستخدمين",
     "benefits": [
       [
         "لوحة معلومات مخصصة",
@@ -1184,7 +1185,6 @@ const copy = {
       ],
       [
         "الوظائف المشتركة في Professional",
-        "مستخدمون وأرصدة ذكاء اصطناعي وتخزين حسب الحاجة",
         "إعداد المؤسسة والفرق",
         "مساحات مخصصة ووصول حسب الدور",
         "السعات موضحة في عرض السعر",
@@ -1208,7 +1208,7 @@ const copy = {
       "included": "مشمول",
       "selected": "حسب الوحدات المختارة",
       "upTo": "حتى {n}",
-      "quoteNote": "في Enterprise يتم الاتفاق معك على عدد المستخدمين وأرصدة الذكاء الاصطناعي الشهرية ومواقع العمل في عرض تجاري قبل الالتزام.",
+      "quoteNote": "أرصدة الذكاء الاصطناعي شهريًا · مواقع العمل · إجمالي تخزين المستندات لكل شركة — عرض مخصص",
       "dataImportFile": "استيراد البيانات: الحجم الأقصى لكل ملف"
     }
   },
@@ -1232,6 +1232,7 @@ const copy = {
     "enterpriseTitle": "לארגונים עם צרכים מתקדמים",
     "chooseSubtitle": "בחרו לפי הפעילות שלכם",
     "allSubtitle": "גישה לכל קטלוג AVENQO",
+    "unlimitedUsers": "מספר משתמשים ללא הגבלה",
     "benefits": [
       [
         "לוח מחוונים מותאם אישית",
@@ -1251,7 +1252,6 @@ const copy = {
       ],
       [
         "תכונות משותפות של Professional",
-        "משתמשים, נקודות בינה מלאכותית ואחסון לפי הצורך",
         "הגדרת ארגון וצוותים",
         "סביבות מותאמות וגישה לפי תפקיד",
         "הקיבולות מפורטות בהצעה",
@@ -1275,7 +1275,7 @@ const copy = {
       "included": "כלול",
       "selected": "לפי המודולים שנבחרו",
       "upTo": "עד {n}",
-      "quoteNote": "ב-Enterprise מספר המשתמשים, קרדיטי AI חודשיים והאתרים נקבעים איתכם בהצעה לפני התחייבות.",
+      "quoteNote": "קרדיטי AI לחודש · אתרים עסקיים · אחסון מסמכים כולל לחברה — הצעה מותאמת אישית",
       "dataImportFile": "ייבוא נתונים: גודל מרבי לקובץ"
     }
   },
@@ -1299,6 +1299,7 @@ const copy = {
     "enterpriseTitle": "برای سازمان‌های دارای نیازهای پیشرفته",
     "chooseSubtitle": "متناسب با فعالیت خود انتخاب کنید",
     "allSubtitle": "دسترسی به تمام کاتالوگ AVENQO",
+    "unlimitedUsers": "تعداد نامحدود کاربران",
     "benefits": [
       [
         "داشبورد شخصی‌سازی‌شده",
@@ -1318,7 +1319,6 @@ const copy = {
       ],
       [
         "قابلیت‌های مشترک Professional",
-        "کاربران، اعتبار هوش مصنوعی و فضای ذخیره‌سازی بر اساس نیاز",
         "پیکربندی سازمان و تیم‌ها",
         "فضاهای شخصی و دسترسی مبتنی بر نقش",
         "ظرفیت‌ها در پیشنهاد مشخص می‌شوند",
@@ -1342,7 +1342,7 @@ const copy = {
       "included": "مشمول",
       "selected": "بر اساس ماژول‌های انتخابی",
       "upTo": "تا {n}",
-      "quoteNote": "در Enterprise تعداد کاربران، اعتبار ماهانه هوش مصنوعی و مکان‌ها پیش از تعهد در پیشنهاد با شما توافق می‌شوند.",
+      "quoteNote": "اعتبار هوش مصنوعی در ماه · مکان‌های کسب‌وکار · فضای ذخیره کل اسناد هر شرکت — پیشنهاد اختصاصی",
       "dataImportFile": "وارد کردن داده: حداکثر اندازه هر فایل"
     }
   },
@@ -1366,6 +1366,7 @@ const copy = {
     "enterpriseTitle": "Kwa mashirika yenye mahitaji ya hali ya juu",
     "chooseSubtitle": "Chagua kulingana na shughuli yako",
     "allSubtitle": "Ufikiaji wa katalogi yote ya AVENQO",
+    "unlimitedUsers": "Watumiaji bila kikomo",
     "benefits": [
       [
         "Dashibodi iliyobinafsishwa",
@@ -1385,7 +1386,6 @@ const copy = {
       ],
       [
         "Vipengele vya kawaida vya Professional",
-        "Watumiaji, krediti za AI na hifadhi kulingana na mahitaji",
         "Usanidi wa shirika na timu",
         "Nafasi binafsi na ufikiaji kwa majukumu",
         "Uwezo umeainishwa kwenye nukuu",
@@ -1409,7 +1409,7 @@ const copy = {
       "included": "Imejumuishwa",
       "selected": "Kwa moduli zilizochaguliwa",
       "upTo": "Hadi {n}",
-      "quoteNote": "Kwa Enterprise, idadi ya watumiaji, krediti za AI za kila mwezi na maeneo hukubaliwa nawe katika ofa kabla ya mkataba.",
+      "quoteNote": "Krediti za AI kwa mwezi · Maeneo ya biashara · Hifadhi jumla ya hati kwa kampuni — Ofa maalum",
       "dataImportFile": "Uingizaji wa data: ukubwa wa juu kwa faili"
     }
   },
@@ -1433,6 +1433,7 @@ const copy = {
     "enterpriseTitle": "የላቀ ፍላጎት ላላቸው ድርጅቶች",
     "chooseSubtitle": "እንደ ሥራዎ ይምረጡ",
     "allSubtitle": "የAVENQO ሙሉ ካታሎግ መዳረሻ",
+    "unlimitedUsers": "ያልተገደበ የተጠቃሚዎች ብዛት",
     "benefits": [
       [
         "የግል ዳሽቦርድ",
@@ -1452,7 +1453,6 @@ const copy = {
       ],
       [
         "የProfessional የጋራ ባህሪያት",
-        "ተጠቃሚዎች፣ AI ክሬዲትና ማከማቻ እንደ ፍላጎት",
         "ድርጅትና ቡድን ማዋቀር",
         "የግል ቦታዎችና መዳረሻ በሚና",
         "አቅሞች በዋጋ አቅርቦት ተገልጸዋል",
@@ -1476,7 +1476,7 @@ const copy = {
       "included": "ተካቷል",
       "selected": "በተመረጡ ሞጁሎች",
       "upTo": "እስከ {n}",
-      "quoteNote": "በEnterprise ተጠቃሚዎች፣ ወርሃዊ AI ክሬዲቶችና ቦታዎች ከውል በፊት በቀረበው ዋጋ ይስማማሉ።",
+      "quoteNote": "የAI ክሬዲት በወር · የንግድ ቦታዎች · ጠቅላላ ሰነድ ማከማቻ በኩባንያ — የተበጀ የዋጋ ጥያቄ",
       "dataImportFile": "የውሂብ ማስመጣት፡ የፋይል ከፍተኛ መጠን"
     }
   },
@@ -1500,6 +1500,7 @@ const copy = {
     "enterpriseTitle": "Vir organisasies met gevorderde behoeftes",
     "chooseSubtitle": "Kies volgens jou bedrywigheid",
     "allSubtitle": "Toegang tot die hele AVENQO-katalogus",
+    "unlimitedUsers": "Onbeperkte gebruikers",
     "benefits": [
       [
         "Gepersonaliseerde paneelbord",
@@ -1519,7 +1520,6 @@ const copy = {
       ],
       [
         "Gemeenskaplike Professional-funksies",
-        "Gebruikers, KI-krediete en berging volgens behoefte",
         "Organisasie- en spankonfigurasie",
         "Persoonlike ruimtes en rolgebaseerde toegang",
         "Kapasiteite uiteengesit in die aanbod",
@@ -1543,7 +1543,7 @@ const copy = {
       "included": "Ingesluit",
       "selected": "Volgens gekose modules",
       "upTo": "Tot {n}",
-      "quoteNote": "Vir Enterprise word gebruikers, maandelikse KI-krediete en liggings saam met jou in 'n kwotasie bepaal voordat jy verbind.",
+      "quoteNote": "KI-krediete per maand · Besigheidsliggings · Totale dokumentberging per onderneming — Pasgemaakte kwotasie",
       "dataImportFile": "Data-invoer: maksimum grootte per lêer"
     }
   },
@@ -1567,6 +1567,7 @@ const copy = {
     "enterpriseTitle": "Ga ƙungiyoyi da buƙatu na musamman",
     "chooseSubtitle": "Zaɓi bisa irin aikinka",
     "allSubtitle": "Samun dukkan kundin AVENQO",
+    "unlimitedUsers": "Masu amfani ba tare da iyaka ba",
     "benefits": [
       [
         "Allon sarrafawa na musamman",
@@ -1586,7 +1587,6 @@ const copy = {
       ],
       [
         "Abubuwan gama gari na Professional",
-        "Masu amfani, kiredit na AI da ajiya bisa buƙata",
         "Tsarin ƙungiya da tawaga",
         "Wuraren aiki na musamman da shiga bisa matsayi",
         "An bayyana iyakoki a tayin farashi",
@@ -1610,7 +1610,7 @@ const copy = {
       "included": "An haɗa",
       "selected": "Bisa modul da aka zaɓa",
       "upTo": "Har zuwa {n}",
-      "quoteNote": "A Enterprise, adadin masu amfani, kiredit na AI na wata da wurare ana amincewa da su a cikin tayin kafin kwangila.",
+      "quoteNote": "Kiredit na AI a wata · Wuraren kasuwanci · Jimillar ajiyar takardu ga kamfani — Tayin musamman",
       "dataImportFile": "Shigo da bayanai: matsakaicin girman fayil"
     }
   },
@@ -1634,6 +1634,7 @@ const copy = {
     "enterpriseTitle": "适合有高级需求的组织",
     "chooseSubtitle": "按您的业务选择",
     "allSubtitle": "访问 AVENQO 全部模块目录",
+    "unlimitedUsers": "用户数量不限",
     "benefits": [
       [
         "个性化仪表盘",
@@ -1653,7 +1654,6 @@ const copy = {
       ],
       [
         "Professional 通用功能",
-        "按需配置用户、AI 积分和存储",
         "组织与团队配置",
         "个性化工作空间和岗位权限",
         "容量在报价中详细说明",
@@ -1677,7 +1677,7 @@ const copy = {
       "included": "已包含",
       "selected": "按所选模块",
       "upTo": "最高 {n}",
-      "quoteNote": "Enterprise 的用户数、每月 AI 积分及营业地点将在您承诺之前通过定制商业报价共同确定。",
+      "quoteNote": "每月 AI 积分 · 营业地点 · 每家企业的文档总存储空间 — 定制报价",
       "dataImportFile": "数据导入：单个文件的最大大小"
     }
   },
@@ -1701,6 +1701,7 @@ const copy = {
     "enterpriseTitle": "高度なニーズを持つ組織向け",
     "chooseSubtitle": "業務に合わせて選択",
     "allSubtitle": "AVENQOの全カタログにアクセス",
+    "unlimitedUsers": "ユーザー数無制限",
     "benefits": [
       [
         "パーソナライズされたダッシュボード",
@@ -1720,7 +1721,6 @@ const copy = {
       ],
       [
         "Professionalの共通機能",
-        "ニーズに応じたユーザー・AIクレジット・ストレージ",
         "組織とチームの設定",
         "個別ワークスペースと役割別アクセス",
         "容量は見積書に明記",
@@ -1744,7 +1744,7 @@ const copy = {
       "included": "含まれます",
       "selected": "選択したモジュールによる",
       "upTo": "最大 {n}",
-      "quoteNote": "Enterprise のユーザー数、月間 AI クレジット、拠点数は契約前に個別見積もりでご相談のうえ決定します。",
+      "quoteNote": "月間 AI クレジット · 事業拠点 · 企業ごとの文書総ストレージ — 個別見積もり",
       "dataImportFile": "データインポート：ファイルごとの最大サイズ"
     }
   },
@@ -1768,6 +1768,7 @@ const copy = {
     "enterpriseTitle": "고급 요구 사항이 있는 조직용",
     "chooseSubtitle": "업무에 맞게 선택",
     "allSubtitle": "AVENQO 전체 카탈로그 이용",
+    "unlimitedUsers": "사용자 수 무제한",
     "benefits": [
       [
         "맞춤형 대시보드",
@@ -1787,7 +1788,6 @@ const copy = {
       ],
       [
         "Professional 공통 기능",
-        "필요에 맞춘 사용자·AI 크레딧·저장 공간",
         "조직 및 팀 구성",
         "맞춤 작업 공간 및 역할별 접근",
         "용량은 견적서에 명시",
@@ -1811,7 +1811,7 @@ const copy = {
       "included": "포함",
       "selected": "선택한 모듈에 따라",
       "upTo": "최대 {n}",
-      "quoteNote": "Enterprise의 사용자 수, 월간 AI 크레딧 및 사업장 수는 계약 전에 맞춤 견적으로 협의합니다.",
+      "quoteNote": "월간 AI 크레딧 · 사업장 · 기업당 총 문서 저장 공간 — 맞춤 견적",
       "dataImportFile": "데이터 가져오기: 파일당 최대 크기"
     }
   },
@@ -1835,6 +1835,7 @@ const copy = {
     "enterpriseTitle": "उन्नत जरूरतों वाले संगठनों के लिए",
     "chooseSubtitle": "अपने व्यवसाय के अनुसार चुनें",
     "allSubtitle": "पूरे AVENQO कैटलॉग तक पहुँच",
+    "unlimitedUsers": "असीमित उपयोगकर्ता",
     "benefits": [
       [
         "व्यक्तिगत डैशबोर्ड",
@@ -1854,7 +1855,6 @@ const copy = {
       ],
       [
         "Professional की सामान्य सुविधाएँ",
-        "ज़रूरत के अनुसार उपयोगकर्ता, AI क्रेडिट और स्टोरेज",
         "संगठन और टीम विन्यास",
         "व्यक्तिगत कार्यस्थल और भूमिका के अनुसार पहुँच",
         "प्रस्ताव में क्षमताओं का विवरण",
@@ -1878,7 +1878,7 @@ const copy = {
       "included": "शामिल",
       "selected": "चुने गए मॉड्यूल के अनुसार",
       "upTo": "{n} तक",
-      "quoteNote": "Enterprise के लिए उपयोगकर्ता, मासिक AI क्रेडिट और स्थान प्रतिबद्धता से पहले आपके साथ प्रस्ताव में तय होते हैं।",
+      "quoteNote": "मासिक AI क्रेडिट · व्यावसायिक स्थान · प्रति कंपनी कुल दस्तावेज़ संग्रहण — अनुकूलित प्रस्ताव",
       "dataImportFile": "डेटा आयात: प्रति फ़ाइल अधिकतम आकार"
     }
   },
@@ -1902,6 +1902,7 @@ const copy = {
     "enterpriseTitle": "উন্নত চাহিদাসম্পন্ন প্রতিষ্ঠানের জন্য",
     "chooseSubtitle": "আপনার কাজ অনুযায়ী বেছে নিন",
     "allSubtitle": "AVENQO-এর সম্পূর্ণ ক্যাটালগে প্রবেশাধিকার",
+    "unlimitedUsers": "সীমাহীন ব্যবহারকারী",
     "benefits": [
       [
         "ব্যক্তিগত ড্যাশবোর্ড",
@@ -1921,7 +1922,6 @@ const copy = {
       ],
       [
         "Professional-এর সাধারণ সুবিধা",
-        "প্রয়োজন অনুযায়ী ব্যবহারকারী, AI ক্রেডিট ও স্টোরেজ",
         "প্রতিষ্ঠান ও দলের কনফিগারেশন",
         "ব্যক্তিগত কর্মক্ষেত্র ও ভূমিকা অনুযায়ী প্রবেশাধিকার",
         "প্রস্তাবে সক্ষমতার বিস্তারিত",
@@ -1945,7 +1945,7 @@ const copy = {
       "included": "অন্তর্ভুক্ত",
       "selected": "নির্বাচিত মডিউল অনুযায়ী",
       "upTo": "{n} পর্যন্ত",
-      "quoteNote": "Enterprise-এর ব্যবহারকারী, মাসিক AI ক্রেডিট ও অবস্থান চুক্তির আগে আপনার সঙ্গে প্রস্তাবে নির্ধারিত হয়।",
+      "quoteNote": "মাসিক AI ক্রেডিট · ব্যবসার অবস্থান · প্রতি প্রতিষ্ঠানের মোট নথি স্টোরেজ — কাস্টম প্রস্তাব",
       "dataImportFile": "ডেটা আমদানি: প্রতি ফাইলের সর্বোচ্চ আকার"
     }
   },
@@ -1969,6 +1969,7 @@ const copy = {
     "enterpriseTitle": "جدید ضروریات رکھنے والی تنظیموں کے لیے",
     "chooseSubtitle": "اپنے کام کے مطابق منتخب کریں",
     "allSubtitle": "AVENQO کے مکمل کیٹلاگ تک رسائی",
+    "unlimitedUsers": "لامحدود صارفین",
     "benefits": [
       [
         "ذاتی ڈیش بورڈ",
@@ -1988,7 +1989,6 @@ const copy = {
       ],
       [
         "Professional کی مشترکہ خصوصیات",
-        "ضرورت کے مطابق صارفین، AI کریڈٹس اور اسٹوریج",
         "تنظیم اور ٹیموں کی ترتیب",
         "ذاتی کام کی جگہیں اور کردار کے مطابق رسائی",
         "پیشکش میں صلاحیتوں کی تفصیل",
@@ -2012,7 +2012,7 @@ const copy = {
       "included": "شامل",
       "selected": "منتخب ماڈیولز کے مطابق",
       "upTo": "{n} تک",
-      "quoteNote": "Enterprise کے صارفین، ماہانہ AI کریڈٹس اور مقامات معاہدے سے پہلے آپ کے ساتھ پیشکش میں طے ہوتے ہیں۔",
+      "quoteNote": "ماہانہ AI کریڈٹس · کاروباری مقامات · فی کمپنی کل دستاویزی اسٹوریج — حسب ضرورت پیشکش",
       "dataImportFile": "ڈیٹا درآمد: فی فائل زیادہ سے زیادہ سائز"
     }
   },
@@ -2036,6 +2036,7 @@ const copy = {
     "enterpriseTitle": "மேம்பட்ட தேவைகளுள்ள நிறுவனங்களுக்கு",
     "chooseSubtitle": "உங்கள் தொழிலுக்கு ஏற்ப தேர்வு செய்யுங்கள்",
     "allSubtitle": "AVENQO முழு பட்டியலுக்கும் அணுகல்",
+    "unlimitedUsers": "வரம்பற்ற பயனர்கள்",
     "benefits": [
       [
         "தனிப்பயன் டாஷ்போர்டு",
@@ -2055,7 +2056,6 @@ const copy = {
       ],
       [
         "Professional பொதுவான அம்சங்கள்",
-        "தேவைக்கேற்ப பயனர்கள், AI கிரெடிட்கள் மற்றும் சேமிப்பு",
         "நிறுவனம் மற்றும் குழு அமைப்பு",
         "தனிப்பயன் பணியிடங்கள் மற்றும் பாத்திர அடிப்படை அணுகல்",
         "சலுகையில் திறன்கள் விவரிக்கப்படும்",
@@ -2079,7 +2079,7 @@ const copy = {
       "included": "சேர்க்கப்பட்டுள்ளது",
       "selected": "தேர்ந்தெடுத்த தொகுதிகளின்படி",
       "upTo": "{n} வரை",
-      "quoteNote": "Enterprise பயனர்கள், மாதாந்திர AI கிரெடிட்கள் மற்றும் இடங்கள் ஒப்பந்தத்திற்கு முன் உங்களுடன் விலைப்புள்ளியில் தீர்மானிக்கப்படும்.",
+      "quoteNote": "மாதாந்திர AI கிரெடிட்கள் · வணிக இடங்கள் · நிறுவனத்திற்கான மொத்த ஆவண சேமிப்பு — தனிப்பயன் விலைப்புள்ளி",
       "dataImportFile": "தரவு இறக்குமதி: கோப்புக்கான அதிகபட்ச அளவு"
     }
   },
@@ -2103,6 +2103,7 @@ const copy = {
     "enterpriseTitle": "ਉੱਨਤ ਲੋੜਾਂ ਵਾਲੇ ਸੰਗਠਨਾਂ ਲਈ",
     "chooseSubtitle": "ਆਪਣੇ ਕੰਮ ਮੁਤਾਬਕ ਚੁਣੋ",
     "allSubtitle": "ਪੂਰੇ AVENQO ਕੈਟਾਲਾਗ ਤੱਕ ਪਹੁੰਚ",
+    "unlimitedUsers": "ਅਸੀਮਤ ਵਰਤੋਂਕਾਰ",
     "benefits": [
       [
         "ਨਿੱਜੀ ਡੈਸ਼ਬੋਰਡ",
@@ -2122,7 +2123,6 @@ const copy = {
       ],
       [
         "Professional ਦੀਆਂ ਸਾਂਝੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ",
-        "ਲੋੜ ਅਨੁਸਾਰ ਵਰਤੋਂਕਾਰ, AI ਕ੍ਰੈਡਿਟ ਅਤੇ ਸਟੋਰੇਜ",
         "ਸੰਗਠਨ ਅਤੇ ਟੀਮਾਂ ਦੀ ਸੰਰਚਨਾ",
         "ਨਿੱਜੀ ਥਾਵਾਂ ਅਤੇ ਭੂਮਿਕਾ ਅਨੁਸਾਰ ਪਹੁੰਚ",
         "ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਸਮਰੱਥਾਵਾਂ ਦਾ ਵੇਰਵਾ",
@@ -2146,7 +2146,7 @@ const copy = {
       "included": "ਸ਼ਾਮਲ",
       "selected": "ਚੁਣੇ ਮੋਡੀਊਲਾਂ ਅਨੁਸਾਰ",
       "upTo": "{n} ਤੱਕ",
-      "quoteNote": "Enterprise ਲਈ ਵਰਤੋਂਕਾਰ, ਮਹੀਨਾਵਾਰ AI ਕ੍ਰੈਡਿਟ ਅਤੇ ਟਿਕਾਣੇ ਸਮਝੌਤੇ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੇ ਨਾਲ ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਤੈਅ ਹੁੰਦੇ ਹਨ।",
+      "quoteNote": "ਮਹੀਨਾਵਾਰ AI ਕ੍ਰੈਡਿਟ · ਕਾਰੋਬਾਰੀ ਟਿਕਾਣੇ · ਪ੍ਰਤੀ ਕੰਪਨੀ ਕੁੱਲ ਦਸਤਾਵੇਜ਼ ਸਟੋਰੇਜ — ਅਨੁਕੂਲਿਤ ਪੇਸ਼ਕਸ਼",
       "dataImportFile": "ਡਾਟਾ ਆਯਾਤ: ਪ੍ਰਤੀ ਫ਼ਾਈਲ ਵੱਧ ਤੋਂ ਵੱਧ ਆਕਾਰ"
     }
   },
@@ -2170,6 +2170,7 @@ const copy = {
     "enterpriseTitle": "उन्नत आवश्यकता भएका संस्थाका लागि",
     "chooseSubtitle": "आफ्नो व्यवसायअनुसार छान्नुहोस्",
     "allSubtitle": "सम्पूर्ण AVENQO क्याटलगमा पहुँच",
+    "unlimitedUsers": "असीमित प्रयोगकर्ता",
     "benefits": [
       [
         "व्यक्तिगत ड्यासबोर्ड",
@@ -2189,7 +2190,6 @@ const copy = {
       ],
       [
         "Professional का साझा सुविधाहरू",
-        "आवश्यकताअनुसार प्रयोगकर्ता, AI क्रेडिट र भण्डारण",
         "संस्था र टोलीको कन्फिगरेसन",
         "व्यक्तिगत कार्यक्षेत्र र भूमिकाअनुसार पहुँच",
         "प्रस्तावमा क्षमताको विवरण",
@@ -2213,7 +2213,7 @@ const copy = {
       "included": "समावेश",
       "selected": "छानिएका मोड्युलअनुसार",
       "upTo": "{n} सम्म",
-      "quoteNote": "Enterprise का प्रयोगकर्ता, मासिक AI क्रेडिट र स्थानहरू सम्झौता अघि तपाईंसँग प्रस्तावमा तय गरिन्छन्।",
+      "quoteNote": "मासिक AI क्रेडिट · व्यावसायिक स्थानहरू · प्रति कम्पनी कुल कागजात भण्डारण — अनुकूलित प्रस्ताव",
       "dataImportFile": "डेटा आयात: प्रति फाइल अधिकतम आकार"
     }
   },
@@ -2237,6 +2237,7 @@ const copy = {
     "enterpriseTitle": "Dành cho tổ chức có nhu cầu nâng cao",
     "chooseSubtitle": "Chọn theo hoạt động kinh doanh",
     "allSubtitle": "Truy cập toàn bộ danh mục AVENQO",
+    "unlimitedUsers": "Không giới hạn người dùng",
     "benefits": [
       [
         "Bảng điều khiển cá nhân hóa",
@@ -2256,7 +2257,6 @@ const copy = {
       ],
       [
         "Tính năng chung của Professional",
-        "Người dùng, tín dụng AI và lưu trữ theo nhu cầu",
         "Cấu hình tổ chức và nhóm",
         "Không gian cá nhân hóa và truy cập theo vai trò",
         "Năng lực được nêu chi tiết trong báo giá",
@@ -2280,7 +2280,7 @@ const copy = {
       "included": "Bao gồm",
       "selected": "Theo mô-đun đã chọn",
       "upTo": "Tối đa {n}",
-      "quoteNote": "Với Enterprise, số người dùng, tín dụng AI hàng tháng và địa điểm được thống nhất với bạn trong báo giá trước khi cam kết.",
+      "quoteNote": "Tín dụng AI mỗi tháng · Địa điểm kinh doanh · Tổng dung lượng lưu trữ tài liệu mỗi công ty — Báo giá riêng",
       "dataImportFile": "Nhập dữ liệu: kích thước tối đa mỗi tệp"
     }
   },
@@ -2304,6 +2304,7 @@ const copy = {
     "enterpriseTitle": "สำหรับองค์กรที่มีความต้องการขั้นสูง",
     "chooseSubtitle": "เลือกตามกิจการของคุณ",
     "allSubtitle": "เข้าถึงแคตตาล็อก AVENQO ทั้งหมด",
+    "unlimitedUsers": "ไม่จำกัดจำนวนผู้ใช้",
     "benefits": [
       [
         "แดชบอร์ดส่วนบุคคล",
@@ -2323,7 +2324,6 @@ const copy = {
       ],
       [
         "คุณสมบัติทั่วไปของ Professional",
-        "ผู้ใช้ เครดิต AI และพื้นที่จัดเก็บตามความต้องการ",
         "กำหนดค่าองค์กรและทีม",
         "พื้นที่ทำงานส่วนบุคคลและการเข้าถึงตามบทบาท",
         "ระบุขีดความสามารถในใบเสนอราคา",
@@ -2347,7 +2347,7 @@ const copy = {
       "included": "รวมแล้ว",
       "selected": "ตามโมดูลที่เลือก",
       "upTo": "สูงสุด {n}",
-      "quoteNote": "สำหรับ Enterprise จำนวนผู้ใช้ เครดิต AI รายเดือน และสถานประกอบการจะตกลงกับคุณในใบเสนอราคาก่อนทำสัญญา",
+      "quoteNote": "เครดิต AI ต่อเดือน · สถานประกอบการ · พื้นที่จัดเก็บเอกสารทั้งหมดต่อบริษัท — ใบเสนอราคาเฉพาะ",
       "dataImportFile": "นำเข้าข้อมูล: ขนาดสูงสุดต่อไฟล์"
     }
   },
@@ -2371,6 +2371,7 @@ const copy = {
     "enterpriseTitle": "Untuk organisasi dengan kebutuhan lanjutan",
     "chooseSubtitle": "Pilih sesuai kegiatan usaha",
     "allSubtitle": "Akses seluruh katalog AVENQO",
+    "unlimitedUsers": "Pengguna tanpa batas",
     "benefits": [
       [
         "Dasbor yang dipersonalisasi",
@@ -2390,7 +2391,6 @@ const copy = {
       ],
       [
         "Fitur umum Professional",
-        "Pengguna, kredit AI dan penyimpanan sesuai kebutuhan",
         "Konfigurasi organisasi dan tim",
         "Ruang kerja pribadi dan akses berbasis peran",
         "Kapasitas dirinci dalam penawaran",
@@ -2414,7 +2414,7 @@ const copy = {
       "included": "Termasuk",
       "selected": "Sesuai modul yang dipilih",
       "upTo": "Hingga {n}",
-      "quoteNote": "Untuk Enterprise, jumlah pengguna, kredit AI bulanan, dan lokasi disepakati bersama Anda dalam penawaran sebelum kontrak.",
+      "quoteNote": "Kredit AI per bulan · Lokasi bisnis · Total penyimpanan dokumen per perusahaan — Penawaran khusus",
       "dataImportFile": "Impor data: ukuran maksimum per file"
     }
   },
@@ -2438,6 +2438,7 @@ const copy = {
     "enterpriseTitle": "Untuk organisasi dengan keperluan lanjutan",
     "chooseSubtitle": "Pilih mengikut aktiviti anda",
     "allSubtitle": "Akses seluruh katalog AVENQO",
+    "unlimitedUsers": "Pengguna tanpa had",
     "benefits": [
       [
         "Papan pemuka diperibadikan",
@@ -2457,7 +2458,6 @@ const copy = {
       ],
       [
         "Ciri umum Professional",
-        "Pengguna, kredit AI dan storan mengikut keperluan",
         "Konfigurasi organisasi dan pasukan",
         "Ruang kerja peribadi dan akses mengikut peranan",
         "Kapasiti diperincikan dalam sebut harga",
@@ -2481,7 +2481,7 @@ const copy = {
       "included": "Disertakan",
       "selected": "Mengikut modul dipilih",
       "upTo": "Hingga {n}",
-      "quoteNote": "Untuk Enterprise, bilangan pengguna, kredit AI bulanan dan lokasi dipersetujui bersama anda dalam sebut harga sebelum komitmen.",
+      "quoteNote": "Kredit AI sebulan · Lokasi perniagaan · Jumlah storan dokumen setiap syarikat — Sebut harga tersuai",
       "dataImportFile": "Import data: saiz maksimum setiap fail"
     }
   },
@@ -2505,6 +2505,7 @@ const copy = {
     "enterpriseTitle": "Para sa organisasyong may mas malawak na pangangailangan",
     "chooseSubtitle": "Pumili ayon sa iyong negosyo",
     "allSubtitle": "Access sa buong katalogo ng AVENQO",
+    "unlimitedUsers": "Walang limitasyong gumagamit",
     "benefits": [
       [
         "Personalized dashboard",
@@ -2524,7 +2525,6 @@ const copy = {
       ],
       [
         "Mga karaniwang feature ng Professional",
-        "Mga user, AI credit at storage ayon sa pangangailangan",
         "Pag-configure ng organisasyon at team",
         "Personalized workspace at access ayon sa tungkulin",
         "Detalyado ang kapasidad sa alok",
@@ -2548,7 +2548,7 @@ const copy = {
       "included": "Kasama",
       "selected": "Ayon sa piniling module",
       "upTo": "Hanggang {n}",
-      "quoteNote": "Sa Enterprise, ang mga user, buwanang AI credits at lokasyon ay pinagkakasunduan sa quotation bago ang kontrata.",
+      "quoteNote": "AI credits kada buwan · Mga lokasyon ng negosyo · Kabuuang storage ng dokumento bawat kumpanya — Pasadyang quotation",
       "dataImportFile": "Pag-import ng data: maximum na laki kada file"
     }
   },
@@ -2572,6 +2572,7 @@ const copy = {
     "enterpriseTitle": "ပိုမိုမြင့်မားသော လိုအပ်ချက်ရှိ အဖွဲ့အစည်းများအတွက်",
     "chooseSubtitle": "လုပ်ငန်းအလိုက် ရွေးချယ်ပါ",
     "allSubtitle": "AVENQO ကတ်တလောက် အားလုံးကို အသုံးပြုနိုင်သည်",
+    "unlimitedUsers": "အသုံးပြုသူ အကန့်အသတ်မရှိ",
     "benefits": [
       [
         "စိတ်ကြိုက် ဒက်ရှ်ဘုတ်",
@@ -2591,7 +2592,6 @@ const copy = {
       ],
       [
         "Professional ၏ ဘုံအင်္ဂါရပ်များ",
-        "လိုအပ်ချက်အလိုက် သုံးစွဲသူ၊ AI ခရက်ဒစ်နှင့် သိုလှောင်မှု",
         "အဖွဲ့အစည်းနှင့် အဖွဲ့များ ပြင်ဆင်ခြင်း",
         "စိတ်ကြိုက် နေရာနှင့် တာဝန်အလိုက် ဝင်ရောက်မှု",
         "ကမ်းလှမ်းချက်တွင် ပမာဏများ အသေးစိတ်ပါဝင်သည်",
@@ -2615,7 +2615,7 @@ const copy = {
       "included": "ပါဝင်သည်",
       "selected": "ရွေးချယ်ထားသော မော်ဂျူးများအလိုက်",
       "upTo": "{n} အထိ",
-      "quoteNote": "Enterprise ၏ အသုံးပြုသူ၊ လစဉ် AI ခရက်ဒစ်နှင့် တည်နေရာများကို စာချုပ်မချုပ်မီ ဈေးနှုန်းကမ်းလှမ်းချက်တွင် သဘောတူသတ်မှတ်ပါမည်။",
+      "quoteNote": "လစဉ် AI ခရက်ဒစ် · လုပ်ငန်းတည်နေရာများ · ကုမ္ပဏီတစ်ခုလျှင် စာရွက်စာတမ်း စုစုပေါင်းသိုလှောင်မှု — စိတ်ကြိုက်ဈေးနှုန်း",
       "dataImportFile": "ဒေတာတင်သွင်းမှု - ဖိုင်တစ်ခုလျှင် အများဆုံးအရွယ်အစား"
     }
   },
@@ -2639,6 +2639,7 @@ const copy = {
     "enterpriseTitle": "សម្រាប់ស្ថាប័នដែលមានតម្រូវការកម្រិតខ្ពស់",
     "chooseSubtitle": "ជ្រើសតាមអាជីវកម្មរបស់អ្នក",
     "allSubtitle": "ចូលប្រើកាតាឡុក AVENQO ទាំងមូល",
+    "unlimitedUsers": "អ្នកប្រើប្រាស់មិនកំណត់",
     "benefits": [
       [
         "ផ្ទាំងគ្រប់គ្រងផ្ទាល់ខ្លួន",
@@ -2658,7 +2659,6 @@ const copy = {
       ],
       [
         "មុខងាររួមរបស់ Professional",
-        "អ្នកប្រើប្រាស់ ក្រេឌីត AI និងទំហំផ្ទុកតាមតម្រូវការ",
         "កំណត់រចនាសម្ព័ន្ធអង្គការ និងក្រុម",
         "កន្លែងធ្វើការផ្ទាល់ខ្លួន និងការចូលតាមតួនាទី",
         "សមត្ថភាពបញ្ជាក់លម្អិតក្នុងសំណើ",
@@ -2682,7 +2682,7 @@ const copy = {
       "included": "រួមបញ្ចូល",
       "selected": "តាមម៉ូឌុលដែលបានជ្រើស",
       "upTo": "រហូតដល់ {n}",
-      "quoteNote": "សម្រាប់ Enterprise ចំនួនអ្នកប្រើប្រាស់ ក្រេឌីត AI ប្រចាំខែ និងទីតាំងត្រូវព្រមព្រៀងក្នុងសម្រង់តម្លៃមុនកិច្ចសន្យា។",
+      "quoteNote": "ក្រេឌីត AI ប្រចាំខែ · ទីតាំងអាជីវកម្ម · ទំហំផ្ទុកឯកសារសរុបក្នុងមួយក្រុមហ៊ុន — សម្រង់តម្លៃតាមតម្រូវការ",
       "dataImportFile": "ការនាំចូលទិន្នន័យ៖ ទំហំអតិបរមាក្នុងមួយឯកសារ"
     }
   },
@@ -2706,6 +2706,7 @@ const copy = {
     "enterpriseTitle": "Дэвшилтэт хэрэгцээтэй байгууллагад",
     "chooseSubtitle": "Үйл ажиллагаандаа тохируулан сонгоно уу",
     "allSubtitle": "AVENQO-ийн бүх каталогт хандах эрх",
+    "unlimitedUsers": "Хэрэглэгчийн тоо хязгааргүй",
     "benefits": [
       [
         "Хувийн хяналтын самбар",
@@ -2725,7 +2726,6 @@ const copy = {
       ],
       [
         "Professional-ийн нийтлэг боломжууд",
-        "Хэрэгцээнд тохирсон хэрэглэгч, AI кредит ба хадгалалт",
         "Байгууллага ба багийн тохиргоо",
         "Хувийн ажлын орон зай ба үүрэгт хандалт",
         "Хүчин чадлыг саналд дэлгэрэнгүй заана",
@@ -2749,7 +2749,7 @@ const copy = {
       "included": "Багтсан",
       "selected": "Сонгосон модулиас хамаарна",
       "upTo": "{n} хүртэл",
-      "quoteNote": "Enterprise-ийн хэрэглэгчид, сарын AI кредит болон байршлыг гэрээ байгуулахаас өмнө танд зориулсан саналд тохиролцоно.",
+      "quoteNote": "Сарын AI кредит · Бизнесийн байршил · Компани бүрийн баримт бичгийн нийт хадгалах зай — Тусгай үнийн санал",
       "dataImportFile": "Өгөгдөл импортлох: файл бүрийн дээд хэмжээ"
     }
   }

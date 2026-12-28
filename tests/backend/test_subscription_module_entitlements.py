@@ -297,8 +297,8 @@ def test_postgres_concurrent_module_activations_respect_company_limit() -> None:
         engine.dispose()
 
 
-@pytest.mark.parametrize("plan,capacity", [("base", 10), ("professional", 50), ("enterprise", 200)])
-def test_postgres_concurrent_invitations_respect_proposed_seat_limit(plan, capacity):
+@pytest.mark.parametrize("plan,capacity,unlimited", [("base", 10, True), ("professional", 50, True), ("enterprise", 200, True), ("custom_enterprise", 200, False)])
+def test_postgres_concurrent_invitations_follow_public_or_bespoke_policy(plan, capacity, unlimited):
     import os
     from concurrent.futures import ThreadPoolExecutor
     from datetime import datetime, timedelta, timezone
@@ -353,10 +353,10 @@ def test_postgres_concurrent_invitations_respect_proposed_seat_limit(plan, capac
                     return False
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            assert sorted(pool.map(invite, (1, 2))) == [False, True]
+            assert sorted(pool.map(invite, (1, 2))) == ([True, True] if unlimited else [False, True])
         with Session(engine) as db:
             service = PlanLimitsService(db)
             assert len(service.active_user_ids(company_id)) == capacity - 1
-            assert service.pending_invitation_count(company_id) == 1
+            assert service.pending_invitation_count(company_id) == (2 if unlimited else 1)
     finally:
         engine.dispose()

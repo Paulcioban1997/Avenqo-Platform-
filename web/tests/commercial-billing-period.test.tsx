@@ -36,7 +36,11 @@ describe("commercial billing cards", () => {
         const link = scope.getByRole("link");
         expect(link.getAttribute("href")).toContain(`interval=${annual ? "year" : "month"}`);
         expect(link.getAttribute("href")).toContain(index === 2 ? "/contact?plan=enterprise" : "/signup?plan=");
-        expect(card.querySelectorAll("li").length).toBeGreaterThanOrEqual(index === 2 ? 6 : 9);
+        // The seat-limit marketing row was intentionally removed. Assert the exact
+        // localized benefits instead of a stale minimum count.
+        const renderedItems = Array.from(card.querySelectorAll("li")).map(li => li.textContent?.replace(/\s+/g, " ").trim());
+        expect(renderedItems).toEqual(plans[index].items.map(item => item.replace(/\s+/g, " ").trim()));
+        expect(renderedItems).not.toContain(copy.unlimitedUsers.replace(/\s+/g, " ").trim());
       });
     }
     check(false);

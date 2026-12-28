@@ -50,6 +50,20 @@ const MOCK_PLANS = [
       { key: "retail", display_name: "Retail", description: "Commerce", selectable: true },
     ],
   },
+  {
+    code: "enterprise",
+    name: "Enterprise",
+    module_limit: null,
+    requires_sales_contact: true,
+    monthly_price_cad: 249.99,
+    annual_price_cad: 2499.99,
+    monthly_price_usd: null,
+    modules: [
+      { key: "crm", display_name: "CRM", description: "Clients", selectable: true },
+      { key: "ocr", display_name: "OCR", description: "Documents", selectable: true },
+      { key: "retail", display_name: "Retail", description: "Commerce", selectable: true },
+    ],
+  },
 ];
 
 describe("CosmicSignupWizard (9 steps)", () => {
@@ -113,8 +127,7 @@ describe("CosmicSignupWizard (9 steps)", () => {
     // Step 6: Plans (still no manual team size)
     expect(await screen.findByText(/Étape 6 sur 9/)).toBeInTheDocument();
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("3 utilisateurs inclus")).toBeInTheDocument());
-    expect(screen.getByText("10 utilisateurs inclus")).toBeInTheDocument();
+    expect(screen.queryByText("Utilisateurs illimités")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mensuel" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("39,99 $")).toBeInTheDocument();
     expect(screen.getByText("89,99 $")).toBeInTheDocument();
@@ -125,8 +138,7 @@ describe("CosmicSignupWizard (9 steps)", () => {
     expect(screen.getByText("899,99 $")).toBeInTheDocument();
     expect(screen.queryByText("39,99 $")).not.toBeInTheDocument();
     expect(screen.queryByText("89,99 $")).not.toBeInTheDocument();
-    expect(screen.getByText("3 utilisateurs inclus")).toBeInTheDocument();
-    expect(screen.getByText("10 utilisateurs inclus")).toBeInTheDocument();
+    expect(screen.queryByText("Utilisateurs illimités")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
