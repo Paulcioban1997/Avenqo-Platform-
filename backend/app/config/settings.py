@@ -721,6 +721,7 @@ class Settings(BaseSettings):
         "email_api_key", "smtp_host", "smtp_username", "smtp_password",
         "stripe_secret_key", "stripe_webhook_secret", "stripe_price_base",
         "stripe_price_demo", "stripe_price_professional", "stripe_price_enterprise",
+        "stripe_price_base_annual", "stripe_price_professional_annual", "stripe_price_enterprise_annual",
         "stripe_price_credit_demo", "stripe_price_credit_professional",
         "stripe_price_credit_6500", "stripe_price_credit_25000",
         "stripe_price_credit_65000",
@@ -1020,6 +1021,15 @@ class Settings(BaseSettings):
         return self.app_name
 
     def stripe_price_id(self, plan_code: str, currency_code: str | None = None, interval: str = "month") -> str | None:
+        # Enterprise is CAD-only until other currency tariffs are explicitly approved.
+        # Mapping a price does not itself bypass the sales-contact entitlement gate.
+        if plan_code.strip().lower() == "enterprise":
+            if (currency_code or "CAD").strip().upper() != "CAD":
+                return None
+            return {
+                "month": self.stripe_price_enterprise,
+                "year": self.stripe_price_enterprise_annual,
+            }.get(interval)
         if interval == "year":
             normalized_plan = plan_code.strip().lower()
             if normalized_plan == "demo":
@@ -1056,6 +1066,8 @@ class Settings(BaseSettings):
             self.stripe_price_professional: "professional",
             self.stripe_price_base_annual: "base",
             self.stripe_price_professional_annual: "professional",
+            self.stripe_price_enterprise: "enterprise",
+            self.stripe_price_enterprise_annual: "enterprise",
         }
         for plans in self.stripe_prices_by_currency.values():
             for plan_code, configured_price_id in plans.items():

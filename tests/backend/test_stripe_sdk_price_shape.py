@@ -115,6 +115,24 @@ def test_legacy_prices_resolve_incoming_webhooks_but_not_new_checkout():
     assert settings.stripe_price_id("professional", "CAD", interval="year") == "price_new_pro_year"
 
 
+def test_enterprise_fixed_cad_prices_resolve_both_intervals_and_webhooks():
+    settings = Settings(
+        _env_file=None,
+        environment="development",
+        stripe_prices_by_currency={},
+        stripe_price_enterprise="price_enterprise_month",
+        stripe_price_enterprise_annual="price_enterprise_year",
+    )
+    assert settings.stripe_price_id("enterprise", "CAD", interval="month") == "price_enterprise_month"
+    assert settings.stripe_price_id("enterprise", "CAD", interval="year") == "price_enterprise_year"
+    assert settings.stripe_price_id("enterprise", "USD", interval="month") is None
+    assert settings.stripe_price_id("enterprise", "USD", interval="year") is None
+    assert settings.stripe_price_id("enterprise", "CAD", interval="week") is None
+    assert settings.stripe_plan_code("price_enterprise_month") == "enterprise"
+    assert settings.stripe_plan_code("price_enterprise_year") == "enterprise"
+    assert settings.stripe_plan_code("price_unknown") is None
+
+
 def test_legacy_price_ids_can_be_loaded_from_environment(monkeypatch):
     monkeypatch.setenv("STRIPE_LEGACY_PLAN_PRICES", '{"price_old":"professional"}')
     settings = Settings(_env_file=None, environment="development")
