@@ -73,3 +73,13 @@ def test_new_custom_engine_sectors_have_distinct_safe_configuration():
         kpis.add(blueprint.kpis)
         positions.add(blueprint.positions)
     assert len(features) == len(kpis) == len(positions) == len(codes)
+
+
+@pytest.mark.parametrize('code', [s.code for s in COMPANY_SECTORS])
+def test_human_validations_are_complete_rules_not_characters(code: str) -> None:
+    from shared.adaptive_business_engine import get_sector_blueprint
+
+    rules = get_sector_blueprint(code).human_validations
+    assert isinstance(rules, tuple)
+    assert rules and all(isinstance(rule, str) and len(rule) > 3 for rule in rules)
+    assert get_sector_template(code)['mandatory_human_validations'] == list(rules)
