@@ -1,5 +1,8 @@
 "use client";
 
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan-copy";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -28,10 +31,13 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { resolveLocaleCode } from "@/lib/i18n/locales";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { customSectorSignupCopy } from "@/lib/i18n/custom-sector-signup-copy";
 import { localizeModuleDescription, localizeModuleName } from "@/lib/i18n/status-labels";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import {
   companySectorLabel,
+  companySubsectorLabel,
   companySectorOptions,
   companySubsectorOptions,
   recommendedModulesForSectors,
@@ -70,6 +76,7 @@ interface WizardDraft {
   geoStatus: "idle" | "geocoded" | "failed";
   geoSource: string;
   sectorCode: string;
+  customSectorName: string;
   subsectorCode: string;
   headcountBracket: string;
   exactHeadcount: string;
@@ -186,39 +193,6 @@ const DATA_SOURCE_CHOICES = [
   { id: "later", labelFr: "Terminer cette étape plus tard", labelEn: "Complete this step later" },
 ];
 
-const PLAN_META: Record<string, { usersFr: string; usersEn: string; modulesFr: string; modulesEn: string; creditsFr: string; creditsEn: string; trialCreditsFr: string; trialCreditsEn: string }> = {
-  base: {
-    usersFr: "1 à 3 utilisateurs inclus",
-    usersEn: "1 to 3 users included",
-    modulesFr: "Jusqu'à 2 modules métier",
-    modulesEn: "Up to 2 business modules",
-    creditsFr: "6 500 crédits IA / mois",
-    creditsEn: "6,500 AI credits / month",
-    trialCreditsFr: "Essai : 1 500 crédits IA (proposé)",
-    trialCreditsEn: "Trial: 1,500 AI credits (proposed)",
-  },
-  professional: {
-    usersFr: "1 à 10 utilisateurs inclus",
-    usersEn: "1 to 10 users included",
-    modulesFr: "Jusqu'à 5 modules métier",
-    modulesEn: "Up to 5 business modules",
-    creditsFr: "25 000 crédits IA / mois",
-    creditsEn: "25,000 AI credits / month",
-    trialCreditsFr: "Essai : 5 000 crédits IA (proposé)",
-    trialCreditsEn: "Trial: 5,000 AI credits (proposed)",
-  },
-  enterprise: {
-    usersFr: "Utilisateurs selon contrat",
-    usersEn: "Users per contract",
-    modulesFr: "Modules selon contrat",
-    modulesEn: "Modules per contract",
-    creditsFr: "Capacité sur mesure",
-    creditsEn: "Custom capacity",
-    trialCreditsFr: "Activation accompagnée",
-    trialCreditsEn: "Guided activation",
-  },
-};
-
 function passwordScore(pw: string): number {
   let s = 0;
   if (pw.length >= 10) s += 1;
@@ -251,6 +225,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
     geoStatus: "idle",
     geoSource: "",
     sectorCode: "",
+    customSectorName: "",
     subsectorCode: "",
     headcountBracket: "2-5",
     exactHeadcount: "",
@@ -275,8 +250,10 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 
 export function CosmicSignupWizard() {
   const { locale, setLocale } = useLocale();
+  const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
-  const t = (fr: string, en: string) => (isFr ? fr : en);
+  const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
+  const customCopy = customSectorSignupCopy(locale);
   const s = getAuthStrings(locale);
   const localeDefaults = CANONICAL_LOCALES.find((item) => item.code === locale);
 
@@ -345,7 +322,7 @@ export function CosmicSignupWizard() {
       { id: 8, label: t("Outils & données", "Tools & data"), icon: Database },
       { id: 9, label: t("Activation", "Activate"), icon: ShieldCheck },
     ],
-    [isFr],
+    [locale],
   );
 
   // Restore saved progress without passwords
@@ -543,6 +520,9 @@ export function CosmicSignupWizard() {
       if (!draft.sectorCode) {
         return t("Choisissez votre secteur d'activité.", "Choose your business sector.");
       }
+      if (draft.sectorCode === "custom" && draft.customSectorName.trim().length < 2) {
+        return customCopy.required;
+      }
     } else if (current === 5) {
       if (!draft.deferredSetup && draft.orgStructure === "hierarchical_departments" && draft.departments.length === 0) {
         return t("Sélectionnez au moins un département ou reportez ce réglage.", "Select at least one department or defer this setup.");
@@ -588,11 +568,6 @@ export function CosmicSignupWizard() {
         setDraft((prev) => ({ ...prev, departments: preset }));
       }
     }
-    // Pre-suggest sector modules when entering step 7 with empty selection
-    if (step === 6 && draft.selectedModules.length === 0 && recommendedModules.length > 0) {
-      const cap = maxModules ?? recommendedModules.length;
-      setDraft((prev) => ({ ...prev, selectedModules: recommendedModules.slice(0, cap) }));
-    }
     setStep((cur) => Math.min(9, cur + 1));
   };
 
@@ -602,7 +577,7 @@ export function CosmicSignupWizard() {
   };
 
   const submit = async () => {
-    const issue = validateStep(9);
+    const issue = validateStep(4) || validateStep(9);
     if (issue) {
       setError(issue);
       return;
@@ -629,7 +604,9 @@ export function CosmicSignupWizard() {
         preferred_language: locale,
         sector_code: draft.sectorCode,
         subsector_code: draft.subsectorCode || null,
-        industry: companySectorLabel(draft.sectorCode, locale),
+        industry: draft.sectorCode === "custom" ? draft.customSectorName.trim() : companySectorLabel(draft.sectorCode, locale),
+        business_description: draft.businessDescription.trim() || null,
+        is_adult_18_plus: ageGatePassed,
         plan_code: draft.planCode,
         billing_cycle: draft.interval === "year" ? "annual" : "monthly",
         selected_modules: draft.selectedModules,
@@ -669,8 +646,8 @@ export function CosmicSignupWizard() {
       setSuccessMsg(
         data.message ||
           t(
-            "Votre espace d'essai gratuit de 7 jours est créé ! Vérifiez votre courriel pour confirmer votre compte.",
-            "Your 7-day free trial workspace is created! Check your email to verify your account.",
+            "Votre compte est créé. Vérifiez votre courriel pour poursuivre l'activation.",
+            "Your account is created. Verify your email to continue activation.",
           ),
       );
     } catch (err) {
@@ -694,8 +671,8 @@ export function CosmicSignupWizard() {
           <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{successMsg}</p>
           <p className="mt-2 text-xs text-slate-500 dark:text-cyan-200/80">
             {t(
-              "Votre essai gratuit de 7 jours démarre sans prélèvement immédiat. Les contrats définitifs seront à valider à la fin des 7 jours.",
-              "Your 7-day free trial starts with no immediate charge. Final contracts are validated after the 7 days.",
+              "L'inscription ne déclenche aucun prélèvement. Les accords et les étapes d'activation applicables seront présentés après la vérification du courriel.",
+              "Registration does not trigger a charge. Applicable agreements and activation steps will be presented after email verification.",
             )}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -1254,6 +1231,7 @@ export function CosmicSignupWizard() {
                 <span>{t("Décrivez votre entreprise avec vos mots (facultatif)", "Describe your business in your own words (optional)")}</span>
                 <textarea
                   rows={2}
+                  maxLength={2000}
                   value={draft.businessDescription}
                   onChange={(e) => update("businessDescription", e.target.value)}
                   placeholder={t("Ex. Entreprise de transport frigorifique avec 60 chauffeurs et 3 sites.", "e.g. Refrigerated freight company with 60 drivers and 3 sites.")}
@@ -1274,6 +1252,20 @@ export function CosmicSignupWizard() {
                   ))}
                 </select>
               </label>
+              {draft.sectorCode === "custom" && (
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>{customCopy.label} *</span>
+                  <input
+                    aria-label={customCopy.label}
+                    value={draft.customSectorName}
+                    onChange={(e) => update("customSectorName", e.target.value)}
+                    minLength={2}
+                    maxLength={120}
+                    required
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+              )}
               {draft.sectorCode && (
                 <label className="block space-y-1 text-xs font-semibold">
                   <span>{t("Sous-secteur (facultatif)", "Subsector (optional)")}</span>
@@ -1366,7 +1358,7 @@ export function CosmicSignupWizard() {
                           onChange={() => update("orgStructure", opt.id)}
                           className="accent-cyan-500"
                         />
-                        <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                        <span>{t(opt.labelFr, opt.labelEn)}</span>
                       </label>
                     );
                   })}
@@ -1400,7 +1392,7 @@ export function CosmicSignupWizard() {
                           }
                           className="accent-cyan-500"
                         />
-                        <span>{isFr ? dept.labelFr : dept.labelEn}</span>
+                        <span>{t(dept.labelFr, dept.labelEn)}</span>
                       </label>
                     );
                   })}
@@ -1429,7 +1421,7 @@ export function CosmicSignupWizard() {
                             onChange={() => update("siteOrganization", opt.id)}
                             className="accent-cyan-500"
                           />
-                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                          <span>{t(opt.labelFr, opt.labelEn)}</span>
                         </label>
                       );
                     })}
@@ -1457,7 +1449,7 @@ export function CosmicSignupWizard() {
                             onChange={() => update("workMode", opt.id)}
                             className="accent-cyan-500"
                           />
-                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                          <span>{t(opt.labelFr, opt.labelEn)}</span>
                         </label>
                       );
                     })}
@@ -1509,14 +1501,14 @@ export function CosmicSignupWizard() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-extrabold">{t("6. Choix de l'abonnement", "6. Choose your plan")}</h2>
-                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group">
+                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group" aria-label={billingCopy.period} dir="ltr">
                   <button
                     type="button"
                     aria-pressed={draft.interval === "month"}
                     onClick={() => update("interval", "month")}
                     className={`rounded-full px-3.5 py-1.5 ${draft.interval === "month" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
                   >
-                    {t("Mensuel", "Monthly")}
+                    {billingCopy.monthly}
                   </button>
                   <button
                     type="button"
@@ -1524,7 +1516,7 @@ export function CosmicSignupWizard() {
                     onClick={() => update("interval", "year")}
                     className={`rounded-full px-3.5 py-1.5 ${draft.interval === "year" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
                   >
-                    {t("Annuel", "Annual")}
+                    {billingCopy.annual}
                   </button>
                 </div>
               </div>
@@ -1532,7 +1524,6 @@ export function CosmicSignupWizard() {
               <div className="grid gap-4 md:grid-cols-3">
                 {plans.map((plan) => {
                   const selected = draft.planCode === plan.code;
-                  const meta = PLAN_META[plan.code] ?? PLAN_META.base;
                   const price = draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad;
                   return (
                     <button
@@ -1541,8 +1532,6 @@ export function CosmicSignupWizard() {
                       onClick={() => setDraft((prev) => ({
                         ...prev,
                         planCode: plan.code,
-                        selectedModules:
-                          plan.module_limit !== null ? prev.selectedModules.slice(0, plan.module_limit) : prev.selectedModules,
                       }))}
                       className={`flex flex-col rounded-2xl border p-5 text-start transition ${
                         selected
@@ -1555,17 +1544,17 @@ export function CosmicSignupWizard() {
                         {selected && <CheckCircle2 size={18} className="text-cyan-400" />}
                       </div>
                       <p className="mt-3 text-2xl font-extrabold tabular-nums">
-                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{t("Dès", "From")}</span>}
-                        {price != null ? `${price.toLocaleString(isFr ? "fr-CA" : "en-CA")} $` : t("Sur devis", "Custom")}
+                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{billingCopy.from}</span>}
+                        {price != null ? `${price.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $` : billingCopy.quote}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        CAD / {draft.interval === "year" ? t("année", "year") : t("mois", "month")}
+                        CAD / {draft.interval === "year" ? billingCopy.year : billingCopy.month}
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.usersFr : meta.usersEn}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.modulesFr : meta.modulesEn}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.creditsFr : meta.creditsEn}</li>
-                        <li className="flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300"><Sparkles size={13} />{isFr ? meta.trialCreditsFr : meta.trialCreditsEn}</li>
+                        {plan.code !== "enterprise" && <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialPlanCopy(locale)[plan.code === "professional" ? 1 : 0].items[0]}</li>}
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialModuleCount(locale, plan.module_limit, plan.modules.filter(m => m.selectable).length)}</li>
+                        {plan.code !== "enterprise" && <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialPlanCopy(locale)[plan.code === "professional" ? 1 : 0].items[1]}</li>}
+                        {commercialPlanCopy(locale)[plan.code === "enterprise" ? 2 : plan.code === "professional" ? 1 : 0].items.slice(plan.code === "enterprise" ? 0 : 2).map(item => <li key={item} className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{item}</li>)}
                       </ul>
                     </button>
                   );
@@ -1586,7 +1575,7 @@ export function CosmicSignupWizard() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-extrabold">{t("7. Configuration des modules", "7. Module selection")}</h2>
                 <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 text-xs font-extrabold text-cyan-700 dark:text-cyan-200">
-                  {draft.selectedModules.length} / {maxModules ?? "∞"}
+                  {draft.selectedModules.length} / {maxModules ?? activePlan?.modules.filter(m => m.selectable).length ?? 0}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1595,6 +1584,11 @@ export function CosmicSignupWizard() {
                   "AVENQO Central is always included and does not consume a module slot.",
                 )}
               </p>
+              {maxModules !== null && recommendedModules.length > maxModules && (
+                <p className="rounded-xl border border-purple-400/40 p-3 text-sm" role="status">
+                  {t("Vos recommandations dépassent la capacité du forfait. Choisissez vos priorités ou revenez au choix du forfait pour une offre supérieure.", "Your recommendations exceed the plan capacity. Choose your priorities or return to select a larger plan.")}
+                </p>
+              )}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {(activePlan?.modules ?? []).filter((m) => m.selectable && m.key !== "workflow").map((mod) => {
                   const active = draft.selectedModules.includes(mod.key);
@@ -1654,7 +1648,7 @@ export function CosmicSignupWizard() {
                           : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
                       }`}
                     >
-                      <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                      <span>{t(opt.labelFr, opt.labelEn)}</span>
                       {selected && <CheckCircle2 size={16} className="text-cyan-400" />}
                     </button>
                   );
@@ -1683,8 +1677,8 @@ export function CosmicSignupWizard() {
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Secteur", "Sector")}</dt>
                   <dd className="mt-0.5 font-bold">
-                    {companySectorLabel(draft.sectorCode, locale)}
-                    {draft.subsectorCode ? ` · ${draft.subsectorCode}` : ` · ${t("Non précisé", "Not specified")}`}
+                    {draft.sectorCode === "custom" ? draft.customSectorName : companySectorLabel(draft.sectorCode, locale)}
+                    {draft.subsectorCode ? ` · ${companySubsectorLabel(draft.subsectorCode, locale)}` : ` · ${t("Non précisé", "Not specified")}`}
                   </dd>
                 </div>
                 <div>
@@ -1699,7 +1693,7 @@ export function CosmicSignupWizard() {
                 </div>
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Modules sélectionnés", "Selected modules")}</dt>
-                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.join(", ") : t("À choisir plus tard", "Choose later")}</dd>
+                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.map((key) => localizeModuleName(key, locale)).join(", ") : t("À choisir plus tard", "Choose later")}</dd>
                 </div>
               </dl>
 
@@ -1707,8 +1701,8 @@ export function CosmicSignupWizard() {
                 <p className="font-bold">{t("Conditions de l'essai gratuit de 7 jours", "7-day free trial terms")}</p>
                 <p className="mt-1 leading-relaxed opacity-90">
                   {t(
-                    "Accès fonctionnel à AVENQO Central, la Terre 3D, vos tableaux de bord et les modules sélectionnés pendant 7 jours sans prélèvement immédiat. À l'issue des 7 jours, les 3 contrats obligatoires (abonnement, NDA, licence privée) sont à signer électroniquement ou à importer signés pour validation humaine. Aucune donnée n'est supprimée en cas d'expiration.",
-                    "Functional access to AVENQO Central, the 3D Earth, dashboards, and selected modules for 7 days with no immediate charge. After 7 days, the 3 mandatory contracts (subscription, NDA, private license) are signed electronically or uploaded signed for human verification. No data is deleted upon expiration.",
+                    "L'essai admissible offre 7 jours sans prélèvement immédiat. Vous devrez vérifier votre courriel, accepter les accords applicables et terminer les étapes d'activation indiquées. Les modalités de paiement et d'annulation sont confirmées avant tout abonnement. Aucune donnée n'est supprimée en cas d'expiration.",
+                    "The eligible trial offers 7 days with no immediate charge. Verify your email, accept the applicable agreements, and complete the indicated activation steps. Payment and cancellation terms are confirmed before any subscription. No data is deleted upon expiration.",
                   )}
                 </p>
               </div>
@@ -1761,7 +1755,7 @@ export function CosmicSignupWizard() {
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] via-[#00B4D8] to-[#8B5CF6] px-6 py-2.5 text-xs font-bold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
               >
                 {submitBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                {t("Démarrer mon essai gratuit de 7 jours", "Start my 7-day free trial")}
+                {t("Créer mon compte", "Create my account")}
               </button>
             )}
           </div>

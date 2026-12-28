@@ -312,7 +312,7 @@ class Phase81IntegrationVerifier:
             self.tenant_ero_id,
             self.user_ero.id,
             request_id=f"wf_a_{uuid4()}",
-            permissions=frozenset({"ai:use", "data:read"}),
+            permissions=frozenset({"ai:use", "data:read", "marketing:read"}),
             capabilities=frozenset({"segmentation"}),
         )
 

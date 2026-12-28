@@ -4,23 +4,26 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { useState } from "react";
-import { useTranslations } from "@/lib/i18n/locale-context";
+import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
 import { RegionLanguageSelector } from "./region-language-selector";
 
 export function Header() {
   const [open, setOpen] = useState(false);
   const t = useTranslations();
+  const { locale } = useLocale();
+  const fr = locale.startsWith("fr");
   const links = [
-    [t.nav.features, "/#fonctionnalites"],
+    [fr ? "Accueil" : "Home", "/"],
+    [fr ? "Solutions" : "Solutions", "/#fonctionnalites"],
     [t.nav.modules, "/#modules"],
     [t.nav.pricing, "/pricing"],
-    [t.nav.enterprise, "/#entreprise"],
-    [t.nav.docs, "/docs"],
+    [fr ? "À propos" : "About", "/about"],
+    [fr ? "Contact" : "Contact", "/contact"],
   ];
   return (
     <header className="site-header">
       <div className="page-shell header-inner">
-        <Link href="/" className="header-logo" aria-label={t.common.login}>
+        <Link href="/" className="header-logo" aria-label="AVENQO">
           <Image src="/brand/avenqo-logo.png" alt="Avenqo" width={1920} height={864} priority />
         </Link>
         <nav className="desktop-nav">

@@ -1,3 +1,4 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:avenqo/agents/agent_catalog.dart';
@@ -75,7 +76,7 @@ class _AgentsPageState extends State<AgentsPage> {
                 ),
                 if (summary != null)
                   Text(
-                    '$activeCount / ${limit ?? '∞'}',
+                    '$activeCount / ${limit ?? commercialModuleKeys.length}',
                     style: TextStyle(color: colors.muted, fontWeight: FontWeight.w700),
                   ),
               ],
@@ -91,7 +92,7 @@ class _AgentsPageState extends State<AgentsPage> {
                 showAccessActions: true,
                 moduleStates: states,
                 activeLabel: activeLabel,
-                limitLabel: '$activeCount / ${limit ?? '∞'}',
+                limitLabel: '$activeCount / ${limit ?? commercialModuleKeys.length}',
                 onToggle: widget.api == null ? null : (agent) => _toggle(agent, states),
                 onOpen: widget.onOpenAgent ?? (agent) => context.go(agent.route!),
               ),

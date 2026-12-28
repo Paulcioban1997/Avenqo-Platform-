@@ -24,10 +24,16 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.core.permission_grants import effective_permissions
 from backend.app.models.base import UserRole
 from backend.app.models.company import Company
 from backend.app.models.user import User
 from backend.app.models.workspace import EmployeeWorkspaceProfile
+from backend.app.services.module_entitlement_service import ModuleEntitlementService
+from backend.app.services.company_sector_profile import primary_company_sector_code
+from shared.company_sectors import company_sector
+from shared.company_subsectors import is_company_subsector_code
+from shared.ai_engine.contracts import TenantContext
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _INTL_OCC_PATH = _REPO_ROOT / "shared" / "occupations" / "international_occupations.json"
@@ -401,10 +407,36 @@ def _archetype_blueprint(archetype: str, job_title: str, sector_code: str) -> di
     }
 
 
+def sector_workspace_sections(sections: list[str], sector_code: str, archetype: str) -> list[str]:
+    """Rank real role navigation using the canonical industry catalog.
+
+    Executives can be recommended missing, relevant real modules. Other roles
+    retain their own role-specific sections. Neither path grants permission.
+    """
+    preferred = company_sector(sector_code).recommended_modules
+    main_for_module = {
+        "crm": "crm", "retail": "enterprise_intelligence", "accounting": "accounting",
+        "hr": "hr", "marketing": "marketing", "ocr": "ocr",
+        "legal": "legal", "voice": "voice",
+    }
+    existing = list(dict.fromkeys(sections))
+    if archetype == "owner":
+        existing.extend(main_for_module[mod] for mod in preferred if mod in main_for_module and main_for_module[mod] not in existing)
+    rank = {module: index for index, module in enumerate(preferred)}
+    # Keep home/day as entry points and settings/documents after operational links.
+    def order(section: str) -> int:
+        if section in {"home", "my_day", "dashboard"}:
+            return -1
+        module = _AVAILABLE_SECTIONS.get(section, {}).get("module")
+        return rank.get(module, len(rank)) if isinstance(module, str) else len(rank)
+    return sorted(existing, key=order)
+
+
 def analyze_role(
     *,
     job_title: str,
     sector_code: str = "custom",
+    subsector_code: str | None = None,
     country: str = "CA",
     language: str = "fr",
     department: str | None = None,
@@ -424,12 +456,12 @@ def analyze_role(
 
     nav_items: list[dict[str, Any]] = []
     missing_modules: list[str] = []
-    for sec_key in bp["sections"]:
+    for sec_key in sector_workspace_sections(list(bp["sections"]), sector_code, archetype):
         meta = _AVAILABLE_SECTIONS.get(sec_key)
         if not meta:
             continue
         req_mod = meta["module"]
-        if req_mod and active_set and req_mod not in active_set:
+        if req_mod and active_modules is not None and req_mod not in active_set:
             if req_mod not in missing_modules:
                 missing_modules.append(req_mod)
             continue
@@ -451,6 +483,7 @@ def analyze_role(
         "ai_provider": None,
         "ai_model": None,
         "sector_code": sector_code,
+        "subsector_code": subsector_code if subsector_code and is_company_subsector_code(subsector_code, sector_code) else None,
         "country": country,
         "language": lang,
         "department": department,
@@ -602,7 +635,7 @@ def analyze_role_with_ai(
                     continue
                 meta = _AVAILABLE_SECTIONS[key]
                 req_mod = meta["module"]
-                if req_mod and active_set and req_mod not in active_set:
+                if req_mod and active_modules is not None and req_mod not in active_set:
                     continue
                 seen_sec.add(key)
                 ai_nav.append({
@@ -655,10 +688,72 @@ def analyze_role_with_ai(
         return base
 
 
+# The role analysis is a recommendation, never an authorization source. Keep the
+# actual navigation bounded by current grants AND current commercial entitlements,
+# even if an older approved profile contains stale routes or a modified href.
+_WORKSPACE_SECTION_GRANTS: dict[str, frozenset[str]] = {
+    "home": frozenset(),
+    "my_day": frozenset({"tasks:own"}),
+    "dashboard": frozenset({"data:read"}),
+    "enterprise_intelligence": frozenset({"data:read", "retail:read"}),
+    "accounting": frozenset({"accounting:read", "accounting:write"}),
+    "sales_receipts": frozenset({"accounting:read", "accounting:write"}),
+    "crm": frozenset({"crm:appointments:read", "crm:clients:read"}),
+    "crm_calendar": frozenset({"crm:appointments:read"}),
+    "hr": frozenset({"users:manage"}),
+    "marketing": frozenset({"marketing:read"}),
+    "documents": frozenset({"data:read"}),
+    "ocr": frozenset({"ai:use"}),
+    "legal": frozenset({"ai:use"}),
+    "voice": frozenset({"modules:manage"}),
+    "dispatch": frozenset({"live:manage"}),
+    "driver": frozenset({"live:write_ops"}),
+    "team": frozenset({"users:manage"}),
+    "settings": frozenset(),
+}
+
+
+def project_workspace_navigation(
+    navigation: object,
+    *,
+    permissions: frozenset[str],
+    active_modules: frozenset[str],
+    language: str,
+) -> list[dict[str, Any]]:
+    """Rebuild the trusted navigation, not the authorization of individual APIs."""
+    if not isinstance(navigation, list):
+        return []
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in navigation:
+        if not isinstance(row, dict):
+            continue
+        key = row.get("key")
+        if not isinstance(key, str) or key in seen or key not in _WORKSPACE_SECTION_GRANTS:
+            continue
+        meta = _AVAILABLE_SECTIONS.get(key)
+        if meta is None:
+            continue
+        required = _WORKSPACE_SECTION_GRANTS[key]
+        if required and not required.intersection(permissions):
+            continue
+        module = meta["module"]
+        if module is not None and module not in active_modules:
+            continue
+        seen.add(key)
+        result.append({
+            "key": key,
+            "href": meta["href"],
+            "label": meta["label_en"] if language.lower().startswith("en") else meta["label_fr"],
+            "module": module,
+        })
+    return result
+
+
 def resolve_user_workspace(db: Session, user: User) -> dict[str, Any]:
     """Return the authenticated user's personalized workspace layout strictly bounded by RBAC."""
     company = db.get(Company, user.company_id)
-    sector_code = (company.sector_code or "custom").strip().lower() if company else "custom"
+    sector_code = primary_company_sector_code(db, company)
     country = (company.country or "CA") if company else "CA"
     language = (company.preferred_language or "fr") if company else "fr"
     is_owner_or_admin = user.role in {UserRole.OWNER, UserRole.ADMIN} or bool(user.is_platform_admin)
@@ -672,14 +767,24 @@ def resolve_user_workspace(db: Session, user: User) -> dict[str, Any]:
     effective_title = (profile.job_title if profile and profile.job_title else user.job_title) or user.role.value
     effective_dept = (profile.department if profile and profile.department else user.department) or None
 
+    active_modules = ModuleEntitlementService(db).get_active_modules(TenantContext(user.company_id, user.id)) if company else ()
     proposal = analyze_role(
         job_title=effective_title,
         sector_code=sector_code,
+        subsector_code=company.subsector_code if company else None,
         country=country,
         language=language,
         department=effective_dept,
         workplace=profile.workplace if profile else None,
         responsibilities=list(profile.responsibilities_json or []) if profile else None,
+        active_modules=list(active_modules),
+    )
+    workspace = dict(profile.workspace_layout_json) if (profile and profile.workspace_layout_json) else proposal
+    workspace["navigation"] = project_workspace_navigation(
+        workspace.get("navigation"),
+        permissions=frozenset(effective_permissions(user)),
+        active_modules=frozenset(active_modules),
+        language=language,
     )
 
     # STRICT SECURITY INVARIANT: Job title NEVER elevates settings/billing/admin scope!
@@ -694,7 +799,7 @@ def resolve_user_workspace(db: Session, user: User) -> dict[str, Any]:
         "can_manage_company": is_owner_or_admin,
         "can_manage_billing": user.role == UserRole.OWNER,
         "must_change_password": bool(getattr(user, "must_change_password", False)),
-        "workspace": profile.workspace_layout_json if (profile and profile.workspace_layout_json) else proposal,
+        "workspace": workspace,
         "work_schedule": dict(profile.work_schedule_json or {}) if profile else {},
         "data_scope": dict(profile.data_scope_json or {}) if profile else {"scope": "own_assigned"},
     }

@@ -1,4 +1,4 @@
-"""Universal Adaptive Business Engine v1 covering all 30 canonical AVENQO sectors.
+"""Universal Adaptive Business Engine v1 covering all 54 canonical AVENQO sectors.
 
 Strictly deterministic configuration templates: job titles NEVER automatically escalate
 platform RBAC permissions, and every connector/feature reports its honest maturity status.
@@ -79,7 +79,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Propriétaire", "Chef / Gérant", "Serveur", "Caissier", "Comptable"),
         connectors=("toast", "lightspeed_restaurant", "touchbistro", "square"),
         permissions=("data:read", "retail:read", "accounting:read"),
-        human_validations=("Clôture de caisse journalière"),
+        human_validations=("Clôture de caisse journalière",),
         ai_context="Pilotage des ventes et inventaires restauration.",
         maturity="planned",
     ),
@@ -90,7 +90,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Entrepreneur général", "Chargé de projet", "Contremaître", "Estimateur", "Comptable"),
         connectors=("quickbooks", "sage", "xero"),
         permissions=("data:read", "ocr:read", "accounting:read"),
-        human_validations=("Approbation des bons de commande et décomptes"),
+        human_validations=("Approbation des bons de commande et décomptes",),
         ai_context="Suivi documentaire et budgétaire de chantiers.",
         maturity="planned",
     ),
@@ -112,7 +112,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Propriétaire", "Chef d'atelier", "Mécanicien", "Conseiller service"),
         connectors=("square", "quickbooks"),
         permissions=("data:read", "crm:read", "ocr:read", "accounting:read"),
-        human_validations=("Approbation du devis par le client"),
+        human_validations=("Approbation du devis par le client",),
         ai_context="Suivi des réparations et des pièces détachées.",
         maturity="planned",
     ),
@@ -123,7 +123,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Directeur d'usine", "Superviseur production", "Inspecteur qualité", "Logisticien"),
         connectors=("odoo", "sap", "quickbooks"),
         permissions=("data:read", "retail:read", "ocr:read", "accounting:read"),
-        human_validations=("Libération des lots après inspection qualité"),
+        human_validations=("Libération des lots après inspection qualité",),
         ai_context="Pilotage de production industrielle et traçabilité.",
         maturity="planned",
     ),
@@ -134,7 +134,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Directeur hôtel", "Réceptionniste", "Responsable entretien", "Comptable"),
         connectors=("stripe", "google_calendar", "quickbooks"),
         permissions=("data:read", "crm:read", "accounting:read"),
-        human_validations=("Validation des surclassements et remboursements"),
+        human_validations=("Validation des surclassements et remboursements",),
         ai_context="Pilotage hôtelier et suivi de l'occupation.",
         maturity="planned",
     ),
@@ -145,7 +145,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Exploitant", "Chef de culture", "Technicien", "Comptable"),
         connectors=("quickbooks", "xero"),
         permissions=("data:read", "accounting:read", "ocr:read"),
-        human_validations=("Validation des lots et déclarations"),
+        human_validations=("Validation des lots et déclarations",),
         ai_context="Suivi d'exploitation et maintenance des équipements.",
         maturity="planned",
     ),
@@ -156,7 +156,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Courtier / Directeur", "Gestionnaire immobilier", "Adjoint administratif", "Comptable"),
         connectors=("google_calendar", "quickbooks", "stripe"),
         permissions=("data:read", "crm:read", "ocr:read", "accounting:read"),
-        human_validations=("Validation des baux et renouvellements"),
+        human_validations=("Validation des baux et renouvellements",),
         ai_context="Gestion immobilière et relation locataires/clients.",
         maturity="planned",
     ),
@@ -167,7 +167,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Directeur TI", "Ingénieur / Technicien", "Chef de projet", "Comptable"),
         connectors=("google_calendar", "stripe", "quickbooks"),
         permissions=("data:read", "crm:read", "accounting:read"),
-        human_validations=("Validation des livrables et mises en production"),
+        human_validations=("Validation des livrables et mises en production",),
         ai_context="Support technique et suivi des mandats TI.",
         maturity="planned",
     ),
@@ -178,7 +178,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Propriétaire", "Styliste / Esthéticienne", "Réceptionniste"),
         connectors=("square", "google_calendar", "meta_ads"),
         permissions=("data:read", "crm:read", "marketing:read"),
-        human_validations=("Validation des annulations facturées"),
+        human_validations=("Validation des annulations facturées",),
         ai_context="Planification rendez-vous et fidélisation client.",
         maturity="planned",
     ),
@@ -189,11 +189,44 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         positions=("Associé / Directeur", "Consultant", "Analyste", "Comptable"),
         connectors=("google_calendar", "quickbooks", "xero"),
         permissions=("data:read", "crm:read", "accounting:read"),
-        human_validations=("Validation des feuilles de temps et factures"),
+        human_validations=("Validation des feuilles de temps et factures",),
         ai_context="Suivi des mandats, projets et facturation.",
         maturity="planned",
     ),
 }
+
+
+
+# Explicit suggestions for the new activities with no dedicated engine. These
+# configure actual workspace defaults and role suggestions, not new connectors
+# or data sources. The maturity remains planned until industry-specific data,
+# computations and integrations are implemented and verified.
+_EXTENDED_CUSTOM_CONTEXT: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+    "mining_resources": ("Suivi administratif des sites et des ressources", ("Dépenses par site", "Documents à vérifier"), ("Responsable de site", "Responsable sécurité", "Comptable"), ("Revue humaine des documents et dépenses",)),
+    "energy_utilities": ("Suivi administratif des interventions et contrats", ("Demandes ouvertes", "Coûts des interventions"), ("Responsable exploitation", "Technicien", "Comptable"), ("Validation des interventions par le responsable",)),
+    "environment_waste": ("Suivi des clients, collectes et justificatifs", ("Demandes de collecte", "Justificatifs en attente"), ("Coordinateur", "Agent terrain", "Comptable"), ("Validation des déclarations et justificatifs",)),
+    "scientific_research": ("Suivi documentaire et budgétaire des projets de recherche", ("Dépenses par projet", "Documents à examiner"), ("Responsable recherche", "Chercheur", "Gestionnaire de projet"), ("Revue scientifique humaine obligatoire",)),
+    "media_journalism": ("Gestion des contacts, documents et campagnes", ("Contacts suivis", "Campagnes en préparation"), ("Rédacteur", "Responsable éditorial", "Responsable commercial"), ("Validation éditoriale avant publication",)),
+    "aviation_aerospace": ("Suivi administratif des dossiers et coûts", ("Dossiers ouverts", "Dépenses par projet"), ("Responsable opérations", "Technicien documentation", "Comptable"), ("Aucune décision de sécurité aérienne automatisée",)),
+    "arts_entertainment": ("Gestion des contacts, projets artistiques et campagnes", ("Contacts actifs", "Campagnes en cours"), ("Responsable artistique", "Coordinateur", "Chargé de communication"), ("Validation des engagements et campagnes",)),
+    "community_nonprofit": ("Gestion des contacts, documents et budgets associatifs", ("Contacts suivis", "Dépenses enregistrées"), ("Coordinateur", "Responsable programmes", "Trésorier"), ("Validation humaine des dépenses et données sensibles",)),
+    "crafts": ("Gestion des clients, devis et pièces justificatives", ("Demandes clients", "Transactions enregistrées"), ("Artisan", "Responsable atelier", "Comptable"), ("Validation des devis et factures",)),
+}
+
+
+def _extension_custom_blueprint(sector_code: str, recommended_modules: tuple[str, ...]) -> SectorBlueprint:
+    process, kpis, positions, validations = _EXTENDED_CUSTOM_CONTEXT[sector_code]
+    return SectorBlueprint(
+        sector_code=sector_code,
+        features=(process, "Gestion des documents et tâches selon les modules autorisés"),
+        kpis=kpis,
+        positions=("Propriétaire / Directeur", *positions),
+        connectors=("avenqo_api",),
+        permissions=("data:read", *tuple(f"{m}:read" for m in recommended_modules[:3])),
+        human_validations=validations,
+        ai_context=f"{process}. Utiliser uniquement les données autorisées et ne jamais inventer de mesures.",
+        maturity="planned",
+    )
 
 
 def _default_blueprint(sector_code: str, engine_sector: str, recommended_modules: tuple[str, ...]) -> SectorBlueprint:
@@ -204,7 +237,7 @@ def _default_blueprint(sector_code: str, engine_sector: str, recommended_modules
         positions=("Propriétaire / Directeur", "Responsable opérations", "Spécialiste métier", "Comptable"),
         connectors=("avenqo_api", "quickbooks", "stripe"),
         permissions=("data:read", *tuple(f"{m}:read" for m in recommended_modules[:3])),
-        human_validations=("Validation humaine des décisions métier et financières"),
+        human_validations=("Validation humaine des décisions métier et financières",),
         ai_context=f"Configuration générale adaptative ({engine_sector}) sans élévation automatique des permissions.",
         maturity="planned",
     )
@@ -216,6 +249,8 @@ def get_sector_blueprint(sector_code: str) -> SectorBlueprint:
         return _SPECIFIC_BLUEPRINTS[code]
     match = next((s for s in COMPANY_SECTORS if s.code == code), None)
     if match:
+        if code in _EXTENDED_CUSTOM_CONTEXT:
+            return _extension_custom_blueprint(code, match.recommended_modules)
         return _default_blueprint(match.code, match.engine_sector, match.recommended_modules)
     return _default_blueprint("custom", "custom", ("crm", "accounting"))
 

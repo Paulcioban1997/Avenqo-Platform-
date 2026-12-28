@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   Calendar,
@@ -18,7 +18,10 @@ import { validDate, metricText } from "./crm-format";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import type { AppointmentItem } from "./appointment-details-drawer";
+
+interface BookingField { key: string; kind: "integer" | "text"; fr: string; en: string }
 
 interface ClientOption {
   id: string;
@@ -138,8 +141,13 @@ export function NewAppointmentModal({
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [price, setPrice] = useState<number>(0);
   const [notes, setNotes] = useState("");
+  const [bookingTimezone, setBookingTimezone] = useState<string | null>(null);
+  const [bookingFields, setBookingFields] = useState<BookingField[]>([]);
+  const [bookingValues, setBookingValues] = useState<Record<string, string>>({});
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLock = useRef(false);
+  const bookingKey = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflictWarning, setConflictWarning] = useState<string | null>(null);
 
@@ -147,9 +155,35 @@ export function NewAppointmentModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    bookingKey.current = null;
+    setBookingTimezone(null);
+    setBookingFields([]);
+    setBookingValues({});
+    let cancelled = false;
+    void apiFetch("/api/v1/crm/appointments/context", { headers: getAuthHeaders() })
+      .then(async response => {
+        if (!response.ok) return;
+        const data = await response.json() as { fields?: BookingField[]; timezone?: string };
+        if (cancelled || !Array.isArray(data.fields) || !data.timezone) return;
+        const instant = initialAppointment ? validDate(initialAppointment.start_time) : new Date();
+        if (!instant) return;
+        const parts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: data.timezone, year: "numeric", month: "2-digit", day: "2-digit",
+          hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        }).formatToParts(instant);
+        const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === type)?.value ?? "";
+        setStartDate(`${part("year")}-${part("month")}-${part("day")}`);
+        if (initialAppointment) setStartTime(`${part("hour")}:${part("minute")}`);
+        setBookingTimezone(data.timezone);
+        setBookingFields(data.fields);
+        const existing = initialAppointment?.industry_data ?? {};
+        setBookingValues(Object.fromEntries(data.fields.map(field => [field.key, String(existing[field.key] ?? "")])));
+      }).catch(() => { /* Do not submit using an unverified browser timezone. */ });
     fetchDropdownData();
 
     if (initialAppointment) {
+      setIsCreatingClient(false);
+      setIsCreatingService(false);
       setClientId(initialAppointment.client_id || "");
       setServiceId(initialAppointment.service_id || "");
       setEmployeeId(initialAppointment.employee_id || "");
@@ -163,7 +197,7 @@ export function NewAppointmentModal({
         setStartDate("");
         setStartTime("");
         setError(t.crm.modal.dateRequired);
-        return;
+        return () => { cancelled = true; };
       }
       const yyyy = dt.getFullYear();
       const mm = String(dt.getMonth() + 1).padStart(2, "0");
@@ -194,6 +228,7 @@ export function NewAppointmentModal({
     }
     setError(null);
     setConflictWarning(null);
+    return () => { cancelled = true; };
   }, [isOpen, initialAppointment]);
 
   const fetchDropdownData = async () => {
@@ -253,7 +288,7 @@ export function NewAppointmentModal({
           duration_minutes: Number(newServiceDuration) || 60,
           price: Number(newServicePrice) || 0,
           currency: "CAD",
-          category: "retail",
+          category: null,
         }),
       });
       if (res.ok) {
@@ -305,6 +340,7 @@ export function NewAppointmentModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLock.current || !bookingTimezone) return;
     setError(null);
     setConflictWarning(null);
 
@@ -328,6 +364,7 @@ export function NewAppointmentModal({
       return;
     }
 
+    submitLock.current = true;
     setIsSubmitting(true);
     try {
       const headers: HeadersInit = {
@@ -379,26 +416,28 @@ export function NewAppointmentModal({
         return;
       }
 
-      const submittedStart = new Date(`${startDate}T${startTime}:00`);
-      if (!Number.isFinite(submittedStart.getTime()) || !Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+      // The server resolves offset-less wall time in the verified company timezone.
+      // This also allows it to reject ambiguous/nonexistent DST times.
+      const startIso = `${startDate}T${startTime}:00`;
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/.test(startIso) || !Number.isFinite(durationMinutes) || durationMinutes <= 0) {
         setError(t.crm.modal.dateRequired);
         return;
       }
-      const startIso = submittedStart.toISOString();
-      const endDt = new Date(new Date(startIso).getTime() + durationMinutes * 60000);
-      const endIso = endDt.toISOString();
 
       const payload = {
-        client_id: finalClientId,
+        ...(initialAppointment ? {} : { client_id: finalClientId }),
         service_id: serviceId || null,
         employee_id: employeeId || null,
         title: title || "Rendez-vous CRM",
         start_time: startIso,
-        end_time: endIso,
         duration_minutes: durationMinutes,
         price,
         notes: notes || null,
-        industry_data: {},
+        industry_data: Object.fromEntries(bookingFields.flatMap(field => {
+          const value = bookingValues[field.key]?.trim();
+          return value ? [[field.key, field.kind === "integer" ? Number(value) : value]] : [];
+        })),
+        ...(initialAppointment ? {} : { idempotency_key: bookingKey.current ?? (bookingKey.current = crypto.randomUUID()) }),
       };
 
       let url = "/api/v1/crm/appointments";
@@ -430,6 +469,7 @@ export function NewAppointmentModal({
     } catch (err: any) {
       setError(err.message || "Une erreur est survenue.");
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -677,6 +717,7 @@ export function NewAppointmentModal({
               <span>2. {locale.startsWith("fr") ? "Date & Créneau horaire" : "Date & Time Slot"}</span>
             </h3>
 
+            <p className="text-xs text-slate-500">{bookingTimezone ?? t.common.insufficientData}</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 block">
@@ -684,6 +725,7 @@ export function NewAppointmentModal({
                 </label>
                 <input
                   type="date"
+                  disabled={!bookingTimezone}
                   required
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
@@ -696,6 +738,7 @@ export function NewAppointmentModal({
                 </label>
                 <input
                   type="time"
+                  disabled={!bookingTimezone}
                   required
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
@@ -731,6 +774,24 @@ export function NewAppointmentModal({
             </div>
           </div>
 
+          {bookingFields.length > 0 && (
+            <div className="grid gap-3 rounded-xl border border-cyan-500/20 p-4 sm:grid-cols-2">
+              {bookingFields.map(field => (
+                <label key={field.key} className="space-y-1 text-xs font-semibold">
+                  <span>{globalV3Text(locale, field.fr, field.en)}</span>
+                  <input type={field.kind === "integer" ? "number" : "text"}
+                    min={field.kind === "integer" ? 1 : undefined}
+                    max={field.kind === "integer" ? 1000 : undefined}
+                    step={field.kind === "integer" ? 1 : undefined}
+                    maxLength={field.kind === "text" ? 160 : undefined}
+                    value={bookingValues[field.key] ?? ""}
+                    onChange={event => setBookingValues(current => ({...current, [field.key]: event.target.value}))}
+                    className="block w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 dark:border-white/10" />
+                </label>
+              ))}
+            </div>
+          )}
+
           {/* SECTION 3: COORDONNÉES CLIENT */}
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
             <div className="flex items-center justify-between">
@@ -740,6 +801,7 @@ export function NewAppointmentModal({
               </h3>
               <button
                 type="button"
+                disabled={Boolean(initialAppointment)}
                 onClick={() => setIsCreatingClient(!isCreatingClient)}
                 className="text-xs text-[#0076FF] hover:underline flex items-center gap-1 font-semibold"
               >
@@ -796,6 +858,7 @@ export function NewAppointmentModal({
             ) : (
               <select
                 value={clientId}
+                disabled={Boolean(initialAppointment)}
                 onChange={(e) => setClientId(e.target.value)}
                 required
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-[#0076FF]"
@@ -866,7 +929,7 @@ export function NewAppointmentModal({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || requiresReconnect}
+                disabled={isSubmitting || requiresReconnect || !bookingTimezone}
                 className={`px-5 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-sm ${
                   requiresReconnect
                     ? "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed"

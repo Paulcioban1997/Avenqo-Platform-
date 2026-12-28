@@ -49,13 +49,13 @@ export function MediaView() {
     setLoading(true);
     setError(null);
     try {
-      const active = await isAnyModuleActive(["media", "marketing"]);
+      const active = await isAnyModuleActive(["media"]);
       if (!active) {
         setMediaEntitled(false);
         return;
       }
       setMediaEntitled(true);
-      const res = await apiFetch("/api/v1/media/generations");
+      const res = await apiFetch("/api/v1/media/generations?module=media");
       if (!res.ok) {
         const j = await res.json().catch(() => null);
         throw new Error(j?.detail?.detail || j?.detail || `HTTP ${res.status}`);
@@ -82,7 +82,7 @@ export function MediaView() {
     setGenerating(true);
     setError(null);
     try {
-      const res = await apiFetch("/api/v1/media/generations", {
+      const res = await apiFetch("/api/v1/media/generations?module=media", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt.trim(), kind, period: "all" }),
@@ -123,12 +123,12 @@ export function MediaView() {
         <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center dark:border-cyan-400/20 dark:bg-[#07152a]">
           <Sparkles className="mx-auto h-10 w-10 text-cyan-400" />
           <h1 className="mt-4 text-2xl font-extrabold text-slate-900 dark:text-white">
-            {isFr ? "Module Médias non activé" : "Media module not active"}
+            {isFr ? "Module Création de contenu non activé" : "Content creation module not active"}
           </h1>
           <p className="mx-auto mt-2 max-w-xl text-sm text-slate-500 dark:text-slate-300">
             {isFr
-              ? "Activez le module Médias ou Marketing dans vos modules pour créer et organiser vos textes marketing basés sur vos données autorisées."
-              : "Activate the Media or Marketing module to create and organize marketing copy grounded in your authorized data."}
+              ? "Activez le module Création de contenu pour créer et organiser vos textes professionnels."
+              : "Activate Content creation to create and organize professional copy."}
           </p>
           <Link
             href="/workspace/modules"
@@ -147,10 +147,10 @@ export function MediaView() {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
             <Sparkles size={13} />
-            {isFr ? "Studio Médias" : "Media Studio"}
+            {isFr ? "Studio de création" : "Content studio"}
           </span>
           <h1 className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
-            {isFr ? "Médias & Contenus" : "Media & Content"}
+            {isFr ? "Création de contenu" : "Content creation"}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-300">
             {isFr

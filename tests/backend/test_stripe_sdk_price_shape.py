@@ -124,3 +124,97 @@ def test_legacy_price_ids_can_be_loaded_from_environment(monkeypatch):
 def test_invalid_legacy_mapping_is_rejected():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, environment="development", stripe_legacy_plan_prices={"price_unknown": "enterprise"})
+
+
+def test_card_first_setup_has_no_subscription_or_payment_intent(monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.services.stripe_gateway import StripeGateway
+    import stripe
+
+    gateway = StripeGateway("sk_test_fixture")
+    monkeypatch.setattr(gateway, "_require_monthly_price", lambda _: {
+        "livemode": False, "recurring": {"interval": "month"}, "currency": "cad",
+    })
+    requests = []
+    def create(*, params, options):
+        requests.append((params, options))
+        return SimpleNamespace(livemode=False, url="https://checkout.stripe.test/setup")
+    client = SimpleNamespace(v1=SimpleNamespace(
+        checkout=SimpleNamespace(sessions=SimpleNamespace(create=create)),
+    ))
+    monkeypatch.setattr(stripe, "StripeClient", lambda key: client)
+    assert gateway.create_card_first_setup(
+        "cus_fixture", "price_fixture", "company-fixture", "https://example.com/success",
+        "https://example.com/cancel", idempotency_key="setup-fixture", interval="month",
+    ) == "https://checkout.stripe.test/setup"
+    request, options = requests[0]
+    assert options == {"idempotency_key": "setup-fixture"}
+    assert request["mode"] == "setup"
+    assert request["currency"] == "cad"
+    assert "payment_method_types" not in request
+    assert request["setup_intent_data"]["metadata"]["avenqo_company_id"] == "company-fixture"
+    assert "subscription_data" not in request
+    assert "payment_intent_data" not in request
+    assert "line_items" not in request
+
+
+def test_card_first_subscription_is_nonrenewing_in_initial_request(monkeypatch):
+    from backend.app.services.stripe_gateway import StripeGateway
+    import stripe
+
+    gateway = StripeGateway("sk_test_fixture")
+    monkeypatch.setattr(gateway, "_require_monthly_price", lambda _: {
+        "livemode": False, "recurring": {"interval": "month"}, "currency": "cad",
+    })
+    from types import SimpleNamespace
+    def retrieve(setup_intent_id):
+        assert setup_intent_id == "seti_fixture"
+        return {
+            "livemode": False, "status": "succeeded", "customer": "cus_fixture",
+            "payment_method": "pm_fixture", "metadata": {
+                "avenqo_company_id": "company-fixture", "avenqo_card_first": "1",
+                "avenqo_price_id": "price_fixture",
+            },
+        }
+    requests = []
+    def create(*, params, options):
+        requests.append((params, options))
+        return {"livemode": False, "cancel_at_period_end": True}
+    client = SimpleNamespace(v1=SimpleNamespace(
+        setup_intents=SimpleNamespace(retrieve=retrieve),
+        subscriptions=SimpleNamespace(create=create),
+    ))
+    monkeypatch.setattr(stripe, "StripeClient", lambda key: client)
+    gateway.create_cancelled_by_default_trial(
+        "cus_fixture", "price_fixture", "company-fixture", "seti_fixture",
+        idempotency_key="trial-fixture", interval="month",
+    )
+    params, options = requests[0]
+    assert params["trial_period_days"] == 7
+    assert params["cancel_at_period_end"] is True
+    assert params["default_payment_method"] == "pm_fixture"
+    assert options == {"idempotency_key": "trial-fixture"}
+
+
+@pytest.mark.parametrize("operation", ["setup", "trial"])
+def test_card_first_live_rejected_before_stripe_call(monkeypatch, operation):
+    from backend.app.services.stripe_gateway import StripeGateway, StripeGatewayError
+    import stripe
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Stripe must not be called in LIVE mode")
+    monkeypatch.setattr(stripe, "StripeClient", unexpected)
+    gateway = StripeGateway("_".join(("sk", "live", "fixture")))
+    monkeypatch.setattr(gateway, "_require_monthly_price", unexpected)
+    with pytest.raises(StripeGatewayError, match="requires Stripe Test"):
+        if operation == "setup":
+            gateway.create_card_first_setup(
+                "cus_fixture", "price_fixture", "company-fixture",
+                "https://example.com/success", "https://example.com/cancel",
+                idempotency_key="setup-fixture", interval="month",
+            )
+        else:
+            gateway.create_cancelled_by_default_trial(
+                "cus_fixture", "price_fixture", "company-fixture", "seti_fixture",
+                idempotency_key="trial-fixture", interval="month",
+            )

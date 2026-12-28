@@ -197,7 +197,7 @@ export function MarketingView() {
     setGenerationError("");
     setGeneratedCampaign(null);
     try {
-      const response = await apiFetch("/api/v1/media/generations", {
+      const response = await apiFetch("/api/v1/media/generations?module=marketing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: campaignPrompt, kind: "marketing_text", period, ...(period === "custom" ? { date_from: dateFrom, date_to: dateTo } : {}) }),

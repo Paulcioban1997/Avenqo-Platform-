@@ -94,7 +94,7 @@ def _make_company(db, sector_code: str, name: str):
 def test_sector_template_engine_covers_key_sectors_without_duplication():
     templates = list_sector_templates()
     codes = {t["sector_code"] for t in templates}
-    assert len(templates) == 30
+    assert len(templates) == 54
     for code in ("transport", "pharmacy", "retail", "construction"):
         assert code in codes
         tpl = get_sector_template(code)

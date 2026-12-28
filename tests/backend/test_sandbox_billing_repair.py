@@ -1,15 +1,16 @@
 """Sandbox Stripe recovery and pilot contract acceptance. Production gates stay closed."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.config.settings import get_settings
+from backend.app.config.settings import Settings, get_settings
 from backend.app.models.base import Base, CompanyStatus, UserRole
 from backend.app.models.billing import BillingAccount, BillingInvoice
+from backend.app.models.billing_addon import BillingAddon
 from backend.app.models.company import Company
 from backend.app.models.company_contract import CompanyContract
 from backend.app.models.platform_notification import PlatformNotification
@@ -36,8 +37,11 @@ class _Settings:
         self.legal_signing_enabled = False
         self.provider_contracts_published = False
         self.artifact_root = values.get("artifact_root", ".")
+        self.stripe_addon_prices = values.get("stripe_addon_prices", {})
 
-    def stripe_price_id(self, plan_code: str, currency: str) -> str:
+    stripe_addon_code = Settings.stripe_addon_code
+
+    def stripe_price_id(self, plan_code: str, currency: str, interval: str = "month") -> str:
         return "price_professional_existing"
 
 
@@ -311,7 +315,7 @@ def test_sandbox_checkout_uses_the_existing_price_after_pilot_saas_acceptance(db
         def create_customer(self, email: str, name: str, company_id: str) -> str:
             return "cus_checkout_test"
 
-        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None, trial_days=7):
+        def create_checkout(self, customer_id, price_id, company_id, success_url, cancel_url, *, idempotency_key=None, trial_days=7, interval="month"):
             assert customer_id == "cus_checkout_test"
             assert price_id == "price_professional_existing"
             assert "checkout=success" in success_url
@@ -386,7 +390,7 @@ def test_sandbox_trial_is_offered_only_once_per_company(db_session):
 
         def create_checkout(
             self, customer_id, price_id, company_id, success_url, cancel_url,
-            *, idempotency_key=None, trial_days=7,
+            *, idempotency_key=None, trial_days=7, interval="month",
         ):
             self.trial_days.append(trial_days)
             return "https://checkout.stripe.test/session"
@@ -532,6 +536,26 @@ def test_cancel_requires_linked_stripe_subscription(db_session):
     service = BillingService(db_session, object(), _Settings(), None, None)
     with pytest.raises(BillingOperationError):
         service.cancel(company.id)
+    assert account.cancel_at_period_end is False
+    account.cancel_at_period_end = True
+    db_session.commit()
+    with pytest.raises(BillingOperationError):
+        service.reactivate(company.id)
+    assert account.cancel_at_period_end is True
+
+
+def test_genuine_local_trial_can_cancel_and_reactivate_without_stripe(db_session):
+    company = _company(db_session)
+    now = datetime.now(timezone.utc)
+    account = BillingAccount(
+        company_id=company.id, plan_code="base", status="trialing",
+        trial_started_at=now, current_period_end=now + timedelta(days=7),
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    assert service.cancel(company.id).cancel_at_period_end is True
+    assert service.reactivate(company.id).cancel_at_period_end is False
 
 
 def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_session, monkeypatch):
@@ -563,7 +587,9 @@ def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_
                                 {
                                     "price": {"id": "price_professional_existing"},
                                     "current_period_end": 1_900_000_000,
-                                }
+                                },
+                                {"price": {"id": "price_extra_site_test"}, "quantity": 2},
+                                {"price": {"id": "price_unknown_test"}, "quantity": 10},
                             ]
                         },
                     }
@@ -572,6 +598,7 @@ def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_
 
     settings = _Settings()
     settings.stripe_webhook_secret = "whsec_test"
+    settings.stripe_addon_prices = {"extra_site": {"month": "price_extra_site_test"}}
     settings.stripe_price_professional = "price_professional_existing"
     settings.stripe_price_demo = "price_base_existing"
     settings.stripe_price_base = "price_base_existing"
@@ -595,6 +622,10 @@ def test_payment_success_webhook_links_subscription_and_replay_is_idempotent(db_
     assert reloaded.stripe_subscription_id == "sub_paid"
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
+    rows = list(db_session.scalars(select(BillingAddon).where(BillingAddon.company_id == company.id)))
+    assert len(rows) == 1
+    assert (rows[0].addon_code, rows[0].quantity, rows[0].status) == ("extra_site", 2, "active")
+
 
 
 def test_webhook_invoice_cross_tenant_is_rejected(db_session):
@@ -941,3 +972,253 @@ def test_non_credit_charge_refund_modern_invoice_pricing_and_stale_canceled_upda
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
     assert reloaded.company.subscription_plan == "professional"
+
+
+@pytest.mark.parametrize("remote_id", [None, "sub_other", "sub_card_trial"])
+def test_zero_due_checkout_never_invents_paid_subscription(db_session, remote_id):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="inactive",
+        stripe_customer_id="cus_card_trial",
+    )
+    db_session.add(account)
+    db_session.commit()
+
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            assert customer_id == "cus_card_trial"
+            if remote_id is None:
+                return None
+            return {"id": remote_id, "status": "trialing", "trial_start": 1798400000,
+                    "current_period_end": 1799004800, "items": {"data": []}}
+
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    service._sync_subscription_checkout({
+        "payment_status": "no_payment_required", "customer": "cus_card_trial",
+        "subscription": "sub_card_trial", "metadata": {"avenqo_company_id": str(company.id)},
+    })
+    if remote_id == "sub_card_trial":
+        assert account.stripe_subscription_id == remote_id
+        assert account.status == "trialing"
+        assert account.trial_started_at is not None
+    else:
+        assert account.stripe_subscription_id is None
+        assert account.status == "inactive"
+    assert account.first_payment_confirmed_at is None
+
+
+def test_annual_checkout_forwards_interval_to_gateway(db_session):
+    company = _company(db_session)
+
+    class Provider:
+        def find_customer_by_company(self, company_id):
+            return None
+
+        def get_active_subscription(self, customer_id):
+            return None
+
+        def create_customer(self, email, name, company_id):
+            return "cus_annual_interval"
+
+        def create_checkout(self, *args, **kwargs):
+            assert kwargs["interval"] == "year"
+            assert kwargs["trial_days"] == 7
+            return "https://checkout.stripe.test/annual"
+
+    assert BillingService(db_session, Provider(), _Settings(), None, None).create_checkout(
+        company, "professional", interval="year",
+    ) == "https://checkout.stripe.test/annual"
+
+
+@pytest.mark.parametrize("with_card", [False, True])
+def test_card_first_trial_requires_test_payment_method_and_never_resets(db_session, with_card):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    trial = {
+        "id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
+        "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
+        "default_payment_method": "pm_example" if with_card else None,
+        "cancel_at_period_end": True,
+        "items": {"data": [{"price": {"id": "price_professional_existing"}}]},
+    }
+    assert service._apply_remote_subscription(account, trial) is with_card
+    if not with_card:
+        assert account.status == "pending_card" and account.trial_started_at is None
+        return
+    assert account.status == "trialing"
+    assert account.trial_cutoff_exclusive_at == datetime.fromtimestamp(trial["trial_end"], timezone.utc)
+    assert account.first_payment_confirmed_at is None
+    start = account.trial_started_at
+    assert service._apply_remote_subscription(account, trial)
+    assert account.trial_started_at == start
+
+
+def test_card_first_never_accepts_live_or_active_without_trial(db_session):
+    company = _company(db_session)
+    account = BillingAccount(company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"})
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    event = {"id": "sub_card_first", "customer": "cus_card_first", "livemode": True,
+        "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
+        "default_payment_method": "pm_example"}
+    assert not service._apply_remote_subscription(account, event)
+    assert not service._apply_remote_subscription(account, {**event, "livemode": False, "status": "active"})
+    assert account.status == "pending_card" and account.trial_started_at is None
+
+
+def test_card_first_setup_never_creates_subscription_checkout(db_session):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            return None
+        def create_card_first_setup(self, *args, **kwargs):
+            assert args[:3] == ("cus_card_first", "price_professional_existing", str(company.id))
+            return "https://checkout.stripe.test/setup"
+        def create_checkout(self, *args, **kwargs):
+            pytest.fail("Card-first must use setup mode, not subscription Checkout")
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    from backend.app.schemas.billing import CheckoutConsents, CHECKOUT_CONSENT_REVISION
+    from backend.app.models.audit_log import AuditLogEntry
+    owner = _owner(db_session, company)
+    with pytest.raises(BillingOperationError, match="Explicit checkout consents"):
+        service.create_checkout(company, "professional")
+    accepted = CheckoutConsents(
+        revision=CHECKOUT_CONSENT_REVISION, terms=True, privacy=True,
+        trial=True, payment_authority=True,
+    )
+    assert service.create_checkout(company, "professional", consents=accepted, actor_user_id=owner.id) == "https://checkout.stripe.test/setup"
+    evidence = db_session.scalar(select(AuditLogEntry).where(
+        AuditLogEntry.company_id == company.id,
+        AuditLogEntry.action == "billing.checkout_consents_recorded",
+    ))
+    assert evidence is not None and evidence.actor_user_id == owner.id
+    assert evidence.safe_metadata["revision"] == CHECKOUT_CONSENT_REVISION
+    assert evidence.safe_metadata["marketing_email"] is False
+    assert evidence.safe_metadata["marketing_sms"] is False
+    assert evidence.created_at is not None
+    assert account.trial_started_at is None
+
+
+def test_card_first_setup_webhook_starts_nonrenewing_trial_once(db_session, monkeypatch):
+    import time
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    created = []
+    renewed = []
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            return None
+        def reactivate_subscription(self, subscription_id):
+            renewed.append(subscription_id)
+        def create_cancelled_by_default_trial(self, *args, **kwargs):
+            created.append(kwargs["idempotency_key"])
+            start = int(time.time())
+            return {"id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
+                    "status": "trialing", "trial_start": start, "trial_end": start + 7 * 86400,
+                    "cancel_at_period_end": True, "default_payment_method": "pm_example",
+                    "items": {"data": [{"price": {"id": "price_professional_existing"}}]}}
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    monkeypatch.setattr(service, "_record_subscription_notification", lambda **kwargs: None)
+    checkout = {"mode": "setup", "status": "complete", "payment_status": "no_payment_required",
+                "livemode": False, "setup_intent": "seti_example", "customer": "cus_card_first",
+                "_avenqo_event_created": int(time.time()),
+                "metadata": {"avenqo_card_first": "1", "avenqo_company_id": str(company.id),
+                             "avenqo_price_id": "price_professional_existing"}}
+    service._sync_card_first_setup(checkout)
+    assert account.status == "trialing"
+    assert account.cancel_at_period_end is True
+    assert account.first_payment_confirmed_at is None
+    service._sync_card_first_setup(checkout)
+    assert created == [f"card_first_trial_{company.id}"]
+    assert renewed == []
+    # Only the existing explicit, audited continuation action enables renewal.
+    service.reactivate(company.id)
+    assert renewed == ["sub_card_first"]
+    assert account.cancel_at_period_end is False
+    service.reactivate(company.id)
+    assert renewed == ["sub_card_first"]
+
+
+def test_card_first_rejects_automatic_renewal(db_session):
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    service = BillingService(db_session, object(), _Settings(), None, None)
+    trial = {"id": "sub_card_first", "customer": "cus_card_first", "livemode": False,
+             "status": "trialing", "trial_start": 1798400000, "trial_end": 1799004800,
+             "default_payment_method": "pm_example", "cancel_at_period_end": False,
+             "items": {"data": [{"price": {"id": "price_professional_existing"}}]}}
+    assert not service._apply_remote_subscription(account, trial)
+    assert account.trial_started_at is None
+
+
+@pytest.mark.parametrize("change", ["live", "wrong_customer", "wrong_price", "expired"])
+def test_card_first_setup_rejects_untrusted_or_stale_events(db_session, change):
+    import time
+    company = _company(db_session)
+    account = BillingAccount(
+        company_id=company.id, plan_code="professional", status="pending_card",
+        stripe_customer_id="cus_card_first", trial_notifications_json={"card_first_signup": True, "card_first_interval": "month"},
+    )
+    db_session.add(account)
+    db_session.commit()
+    class Provider:
+        def get_active_subscription(self, customer_id):
+            return None
+        def create_cancelled_by_default_trial(self, *args, **kwargs):
+            pytest.fail("Invalid event must not create a subscription")
+    checkout = {"mode": "setup", "status": "complete", "payment_status": "no_payment_required",
+                "livemode": False, "setup_intent": "seti_example", "customer": "cus_card_first",
+                "_avenqo_event_created": int(time.time()),
+                "metadata": {"avenqo_card_first": "1", "avenqo_company_id": str(company.id),
+                             "avenqo_price_id": "price_professional_existing"}}
+    if change == "live":
+        checkout["livemode"] = True
+    elif change == "wrong_customer":
+        checkout["customer"] = "cus_other"
+    elif change == "wrong_price":
+        checkout["metadata"]["avenqo_price_id"] = "price_other"
+    else:
+        checkout["_avenqo_event_created"] -= 24 * 3600
+    service = BillingService(db_session, Provider(), _Settings(), None, None)
+    with pytest.raises(BillingOperationError):
+        service._sync_card_first_setup(checkout)
+    assert account.trial_started_at is None
+
+
+@pytest.mark.parametrize("field", ["terms", "privacy", "trial", "payment_authority"])
+def test_checkout_consent_requires_each_explicit_boolean(field):
+    from pydantic import ValidationError
+    from backend.app.schemas.billing import CheckoutConsents, CHECKOUT_CONSENT_REVISION
+    values = dict(revision=CHECKOUT_CONSENT_REVISION, terms=True, privacy=True,
+                  trial=True, payment_authority=True)
+    for invalid in (False, "true", None):
+        with pytest.raises(ValidationError):
+            CheckoutConsents.model_validate({**values, field: invalid})
+    with pytest.raises(ValidationError):
+        CheckoutConsents.model_validate({key: value for key, value in values.items() if key != field})
+    with pytest.raises(ValidationError):
+        CheckoutConsents.model_validate({**values, "revision": "old"})

@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from shared.company_sectors import COMPANY_SECTORS  # noqa: E402
+from shared.company_sector_extensions import EXTENDED_SECTORS, extension_labels  # noqa: E402
 from shared.company_subsectors import subsectors_for  # noqa: E402
 
 LOCALES = [entry["code"] for entry in json.loads((ROOT / "shared/locales/canonical_locales.json").read_text(encoding="utf-8"))]
@@ -92,15 +93,21 @@ def build() -> dict:
     if missing:
         raise SystemExit(f"Missing locales: {missing}")
     sectors = []
+    extensions = {code: (en, fr) for code, en, fr, _engine, _modules, _subs in EXTENDED_SECTORS}
     for sector in COMPANY_SECTORS:
-        labels = {locale: voice[locale]["industries"][sector.code]["name"] for locale in LOCALES}
+        if sector.code in extensions:
+            translated = extension_labels(sector.code)
+            labels = {locale: translated[locale] for locale in LOCALES}
+        else:
+            labels = {locale: voice[locale]["industries"][sector.code]["name"] for locale in LOCALES}
+        voice_entry = voice["en"]["industries"].get(sector.code, {})
         nested = []
         for item in subsectors_for(sector.code):
             nested.append({
                 "code": item.code,
                 "sector_code": item.sector_code,
                 "labels": {
-                    locale: item.labels.get(locale) or item.labels.get(locale.split("-")[0]) or item.labels["en"]
+                    locale: item.labels[locale] if sector.code in extensions else (item.labels.get(locale) or item.labels.get(locale.split("-")[0]) or item.labels["en"])
                     for locale in LOCALES
                 },
             })
@@ -109,8 +116,8 @@ def build() -> dict:
         sectors.append({
             "code": sector.code,
             "engine_sector": sector.engine_sector,
-            "icon": voice["en"]["industries"][sector.code].get("icon", ""),
-            "category": voice["en"]["industries"][sector.code].get("category", "other"),
+            "icon": voice_entry.get("icon", ""),
+            "category": voice_entry.get("category", "other"),
             "recommended_modules": list(sector.recommended_modules),
             "labels": labels,
             "subsectors": nested,
@@ -159,3 +166,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

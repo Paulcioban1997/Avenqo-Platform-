@@ -1,3 +1,4 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -131,7 +132,7 @@ class AdminCompanyDetailPage extends StatelessWidget {
                   children: [
                     _DetailRow(
                       label: agentStrings.availableCount,
-                      value: '${detail?['active_module_count'] ?? 0} / ${detail?['module_limit'] ?? '∞'} (${detail?['remaining_module_slots'] ?? '∞'})',
+                      value: '${detail?['active_module_count'] ?? 0} / ${detail?['module_limit'] ?? commercialModuleKeys.length} (${detail?['remaining_module_slots'] ?? (commercialModuleKeys.length - ((detail?['active_module_count'] as int?) ?? 0)).clamp(0, commercialModuleKeys.length)})',
                     ),
                     Divider(height: 24, color: colors.line),
                     _DetailRow(

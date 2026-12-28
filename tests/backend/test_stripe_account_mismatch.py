@@ -345,6 +345,7 @@ def test_concurrent_checkout_on_new_company_uses_idempotency_and_locks(db_sessio
             timezone="America/Toronto",
             industry="Technology",
             subscription_plan="base",
+            currency_code="CAD",
             status=CompanyStatus.ACTIVE,
         )
         init_session.add(company)
@@ -354,9 +355,13 @@ def test_concurrent_checkout_on_new_company_uses_idempotency_and_locks(db_sessio
     mock_provider.create_customer.return_value = "cus_concurrent_123"
     mock_provider.get_active_subscription.return_value = None
     mock_provider.create_checkout.return_value = "https://checkout.stripe.com/c/pay/cs_concurrent_session"
+    # Model a real, catalog-matching provider price rather than an untyped MagicMock.
+    mock_provider.retrieve_price.return_value = {"unit_amount": 3999, "currency": "cad", "interval": "month"}
 
     settings = MagicMock()
     settings.frontend_url = "https://avenqo.ca"
+    settings.stripe_price_id.return_value = "fixture-price-base-cad"
+    settings.environment = "test"
 
     results = []
     errors = []

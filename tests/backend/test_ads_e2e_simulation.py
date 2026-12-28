@@ -203,7 +203,7 @@ async def test_e2e_ads_simulation(mock_settings, test_identity):
     ctx = ToolExecutionContext(
         tenant=TenantContext(company_id=test_identity.company_id, user_id=test_identity.user_id),
         user_id=test_identity.user_id,
-        permissions=frozenset(["ai:use", "data:read"]),
+        permissions=frozenset(["ai:use", "marketing:read"]),
         request_id="req-e2e-ads",
     )
     with patch.object(ModuleEntitlementService, "can_use_module", return_value=True), \

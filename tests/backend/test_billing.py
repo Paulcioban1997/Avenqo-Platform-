@@ -122,6 +122,7 @@ class FakeStripeProvider:
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str:
         return f"https://checkout.stripe.test/{price_id}"
 

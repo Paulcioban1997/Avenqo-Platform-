@@ -494,6 +494,8 @@ class Settings(BaseSettings):
     ai_quota_limits: dict[str, dict[str, int]] = Field(default_factory=dict, alias="AI_QUOTA_LIMITS")
     # Essai gratuit de 7 jours (configurable, sans affecter les clients existants).
     trial_duration_days: int = Field(default=7, ge=1, le=30, alias="TRIAL_DURATION_DAYS")
+    # Isolated opt-in candidate; never enable in LIVE or change existing tenants.
+    sandbox_card_first_signup_enabled: bool = Field(default=False, alias="SANDBOX_CARD_FIRST_SIGNUP_ENABLED")
     trial_ai_credits_base: int = Field(default=1500, ge=0, le=50000, alias="TRIAL_AI_CREDITS_BASE")
     trial_ai_credits_professional: int = Field(default=5000, ge=0, le=100000, alias="TRIAL_AI_CREDITS_PROFESSIONAL")
     # Politique de fraîcheur des modèles/prédictions (Phase 31.1) : défaut TECHNIQUE
@@ -782,6 +784,13 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_auth(self) -> "Settings":
         env = self.environment.lower()
+        if self.sandbox_card_first_signup_enabled and (
+            env != "sandbox"
+            or not (self.stripe_secret_key or "").startswith("sk_test_")
+            or not (self.stripe_webhook_secret or "").strip()
+            or self.trial_duration_days != 7
+        ):
+            raise ValueError("Card-first signup requires Sandbox, Stripe Test, a webhook secret and seven trial days")
         if env in {"production", "prod"}:
             missing: list[str] = []
             if not self.database_url.strip() or self.database_url == "sqlite:///./var/avenqo.db":

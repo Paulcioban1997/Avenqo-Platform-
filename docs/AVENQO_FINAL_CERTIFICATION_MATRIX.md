@@ -27,3 +27,24 @@ FULL GREEN: **non déclaré** (CrowdStrike externe payant, Stripe Test catalog c
 | Authentification & E2E Sandbox (`Produits_Ero`) | **NOT RUN** | `TEST_USER_EMAIL` / `TEST_USER_PW` absents de cette VM ; aucun mot de passe réinitialisé. PR #252 pas encore déployée sur `sandbox.avenqo.ca`. |
 | `sandbox.avenqo.ca` | **NOT THIS CANDIDATE** | API `https://avenqo-platform-sandbox.up.railway.app/api/v1/health` sert `fcf547c15ab6cbf7ab4c6bf6748233cf4cd5eb41` ; Frontend sur **Render** (`x-render-origin-server: Render`). |
 | `avenqo.ca` (Production) | **NO-GO** | API `https://api.avenqo.ca/api/v1/health` sert `50f74479145cdd537c370baf0614d5f205112e4b`. Aucun changement Production sans GO explicite après certification Sandbox. |
+
+
+## Addendum 2026-12-27 — phase 9.2E
+
+Les résultats historiques ci-dessus sont conservés; ils ne constituent pas la certification du nouveau candidat. Voir [matrice de reprise 9.2E](certification/AVQ_CERT_001_PHASE92E_RECOVERY_20261227.md) pour les contrôles identifiés avec SHA et preuves. CI baseline Sandbox #322 PASS, déploiements Sandbox cohérents, test de charge contrôlé NOT_RUN, CrowdStrike BLOCKED, xAI inférence BLOCKED d'après la PR #322, parcours Stripe Test intégral NOT_RUN, aucun GO Production. Le nouveau candidat carte-first est désactivé par défaut et doit être certifié avant activation.
+
+### Master commercial extension — evidence scope
+
+| Criterion | Local evidence | Hosted certification |
+|---|---|---|
+| Base/Professional/Enterprise module caps, current downgrade and verified add-on removal, legacy preservation | Targeted backend regression suite: 58 passed | NOT_RUN on new candidate |
+| Concurrent module activation on PostgreSQL | Permanent localhost-only integration test added; CI execution required | NOT_RUN |
+| Ten commercial module identifiers and labels for 44 locales | Vitest checks every locale/key; not a linguistic validation of all copy | NOT_RUN |
+| Pricing comparison, plan selection and About page | TypeScript passed; targeted Web suite 12 passed | NOT_RUN |
+| Stripe TEST / native wallets / 44-language commercial UX / all roles and Flutter | Full end-to-end certification still required | NOT_RUN |
+
+CrowdStrike remains externally deferred; all other security controls retained. No Production GO or Stripe LIVE transaction.
+
+### Final commercial presentation correction
+
+Local evidence only: TypeScript PASS; Voice 21/21 PASS; Web 982/983 on initial complete run, isolated rerun of the one Dashboard failure PASS. Catalog counts also tested for future expansion. Flutter SDK unavailable in this workspace; native test and compile evidence must come from CI. New FR/EN commercial descriptions and 44-locale names do not establish full translation certification. No new hosted evidence, no Stripe LIVE and no Production GO. Certification remains dependent on the exact final SHA and all seven real Sandbox functional validations.

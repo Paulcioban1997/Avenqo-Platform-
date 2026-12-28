@@ -3,62 +3,40 @@ import { NextRequest, NextResponse } from "next/server";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { name, email, company, phone, need, message } = body;
-
-    if (!name || !email || !message) {
-      return NextResponse.json(
-        { detail: "Le nom, l'email et le message sont requis." },
-        { status: 400 }
-      );
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ detail: "Invalid request." }, { status: 400 });
+    }
+    const { name, email, company, phone, need, message, billingPeriod } = body;
+    const validText = (value: unknown, max: number) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+    if (!validText(name, 200) || !validText(email, 254) || !validText(message, 5000) ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        [company, phone, need].some(value => value != null && (typeof value !== "string" || value.length > 300)) ||
+        (billingPeriod != null && billingPeriod !== "month" && billingPeriod !== "year")) {
+      return NextResponse.json({ detail: "Invalid contact information." }, { status: 400 });
     }
 
-    // Basic email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json(
-        { detail: "L'adresse email fournie n'est pas valide." },
-        { status: 400 }
-      );
-    }
-
-    // Forward lead notification if email API is configured
     const resendApiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
-    const recipientEmail =
-      process.env.AVENQO_OWNER_NOTIFICATION_EMAIL ||
-      process.env.NOTIFICATION_EMAIL ||
-      "info@avenqo.ca";
-
-    if (resendApiKey) {
-      try {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: "Avenqo Leads <noreply@avenqo.ca>",
-            to: [recipientEmail],
-            subject: `Nouveau lead Avenqo — ${company || name} (${need || "Contact général"})`,
-            text: `Nom: ${name}\nEmail: ${email}\nEntreprise: ${company || "Non renseignée"}\nTéléphone: ${phone || "Non renseigné"}\nBesoin: ${need || "Général"}\n\nMessage:\n${message}`,
-          }),
-        });
-      } catch (err) {
-        console.error("Lead email forwarding error:", err);
-      }
+    const recipientEmail = process.env.AVENQO_OWNER_NOTIFICATION_EMAIL || process.env.NOTIFICATION_EMAIL || "info@avenqo.ca";
+    if (!resendApiKey) {
+      return NextResponse.json({ detail: "Contact delivery unavailable. Please email info@avenqo.ca." }, { status: 503 });
     }
 
-    console.log(`[LEAD_CAPTURED] Name: ${name}, Email: ${email}, Company: ${company}, Need: ${need}`);
-
-    return NextResponse.json({
-      success: true,
-      message: "Votre demande a été transmise avec succès. Notre équipe vous répondra sous 24h ouvrées.",
+    const delivery = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "Avenqo Leads <noreply@avenqo.ca>",
+        to: [recipientEmail],
+        subject: "Nouvelle demande commerciale AVENQO",
+        text: `Nom: ${name}\nEmail: ${email}\nEntreprise: ${company || "Non renseignée"}\nTéléphone: ${phone || "Non renseigné"}\nBesoin: ${need || "Général"}\nPériode souhaitée: ${billingPeriod || "Non spécifiée"}\n\nMessage:\n${message}`,
+      }),
     });
-  } catch (error) {
-    console.error("Contact API error:", error);
-    return NextResponse.json(
-      { detail: "Une erreur est survenue lors de l'envoi de votre message." },
-      { status: 500 }
-    );
+    if (!delivery.ok) {
+      console.error("Contact email provider rejected request", delivery.status);
+      return NextResponse.json({ detail: "Contact delivery unavailable. Please email info@avenqo.ca." }, { status: 502 });
+    }
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ detail: "Contact delivery unavailable. Please email info@avenqo.ca." }, { status: 503 });
   }
 }

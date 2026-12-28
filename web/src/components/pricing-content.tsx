@@ -6,7 +6,11 @@ import { ArrowRight, Check } from "lucide-react";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { COMMERCIAL_PREVIEW, formatCad, type BillingInterval } from "@/lib/commercial-preview";
+import { COMMERCIAL_PREVIEW, formatBillingCad, type BillingInterval } from "@/lib/commercial-preview";
+import { CommercialBillingPeriod } from "@/components/commercial-billing-period";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
+import { PlanComparison } from "@/components/plan-comparison";
 import { writeSignupIntent } from "@/lib/signup-intent";
 
 function signupHref(plan: string, interval: BillingInterval, locale: string, pack?: string) {
@@ -20,8 +24,10 @@ export function PricingContent() {
   const isFr = locale.startsWith("fr");
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";
+  const billing = commercialBillingCopy(locale);
 
   const plans = useMemo(() => {
+    const copy = commercialPlanCopy(locale);
     const base = COMMERCIAL_PREVIEW.base;
     const pro = COMMERCIAL_PREVIEW.professional;
     const ent = COMMERCIAL_PREVIEW.enterprise;
@@ -29,57 +35,45 @@ export function PricingContent() {
       {
         code: "base",
         tier: "Base",
-        title: isFr ? "Pour démarrer" : "To get started",
-        price: formatCad(annual ? base.annual : base.monthly, locale),
-        period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        
+        price: formatBillingCad(annual ? base.annual : base.monthly, locale),
+        period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
-        savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
-        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
-        items: isFr
-          ? ["2 modules métier", "6 500 crédits IA / mois", "1 à 3 utilisateurs (plafond absolu) · 1 site", base.storageLabelFr]
-          : ["2 business modules", "6,500 AI credits / month", "1 to 3 users (strict cap) · 1 site", base.storageLabelEn],
+        ...copy[0],
         href: signupHref("base", interval, locale),
-        action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
+        action: billing.trial,
         featured: false,
       },
       {
         code: "professional",
         tier: "Professional",
-        title: isFr ? "Pour accélérer" : "To accelerate",
-        price: formatCad(annual ? pro.annual : pro.monthly, locale),
-        period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        
+        price: formatBillingCad(annual ? pro.annual : pro.monthly, locale),
+        period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
-        savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
-        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
-        items: isFr
-          ? ["5 modules métier", "25 000 crédits IA / mois", "1 à 10 utilisateurs (plafond absolu) · 3 sites", pro.storageLabelFr]
-          : ["5 business modules", "25,000 AI credits / month", "1 to 10 users (strict cap) · 3 sites", pro.storageLabelEn],
+        ...copy[1],
         href: signupHref("professional", interval, locale),
-        action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
+        action: billing.trial,
         featured: true,
       },
       {
         code: "enterprise",
         tier: "Enterprise",
-        title: isFr ? "Pour orchestrer" : "To orchestrate",
-        price: formatCad(annual ? ent.annual : ent.monthly, locale),
-        period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        
+        price: formatBillingCad(annual ? ent.annual : ent.monthly, locale),
+        period: `/ ${annual ? billing.year : billing.month}`,
         from: true,
-        savings: annual ? (isFr ? `Économisez ${formatCad(ent.savings, locale)} par année` : `Save ${formatCad(ent.savings, locale)} per year`) : null,
-        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(ent.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(ent.monthlyEquivalent, locale)} / month`) : null,
-        items: isFr
-          ? ["Modules et utilisateurs selon contrat", "Crédits IA personnalisés", "Configuration et devis personnalisés", ent.storageLabelFr]
-          : ["Modules and seats by contract", "Custom AI credits", "Custom setup and quote", ent.storageLabelEn],
-        href: signupHref("enterprise", interval, locale),
-        action: isFr ? "Configurer mon entreprise" : "Configure my company",
+        ...copy[2],
+        href: `/contact?plan=enterprise&interval=${interval}&lang=${encodeURIComponent(locale)}`,
+        action: billing.quote,
         featured: false,
       },
     ];
-  }, [annual, interval, isFr, locale]);
+  }, [annual, interval, locale, billing]);
 
   const faqs = isFr
     ? [
-        ["Que comprend l’essai de 7 jours ?", "Base et Professional démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Le premier prélèvement a lieu après 7 jours, sauf annulation. Le montant et la date sont affichés avant le paiement."],
+        ["Que comprend l’essai de 7 jours ?", "Base et Professional démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Aucun prélèvement sans confirmation explicite de la poursuite payante. Le montant et la date sont affichés avant confirmation."],
         ["Le sélecteur change-t-il le prix facturé ?", "Oui. Mensuel affiche et prépare 39,99 $ ou 89,99 $. Annuel affiche et prépare 399,99 $ ou 899,99 $. Un tarif Stripe différent est refusé."],
         ["Quelles sont les économies annuelles ?", "Base économise 79,89 $ par année. Professional économise 179,89 $. Enterprise, à partir du tarif affiché, économise 499,89 $."],
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
@@ -91,7 +85,7 @@ export function PricingContent() {
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
-        ["What does the 7-day trial include?", "Base and Professional start with a 7-day trial. The card is stored by Stripe. The first charge happens after 7 days unless cancelled. The amount and date are shown before payment."],
+        ["What does the 7-day trial include?", "Base and Professional start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
         ["Does the selector change the billed price?", "Yes. Monthly prepares 39.99 or 89.99. Yearly prepares 399.99 or 899.99. A different Stripe price is refused."],
         ["What are the yearly savings?", "Base saves 79.89 per year. Professional saves 179.89. Enterprise, from the displayed price, saves 499.89."],
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
@@ -114,31 +108,23 @@ export function PricingContent() {
           <p style={{ color: "var(--muted)", marginBottom: 22 }}>
             {isFr ? "7 jours d’essai gratuit · Tarifs CAD avant taxes" : "7-day free trial · CAD prices before tax"}
           </p>
-          <div role="group" aria-label={isFr ? "Périodicité" : "Billing period"} style={{ display: "inline-flex", padding: 4, borderRadius: 999, background: "#f3f4f6", gap: 4 }}>
-            <button type="button" aria-pressed={!annual} onClick={() => setInterval("month")} style={{ border: 0, borderRadius: 999, padding: "8px 18px", fontWeight: 700, background: !annual ? "#fff" : "transparent", color: "#111827", boxShadow: !annual ? "0 1px 2px rgba(0,0,0,.08)" : "none" }}>
-              {isFr ? "Mensuel" : "Monthly"}
-            </button>
-            <button type="button" aria-pressed={annual} onClick={() => setInterval("year")} style={{ border: 0, borderRadius: 999, padding: "8px 18px", fontWeight: 700, background: annual ? "#fff" : "transparent", color: annual ? "#111827" : "#6b7280" }}>
-              {isFr ? "Annuel · Économisez" : "Yearly · Save"}
-            </button>
-          </div>
         </div>
       </section>
 
       <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell">
+          <CommercialBillingPeriod locale={locale} interval={interval} onChange={setInterval} />
           <div className="pricing-grid">
             {plans.map((plan) => (
               <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`}>
                 <span>{plan.tier}</span>
                 <h3 style={plan.featured ? { color: "#7dd3fc" } : undefined}>{plan.title}</h3>
-                {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{isFr ? "À partir de" : "From"}</div>}
+                {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{billing.from}</div>}
                 <div style={{ margin: "8px 0 4px" }}>
                   <span style={{ fontSize: 36, fontWeight: 800 }}>{plan.price}</span>
                   <span style={{ fontSize: 14, marginLeft: 6, opacity: 0.75 }}>{plan.period}</span>
                 </div>
-                {plan.savings && <div style={{ fontSize: 14, fontWeight: 700, color: plan.featured ? "#60a5fa" : "#075fc6", marginBottom: 4 }}>{plan.savings}</div>}
-                {plan.equivalent && <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 8 }}>{plan.equivalent}</div>}
+                <div style={{borderTop:"1px solid var(--border)", paddingTop:16, marginTop:12}}><strong style={{fontSize:22}}>{plan.moduleCount}</strong><p style={{color:"var(--muted)"}}>{plan.moduleSubtitle}</p></div>
                 <ul>
                   {plan.items.map((item) => (
                     <li key={item}><Check size={16} /> {item}</li>
@@ -147,7 +133,7 @@ export function PricingContent() {
                 <Link
                   href={plan.href}
                   className="button button-primary"
-                  onClick={() => writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null })}
+                  onClick={() => { if (plan.code !== "enterprise") writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null }); }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}
                 >
                   {plan.action} <ArrowRight size={16} />
@@ -155,6 +141,7 @@ export function PricingContent() {
               </article>
             ))}
           </div>
+          <PlanComparison locale={locale} />
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
               ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 500 Go (Base), 2 To (Pro), jusqu’à 100 To (Enterprise)."

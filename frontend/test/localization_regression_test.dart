@@ -1,3 +1,4 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
 import 'package:avenqo/app/app_theme.dart';
@@ -140,24 +141,20 @@ void main() {
   });
 
   testWidgets(
-    'module section shows only Retail Intelligence as available, rest as coming soon',
+    'module section presents all ten commercial names',
     (tester) async {
       final locale = await _readyController();
       await tester.pumpWidget(_wrap(locale, const HomePage()));
       await tester.pumpAndSettle();
 
-      // Module names appear twice by design: once in the illustrative dashboard
-      // preview chips, once in the public module-availability cards.
-      final strings = AvenqoLocaleScope.translationsOf(
-        tester.element(find.byType(HomePage)),
-      );
-      expect(strings.agents.availableNow, isNotEmpty);
-      expect(strings.agents.comingSoon, isNotEmpty);
+      for (final key in commercialModuleKeys) {
+        expect(find.text(commercialModuleName(key, locale.code)), findsWidgets);
+      }
     },
   );
 
   testWidgets(
-    'pricing shows the exact Demo/Professional/Enterprise commercial model',
+    'pricing shows the exact Base/Professional/Enterprise commercial model',
     (tester) async {
       final locale = await _readyController();
       await tester.pumpWidget(_wrap(locale, const HomePage()));
@@ -166,9 +163,8 @@ void main() {
         tester.element(find.byType(HomePage)),
       ).pricing;
 
-      for (final plan in pricing.plans) {
-        expect(find.text(plan.creditAllowance), findsWidgets);
-        expect(find.text(plan.creditExtra), findsWidgets);
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanModuleCount(locale.code, i)), findsWidgets);
       }
       expect(find.text(pricing.popular.toUpperCase()), findsOneWidget);
         expect(pricing.plans, hasLength(3));

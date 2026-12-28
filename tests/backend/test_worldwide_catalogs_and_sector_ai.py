@@ -173,3 +173,24 @@ def test_sector_ai_fallback_apply_and_rollback_sqlite():
         assert rb["status"] == "active"
         assert "company_workspace_configs" in inspect(engine).get_table_names()
         assert db.query(CompanyWorkspaceConfig).filter_by(company_id=company.id).count() == 2
+
+
+def test_custom_workspace_recommendation_reuses_tenant_snapshot():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+    with SessionLocal() as db:
+        companies = [Company(name=f"Custom {i}", slug=f"custom-{i}", email=f"custom{i}@example.com", country="Canada", timezone="UTC", industry="Apiculture", sector_code="custom", subscription_plan="base", status=CompanyStatus.ACTIVE) for i in range(2)]
+        db.add_all(companies)
+        db.commit()
+        svc = SectorIntelligenceAIService(db)
+        with patch("backend.app.services.sector_intelligence_ai_service._build_openai_provider", return_value=None) as provider:
+            args = dict(description="Apiculture biologique et ruches", sector_code="custom", locale="fr")
+            first = asyncio.run(svc.recommend_workspace(company_id=companies[0].id, **args))
+            resumed = asyncio.run(svc.recommend_workspace(company_id=companies[0].id, **args))
+            other = asyncio.run(svc.recommend_workspace(company_id=companies[1].id, **args))
+            assert resumed["config_id"] == first["config_id"]
+            assert resumed["reused"] is True
+            assert other["config_id"] != first["config_id"]
+            assert provider.call_count == 2
+            assert db.query(CompanyWorkspaceConfig).count() == 2

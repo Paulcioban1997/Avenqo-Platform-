@@ -51,6 +51,7 @@ class RegisterRequest(BaseModel):
     secondary_sector_codes: list[str] = Field(default_factory=list, max_length=4)
     website: str | None = Field(default=None, max_length=255)
     public_description: str | None = Field(default=None, max_length=500)
+    business_description: str | None = Field(default=None, max_length=2000)
     region: str = Field(default="North America", min_length=2, max_length=100)
     company_size: str = Field(default="1-10", min_length=1, max_length=50)
     trade_name: str | None = Field(default=None, max_length=255)
@@ -126,7 +127,10 @@ class RegisterRequest(BaseModel):
     @model_validator(mode="after")
     def validate_subsector_belongs_to_sector(self) -> RegisterRequest:
         from shared.company_subsectors import is_company_subsector_code
+        from shared.company_sectors import validate_custom_sector_name
 
+        if self.sector_code == "custom":
+            self.industry = validate_custom_sector_name(self.industry)
         if self.subsector_code and self.sector_code and not is_company_subsector_code(self.subsector_code, self.sector_code):
             raise ValueError("Subsector does not belong to the selected sector")
         return self
@@ -295,3 +299,4 @@ class MessageResponse(BaseModel):
     # Frontend must not claim an email was sent when SMTP isn't configured
     # (LoggingAccountNotifier only logs locally, never delivers).
     email_delivery_configured: bool = False
+

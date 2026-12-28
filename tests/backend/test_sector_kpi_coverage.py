@@ -1,6 +1,6 @@
-"""Every one of the 30 canonical company sectors resolves to a real KPI set and modules.
+"""Every one of the 54 canonical company sectors resolves to a real KPI set and modules.
 
-Backs the "30-sector coverage" claim: for each canonical code the dashboard
+Backs the "54-sector coverage" claim: for each canonical code the dashboard
 payload carries the engine sector, its own KPI definitions as starter
 guidance, modules that really exist, and retail panels only where the sector
 allows them. Nothing here fabricates values.
@@ -66,9 +66,9 @@ def test_non_retail_engine_sectors_match_the_web_coverage_test() -> None:
     }
 
 
-def test_the_canonical_registry_has_exactly_30_unique_sectors() -> None:
-    assert len(COMPANY_SECTOR_CODES) == 30
-    assert len(set(COMPANY_SECTOR_CODES)) == 30
+def test_the_canonical_registry_has_exactly_54_unique_sectors() -> None:
+    assert len(COMPANY_SECTOR_CODES) == 54
+    assert len(set(COMPANY_SECTOR_CODES)) == 54
     assert EXPECTED_SECTOR_CODES <= set(COMPANY_SECTOR_CODES)
     assert [entry["code"] for entry in load_taxonomy()["sectors"]] == list(COMPANY_SECTOR_CODES)
 

@@ -1,6 +1,8 @@
+import 'package:avenqo/widgets/commercial_billing_period.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:avenqo/agents/agent_registry.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -28,6 +30,8 @@ class AuthPage extends StatefulWidget {
     required this.mode,
     this.initialToken,
     this.initialEmail,
+    this.initialPlan,
+    this.initialInterval,
     this.emailDeliveryUnavailable = false,
   });
 
@@ -35,6 +39,8 @@ class AuthPage extends StatefulWidget {
   final AuthMode mode;
   final String? initialToken;
   final String? initialEmail;
+  final String? initialPlan;
+  final String? initialInterval;
   final bool emailDeliveryUnavailable;
 
   @override
@@ -51,6 +57,8 @@ class _AuthPageState extends State<AuthPage> {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _website = TextEditingController();
+  final _customSectorName = TextEditingController();
+  final _businessDescription = TextEditingController();
   final _country = TextEditingController(text: 'Canada');
   final _region = TextEditingController(text: 'North America');
   final _companySize = TextEditingController();
@@ -62,6 +70,7 @@ class _AuthPageState extends State<AuthPage> {
   String? _signupSubsectorCode;
   String get _localeCode => AvenqoLocaleScope.of(context).code;
   String _signupPlan = 'demo';
+  bool _annual = false;
   String _billingCurrency = 'CAD';
   final _signupModules = <String>{};
   String? _message;
@@ -73,6 +82,8 @@ class _AuthPageState extends State<AuthPage> {
     super.initState();
     _token.text = widget.initialToken ?? '';
     _email.text = widget.initialEmail ?? '';
+    if (widget.initialPlan == 'professional' || widget.initialPlan == 'enterprise') _signupPlan = widget.initialPlan!;
+    _annual = widget.initialInterval == 'year';
   }
 
   @override
@@ -86,6 +97,8 @@ class _AuthPageState extends State<AuthPage> {
       _firstName,
       _lastName,
       _website,
+      _customSectorName,
+      _businessDescription,
       _country,
       _region,
       _companySize,
@@ -132,13 +145,17 @@ class _AuthPageState extends State<AuthPage> {
         case AuthMode.register:
           if (_signupStep == 0 &&
               (!isCompanySectorCode(_signupSectorCode) ||
-                  !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
+                  (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)))) {
             _show(
               _localeCode.startsWith('fr')
-                  ? 'Choisissez le secteur et le sous-secteur de l’entreprise.'
-                  : 'Choose the company sector and subsector.',
+                  ? 'Choisissez le secteur de l’entreprise.'
+                  : 'Choose the company sector.',
               isError: true,
             );
+            return;
+          }
+          if (_signupStep >= 2 && _signupModules.length > _moduleLimit) {
+            _show(_localeCode.startsWith('fr') ? 'Réduisez votre sélection de modules selon votre forfait.' : 'Reduce your module selection to fit your plan.', isError: true);
             return;
           }
           if (_signupStep < 4) {
@@ -146,7 +163,7 @@ class _AuthPageState extends State<AuthPage> {
             return;
           }
           if (!isCompanySectorCode(_signupSectorCode) ||
-              !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)) {
+              (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
             _show(t.genericError, isError: true);
             return;
           }
@@ -194,8 +211,10 @@ class _AuthPageState extends State<AuthPage> {
         'timezone': 'America/Toronto',
         'sector_code': _signupSectorCode,
         'subsector_code': _signupSubsectorCode,
-        'industry': companySectorLabel(_signupSectorCode, _localeCode),
+        'industry': _signupSectorCode == 'custom' ? _customSectorName.text.trim() : companySectorLabel(_signupSectorCode, _localeCode),
+        if (_signupSectorCode == 'custom') 'business_description': _businessDescription.text.trim(),
         'plan_code': _signupPlan,
+        'billing_cycle': _annual ? 'annual' : 'monthly',
         'selected_modules': _signupModules.toList(),
       };
 
@@ -493,23 +512,29 @@ class _AuthPageState extends State<AuthPage> {
               _signupSubsectorCode = null;
             }),
           ),
+          if (_signupSectorCode == 'custom') ...[
+            const SizedBox(height: 14),
+            _field(_customSectorName, _localeCode.startsWith('fr') ? 'Nom de votre secteur' : 'Your sector name', t: t),
+            _field(_businessDescription, _localeCode.startsWith('fr') ? 'Décrivez votre activité' : 'Describe your business', t: t, optional: true),
+          ],
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             key: ValueKey('signup-subsector-${_signupSectorCode ?? 'none'}'),
             initialValue: _signupSubsectorCode,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur' : 'Subsector',
+              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur (facultatif)' : 'Subsector (optional)',
             ),
-            items: companySubsectorsFor(_signupSectorCode, _localeCode)
+            items: [
+              DropdownMenuItem(value: "", child: Text(_localeCode.startsWith("fr") ? "Aucun sous-secteur" : "No subsector")),
+              ...companySubsectorsFor(_signupSectorCode, _localeCode)
                 .map((item) => DropdownMenuItem(
                       value: item.code,
                       child: Text(item.label(_localeCode), overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
-            validator: (value) => isCompanySubsectorCode(value, _signupSectorCode)
-                ? null
-                : (_localeCode.startsWith('fr') ? 'Choisissez un sous-secteur' : 'Choose a subsector'),
+            ],
+            validator: (value) => value == null || value.isEmpty || isCompanySubsectorCode(value, _signupSectorCode) ? null : t.genericError,
             onChanged: _signupSectorCode == null
                 ? null
                 : (value) => setState(
@@ -605,7 +630,7 @@ class _AuthPageState extends State<AuthPage> {
               spacing: spacing,
               runSpacing: spacing,
               children: [
-                for (final module in avenqoAgentRegistry)
+                for (final module in [...avenqoAgentRegistry.where((item) => commercialModuleKeys.contains(item.id)), const AvenqoAgentDefinition(id: 'trading', nameKey: 'tradingName', descriptionKey: 'tradingDescription', iconIdentifier: 'account_balance', availability: AvenqoAgentAvailability.available)])
                   SizedBox(
                     width: width,
                     child: _SignupModuleCard(
@@ -626,8 +651,9 @@ class _AuthPageState extends State<AuthPage> {
 
   int get _moduleLimit => switch (_signupPlan) {
         'demo' => 2,
-        'professional' => 8,
-        _ => avenqoAgentRegistry.length,
+        'base' => 2,
+        'professional' => 5,
+        _ => commercialModuleKeys.length,
       };
 
   void _toggleModule(String moduleId) {
@@ -658,6 +684,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Widget _signupPlans(PricingStrings pricing) => Column(
         children: [
+          CommercialBillingPeriod(locale: _localeCode, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
           for (var index = 0; index < pricing.plans.length; index++)
             Card(
               color: _signupPlan == _planCode(index)
@@ -666,10 +693,6 @@ class _AuthPageState extends State<AuthPage> {
               child: ListTile(
                 onTap: () => setState(() {
                   _signupPlan = _planCode(index);
-                  final retained = _signupModules.take(_moduleLimit).toSet();
-                  _signupModules
-                    ..clear()
-                    ..addAll(retained);
                 }),
                 leading: Icon(
                   _signupPlan == _planCode(index)
@@ -678,10 +701,11 @@ class _AuthPageState extends State<AuthPage> {
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 title: Text(
-                  pricing.plans[index].tier,
+                  index == 0 ? 'Base' : pricing.plans[index].tier,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text(pricing.plans[index].priceLabel),
+                subtitle: Text('${commercialPlanPrice(_localeCode, index, annual: _annual)}\n${commercialPlanModuleCount(_localeCode, index)}'),
+
               ),
             ),
         ],
@@ -701,12 +725,12 @@ class _AuthPageState extends State<AuthPage> {
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan.toUpperCase()}'),
+          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan == 'demo' ? 'BASE' : _signupPlan.toUpperCase()}'),
           Text('${_firstName.text} ${_lastName.text} · ${_email.text}'),
           const SizedBox(height: 4),
           Text(
             _signupModules
-                .map((id) => translations.agents.value(agentById(id).nameKey))
+                .map((id) => commercialModuleName(id, _localeCode))
                 .join(' · '),
           ),
           const SizedBox(height: 8),
@@ -819,7 +843,7 @@ class _SignupModuleCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      strings.value(module.nameKey),
+                      commercialModuleName(module.id, AvenqoLocaleScope.of(context).code),
                       style: TextStyle(
                         color: colors.ink,
                         fontWeight: FontWeight.w800,
@@ -827,7 +851,7 @@ class _SignupModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      strings.value(module.descriptionKey),
+                      module.id == 'trading' ? (AvenqoLocaleScope.of(context).code.startsWith('fr') ? 'Données publiques des marchés crypto' : 'Public crypto market data') : strings.value(module.descriptionKey),
                       style: TextStyle(
                         color: colors.muted,
                         fontSize: 12,
@@ -1068,3 +1092,4 @@ class _FormCard extends StatelessWidget {
     );
   }
 }
+

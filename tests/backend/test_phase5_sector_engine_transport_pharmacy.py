@@ -1,4 +1,4 @@
-"""Phase 5 tests: Universal Adaptive Business Engine (30 sectors), RBAC anti-escalation,
+"""Phase 5 tests: Universal Adaptive Business Engine (54 sectors), RBAC anti-escalation,
 Transport ELD/Dispatch freshness guard & Driver isolation, and Pharmacy synthetic human-gate."""
 
 from __future__ import annotations
@@ -61,11 +61,11 @@ def _make_company_and_user(session, sector_code: str, role: UserRole):
     return c, u
 
 
-def test_adaptive_engine_covers_all_30_sectors_and_never_escalates_role(db_session):
+def test_adaptive_engine_covers_all_54_sectors_and_never_escalates_role(db_session):
     c, member = _make_company_and_user(db_session, "transport", UserRole.USER)
     svc = AdaptiveBusinessEngineService(db_session)
     catalog = svc.catalog()
-    assert catalog["sectors_count"] == len(COMPANY_SECTORS) == 30
+    assert catalog["sectors_count"] == len(COMPANY_SECTORS) == 54
 
     pos = svc.create_position(
         c.id,

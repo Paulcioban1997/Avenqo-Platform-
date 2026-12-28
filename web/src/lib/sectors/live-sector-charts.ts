@@ -18,7 +18,7 @@ const FIELD = ["DeliveryCompleted", "ShipmentDispatched", "PaymentSettled"];
 const BILLING = ["InvoiceCreated", "PaymentReceived", "PaymentSettled"];
 const RECURRING = ["SubscriptionRenewed", "InvoiceCreated", "PaymentSettled"];
 
-/** One explicit entry per company-sector taxonomy code (30), so no sector silently falls back. */
+/** One explicit entry per company-sector taxonomy code (54), so no sector silently falls back. */
 export const LIVE_SECTOR_CHARTS: Record<string, LiveSectorChartSpec> = {
   auto: { primary: "by_product_or_service", peak: "daily", emphasis: ["SaleCreated", "InvoiceCreated", "PaymentSettled"] },
   medical: { primary: "by_product_or_service", peak: "hourly", emphasis: APPOINTMENTS },
@@ -49,6 +49,30 @@ export const LIVE_SECTOR_CHARTS: Record<string, LiveSectorChartSpec> = {
   events: { primary: "by_product_or_service", peak: "daily", emphasis: ["AppointmentBooked", "SaleCreated", "PaymentSettled"] },
   delivery_courier: { primary: "by_site", peak: "hourly", emphasis: FIELD },
   cleaning_services: { primary: "by_site", peak: "daily", emphasis: ["AppointmentCompleted", "InvoiceCreated", "PaymentSettled"] },
+  forestry: { primary: "by_site", peak: "daily", emphasis: ["InventoryUpdated", "ShipmentDispatched", "ExpenseRecorded"] },
+  fish_aquaculture: { primary: "by_site", peak: "daily", emphasis: ["InventoryUpdated", "ShipmentDispatched", "SaleCreated"] },
+  mining_resources: { primary: "by_site", peak: "daily", emphasis: ["InventoryUpdated", "ShipmentDispatched", "ExpenseRecorded"] },
+  energy_utilities: { primary: "by_site", peak: "daily", emphasis: BILLING },
+  environment_waste: { primary: "by_site", peak: "daily", emphasis: FIELD },
+  architecture_engineering: { primary: "by_product_or_service", peak: "daily", emphasis: BILLING },
+  civil_infrastructure: { primary: "by_site", peak: "daily", emphasis: ["InvoiceCreated", "ExpenseRecorded", "PaymentSettled"] },
+  online_commerce: { primary: "by_product_or_service", peak: "hourly", emphasis: SALES },
+  banking: { primary: "by_event_type", peak: "daily", emphasis: BILLING },
+  accountancy: { primary: "by_event_type", peak: "daily", emphasis: BILLING },
+  scientific_research: { primary: "by_category", peak: "daily", emphasis: ["CustomBusinessEvent", "ExpenseRecorded", "InvoiceCreated"] },
+  artificial_intelligence: { primary: "by_product_or_service", peak: "daily", emphasis: RECURRING },
+  robotics: { primary: "by_site", peak: "daily", emphasis: ["InventoryUpdated", "ShipmentDispatched", "ExpenseRecorded"] },
+  cybersecurity: { primary: "by_category", peak: "daily", emphasis: ["CustomBusinessEvent", "InvoiceCreated", "PaymentSettled"] },
+  media_journalism: { primary: "by_category", peak: "daily", emphasis: ["CustomBusinessEvent", "SubscriptionRenewed", "InvoiceCreated"] },
+  aviation_aerospace: { primary: "by_site", peak: "daily", emphasis: ["CustomBusinessEvent", "ExpenseRecorded", "InvoiceCreated"] },
+  maritime: { primary: "by_site", peak: "daily", emphasis: FIELD },
+  rail: { primary: "by_site", peak: "daily", emphasis: FIELD },
+  arts_entertainment: { primary: "by_product_or_service", peak: "daily", emphasis: ["AppointmentBooked", "SaleCreated", "PaymentSettled"] },
+  fashion_textile: { primary: "by_product_or_service", peak: "daily", emphasis: ["InventoryUpdated", "SaleCreated", "ShipmentDispatched"] },
+  private_security: { primary: "by_site", peak: "daily", emphasis: ["CustomBusinessEvent", "InvoiceCreated", "PaymentSettled"] },
+  community_nonprofit: { primary: "by_category", peak: "daily", emphasis: ["CustomBusinessEvent", "ExpenseRecorded", "PaymentReceived"] },
+  home_services: { primary: "by_site", peak: "daily", emphasis: APPOINTMENTS },
+  crafts: { primary: "by_product_or_service", peak: "daily", emphasis: ["InventoryUpdated", "InvoiceCreated", "SaleCreated"] },
   custom: { primary: "by_event_type", peak: "daily", emphasis: ["CustomBusinessEvent", "SaleCreated", "PaymentSettled"] },
 };
 
@@ -58,3 +82,4 @@ export function liveSectorChartSpec(code: string | null | undefined): LiveSector
   const known = getCompanySector(code);
   return LIVE_SECTOR_CHARTS[known?.code ?? "custom"] ?? LIVE_SECTOR_CHARTS.custom;
 }
+

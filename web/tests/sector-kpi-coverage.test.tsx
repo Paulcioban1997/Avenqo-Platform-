@@ -104,10 +104,10 @@ function sparklineLabels(): string[] {
 
 afterEach(() => cleanup());
 
-describe("30 canonical sectors: KPI set coverage", () => {
-  it("covers exactly 30 sectors with a chart spec, 44-locale labels and real modules", () => {
-    expect(COMPANY_SECTORS).toHaveLength(30);
-    expect(new Set(COMPANY_SECTORS.map((sector) => sector.code)).size).toBe(30);
+describe("54 canonical sectors: KPI set coverage", () => {
+  it("covers exactly 54 sectors with a chart spec, 44-locale labels and real modules", () => {
+    expect(COMPANY_SECTORS).toHaveLength(54);
+    expect(new Set(COMPANY_SECTORS.map((sector) => sector.code)).size).toBe(54);
     for (const sector of COMPANY_SECTORS) {
       expect(LIVE_SECTOR_CHARTS[sector.code], sector.code).toBeDefined();
       expect(sector.recommended_modules.length, sector.code).toBeGreaterThan(0);
@@ -205,3 +205,4 @@ describe("trendSparkline", () => {
     expect(trendSparkline("unknown_kpi", points)).toBeUndefined();
   });
 });
+
