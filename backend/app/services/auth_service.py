@@ -75,7 +75,11 @@ class AuthService:
         company_email = str(request.company_email).strip().lower()
         plan = get_plan(request.plan_code)
         selected_modules = set(request.selected_modules)
-        if not plan.allows_selection(selected_modules):
+        from modules.registry import BUSINESS_MODULES_BY_KEY
+        if not plan.allows_selection(selected_modules) or any(
+            key not in BUSINESS_MODULES_BY_KEY or not BUSINESS_MODULES_BY_KEY[key].is_available
+            for key in selected_modules
+        ):
             raise InvalidModuleSelection(
                 "La sélection de modules dépasse la limite de cette offre"
             )

@@ -162,6 +162,7 @@ jobs:
           PYTHONPATH: .
           ENVIRONMENT: test
           DATABASE_URL: "sqlite:///:memory:"
+          AVENQO_TEST_POSTGRES_URL: "postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test"
 
       - name: Run security regression suite
         run: >-

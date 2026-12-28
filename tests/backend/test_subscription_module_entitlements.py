@@ -173,3 +173,125 @@ def test_postgres_uppercase_status_label_remains_an_active_entitlement(db: Sessi
     db.execute(update(CompanyModule).where(CompanyModule.id == row.id).values(status="INACTIVE"))
     db.expire_all()
     assert "retail" not in service.get_active_modules(tenant)
+
+def test_current_downgrade_caps_effective_access_without_deleting_rows(db: Session) -> None:
+    from backend.app.models import BillingAccount
+    company = _company(db, "professional", "downgraded")
+    tenant = TenantContext(company.id)
+    account = BillingAccount(company_id=company.id, plan_code="professional", status="active", price_schedule="current")
+    db.add(account)
+    db.flush()
+    service = _service(db)
+    for key in ("crm", "retail", "accounting"):
+        service.activate_module(tenant, key)
+    assert len(service.get_active_modules(tenant)) == 3
+    account.plan_code = "base"
+    db.flush()
+    assert set(service.get_active_modules(tenant)) == {"crm", "retail"}
+    assert not service.can_use_module(tenant, "accounting")
+    assert len(list(db.scalars(select(CompanyModule).where(CompanyModule.company_id == company.id)))) == 3
+    with pytest.raises(ModuleLimitReached):
+        service.activate_module(tenant, "marketing")
+    account.plan_code = "professional"
+    db.flush()
+    assert set(service.get_active_modules(tenant)) == {"crm", "retail", "accounting"}
+
+
+def test_legacy_contract_preserves_existing_entitlements(db: Session) -> None:
+    from backend.app.models import BillingAccount
+    company = _company(db, "professional", "legacy-contract")
+    tenant = TenantContext(company.id)
+    account = BillingAccount(company_id=company.id, plan_code="professional", status="active", price_schedule="legacy_2026")
+    db.add(account)
+    db.flush()
+    service = _service(db)
+    for key in ("crm", "retail", "accounting"):
+        service.activate_module(tenant, key)
+    account.plan_code = "base"
+    db.flush()
+    assert set(service.get_active_modules(tenant)) == {"crm", "retail", "accounting"}
+    with pytest.raises(ModuleLimitReached):
+        service.activate_module(tenant, "marketing")
+
+
+def test_real_catalog_has_ten_commercial_modules() -> None:
+    from modules.registry import BUSINESS_MODULE_REGISTRY
+    from pathlib import Path
+    import re
+    selectable = {module.key for module in BUSINESS_MODULE_REGISTRY if module.is_available and not module.included}
+    assert len(selectable) == 10
+    # Catch drift between the canonical server catalog and the web localization key list.
+    source = (Path(__file__).resolve().parents[2] / "web/src/lib/i18n/commercial-module-names.ts").read_text(encoding="utf-8")
+    declaration = source.split("export const COMMERCIAL_MODULE_KEYS = ", 1)[1].split(" as const", 1)[0]
+    assert set(re.findall(r'"([a-z_]+)"', declaration)) == selectable
+
+
+def test_server_verified_module_addon_and_revocation(db: Session) -> None:
+    from backend.app.models import BillingAccount
+    from backend.app.models.billing_addon import BillingAddon
+    company = _company(db, "base", "addon-module")
+    tenant = TenantContext(company.id)
+    db.add(BillingAccount(company_id=company.id, plan_code="base", status="active", price_schedule="current"))
+    addon = BillingAddon(company_id=company.id, addon_code="extra_module", quantity=1, status="pending", billing_interval="month")
+    db.add(addon)
+    db.flush()
+    service = _service(db)
+    service.activate_module(tenant, "crm")
+    service.activate_module(tenant, "retail")
+    with pytest.raises(ModuleLimitReached):
+        service.activate_module(tenant, "accounting")
+    addon.status = "active"
+    db.flush()
+    service.activate_module(tenant, "accounting")
+    assert service.get_module_limit(tenant) == 3
+    addon.status = "cancelled"
+    db.flush()
+    assert service.get_module_limit(tenant) == 2
+    assert not service.can_use_module(tenant, "accounting")
+    assert len(list(db.scalars(select(CompanyModule).where(CompanyModule.company_id == company.id)))) == 3
+
+
+def test_postgres_concurrent_module_activations_respect_company_limit() -> None:
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy.engine import make_url
+    from backend.app.models import BillingAccount
+    from backend.app.models.billing_addon import BillingAddon
+
+    url = os.getenv("AVENQO_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("Isolated PostgreSQL integration URL required")
+    assert make_url(url).host in {"127.0.0.1", "localhost"}, "Never target a deployed database"
+    engine = create_engine(url)
+    try:
+        Base.metadata.create_all(engine, tables=[
+            Company.__table__, Module.__table__, CompanyModule.__table__,
+            BillingAccount.__table__, BillingAddon.__table__,
+        ])
+        with Session(engine) as db:
+            company = _company(db, "base", f"module-race-{uuid4().hex}")
+            tenant = TenantContext(company.id)
+            db.add(BillingAccount(company_id=company.id, plan_code="base", status="active"))
+            db.flush()
+            _service(db).activate_module(tenant, "retail")
+            db.commit()
+        barrier = Barrier(2)
+
+        def attempt(key: str) -> bool:
+            with Session(engine) as db:
+                barrier.wait(timeout=15)
+                try:
+                    _service(db).activate_module(tenant, key)
+                    db.commit()
+                    return True
+                except ModuleLimitReached:
+                    db.rollback()
+                    return False
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(attempt, ("crm", "accounting"))) == [False, True]
+        with Session(engine) as db:
+            assert len(_service(db).get_active_modules(tenant)) == 2
+    finally:
+        engine.dispose()

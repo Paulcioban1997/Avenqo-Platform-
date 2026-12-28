@@ -597,11 +597,6 @@ export function CosmicSignupWizard() {
         setDraft((prev) => ({ ...prev, departments: preset }));
       }
     }
-    // Pre-suggest sector modules when entering step 7 with empty selection
-    if (step === 6 && draft.selectedModules.length === 0 && recommendedModules.length > 0) {
-      const cap = maxModules ?? recommendedModules.length;
-      setDraft((prev) => ({ ...prev, selectedModules: recommendedModules.slice(0, cap) }));
-    }
     setStep((cur) => Math.min(9, cur + 1));
   };
 
@@ -1567,8 +1562,6 @@ export function CosmicSignupWizard() {
                       onClick={() => setDraft((prev) => ({
                         ...prev,
                         planCode: plan.code,
-                        selectedModules:
-                          plan.module_limit !== null ? prev.selectedModules.slice(0, plan.module_limit) : prev.selectedModules,
                       }))}
                       className={`flex flex-col rounded-2xl border p-5 text-start transition ${
                         selected
@@ -1621,6 +1614,11 @@ export function CosmicSignupWizard() {
                   "AVENQO Central is always included and does not consume a module slot.",
                 )}
               </p>
+              {maxModules !== null && recommendedModules.length > maxModules && (
+                <p className="rounded-xl border border-purple-400/40 p-3 text-sm" role="status">
+                  {t("Vos recommandations dépassent la capacité du forfait. Choisissez vos priorités ou revenez au choix du forfait pour une offre supérieure.", "Your recommendations exceed the plan capacity. Choose your priorities or return to select a larger plan.")}
+                </p>
+              )}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {(activePlan?.modules ?? []).filter((m) => m.selectable && m.key !== "workflow").map((mod) => {
                   const active = draft.selectedModules.includes(mod.key);
@@ -1725,7 +1723,7 @@ export function CosmicSignupWizard() {
                 </div>
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Modules sélectionnés", "Selected modules")}</dt>
-                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.join(", ") : t("À choisir plus tard", "Choose later")}</dd>
+                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.map((key) => localizeModuleName(key, locale)).join(", ") : t("À choisir plus tard", "Choose later")}</dd>
                 </div>
               </dl>
 

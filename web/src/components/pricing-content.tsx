@@ -7,6 +7,8 @@ import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { COMMERCIAL_PREVIEW, formatCad, type BillingInterval } from "@/lib/commercial-preview";
+import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
+import { PlanComparison } from "@/components/plan-comparison";
 import { writeSignupIntent } from "@/lib/signup-intent";
 
 function signupHref(plan: string, interval: BillingInterval, locale: string, pack?: string) {
@@ -22,6 +24,7 @@ export function PricingContent() {
   const annual = interval === "year";
 
   const plans = useMemo(() => {
+    const copy = commercialPlanCopy(locale);
     const base = COMMERCIAL_PREVIEW.base;
     const pro = COMMERCIAL_PREVIEW.professional;
     const ent = COMMERCIAL_PREVIEW.enterprise;
@@ -29,15 +32,13 @@ export function PricingContent() {
       {
         code: "base",
         tier: "Base",
-        title: isFr ? "Pour démarrer" : "To get started",
+        title: copy[0].title,
         price: formatCad(annual ? base.annual : base.monthly, locale),
         period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
         from: false,
         savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
-        items: isFr
-          ? ["2 modules métier", "6 500 crédits IA / mois", "1 à 3 utilisateurs (plafond absolu) · 1 site", base.storageLabelFr]
-          : ["2 business modules", "6,500 AI credits / month", "1 to 3 users (strict cap) · 1 site", base.storageLabelEn],
+        items: copy[0].items,
         href: signupHref("base", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: false,
@@ -45,15 +46,13 @@ export function PricingContent() {
       {
         code: "professional",
         tier: "Professional",
-        title: isFr ? "Pour accélérer" : "To accelerate",
+        title: copy[1].title,
         price: formatCad(annual ? pro.annual : pro.monthly, locale),
         period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
         from: false,
         savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
-        items: isFr
-          ? ["5 modules métier", "25 000 crédits IA / mois", "1 à 10 utilisateurs (plafond absolu) · 3 sites", pro.storageLabelFr]
-          : ["5 business modules", "25,000 AI credits / month", "1 to 10 users (strict cap) · 3 sites", pro.storageLabelEn],
+        items: copy[1].items,
         href: signupHref("professional", interval, locale),
         action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
         featured: true,
@@ -61,15 +60,13 @@ export function PricingContent() {
       {
         code: "enterprise",
         tier: "Enterprise",
-        title: isFr ? "Pour orchestrer" : "To orchestrate",
+        title: copy[2].title,
         price: formatCad(annual ? ent.annual : ent.monthly, locale),
         period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
         from: true,
         savings: annual ? (isFr ? `Économisez ${formatCad(ent.savings, locale)} par année` : `Save ${formatCad(ent.savings, locale)} per year`) : null,
         equivalent: annual ? (isFr ? `Équivalent à ${formatCad(ent.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(ent.monthlyEquivalent, locale)} / month`) : null,
-        items: isFr
-          ? ["Modules et utilisateurs selon contrat", "Crédits IA personnalisés", "Configuration et devis personnalisés", ent.storageLabelFr]
-          : ["Modules and seats by contract", "Custom AI credits", "Custom setup and quote", ent.storageLabelEn],
+        items: copy[2].items,
         href: signupHref("enterprise", interval, locale),
         action: isFr ? "Configurer mon entreprise" : "Configure my company",
         featured: false,
@@ -79,7 +76,7 @@ export function PricingContent() {
 
   const faqs = isFr
     ? [
-        ["Que comprend l’essai de 7 jours ?", "Base et Professional démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Le premier prélèvement a lieu après 7 jours, sauf annulation. Le montant et la date sont affichés avant le paiement."],
+        ["Que comprend l’essai de 7 jours ?", "Base et Professional démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Aucun prélèvement sans confirmation explicite de la poursuite payante. Le montant et la date sont affichés avant confirmation."],
         ["Le sélecteur change-t-il le prix facturé ?", "Oui. Mensuel affiche et prépare 39,99 $ ou 89,99 $. Annuel affiche et prépare 399,99 $ ou 899,99 $. Un tarif Stripe différent est refusé."],
         ["Quelles sont les économies annuelles ?", "Base économise 79,89 $ par année. Professional économise 179,89 $. Enterprise, à partir du tarif affiché, économise 499,89 $."],
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
@@ -91,7 +88,7 @@ export function PricingContent() {
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
-        ["What does the 7-day trial include?", "Base and Professional start with a 7-day trial. The card is stored by Stripe. The first charge happens after 7 days unless cancelled. The amount and date are shown before payment."],
+        ["What does the 7-day trial include?", "Base and Professional start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
         ["Does the selector change the billed price?", "Yes. Monthly prepares 39.99 or 89.99. Yearly prepares 399.99 or 899.99. A different Stripe price is refused."],
         ["What are the yearly savings?", "Base saves 79.89 per year. Professional saves 179.89. Enterprise, from the displayed price, saves 499.89."],
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
@@ -155,6 +152,7 @@ export function PricingContent() {
               </article>
             ))}
           </div>
+          <PlanComparison locale={locale} />
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
               ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 500 Go (Base), 2 To (Pro), jusqu’à 100 To (Enterprise)."

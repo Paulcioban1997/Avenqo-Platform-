@@ -1,3 +1,4 @@
+import { commercialModuleName } from "./commercial-module-names";
 import { globalV3Text } from "./global-v3-copy";
 
 const STATUS_MAP: Record<string, readonly [string, string]> = {
@@ -156,7 +157,7 @@ const MODULE_DESC_MAP: Record<string, readonly [string, string]> = {
     "Intelligent phone switchboard and assisted voice calls.",
   ],
   media: [
-    "Création de contenus texte et visuels avec suivi des crédits.",
+    "Création de contenus textuels avec suivi des crédits.",
     "Authorized content generation with credit tracking and history.",
   ],
   legal: [
@@ -206,7 +207,7 @@ export function localizeModuleCategory(category: string | null | undefined, loca
 }
 
 export function localizeModuleName(moduleKey: string | null | undefined, locale: string, fallback?: string): string {
-  return lookup(MODULE_LABEL_MAP, moduleKey, locale) ?? fallback ?? (moduleKey || "");
+  return (moduleKey ? commercialModuleName(moduleKey, locale) : undefined) ?? lookup(MODULE_LABEL_MAP, moduleKey, locale) ?? fallback ?? (moduleKey || "");
 }
 
 export function localizeModuleDescription(moduleKey: string | null | undefined, locale: string, fallback?: string): string {

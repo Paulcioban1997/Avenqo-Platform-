@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ArrowRight, BarChart3, Bot, BrainCircuit, Building2, Check,
-  CircleDollarSign, FileScan, Headphones, Megaphone, MessagesSquare,
-  Mic2, Network, Play, ReceiptText, ShieldCheck, ShoppingBag,
+  ArrowRight, BarChart3, Bot, Building2, Check,
+  CircleDollarSign, FileScan, Megaphone, CalendarDays, Users, Scale,
+  Mic2, Play, ReceiptText, ShieldCheck, ShoppingBag, PenTool,
   Sparkles, Workflow, Zap,
 } from "lucide-react";
 import { DashboardPreview } from "@/components/dashboard-preview";
@@ -15,12 +15,27 @@ import { AvenqoLiveExperience } from "@/components/live-experience/avenqo-live-e
 import { SiteFooter } from "@/components/site-footer";
 import { TrustSections } from "@/components/trust-sections";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
-import { getLocalizedPlanPrice } from "@/lib/i18n/currency";
+import { useState } from "react";
+import { COMMERCIAL_MODULE_KEYS } from "@/lib/i18n/commercial-module-names";
+import { localizeModuleName, localizeModuleDescription } from "@/lib/i18n/status-labels";
+import { COMMERCIAL_PREVIEW, formatCad } from "@/lib/commercial-preview";
+import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
+import { PlanComparison } from "@/components/plan-comparison";
 
-const moduleIcons = [
-  ShoppingBag, Network, ReceiptText, FileScan, BarChart3, Megaphone,
-  BrainCircuit, Mic2, Workflow, Play, Headphones, MessagesSquare,
-];
+const moduleIcons = [ShoppingBag, CalendarDays, ReceiptText, Megaphone, FileScan, Users, Mic2, PenTool, Scale, BarChart3];
+
+const moduleExamples = [
+  ["Boutique : suivre les ventes et commandes.", "Shop: track sales and orders."],
+  ["Salon : gérer les rendez-vous et suivis clients.", "Salon: manage appointments and customer follow-ups."],
+  ["Garage : suivre les factures et revenus.", "Garage: track invoices and revenue."],
+  ["Restaurant : préparer une campagne promotionnelle.", "Restaurant: prepare a promotional campaign."],
+  ["Construction : classer des pièces et documents.", "Construction: organize supporting documents."],
+  ["Commerce : organiser les équipes et congés.", "Retail: organize teams and leave requests."],
+  ["Services : faciliter l’accueil téléphonique.", "Services: support phone reception."],
+  ["Boutique : préparer des textes de présentation.", "Shop: draft product and business copy."],
+  ["Cabinet : résumer un document contractuel.", "Office: summarize a contract document."],
+  ["Entreprise : consulter les données publiques crypto.", "Business: view public crypto market data."],
+] as const;
 
 const usecaseIcons = [Building2, CircleDollarSign, ShoppingBag, Workflow];
 
@@ -31,57 +46,39 @@ const fadeUp = {
   transition: { duration: 0.6, ease: "easeOut" as const },
 };
 
-const MODULE_SLUGS = [
-  "retail",
-  "crm",
-  "accounting",
-  "documents",
-  "analytics",
-  "marketing",
-  "voice",
-  "hr",
-  "media",
-  "support",
-  "chat",
-];
-
-
 export function LandingPage() {
   const t = useTranslations();
   const { locale } = useLocale();
   const isEn = !locale.startsWith("fr");
+  const [annual, setAnnual] = useState(false);
+  const copy = commercialPlanCopy(locale);
   const usecaseEntries = [t.usecases.direction, t.usecases.finance, t.usecases.commerce, t.usecases.operations];
 
-  const basePrice = getLocalizedPlanPrice("base", locale);
-  const proPrice = getLocalizedPlanPrice("professional", locale);
 
   const planTiers = [
     {
       tier: "Base",
-      price: basePrice.formatted,
-      conversionNote: basePrice.conversionNote,
-      period: isEn ? "/ month" : "/ mois",
-      credits: isEn ? "6,500 AI credits included" : "6 500 crédits IA inclus",
+      price: formatCad(annual ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly, locale),
+      conversionNote: isEn ? "CAD before tax" : "CAD avant taxes",
+      period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
       action: isEn ? "Choose Base" : "Choisir Base",
-      href: "/signup?plan=base",
+      href: `/signup?plan=base&interval=${annual ? "year" : "month"}&currency=CAD`,
       featured: false,
     },
     {
       tier: "Professional",
-      price: proPrice.formatted,
-      conversionNote: proPrice.conversionNote,
-      period: isEn ? "/ month" : "/ mois",
-      credits: isEn ? "25,000 AI credits included" : "25 000 crédits IA inclus",
+      price: formatCad(annual ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly, locale),
+      conversionNote: isEn ? "CAD before tax" : "CAD avant taxes",
+      period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
       action: isEn ? "Choose Professional" : "Choisir Professional",
-      href: "/signup?plan=professional",
+      href: `/signup?plan=professional&interval=${annual ? "year" : "month"}&currency=CAD`,
       featured: true,
     },
     {
       tier: "Enterprise",
-      price: isEn ? "From $249.99 CAD" : "À partir de 249,99 $ CAD",
+      price: `${isEn ? "From" : "Dès"} ${formatCad(annual ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)}`,
       conversionNote: isEn ? "From $2,499.99 CAD/year · Custom quote" : "À partir de 2 499,99 $ CAD/an · Devis personnalisé",
-      period: isEn ? "/ month" : "/ mois",
-      credits: isEn ? "Custom AI credits · Up to 100 TB (contract)" : "Crédits IA sur mesure · Jusqu'à 100 To (contrat)",
+      period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
       action: isEn ? "Request a quote" : "Demander un devis",
       href: "/contact",
       featured: false,
@@ -132,20 +129,14 @@ export function LandingPage() {
         <div className="page-shell">
           <motion.div className="section-heading split" {...fadeUp}><div><span className="section-kicker">{t.modulesSection.kicker}</span><h2>{t.modulesSection.title}</h2></div><p>{t.modulesSection.subtitle}</p></motion.div>
           <div className="module-grid">
-            {t.modulesSection.items.map(({ name, description }, index) => {
-              const slug = MODULE_SLUGS[index] ?? "retail";
-              const isHrReplacement = slug === "hr";
+            {COMMERCIAL_MODULE_KEYS.map((key, index) => {
               const Icon = moduleIcons[index] ?? ShoppingBag;
-              const title = isHrReplacement ? (isEn ? "Human Resources" : "Ressources humaines") : name;
-              const summary = isHrReplacement
-                ? (isEn
-                    ? "Employees, schedules, leave approvals, skills, and team tasks adapted to your sector."
-                    : "Employés, horaires, congés, compétences et tâches d'équipe adaptés à votre secteur.")
-                : description;
+              const title = localizeModuleName(key, locale);
+              const summary = localizeModuleDescription(key, locale);
               return (
                 <motion.article
                   className="module-card"
-                  key={title}
+                  key={key}
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-60px" }}
@@ -153,7 +144,7 @@ export function LandingPage() {
                   whileHover={{ y: -6 }}
                 >
                   <div className="module-icon"><Icon size={21} /></div><h3>{title}</h3><p>{summary}</p>
-                  <Link href={`/modules/${slug}`} aria-label={`${t.modulesSection.discover} ${title}`}>{t.modulesSection.discover} <ArrowRight size={15} /></Link>
+                  <p style={{ fontSize: 13, color: "var(--muted)" }}>{moduleExamples[index][isEn ? 1 : 0]}</p>
                 </motion.article>
               );
             })}
@@ -212,18 +203,21 @@ export function LandingPage() {
       <section className="section pricing-section" id="tarifs">
         <div className="page-shell">
           <motion.div className="section-heading center" {...fadeUp}><span className="section-kicker">{t.pricing.kicker}</span><h2>{t.pricing.title}</h2><p>{t.pricing.subtitle}</p></motion.div>
+          <div role="group" aria-label={isEn ? "Billing period" : "Période de facturation"} style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24 }}>
+            <button className={annual ? "button" : "button button-primary"} aria-pressed={!annual} onClick={() => setAnnual(false)}>{isEn ? "Monthly" : "Mensuel"}</button>
+            <button className={annual ? "button button-primary" : "button"} aria-pressed={annual} onClick={() => setAnnual(true)}>{isEn ? "Annual" : "Annuel"}</button>
+          </div>
           <div className="pricing-grid">
-            {t.pricing.plans.map((plan, index) => {
-              const meta = planTiers[index] || planTiers[0];
+            {planTiers.map((meta, index) => {
+              const plan = copy[index];
               return (
                 <PriceCard
-                  key={plan.tier}
+                  key={meta.tier}
                   tier={meta.tier}
                   title={plan.title}
                   price={meta.price}
                   conversionNote={meta.conversionNote}
                   period={meta.period}
-                  credits={meta.credits}
                   items={plan.items}
                   action={meta.action}
                   href={meta.href}
@@ -234,6 +228,7 @@ export function LandingPage() {
             })}
           </div>
 
+          <PlanComparison locale={locale} />
           <div style={{ textAlign: "center", marginTop: 32, fontSize: "0.9rem", color: "var(--muted)" }}>
             <p>
               {isEn
@@ -270,7 +265,6 @@ function PriceCard({
   price,
   conversionNote,
   period,
-  credits,
   items,
   action,
   href,
@@ -282,7 +276,6 @@ function PriceCard({
   price: string;
   conversionNote?: string;
   period: string;
-  credits: string;
   items: string[];
   action: string;
   href: string;
@@ -310,9 +303,6 @@ function PriceCard({
           {conversionNote}
         </div>
       )}
-      <div style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, padding: "3px 10px", borderRadius: 9999, background: "rgba(56, 189, 248, 0.1)", color: "#38bdf8", marginBottom: 16 }}>
-        <Sparkles size={13} /> {credits}
-      </div>
       <ul>
         {items.map((item) => (
           <li key={item}>

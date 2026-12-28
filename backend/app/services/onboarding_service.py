@@ -49,7 +49,7 @@ from backend.app.services.module_entitlement_service import (
     ModuleEntitlementService,
 )
 from modules.registry import BUSINESS_MODULES_BY_KEY, BUSINESS_MODULE_REGISTRY
-from payments.plans import PLANS, PLANS_BY_CODE, PlanCode
+from payments.plans import PLANS
 from shared.ai_engine.contracts import TenantContext
 from shared.themes.theme_catalog import (
     DEFAULT_THEME_ID,
@@ -751,13 +751,25 @@ class OnboardingService:
             if not enterprise and not self._stripe_confirmed_for(company.id):
                 raise ValueError("Le paiement n'est enregistré que lorsque Stripe confirme l'abonnement d'essai.")
 
-        # Reconcile modules with plan limit
-        plan_def = PLANS_BY_CODE.get(PlanCode(plan_code)) if plan_code in [p.value for p in PlanCode] else None
-        if plan_def and plan_def.max_selectable_modules:
-            selected_modules = selected_modules[:plan_def.max_selectable_modules]
-
         if not legacy:
-            self.activate_selected_modules(tenant, tuple(selected_modules))
+            entitlements = ModuleEntitlementService(self._session)
+            selected = tuple(dict.fromkeys(selected_modules))
+            plan_def = entitlements.get_company_plan(tenant)
+            limit = entitlements.get_module_limit(tenant)
+            if any(
+                key not in BUSINESS_MODULES_BY_KEY
+                or not BUSINESS_MODULES_BY_KEY[key].is_available
+                or not plan_def.allows_module(key)
+                for key in selected
+            ):
+                raise ValueError("Un module sélectionné n'est pas disponible pour ce forfait.")
+            if limit is not None and len(set(selected) | set(entitlements.get_active_modules(tenant))) > limit:
+                raise ValueError(f"Ce forfait permet au maximum {limit} modules actifs. Ajustez votre sélection.")
+            # Roll back the entire selection if a concurrent activation consumes a slot.
+            with self._session.begin_nested():
+                unavailable = self.activate_selected_modules(tenant, selected)
+                if unavailable:
+                    raise ValueError("Certains modules ne peuvent pas être activés. Ajustez votre sélection.")
 
         # Mark onboarding completed
         record.status = OnboardingStatus.COMPLETED
