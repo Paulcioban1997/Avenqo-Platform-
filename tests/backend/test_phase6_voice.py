@@ -430,7 +430,7 @@ def voice_route(monkeypatch):
     voice = SimpleNamespace(id=session_id, company_id=company_id, user_id=user_id, conversation_id=conversation_id,
                             locale="fr", status="active", interruption_count=0, ended_at=None)
     company = SimpleNamespace(id=company_id, country="CA", currency_code="CAD", timezone="America/Toronto", subscription_plan="base")
-    account = SimpleNamespace(company_id=company_id, plan_code="professional", status="active")
+    account = SimpleNamespace(company_id=company_id, plan_code="professional", status="active", price_schedule="current")
     active_modules = ["voice"]
     user = SimpleNamespace(id=user_id, company_id=company_id, is_active=True, company=company)
     membership = SimpleNamespace(role="owner", is_active=True)
