@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { COMMERCIAL_PREVIEW, formatBillingCad } from "@/lib/commercial-preview";
 import { SiteFooter } from "@/components/site-footer";
 import { Mail, Phone, MapPin, CheckCircle2, AlertCircle, ArrowRight, LoaderCircle, Sparkles, Clock, ShieldCheck } from "lucide-react";
 
@@ -12,6 +14,8 @@ export default function ContactPage() {
   const isEn = !locale.startsWith("fr");
   const contactEmail = "info@avenqo.ca";
   const headquarters = "Montréal, QC, Canada";
+  const billing = commercialBillingCopy(locale);
+  const [enterprisePeriod, setEnterprisePeriod] = useState<"month" | "year" | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -22,9 +26,16 @@ export default function ContactPage() {
     email: "",
     company: "",
     phone: "",
-    need: isEn ? "Custom Enterprise Demo" : "Démonstration Entreprise sur mesure",
+    need: "demo",
     message: "",
   });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("plan") !== "enterprise") return;
+    setEnterprisePeriod(params.get("interval") === "year" ? "year" : "month");
+    setFormData(prev => ({ ...prev, need: "enterprise" }));
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -35,7 +46,7 @@ export default function ContactPage() {
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, billingPeriod: formData.need === "enterprise" ? enterprisePeriod : null }),
       });
 
       const data = await response.json();
@@ -120,7 +131,7 @@ export default function ContactPage() {
                       {isEn ? "Response commitment" : "Engagement de réponse"}
                     </span>
                     <span style={{ fontWeight: 600 }}>
-                      {isEn ? "Guaranteed under 24 business hours" : "Garantie sous 24h ouvrées"}
+                      {isEn ? "Our team will review your request" : "Notre équipe examinera votre demande"}
                     </span>
                   </div>
                 </div>
@@ -164,8 +175,8 @@ export default function ContactPage() {
                 </h3>
                 <p style={{ color: "var(--muted)", fontSize: "0.95rem", lineHeight: 1.6, maxWidth: 420, margin: "0 auto 24px" }}>
                   {isEn
-                    ? "Your request has been delivered to our team. A dedicated Avenqo specialist will review your requirements and respond within 24 hours."
-                    : "Votre demande a été transmise avec succès à notre équipe. Un spécialiste Avenqo l'analysera et vous recontactera sous 24 heures."}
+                    ? "Your request has been accepted for delivery to our team. Avenqo will review your requirements."
+                    : "Votre demande a été acceptée pour transmission à notre équipe. AVENQO analysera vos besoins."}
                 </p>
                 <Link
                   href="/"
@@ -178,8 +189,16 @@ export default function ContactPage() {
             ) : (
               <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                 <h3 style={{ fontSize: "1.3rem", fontWeight: 700, marginBottom: 6 }}>
-                  {isEn ? "Request a Demo or Enterprise Quote" : "Demander une démo ou un devis"}
+                  {enterprisePeriod ? `Enterprise — ${billing.quote}` : isEn ? "Request a Demo or Enterprise Quote" : "Demander une démo ou un devis"}
                 </h3>
+
+                {enterprisePeriod && formData.need === "enterprise" && (
+                  <div className="price-card" style={{ padding: 16 }}>
+                    <strong>{billing.allSubtitle}</strong>
+                    <p>{billing.from} {formatBillingCad(enterprisePeriod === "year" ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)} / {enterprisePeriod === "year" ? billing.year : billing.month}</p>
+                    <ul>{billing.benefits[2].map(item => <li key={item}>{item}</li>)}</ul>
+                  </div>
+                )}
 
                 {error && (
                   <div className="auth-message error" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.9rem" }}>
@@ -242,11 +261,11 @@ export default function ContactPage() {
                     onChange={(e) => setFormData({ ...formData, need: e.target.value })}
                     style={{ padding: "10px 14px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--background)", color: "inherit" }}
                   >
-                    <option>{isEn ? "Live Personalized Demo" : "Démonstration personnalisée"}</option>
-                    <option>{isEn ? "Enterprise Custom Contract" : "Devis Entreprise sur mesure"}</option>
-                    <option>{isEn ? "Retail Intelligence & E-commerce Sync" : "Retail Intelligence & Connexions E-commerce"}</option>
-                    <option>{isEn ? "CRM & Automation Workflow" : "CRM & Automatisation de flux"}</option>
-                    <option>{isEn ? "Partnership / Other" : "Partenariat / Autre demande"}</option>
+                    <option value="demo">{isEn ? "Live Personalized Demo" : "Démonstration personnalisée"}</option>
+                    <option value="enterprise">{isEn ? "Enterprise Custom Contract" : "Devis Entreprise sur mesure"}</option>
+                    <option value="commerce">{isEn ? "Sales & E-commerce" : "Ventes et connexions e-commerce"}</option>
+                    <option value="clients">{isEn ? "Customers & workflows" : "Clients et automatisation"}</option>
+                    <option value="other">{isEn ? "Partnership / Other" : "Partenariat / Autre demande"}</option>
                   </select>
                 </label>
 

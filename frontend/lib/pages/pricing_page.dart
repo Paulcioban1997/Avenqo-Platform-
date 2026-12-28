@@ -290,8 +290,10 @@ class _PricingContentState extends State<_PricingContent> {
                         popularLabel: pricing.popular,
                         onPressed: index == pricing.plans.length - 1
                             ? () => launchUrl(
-                                Uri.parse(
-                                  'mailto:${AppConfig.publicContactEmail}',
+                                Uri(
+                                  scheme: 'mailto',
+                                  path: AppConfig.publicContactEmail,
+                                  query: 'subject=${Uri.encodeComponent("Enterprise — ${commercialBillingLabel(locale, 'quote')} — ${commercialBillingLabel(locale, _annual ? 'annual' : 'monthly')}")}',
                                 ),
                               )
                             : () => context.go('/register?plan=${index == 0 ? "base" : "professional"}&interval=${_annual ? "year" : "month"}'),

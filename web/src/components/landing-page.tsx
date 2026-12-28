@@ -82,7 +82,7 @@ export function LandingPage() {
       conversionNote: billing.beforeTax,
       period: `/ ${annual ? billing.year : billing.month}`,
       action: billing.quote,
-      href: "/contact",
+      href: `/contact?plan=enterprise&interval=${annual ? "year" : "month"}&lang=${encodeURIComponent(locale)}`,
       featured: false,
     },
   ];

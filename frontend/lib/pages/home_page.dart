@@ -1780,7 +1780,7 @@ class _PricingSectionState extends State<_PricingSection> {
                     onAction:
                         i != 2
                         ? () => context.go('/register?plan=${i == 0 ? "base" : "professional"}&interval=${_annual ? "year" : "month"}')
-                        : _contactByEmail,
+                        : () => launchUrl(Uri(scheme: "mailto", path: AppConfig.publicContactEmail, query: "subject=${Uri.encodeComponent('Enterprise — ${commercialBillingLabel(locale, "quote")} — ${commercialBillingLabel(locale, _annual ? "annual" : "monthly")}')}")),
                     featured: i == 1,
                     popularLabel: t.popular,
                   ),

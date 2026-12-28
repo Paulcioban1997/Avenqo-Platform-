@@ -64,7 +64,7 @@ export function PricingContent() {
         period: `/ ${annual ? billing.year : billing.month}`,
         from: true,
         ...copy[2],
-        href: signupHref("enterprise", interval, locale),
+        href: `/contact?plan=enterprise&interval=${interval}&lang=${encodeURIComponent(locale)}`,
         action: billing.quote,
         featured: false,
       },
@@ -133,7 +133,7 @@ export function PricingContent() {
                 <Link
                   href={plan.href}
                   className="button button-primary"
-                  onClick={() => writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null })}
+                  onClick={() => { if (plan.code !== "enterprise") writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null }); }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}
                 >
                   {plan.action} <ArrowRight size={16} />

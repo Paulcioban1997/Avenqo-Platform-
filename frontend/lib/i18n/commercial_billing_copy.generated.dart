@@ -7,7 +7,7 @@ const _copy = <String, Map<String, Object>>{
     "year": "an",
     "period": "Période de facturation",
     "from": "À partir de",
-    "quote": "Demander un devis",
+    "quote": "Demander mon offre commerciale",
     "choose": "Choisir",
     "trial": "Commencer mon essai gratuit",
     "beforeTax": "CAD avant taxes",
@@ -26,14 +26,16 @@ const _copy = <String, Map<String, Object>>{
         "Espace de travail adapté à votre activité",
         "Assistant intelligent sur vos données autorisées",
         "Rapports et exportation selon les modules choisis",
-        "Protection des données et gestion sécurisée des accès"
+        "Protection des données et gestion sécurisée des accès",
+        "Gestion quotidienne de votre activité selon les modules choisis"
       ],
       [
         "Fonctionnalités communes du forfait Base",
         "Espaces de travail adaptés aux postes",
         "Gestion des équipes et des permissions",
         "Collaboration entre employés",
-        "Analyses et rapports selon les modules choisis"
+        "Analyses et rapports selon les modules choisis",
+        "Centralisation des opérations autorisées"
       ],
       [
         "Fonctionnalités communes du forfait Professional",
@@ -43,7 +45,8 @@ const _copy = <String, Map<String, Object>>{
         "Configuration de l’organisation et des équipes",
         "Personnalisation des espaces professionnels",
         "Contrôle des accès par poste",
-        "Capacités détaillées dans votre offre commerciale"
+        "Capacités détaillées dans votre offre commerciale",
+        "Coordination de plusieurs équipes et départements"
       ]
     ]
   },
@@ -54,7 +57,7 @@ const _copy = <String, Map<String, Object>>{
     "year": "year",
     "period": "Billing period",
     "from": "From",
-    "quote": "Request a quote",
+    "quote": "Request my commercial offer",
     "choose": "Choose",
     "trial": "Start my free trial",
     "beforeTax": "CAD before tax",
@@ -73,14 +76,16 @@ const _copy = <String, Map<String, Object>>{
         "Workspace tailored to your business",
         "Intelligent assistant for your authorized data",
         "Reports and exports by selected module",
-        "Data protection and secure access management"
+        "Data protection and secure access management",
+        "Day-to-day business management with selected modules"
       ],
       [
         "Common Base platform features",
         "Role-specific workspaces",
         "Team and permission management",
         "Employee collaboration",
-        "Analytics and reports by selected module"
+        "Analytics and reports by selected module",
+        "Centralized authorized operations"
       ],
       [
         "Common Professional platform features",
@@ -90,7 +95,8 @@ const _copy = <String, Map<String, Object>>{
         "Organization and team configuration",
         "Personalized workspaces",
         "Role-based access control",
-        "Capacities detailed in your commercial offer"
+        "Capacities detailed in your commercial offer",
+        "Coordination across multiple teams and departments"
       ]
     ]
   },
@@ -120,21 +126,24 @@ const _copy = <String, Map<String, Object>>{
         "Espacio adaptado a tu actividad",
         "Asistente inteligente con datos autorizados",
         "Informes y exportaciones según los módulos",
-        "Protección de datos y accesos seguros"
+        "Protección de datos y accesos seguros",
+        "Gestión diaria del negocio con los módulos elegidos"
       ],
       [
         "Funciones comunes de Base",
         "Espacios según el puesto",
         "Gestión de equipos y permisos",
         "Colaboración entre empleados",
-        "Análisis e informes según los módulos"
+        "Análisis e informes según los módulos",
+        "Centralización de operaciones autorizadas"
       ],
       [
         "Funciones comunes de Professional",
         "Usuarios, créditos IA y almacenamiento según necesidades",
         "Configuración de organización y equipos",
         "Espacios personalizados y acceso según puesto",
-        "Capacidades detalladas en la oferta"
+        "Capacidades detalladas en la oferta",
+        "Coordinación de varios equipos y departamentos"
       ]
     ]
   },
@@ -164,21 +173,24 @@ const _copy = <String, Map<String, Object>>{
         "Espaço de trabalho adaptado à atividade",
         "Assistente inteligente com dados autorizados",
         "Relatórios e exportações conforme os módulos",
-        "Proteção de dados e acesso seguro"
+        "Proteção de dados e acesso seguro",
+        "Gestão diária do negócio com os módulos escolhidos"
       ],
       [
         "Recursos comuns do Base",
         "Espaços por função",
         "Gestão de equipes e permissões",
         "Colaboração entre funcionários",
-        "Análises e relatórios conforme os módulos"
+        "Análises e relatórios conforme os módulos",
+        "Centralização das operações autorizadas"
       ],
       [
         "Recursos comuns do Professional",
         "Usuários, créditos de IA e armazenamento conforme as necessidades",
         "Configuração de organização e equipes",
         "Espaços personalizados e acesso por função",
-        "Capacidades detalhadas na proposta"
+        "Capacidades detalhadas na proposta",
+        "Coordenação de várias equipas e departamentos"
       ]
     ]
   },
@@ -208,21 +220,24 @@ const _copy = <String, Map<String, Object>>{
         "Spațiu de lucru adaptat activității",
         "Asistent inteligent pentru date autorizate",
         "Rapoarte și exporturi în funcție de module",
-        "Protecția datelor și acces securizat"
+        "Protecția datelor și acces securizat",
+        "Gestionarea zilnică a afacerii cu modulele alese"
       ],
       [
         "Funcții comune Base",
         "Spații adaptate rolului",
         "Gestionarea echipelor și permisiunilor",
         "Colaborare între angajați",
-        "Analize și rapoarte în funcție de module"
+        "Analize și rapoarte în funcție de module",
+        "Centralizarea operațiunilor autorizate"
       ],
       [
         "Funcții comune Professional",
         "Utilizatori, credite IA și stocare adaptate nevoilor",
         "Configurarea organizației și echipelor",
         "Spații personalizate și acces după rol",
-        "Capacități detaliate în ofertă"
+        "Capacități detaliate în ofertă",
+        "Coordonarea mai multor echipe și departamente"
       ]
     ]
   },
@@ -252,21 +267,24 @@ const _copy = <String, Map<String, Object>>{
         "Arbeitsbereich passend zur Tätigkeit",
         "Intelligenter Assistent für autorisierte Daten",
         "Berichte und Exporte je nach Modul",
-        "Datenschutz und sichere Zugriffsverwaltung"
+        "Datenschutz und sichere Zugriffsverwaltung",
+        "Tägliche Geschäftsverwaltung mit ausgewählten Modulen"
       ],
       [
         "Gemeinsame Base-Funktionen",
         "Rollenspezifische Arbeitsbereiche",
         "Team- und Berechtigungsverwaltung",
         "Zusammenarbeit im Team",
-        "Analysen und Berichte je nach Modul"
+        "Analysen und Berichte je nach Modul",
+        "Zentrale Verwaltung berechtigter Abläufe"
       ],
       [
         "Gemeinsame Professional-Funktionen",
         "Nutzer, KI-Credits und Speicher nach Bedarf",
         "Organisation und Teams konfigurieren",
         "Personalisierte Arbeitsbereiche und rollenbasierter Zugriff",
-        "Kapazitäten im Angebot detailliert"
+        "Kapazitäten im Angebot detailliert",
+        "Koordination mehrerer Teams und Abteilungen"
       ]
     ]
   },
@@ -296,21 +314,24 @@ const _copy = <String, Map<String, Object>>{
         "Area di lavoro adatta all’attività",
         "Assistente intelligente per i dati autorizzati",
         "Report ed esportazioni secondo i moduli",
-        "Protezione dei dati e accessi sicuri"
+        "Protezione dei dati e accessi sicuri",
+        "Gestione quotidiana dell'attività con i moduli scelti"
       ],
       [
         "Funzioni comuni di Base",
         "Spazi per ruolo",
         "Gestione di team e permessi",
         "Collaborazione tra dipendenti",
-        "Analisi e report secondo i moduli"
+        "Analisi e report secondo i moduli",
+        "Centralizzazione delle operazioni autorizzate"
       ],
       [
         "Funzioni comuni di Professional",
         "Utenti, crediti IA e spazio secondo le esigenze",
         "Configurazione dell’organizzazione e dei team",
         "Spazi personalizzati e accessi per ruolo",
-        "Capacità dettagliate nell’offerta"
+        "Capacità dettagliate nell’offerta",
+        "Coordinamento di più team e reparti"
       ]
     ]
   },
@@ -340,21 +361,24 @@ const _copy = <String, Map<String, Object>>{
         "Werkruimte afgestemd op je bedrijf",
         "Slimme assistent voor toegestane gegevens",
         "Rapporten en exports per module",
-        "Gegevensbescherming en veilige toegang"
+        "Gegevensbescherming en veilige toegang",
+        "Dagelijks bedrijfsbeheer met gekozen modules"
       ],
       [
         "Gemeenschappelijke Base-functies",
         "Werkruimten per rol",
         "Team- en rechtenbeheer",
         "Samenwerking tussen medewerkers",
-        "Analyses en rapporten per module"
+        "Analyses en rapporten per module",
+        "Centralisatie van toegestane werkzaamheden"
       ],
       [
         "Gemeenschappelijke Professional-functies",
         "Gebruikers, AI-tegoeden en opslag op maat",
         "Organisatie en teams configureren",
         "Persoonlijke werkruimten en toegang per rol",
-        "Capaciteiten vermeld in de offerte"
+        "Capaciteiten vermeld in de offerte",
+        "Coördinatie van meerdere teams en afdelingen"
       ]
     ]
   },
@@ -384,21 +408,24 @@ const _copy = <String, Map<String, Object>>{
         "Przestrzeń robocza dopasowana do działalności",
         "Inteligentny asystent z autoryzowanymi danymi",
         "Raporty i eksporty według modułów",
-        "Ochrona danych i bezpieczny dostęp"
+        "Ochrona danych i bezpieczny dostęp",
+        "Codzienne zarządzanie firmą z wybranymi modułami"
       ],
       [
         "Wspólne funkcje Base",
         "Przestrzenie według stanowiska",
         "Zarządzanie zespołami i uprawnieniami",
         "Współpraca pracowników",
-        "Analizy i raporty według modułów"
+        "Analizy i raporty według modułów",
+        "Centralizacja uprawnionych operacji"
       ],
       [
         "Wspólne funkcje Professional",
         "Użytkownicy, kredyty AI i pamięć według potrzeb",
         "Konfiguracja organizacji i zespołów",
         "Własne przestrzenie i dostęp według ról",
-        "Limity opisane w ofercie"
+        "Limity opisane w ofercie",
+        "Koordynacja wielu zespołów i działów"
       ]
     ]
   },
@@ -428,21 +455,24 @@ const _copy = <String, Map<String, Object>>{
         "Рабочее пространство для вашей деятельности",
         "Умный помощник с разрешёнными данными",
         "Отчёты и экспорт по модулям",
-        "Защита данных и безопасный доступ"
+        "Защита данных и безопасный доступ",
+        "Повседневное управление бизнесом с выбранными модулями"
       ],
       [
         "Общие функции Base",
         "Рабочие пространства по ролям",
         "Управление командами и правами",
         "Совместная работа сотрудников",
-        "Аналитика и отчёты по модулям"
+        "Аналитика и отчёты по модулям",
+        "Централизация разрешённых операций"
       ],
       [
         "Общие функции Professional",
         "Пользователи, кредиты ИИ и хранилище по потребностям",
         "Настройка организации и команд",
         "Персональные пространства и доступ по ролям",
-        "Лимиты подробно указаны в предложении"
+        "Лимиты подробно указаны в предложении",
+        "Координация нескольких команд и отделов"
       ]
     ]
   },
@@ -472,21 +502,24 @@ const _copy = <String, Map<String, Object>>{
         "Робочий простір для вашої діяльності",
         "Розумний помічник з дозволеними даними",
         "Звіти й експорт за модулями",
-        "Захист даних і безпечний доступ"
+        "Захист даних і безпечний доступ",
+        "Щоденне управління бізнесом з обраними модулями"
       ],
       [
         "Спільні функції Base",
         "Робочі простори за ролями",
         "Керування командами і правами",
         "Співпраця працівників",
-        "Аналітика та звіти за модулями"
+        "Аналітика та звіти за модулями",
+        "Централізація дозволених операцій"
       ],
       [
         "Спільні функції Professional",
         "Користувачі, кредити ШІ та сховище за потребами",
         "Налаштування організації і команд",
         "Персональні простори та доступ за ролями",
-        "Ліміти деталізовані у пропозиції"
+        "Ліміти деталізовані у пропозиції",
+        "Координація кількох команд і відділів"
       ]
     ]
   },
@@ -516,21 +549,24 @@ const _copy = <String, Map<String, Object>>{
         "Χώρος εργασίας προσαρμοσμένος στη δραστηριότητα",
         "Έξυπνος βοηθός με εξουσιοδοτημένα δεδομένα",
         "Αναφορές και εξαγωγές ανά ενότητα",
-        "Προστασία δεδομένων και ασφαλής πρόσβαση"
+        "Προστασία δεδομένων και ασφαλής πρόσβαση",
+        "Καθημερινή διαχείριση με τις επιλεγμένες ενότητες"
       ],
       [
         "Κοινές λειτουργίες Base",
         "Χώροι εργασίας ανά ρόλο",
         "Διαχείριση ομάδων και δικαιωμάτων",
         "Συνεργασία εργαζομένων",
-        "Αναλύσεις και αναφορές ανά ενότητα"
+        "Αναλύσεις και αναφορές ανά ενότητα",
+        "Κεντρική διαχείριση εξουσιοδοτημένων λειτουργιών"
       ],
       [
         "Κοινές λειτουργίες Professional",
         "Χρήστες, πιστώσεις ΤΝ και αποθήκευση ανά ανάγκη",
         "Διαμόρφωση οργανισμού και ομάδων",
         "Προσαρμοσμένοι χώροι και πρόσβαση ανά ρόλο",
-        "Χωρητικότητες αναλυτικά στην προσφορά"
+        "Χωρητικότητες αναλυτικά στην προσφορά",
+        "Συντονισμός πολλών ομάδων και τμημάτων"
       ]
     ]
   },
@@ -560,21 +596,24 @@ const _copy = <String, Map<String, Object>>{
         "Arbetsyta anpassad till verksamheten",
         "Intelligent assistent för behöriga data",
         "Rapporter och export per modul",
-        "Dataskydd och säker åtkomst"
+        "Dataskydd och säker åtkomst",
+        "Daglig verksamhetsstyrning med valda moduler"
       ],
       [
         "Gemensamma Base-funktioner",
         "Arbetsytor per roll",
         "Team- och behörighetshantering",
         "Samarbete mellan anställda",
-        "Analys och rapporter per modul"
+        "Analys och rapporter per modul",
+        "Centralisering av behöriga verksamhetsprocesser"
       ],
       [
         "Gemensamma Professional-funktioner",
         "Användare, AI-krediter och lagring efter behov",
         "Konfigurera organisation och team",
         "Personliga arbetsytor och rollbaserad åtkomst",
-        "Kapacitet anges i offerten"
+        "Kapacitet anges i offerten",
+        "Samordning mellan flera team och avdelningar"
       ]
     ]
   },
@@ -604,21 +643,24 @@ const _copy = <String, Map<String, Object>>{
         "İşinize uygun çalışma alanı",
         "Yetkili verilerle çalışan akıllı asistan",
         "Modüllere göre raporlar ve dışa aktarma",
-        "Veri koruma ve güvenli erişim"
+        "Veri koruma ve güvenli erişim",
+        "Seçilen modüllerle günlük işletme yönetimi"
       ],
       [
         "Base ortak özellikleri",
         "Role göre çalışma alanları",
         "Ekip ve izin yönetimi",
         "Çalışanlar arası iş birliği",
-        "Modüllere göre analiz ve raporlar"
+        "Modüllere göre analiz ve raporlar",
+        "Yetkili işlemlerin merkezileştirilmesi"
       ],
       [
         "Professional ortak özellikleri",
         "İhtiyaca göre kullanıcı, AI kredisi ve depolama",
         "Organizasyon ve ekip yapılandırması",
         "Kişisel çalışma alanları ve rol bazlı erişim",
-        "Kapasiteler teklifte belirtilir"
+        "Kapasiteler teklifte belirtilir",
+        "Birden fazla ekip ve departmanın koordinasyonu"
       ]
     ]
   },
@@ -648,21 +690,24 @@ const _copy = <String, Map<String, Object>>{
         "Pracovní prostor podle činnosti",
         "Inteligentní asistent s oprávněnými daty",
         "Přehledy a exporty podle modulů",
-        "Ochrana dat a zabezpečený přístup"
+        "Ochrana dat a zabezpečený přístup",
+        "Každodenní řízení firmy s vybranými moduly"
       ],
       [
         "Společné funkce Base",
         "Pracovní prostory podle rolí",
         "Správa týmů a oprávnění",
         "Spolupráce zaměstnanců",
-        "Analýzy a reporty podle modulů"
+        "Analýzy a reporty podle modulů",
+        "Centralizace povolených operací"
       ],
       [
         "Společné funkce Professional",
         "Uživatelé, AI kredity a úložiště podle potřeb",
         "Nastavení organizace a týmů",
         "Personalizované prostory a přístup podle rolí",
-        "Kapacity podrobně v nabídce"
+        "Kapacity podrobně v nabídce",
+        "Koordinace více týmů a oddělení"
       ]
     ]
   },
@@ -692,21 +737,24 @@ const _copy = <String, Map<String, Object>>{
         "საქმიანობაზე მორგებული სამუშაო სივრცე",
         "ჭკვიანი ასისტენტი ნებადართული მონაცემებით",
         "ანგარიშები და ექსპორტი მოდულების მიხედვით",
-        "მონაცემთა დაცვა და უსაფრთხო წვდომა"
+        "მონაცემთა დაცვა და უსაფრთხო წვდომა",
+        "ყოველდღიური ბიზნესის მართვა არჩეული მოდულებით"
       ],
       [
         "Base-ის საერთო ფუნქციები",
         "სამუშაო სივრცეები როლების მიხედვით",
         "გუნდებისა და უფლებების მართვა",
         "თანამშრომელთა თანამშრომლობა",
-        "ანალიზი და ანგარიშები მოდულების მიხედვით"
+        "ანალიზი და ანგარიშები მოდულების მიხედვით",
+        "ნებადართული ოპერაციების ცენტრალიზაცია"
       ],
       [
         "Professional-ის საერთო ფუნქციები",
         "მომხმარებლები, AI კრედიტები და საცავი საჭიროების მიხედვით",
         "ორგანიზაციისა და გუნდების კონფიგურაცია",
         "პერსონალური სივრცეები და როლებზე დაფუძნებული წვდომა",
-        "მოცულობები შეთავაზებაშია მითითებული"
+        "მოცულობები შეთავაზებაშია მითითებული",
+        "რამდენიმე გუნდისა და განყოფილების კოორდინაცია"
       ]
     ]
   },
@@ -736,21 +784,24 @@ const _copy = <String, Map<String, Object>>{
         "Գործունեությանը հարմարեցված աշխատանքային տարածք",
         "Խելացի օգնական՝ թույլատրված տվյալներով",
         "Հաշվետվություններ և արտահանում ըստ մոդուլների",
-        "Տվյալների պաշտպանություն և անվտանգ մուտք"
+        "Տվյալների պաշտպանություն և անվտանգ մուտք",
+        "Բիզնեսի ամենօրյա կառավարում ընտրված մոդուլներով"
       ],
       [
         "Base-ի ընդհանուր գործառույթներ",
         "Աշխատանքային տարածքներ ըստ դերի",
         "Թիմերի և թույլտվությունների կառավարում",
         "Աշխատակիցների համագործակցություն",
-        "Վերլուծություններ և հաշվետվություններ ըստ մոդուլների"
+        "Վերլուծություններ և հաշվետվություններ ըստ մոդուլների",
+        "Թույլատրված գործառնությունների կենտրոնացում"
       ],
       [
         "Professional-ի ընդհանուր գործառույթներ",
         "Օգտատերեր, ԱԲ կրեդիտներ և պահեստ ըստ կարիքների",
         "Կազմակերպության և թիմերի կարգավորում",
         "Անհատական տարածքներ և դերային մուտք",
-        "Ծավալները մանրամասնված են առաջարկում"
+        "Ծավալները մանրամասնված են առաջարկում",
+        "Մի քանի թիմերի և բաժինների համակարգում"
       ]
     ]
   },
@@ -780,21 +831,24 @@ const _copy = <String, Map<String, Object>>{
         "مساحة عمل تناسب نشاطك",
         "مساعد ذكي للبيانات المصرح بها",
         "تقارير وتصدير حسب الوحدات المختارة",
-        "حماية البيانات وإدارة الوصول الآمن"
+        "حماية البيانات وإدارة الوصول الآمن",
+        "إدارة الأعمال اليومية بالوحدات المختارة"
       ],
       [
         "الوظائف المشتركة في Base",
         "مساحات عمل حسب الدور",
         "إدارة الفرق والصلاحيات",
         "تعاون الموظفين",
-        "تحليلات وتقارير حسب الوحدات"
+        "تحليلات وتقارير حسب الوحدات",
+        "مركزية العمليات المصرح بها"
       ],
       [
         "الوظائف المشتركة في Professional",
         "مستخدمون وأرصدة ذكاء اصطناعي وتخزين حسب الحاجة",
         "إعداد المؤسسة والفرق",
         "مساحات مخصصة ووصول حسب الدور",
-        "السعات موضحة في عرض السعر"
+        "السعات موضحة في عرض السعر",
+        "التنسيق بين عدة فرق وأقسام"
       ]
     ]
   },
@@ -824,21 +878,24 @@ const _copy = <String, Map<String, Object>>{
         "סביבת עבודה מותאמת לעסק",
         "עוזר חכם לנתונים מורשים",
         "דוחות וייצוא לפי מודולים",
-        "הגנת נתונים וניהול גישה מאובטח"
+        "הגנת נתונים וניהול גישה מאובטח",
+        "ניהול עסקי יומיומי באמצעות המודולים שנבחרו"
       ],
       [
         "תכונות משותפות של Base",
         "סביבות עבודה לפי תפקיד",
         "ניהול צוותים והרשאות",
         "שיתוף פעולה בין עובדים",
-        "ניתוחים ודוחות לפי מודולים"
+        "ניתוחים ודוחות לפי מודולים",
+        "ריכוז הפעולות המורשות"
       ],
       [
         "תכונות משותפות של Professional",
         "משתמשים, נקודות בינה מלאכותית ואחסון לפי הצורך",
         "הגדרת ארגון וצוותים",
         "סביבות מותאמות וגישה לפי תפקיד",
-        "הקיבולות מפורטות בהצעה"
+        "הקיבולות מפורטות בהצעה",
+        "תיאום בין צוותים ומחלקות מרובים"
       ]
     ]
   },
@@ -868,21 +925,24 @@ const _copy = <String, Map<String, Object>>{
         "فضای کار متناسب با فعالیت",
         "دستیار هوشمند برای داده‌های مجاز",
         "گزارش‌ها و خروجی بر اساس ماژول‌ها",
-        "حفاظت از داده‌ها و دسترسی امن"
+        "حفاظت از داده‌ها و دسترسی امن",
+        "مدیریت روزانه کسب‌وکار با ماژول‌های انتخابی"
       ],
       [
         "قابلیت‌های مشترک Base",
         "فضاهای کاری متناسب با نقش",
         "مدیریت تیم‌ها و مجوزها",
         "همکاری کارکنان",
-        "تحلیل و گزارش بر اساس ماژول‌ها"
+        "تحلیل و گزارش بر اساس ماژول‌ها",
+        "متمرکزسازی عملیات مجاز"
       ],
       [
         "قابلیت‌های مشترک Professional",
         "کاربران، اعتبار هوش مصنوعی و فضای ذخیره‌سازی بر اساس نیاز",
         "پیکربندی سازمان و تیم‌ها",
         "فضاهای شخصی و دسترسی مبتنی بر نقش",
-        "ظرفیت‌ها در پیشنهاد مشخص می‌شوند"
+        "ظرفیت‌ها در پیشنهاد مشخص می‌شوند",
+        "هماهنگی چندین تیم و بخش"
       ]
     ]
   },
@@ -912,21 +972,24 @@ const _copy = <String, Map<String, Object>>{
         "Nafasi ya kazi kulingana na biashara",
         "Msaidizi mahiri kwa data iliyoidhinishwa",
         "Ripoti na uhamishaji kwa moduli",
-        "Ulinzi wa data na ufikiaji salama"
+        "Ulinzi wa data na ufikiaji salama",
+        "Usimamizi wa biashara kila siku kwa moduli zilizochaguliwa"
       ],
       [
         "Vipengele vya kawaida vya Base",
         "Nafasi za kazi kulingana na majukumu",
         "Usimamizi wa timu na ruhusa",
         "Ushirikiano wa wafanyakazi",
-        "Uchanganuzi na ripoti kwa moduli"
+        "Uchanganuzi na ripoti kwa moduli",
+        "Usimamizi wa pamoja wa shughuli zilizoidhinishwa"
       ],
       [
         "Vipengele vya kawaida vya Professional",
         "Watumiaji, krediti za AI na hifadhi kulingana na mahitaji",
         "Usanidi wa shirika na timu",
         "Nafasi binafsi na ufikiaji kwa majukumu",
-        "Uwezo umeainishwa kwenye nukuu"
+        "Uwezo umeainishwa kwenye nukuu",
+        "Uratibu wa timu na idara nyingi"
       ]
     ]
   },
@@ -956,21 +1019,24 @@ const _copy = <String, Map<String, Object>>{
         "ከንግድዎ ጋር የሚስማማ የሥራ ቦታ",
         "ለተፈቀደ ውሂብ ብልህ ረዳት",
         "ሪፖርቶችና ውሂብ መላክ በሞጁል",
-        "የውሂብ ጥበቃና ደህንነታማ መዳረሻ"
+        "የውሂብ ጥበቃና ደህንነታማ መዳረሻ",
+        "በተመረጡ ሞጁሎች የዕለት ተዕለት ንግድ አስተዳደር"
       ],
       [
         "የBase የጋራ ባህሪያት",
         "የሥራ ቦታዎች በሚና",
         "ቡድኖችና ፈቃዶች አስተዳደር",
         "የሠራተኞች ትብብር",
-        "ትንተናና ሪፖርቶች በሞጁል"
+        "ትንተናና ሪፖርቶች በሞጁል",
+        "የተፈቀዱ ክዋኔዎችን ማማከል"
       ],
       [
         "የProfessional የጋራ ባህሪያት",
         "ተጠቃሚዎች፣ AI ክሬዲትና ማከማቻ እንደ ፍላጎት",
         "ድርጅትና ቡድን ማዋቀር",
         "የግል ቦታዎችና መዳረሻ በሚና",
-        "አቅሞች በዋጋ አቅርቦት ተገልጸዋል"
+        "አቅሞች በዋጋ አቅርቦት ተገልጸዋል",
+        "የብዙ ቡድኖችና ክፍሎች ቅንጅት"
       ]
     ]
   },
@@ -1000,21 +1066,24 @@ const _copy = <String, Map<String, Object>>{
         "Werkruimte aangepas vir jou onderneming",
         "Slim assistent vir gemagtigde data",
         "Verslae en uitvoer volgens modules",
-        "Databeskerming en veilige toegang"
+        "Databeskerming en veilige toegang",
+        "Daaglikse besigheidsbestuur met gekose modules"
       ],
       [
         "Gemeenskaplike Base-funksies",
         "Werkruimtes volgens rol",
         "Span- en toestemmingsbestuur",
         "Samewerking tussen werknemers",
-        "Analise en verslae volgens modules"
+        "Analise en verslae volgens modules",
+        "Sentralisering van gemagtigde bedrywighede"
       ],
       [
         "Gemeenskaplike Professional-funksies",
         "Gebruikers, KI-krediete en berging volgens behoefte",
         "Organisasie- en spankonfigurasie",
         "Persoonlike ruimtes en rolgebaseerde toegang",
-        "Kapasiteite uiteengesit in die aanbod"
+        "Kapasiteite uiteengesit in die aanbod",
+        "Koördinering van verskeie spanne en departemente"
       ]
     ]
   },
@@ -1044,21 +1113,24 @@ const _copy = <String, Map<String, Object>>{
         "Wurin aiki da ya dace da kasuwancinka",
         "Mataimaki mai hankali don bayanan da aka ba izini",
         "Rahotanni da fitar da bayanai bisa modul",
-        "Kariyar bayanai da amintaccen shiga"
+        "Kariyar bayanai da amintaccen shiga",
+        "Gudanar da kasuwanci na yau da kullum da zaɓaɓɓun kayayyaki"
       ],
       [
         "Abubuwan gama gari na Base",
         "Wuraren aiki bisa matsayi",
         "Gudanar da ƙungiyoyi da izini",
         "Haɗin gwiwar ma'aikata",
-        "Nazari da rahotanni bisa modul"
+        "Nazari da rahotanni bisa modul",
+        "Haɗa ayyukan da aka ba da izini a wuri guda"
       ],
       [
         "Abubuwan gama gari na Professional",
         "Masu amfani, kiredit na AI da ajiya bisa buƙata",
         "Tsarin ƙungiya da tawaga",
         "Wuraren aiki na musamman da shiga bisa matsayi",
-        "An bayyana iyakoki a tayin farashi"
+        "An bayyana iyakoki a tayin farashi",
+        "Haɗa ƙungiyoyi da sassa da yawa"
       ]
     ]
   },
@@ -1088,21 +1160,24 @@ const _copy = <String, Map<String, Object>>{
         "适合业务的工作空间",
         "使用授权数据的智能助手",
         "按所选模块生成报告和导出数据",
-        "数据保护和安全访问管理"
+        "数据保护和安全访问管理",
+        "使用所选模块管理日常业务"
       ],
       [
         "Base 通用功能",
         "按岗位定制工作空间",
         "团队和权限管理",
         "员工协作",
-        "按模块提供分析和报告"
+        "按模块提供分析和报告",
+        "集中管理获授权的业务操作"
       ],
       [
         "Professional 通用功能",
         "按需配置用户、AI 积分和存储",
         "组织与团队配置",
         "个性化工作空间和岗位权限",
-        "容量在报价中详细说明"
+        "容量在报价中详细说明",
+        "协调多个团队和部门"
       ]
     ]
   },
@@ -1132,21 +1207,24 @@ const _copy = <String, Map<String, Object>>{
         "業務に合わせたワークスペース",
         "許可されたデータを扱うインテリジェントアシスタント",
         "選択したモジュールに応じたレポートとエクスポート",
-        "データ保護と安全なアクセス管理"
+        "データ保護と安全なアクセス管理",
+        "選択したモジュールで日々の業務を管理"
       ],
       [
         "Baseの共通機能",
         "役割別ワークスペース",
         "チームと権限の管理",
         "従業員間の共同作業",
-        "モジュール別の分析とレポート"
+        "モジュール別の分析とレポート",
+        "許可された業務の一元管理"
       ],
       [
         "Professionalの共通機能",
         "ニーズに応じたユーザー・AIクレジット・ストレージ",
         "組織とチームの設定",
         "個別ワークスペースと役割別アクセス",
-        "容量は見積書に明記"
+        "容量は見積書に明記",
+        "複数のチームや部門の連携"
       ]
     ]
   },
@@ -1176,21 +1254,24 @@ const _copy = <String, Map<String, Object>>{
         "업무에 맞춘 작업 공간",
         "허가된 데이터를 활용하는 지능형 도우미",
         "선택 모듈별 보고서 및 내보내기",
-        "데이터 보호 및 안전한 접근 관리"
+        "데이터 보호 및 안전한 접근 관리",
+        "선택한 모듈로 일상 업무 관리"
       ],
       [
         "Base 공통 기능",
         "직무별 작업 공간",
         "팀 및 권한 관리",
         "직원 간 협업",
-        "모듈별 분석 및 보고서"
+        "모듈별 분석 및 보고서",
+        "허용된 업무의 통합 관리"
       ],
       [
         "Professional 공통 기능",
         "필요에 맞춘 사용자·AI 크레딧·저장 공간",
         "조직 및 팀 구성",
         "맞춤 작업 공간 및 역할별 접근",
-        "용량은 견적서에 명시"
+        "용량은 견적서에 명시",
+        "여러 팀 및 부서 간 조율"
       ]
     ]
   },
@@ -1220,21 +1301,24 @@ const _copy = <String, Map<String, Object>>{
         "व्यवसाय के अनुरूप कार्यस्थल",
         "अधिकृत डेटा के लिए बुद्धिमान सहायक",
         "मॉड्यूल के अनुसार रिपोर्ट और निर्यात",
-        "डेटा सुरक्षा और सुरक्षित पहुँच"
+        "डेटा सुरक्षा और सुरक्षित पहुँच",
+        "चुने हुए मॉड्यूल से दैनिक व्यवसाय प्रबंधन"
       ],
       [
         "Base की सामान्य सुविधाएँ",
         "भूमिका के अनुसार कार्यस्थल",
         "टीम और अनुमतियों का प्रबंधन",
         "कर्मचारियों का सहयोग",
-        "मॉड्यूल के अनुसार विश्लेषण और रिपोर्ट"
+        "मॉड्यूल के अनुसार विश्लेषण और रिपोर्ट",
+        "अधिकृत कार्यों का केंद्रीकरण"
       ],
       [
         "Professional की सामान्य सुविधाएँ",
         "ज़रूरत के अनुसार उपयोगकर्ता, AI क्रेडिट और स्टोरेज",
         "संगठन और टीम विन्यास",
         "व्यक्तिगत कार्यस्थल और भूमिका के अनुसार पहुँच",
-        "प्रस्ताव में क्षमताओं का विवरण"
+        "प्रस्ताव में क्षमताओं का विवरण",
+        "कई टीमों और विभागों के बीच समन्वय"
       ]
     ]
   },
@@ -1264,21 +1348,24 @@ const _copy = <String, Map<String, Object>>{
         "ব্যবসার উপযোগী কর্মক্ষেত্র",
         "অনুমোদিত ডেটার জন্য বুদ্ধিমান সহকারী",
         "মডিউল অনুযায়ী প্রতিবেদন ও রপ্তানি",
-        "ডেটা সুরক্ষা ও নিরাপদ প্রবেশাধিকার"
+        "ডেটা সুরক্ষা ও নিরাপদ প্রবেশাধিকার",
+        "নির্বাচিত মডিউল দিয়ে দৈনন্দিন ব্যবসা পরিচালনা"
       ],
       [
         "Base-এর সাধারণ সুবিধা",
         "ভূমিকা অনুযায়ী কর্মক্ষেত্র",
         "দল ও অনুমতি পরিচালনা",
         "কর্মীদের সহযোগিতা",
-        "মডিউল অনুযায়ী বিশ্লেষণ ও প্রতিবেদন"
+        "মডিউল অনুযায়ী বিশ্লেষণ ও প্রতিবেদন",
+        "অনুমোদিত কার্যক্রম কেন্দ্রীভূত করা"
       ],
       [
         "Professional-এর সাধারণ সুবিধা",
         "প্রয়োজন অনুযায়ী ব্যবহারকারী, AI ক্রেডিট ও স্টোরেজ",
         "প্রতিষ্ঠান ও দলের কনফিগারেশন",
         "ব্যক্তিগত কর্মক্ষেত্র ও ভূমিকা অনুযায়ী প্রবেশাধিকার",
-        "প্রস্তাবে সক্ষমতার বিস্তারিত"
+        "প্রস্তাবে সক্ষমতার বিস্তারিত",
+        "একাধিক দল ও বিভাগের সমন্বয়"
       ]
     ]
   },
@@ -1308,21 +1395,24 @@ const _copy = <String, Map<String, Object>>{
         "کاروبار کے مطابق کام کی جگہ",
         "مجاز ڈیٹا کے لیے ذہین معاون",
         "ماڈیول کے مطابق رپورٹس اور برآمدات",
-        "ڈیٹا کا تحفظ اور محفوظ رسائی"
+        "ڈیٹا کا تحفظ اور محفوظ رسائی",
+        "منتخب ماڈیولز سے روزمرہ کاروباری انتظام"
       ],
       [
         "Base کی مشترکہ خصوصیات",
         "کردار کے مطابق کام کی جگہیں",
         "ٹیم اور اجازتوں کا انتظام",
         "ملازمین کا تعاون",
-        "ماڈیول کے مطابق تجزیات اور رپورٹس"
+        "ماڈیول کے مطابق تجزیات اور رپورٹس",
+        "مجاز کارروائیوں کو یکجا کرنا"
       ],
       [
         "Professional کی مشترکہ خصوصیات",
         "ضرورت کے مطابق صارفین، AI کریڈٹس اور اسٹوریج",
         "تنظیم اور ٹیموں کی ترتیب",
         "ذاتی کام کی جگہیں اور کردار کے مطابق رسائی",
-        "پیشکش میں صلاحیتوں کی تفصیل"
+        "پیشکش میں صلاحیتوں کی تفصیل",
+        "متعدد ٹیموں اور شعبوں کے درمیان رابطہ"
       ]
     ]
   },
@@ -1352,21 +1442,24 @@ const _copy = <String, Map<String, Object>>{
         "தொழிலுக்கேற்ற பணியிடம்",
         "அங்கீகரிக்கப்பட்ட தரவுக்கான அறிவார்ந்த உதவியாளர்",
         "தொகுதிகளின்படி அறிக்கைகள் மற்றும் ஏற்றுமதி",
-        "தரவு பாதுகாப்பு மற்றும் பாதுகாப்பான அணுகல்"
+        "தரவு பாதுகாப்பு மற்றும் பாதுகாப்பான அணுகல்",
+        "தேர்ந்தெடுத்த தொகுதிகளுடன் தினசரி வணிக மேலாண்மை"
       ],
       [
         "Base பொதுவான அம்சங்கள்",
         "பாத்திரத்திற்கேற்ற பணியிடங்கள்",
         "குழுக்கள் மற்றும் அனுமதிகள் மேலாண்மை",
         "ஊழியர் ஒத்துழைப்பு",
-        "தொகுதிப்படி பகுப்பாய்வு மற்றும் அறிக்கைகள்"
+        "தொகுதிப்படி பகுப்பாய்வு மற்றும் அறிக்கைகள்",
+        "அங்கீகரிக்கப்பட்ட செயல்பாடுகளை மையப்படுத்துதல்"
       ],
       [
         "Professional பொதுவான அம்சங்கள்",
         "தேவைக்கேற்ப பயனர்கள், AI கிரெடிட்கள் மற்றும் சேமிப்பு",
         "நிறுவனம் மற்றும் குழு அமைப்பு",
         "தனிப்பயன் பணியிடங்கள் மற்றும் பாத்திர அடிப்படை அணுகல்",
-        "சலுகையில் திறன்கள் விவரிக்கப்படும்"
+        "சலுகையில் திறன்கள் விவரிக்கப்படும்",
+        "பல அணிகள் மற்றும் துறைகளின் ஒருங்கிணைப்பு"
       ]
     ]
   },
@@ -1396,21 +1489,24 @@ const _copy = <String, Map<String, Object>>{
         "ਕਾਰੋਬਾਰ ਅਨੁਸਾਰ ਕੰਮ ਦੀ ਥਾਂ",
         "ਅਧਿਕਾਰਤ ਡਾਟਾ ਲਈ ਸਮਾਰਟ ਸਹਾਇਕ",
         "ਮੋਡੀਊਲ ਅਨੁਸਾਰ ਰਿਪੋਰਟਾਂ ਅਤੇ ਨਿਰਯਾਤ",
-        "ਡਾਟਾ ਸੁਰੱਖਿਆ ਅਤੇ ਸੁਰੱਖਿਅਤ ਪਹੁੰਚ"
+        "ਡਾਟਾ ਸੁਰੱਖਿਆ ਅਤੇ ਸੁਰੱਖਿਅਤ ਪਹੁੰਚ",
+        "ਚੁਣੇ ਮੋਡੀਊਲਾਂ ਨਾਲ ਰੋਜ਼ਾਨਾ ਕਾਰੋਬਾਰ ਪ੍ਰਬੰਧਨ"
       ],
       [
         "Base ਦੀਆਂ ਸਾਂਝੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ",
         "ਭੂਮਿਕਾ ਅਨੁਸਾਰ ਕੰਮ ਦੀ ਥਾਂ",
         "ਟੀਮਾਂ ਅਤੇ ਇਜਾਜ਼ਤਾਂ ਦਾ ਪ੍ਰਬੰਧਨ",
         "ਕਰਮਚਾਰੀਆਂ ਦਾ ਸਹਿਯੋਗ",
-        "ਮੋਡੀਊਲ ਅਨੁਸਾਰ ਵਿਸ਼ਲੇਸ਼ਣ ਅਤੇ ਰਿਪੋਰਟਾਂ"
+        "ਮੋਡੀਊਲ ਅਨੁਸਾਰ ਵਿਸ਼ਲੇਸ਼ਣ ਅਤੇ ਰਿਪੋਰਟਾਂ",
+        "ਅਧਿਕਾਰਤ ਕਾਰਵਾਈਆਂ ਨੂੰ ਇੱਕ ਥਾਂ ਲਿਆਉਣਾ"
       ],
       [
         "Professional ਦੀਆਂ ਸਾਂਝੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ",
         "ਲੋੜ ਅਨੁਸਾਰ ਵਰਤੋਂਕਾਰ, AI ਕ੍ਰੈਡਿਟ ਅਤੇ ਸਟੋਰੇਜ",
         "ਸੰਗਠਨ ਅਤੇ ਟੀਮਾਂ ਦੀ ਸੰਰਚਨਾ",
         "ਨਿੱਜੀ ਥਾਵਾਂ ਅਤੇ ਭੂਮਿਕਾ ਅਨੁਸਾਰ ਪਹੁੰਚ",
-        "ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਸਮਰੱਥਾਵਾਂ ਦਾ ਵੇਰਵਾ"
+        "ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਸਮਰੱਥਾਵਾਂ ਦਾ ਵੇਰਵਾ",
+        "ਕਈ ਟੀਮਾਂ ਅਤੇ ਵਿਭਾਗਾਂ ਵਿਚਕਾਰ ਤਾਲਮੇਲ"
       ]
     ]
   },
@@ -1440,21 +1536,24 @@ const _copy = <String, Map<String, Object>>{
         "व्यवसायअनुकूल कार्यक्षेत्र",
         "अधिकृत डाटाका लागि बुद्धिमान सहायक",
         "मोड्युलअनुसार रिपोर्ट र निर्यात",
-        "डाटा सुरक्षा र सुरक्षित पहुँच"
+        "डाटा सुरक्षा र सुरक्षित पहुँच",
+        "छनोट गरिएका मोड्युलबाट दैनिक व्यवसाय व्यवस्थापन"
       ],
       [
         "Base का साझा सुविधाहरू",
         "भूमिकाअनुसार कार्यक्षेत्र",
         "टोली र अनुमतिको व्यवस्थापन",
         "कर्मचारी सहकार्य",
-        "मोड्युलअनुसार विश्लेषण र रिपोर्ट"
+        "मोड्युलअनुसार विश्लेषण र रिपोर्ट",
+        "अधिकृत कार्यहरूको केन्द्रीकरण"
       ],
       [
         "Professional का साझा सुविधाहरू",
         "आवश्यकताअनुसार प्रयोगकर्ता, AI क्रेडिट र भण्डारण",
         "संस्था र टोलीको कन्फिगरेसन",
         "व्यक्तिगत कार्यक्षेत्र र भूमिकाअनुसार पहुँच",
-        "प्रस्तावमा क्षमताको विवरण"
+        "प्रस्तावमा क्षमताको विवरण",
+        "धेरै टोली र विभागबीच समन्वय"
       ]
     ]
   },
@@ -1484,21 +1583,24 @@ const _copy = <String, Map<String, Object>>{
         "Không gian làm việc phù hợp với hoạt động",
         "Trợ lý thông minh cho dữ liệu được cấp quyền",
         "Báo cáo và xuất dữ liệu theo mô-đun",
-        "Bảo vệ dữ liệu và quản lý truy cập an toàn"
+        "Bảo vệ dữ liệu và quản lý truy cập an toàn",
+        "Quản lý doanh nghiệp hằng ngày với các mô-đun đã chọn"
       ],
       [
         "Tính năng chung của Base",
         "Không gian làm việc theo vai trò",
         "Quản lý nhóm và quyền",
         "Cộng tác giữa nhân viên",
-        "Phân tích và báo cáo theo mô-đun"
+        "Phân tích và báo cáo theo mô-đun",
+        "Tập trung các hoạt động được cấp quyền"
       ],
       [
         "Tính năng chung của Professional",
         "Người dùng, tín dụng AI và lưu trữ theo nhu cầu",
         "Cấu hình tổ chức và nhóm",
         "Không gian cá nhân hóa và truy cập theo vai trò",
-        "Năng lực được nêu chi tiết trong báo giá"
+        "Năng lực được nêu chi tiết trong báo giá",
+        "Phối hợp nhiều nhóm và phòng ban"
       ]
     ]
   },
@@ -1528,21 +1630,24 @@ const _copy = <String, Map<String, Object>>{
         "พื้นที่ทำงานที่เหมาะกับธุรกิจ",
         "ผู้ช่วยอัจฉริยะสำหรับข้อมูลที่ได้รับอนุญาต",
         "รายงานและส่งออกข้อมูลตามโมดูล",
-        "การปกป้องข้อมูลและการเข้าถึงอย่างปลอดภัย"
+        "การปกป้องข้อมูลและการเข้าถึงอย่างปลอดภัย",
+        "จัดการธุรกิจประจำวันด้วยโมดูลที่เลือก"
       ],
       [
         "คุณสมบัติทั่วไปของ Base",
         "พื้นที่ทำงานตามบทบาท",
         "จัดการทีมและสิทธิ์",
         "การทำงานร่วมกันของพนักงาน",
-        "การวิเคราะห์และรายงานตามโมดูล"
+        "การวิเคราะห์และรายงานตามโมดูล",
+        "รวมการดำเนินงานที่ได้รับอนุญาตไว้ในที่เดียว"
       ],
       [
         "คุณสมบัติทั่วไปของ Professional",
         "ผู้ใช้ เครดิต AI และพื้นที่จัดเก็บตามความต้องการ",
         "กำหนดค่าองค์กรและทีม",
         "พื้นที่ทำงานส่วนบุคคลและการเข้าถึงตามบทบาท",
-        "ระบุขีดความสามารถในใบเสนอราคา"
+        "ระบุขีดความสามารถในใบเสนอราคา",
+        "ประสานงานหลายทีมและแผนก"
       ]
     ]
   },
@@ -1572,21 +1677,24 @@ const _copy = <String, Map<String, Object>>{
         "Ruang kerja sesuai kegiatan usaha",
         "Asisten cerdas untuk data yang diizinkan",
         "Laporan dan ekspor sesuai modul",
-        "Perlindungan data dan akses aman"
+        "Perlindungan data dan akses aman",
+        "Pengelolaan bisnis harian dengan modul pilihan"
       ],
       [
         "Fitur umum Base",
         "Ruang kerja sesuai peran",
         "Pengelolaan tim dan izin",
         "Kolaborasi karyawan",
-        "Analisis dan laporan sesuai modul"
+        "Analisis dan laporan sesuai modul",
+        "Pemusatan operasi yang diizinkan"
       ],
       [
         "Fitur umum Professional",
         "Pengguna, kredit AI dan penyimpanan sesuai kebutuhan",
         "Konfigurasi organisasi dan tim",
         "Ruang kerja pribadi dan akses berbasis peran",
-        "Kapasitas dirinci dalam penawaran"
+        "Kapasitas dirinci dalam penawaran",
+        "Koordinasi beberapa tim dan departemen"
       ]
     ]
   },
@@ -1616,21 +1724,24 @@ const _copy = <String, Map<String, Object>>{
         "Ruang kerja mengikut aktiviti perniagaan",
         "Pembantu pintar untuk data yang dibenarkan",
         "Laporan dan eksport mengikut modul",
-        "Perlindungan data dan akses selamat"
+        "Perlindungan data dan akses selamat",
+        "Pengurusan perniagaan harian dengan modul yang dipilih"
       ],
       [
         "Ciri umum Base",
         "Ruang kerja mengikut peranan",
         "Pengurusan pasukan dan kebenaran",
         "Kerjasama pekerja",
-        "Analisis dan laporan mengikut modul"
+        "Analisis dan laporan mengikut modul",
+        "Pemusatan operasi yang dibenarkan"
       ],
       [
         "Ciri umum Professional",
         "Pengguna, kredit AI dan storan mengikut keperluan",
         "Konfigurasi organisasi dan pasukan",
         "Ruang kerja peribadi dan akses mengikut peranan",
-        "Kapasiti diperincikan dalam sebut harga"
+        "Kapasiti diperincikan dalam sebut harga",
+        "Penyelarasan beberapa pasukan dan jabatan"
       ]
     ]
   },
@@ -1660,21 +1771,24 @@ const _copy = <String, Map<String, Object>>{
         "Workspace na angkop sa negosyo",
         "Matalinong assistant para sa awtorisadong data",
         "Mga ulat at export ayon sa module",
-        "Proteksyon ng data at ligtas na access"
+        "Proteksyon ng data at ligtas na access",
+        "Araw-araw na pamamahala ng negosyo gamit ang napiling mga module"
       ],
       [
         "Mga karaniwang feature ng Base",
         "Workspace ayon sa tungkulin",
         "Pamamahala ng team at pahintulot",
         "Pagtutulungan ng empleyado",
-        "Pagsusuri at ulat ayon sa module"
+        "Pagsusuri at ulat ayon sa module",
+        "Sentralisasyon ng mga awtorisadong operasyon"
       ],
       [
         "Mga karaniwang feature ng Professional",
         "Mga user, AI credit at storage ayon sa pangangailangan",
         "Pag-configure ng organisasyon at team",
         "Personalized workspace at access ayon sa tungkulin",
-        "Detalyado ang kapasidad sa alok"
+        "Detalyado ang kapasidad sa alok",
+        "Koordinasyon ng iba't ibang team at departamento"
       ]
     ]
   },
@@ -1704,21 +1818,24 @@ const _copy = <String, Map<String, Object>>{
         "လုပ်ငန်းနှင့် ကိုက်ညီသော အလုပ်နေရာ",
         "ခွင့်ပြုထားသော ဒေတာအတွက် ဉာဏ်ရည်မြင့် လက်ထောက်",
         "မော်ဂျူးအလိုက် အစီရင်ခံစာနှင့် ထုတ်ယူမှု",
-        "ဒေတာ ကာကွယ်မှုနှင့် လုံခြုံစွာ ဝင်ရောက်ခြင်း"
+        "ဒေတာ ကာကွယ်မှုနှင့် လုံခြုံစွာ ဝင်ရောက်ခြင်း",
+        "ရွေးချယ်ထားသော မော်ဂျူးများဖြင့် နေ့စဉ်လုပ်ငန်း စီမံခန့်ခွဲမှု"
       ],
       [
         "Base ၏ ဘုံအင်္ဂါရပ်များ",
         "တာဝန်အလိုက် အလုပ်နေရာ",
         "အဖွဲ့နှင့် ခွင့်ပြုချက် စီမံခန့်ခွဲမှု",
         "ဝန်ထမ်းများ ပူးပေါင်းဆောင်ရွက်မှု",
-        "မော်ဂျူးအလိုက် ဆန်းစစ်ချက်နှင့် အစီရင်ခံစာ"
+        "မော်ဂျူးအလိုက် ဆန်းစစ်ချက်နှင့် အစီရင်ခံစာ",
+        "ခွင့်ပြုထားသော လုပ်ငန်းများကို စုစည်းစီမံခြင်း"
       ],
       [
         "Professional ၏ ဘုံအင်္ဂါရပ်များ",
         "လိုအပ်ချက်အလိုက် သုံးစွဲသူ၊ AI ခရက်ဒစ်နှင့် သိုလှောင်မှု",
         "အဖွဲ့အစည်းနှင့် အဖွဲ့များ ပြင်ဆင်ခြင်း",
         "စိတ်ကြိုက် နေရာနှင့် တာဝန်အလိုက် ဝင်ရောက်မှု",
-        "ကမ်းလှမ်းချက်တွင် ပမာဏများ အသေးစိတ်ပါဝင်သည်"
+        "ကမ်းလှမ်းချက်တွင် ပမာဏများ အသေးစိတ်ပါဝင်သည်",
+        "အဖွဲ့များနှင့် ဌာနများစွာကို ညှိနှိုင်းခြင်း"
       ]
     ]
   },
@@ -1748,21 +1865,24 @@ const _copy = <String, Map<String, Object>>{
         "កន្លែងធ្វើការសមស្របនឹងអាជីវកម្ម",
         "ជំនួយការឆ្លាតវៃសម្រាប់ទិន្នន័យដែលបានអនុញ្ញាត",
         "របាយការណ៍ និងការនាំចេញតាមម៉ូឌុល",
-        "ការការពារទិន្នន័យ និងការចូលប្រើដោយសុវត្ថិភាព"
+        "ការការពារទិន្នន័យ និងការចូលប្រើដោយសុវត្ថិភាព",
+        "គ្រប់គ្រងអាជីវកម្មប្រចាំថ្ងៃជាមួយម៉ូឌុលដែលបានជ្រើស"
       ],
       [
         "មុខងាររួមរបស់ Base",
         "កន្លែងធ្វើការតាមតួនាទី",
         "គ្រប់គ្រងក្រុម និងសិទ្ធិ",
         "កិច្ចសហការរបស់បុគ្គលិក",
-        "ការវិភាគ និងរបាយការណ៍តាមម៉ូឌុល"
+        "ការវិភាគ និងរបាយការណ៍តាមម៉ូឌុល",
+        "ប្រមូលផ្តុំប្រតិបត្តិការដែលបានអនុញ្ញាត"
       ],
       [
         "មុខងាររួមរបស់ Professional",
         "អ្នកប្រើប្រាស់ ក្រេឌីត AI និងទំហំផ្ទុកតាមតម្រូវការ",
         "កំណត់រចនាសម្ព័ន្ធអង្គការ និងក្រុម",
         "កន្លែងធ្វើការផ្ទាល់ខ្លួន និងការចូលតាមតួនាទី",
-        "សមត្ថភាពបញ្ជាក់លម្អិតក្នុងសំណើ"
+        "សមត្ថភាពបញ្ជាក់លម្អិតក្នុងសំណើ",
+        "សម្របសម្រួលក្រុម និងនាយកដ្ឋានជាច្រើន"
       ]
     ]
   },
@@ -1792,21 +1912,24 @@ const _copy = <String, Map<String, Object>>{
         "Үйл ажиллагаанд тохирсон ажлын орон зай",
         "Зөвшөөрөгдсөн өгөгдлийн ухаалаг туслах",
         "Модуль бүрээр тайлан болон экспорт",
-        "Өгөгдөл хамгаалалт ба аюулгүй хандалт"
+        "Өгөгдөл хамгаалалт ба аюулгүй хандалт",
+        "Сонгосон модулиар өдөр тутмын бизнесийг удирдах"
       ],
       [
         "Base-ийн нийтлэг боломжууд",
         "Үүрэгт тохирсон ажлын орон зай",
         "Баг ба эрхийн удирдлага",
         "Ажилтнуудын хамтын ажиллагаа",
-        "Модулиар шинжилгээ ба тайлан"
+        "Модулиар шинжилгээ ба тайлан",
+        "Зөвшөөрөгдсөн үйл ажиллагааг төвлөрүүлэх"
       ],
       [
         "Professional-ийн нийтлэг боломжууд",
         "Хэрэгцээнд тохирсон хэрэглэгч, AI кредит ба хадгалалт",
         "Байгууллага ба багийн тохиргоо",
         "Хувийн ажлын орон зай ба үүрэгт хандалт",
-        "Хүчин чадлыг саналд дэлгэрэнгүй заана"
+        "Хүчин чадлыг саналд дэлгэрэнгүй заана",
+        "Олон баг, хэлтсийн уялдаа холбоог зохицуулах"
       ]
     ]
   }

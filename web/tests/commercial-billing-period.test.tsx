@@ -35,6 +35,8 @@ describe("commercial billing cards", () => {
         expect(scope.getByText(exact(plans[index].moduleCount))).toBeVisible();
         const link = scope.getByRole("link");
         expect(link.getAttribute("href")).toContain(`interval=${annual ? "year" : "month"}`);
+        expect(link.getAttribute("href")).toContain(index === 2 ? "/contact?plan=enterprise" : "/signup?plan=");
+        expect(card.querySelectorAll("li").length).toBeGreaterThanOrEqual(index === 2 ? 6 : 9);
       });
     }
     check(false);
