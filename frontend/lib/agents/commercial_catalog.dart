@@ -91,7 +91,6 @@ List<String> commercialPlanBenefits(String locale, int index) {
     ...benefits,
   ];
   return [
-    commercialBillingLabel(locale, 'unlimitedUsers'),
     commercialBillingLabel(locale, 'credits').replaceAll('{n}', _formatCommercialNumber(locale, index == 0 ? 6500 : 25000)),
     "${comparison['totalStorage']}: ${index == 0 ? (fr ? '500 Go' : '500 GB') : (fr ? '2 To' : '2 TB')}",
     "${comparison['maxFile']}: ${index == 0 ? (fr ? '250 Mo' : '250 MB') : (fr ? '1 Go' : '1 GB')}",

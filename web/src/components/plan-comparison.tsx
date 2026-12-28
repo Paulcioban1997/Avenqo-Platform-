@@ -4,7 +4,7 @@ import { commercialModuleCount } from "@/lib/commercial-plan-copy";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 
 export function PlanComparison({ locale, interval }: { locale: string; interval: BillingInterval }) {
-  const { comparison: c, quote, unlimitedUsers } = commercialBillingCopy(locale);
+  const { comparison: c, quote } = commercialBillingCopy(locale);
   const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   const size = (value: number) => formatCommercialCapacity(value, locale);
@@ -12,7 +12,6 @@ export function PlanComparison({ locale, interval }: { locale: string; interval:
   const columns = ["Base", "Professional", "Enterprise"];
   const rows = [
     [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
-    [c.users, unlimitedUsers, unlimitedUsers, unlimitedUsers],
     [c.monthlyCredits, num(base.monthlyCredits), num(professional.monthlyCredits), c.custom],
     [c.sites, num(base.sites), num(professional.sites), c.custom],
     [c.totalStorage, size(base.storageQuotaBytes), size(professional.storageQuotaBytes), c.upTo.replace("{n}", size(enterprise.storageQuotaBytes))],

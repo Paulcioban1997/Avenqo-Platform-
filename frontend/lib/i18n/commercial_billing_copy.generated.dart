@@ -40,7 +40,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Fonctionnalités communes du forfait Professional",
-        "Utilisateurs illimités",
         "Crédits IA adaptés à votre utilisation",
         "Stockage adapté aux besoins de l’entreprise",
         "Configuration de l’organisation et des équipes",
@@ -111,7 +110,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Common Professional platform features",
-        "Unlimited users",
         "AI credits tailored to your usage",
         "Storage tailored to business needs",
         "Organization and team configuration",
@@ -182,7 +180,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Funciones comunes de Professional",
-        "Usuarios ilimitados",
         "Configuración de organización y equipos",
         "Espacios personalizados y acceso según puesto",
         "Capacidades detalladas en la oferta",
@@ -250,7 +247,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Recursos comuns do Professional",
-        "Usuários ilimitados",
         "Configuração de organização e equipes",
         "Espaços personalizados e acesso por função",
         "Capacidades detalhadas na proposta",
@@ -318,7 +314,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Funcții comune Professional",
-        "Utilizatori nelimitați",
         "Configurarea organizației și echipelor",
         "Spații personalizate și acces după rol",
         "Capacități detaliate în ofertă",
@@ -386,7 +381,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Gemeinsame Professional-Funktionen",
-        "Unbegrenzte Nutzer",
         "Organisation und Teams konfigurieren",
         "Personalisierte Arbeitsbereiche und rollenbasierter Zugriff",
         "Kapazitäten im Angebot detailliert",
@@ -454,7 +448,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Funzioni comuni di Professional",
-        "Utenti illimitati",
         "Configurazione dell’organizzazione e dei team",
         "Spazi personalizzati e accessi per ruolo",
         "Capacità dettagliate nell’offerta",
@@ -522,7 +515,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Gemeenschappelijke Professional-functies",
-        "Onbeperkt aantal gebruikers",
         "Organisatie en teams configureren",
         "Persoonlijke werkruimten en toegang per rol",
         "Capaciteiten vermeld in de offerte",
@@ -590,7 +582,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Wspólne funkcje Professional",
-        "Nieograniczona liczba użytkowników",
         "Konfiguracja organizacji i zespołów",
         "Własne przestrzenie i dostęp według ról",
         "Limity opisane w ofercie",
@@ -658,7 +649,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Общие функции Professional",
-        "Неограниченное число пользователей",
         "Настройка организации и команд",
         "Персональные пространства и доступ по ролям",
         "Лимиты подробно указаны в предложении",
@@ -726,7 +716,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Спільні функції Professional",
-        "Необмежена кількість користувачів",
         "Налаштування організації і команд",
         "Персональні простори та доступ за ролями",
         "Ліміти деталізовані у пропозиції",
@@ -794,7 +783,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Κοινές λειτουργίες Professional",
-        "Απεριόριστοι χρήστες",
         "Διαμόρφωση οργανισμού και ομάδων",
         "Προσαρμοσμένοι χώροι και πρόσβαση ανά ρόλο",
         "Χωρητικότητες αναλυτικά στην προσφορά",
@@ -862,7 +850,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Gemensamma Professional-funktioner",
-        "Obegränsat antal användare",
         "Konfigurera organisation och team",
         "Personliga arbetsytor och rollbaserad åtkomst",
         "Kapacitet anges i offerten",
@@ -930,7 +917,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional ortak özellikleri",
-        "Sınırsız kullanıcı",
         "Organizasyon ve ekip yapılandırması",
         "Kişisel çalışma alanları ve rol bazlı erişim",
         "Kapasiteler teklifte belirtilir",
@@ -998,7 +984,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Společné funkce Professional",
-        "Neomezený počet uživatelů",
         "Nastavení organizace a týmů",
         "Personalizované prostory a přístup podle rolí",
         "Kapacity podrobně v nabídce",
@@ -1066,7 +1051,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional-ის საერთო ფუნქციები",
-        "მომხმარებელთა შეუზღუდავი რაოდენობა",
         "ორგანიზაციისა და გუნდების კონფიგურაცია",
         "პერსონალური სივრცეები და როლებზე დაფუძნებული წვდომა",
         "მოცულობები შეთავაზებაშია მითითებული",
@@ -1134,7 +1118,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional-ի ընդհանուր գործառույթներ",
-        "Անսահմանափակ թվով օգտատերեր",
         "Կազմակերպության և թիմերի կարգավորում",
         "Անհատական տարածքներ և դերային մուտք",
         "Ծավալները մանրամասնված են առաջարկում",
@@ -1202,7 +1185,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "الوظائف المشتركة في Professional",
-        "عدد غير محدود من المستخدمين",
         "إعداد المؤسسة والفرق",
         "مساحات مخصصة ووصول حسب الدور",
         "السعات موضحة في عرض السعر",
@@ -1270,7 +1252,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "תכונות משותפות של Professional",
-        "מספר משתמשים ללא הגבלה",
         "הגדרת ארגון וצוותים",
         "סביבות מותאמות וגישה לפי תפקיד",
         "הקיבולות מפורטות בהצעה",
@@ -1338,7 +1319,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "قابلیت‌های مشترک Professional",
-        "تعداد نامحدود کاربران",
         "پیکربندی سازمان و تیم‌ها",
         "فضاهای شخصی و دسترسی مبتنی بر نقش",
         "ظرفیت‌ها در پیشنهاد مشخص می‌شوند",
@@ -1406,7 +1386,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Vipengele vya kawaida vya Professional",
-        "Watumiaji bila kikomo",
         "Usanidi wa shirika na timu",
         "Nafasi binafsi na ufikiaji kwa majukumu",
         "Uwezo umeainishwa kwenye nukuu",
@@ -1474,7 +1453,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "የProfessional የጋራ ባህሪያት",
-        "ያልተገደበ የተጠቃሚዎች ብዛት",
         "ድርጅትና ቡድን ማዋቀር",
         "የግል ቦታዎችና መዳረሻ በሚና",
         "አቅሞች በዋጋ አቅርቦት ተገልጸዋል",
@@ -1542,7 +1520,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Gemeenskaplike Professional-funksies",
-        "Onbeperkte gebruikers",
         "Organisasie- en spankonfigurasie",
         "Persoonlike ruimtes en rolgebaseerde toegang",
         "Kapasiteite uiteengesit in die aanbod",
@@ -1610,7 +1587,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Abubuwan gama gari na Professional",
-        "Masu amfani ba tare da iyaka ba",
         "Tsarin ƙungiya da tawaga",
         "Wuraren aiki na musamman da shiga bisa matsayi",
         "An bayyana iyakoki a tayin farashi",
@@ -1678,7 +1654,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional 通用功能",
-        "用户数量不限",
         "组织与团队配置",
         "个性化工作空间和岗位权限",
         "容量在报价中详细说明",
@@ -1746,7 +1721,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professionalの共通機能",
-        "ユーザー数無制限",
         "組織とチームの設定",
         "個別ワークスペースと役割別アクセス",
         "容量は見積書に明記",
@@ -1814,7 +1788,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional 공통 기능",
-        "사용자 수 무제한",
         "조직 및 팀 구성",
         "맞춤 작업 공간 및 역할별 접근",
         "용량은 견적서에 명시",
@@ -1882,7 +1855,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional की सामान्य सुविधाएँ",
-        "असीमित उपयोगकर्ता",
         "संगठन और टीम विन्यास",
         "व्यक्तिगत कार्यस्थल और भूमिका के अनुसार पहुँच",
         "प्रस्ताव में क्षमताओं का विवरण",
@@ -1950,7 +1922,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional-এর সাধারণ সুবিধা",
-        "সীমাহীন ব্যবহারকারী",
         "প্রতিষ্ঠান ও দলের কনফিগারেশন",
         "ব্যক্তিগত কর্মক্ষেত্র ও ভূমিকা অনুযায়ী প্রবেশাধিকার",
         "প্রস্তাবে সক্ষমতার বিস্তারিত",
@@ -2018,7 +1989,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional کی مشترکہ خصوصیات",
-        "لامحدود صارفین",
         "تنظیم اور ٹیموں کی ترتیب",
         "ذاتی کام کی جگہیں اور کردار کے مطابق رسائی",
         "پیشکش میں صلاحیتوں کی تفصیل",
@@ -2086,7 +2056,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional பொதுவான அம்சங்கள்",
-        "வரம்பற்ற பயனர்கள்",
         "நிறுவனம் மற்றும் குழு அமைப்பு",
         "தனிப்பயன் பணியிடங்கள் மற்றும் பாத்திர அடிப்படை அணுகல்",
         "சலுகையில் திறன்கள் விவரிக்கப்படும்",
@@ -2154,7 +2123,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional ਦੀਆਂ ਸਾਂਝੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ",
-        "ਅਸੀਮਤ ਵਰਤੋਂਕਾਰ",
         "ਸੰਗਠਨ ਅਤੇ ਟੀਮਾਂ ਦੀ ਸੰਰਚਨਾ",
         "ਨਿੱਜੀ ਥਾਵਾਂ ਅਤੇ ਭੂਮਿਕਾ ਅਨੁਸਾਰ ਪਹੁੰਚ",
         "ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਸਮਰੱਥਾਵਾਂ ਦਾ ਵੇਰਵਾ",
@@ -2222,7 +2190,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional का साझा सुविधाहरू",
-        "असीमित प्रयोगकर्ता",
         "संस्था र टोलीको कन्फिगरेसन",
         "व्यक्तिगत कार्यक्षेत्र र भूमिकाअनुसार पहुँच",
         "प्रस्तावमा क्षमताको विवरण",
@@ -2290,7 +2257,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Tính năng chung của Professional",
-        "Không giới hạn người dùng",
         "Cấu hình tổ chức và nhóm",
         "Không gian cá nhân hóa và truy cập theo vai trò",
         "Năng lực được nêu chi tiết trong báo giá",
@@ -2358,7 +2324,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "คุณสมบัติทั่วไปของ Professional",
-        "ไม่จำกัดจำนวนผู้ใช้",
         "กำหนดค่าองค์กรและทีม",
         "พื้นที่ทำงานส่วนบุคคลและการเข้าถึงตามบทบาท",
         "ระบุขีดความสามารถในใบเสนอราคา",
@@ -2426,7 +2391,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Fitur umum Professional",
-        "Pengguna tanpa batas",
         "Konfigurasi organisasi dan tim",
         "Ruang kerja pribadi dan akses berbasis peran",
         "Kapasitas dirinci dalam penawaran",
@@ -2494,7 +2458,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Ciri umum Professional",
-        "Pengguna tanpa had",
         "Konfigurasi organisasi dan pasukan",
         "Ruang kerja peribadi dan akses mengikut peranan",
         "Kapasiti diperincikan dalam sebut harga",
@@ -2562,7 +2525,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Mga karaniwang feature ng Professional",
-        "Walang limitasyong gumagamit",
         "Pag-configure ng organisasyon at team",
         "Personalized workspace at access ayon sa tungkulin",
         "Detalyado ang kapasidad sa alok",
@@ -2630,7 +2592,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional ၏ ဘုံအင်္ဂါရပ်များ",
-        "အသုံးပြုသူ အကန့်အသတ်မရှိ",
         "အဖွဲ့အစည်းနှင့် အဖွဲ့များ ပြင်ဆင်ခြင်း",
         "စိတ်ကြိုက် နေရာနှင့် တာဝန်အလိုက် ဝင်ရောက်မှု",
         "ကမ်းလှမ်းချက်တွင် ပမာဏများ အသေးစိတ်ပါဝင်သည်",
@@ -2698,7 +2659,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "មុខងាររួមរបស់ Professional",
-        "អ្នកប្រើប្រាស់មិនកំណត់",
         "កំណត់រចនាសម្ព័ន្ធអង្គការ និងក្រុម",
         "កន្លែងធ្វើការផ្ទាល់ខ្លួន និងការចូលតាមតួនាទី",
         "សមត្ថភាពបញ្ជាក់លម្អិតក្នុងសំណើ",
@@ -2766,7 +2726,6 @@ const _copy = <String, Map<String, Object>>{
       ],
       [
         "Professional-ийн нийтлэг боломжууд",
-        "Хэрэглэгчийн тоо хязгааргүй",
         "Байгууллага ба багийн тохиргоо",
         "Хувийн ажлын орон зай ба үүрэгт хандалт",
         "Хүчин чадлыг саналд дэлгэрэнгүй заана",
