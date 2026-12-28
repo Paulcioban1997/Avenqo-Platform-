@@ -225,11 +225,12 @@ class TrialLifecycleService:
         account.grace_ends_at = sched.grace_ends_at_utc
         account.grace_cutoff_exclusive_at = sched.grace_cutoff_exclusive_utc
         account.current_period_end = sched.trial_ends_at_utc
-        account.trial_notifications_json = dict(account.trial_notifications_json or {})
+        notifications = dict(account.trial_notifications_json or {})
+        account.trial_notifications_json = notifications
         record_commercial_event(
             self._db, company_id=company_id, event_type="trial_activated",
             reference=str(account.id), plan=account.plan_code, status=TRIAL_ACTIVE,
-            interval=account.trial_notifications_json.get("card_first_interval"),
+            interval=notifications.get("card_first_interval"),
             effective_at=sched.activated_at_utc, ends_at=sched.trial_ends_at_utc,
         )
         self._db.commit()

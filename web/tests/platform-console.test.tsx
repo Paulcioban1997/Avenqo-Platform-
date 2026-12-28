@@ -545,7 +545,9 @@ it("shows a popup for a newly persisted subscription and keeps its history", asy
   expect(toast).toHaveTextContent("Nouvel abonnement");
   expect(toast).toHaveTextContent("Synthetic Alpha");
   fireEvent.click(screen.getByRole("button", { name: "Historique des notifications" }));
-  expect(screen.getByText("Abonnements récents")).toBeInTheDocument();
+  const history = screen.getByRole("region", { name: "Événements commerciaux récents" });
+  expect(within(history).getByText("Événements commerciaux récents")).toBeInTheDocument();
+  expect(within(history).getByRole("button", { name: /Synthetic Alpha.*Abonnement créé/ })).toBeInTheDocument();
 });
 
 interface PlatformNotificationFixture {
