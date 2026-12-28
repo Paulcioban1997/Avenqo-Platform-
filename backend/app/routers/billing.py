@@ -230,7 +230,7 @@ def subscription_response(
     interval = verified_interval or notes.get("card_first_interval", "month")
     amount_cents = notes.get("verified_billing_amount_cents")
     verified_amount = stripe_linked and verified_interval in {"month", "year"} and isinstance(amount_cents, int)
-    if verified_amount:
+    if verified_amount and isinstance(amount_cents, int):
         currency = str(notes.get("verified_billing_currency") or currency).upper()
         billing_amount = amount_cents / 100
     elif schedule == CATALOG_VERSION and historical_plan is not None and interval == "year":
