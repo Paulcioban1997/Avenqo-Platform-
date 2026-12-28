@@ -35,7 +35,7 @@ class OpenAIMockHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path.endswith("/models"):
-            self._json(200, {"data": [{"id": "gpt-4o-mini", "object": "model"}]})
+            self._json(200, {"data": [{"id": "gpt-4o-mini", "object": "model"}, {"id": "gpt-6.2-sol", "object": "model"}]})
             return
         self._json(404, {"error": {"message": "not found"}})
 
@@ -49,6 +49,42 @@ class OpenAIMockHandler(BaseHTTPRequestHandler):
             body = json.loads(raw.decode("utf-8") or "{}")
         except json.JSONDecodeError:
             body = {}
+        if self.path.endswith("/responses"):
+            # Keep the isolated fixture aligned with the provider's native
+            # Responses API, without forwarding any request to a real host.
+            instructions = str(body.get("instructions") or "")
+            raw_input = body.get("input") or ""
+            last = raw_input if isinstance(raw_input, str) else ""
+            if isinstance(raw_input, list):
+                for item in reversed(raw_input):
+                    if isinstance(item, dict) and item.get("role") == "user":
+                        last = str(item.get("content") or "")
+                        break
+            answer = (
+                "general" if "You classify an untrusted user question for Avenqo routing" in instructions
+                else f"simulated-central:{last[:120] or 'ok'}"
+            )
+            time.sleep(float(os.environ.get("AVENQO_ISOLATED_LLM_HOLD_S", "0.4")))
+            self._json(200, {
+                "id": "resp-isolated",
+                "object": "response",
+                "created_at": int(time.time()),
+                "model": body.get("model") or "gpt-6.2-sol",
+                "status": "completed",
+                "output": [{
+                    "type": "message",
+                    "id": "msg-isolated",
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [{"type": "output_text", "text": answer, "annotations": []}],
+                }],
+                "usage": {
+                    "input_tokens": 12, "output_tokens": 8, "total_tokens": 20,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens_details": {"reasoning_tokens": 0},
+                },
+            })
+            return
         if self.path.endswith("/chat/completions"):
             messages = body.get("messages") or []
             last = ""

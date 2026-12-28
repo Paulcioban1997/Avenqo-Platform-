@@ -15,10 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f7749c85b7751c89db8b597431d565b1c68c15b1
+          fetch-depth: 0
           persist-credentials: false
-      - name: Verify exact application candidate
-        run: test "$(git rev-parse HEAD)" = "f7749c85b7751c89db8b597431d565b1c68c15b1"
+      - name: Verify application tree is identical to exact candidate
+        run: |
+          git cat-file -e f7749c85b7751c89db8b597431d565b1c68c15b1^{commit}
+          git diff --exit-code f7749c85b7751c89db8b597431d565b1c68c15b1 HEAD -- . ':!.github/workflows/master-isolated-load-certification.yml' ':!loadtest/isolated/openai_mock.py'
+          python -m py_compile loadtest/isolated/openai_mock.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -65,6 +68,7 @@ jobs:
           raise SystemExit(code)
           PY
       - name: Verify measured evidence and constrained runtime role
+        if: always()
         run: |
           python - <<'PY'
           import json
