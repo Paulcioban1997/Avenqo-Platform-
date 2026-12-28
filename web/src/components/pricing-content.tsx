@@ -141,7 +141,7 @@ export function PricingContent() {
               </article>
             ))}
           </div>
-          <PlanComparison locale={locale} />
+          <PlanComparison locale={locale} interval={interval} />
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
               ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 500 Go (Base), 2 To (Pro), jusqu’à 100 To (Enterprise)."

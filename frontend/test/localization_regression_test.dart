@@ -1,4 +1,5 @@
 import 'package:avenqo/agents/commercial_catalog.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
 import 'package:avenqo/app/app_theme.dart';
@@ -152,6 +153,26 @@ void main() {
       }
     },
   );
+
+  test('document storage and import limits stay distinct across locales', () async {
+    final locale = await _readyController();
+    expect(locale.availableLocales, hasLength(44));
+    for (final info in locale.availableLocales) {
+      final code = info.code;
+      final copy = Map<String, String>.from(commercialBillingCopy(code)['comparison'] as Map);
+      for (var i = 0; i < 3; i++) {
+        final items = commercialPlanBenefits(code, i);
+        expect(items.any((item) => item.startsWith(copy['totalStorage']!)), isTrue);
+        expect(items.any((item) => item.startsWith(copy['maxFile']!)), isTrue);
+        expect(items.any((item) => item.startsWith(copy['dataImportFile']!)), isTrue);
+      }
+    }
+    final fr = commercialPlanBenefits('fr', 0);
+    expect(fr, contains('Stockage total des documents par entreprise: 500 Go'));
+    expect(fr, contains('Taille maximale par document: 250 Mo'));
+    expect(commercialPlanBenefits('fr', 1), contains('Taille maximale par document: 1 Go'));
+    expect(commercialPlanBenefits('fr', 2), contains('Taille maximale par document: 5 Go'));
+  });
 
   testWidgets(
     'pricing shows the exact Base/Professional/Enterprise commercial model',

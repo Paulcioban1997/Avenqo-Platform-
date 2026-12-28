@@ -34,8 +34,8 @@ describe("commercial catalog", () => {
     expect(pro.moduleCount).toBe("5 modules sur 10");
     expect(pro.items).toContain("10 utilisateurs inclus");
     expect(enterprise.moduleCount).toBe("10 modules sur 10");
-    expect(base.items).toContain("500 Go de stockage");
-    expect(pro.items).toContain("2 To de stockage");
+    expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 500 Go");
+    expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 2 To");
     expect(enterprise.moduleSubtitle).toContain("catalogue AVENQO");
   });
 });

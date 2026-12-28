@@ -81,11 +81,21 @@ String commercialPlanTitle(String locale, int index) => commercialBillingLabel(l
 List<String> commercialPlanBenefits(String locale, int index) {
   final fr = locale.startsWith('fr');
   final benefits = commercialLocalizedBenefits(locale, index);
-  if (index == 2) return [commercialBillingLabel(locale, 'allSubtitle'), ...benefits];
+  final comparison = Map<String, String>.from(commercialBillingCopy(locale)['comparison'] as Map);
+  if (index == 2) return [
+    commercialBillingLabel(locale, 'allSubtitle'),
+    "${comparison['totalStorage']}: ${comparison['upTo']!.replaceAll('{n}', fr ? '100 To' : '100 TB')}",
+    "${comparison['maxFile']}: ${fr ? '5 Go' : '5 GB'}",
+    "${comparison['dataImportFile']}: ${fr ? '250 Mo' : '250 MB'}",
+    comparison['quoteNote']!,
+    ...benefits,
+  ];
   return [
     commercialBillingLabel(locale, 'seats').replaceAll('{n}', _formatCommercialNumber(locale, index == 0 ? 3 : 10)),
     commercialBillingLabel(locale, 'credits').replaceAll('{n}', _formatCommercialNumber(locale, index == 0 ? 6500 : 25000)),
-    commercialBillingLabel(locale, 'storage').replaceAll('{n}', index == 0 ? (fr ? '500 Go' : '500 GB') : (fr ? '2 To' : '2 TB')),
+    "${comparison['totalStorage']}: ${index == 0 ? (fr ? '500 Go' : '500 GB') : (fr ? '2 To' : '2 TB')}",
+    "${comparison['maxFile']}: ${index == 0 ? (fr ? '250 Mo' : '250 MB') : (fr ? '1 Go' : '1 GB')}",
+    "${comparison['dataImportFile']}: ${fr ? '250 Mo' : '250 MB'}",
     ...benefits,
   ];
 }

@@ -237,7 +237,7 @@ export function LandingPage() {
             })}
           </div>
 
-          <PlanComparison locale={locale} />
+          <PlanComparison locale={locale} interval={annual ? "year" : "month"} />
           <div style={{ textAlign: "center", marginTop: 32, fontSize: "0.9rem", color: "var(--muted)" }}>
             <p>
               {isEn

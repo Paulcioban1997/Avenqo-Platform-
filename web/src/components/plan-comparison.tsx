@@ -1,35 +1,63 @@
-import { COMMERCIAL_PREVIEW } from "@/lib/commercial-preview";
-
+import Link from "next/link";
+import { COMMERCIAL_PREVIEW, formatCommercialCapacity, DATA_IMPORT_MAX_FILE_BYTES, type BillingInterval } from "@/lib/commercial-preview";
 import { commercialModuleCount } from "@/lib/commercial-plan-copy";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 
-export function PlanComparison({ locale }: { locale: string }) {
-  const fr = locale.startsWith("fr");
-  const { base, professional } = COMMERCIAL_PREVIEW;
+export function PlanComparison({ locale, interval }: { locale: string; interval: BillingInterval }) {
+  const { comparison: c, quote } = commercialBillingCopy(locale);
+  const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
-  const custom = fr ? "Détaillé dans l’offre" : "Detailed in your offer";
-  const yes = fr ? "Inclus" : "Included";
-  const selected = fr ? "Selon les modules choisis" : "By selected module";
+  const size = (value: number) => formatCommercialCapacity(value, locale);
+  const importLimit = size(DATA_IMPORT_MAX_FILE_BYTES);
+  const columns = ["Base", "Professional", "Enterprise"];
   const rows = [
-    [fr ? "Modules actifs (par entreprise)" : "Active modules (per company)", commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
-    [fr ? "Utilisateurs inclus" : "Included users", base.maxUsers, professional.maxUsers, custom],
-    [fr ? "Crédits IA / mois" : "AI credits / month", num(base.monthlyCredits), num(professional.monthlyCredits), custom],
-    [fr ? "Emplacements professionnels" : "Business locations", base.sites, professional.sites, custom],
-    [fr ? "Tableau de bord et espace métier" : "Dashboard and workspace", yes, yes, yes],
-    [fr ? "Assistant intelligent" : "Intelligent assistant", yes, yes, yes],
-    [fr ? "Gestion des accès et confidentialité" : "Access management and privacy", yes, yes, yes],
-    [fr ? "Rapports et exportation" : "Reports and exports", selected, selected, selected],
-    [fr ? "Stockage" : "Storage", fr ? base.storageLabelFr : base.storageLabelEn, fr ? professional.storageLabelFr : professional.storageLabelEn, fr ? "Sur devis, jusqu’à 100 To" : "Quoted, up to 100 TB"],
+    [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
+    [c.users, num(base.maxUsers), num(professional.maxUsers), c.custom],
+    [c.monthlyCredits, num(base.monthlyCredits), num(professional.monthlyCredits), c.custom],
+    [c.sites, num(base.sites), num(professional.sites), c.custom],
+    [c.totalStorage, size(base.storageQuotaBytes), size(professional.storageQuotaBytes), c.upTo.replace("{n}", size(enterprise.storageQuotaBytes))],
+    [c.maxFile, size(base.maxFileBytes), size(professional.maxFileBytes), size(enterprise.maxFileBytes)],
+    [c.dataImportFile, importLimit, importLimit, importLimit],
+    [c.workspace, c.included, c.included, c.included],
+    [c.assistant, c.included, c.included, c.included],
+    [c.privacy, c.included, c.included, c.included],
+    [c.reports, c.selected, c.selected, c.selected],
   ];
+
+  const contact = `/contact?plan=enterprise&interval=${interval}&lang=${encodeURIComponent(locale)}`;
   return (
-    <section style={{ marginTop: 40 }}>
-      <h3 style={{ fontSize: 24, marginBottom: 16 }}>{fr ? "Comparer les forfaits" : "Compare plans"}</h3>
-      <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 16 }}>
-        <table style={{ width: "100%", minWidth: 580, borderCollapse: "collapse", textAlign: "start" }}>
-          <thead><tr>{[fr ? "Capacité" : "Capacity", "Base", "Professional", "Enterprise"].map(label => <th key={label} scope="col" style={{ padding: 16, textAlign: "start" }}>{label}</th>)}</tr></thead>
-          <tbody>{rows.map(([label, ...values]) => <tr key={label} style={{ borderTop: "1px solid var(--border)" }}><th scope="row" style={{ padding: 16, textAlign: "start", fontWeight: 500 }}>{label}</th>{values.map((value, i) => <td key={i} style={{ padding: 16 }}>{value}</td>)}</tr>)}</tbody>
+    <section className="commercial-comparison" style={{ marginTop: 40 }}>
+      <h3 style={{ fontSize: 24, marginBottom: 16 }}>{c.heading}</h3>
+      <div className="comparison-desktop" style={{ border: "1px solid var(--border)", borderRadius: 16 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "start", tableLayout: "fixed" }}>
+          <thead><tr>{[c.capacity, ...columns].map(label => <th key={label} scope="col" style={{ padding: 16, textAlign: "start" }}>{label}</th>)}</tr></thead>
+          <tbody>{rows.map(([label, ...values]) => <tr key={label} style={{ borderTop: "1px solid var(--border)" }}><th scope="row" style={{ padding: 16, textAlign: "start", fontWeight: 500 }}>{label}</th>{values.map((value, i) => <td key={i} style={{ padding: 16, overflowWrap: "anywhere" }}>{value}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      <p style={{ marginTop: 16, color: "var(--muted)" }}>{fr ? "La sécurité, la confidentialité et la gestion des accès sont communes à tous les forfaits. Les fonctions métier dépendent des modules activés et des permissions. Les limites sont identiques en mensuel et en annuel. Options supplémentaires uniquement lorsqu’elles sont disponibles et souscrites." : "Security, privacy, and access management apply to every plan. Business features depend on activated modules and permissions. Monthly and annual plans have the same limits. Add-ons apply only when available and subscribed."}</p>
+      <div className="comparison-mobile">
+        {rows.map(([label, ...values]) => (
+          <section className="comparison-row" key={label}>
+            <h4>{label}</h4>
+            <dl>{values.map((value, i) => <div key={columns[i]}><dt>{columns[i]}</dt><dd>{value}</dd></div>)}</dl>
+          </section>
+        ))}
+      </div>
+      <div style={{ marginTop: 16, padding: 16, border: "1px solid var(--border)", borderRadius: 12 }}>
+        <p style={{ color: "var(--muted)", marginBottom: 12 }}>{c.quoteNote}</p>
+        <Link href={contact} style={{ fontWeight: 700, color: "var(--blue)", textDecoration: "underline" }}>{quote}</Link>
+      </div>
+      <style>{`
+        .commercial-comparison .comparison-mobile { display: none; }
+        @media (max-width: 760px) {
+          .commercial-comparison .comparison-desktop { display: none; }
+          .commercial-comparison .comparison-mobile { display: grid; gap: 12px; }
+          .commercial-comparison .comparison-row { padding: 16px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+          .commercial-comparison .comparison-row h4 { margin: 0 0 12px; font-size: 15px; }
+          .commercial-comparison .comparison-row dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+          .commercial-comparison .comparison-row dt { font-weight: 700; font-size: 12px; overflow-wrap: anywhere; }
+          .commercial-comparison .comparison-row dd { margin: 4px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+        }
+      `}</style>
     </section>
   );
 }

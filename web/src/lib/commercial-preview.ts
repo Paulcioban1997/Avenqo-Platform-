@@ -4,6 +4,9 @@ const MIB = 1024 ** 2;
 const GIB = 1024 ** 3;
 const TIB = 1024 ** 4;
 
+// Data-set ingestion has its own uniform ceiling (payments/plans.py).
+export const DATA_IMPORT_MAX_FILE_BYTES = 250 * MIB;
+
 export const COMMERCIAL_PREVIEW = {
   applied: true,
   currency: "CAD",
@@ -78,4 +81,10 @@ export function formatCommercialStorageBytes(bytes: number, locale: string): str
   if (bytes >= MIB) return `${(bytes / MIB).toFixed(bytes % MIB === 0 ? 0 : 2).replace(".", isFr ? "," : ".")} ${units[2]}`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1).replace(".", isFr ? "," : ".")} ${units[1]}`;
   return `${Math.round(bytes)} ${units[0]}`;
+}
+
+/** Localized commercial labels for exact backend document quotas (binary byte counts). */
+export function formatCommercialCapacity(bytes: number, locale: string): string {
+  const [unit, divisor] = bytes >= TIB ? (["terabyte", TIB] as const) : bytes >= GIB ? (["gigabyte", GIB] as const) : (["megabyte", MIB] as const);
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short" }).format(bytes / divisor);
 }

@@ -48,7 +48,27 @@ const copy = {
         "Capacités détaillées dans votre offre commerciale",
         "Coordination de plusieurs équipes et départements"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Comparer les forfaits",
+      "capacity": "Capacité",
+      "activeModules": "Modules actifs par entreprise",
+      "users": "Utilisateurs inclus",
+      "monthlyCredits": "Crédits IA par mois",
+      "sites": "Emplacements professionnels",
+      "workspace": "Tableau de bord et espace métier",
+      "assistant": "Assistant intelligent",
+      "privacy": "Gestion des accès et confidentialité",
+      "reports": "Rapports et exportation",
+      "totalStorage": "Stockage total des documents par entreprise",
+      "maxFile": "Taille maximale par document",
+      "custom": "Sur devis personnalisé",
+      "included": "Inclus",
+      "selected": "Selon les modules choisis",
+      "upTo": "Jusqu’à {n}",
+      "quoteNote": "Pour Enterprise, le nombre d’utilisateurs, les crédits IA mensuels et les emplacements sont définis avec vous dans une offre commerciale avant tout engagement.",
+      "dataImportFile": "Import de données : taille maximale par fichier"
+    }
   },
   "en": {
     "monthly": "Monthly",
@@ -98,7 +118,27 @@ const copy = {
         "Capacities detailed in your commercial offer",
         "Coordination across multiple teams and departments"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Compare plans",
+      "capacity": "Capacity",
+      "activeModules": "Active modules per company",
+      "users": "Included users",
+      "monthlyCredits": "AI credits per month",
+      "sites": "Business locations",
+      "workspace": "Dashboard and workspace",
+      "assistant": "Intelligent assistant",
+      "privacy": "Access management and privacy",
+      "reports": "Reports and exports",
+      "totalStorage": "Total document storage per company",
+      "maxFile": "Maximum size per document",
+      "custom": "Custom quote",
+      "included": "Included",
+      "selected": "By selected module",
+      "upTo": "Up to {n}",
+      "quoteNote": "For Enterprise, users, monthly AI credits and locations are agreed with you in a commercial quote before you commit.",
+      "dataImportFile": "Data import: maximum size per file"
+    }
   },
   "es": {
     "monthly": "Mensual",
@@ -145,7 +185,27 @@ const copy = {
         "Capacidades detalladas en la oferta",
         "Coordinación de varios equipos y departamentos"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Comparar planes",
+      "capacity": "Capacidad",
+      "activeModules": "Módulos activos por empresa",
+      "users": "Usuarios incluidos",
+      "monthlyCredits": "Créditos de IA al mes",
+      "sites": "Ubicaciones comerciales",
+      "workspace": "Panel y espacio de trabajo",
+      "assistant": "Asistente inteligente",
+      "privacy": "Gestión de acceso y privacidad",
+      "reports": "Informes y exportaciones",
+      "totalStorage": "Almacenamiento total de documentos por empresa",
+      "maxFile": "Tamaño máximo por documento",
+      "custom": "Presupuesto personalizado",
+      "included": "Incluido",
+      "selected": "Según los módulos elegidos",
+      "upTo": "Hasta {n}",
+      "quoteNote": "En Enterprise, acordamos contigo los usuarios, créditos mensuales de IA y ubicaciones en una oferta antes de contratar.",
+      "dataImportFile": "Importación de datos: tamaño máximo por archivo"
+    }
   },
   "pt": {
     "monthly": "Mensal",
@@ -192,7 +252,27 @@ const copy = {
         "Capacidades detalhadas na proposta",
         "Coordenação de várias equipas e departamentos"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Comparar planos",
+      "capacity": "Capacidade",
+      "activeModules": "Módulos ativos por empresa",
+      "users": "Usuários incluídos",
+      "monthlyCredits": "Créditos de IA por mês",
+      "sites": "Locais comerciais",
+      "workspace": "Painel e espaço de trabalho",
+      "assistant": "Assistente inteligente",
+      "privacy": "Gestão de acesso e privacidade",
+      "reports": "Relatórios e exportações",
+      "totalStorage": "Armazenamento total de documentos por empresa",
+      "maxFile": "Tamanho máximo por documento",
+      "custom": "Proposta personalizada",
+      "included": "Incluído",
+      "selected": "Conforme os módulos escolhidos",
+      "upTo": "Até {n}",
+      "quoteNote": "No Enterprise, usuários, créditos mensais de IA e locais são definidos com você em uma proposta antes da contratação.",
+      "dataImportFile": "Importação de dados: tamanho máximo por arquivo"
+    }
   },
   "ro": {
     "monthly": "Lunar",
@@ -239,7 +319,27 @@ const copy = {
         "Capacități detaliate în ofertă",
         "Coordonarea mai multor echipe și departamente"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Compară abonamentele",
+      "capacity": "Capacitate",
+      "activeModules": "Module active per companie",
+      "users": "Utilizatori incluși",
+      "monthlyCredits": "Credite IA pe lună",
+      "sites": "Locații profesionale",
+      "workspace": "Tablou de bord și spațiu de lucru",
+      "assistant": "Asistent inteligent",
+      "privacy": "Gestionarea accesului și confidențialitate",
+      "reports": "Rapoarte și exporturi",
+      "totalStorage": "Stocare totală a documentelor per companie",
+      "maxFile": "Dimensiune maximă per document",
+      "custom": "Ofertă personalizată",
+      "included": "Inclus",
+      "selected": "Conform modulelor selectate",
+      "upTo": "Până la {n}",
+      "quoteNote": "Pentru Enterprise, utilizatorii, creditele IA lunare și locațiile sunt stabilite împreună cu dumneavoastră într-o ofertă înainte de contractare.",
+      "dataImportFile": "Import de date: dimensiune maximă per fișier"
+    }
   },
   "de": {
     "monthly": "Monatlich",
@@ -286,7 +386,27 @@ const copy = {
         "Kapazitäten im Angebot detailliert",
         "Koordination mehrerer Teams und Abteilungen"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Tarife vergleichen",
+      "capacity": "Kapazität",
+      "activeModules": "Aktive Module pro Unternehmen",
+      "users": "Enthaltene Nutzer",
+      "monthlyCredits": "KI-Guthaben pro Monat",
+      "sites": "Geschäftsstandorte",
+      "workspace": "Dashboard und Arbeitsbereich",
+      "assistant": "Intelligenter Assistent",
+      "privacy": "Zugriffsverwaltung und Datenschutz",
+      "reports": "Berichte und Exporte",
+      "totalStorage": "Gesamter Dokumentspeicher pro Unternehmen",
+      "maxFile": "Maximale Größe pro Dokument",
+      "custom": "Individuelles Angebot",
+      "included": "Enthalten",
+      "selected": "Nach gewählten Modulen",
+      "upTo": "Bis zu {n}",
+      "quoteNote": "Für Enterprise vereinbaren wir Nutzerzahl, monatliches KI-Guthaben und Standorte vor Vertragsabschluss im Angebot.",
+      "dataImportFile": "Datenimport: maximale Größe pro Datei"
+    }
   },
   "it": {
     "monthly": "Mensile",
@@ -333,7 +453,27 @@ const copy = {
         "Capacità dettagliate nell’offerta",
         "Coordinamento di più team e reparti"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Confronta i piani",
+      "capacity": "Capacità",
+      "activeModules": "Moduli attivi per azienda",
+      "users": "Utenti inclusi",
+      "monthlyCredits": "Crediti IA al mese",
+      "sites": "Sedi aziendali",
+      "workspace": "Dashboard e area di lavoro",
+      "assistant": "Assistente intelligente",
+      "privacy": "Gestione accessi e privacy",
+      "reports": "Report ed esportazioni",
+      "totalStorage": "Spazio totale per documenti per azienda",
+      "maxFile": "Dimensione massima per documento",
+      "custom": "Preventivo personalizzato",
+      "included": "Incluso",
+      "selected": "Secondo i moduli scelti",
+      "upTo": "Fino a {n}",
+      "quoteNote": "Per Enterprise utenti, crediti IA mensili e sedi sono concordati in un preventivo prima di ogni impegno.",
+      "dataImportFile": "Importazione dati: dimensione massima per file"
+    }
   },
   "nl": {
     "monthly": "Maandelijks",
@@ -380,7 +520,27 @@ const copy = {
         "Capaciteiten vermeld in de offerte",
         "Coördinatie van meerdere teams en afdelingen"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Abonnementen vergelijken",
+      "capacity": "Capaciteit",
+      "activeModules": "Actieve modules per bedrijf",
+      "users": "Inbegrepen gebruikers",
+      "monthlyCredits": "AI-tegoeden per maand",
+      "sites": "Bedrijfslocaties",
+      "workspace": "Dashboard en werkruimte",
+      "assistant": "Intelligente assistent",
+      "privacy": "Toegangsbeheer en privacy",
+      "reports": "Rapporten en exports",
+      "totalStorage": "Totale documentopslag per bedrijf",
+      "maxFile": "Maximale grootte per document",
+      "custom": "Offerte op maat",
+      "included": "Inbegrepen",
+      "selected": "Volgens gekozen modules",
+      "upTo": "Tot {n}",
+      "quoteNote": "Voor Enterprise worden het aantal gebruikers, maandelijkse AI-tegoeden en locaties vóór de overeenkomst met u vastgelegd in een offerte.",
+      "dataImportFile": "Gegevensimport: maximale grootte per bestand"
+    }
   },
   "pl": {
     "monthly": "Miesięcznie",
@@ -427,7 +587,27 @@ const copy = {
         "Limity opisane w ofercie",
         "Koordynacja wielu zespołów i działów"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Porównaj plany",
+      "capacity": "Pojemność",
+      "activeModules": "Aktywne moduły na firmę",
+      "users": "Użytkownicy w cenie",
+      "monthlyCredits": "Kredyty AI miesięcznie",
+      "sites": "Lokalizacje firmy",
+      "workspace": "Pulpit i przestrzeń robocza",
+      "assistant": "Inteligentny asystent",
+      "privacy": "Zarządzanie dostępem i prywatność",
+      "reports": "Raporty i eksport",
+      "totalStorage": "Łączna pamięć dokumentów na firmę",
+      "maxFile": "Maksymalny rozmiar dokumentu",
+      "custom": "Indywidualna oferta",
+      "included": "W cenie",
+      "selected": "Według wybranych modułów",
+      "upTo": "Do {n}",
+      "quoteNote": "W Enterprise liczba użytkowników, miesięczne kredyty AI i lokalizacje są ustalane wspólnie w ofercie przed zawarciem umowy.",
+      "dataImportFile": "Import danych: maksymalny rozmiar pliku"
+    }
   },
   "ru": {
     "monthly": "Ежемесячно",
@@ -474,7 +654,27 @@ const copy = {
         "Лимиты подробно указаны в предложении",
         "Координация нескольких команд и отделов"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Сравнить тарифы",
+      "capacity": "Возможности",
+      "activeModules": "Активные модули на компанию",
+      "users": "Пользователи в тарифе",
+      "monthlyCredits": "Кредиты ИИ в месяц",
+      "sites": "Офисы и точки бизнеса",
+      "workspace": "Панель и рабочее пространство",
+      "assistant": "Интеллектуальный помощник",
+      "privacy": "Управление доступом и конфиденциальность",
+      "reports": "Отчёты и экспорт",
+      "totalStorage": "Общее хранилище документов на компанию",
+      "maxFile": "Максимальный размер документа",
+      "custom": "Индивидуальное предложение",
+      "included": "Включено",
+      "selected": "По выбранным модулям",
+      "upTo": "До {n}",
+      "quoteNote": "Для Enterprise число пользователей, ежемесячные кредиты ИИ и точки бизнеса согласовываются в предложении до заключения договора.",
+      "dataImportFile": "Импорт данных: максимальный размер файла"
+    }
   },
   "uk": {
     "monthly": "Щомісяця",
@@ -521,7 +721,27 @@ const copy = {
         "Ліміти деталізовані у пропозиції",
         "Координація кількох команд і відділів"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Порівняти тарифи",
+      "capacity": "Можливості",
+      "activeModules": "Активні модулі на компанію",
+      "users": "Включені користувачі",
+      "monthlyCredits": "Кредити ШІ на місяць",
+      "sites": "Робочі локації",
+      "workspace": "Панель і робочий простір",
+      "assistant": "Розумний помічник",
+      "privacy": "Керування доступом і приватність",
+      "reports": "Звіти й експорт",
+      "totalStorage": "Загальне сховище документів на компанію",
+      "maxFile": "Максимальний розмір документа",
+      "custom": "Індивідуальна пропозиція",
+      "included": "Включено",
+      "selected": "За обраними модулями",
+      "upTo": "До {n}",
+      "quoteNote": "Для Enterprise кількість користувачів, щомісячні кредити ШІ та локації погоджуються в пропозиції до укладення договору.",
+      "dataImportFile": "Імпорт даних: максимальний розмір файлу"
+    }
   },
   "el": {
     "monthly": "Μηνιαία",
@@ -568,7 +788,27 @@ const copy = {
         "Χωρητικότητες αναλυτικά στην προσφορά",
         "Συντονισμός πολλών ομάδων και τμημάτων"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Σύγκριση προγραμμάτων",
+      "capacity": "Χωρητικότητα",
+      "activeModules": "Ενεργές ενότητες ανά εταιρεία",
+      "users": "Χρήστες που περιλαμβάνονται",
+      "monthlyCredits": "Πιστώσεις ΤΝ ανά μήνα",
+      "sites": "Επαγγελματικές τοποθεσίες",
+      "workspace": "Πίνακας και χώρος εργασίας",
+      "assistant": "Έξυπνος βοηθός",
+      "privacy": "Διαχείριση πρόσβασης και απόρρητο",
+      "reports": "Αναφορές και εξαγωγές",
+      "totalStorage": "Συνολικός χώρος εγγράφων ανά εταιρεία",
+      "maxFile": "Μέγιστο μέγεθος ανά έγγραφο",
+      "custom": "Εξατομικευμένη προσφορά",
+      "included": "Περιλαμβάνεται",
+      "selected": "Ανά επιλεγμένη ενότητα",
+      "upTo": "Έως {n}",
+      "quoteNote": "Για το Enterprise, οι χρήστες, οι μηνιαίες πιστώσεις ΤΝ και οι τοποθεσίες συμφωνούνται σε προσφορά πριν από τη δέσμευση.",
+      "dataImportFile": "Εισαγωγή δεδομένων: μέγιστο μέγεθος ανά αρχείο"
+    }
   },
   "sv": {
     "monthly": "Månadsvis",
@@ -615,7 +855,27 @@ const copy = {
         "Kapacitet anges i offerten",
         "Samordning mellan flera team och avdelningar"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Jämför abonnemang",
+      "capacity": "Kapacitet",
+      "activeModules": "Aktiva moduler per företag",
+      "users": "Användare som ingår",
+      "monthlyCredits": "AI-krediter per månad",
+      "sites": "Verksamhetsplatser",
+      "workspace": "Kontrollpanel och arbetsyta",
+      "assistant": "Intelligent assistent",
+      "privacy": "Åtkomsthantering och integritet",
+      "reports": "Rapporter och export",
+      "totalStorage": "Totalt dokumentlagringsutrymme per företag",
+      "maxFile": "Maximal storlek per dokument",
+      "custom": "Anpassad offert",
+      "included": "Ingår",
+      "selected": "Enligt valda moduler",
+      "upTo": "Upp till {n}",
+      "quoteNote": "För Enterprise fastställs användare, månatliga AI-krediter och platser i en offert innan avtal ingås.",
+      "dataImportFile": "Dataimport: maximal storlek per fil"
+    }
   },
   "tr": {
     "monthly": "Aylık",
@@ -662,7 +922,27 @@ const copy = {
         "Kapasiteler teklifte belirtilir",
         "Birden fazla ekip ve departmanın koordinasyonu"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Planları karşılaştır",
+      "capacity": "Kapasite",
+      "activeModules": "Şirket başına etkin modüller",
+      "users": "Dahil kullanıcılar",
+      "monthlyCredits": "Aylık yapay zekâ kredisi",
+      "sites": "İş yerleri",
+      "workspace": "Kontrol paneli ve çalışma alanı",
+      "assistant": "Akıllı asistan",
+      "privacy": "Erişim yönetimi ve gizlilik",
+      "reports": "Raporlar ve dışa aktarma",
+      "totalStorage": "Şirket başına toplam belge depolama",
+      "maxFile": "Belge başına en büyük boyut",
+      "custom": "Özel teklif",
+      "included": "Dahil",
+      "selected": "Seçilen modüllere göre",
+      "upTo": "En fazla {n}",
+      "quoteNote": "Enterprise için kullanıcı sayısı, aylık yapay zekâ kredileri ve iş yerleri sözleşmeden önce teklif kapsamında birlikte belirlenir.",
+      "dataImportFile": "Veri aktarımı: dosya başına en büyük boyut"
+    }
   },
   "cs": {
     "monthly": "Měsíčně",
@@ -709,7 +989,27 @@ const copy = {
         "Kapacity podrobně v nabídce",
         "Koordinace více týmů a oddělení"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Porovnat plány",
+      "capacity": "Kapacita",
+      "activeModules": "Aktivní moduly na firmu",
+      "users": "Zahrnutí uživatelé",
+      "monthlyCredits": "Kredity AI za měsíc",
+      "sites": "Provozovny",
+      "workspace": "Přehled a pracovní prostor",
+      "assistant": "Inteligentní asistent",
+      "privacy": "Správa přístupu a soukromí",
+      "reports": "Přehledy a exporty",
+      "totalStorage": "Celkové úložiště dokumentů na firmu",
+      "maxFile": "Maximální velikost dokumentu",
+      "custom": "Individuální nabídka",
+      "included": "Zahrnuto",
+      "selected": "Podle vybraných modulů",
+      "upTo": "Až {n}",
+      "quoteNote": "U Enterprise se počty uživatelů, měsíční kredity AI a provozovny dohodnou v nabídce před uzavřením smlouvy.",
+      "dataImportFile": "Import dat: maximální velikost souboru"
+    }
   },
   "ka": {
     "monthly": "ყოველთვიურად",
@@ -756,7 +1056,27 @@ const copy = {
         "მოცულობები შეთავაზებაშია მითითებული",
         "რამდენიმე გუნდისა და განყოფილების კოორდინაცია"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "გეგმების შედარება",
+      "capacity": "მოცულობა",
+      "activeModules": "აქტიური მოდულები თითო კომპანიაზე",
+      "users": "ჩართული მომხმარებლები",
+      "monthlyCredits": "AI კრედიტები თვეში",
+      "sites": "ბიზნესის ლოკაციები",
+      "workspace": "პანელი და სამუშაო სივრცე",
+      "assistant": "ჭკვიანი ასისტენტი",
+      "privacy": "წვდომის მართვა და კონფიდენციალურობა",
+      "reports": "ანგარიშები და ექსპორტი",
+      "totalStorage": "დოკუმენტების საერთო საცავი თითო კომპანიაზე",
+      "maxFile": "დოკუმენტის მაქსიმალური ზომა",
+      "custom": "ინდივიდუალური შეთავაზება",
+      "included": "შედის",
+      "selected": "შერჩეული მოდულების მიხედვით",
+      "upTo": "მაქსიმუმ {n}",
+      "quoteNote": "Enterprise-ში მომხმარებლები, ყოველთვიური AI კრედიტები და ლოკაციები შეთანხმდება შეთავაზებაში ხელშეკრულებამდე.",
+      "dataImportFile": "მონაცემების იმპორტი: ფაილის მაქსიმალური ზომა"
+    }
   },
   "hy": {
     "monthly": "Ամսական",
@@ -803,7 +1123,27 @@ const copy = {
         "Ծավալները մանրամասնված են առաջարկում",
         "Մի քանի թիմերի և բաժինների համակարգում"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Համեմատել պլանները",
+      "capacity": "Տարողություն",
+      "activeModules": "Ակտիվ մոդուլներ մեկ ընկերության համար",
+      "users": "Ներառված օգտատերեր",
+      "monthlyCredits": "ԱԲ կրեդիտներ ամսական",
+      "sites": "Բիզնեսի վայրեր",
+      "workspace": "Կառավարման վահանակ և աշխատանքային տարածք",
+      "assistant": "Խելացի օգնական",
+      "privacy": "Մուտքի կառավարում և գաղտնիություն",
+      "reports": "Հաշվետվություններ և արտահանում",
+      "totalStorage": "Փաստաթղթերի ընդհանուր պահեստ մեկ ընկերության համար",
+      "maxFile": "Փաստաթղթի առավելագույն չափ",
+      "custom": "Անհատական առաջարկ",
+      "included": "Ներառված է",
+      "selected": "Ըստ ընտրված մոդուլների",
+      "upTo": "Մինչև {n}",
+      "quoteNote": "Enterprise-ի օգտատերերը, ամսական ԱԲ կրեդիտները և վայրերը համաձայնեցվում են առաջարկում մինչև պայմանագիր կնքելը։",
+      "dataImportFile": "Տվյալների ներմուծում՝ ֆայլի առավելագույն չափ"
+    }
   },
   "ar": {
     "monthly": "شهري",
@@ -850,7 +1190,27 @@ const copy = {
         "السعات موضحة في عرض السعر",
         "التنسيق بين عدة فرق وأقسام"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "قارن الخطط",
+      "capacity": "السعة",
+      "activeModules": "الوحدات النشطة لكل شركة",
+      "users": "المستخدمون المشمولون",
+      "monthlyCredits": "أرصدة الذكاء الاصطناعي شهريًا",
+      "sites": "مواقع العمل",
+      "workspace": "لوحة التحكم ومساحة العمل",
+      "assistant": "مساعد ذكي",
+      "privacy": "إدارة الوصول والخصوصية",
+      "reports": "التقارير والتصدير",
+      "totalStorage": "إجمالي تخزين المستندات لكل شركة",
+      "maxFile": "الحجم الأقصى لكل مستند",
+      "custom": "عرض مخصص",
+      "included": "مشمول",
+      "selected": "حسب الوحدات المختارة",
+      "upTo": "حتى {n}",
+      "quoteNote": "في Enterprise يتم الاتفاق معك على عدد المستخدمين وأرصدة الذكاء الاصطناعي الشهرية ومواقع العمل في عرض تجاري قبل الالتزام.",
+      "dataImportFile": "استيراد البيانات: الحجم الأقصى لكل ملف"
+    }
   },
   "he": {
     "monthly": "חודשי",
@@ -897,7 +1257,27 @@ const copy = {
         "הקיבולות מפורטות בהצעה",
         "תיאום בין צוותים ומחלקות מרובים"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "השוואת תוכניות",
+      "capacity": "קיבולת",
+      "activeModules": "מודולים פעילים לחברה",
+      "users": "משתמשים כלולים",
+      "monthlyCredits": "קרדיטי AI לחודש",
+      "sites": "אתרים עסקיים",
+      "workspace": "לוח בקרה וסביבת עבודה",
+      "assistant": "עוזר חכם",
+      "privacy": "ניהול גישה ופרטיות",
+      "reports": "דוחות וייצוא",
+      "totalStorage": "אחסון מסמכים כולל לחברה",
+      "maxFile": "גודל מרבי למסמך",
+      "custom": "הצעה מותאמת אישית",
+      "included": "כלול",
+      "selected": "לפי המודולים שנבחרו",
+      "upTo": "עד {n}",
+      "quoteNote": "ב-Enterprise מספר המשתמשים, קרדיטי AI חודשיים והאתרים נקבעים איתכם בהצעה לפני התחייבות.",
+      "dataImportFile": "ייבוא נתונים: גודל מרבי לקובץ"
+    }
   },
   "fa": {
     "monthly": "ماهانه",
@@ -944,7 +1324,27 @@ const copy = {
         "ظرفیت‌ها در پیشنهاد مشخص می‌شوند",
         "هماهنگی چندین تیم و بخش"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "مقایسه طرح‌ها",
+      "capacity": "ظرفیت",
+      "activeModules": "ماژول‌های فعال هر شرکت",
+      "users": "کاربران مشمول",
+      "monthlyCredits": "اعتبار هوش مصنوعی در ماه",
+      "sites": "مکان‌های کسب‌وکار",
+      "workspace": "داشبورد و فضای کاری",
+      "assistant": "دستیار هوشمند",
+      "privacy": "مدیریت دسترسی و حریم خصوصی",
+      "reports": "گزارش‌ها و خروجی‌ها",
+      "totalStorage": "فضای ذخیره کل اسناد هر شرکت",
+      "maxFile": "حداکثر اندازه هر سند",
+      "custom": "پیشنهاد اختصاصی",
+      "included": "مشمول",
+      "selected": "بر اساس ماژول‌های انتخابی",
+      "upTo": "تا {n}",
+      "quoteNote": "در Enterprise تعداد کاربران، اعتبار ماهانه هوش مصنوعی و مکان‌ها پیش از تعهد در پیشنهاد با شما توافق می‌شوند.",
+      "dataImportFile": "وارد کردن داده: حداکثر اندازه هر فایل"
+    }
   },
   "sw": {
     "monthly": "Kila mwezi",
@@ -991,7 +1391,27 @@ const copy = {
         "Uwezo umeainishwa kwenye nukuu",
         "Uratibu wa timu na idara nyingi"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Linganisha mipango",
+      "capacity": "Uwezo",
+      "activeModules": "Moduli zinazotumika kwa kampuni",
+      "users": "Watumiaji waliojumuishwa",
+      "monthlyCredits": "Krediti za AI kwa mwezi",
+      "sites": "Maeneo ya biashara",
+      "workspace": "Dashibodi na nafasi ya kazi",
+      "assistant": "Msaidizi mwerevu",
+      "privacy": "Usimamizi wa ufikiaji na faragha",
+      "reports": "Ripoti na usafirishaji",
+      "totalStorage": "Hifadhi jumla ya hati kwa kampuni",
+      "maxFile": "Ukubwa wa juu kwa hati",
+      "custom": "Ofa maalum",
+      "included": "Imejumuishwa",
+      "selected": "Kwa moduli zilizochaguliwa",
+      "upTo": "Hadi {n}",
+      "quoteNote": "Kwa Enterprise, idadi ya watumiaji, krediti za AI za kila mwezi na maeneo hukubaliwa nawe katika ofa kabla ya mkataba.",
+      "dataImportFile": "Uingizaji wa data: ukubwa wa juu kwa faili"
+    }
   },
   "am": {
     "monthly": "ወርሃዊ",
@@ -1038,7 +1458,27 @@ const copy = {
         "አቅሞች በዋጋ አቅርቦት ተገልጸዋል",
         "የብዙ ቡድኖችና ክፍሎች ቅንጅት"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "እቅዶችን ያወዳድሩ",
+      "capacity": "አቅም",
+      "activeModules": "በኩባንያ ንቁ ሞጁሎች",
+      "users": "የተካተቱ ተጠቃሚዎች",
+      "monthlyCredits": "የAI ክሬዲት በወር",
+      "sites": "የንግድ ቦታዎች",
+      "workspace": "ዳሽቦርድና የስራ ቦታ",
+      "assistant": "ብልህ ረዳት",
+      "privacy": "የመዳረሻ አስተዳደርና ግላዊነት",
+      "reports": "ሪፖርትና ወደ ውጭ መላክ",
+      "totalStorage": "ጠቅላላ ሰነድ ማከማቻ በኩባንያ",
+      "maxFile": "የሰነድ ከፍተኛ መጠን",
+      "custom": "የተበጀ የዋጋ ጥያቄ",
+      "included": "ተካቷል",
+      "selected": "በተመረጡ ሞጁሎች",
+      "upTo": "እስከ {n}",
+      "quoteNote": "በEnterprise ተጠቃሚዎች፣ ወርሃዊ AI ክሬዲቶችና ቦታዎች ከውል በፊት በቀረበው ዋጋ ይስማማሉ።",
+      "dataImportFile": "የውሂብ ማስመጣት፡ የፋይል ከፍተኛ መጠን"
+    }
   },
   "af": {
     "monthly": "Maandeliks",
@@ -1085,7 +1525,27 @@ const copy = {
         "Kapasiteite uiteengesit in die aanbod",
         "Koördinering van verskeie spanne en departemente"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Vergelyk planne",
+      "capacity": "Kapasiteit",
+      "activeModules": "Aktiewe modules per onderneming",
+      "users": "Ingeslote gebruikers",
+      "monthlyCredits": "KI-krediete per maand",
+      "sites": "Besigheidsliggings",
+      "workspace": "Kontroleskerm en werkspasie",
+      "assistant": "Slim assistent",
+      "privacy": "Toegangsbestuur en privaatheid",
+      "reports": "Verslae en uitvoere",
+      "totalStorage": "Totale dokumentberging per onderneming",
+      "maxFile": "Maksimum grootte per dokument",
+      "custom": "Pasgemaakte kwotasie",
+      "included": "Ingesluit",
+      "selected": "Volgens gekose modules",
+      "upTo": "Tot {n}",
+      "quoteNote": "Vir Enterprise word gebruikers, maandelikse KI-krediete en liggings saam met jou in 'n kwotasie bepaal voordat jy verbind.",
+      "dataImportFile": "Data-invoer: maksimum grootte per lêer"
+    }
   },
   "ha": {
     "monthly": "Kowane wata",
@@ -1132,7 +1592,27 @@ const copy = {
         "An bayyana iyakoki a tayin farashi",
         "Haɗa ƙungiyoyi da sassa da yawa"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Kwatanta tsare-tsare",
+      "capacity": "Ƙarfin amfani",
+      "activeModules": "Modul masu aiki ga kowane kamfani",
+      "users": "Masu amfani da aka haɗa",
+      "monthlyCredits": "Kiredit na AI a wata",
+      "sites": "Wuraren kasuwanci",
+      "workspace": "Allon sarrafawa da wurin aiki",
+      "assistant": "Mataimaki mai basira",
+      "privacy": "Gudanar da dama da sirri",
+      "reports": "Rahotanni da fitar da bayanai",
+      "totalStorage": "Jimillar ajiyar takardu ga kamfani",
+      "maxFile": "Matsakaicin girman kowace takarda",
+      "custom": "Tayin musamman",
+      "included": "An haɗa",
+      "selected": "Bisa modul da aka zaɓa",
+      "upTo": "Har zuwa {n}",
+      "quoteNote": "A Enterprise, adadin masu amfani, kiredit na AI na wata da wurare ana amincewa da su a cikin tayin kafin kwangila.",
+      "dataImportFile": "Shigo da bayanai: matsakaicin girman fayil"
+    }
   },
   "zh": {
     "monthly": "按月",
@@ -1179,7 +1659,27 @@ const copy = {
         "容量在报价中详细说明",
         "协调多个团队和部门"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "比较套餐",
+      "capacity": "容量",
+      "activeModules": "每家企业的启用模块",
+      "users": "包含的用户数",
+      "monthlyCredits": "每月 AI 积分",
+      "sites": "营业地点",
+      "workspace": "仪表板和工作区",
+      "assistant": "智能助手",
+      "privacy": "访问管理与隐私",
+      "reports": "报告和导出",
+      "totalStorage": "每家企业的文档总存储空间",
+      "maxFile": "单个文档的最大大小",
+      "custom": "定制报价",
+      "included": "已包含",
+      "selected": "按所选模块",
+      "upTo": "最高 {n}",
+      "quoteNote": "Enterprise 的用户数、每月 AI 积分及营业地点将在您承诺之前通过定制商业报价共同确定。",
+      "dataImportFile": "数据导入：单个文件的最大大小"
+    }
   },
   "ja": {
     "monthly": "月払い",
@@ -1226,7 +1726,27 @@ const copy = {
         "容量は見積書に明記",
         "複数のチームや部門の連携"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "プランを比較",
+      "capacity": "容量",
+      "activeModules": "企業ごとの有効モジュール",
+      "users": "含まれるユーザー数",
+      "monthlyCredits": "月間 AI クレジット",
+      "sites": "事業拠点",
+      "workspace": "ダッシュボードと作業スペース",
+      "assistant": "インテリジェントアシスタント",
+      "privacy": "アクセス管理とプライバシー",
+      "reports": "レポートとエクスポート",
+      "totalStorage": "企業ごとの文書総ストレージ",
+      "maxFile": "文書ごとの最大サイズ",
+      "custom": "個別見積もり",
+      "included": "含まれます",
+      "selected": "選択したモジュールによる",
+      "upTo": "最大 {n}",
+      "quoteNote": "Enterprise のユーザー数、月間 AI クレジット、拠点数は契約前に個別見積もりでご相談のうえ決定します。",
+      "dataImportFile": "データインポート：ファイルごとの最大サイズ"
+    }
   },
   "ko": {
     "monthly": "월간",
@@ -1273,7 +1793,27 @@ const copy = {
         "용량은 견적서에 명시",
         "여러 팀 및 부서 간 조율"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "요금제 비교",
+      "capacity": "용량",
+      "activeModules": "기업당 활성 모듈",
+      "users": "포함된 사용자",
+      "monthlyCredits": "월간 AI 크레딧",
+      "sites": "사업장",
+      "workspace": "대시보드 및 작업 공간",
+      "assistant": "지능형 도우미",
+      "privacy": "접근 관리 및 개인정보 보호",
+      "reports": "보고서 및 내보내기",
+      "totalStorage": "기업당 총 문서 저장 공간",
+      "maxFile": "문서당 최대 크기",
+      "custom": "맞춤 견적",
+      "included": "포함",
+      "selected": "선택한 모듈에 따라",
+      "upTo": "최대 {n}",
+      "quoteNote": "Enterprise의 사용자 수, 월간 AI 크레딧 및 사업장 수는 계약 전에 맞춤 견적으로 협의합니다.",
+      "dataImportFile": "데이터 가져오기: 파일당 최대 크기"
+    }
   },
   "hi": {
     "monthly": "मासिक",
@@ -1320,7 +1860,27 @@ const copy = {
         "प्रस्ताव में क्षमताओं का विवरण",
         "कई टीमों और विभागों के बीच समन्वय"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "योजनाओं की तुलना",
+      "capacity": "क्षमता",
+      "activeModules": "प्रति कंपनी सक्रिय मॉड्यूल",
+      "users": "शामिल उपयोगकर्ता",
+      "monthlyCredits": "मासिक AI क्रेडिट",
+      "sites": "व्यावसायिक स्थान",
+      "workspace": "डैशबोर्ड और कार्यक्षेत्र",
+      "assistant": "स्मार्ट सहायक",
+      "privacy": "पहुंच प्रबंधन और गोपनीयता",
+      "reports": "रिपोर्ट और निर्यात",
+      "totalStorage": "प्रति कंपनी कुल दस्तावेज़ संग्रहण",
+      "maxFile": "प्रति दस्तावेज़ अधिकतम आकार",
+      "custom": "अनुकूलित प्रस्ताव",
+      "included": "शामिल",
+      "selected": "चुने गए मॉड्यूल के अनुसार",
+      "upTo": "{n} तक",
+      "quoteNote": "Enterprise के लिए उपयोगकर्ता, मासिक AI क्रेडिट और स्थान प्रतिबद्धता से पहले आपके साथ प्रस्ताव में तय होते हैं।",
+      "dataImportFile": "डेटा आयात: प्रति फ़ाइल अधिकतम आकार"
+    }
   },
   "bn": {
     "monthly": "মাসিক",
@@ -1367,7 +1927,27 @@ const copy = {
         "প্রস্তাবে সক্ষমতার বিস্তারিত",
         "একাধিক দল ও বিভাগের সমন্বয়"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "প্ল্যান তুলনা করুন",
+      "capacity": "ক্ষমতা",
+      "activeModules": "প্রতি প্রতিষ্ঠানে সক্রিয় মডিউল",
+      "users": "অন্তর্ভুক্ত ব্যবহারকারী",
+      "monthlyCredits": "মাসিক AI ক্রেডিট",
+      "sites": "ব্যবসার অবস্থান",
+      "workspace": "ড্যাশবোর্ড ও কর্মক্ষেত্র",
+      "assistant": "বুদ্ধিমান সহকারী",
+      "privacy": "অ্যাক্সেস পরিচালনা ও গোপনীয়তা",
+      "reports": "রিপোর্ট ও রপ্তানি",
+      "totalStorage": "প্রতি প্রতিষ্ঠানের মোট নথি স্টোরেজ",
+      "maxFile": "প্রতি নথির সর্বোচ্চ আকার",
+      "custom": "কাস্টম প্রস্তাব",
+      "included": "অন্তর্ভুক্ত",
+      "selected": "নির্বাচিত মডিউল অনুযায়ী",
+      "upTo": "{n} পর্যন্ত",
+      "quoteNote": "Enterprise-এর ব্যবহারকারী, মাসিক AI ক্রেডিট ও অবস্থান চুক্তির আগে আপনার সঙ্গে প্রস্তাবে নির্ধারিত হয়।",
+      "dataImportFile": "ডেটা আমদানি: প্রতি ফাইলের সর্বোচ্চ আকার"
+    }
   },
   "ur": {
     "monthly": "ماہانہ",
@@ -1414,7 +1994,27 @@ const copy = {
         "پیشکش میں صلاحیتوں کی تفصیل",
         "متعدد ٹیموں اور شعبوں کے درمیان رابطہ"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "منصوبوں کا موازنہ",
+      "capacity": "گنجائش",
+      "activeModules": "فی کمپنی فعال ماڈیولز",
+      "users": "شامل صارفین",
+      "monthlyCredits": "ماہانہ AI کریڈٹس",
+      "sites": "کاروباری مقامات",
+      "workspace": "ڈیش بورڈ اور ورک اسپیس",
+      "assistant": "ذہین معاون",
+      "privacy": "رسائی کا انتظام اور رازداری",
+      "reports": "رپورٹس اور برآمدات",
+      "totalStorage": "فی کمپنی کل دستاویزی اسٹوریج",
+      "maxFile": "فی دستاویز زیادہ سے زیادہ سائز",
+      "custom": "حسب ضرورت پیشکش",
+      "included": "شامل",
+      "selected": "منتخب ماڈیولز کے مطابق",
+      "upTo": "{n} تک",
+      "quoteNote": "Enterprise کے صارفین، ماہانہ AI کریڈٹس اور مقامات معاہدے سے پہلے آپ کے ساتھ پیشکش میں طے ہوتے ہیں۔",
+      "dataImportFile": "ڈیٹا درآمد: فی فائل زیادہ سے زیادہ سائز"
+    }
   },
   "ta": {
     "monthly": "மாதாந்திரம்",
@@ -1461,7 +2061,27 @@ const copy = {
         "சலுகையில் திறன்கள் விவரிக்கப்படும்",
         "பல அணிகள் மற்றும் துறைகளின் ஒருங்கிணைப்பு"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "திட்டங்களை ஒப்பிடு",
+      "capacity": "திறன்",
+      "activeModules": "நிறுவனத்திற்கான செயல்படும் தொகுதிகள்",
+      "users": "சேர்க்கப்பட்ட பயனர்கள்",
+      "monthlyCredits": "மாதாந்திர AI கிரெடிட்கள்",
+      "sites": "வணிக இடங்கள்",
+      "workspace": "டாஷ்போர்டு மற்றும் பணியிடம்",
+      "assistant": "அறிவார்ந்த உதவியாளர்",
+      "privacy": "அணுகல் மேலாண்மை மற்றும் தனியுரிமை",
+      "reports": "அறிக்கைகள் மற்றும் ஏற்றுமதிகள்",
+      "totalStorage": "நிறுவனத்திற்கான மொத்த ஆவண சேமிப்பு",
+      "maxFile": "ஆவணத்திற்கான அதிகபட்ச அளவு",
+      "custom": "தனிப்பயன் விலைப்புள்ளி",
+      "included": "சேர்க்கப்பட்டுள்ளது",
+      "selected": "தேர்ந்தெடுத்த தொகுதிகளின்படி",
+      "upTo": "{n} வரை",
+      "quoteNote": "Enterprise பயனர்கள், மாதாந்திர AI கிரெடிட்கள் மற்றும் இடங்கள் ஒப்பந்தத்திற்கு முன் உங்களுடன் விலைப்புள்ளியில் தீர்மானிக்கப்படும்.",
+      "dataImportFile": "தரவு இறக்குமதி: கோப்புக்கான அதிகபட்ச அளவு"
+    }
   },
   "pa": {
     "monthly": "ਮਾਸਿਕ",
@@ -1508,7 +2128,27 @@ const copy = {
         "ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਸਮਰੱਥਾਵਾਂ ਦਾ ਵੇਰਵਾ",
         "ਕਈ ਟੀਮਾਂ ਅਤੇ ਵਿਭਾਗਾਂ ਵਿਚਕਾਰ ਤਾਲਮੇਲ"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "ਯੋਜਨਾਵਾਂ ਦੀ ਤੁਲਨਾ",
+      "capacity": "ਸਮਰੱਥਾ",
+      "activeModules": "ਪ੍ਰਤੀ ਕੰਪਨੀ ਸਰਗਰਮ ਮੋਡੀਊਲ",
+      "users": "ਸ਼ਾਮਲ ਵਰਤੋਂਕਾਰ",
+      "monthlyCredits": "ਮਹੀਨਾਵਾਰ AI ਕ੍ਰੈਡਿਟ",
+      "sites": "ਕਾਰੋਬਾਰੀ ਟਿਕਾਣੇ",
+      "workspace": "ਡੈਸ਼ਬੋਰਡ ਅਤੇ ਵਰਕਸਪੇਸ",
+      "assistant": "ਸਮਾਰਟ ਸਹਾਇਕ",
+      "privacy": "ਪਹੁੰਚ ਪ੍ਰਬੰਧਨ ਅਤੇ ਗੋਪਨੀਯਤਾ",
+      "reports": "ਰਿਪੋਰਟਾਂ ਅਤੇ ਨਿਰਯਾਤ",
+      "totalStorage": "ਪ੍ਰਤੀ ਕੰਪਨੀ ਕੁੱਲ ਦਸਤਾਵੇਜ਼ ਸਟੋਰੇਜ",
+      "maxFile": "ਪ੍ਰਤੀ ਦਸਤਾਵੇਜ਼ ਵੱਧ ਤੋਂ ਵੱਧ ਆਕਾਰ",
+      "custom": "ਅਨੁਕੂਲਿਤ ਪੇਸ਼ਕਸ਼",
+      "included": "ਸ਼ਾਮਲ",
+      "selected": "ਚੁਣੇ ਮੋਡੀਊਲਾਂ ਅਨੁਸਾਰ",
+      "upTo": "{n} ਤੱਕ",
+      "quoteNote": "Enterprise ਲਈ ਵਰਤੋਂਕਾਰ, ਮਹੀਨਾਵਾਰ AI ਕ੍ਰੈਡਿਟ ਅਤੇ ਟਿਕਾਣੇ ਸਮਝੌਤੇ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੇ ਨਾਲ ਪੇਸ਼ਕਸ਼ ਵਿੱਚ ਤੈਅ ਹੁੰਦੇ ਹਨ।",
+      "dataImportFile": "ਡਾਟਾ ਆਯਾਤ: ਪ੍ਰਤੀ ਫ਼ਾਈਲ ਵੱਧ ਤੋਂ ਵੱਧ ਆਕਾਰ"
+    }
   },
   "ne": {
     "monthly": "मासिक",
@@ -1555,7 +2195,27 @@ const copy = {
         "प्रस्तावमा क्षमताको विवरण",
         "धेरै टोली र विभागबीच समन्वय"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "योजनाहरू तुलना गर्नुहोस्",
+      "capacity": "क्षमता",
+      "activeModules": "प्रति कम्पनी सक्रिय मोड्युलहरू",
+      "users": "समावेश प्रयोगकर्ताहरू",
+      "monthlyCredits": "मासिक AI क्रेडिट",
+      "sites": "व्यावसायिक स्थानहरू",
+      "workspace": "ड्यासबोर्ड र कार्यस्थल",
+      "assistant": "बुद्धिमान सहायक",
+      "privacy": "पहुँच व्यवस्थापन र गोपनीयता",
+      "reports": "रिपोर्ट र निर्यात",
+      "totalStorage": "प्रति कम्पनी कुल कागजात भण्डारण",
+      "maxFile": "प्रति कागजात अधिकतम आकार",
+      "custom": "अनुकूलित प्रस्ताव",
+      "included": "समावेश",
+      "selected": "छानिएका मोड्युलअनुसार",
+      "upTo": "{n} सम्म",
+      "quoteNote": "Enterprise का प्रयोगकर्ता, मासिक AI क्रेडिट र स्थानहरू सम्झौता अघि तपाईंसँग प्रस्तावमा तय गरिन्छन्।",
+      "dataImportFile": "डेटा आयात: प्रति फाइल अधिकतम आकार"
+    }
   },
   "vi": {
     "monthly": "Hằng tháng",
@@ -1602,7 +2262,27 @@ const copy = {
         "Năng lực được nêu chi tiết trong báo giá",
         "Phối hợp nhiều nhóm và phòng ban"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "So sánh gói",
+      "capacity": "Dung lượng",
+      "activeModules": "Mô-đun đang hoạt động mỗi công ty",
+      "users": "Người dùng được bao gồm",
+      "monthlyCredits": "Tín dụng AI mỗi tháng",
+      "sites": "Địa điểm kinh doanh",
+      "workspace": "Bảng điều khiển và không gian làm việc",
+      "assistant": "Trợ lý thông minh",
+      "privacy": "Quản lý truy cập và quyền riêng tư",
+      "reports": "Báo cáo và xuất dữ liệu",
+      "totalStorage": "Tổng dung lượng lưu trữ tài liệu mỗi công ty",
+      "maxFile": "Kích thước tối đa mỗi tài liệu",
+      "custom": "Báo giá riêng",
+      "included": "Bao gồm",
+      "selected": "Theo mô-đun đã chọn",
+      "upTo": "Tối đa {n}",
+      "quoteNote": "Với Enterprise, số người dùng, tín dụng AI hàng tháng và địa điểm được thống nhất với bạn trong báo giá trước khi cam kết.",
+      "dataImportFile": "Nhập dữ liệu: kích thước tối đa mỗi tệp"
+    }
   },
   "th": {
     "monthly": "รายเดือน",
@@ -1649,7 +2329,27 @@ const copy = {
         "ระบุขีดความสามารถในใบเสนอราคา",
         "ประสานงานหลายทีมและแผนก"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "เปรียบเทียบแพ็กเกจ",
+      "capacity": "ความจุ",
+      "activeModules": "โมดูลที่เปิดใช้งานต่อบริษัท",
+      "users": "ผู้ใช้ที่รวมอยู่",
+      "monthlyCredits": "เครดิต AI ต่อเดือน",
+      "sites": "สถานประกอบการ",
+      "workspace": "แดชบอร์ดและพื้นที่ทำงาน",
+      "assistant": "ผู้ช่วยอัจฉริยะ",
+      "privacy": "การจัดการสิทธิ์และความเป็นส่วนตัว",
+      "reports": "รายงานและการส่งออก",
+      "totalStorage": "พื้นที่จัดเก็บเอกสารทั้งหมดต่อบริษัท",
+      "maxFile": "ขนาดสูงสุดต่อเอกสาร",
+      "custom": "ใบเสนอราคาเฉพาะ",
+      "included": "รวมแล้ว",
+      "selected": "ตามโมดูลที่เลือก",
+      "upTo": "สูงสุด {n}",
+      "quoteNote": "สำหรับ Enterprise จำนวนผู้ใช้ เครดิต AI รายเดือน และสถานประกอบการจะตกลงกับคุณในใบเสนอราคาก่อนทำสัญญา",
+      "dataImportFile": "นำเข้าข้อมูล: ขนาดสูงสุดต่อไฟล์"
+    }
   },
   "id": {
     "monthly": "Bulanan",
@@ -1696,7 +2396,27 @@ const copy = {
         "Kapasitas dirinci dalam penawaran",
         "Koordinasi beberapa tim dan departemen"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Bandingkan paket",
+      "capacity": "Kapasitas",
+      "activeModules": "Modul aktif per perusahaan",
+      "users": "Pengguna yang termasuk",
+      "monthlyCredits": "Kredit AI per bulan",
+      "sites": "Lokasi bisnis",
+      "workspace": "Dasbor dan ruang kerja",
+      "assistant": "Asisten cerdas",
+      "privacy": "Manajemen akses dan privasi",
+      "reports": "Laporan dan ekspor",
+      "totalStorage": "Total penyimpanan dokumen per perusahaan",
+      "maxFile": "Ukuran maksimum per dokumen",
+      "custom": "Penawaran khusus",
+      "included": "Termasuk",
+      "selected": "Sesuai modul yang dipilih",
+      "upTo": "Hingga {n}",
+      "quoteNote": "Untuk Enterprise, jumlah pengguna, kredit AI bulanan, dan lokasi disepakati bersama Anda dalam penawaran sebelum kontrak.",
+      "dataImportFile": "Impor data: ukuran maksimum per file"
+    }
   },
   "ms": {
     "monthly": "Bulanan",
@@ -1743,7 +2463,27 @@ const copy = {
         "Kapasiti diperincikan dalam sebut harga",
         "Penyelarasan beberapa pasukan dan jabatan"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Bandingkan pelan",
+      "capacity": "Kapasiti",
+      "activeModules": "Modul aktif setiap syarikat",
+      "users": "Pengguna disertakan",
+      "monthlyCredits": "Kredit AI sebulan",
+      "sites": "Lokasi perniagaan",
+      "workspace": "Papan pemuka dan ruang kerja",
+      "assistant": "Pembantu pintar",
+      "privacy": "Pengurusan akses dan privasi",
+      "reports": "Laporan dan eksport",
+      "totalStorage": "Jumlah storan dokumen setiap syarikat",
+      "maxFile": "Saiz maksimum setiap dokumen",
+      "custom": "Sebut harga tersuai",
+      "included": "Disertakan",
+      "selected": "Mengikut modul dipilih",
+      "upTo": "Hingga {n}",
+      "quoteNote": "Untuk Enterprise, bilangan pengguna, kredit AI bulanan dan lokasi dipersetujui bersama anda dalam sebut harga sebelum komitmen.",
+      "dataImportFile": "Import data: saiz maksimum setiap fail"
+    }
   },
   "tl": {
     "monthly": "Buwanan",
@@ -1790,7 +2530,27 @@ const copy = {
         "Detalyado ang kapasidad sa alok",
         "Koordinasyon ng iba't ibang team at departamento"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Ihambing ang mga plano",
+      "capacity": "Kapasidad",
+      "activeModules": "Aktibong module bawat kumpanya",
+      "users": "Kasamang user",
+      "monthlyCredits": "AI credits kada buwan",
+      "sites": "Mga lokasyon ng negosyo",
+      "workspace": "Dashboard at workspace",
+      "assistant": "Matalinong assistant",
+      "privacy": "Pamamahala ng access at privacy",
+      "reports": "Mga ulat at export",
+      "totalStorage": "Kabuuang storage ng dokumento bawat kumpanya",
+      "maxFile": "Maximum na laki kada dokumento",
+      "custom": "Pasadyang quotation",
+      "included": "Kasama",
+      "selected": "Ayon sa piniling module",
+      "upTo": "Hanggang {n}",
+      "quoteNote": "Sa Enterprise, ang mga user, buwanang AI credits at lokasyon ay pinagkakasunduan sa quotation bago ang kontrata.",
+      "dataImportFile": "Pag-import ng data: maximum na laki kada file"
+    }
   },
   "my": {
     "monthly": "လစဉ်",
@@ -1837,7 +2597,27 @@ const copy = {
         "ကမ်းလှမ်းချက်တွင် ပမာဏများ အသေးစိတ်ပါဝင်သည်",
         "အဖွဲ့များနှင့် ဌာနများစွာကို ညှိနှိုင်းခြင်း"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "အစီအစဉ်များကို နှိုင်းယှဉ်ပါ",
+      "capacity": "စွမ်းရည်",
+      "activeModules": "ကုမ္ပဏီတစ်ခုလျှင် အသုံးပြုနေသော မော်ဂျူးများ",
+      "users": "ပါဝင်သော အသုံးပြုသူများ",
+      "monthlyCredits": "လစဉ် AI ခရက်ဒစ်",
+      "sites": "လုပ်ငန်းတည်နေရာများ",
+      "workspace": "ဒက်ရှ်ဘုတ်နှင့် အလုပ်နေရာ",
+      "assistant": "ဉာဏ်ရည်ထက်မြက်သော လက်ထောက်",
+      "privacy": "ဝင်ရောက်ခွင့်နှင့် ကိုယ်ရေးလုံခြုံမှု",
+      "reports": "အစီရင်ခံစာနှင့် ထုတ်ယူမှု",
+      "totalStorage": "ကုမ္ပဏီတစ်ခုလျှင် စာရွက်စာတမ်း စုစုပေါင်းသိုလှောင်မှု",
+      "maxFile": "စာရွက်စာတမ်းတစ်ခုလျှင် အများဆုံးအရွယ်အစား",
+      "custom": "စိတ်ကြိုက်ဈေးနှုန်း",
+      "included": "ပါဝင်သည်",
+      "selected": "ရွေးချယ်ထားသော မော်ဂျူးများအလိုက်",
+      "upTo": "{n} အထိ",
+      "quoteNote": "Enterprise ၏ အသုံးပြုသူ၊ လစဉ် AI ခရက်ဒစ်နှင့် တည်နေရာများကို စာချုပ်မချုပ်မီ ဈေးနှုန်းကမ်းလှမ်းချက်တွင် သဘောတူသတ်မှတ်ပါမည်။",
+      "dataImportFile": "ဒေတာတင်သွင်းမှု - ဖိုင်တစ်ခုလျှင် အများဆုံးအရွယ်အစား"
+    }
   },
   "km": {
     "monthly": "ប្រចាំខែ",
@@ -1884,7 +2664,27 @@ const copy = {
         "សមត្ថភាពបញ្ជាក់លម្អិតក្នុងសំណើ",
         "សម្របសម្រួលក្រុម និងនាយកដ្ឋានជាច្រើន"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "ប្រៀបធៀបគម្រោង",
+      "capacity": "សមត្ថភាព",
+      "activeModules": "ម៉ូឌុលសកម្មក្នុងមួយក្រុមហ៊ុន",
+      "users": "អ្នកប្រើប្រាស់ដែលរួមបញ្ចូល",
+      "monthlyCredits": "ក្រេឌីត AI ប្រចាំខែ",
+      "sites": "ទីតាំងអាជីវកម្ម",
+      "workspace": "ផ្ទាំងគ្រប់គ្រង និងកន្លែងធ្វើការ",
+      "assistant": "ជំនួយការឆ្លាតវៃ",
+      "privacy": "ការគ្រប់គ្រងសិទ្ធិ និងឯកជនភាព",
+      "reports": "របាយការណ៍ និងការនាំចេញ",
+      "totalStorage": "ទំហំផ្ទុកឯកសារសរុបក្នុងមួយក្រុមហ៊ុន",
+      "maxFile": "ទំហំអតិបរមាក្នុងមួយឯកសារ",
+      "custom": "សម្រង់តម្លៃតាមតម្រូវការ",
+      "included": "រួមបញ្ចូល",
+      "selected": "តាមម៉ូឌុលដែលបានជ្រើស",
+      "upTo": "រហូតដល់ {n}",
+      "quoteNote": "សម្រាប់ Enterprise ចំនួនអ្នកប្រើប្រាស់ ក្រេឌីត AI ប្រចាំខែ និងទីតាំងត្រូវព្រមព្រៀងក្នុងសម្រង់តម្លៃមុនកិច្ចសន្យា។",
+      "dataImportFile": "ការនាំចូលទិន្នន័យ៖ ទំហំអតិបរមាក្នុងមួយឯកសារ"
+    }
   },
   "mn": {
     "monthly": "Сар бүр",
@@ -1931,7 +2731,27 @@ const copy = {
         "Хүчин чадлыг саналд дэлгэрэнгүй заана",
         "Олон баг, хэлтсийн уялдаа холбоог зохицуулах"
       ]
-    ]
+    ],
+    "comparison": {
+      "heading": "Багцуудыг харьцуулах",
+      "capacity": "Хүчин чадал",
+      "activeModules": "Компани бүрийн идэвхтэй модуль",
+      "users": "Багтаасан хэрэглэгчид",
+      "monthlyCredits": "Сарын AI кредит",
+      "sites": "Бизнесийн байршил",
+      "workspace": "Хяналтын самбар ба ажлын талбар",
+      "assistant": "Ухаалаг туслах",
+      "privacy": "Хандалтын удирдлага ба нууцлал",
+      "reports": "Тайлан ба экспорт",
+      "totalStorage": "Компани бүрийн баримт бичгийн нийт хадгалах зай",
+      "maxFile": "Баримт бичиг бүрийн дээд хэмжээ",
+      "custom": "Тусгай үнийн санал",
+      "included": "Багтсан",
+      "selected": "Сонгосон модулиас хамаарна",
+      "upTo": "{n} хүртэл",
+      "quoteNote": "Enterprise-ийн хэрэглэгчид, сарын AI кредит болон байршлыг гэрээ байгуулахаас өмнө танд зориулсан саналд тохиролцоно.",
+      "dataImportFile": "Өгөгдөл импортлох: файл бүрийн дээд хэмжээ"
+    }
   }
 };
 export function commercialBillingCopy(locale: string) {

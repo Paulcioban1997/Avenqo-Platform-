@@ -1,0 +1,37 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { COMMERCIAL_PREVIEW, DATA_IMPORT_MAX_FILE_BYTES, formatCommercialCapacity } from "@/lib/commercial-preview";
+import { PlanComparison } from "@/components/plan-comparison";
+
+afterEach(cleanup);
+
+describe("commercial comparison", () => {
+  it.each(CANONICAL_LOCALES.map(x => x.code))("separates storage, document and import limits in %s", locale => {
+    const c = commercialBillingCopy(locale).comparison;
+    const { container } = render(<PlanComparison locale={locale} interval="year" />);
+    const table = screen.getByRole("table");
+    const row = (label: string) => within(within(table).getByRole("rowheader", { name: label }).closest("tr")!).getAllByRole("cell").map(cell => cell.textContent);
+    const capacity = (value: number) => formatCommercialCapacity(value, locale);
+    const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
+    expect(row(c.totalStorage)).toEqual([capacity(base.storageQuotaBytes), capacity(professional.storageQuotaBytes), c.upTo.replace("{n}", capacity(enterprise.storageQuotaBytes))]);
+    expect(row(c.maxFile)).toEqual([capacity(base.maxFileBytes), capacity(professional.maxFileBytes), capacity(enterprise.maxFileBytes)]);
+    expect(row(c.dataImportFile)).toEqual(Array(3).fill(capacity(DATA_IMPORT_MAX_FILE_BYTES)));
+    for (const label of [c.users, c.monthlyCredits, c.sites]) expect(row(label)[2]).toBe(c.custom);
+    expect(screen.getByText(c.quoteNote)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: commercialBillingCopy(locale).quote })).toHaveAttribute("href", `/contact?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}`);
+    expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(11);
+  });
+  it("clear French copy and units correspond to the existing server quotas", () => {
+    const c = commercialBillingCopy("fr").comparison;
+    expect(c.totalStorage).toBe("Stockage total des documents par entreprise");
+    expect(c.maxFile).toBe("Taille maximale par document");
+    expect(c.dataImportFile).toContain("Import de données");
+    expect(c.custom).toBe("Sur devis personnalisé");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("500 Go");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("2 To");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("250 Mo");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("1 Go");
+  });
+});
