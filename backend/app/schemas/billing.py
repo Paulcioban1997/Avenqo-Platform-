@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 
 class PlanResponse(BaseModel):
@@ -19,9 +19,34 @@ class PlanResponse(BaseModel):
     modules: list[dict[str, str | bool]] = Field(default_factory=list)
 
 
+CHECKOUT_CONSENT_REVISION = "2026-12-27-v1"
+
+
+class CheckoutConsents(BaseModel):
+    """Explicit consent for the Test card-first checkout; no inferred acceptance."""
+
+    model_config = ConfigDict(extra="forbid")
+    revision: str
+    terms: StrictBool
+    privacy: StrictBool
+    trial: StrictBool
+    payment_authority: StrictBool
+    marketing_email: StrictBool = False
+    marketing_sms: StrictBool = False
+
+    @model_validator(mode="after")
+    def validate_required(self):
+        if self.revision != CHECKOUT_CONSENT_REVISION:
+            raise ValueError("Checkout consent revision is outdated")
+        if not all((self.terms, self.privacy, self.trial, self.payment_authority)):
+            raise ValueError("All four required checkout consents must be explicitly accepted")
+        return self
+
+
 class CheckoutRequest(BaseModel):
     plan_code: str = Field(min_length=2, max_length=64)
     interval: str = Field(default="month", pattern="^(month|year)$")
+    consents: CheckoutConsents | None = None
 
 
 class ChangePlanRequest(CheckoutRequest):

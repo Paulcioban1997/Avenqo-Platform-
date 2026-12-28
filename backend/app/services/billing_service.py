@@ -28,6 +28,7 @@ from backend.app.models import (
     UserRole,
 )
 from backend.app.services.account_notifications import AccountNotifier
+from backend.app.schemas.billing import CheckoutConsents
 from backend.app.services.tenant_locale_service import get_company_locale
 from backend.app.services.stripe_gateway import BillingProvider, StripeCustomerNotFoundError
 from backend.app.services.invoice_tax import invoice_tax_snapshot
@@ -370,7 +371,10 @@ class BillingService:
         except ValueError:
             account.acquired_monthly_ai_credits = None
 
-    def create_checkout(self, company: Company, plan_code: str, interval: str = "month") -> str:
+    def create_checkout(
+        self, company: Company, plan_code: str, interval: str = "month", *,
+        consents: CheckoutConsents | None = None, actor_user_id: UUID | None = None,
+    ) -> str:
         plan = get_plan(plan_code)
         if plan.requires_sales_contact:
             raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
@@ -388,6 +392,8 @@ class BillingService:
         if card_first_pending:
             if not self._sandbox_test_stripe():
                 raise BillingConfigurationError("Card-first trial checkout is restricted to Stripe Test Sandbox")
+            if consents is None or actor_user_id is None:
+                raise BillingOperationError("Explicit checkout consents are required")
             original_interval = (account.trial_notifications_json or {}).get("card_first_interval")
             if plan.code.value != account.plan_code or interval != original_interval:
                 raise BillingOperationError("Finish or cancel the original trial selection before changing plans")
@@ -415,6 +421,24 @@ class BillingService:
                 else f"checkout_{company.id}_{price_id}_{window_bucket}"
             )
             if card_first_pending:
+                if consents is None or actor_user_id is None:
+                    raise BillingOperationError("Explicit checkout consents are required")
+                from backend.app.models.audit_log import AuditLogEntry
+                self._session.add(AuditLogEntry(
+                    actor_user_id=actor_user_id, company_id=company.id,
+                    action="billing.checkout_consents_recorded",
+                    target_type="billing_account", target_id=str(account.id),
+                    safe_metadata={
+                        **consents.model_dump(),
+                        "plan_code": account.plan_code, "interval": interval,
+                        "currency": company.currency_code, "country": company.country,
+                        "terms_path": "/terms", "privacy_path": "/privacy",
+                        "price_id": price_id,
+                    },
+                ))
+                # Commit the evidence before redirecting to an external provider.
+                # These consents never authorize paid continuation or marketing delivery.
+                self._session.commit()
                 return self.provider.create_card_first_setup(
                     account.stripe_customer_id, price_id, str(company.id),
                     f"{self._settings.frontend_url.rstrip('/')}/onboarding/checkout?checkout=success",

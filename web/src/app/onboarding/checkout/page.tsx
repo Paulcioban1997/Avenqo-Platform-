@@ -16,6 +16,7 @@ import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizar
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { CHECKOUT_CONSENT_LABELS, CHECKOUT_CONSENT_REVISION, EMPTY_CHECKOUT_CONSENTS, REQUIRED_CHECKOUT_CONSENTS, OPTIONAL_CHECKOUT_CONSENTS } from "@/lib/i18n/checkout-consents-copy";
 import { trialConsentCopy } from "@/lib/i18n/trial-consent-copy";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -27,6 +28,11 @@ export default function OnboardingCheckoutPage() {
   const copy = getOnboardingCopy(locale);
   const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
+  const [consents, setConsents] = useState({ ...EMPTY_CHECKOUT_CONSENTS });
+  const labels = CHECKOUT_CONSENT_LABELS[locale];
+  const allConsentsAccepted = Boolean(labels) && REQUIRED_CHECKOUT_CONSENTS.every(key => consents[key]);
+  // Consent applies to the language and text presented, not a prior page load.
+  useEffect(() => setConsents({ ...EMPTY_CHECKOUT_CONSENTS }), [locale]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [state, setState] = useState<any>(null);
@@ -58,6 +64,7 @@ export default function OnboardingCheckoutPage() {
   }, []);
 
   const handleCreateStripeCheckout = async () => {
+    if (state?.subscription?.status === "pending_card" && !allConsentsAccepted) return;
     setIsRedirecting(true);
     setErrorMessage(null);
     try {
@@ -66,7 +73,11 @@ export default function OnboardingCheckoutPage() {
       const res = await apiFetch("/api/v1/billing/checkout", {
         method: "POST",
         headers,
-        body: JSON.stringify({ plan_code: planCode, interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month" }),
+        body: JSON.stringify({
+          plan_code: planCode, interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month",
+          ...(state?.subscription?.status === "pending_card"
+            ? { consents: { revision: CHECKOUT_CONSENT_REVISION, ...consents } } : {}),
+        }),
       });
 
       if (!res.ok) {
@@ -124,6 +135,7 @@ export default function OnboardingCheckoutPage() {
       subtitle={copy.checkout.subtitle}
       onNext={enterprise || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
       nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
+      isNextDisabled={cardFirstPending && !isSubscriptionVerified && !allConsentsAccepted}
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
@@ -201,6 +213,37 @@ export default function OnboardingCheckoutPage() {
           </div>
         )}
 
+        {cardFirstPending && !isSubscriptionVerified && labels && (
+          <fieldset className="space-y-4 rounded-2xl border border-white/10 bg-[#0B132B]/80 p-5 text-slate-200">
+            {REQUIRED_CHECKOUT_CONSENTS.map((key, index) => (
+              <div key={key} className="space-y-1">
+                <label className="flex items-start gap-3 text-sm">
+                  <input type="checkbox" required checked={consents[key]}
+                    onChange={event => setConsents(previous => ({ ...previous, [key]: event.target.checked }))}
+                    data-testid={`checkout-consent-${key}`} className="mt-1 size-4 shrink-0 accent-blue-500" />
+                  <span>{labels[index]} <span aria-hidden="true">*</span></span>
+                </label>
+                {(key === "terms" || key === "privacy") && (
+                  <a href={key === "terms" ? "/terms" : "/privacy"} target="_blank" rel="noopener noreferrer"
+                    aria-label={labels[index]} className="ms-7 inline-flex items-center gap-1 text-xs text-sky-300 underline">
+                    {key === "terms" ? "/terms" : "/privacy"} <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+            ))}
+            <div className="space-y-3 border-t border-white/10 pt-4">
+              {OPTIONAL_CHECKOUT_CONSENTS.map((key, index) => (
+                <label key={key} className="flex items-start gap-3 text-sm">
+                  <input type="checkbox" checked={consents[key]}
+                    onChange={event => setConsents(previous => ({ ...previous, [key]: event.target.checked }))}
+                    data-testid={`checkout-consent-${key}`} className="mt-1 size-4 shrink-0 accent-blue-500" />
+                  <span>{labels[index + 4]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         {/* Action Button */}
         {enterprise && !isSubscriptionVerified && (
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-100">
@@ -214,7 +257,7 @@ export default function OnboardingCheckoutPage() {
             <button
               type="button"
               onClick={() => void handleCreateStripeCheckout()}
-              disabled={isRedirecting}
+              disabled={isRedirecting || (cardFirstPending && !allConsentsAccepted)}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />

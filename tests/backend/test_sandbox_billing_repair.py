@@ -1091,7 +1091,25 @@ def test_card_first_setup_never_creates_subscription_checkout(db_session):
         def create_checkout(self, *args, **kwargs):
             pytest.fail("Card-first must use setup mode, not subscription Checkout")
     service = BillingService(db_session, Provider(), _Settings(), None, None)
-    assert service.create_checkout(company, "professional") == "https://checkout.stripe.test/setup"
+    from backend.app.schemas.billing import CheckoutConsents, CHECKOUT_CONSENT_REVISION
+    from backend.app.models.audit_log import AuditLogEntry
+    owner = _owner(db_session, company)
+    with pytest.raises(BillingOperationError, match="Explicit checkout consents"):
+        service.create_checkout(company, "professional")
+    accepted = CheckoutConsents(
+        revision=CHECKOUT_CONSENT_REVISION, terms=True, privacy=True,
+        trial=True, payment_authority=True,
+    )
+    assert service.create_checkout(company, "professional", consents=accepted, actor_user_id=owner.id) == "https://checkout.stripe.test/setup"
+    evidence = db_session.scalar(select(AuditLogEntry).where(
+        AuditLogEntry.company_id == company.id,
+        AuditLogEntry.action == "billing.checkout_consents_recorded",
+    ))
+    assert evidence is not None and evidence.actor_user_id == owner.id
+    assert evidence.safe_metadata["revision"] == CHECKOUT_CONSENT_REVISION
+    assert evidence.safe_metadata["marketing_email"] is False
+    assert evidence.safe_metadata["marketing_sms"] is False
+    assert evidence.created_at is not None
     assert account.trial_started_at is None
 
 
@@ -1189,3 +1207,18 @@ def test_card_first_setup_rejects_untrusted_or_stale_events(db_session, change):
     with pytest.raises(BillingOperationError):
         service._sync_card_first_setup(checkout)
     assert account.trial_started_at is None
+
+
+@pytest.mark.parametrize("field", ["terms", "privacy", "trial", "payment_authority"])
+def test_checkout_consent_requires_each_explicit_boolean(field):
+    from pydantic import ValidationError
+    from backend.app.schemas.billing import CheckoutConsents, CHECKOUT_CONSENT_REVISION
+    values = dict(revision=CHECKOUT_CONSENT_REVISION, terms=True, privacy=True,
+                  trial=True, payment_authority=True)
+    for invalid in (False, "true", None):
+        with pytest.raises(ValidationError):
+            CheckoutConsents.model_validate({**values, field: invalid})
+    with pytest.raises(ValidationError):
+        CheckoutConsents.model_validate({key: value for key, value in values.items() if key != field})
+    with pytest.raises(ValidationError):
+        CheckoutConsents.model_validate({**values, "revision": "old"})

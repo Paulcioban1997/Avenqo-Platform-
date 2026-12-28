@@ -269,7 +269,7 @@ class StripeGateway:
         self, customer_id: str, price_id: str, company_id: str,
         success_url: str, cancel_url: str, *, idempotency_key: str, interval: str,
     ) -> str:
-        """Save a card without creating a subscription or a PaymentIntent."""
+        """Save an eligible payment method without creating a subscription or a PaymentIntent."""
         if not self._api_key.startswith("sk_test_"):
             raise StripeGatewayError("Card-first setup requires Stripe Test")
         price = self._require_monthly_price(price_id)
@@ -279,14 +279,17 @@ class StripeGateway:
         metadata = {"avenqo_company_id": company_id, "avenqo_card_first": "1", "avenqo_price_id": price_id}
         params: dict[str, Any] = {
             "mode": "setup", "customer": customer_id, "currency": price["currency"],
-            "payment_method_types": ["card"], "metadata": metadata,
+            "metadata": metadata,
             "setup_intent_data": {"metadata": metadata},
             "client_reference_id": company_id, "success_url": success_url, "cancel_url": cancel_url,
         }
         if tax:
             params.update(billing_address_collection="required", customer_update={"address": "auto", "name": "auto"})
-        checkout = stripe.checkout.Session.create(
-            **cast(Any, params), api_key=self._api_key, idempotency_key=idempotency_key,
+        # Hosted Checkout determines eligible methods for the currency, setup
+        # mode, account configuration and customer's browser/device. Do not
+        # force a wallet or collect any payment credentials in AVENQO.
+        checkout = stripe.StripeClient(self._api_key).v1.checkout.sessions.create(
+            params=cast(Any, params), options={"idempotency_key": idempotency_key},
         )
         if checkout.livemode is not False or not checkout.url:
             raise StripeGatewayError("Stripe did not return a Test setup session")
@@ -302,7 +305,8 @@ class StripeGateway:
         price = self._require_monthly_price(price_id)
         if price.get("livemode") is not False or (price.get("recurring") or {}).get("interval") != interval:
             raise StripeGatewayError("Card-first trial requires the matching Test price")
-        setup = _stripe_obj_to_dict(stripe.SetupIntent.retrieve(setup_intent_id, api_key=self._api_key), recursive=True)
+        client = stripe.StripeClient(self._api_key)
+        setup = _stripe_obj_to_dict(client.v1.setup_intents.retrieve(setup_intent_id), recursive=True)
         metadata = setup.get("metadata") or {}
         if (
             setup.get("livemode") is not False or setup.get("status") != "succeeded"
@@ -322,8 +326,8 @@ class StripeGateway:
         }
         if tax:
             params["automatic_tax"] = tax["automatic_tax"]
-        subscription = stripe.Subscription.create(
-            **cast(Any, params), api_key=self._api_key, idempotency_key=idempotency_key,
+        subscription = client.v1.subscriptions.create(
+            params=cast(Any, params), options={"idempotency_key": idempotency_key},
         )
         result = _stripe_obj_to_dict(subscription, recursive=True)
         if result.get("livemode") is not False or result.get("cancel_at_period_end") is not True:

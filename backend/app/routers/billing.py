@@ -375,7 +375,10 @@ def checkout(
     service: BillingService = Depends(get_billing_service),
 ) -> RedirectResponse:
     try:
-        return RedirectResponse(url=service.create_checkout(identity.user.company, request.plan_code, interval=request.interval))
+        return RedirectResponse(url=service.create_checkout(
+            identity.user.company, request.plan_code, interval=request.interval,
+            consents=request.consents, actor_user_id=identity.user_id,
+        ))
     except (StripeCustomerNotFoundError, StripePriceNotFoundError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (BillingConfigurationError, StripeTaxConfigurationError) as exc:
