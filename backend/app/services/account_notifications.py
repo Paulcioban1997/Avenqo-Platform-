@@ -179,29 +179,40 @@ class AccountNotificationService:
         )
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None:
-        recipient = self._settings.avenqo_owner_notification_email
-        if not recipient:
+        # Configured owner mailbox(es), plus the approved AVENQO support mailbox.
+        configured = self._settings.avenqo_owner_notification_email
+        if not configured:
             return
+        recipients = dict.fromkeys(
+            value.strip().lower()
+            for value in (*configured.split(","), "info@avenqo.ca")
+            if value.strip()
+        )
+        environment = self._settings.environment.strip().lower()
+        prefix = "" if environment in {"production", "prod"} else "[TEST] "
         body = "\n".join(
             (
-                "New company registered on Avenqo.",
+                f"{prefix}New company registered on Avenqo.",
                 f"Company: {company.name}",
-                f"Industry: {company.industry}",
-                f"Country: {company.country}",
-                f"Region: {company.region}",
-                f"Company size: {company.company_size}",
                 f"Selected plan: {company.subscription_plan}",
                 f"Account representative: {user.first_name} {user.last_name}",
-                f"Role: {user.job_title}",
-                f"Email: {user.email}",
-                f"Billing email: {request.billing_email or company.email}",
-                f"Business priorities: {', '.join(request.business_goals)}",
-                f"Current tools: {', '.join(request.current_tools)}",
                 f"Registration time: {company.created_at.isoformat()}",
                 f"Company ID: {company.id}",
+                "Status: registered (not a paid subscription)",
             )
         )
-        self._send(recipient, f"New Avenqo Company — {company.name} — {company.subscription_plan}", body)
+        # Do not disclose tenant business goals, tools, email or billing details.
+        # Respect the existing Sandbox external-delivery allowlist independently.
+        failed = False
+        for recipient in recipients:
+            if not self._settings.is_sandbox_email_recipient_approved(recipient):
+                continue
+            try:
+                self._send(recipient, f"{prefix}New Avenqo Company — {company.name} — {company.subscription_plan}", body)
+            except Exception:
+                failed = True
+        if failed:
+            raise RuntimeError("One or more commercial registration messages failed to send")
 
     def send_invoice_paid(self, recipient: str, company: Any, invoice: Any) -> None:
         labels = self._invoice_labels(_company_locale(company))

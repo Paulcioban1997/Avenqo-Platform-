@@ -295,6 +295,12 @@ class AuthService:
         except Exception:
             logger.warning("Enterprise config initialization skipped for new company")
         token = self._create_account_token(user, AccountTokenPurpose.EMAIL_VERIFICATION, 24)
+        from backend.app.services.commercial_event_service import record_commercial_event
+        record_commercial_event(
+            self._session, company_id=company.id, event_type="company_registered",
+            reference=str(company.id), plan=plan.code.value, status="registered",
+            effective_at=company.created_at,
+        )
         self._session.commit()
         verification_email_sent = False
         if getattr(self._notifier, "email_delivery_configured", True):

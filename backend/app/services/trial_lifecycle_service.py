@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.billing import BillingAccount
 from backend.app.models.company import Company
-from backend.app.models.platform_notification import PlatformNotification
+from backend.app.services.commercial_event_service import record_commercial_event
 
 # Canonical lifecycle states
 ONBOARDING_IN_PROGRESS = "ONBOARDING_IN_PROGRESS"
@@ -226,6 +226,12 @@ class TrialLifecycleService:
         account.grace_cutoff_exclusive_at = sched.grace_cutoff_exclusive_utc
         account.current_period_end = sched.trial_ends_at_utc
         account.trial_notifications_json = dict(account.trial_notifications_json or {})
+        record_commercial_event(
+            self._db, company_id=company_id, event_type="trial_activated",
+            reference=str(account.id), plan=account.plan_code, status=TRIAL_ACTIVE,
+            interval=account.trial_notifications_json.get("card_first_interval"),
+            effective_at=sched.activated_at_utc, ends_at=sched.trial_ends_at_utc,
+        )
         self._db.commit()
         return account
 
@@ -344,6 +350,16 @@ class TrialLifecycleService:
             if self._record_notification_once(notifs, "grace_notified", now):
                 changed = True
 
+        # Record expiration even when the first reconciliation occurs after grace.
+        if state in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED} and trial_start and trial_cutoff:
+            if not notifs.get("commercial_trial_expired_recorded"):
+                record_commercial_event(
+                    self._db, company_id=company_id, event_type="trial_expired",
+                    reference=str(account.id), plan=account.plan_code, status=state,
+                    interval=notifs.get("card_first_interval"), effective_at=trial_cutoff,
+                )
+                notifs["commercial_trial_expired_recorded"] = True
+                changed = True
         if changed:
             account.trial_notifications_json = notifs
             self._db.commit()

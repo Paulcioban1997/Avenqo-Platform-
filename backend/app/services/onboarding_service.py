@@ -782,11 +782,22 @@ class OnboardingService:
         # Start the exact second-accurate 7-day free trial idempotently (ONLY for new non-legacy activations)
         if not legacy:
             from backend.app.services.trial_lifecycle_service import TrialLifecycleService
-            TrialLifecycleService(self._session).activate_trial_idempotent(
+            trial_account = TrialLifecycleService(self._session).activate_trial_idempotent(
                 company.id,
                 plan_code=plan_code,
                 tz_name=company.timezone or "UTC",
             )
+            # Stripe/card-first may already have populated trial_started_at.
+            # Publish the activation only after the existing completion gates.
+            if trial_account.status == "trialing" and trial_account.trial_started_at:
+                from backend.app.services.commercial_event_service import record_commercial_event
+                record_commercial_event(
+                    self._session, company_id=company.id, event_type="trial_activated",
+                    reference=str(trial_account.id), plan=trial_account.plan_code, status="TRIAL_ACTIVE",
+                    interval="year" if draft.get("selected_plan", {}).get("billing_cycle") == "annual" else "month",
+                    effective_at=trial_account.trial_started_at,
+                    ends_at=trial_account.trial_ends_at or trial_account.current_period_end,
+                )
 
         self._session.commit()
 

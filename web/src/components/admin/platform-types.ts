@@ -224,13 +224,20 @@ export interface PlatformStatistics {
 
 export interface PlatformNotification {
   id: string;
-  event_type: "subscription_created";
+  event_type: "subscription_created" | "company_registered" | "trial_activated" | "trial_expired" | "payment_succeeded" | "payment_failed" | "subscription_renewed" | "subscription_cancelled" | "subscription_changed";
   company_id: string;
   company_name: string;
   city: string | null;
   country: string;
   status: string | null;
   plan: string | null;
+  reference?: string | null;
+  interval?: "month" | "year" | null;
+  amount_cents?: number | null;
+  currency?: string | null;
+  livemode?: boolean | null;
+  effective_at?: string | null;
+  ends_at?: string | null;
   created_at: string;
 }
 

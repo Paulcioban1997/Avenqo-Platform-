@@ -1996,3 +1996,33 @@ def test_credit_packs_allowed_in_stripe_live_only_with_explicit_opt_in(billing_e
         monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
         monkeypatch.delenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", raising=False)
         get_settings.cache_clear()
+
+
+def test_commercial_payment_events_are_verified_idempotent_and_not_trial_cash(billing_environment):
+    from backend.app.models.platform_notification import PlatformNotification
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier)
+    company_id = owner["company"]["id"]
+    paid = invoice_event(company_id, billing_reason="subscription_cycle")
+    paid["livemode"] = False
+    replay = invoice_event(company_id, event_id="evt_paid_duplicate", billing_reason="subscription_cycle")
+    zero = invoice_event(company_id, event_id="evt_zero_trial", invoice_id="in_zero")
+    zero["data"]["object"]["amount_paid"] = 0
+    failed = invoice_event(company_id, event_id="evt_failed", invoice_id="in_failed", event_type="invoice.payment_failed")
+    provider.events.extend([paid, replay, zero, failed])
+    for _ in range(4):
+        r = client.post("/api/v1/billing/webhook", content=b"{}", headers={"Stripe-Signature": "valid_signature"})
+        assert r.status_code == 200, r.text
+    session_generator = client.app.dependency_overrides[get_db]()
+    db = next(session_generator)
+    try:
+        rows = db.scalars(select(PlatformNotification)).all()
+        events = [row for row in rows if row.event_type != "company_registered"]
+        assert sorted(row.event_type for row in events) == ["payment_failed", "payment_succeeded", "subscription_renewed"]
+        received = next(row for row in events if row.event_type == "payment_succeeded")
+        assert received.safe_metadata["amount_cents"] == 6700
+        assert received.safe_metadata["livemode"] is False
+        assert not {"customer_email", "customer_address", "customer_tax_ids"} & received.safe_metadata.keys()
+    finally:
+        session_generator.close()

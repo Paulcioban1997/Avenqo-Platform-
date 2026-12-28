@@ -127,6 +127,13 @@ def notifications(
                 "country": row.country,
                 "status": row.safe_metadata.get("status"),
                 "plan": row.safe_metadata.get("plan"),
+                "reference": row.safe_metadata.get("reference"),
+                "interval": row.safe_metadata.get("interval"),
+                "amount_cents": row.safe_metadata.get("amount_cents"),
+                "currency": row.safe_metadata.get("currency"),
+                "livemode": row.safe_metadata.get("livemode"),
+                "effective_at": row.safe_metadata.get("effective_at"),
+                "ends_at": row.safe_metadata.get("ends_at"),
                 "created_at": row.created_at,
             }
             for row in rows

@@ -295,3 +295,68 @@ def test_postgres_concurrent_module_activations_respect_company_limit() -> None:
             assert len(_service(db).get_active_modules(tenant)) == 2
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("plan,capacity", [("base", 10), ("professional", 50), ("enterprise", 200)])
+def test_postgres_concurrent_invitations_respect_proposed_seat_limit(plan, capacity):
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timedelta, timezone
+    from threading import Barrier
+    from sqlalchemy.engine import make_url
+    from backend.app.models import BillingAccount, CompanyMembership, User, UserRole
+    from backend.app.models.billing_addon import BillingAddon
+    from backend.app.models.enterprise_override import EnterpriseOverride
+    from backend.app.models.workspace import EmployeeInvitation
+    from backend.app.services.plan_limits_service import PlanLimitReached, PlanLimitsService
+
+    url = os.getenv("AVENQO_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("Isolated PostgreSQL integration URL required")
+    assert make_url(url).host in {"127.0.0.1", "localhost"}, "Never target a deployed database"
+    engine = create_engine(url)
+    try:
+        Base.metadata.create_all(engine, tables=[
+            Company.__table__, User.__table__, CompanyMembership.__table__,
+            BillingAccount.__table__, BillingAddon.__table__, EnterpriseOverride.__table__,
+            EmployeeInvitation.__table__,
+        ])
+        with Session(engine) as db:
+            company = _company(db, plan, f"seat-race-{uuid4().hex}")
+            company_id = company.id
+            db.add(BillingAccount(company_id=company_id, plan_code=plan, status="active"))
+            db.add(EnterpriseOverride(company_id=company_id, quota_overrides={"max_users": capacity}))
+            users = [User(company_id=company_id, email=f"{uuid4().hex}@example.com",
+                          first_name="QA", last_name="Seat", password_hash="synthetic",
+                          role=UserRole.OWNER if i == 0 else UserRole.USER, is_active=True)
+                     for i in range(capacity - 1)]
+            db.add_all(users)
+            db.flush()
+            owner_id = users[0].id
+            db.commit()
+        barrier = Barrier(2)
+
+        def invite(_: int) -> bool:
+            with Session(engine) as db:
+                barrier.wait(timeout=15)
+                try:
+                    PlanLimitsService(db).ensure_user_capacity(company_id)
+                    db.add(EmployeeInvitation(
+                        company_id=company_id, invited_by_user_id=owner_id,
+                        email=f"{uuid4().hex}@example.com", token_hash=uuid4().hex,
+                        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+                    ))
+                    db.commit()
+                    return True
+                except PlanLimitReached:
+                    db.rollback()
+                    return False
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(invite, (1, 2))) == [False, True]
+        with Session(engine) as db:
+            service = PlanLimitsService(db)
+            assert len(service.active_user_ids(company_id)) == capacity - 1
+            assert service.pending_invitation_count(company_id) == 1
+    finally:
+        engine.dispose()

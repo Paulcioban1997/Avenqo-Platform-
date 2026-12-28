@@ -28,6 +28,7 @@ from backend.app.models import (
     UserRole,
 )
 from backend.app.services.account_notifications import AccountNotifier
+from backend.app.services.commercial_event_service import record_commercial_event
 from backend.app.schemas.billing import CheckoutConsents
 from backend.app.services.tenant_locale_service import get_company_locale
 from backend.app.services.stripe_gateway import BillingProvider, StripeCustomerNotFoundError
@@ -821,9 +822,9 @@ class BillingService:
         ):
             data.setdefault("_avenqo_event_created", event["created"])
         if event_type.startswith("customer.subscription."):
-            self._sync_subscription(data, event_type=event_type)
+            self._sync_subscription(data, event_type=event_type, event_id=event_id)
         elif event_type.startswith("invoice."):
-            self._sync_invoice(data)
+            self._sync_invoice(data, event_type=event_type, event_id=event_id)
         elif event_type in {
             "checkout.session.completed",
             "checkout.session.async_payment_succeeded",
@@ -1197,11 +1198,13 @@ class BillingService:
             plan_code=account.plan_code,
         )
 
-    def _sync_subscription(self, subscription: dict[str, Any], *, event_type: str = "") -> None:
+    def _sync_subscription(self, subscription: dict[str, Any], *, event_type: str = "", event_id: str = "") -> None:
         company_id = self._company_id(subscription)
         account = self.get_account(company_id)
         sub_id = str(subscription["id"])
         incoming_status = str(subscription.get("status") or "")
+        previous_plan = account.plan_code
+        previous_subscription = account.stripe_subscription_id
         # Ignore out-of-order deletion or terminal cancellation for a previously replaced subscription.
         if (
             account.stripe_subscription_id
@@ -1277,6 +1280,22 @@ class BillingService:
                 status=account.status,
                 plan_code=account.plan_code,
             )
+        elif event_id and event_type == "customer.subscription.deleted":
+            record_commercial_event(
+                self._session, company_id=company_id, event_type="subscription_cancelled",
+                reference=sub_id, plan=account.plan_code, status=account.status,
+                effective_at=account.subscription_cancelled_at,
+                livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
+            )
+        elif (event_id and event_type == "customer.subscription.updated"
+              and previous_subscription == sub_id and previous_plan != account.plan_code):
+            record_commercial_event(
+                self._session, company_id=company_id, event_type="subscription_changed",
+                reference=event_id, plan=account.plan_code, status=account.status,
+                interval=(core_item["price"].get("recurring") or {}).get("interval"),
+                effective_at=period_start_dt, ends_at=account.current_period_end,
+                livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
+            )
 
     def _sync_paid_addons(self, account: BillingAccount, subscription: dict[str, Any]) -> None:
         """Grant add-on rights only from a paid active subscription item."""
@@ -1285,7 +1304,7 @@ class BillingService:
 
         sync_subscription_addons(self._session, account, subscription, self._settings.stripe_addon_code)
 
-    def _sync_invoice(self, invoice: dict[str, Any]) -> None:
+    def _sync_invoice(self, invoice: dict[str, Any], *, event_type: str = "", event_id: str = "") -> None:
         company_id = self._invoice_company_id(invoice)
         account = self.get_account(company_id)
         existing = self._session.scalar(select(BillingInvoice).where(
@@ -1383,6 +1402,31 @@ class BillingService:
             self._usage_service.reset_credits_for_renewal(
                 company_id,
                 period_start.strftime("%Y-%m"),
+            )
+        # Only signed webhook dispatch supplies event_type. Zero-due trial
+        # invoices must not appear as cash payments.
+        if event_type in {"invoice.paid", "invoice.payment_succeeded"} and values["status"] == "paid" and values["amount_paid"] > 0:
+            record_commercial_event(
+                self._session, company_id=company_id, event_type="payment_succeeded",
+                reference=str(invoice["id"]), plan=plan_code, status="paid",
+                amount_cents=values["amount_paid"], currency=values["currency"],
+                effective_at=values["paid_at"] or issued_at,
+                livemode=values["stripe_livemode"],
+            )
+            if invoice.get("billing_reason") == "subscription_cycle":
+                record_commercial_event(
+                    self._session, company_id=company_id, event_type="subscription_renewed",
+                    reference=str(invoice["id"]), plan=plan_code, status="paid",
+                    amount_cents=values["amount_paid"], currency=values["currency"],
+                    effective_at=values["period_start"], ends_at=values["period_end"],
+                    livemode=values["stripe_livemode"],
+                )
+        elif event_type == "invoice.payment_failed" and event_id:
+            record_commercial_event(
+                self._session, company_id=company_id, event_type="payment_failed",
+                reference=event_id, plan=plan_code, status="failed",
+                amount_cents=values["amount_due"], currency=values["currency"],
+                effective_at=issued_at, livemode=values["stripe_livemode"],
             )
         if invoice.get("status") == "paid" and existing.email_sent_at is None:
             recipient = self._invoice_recipient(account.company, values["customer_email"])

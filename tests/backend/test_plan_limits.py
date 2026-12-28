@@ -205,3 +205,39 @@ def test_professional_allows_ten_users(client, db_session) -> None:
     token = _token(db_session, owner)
     statuses = [_create(client, token).status_code for _ in range(10)]
     assert statuses == [201] * 9 + [409]
+
+
+@pytest.mark.parametrize("plan,capacity", [("base", 10), ("professional", 50), ("enterprise", 200)])
+def test_proposed_seat_capacity_boundary_under_isolated_quota_override(db_session, plan, capacity):
+    """Exercise proposed limits without modifying the public catalogue or existing tenants."""
+    from backend.app.models.workspace import EmployeeInvitation
+
+    company = _company(db_session, plan)
+    other = _company(db_session, "base")
+    db_session.add(EnterpriseOverride(company_id=company.id, quota_overrides={"max_users": capacity}))
+    owner = _user(db_session, company, UserRole.OWNER)
+    db_session.add(CompanyMembership(user_id=owner.id, company_id=company.id, role=UserRole.OWNER, is_active=True))
+    for _ in range(capacity - 2):
+        _user(db_session, company)
+    _user(db_session, company, active=False)
+    _user(db_session, other)
+    db_session.flush()
+    service = PlanLimitsService(db_session)
+    assert len(service.active_user_ids(company.id)) == capacity - 1
+    service.ensure_user_capacity(company.id)
+    now = datetime.now(timezone.utc)
+    invitation = EmployeeInvitation(
+        company_id=company.id, invited_by_user_id=owner.id,
+        email=f"{uuid4().hex}@example.com", token_hash=uuid4().hex,
+        expires_at=now + timedelta(days=1),
+    )
+    db_session.add(invitation)
+    db_session.flush()
+    assert service.pending_invitation_count(company.id) == 1
+    with pytest.raises(PlanLimitReached):
+        service.ensure_user_capacity(company.id)
+    service.ensure_user_capacity(company.id, adding=0)
+    invitation.revoked_at = now
+    db_session.flush()
+    service.ensure_user_capacity(company.id)
+    assert service.limits_for(other.id).max_users == 3
