@@ -246,6 +246,23 @@ def test_single_dataset_isolation_no_hq_fallback_and_no_200_cap(tmp_path: Path):
             assert snap_ss["selected_dataset"]["rows_count"] == 4
             assert snap_ss["selected_dataset"]["distinct_orders"] == 3
             assert snap_ss["selected_dataset"]["total_revenue"] == 850.0
+            assert snap_ss["selected_dataset"]["currency"] is None
+            assert not snap_ss["selected_dataset"]["currency_confirmed"]
+            assert all(m["currency"] is None for m in snap_ss["markers"])
+            assert all(op["currency"] is None for op in snap_ss["operations"]["items"])
+
+            # Same content under a neutral filename, distinct currencies cannot be added.
+            ds_superstore.name = "export-2026.csv"
+            db.commit()
+            for index, row in enumerate(superstore_rows):
+                row["Currency"] = "EUR" if index < 2 else "CAD"
+            from backend.app.core.cache import tenant_cache
+            tenant_cache.invalidate_tenant(comp_a.id)
+            mixed = svc.snapshot(tenant_a, mode="history", dataset_id=ds_superstore.id)
+            assert mixed["selected_dataset"]["dataset_kind"] == "commerce"
+            assert mixed["selected_dataset"]["mixed_currencies"] is True
+            assert mixed["selected_dataset"]["total_revenue"] is None
+            assert {op["currency"] for op in mixed["operations"]["items"]} == {"EUR", "CAD"}
             cities_ss = {m["city"] for m in snap_ss["markers"]}
             assert cities_ss == {"New York City", "Seattle", "Los Angeles"}
             assert "Jilin" not in cities_ss

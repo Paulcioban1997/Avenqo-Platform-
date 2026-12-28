@@ -77,6 +77,7 @@ def list_sales(
     apply_tenant_rls(db, identity.user.company_id)
     return CommercialReceiptsService(db).list_sales(
         company_id=identity.user.company_id,
+        user_id=identity.user.id,
         source_mode=source_mode,
         source_provider=source_provider,
         search=search,

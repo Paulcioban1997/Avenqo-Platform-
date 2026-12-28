@@ -36,7 +36,26 @@ export function WorkspaceHomeView() {
   const { locale } = useLocale();
   const isFr = locale.startsWith("fr");
   const session = useSession();
-  const [quota, setQuota] = useState<QuotaSummary | null>(null);
+  const [quotaResult, setQuotaResult] = useState<{ companyId: string; userId: string; data: QuotaSummary } | null>(null);
+  const [crmEntitlement, setCrmEntitlement] = useState<{ companyId: string; userId: string; enabled: boolean } | null>(null);
+  const companyId = session.identity?.company.id;
+  const userId = session.identity?.user.id;
+  const quota = quotaResult && quotaResult.companyId === companyId && quotaResult.userId === userId ? quotaResult.data : null;
+  const permissions = session.identity?.user.permissions ?? [];
+  const noSources = session.sourceContext?.state === "NO_SOURCES";
+  const hasCrm = Boolean(crmEntitlement && crmEntitlement.companyId === companyId && crmEntitlement.userId === userId && crmEntitlement.enabled);
+  const canWriteCrm = permissions.includes("crm:clients:write") || permissions.includes("crm:appointments:write");
+
+  useEffect(() => {
+    if (!noSources || !companyId || !userId || !canWriteCrm) return;
+    let alive = true;
+    void apiFetch("/api/v1/modules/entitlements").then(async response => {
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (alive) setCrmEntitlement({ companyId, userId, enabled: Array.isArray(payload.active_modules) && payload.active_modules.includes("crm") });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [noSources, companyId, userId, canWriteCrm]);
 
   const companyName = session.identity?.company.name ?? "";
   const sectorLabel = (session.identity?.company as { industry?: string } | undefined)?.industry ?? "";
@@ -47,12 +66,14 @@ export function WorkspaceHomeView() {
   const numFmt = new Intl.NumberFormat(isFr ? "fr-CA" : "en-CA");
 
   useEffect(() => {
+    if (!companyId || !userId) return;
     let active = true;
     void (async () => {
       try {
         const qRes = await apiFetch("/api/v1/documents-vault/quota");
-        if (!active) return;
-        if (qRes.ok) setQuota((await qRes.json()) as QuotaSummary);
+        if (!active || !qRes.ok) return;
+        const data = (await qRes.json()) as QuotaSummary;
+        if (active) setQuotaResult({ companyId, userId, data });
       } catch {
         /* Read-only summary cards degrade cleanly to unavailable state. */
       }
@@ -60,7 +81,7 @@ export function WorkspaceHomeView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [companyId, userId]);
 
   const quickLinks = [
     { href: "/dashboard", icon: Globe2, title: isFr ? "Tableau de bord Global 3D" : "Global 3D Dashboard", desc: isFr ? "Portée globale, Temps réel et Historique" : "Global scope, Real-time and History" },
@@ -107,6 +128,21 @@ export function WorkspaceHomeView() {
           {isFr ? "Ouvrir le Tableau de bord" : "Open Dashboard"} <ArrowRight size={14} />
         </Link>
       </header>
+
+      {noSources && (
+        <section className="rounded-2xl border border-cyan-400/25 bg-white p-5 dark:bg-[#081730]">
+          <h2 className="text-base font-bold">{isFr ? "Commencez avec vos propres données" : "Get started with your own data"}</h2>
+          <p className="mt-1 text-sm text-slate-500">{isFr ? "Aucune source de données n’est disponible. Vous pouvez configurer votre espace sans données de démonstration." : "No data source is available. Set up your workspace without demo data."}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {permissions.includes("data:manage") && <>
+              <Link className="rounded-lg border border-cyan-500/35 px-3 py-2 text-sm font-semibold" href="/documents-storage">{isFr ? "Importer mes données" : "Import my data"}</Link>
+              <Link className="rounded-lg border border-cyan-500/35 px-3 py-2 text-sm font-semibold" href="/connections">{isFr ? "Connecter mes outils" : "Connect my tools"}</Link>
+            </>}
+            {hasCrm && permissions.includes("crm:clients:write") && <Link className="rounded-lg border border-cyan-500/35 px-3 py-2 text-sm font-semibold" href="/crm?tab=clients">{isFr ? "Ajouter mon premier client" : "Add my first client"}</Link>}
+            {hasCrm && permissions.includes("crm:appointments:write") && <Link className="rounded-lg border border-cyan-500/35 px-3 py-2 text-sm font-semibold" href="/crm?tab=appointments">{isFr ? "Créer mon premier rendez-vous" : "Create my first appointment"}</Link>}
+          </div>
+        </section>
+      )}
 
       <LiveHomeActivity companyId={session.identity?.company.id} userId={session.identity?.user.id} allowed={Boolean(session.identity?.user.permissions?.includes("live:read"))} />
 

@@ -42,6 +42,7 @@ from backend.app.services.geo_resolver import (
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
 from backend.app.services.retail_source_service import RetailSourceService
 from shared.ai_engine.contracts import TenantContext
+from shared.ai_engine.dataset_ingestion.type_inference import _ISO_CURRENCY_CODES
 
 CRM_LAYERS = ("clients", "prospects", "appointments")
 COMMERCE_LAYERS = ("orders", "deliveries")
@@ -298,7 +299,7 @@ def _is_historical_event(ev: LiveBusinessEvent) -> bool:
     if str(ev.source_mode or "").lower() == "file_import":
         return True
     prov = str(ev.provenance or "").lower()
-    return "historical_import" in prov or prov.startswith("dataset:")
+    return "historical_import" in prov or prov.startswith("dataset:") or "live_demo" in prov or "demo_simulation" in prov
 
 
 def _event_wave_kind(event_type: str, status: str) -> str:
@@ -355,11 +356,15 @@ class GlobalIntelligenceService:
         ]
 
     @staticmethod
-    def _classify_dataset_kind(name: str | None) -> str:
-        low = str(name or "").lower()
-        if any(tok in low for tok in ("delivery", "livraison", "ship", "route", "fleet", "transport", "dispatch", "jl")):
+    def _classify_dataset_kind(name: str | None, columns: tuple[str, ...] = ()) -> str:
+        # Content wins over filename. A filename is not evidence of a business domain.
+        from shared.ai_engine.dataset_ingestion.quality_requirements import detect_source_quality_type
+
+        normalized = {str(column).strip().lower().replace(" ", "_") for column in columns}
+        source_type = detect_source_quality_type(columns=columns)
+        if source_type == "transport_delivery" or normalized & {"delivery_id", "delivery_number", "shipment_id", "tracking_number", "dispatch_id"}:
             return "delivery"
-        if any(tok in low for tok in ("superstore", "order", "sale", "vente", "commande", "retail", "store", "invoice", "facture")):
+        if source_type in {"retail_commerce", "accounting_invoice"}:
             return "commerce"
         return "operations"
 
@@ -413,7 +418,7 @@ class GlobalIntelligenceService:
         if mode == "live":
             return self._snapshot_impl(tenant, **kwargs)
         coalesce_key = (
-            f"{mode}:{period}:{','.join(sorted(layers or []))}:{int(bool(crm_allowed))}:"
+            f"{tenant.user_id or ''}:{mode}:{period}:{','.join(sorted(layers or []))}:{int(bool(crm_allowed))}:"
             f"{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
         )
         with tenant_cache.coalesce("global_intel_sf", tenant.company_id, coalesce_key):
@@ -441,7 +446,7 @@ class GlobalIntelligenceService:
         if not requested:
             requested = ["sites"]
 
-        gi_cache_key = f"{normalized_mode}:{normalized_period}:{','.join(sorted(requested))}:{int(bool(crm_allowed))}:{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
+        gi_cache_key = f"{tenant.user_id or ''}:{normalized_mode}:{normalized_period}:{','.join(sorted(requested))}:{int(bool(crm_allowed))}:{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
         if normalized_mode != "live":
             cached_gi = tenant_cache.get("global_intel_snapshot", tenant.company_id, gi_cache_key)
             if cached_gi is not None:
@@ -489,8 +494,6 @@ class GlobalIntelligenceService:
                 selected_dataset_meta = ds_result["selected_dataset"]
                 summary_kpis = ds_result["summary_kpis"]
                 operations_page = ds_result["operations"]
-                if not markers and company_site is not None and dataset_id is None:
-                    markers = [company_site]
             else:
                 # No imported dataset yet: expose tenant's authorized historical records (CRM / commerce / sites)
                 if "sites" in requested and company_site is not None:
@@ -703,17 +706,12 @@ class GlobalIntelligenceService:
         try:
             ctx = RetailSourceService(self._session).context(tenant)
             active_id = ctx.get("source_id")
-            if active_id:
+            if ctx.get("source_type") == "dataset" and active_id:
                 active_str = str(active_id)
                 if any(item["id"] == active_str for item in available_datasets):
                     return UUID(active_str)
         except Exception:
             pass
-        if available_datasets:
-            try:
-                return UUID(available_datasets[0]["id"])
-            except ValueError:
-                return None
         return None
 
     def _build_single_dataset_view(
@@ -762,7 +760,7 @@ class GlobalIntelligenceService:
         except Exception:
             rows = []
 
-        dataset_kind = self._classify_dataset_kind(ds_name_val)
+        dataset_kind = self._classify_dataset_kind(ds_name_val, tuple(str(key) for key in rows[0]) if rows else ())
         target_layer = "deliveries" if dataset_kind == "delivery" else "orders"
         if not rows:
             return {
@@ -808,11 +806,12 @@ class GlobalIntelligenceService:
 
         cutoff = _period_cutoff(period)
         # Group by (country_code or country, city_norm) -> ZERO duplicate markers with the same city name!
-        clusters: dict[tuple[str, str], dict[str, Any]] = {}
+        clusters: dict[tuple[str, str, str], dict[str, Any]] = {}
         distinct_orders: set[str] = set()
         distinct_customers: set[str] = set()
+        distinct_cities: set[tuple[str, str, str]] = set()
         total_revenue = 0.0
-        has_revenue = amount_key is not None
+        currency_values: set[str | None] = set()
         valid_coords_count = 0
         min_dt: datetime | None = None
         max_dt: datetime | None = None
@@ -854,8 +853,11 @@ class GlobalIntelligenceService:
                 geo = place_cache[pkey]
 
             row_amount = _safe_float(row.get(amount_key)) if amount_key else None
+            raw_currency = str(row.get(currency_key) or "").strip().upper() if currency_key else ""
+            row_currency = raw_currency if raw_currency in _ISO_CURRENCY_CODES else None
             if row_amount is not None:
                 total_revenue += row_amount
+                currency_values.add(row_currency)
 
             ref_val = str(row.get(ref_key) or "").strip() if ref_key else ""
             if ref_val:
@@ -871,7 +873,9 @@ class GlobalIntelligenceService:
                 country_disp = geo.country
                 region_disp = geo.region or (str(row.get(region_key)).strip() if region_key and row.get(region_key) not in (None, "") else None)
                 tz_disp: str | None = geo.timezone
-                cluster_key = (geo.country_code, (city_disp or region_disp or geo.country).strip().lower())
+                cluster_key = (geo.country_code, (region_disp or "").strip().lower(), (city_disp or region_disp or geo.country).strip().lower())
+                if city_disp:
+                    distinct_cities.add(cluster_key)
                 existing = clusters.get(cluster_key)
                 lat_val = raw_lat_lng[0] if raw_lat_lng else geo.latitude
                 lng_val = raw_lat_lng[1] if raw_lat_lng else geo.longitude
@@ -879,7 +883,8 @@ class GlobalIntelligenceService:
                     existing["marker_count"] += 1
                     existing["operations_count"] += 1
                     if row_amount is not None:
-                        existing["revenue_total"] = round((existing.get("revenue_total") or 0.0) + row_amount, 2)
+                        existing["revenue_total"] = (existing.get("revenue_total") or 0.0) + row_amount
+                        existing["_currencies"].add(row_currency)
                     if ref_val and len(existing["_order_set"]) < 50000:
                         existing["_order_set"].add(ref_val)
                     # Running centroid for exact lat/lng datasets
@@ -890,7 +895,7 @@ class GlobalIntelligenceService:
                 else:
                     label_name = city_disp or region_disp or country_disp
                     clusters[cluster_key] = {
-                        "id": f"ds:{ds.id}:{target_layer}:{geo.country_code}:{cluster_key[1]}",
+                        "id": f"ds:{ds.id}:{target_layer}:{geo.country_code}:{cluster_key[1]}:{cluster_key[2]}",
                         "layer": target_layer,
                         "name": label_name,
                         "city": city_disp,
@@ -907,8 +912,9 @@ class GlobalIntelligenceService:
                         "source_dataset_id": str(ds.id),
                         "marker_count": 1,
                         "operations_count": 1,
-                        "revenue_total": round(row_amount, 2) if row_amount is not None else None,
-                        "currency": str(row.get(currency_key) or "USD").strip() if currency_key else ("USD" if dataset_kind == "commerce" else None),
+                        "revenue_total": row_amount,
+                        "currency": row_currency,
+                        "_currencies": {row_currency} if row_amount is not None else set(),
                         "last_occurred_at": dt.isoformat() if dt else None,
                         "_order_set": {ref_val} if ref_val else set(),
                     }
@@ -923,7 +929,7 @@ class GlobalIntelligenceService:
             if page_start <= total_rows_in_period < page_end:
                 status_raw = str(row.get(status_key) or "").strip() if status_key else ""
                 if not status_raw:
-                    status_raw = "Livrée" if dataset_kind == "delivery" else "Enregistrée"
+                    status_raw = "Non renseigné"
                 sampled_ops.append({
                     "id": f"{ds.id}:{idx}",
                     "reference": ref_val or f"OP-{idx + 1:06d}",
@@ -933,9 +939,9 @@ class GlobalIntelligenceService:
                     "region": region_disp,
                     "timezone": tz_disp,
                     "status": status_raw,
-                    "operation_type": "Livraison (historique)" if dataset_kind == "delivery" else "Commande (historique)",
+                    "operation_type": "Livraison (historique)" if dataset_kind == "delivery" else "Commande (historique)" if dataset_kind == "commerce" else "Opération (historique)",
                     "amount": round(row_amount, 2) if row_amount is not None else None,
-                    "currency": str(row.get(currency_key) or "USD").strip() if currency_key else ("USD" if row_amount is not None else None),
+                    "currency": row_currency,
                     "latitude": lat_val,
                     "longitude": lng_val,
                     "season": season_for_date_and_lat(dt, lat_val) if (dt and lat_val is not None) else None,
@@ -949,7 +955,12 @@ class GlobalIntelligenceService:
         for cluster in sorted(clusters.values(), key=lambda c: c["marker_count"], reverse=True):
             order_set = cluster.pop("_order_set", set())
             cluster["distinct_orders"] = len(order_set)
+            currencies = cluster.pop("_currencies", set())
+            cluster["currency"] = next(iter(currencies)) if len(currencies) == 1 else None
+            if len(currencies) > 1:
+                cluster["revenue_total"] = None
             if cluster.get("revenue_total") is not None:
+                cluster["revenue_total"] = round(cluster["revenue_total"], 2)
                 cluster["amount"] = f"{cluster['revenue_total']:,.2f} {cluster.get('currency') or ''}".strip()
             markers.append(cluster)
 
@@ -958,7 +969,9 @@ class GlobalIntelligenceService:
             if (min_dt and max_dt)
             else "À confirmer"
         )
-        rounded_revenue = round(total_revenue, 2) if has_revenue else None
+        # Never aggregate disparate currencies, nor silently convert unknown currency.
+        rounded_revenue = round(total_revenue, 2) if len(currency_values) == 1 else None
+        revenue_currency = next(iter(currency_values)) if len(currency_values) == 1 else None
         if dataset_kind == "delivery":
             summary_kpis = [
                 {"key": "rows_imported", "label": "Lignes importées", "value": total_rows_in_period, "kind": "count"},
@@ -969,15 +982,15 @@ class GlobalIntelligenceService:
         elif dataset_kind == "commerce":
             summary_kpis = [
                 {"key": "rows_imported", "label": "Lignes importées", "value": total_rows_in_period, "kind": "count"},
-                {"key": "distinct_orders", "label": "Commandes", "value": len(distinct_orders) or total_rows_in_period, "kind": "count"},
-                {"key": "revenue", "label": "Chiffre d'affaires", "value": rounded_revenue, "kind": "currency", "currency": "USD"},
-                {"key": "cities_covered", "label": "Villes couvertes", "value": len(markers), "kind": "count"},
+                {"key": "distinct_orders", "label": "Commandes", "value": len(distinct_orders) if ref_key else None, "kind": "count"},
+                {"key": "revenue", "label": "Chiffre d'affaires", "value": rounded_revenue, "kind": "currency", "currency": revenue_currency},
+                {"key": "cities_covered", "label": "Villes couvertes", "value": len(distinct_cities), "kind": "count"},
             ]
         else:
             summary_kpis = [
                 {"key": "rows_imported", "label": "Lignes importées", "value": total_rows_in_period, "kind": "count"},
                 {"key": "valid_coords", "label": "Coordonnées valides", "value": valid_coords_count, "kind": "count"},
-                {"key": "cities_covered", "label": "Villes couvertes", "value": len(markers), "kind": "count"},
+                {"key": "cities_covered", "label": "Villes couvertes", "value": len(distinct_cities), "kind": "count"},
                 {"key": "period_span", "label": "Période", "value": period_label, "kind": "text"},
             ]
 
@@ -991,6 +1004,9 @@ class GlobalIntelligenceService:
                 "distinct_orders": len(distinct_orders),
                 "distinct_customers": len(distinct_customers),
                 "total_revenue": rounded_revenue,
+                "currency": revenue_currency,
+                "currency_confirmed": revenue_currency is not None,
+                "mixed_currencies": len(currency_values) > 1,
                 "period_start": min_dt.isoformat() if min_dt else None,
                 "period_end": max_dt.isoformat() if max_dt else None,
                 "dataset_kind": dataset_kind,

@@ -174,7 +174,7 @@ _DELIVERY_NAME_TOKENS = (
     "expedition",
 )
 _INVOICE_NAME_TOKENS = ("invoice", "facture", "bill", "avoir", "receipt")
-_RETAIL_NAME_TOKENS = ("superstore", "sales", "order", "product", "commerce", "retail", "vente")
+_RETAIL_NAME_TOKENS = ("sales", "order", "product", "commerce", "retail", "vente")
 
 
 def detect_source_quality_type(

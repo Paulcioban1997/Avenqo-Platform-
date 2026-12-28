@@ -226,9 +226,10 @@ function formatKpiValue(kpi: SummaryKpi, locale: string): string {
     return new Intl.NumberFormat(locale).format(kpi.value);
   }
   if (kpi.kind === "currency" && typeof kpi.value === "number") {
+    if (!kpi.currency) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(kpi.value)} (${locale.startsWith("fr") ? "devise non confirmée" : "currency unconfirmed"})`;
     return new Intl.NumberFormat(locale, {
       style: "currency",
-      currency: kpi.currency || "USD",
+      currency: kpi.currency,
       maximumFractionDigits: 2,
     }).format(kpi.value);
   }
@@ -1165,10 +1166,9 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               {selected.revenue_total != null && (
                 <Detail
                   label={t("Chiffre d'affaires", "Revenue")}
-                  value={new Intl.NumberFormat(locale, {
-                    style: "currency",
-                    currency: selected.currency || "USD",
-                  }).format(selected.revenue_total)}
+                  value={new Intl.NumberFormat(locale, selected.currency ? {
+                    style: "currency", currency: selected.currency,
+                  } : { maximumFractionDigits: 2 }).format(selected.revenue_total)}
                 />
               )}
               {selected.source_dataset && (
