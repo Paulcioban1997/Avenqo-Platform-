@@ -30,10 +30,11 @@ describe("commercial catalog", () => {
   it("distinguishes module caps from seats and credits", () => {
     const [base, pro, enterprise] = commercialPlanCopy("fr");
     expect(base.moduleCount).toBe("2 modules sur 10");
-    expect(base.items).toContain("3 utilisateurs inclus");
+    expect(base.items).toContain("Utilisateurs illimités");
     expect(pro.moduleCount).toBe("5 modules sur 10");
-    expect(pro.items).toContain("10 utilisateurs inclus");
+    expect(pro.items).toContain("Utilisateurs illimités");
     expect(enterprise.moduleCount).toBe("10 modules sur 10");
+    expect(enterprise.items).toContain("Utilisateurs illimités");
     expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 500 Go");
     expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 2 To");
     expect(enterprise.moduleSubtitle).toContain("catalogue AVENQO");
