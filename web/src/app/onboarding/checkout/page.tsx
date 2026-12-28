@@ -16,12 +16,14 @@ import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizar
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { trialConsentCopy } from "@/lib/i18n/trial-consent-copy";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export default function OnboardingCheckoutPage() {
   const router = useRouter();
   const { locale } = useLocale();
+  const trialConsent = trialConsentCopy(locale);
   const copy = getOnboardingCopy(locale);
   const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
@@ -155,12 +157,12 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
-              <span>{cardFirstPending ? t("Après 7 jours uniquement si vous confirmez", "After 7 days only if you confirm") : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
+              <span>{cardFirstPending ? trialConsent.firstCharge : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
               <span>{cardFirstPending
-                ? t("Désactivé par défaut ; confirmation requise", "Off by default; confirmation required")
+                ? trialConsent.renewal
                 : t("Selon les conditions confirmées dans Stripe", "Subject to the terms confirmed in Stripe")}</span>
             </div>
           </div>
@@ -220,7 +222,7 @@ export default function OnboardingCheckoutPage() {
               <ExternalLink className="w-4 h-4" />
             </button>
             <p className="text-[11px] text-slate-500 mt-2">
-              {cardFirstPending ? t("Votre essai commence uniquement après confirmation de Stripe. Ce parcours est en mode test, aucun prélèvement réel. Sans confirmation de poursuite dans la facturation, l’essai expire sans prélèvement.", "Your trial starts only after Stripe confirms. This flow is in test mode, with no real charge. Unless you confirm continuation in billing, the trial expires without a charge.") : copy.checkout.simulatedSuccessNotice}
+              {cardFirstPending ? trialConsent.notice : copy.checkout.simulatedSuccessNotice}
             </p>
           </div>
         )}
