@@ -47,7 +47,6 @@ from backend.app.models.ai_usage import (
 from backend.app.models.user import User
 from backend.app.models.billing import AICreditPurchase, BillingAccount
 from backend.app.models.enterprise_override import EnterpriseOverride
-from payments.plans import get_plan
 
 _DEFAULT_PLAN = "demo"
 _DEFAULT_PROVIDER_COST_PER_CREDIT_USD = Decimal("0.00030")
@@ -1189,6 +1188,12 @@ class AIUsageService:
             trial_limit = self._policy.limit_for("trial", metric)
             if trial_limit is not None:
                 return trial_limit
+        if metric == MONTHLY_AI_REQUESTS and plan_code is not None:
+            from payments.master_catalog import CATALOG_VERSION
+            from payments.plans import plan_for_account
+            schedule = self._db.scalar(select(BillingAccount.price_schedule).where(BillingAccount.company_id == company_id))
+            if schedule == CATALOG_VERSION:
+                return plan_for_account(plan_code, schedule).monthly_ai_credits
         configured = self._policy.limit_for(plan_code, metric)
         if configured is not None or metric != MONTHLY_AI_REQUESTS or plan_code is None:
             return configured
@@ -1200,7 +1205,9 @@ class AIUsageService:
         if acquired is not None:
             return int(acquired)
         try:
-            return get_plan(plan_code).monthly_ai_credits
+            from payments.plans import plan_for_account
+            schedule = self._db.scalar(select(BillingAccount.price_schedule).where(BillingAccount.company_id == company_id))
+            return plan_for_account(plan_code, schedule).monthly_ai_credits
         except ValueError:
             return None
 

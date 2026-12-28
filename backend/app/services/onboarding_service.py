@@ -49,7 +49,7 @@ from backend.app.services.module_entitlement_service import (
     ModuleEntitlementService,
 )
 from modules.registry import BUSINESS_MODULES_BY_KEY, BUSINESS_MODULE_REGISTRY
-from payments.plans import PLANS
+from payments.plans import PLANS, plan_for_account
 from shared.ai_engine.contracts import TenantContext
 from shared.themes.theme_catalog import (
     DEFAULT_THEME_ID,
@@ -246,7 +246,6 @@ class OnboardingService:
         service.ensure_contracts_for_company(company)
         saas_accepted = service.required_saas_accepted(company.id)
         stripe_confirmed = self._stripe_confirmed_for(company.id)
-        enterprise = str(company.subscription_plan or "").lower() == "enterprise"
         account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
         now = datetime.now(timezone.utc)
         trial_started_at = account.trial_started_at if account is not None else None
@@ -276,7 +275,10 @@ class OnboardingService:
         post_trial_contracts = service.post_trial_contracts_status(company.id)
         legacy = (not trial_active and not trial_expired) and self._legacy_operating_session(tenant, company)
         selected = draft.get("selected_modules") or list(self._active_module_codes(tenant))
-        enterprise_ready = enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
+        from payments.master_catalog import CATALOG_VERSION
+        negotiated_enterprise = (str(company.subscription_plan or "").lower() == "enterprise"
+                                 and (account is None or account.price_schedule != CATALOG_VERSION))
+        enterprise_ready = negotiated_enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
         restricted_allowed_paths = [
             "/settings/contracts",
             "/settings",
@@ -615,7 +617,7 @@ class OnboardingService:
                         "max_users": p.max_users,
                         "requires_sales_contact": p.requires_sales_contact,
                     }
-                    for p in PLANS
+                    for p in (plan_for_account(public.code, subscription_account.price_schedule if subscription_account else "current") for public in PLANS)
                 ],
             },
             candidate_themes=get_all_candidate_themes(),
@@ -747,8 +749,10 @@ class OnboardingService:
                     "Les accords SaaS requis doivent être signés avant l'ouverture de l'espace. "
                     "La licence privée n'est pas exigée. L'accord de confidentialité en révision ne se signe pas."
                 )
-            enterprise = str(plan_code).lower() == "enterprise"
-            if not enterprise and not self._stripe_confirmed_for(company.id):
+            from payments.master_catalog import CATALOG_VERSION
+            negotiated_enterprise = (str(plan_code).lower() == "enterprise" and
+                                     (account is None or account.price_schedule != CATALOG_VERSION))
+            if not negotiated_enterprise and not self._stripe_confirmed_for(company.id):
                 raise ValueError("Le paiement n'est enregistré que lorsque Stripe confirme l'abonnement d'essai.")
 
         if not legacy:

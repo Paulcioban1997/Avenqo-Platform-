@@ -35,7 +35,8 @@ from backend.app.services.stripe_gateway import BillingProvider, StripeCustomerN
 from backend.app.services.invoice_tax import invoice_tax_snapshot
 from backend.app.services.tenant_rls import apply_tenant_rls
 from payments import PlanCode, get_plan
-from payments.plans import AI_CREDIT_PACKS, AICreditPack, get_ai_credit_pack
+from payments.plans import AI_CREDIT_PACKS, AICreditPack, get_ai_credit_pack, plan_for_account
+from payments.master_catalog import CATALOG_VERSION
 
 logger = logging.getLogger(__name__)
 
@@ -218,8 +219,10 @@ class BillingService:
         interval = (account.trial_notifications_json or {}).get("card_first_interval")
         if interval not in {"month", "year"}:
             return False
-        expected_price = self._settings.stripe_price_id(
-            account.plan_code, account.company.currency_code, interval=interval
+        expected_price = (
+            self._settings.stripe_master_price_id(account.plan_code, interval)
+            if account.price_schedule == CATALOG_VERSION
+            else self._settings.stripe_price_id(account.plan_code, account.company.currency_code, interval=interval)
         )
         items = (subscription.get("items") or {}).get("data") or []
         if (
@@ -253,6 +256,7 @@ class BillingService:
         if not sub_id or not self._accept_card_first_trial(account, remote_dict):
             return False
         account.stripe_subscription_id = str(sub_id)
+        self._adopt_verified_master_price(account, remote_dict)
         if remote_dict.get("status"):
             account.status = str(remote_dict["status"])
         if "cancel_at_period_end" in remote_dict:
@@ -362,6 +366,15 @@ class BillingService:
             self._session.commit()
         return account
 
+    def _adopt_verified_master_price(self, account: BillingAccount, subscription: dict[str, Any]) -> None:
+        # Adoption is based on the recognized immutable Stripe price, never the UI.
+        items = (subscription.get("items") or {}).get("data") or []
+        matches = [str((item.get("price") or {}).get("id") or "") for item in items]
+        if any(self._settings.stripe_master_plan_code(price_id) for price_id in matches):
+            if account.price_schedule != CATALOG_VERSION:
+                account.price_schedule = CATALOG_VERSION
+                account.acquired_monthly_ai_credits = None
+
     def _retain_acquired_credits_on_plan_change(self, account: BillingAccount, new_plan: str) -> None:
         """A plan change adopts the new catalog allowance. The same plan keeps acquired credits."""
 
@@ -389,6 +402,8 @@ class BillingService:
         if account is None:
             account = self.get_account(company.id)
 
+        if account.price_schedule != CATALOG_VERSION and not self._settings.stripe_master_plan_prices and plan_for_account(plan_code, "current").requires_sales_contact:
+            raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
         card_first_pending = self._card_first_pending(account)
         if card_first_pending:
             if not self._sandbox_test_stripe():
@@ -415,7 +430,8 @@ class BillingService:
                     company.email, company.name, str(company.id),
                 )
                 self._session.commit()
-            price_id = self._required_price(plan.code, company.currency_code, interval=interval)
+            master = account.price_schedule == CATALOG_VERSION
+            price_id = self._required_price(plan.code, "CAD" if master else company.currency_code, interval=interval, master=master)
             window_bucket = int(time.time() // 300)
             idempotency_key = (
                 f"card_first_{company.id}_{price_id}" if card_first_pending
@@ -432,7 +448,7 @@ class BillingService:
                     safe_metadata={
                         **consents.model_dump(),
                         "plan_code": account.plan_code, "interval": interval,
-                        "currency": company.currency_code, "country": company.country,
+                        "currency": "CAD" if master else company.currency_code, "country": company.country,
                         "terms_path": "/terms", "privacy_path": "/privacy",
                         "price_id": price_id,
                     },
@@ -489,7 +505,8 @@ class BillingService:
             )
             self._session.commit()
 
-        price_id = self._required_price(plan.code, company.currency_code, interval=interval)
+        master = account.price_schedule == CATALOG_VERSION
+        price_id = self._required_price(plan.code, "CAD" if master else company.currency_code, interval=interval, master=master)
         window_bucket = int(time.time() // 300)
         idempotency_key = f"checkout_{company.id}_{price_id}_{window_bucket}"
         return self.provider.create_checkout(
@@ -508,6 +525,8 @@ class BillingService:
         if plan.requires_sales_contact:
             raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
         account = self.get_account(company_id)
+        if not self._settings.stripe_master_plan_prices and plan_for_account(plan_code, "current").requires_sales_contact:
+            raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
         if not account.stripe_subscription_id or not account.stripe_customer_id:
             raise BillingOperationError("Aucun abonnement Stripe actif")
         # Resolve the current billing period from Stripe, not an implicit monthly default.
@@ -526,7 +545,11 @@ class BillingService:
         interval = (current_price.get("recurring") or {}).get("interval")
         if interval not in {"month", "year"}:
             raise BillingConfigurationError("Stripe subscription billing interval is unknown")
-        target_price_id = self._required_price(plan.code, account.company.currency_code, interval=interval)
+        # Re-selecting the same plan must not reprice a grandfathered subscription.
+        if self._settings.stripe_plan_code(str(current_price["id"])) == plan.code.value:
+            return account
+        master = bool(self._settings.stripe_master_plan_prices)
+        target_price_id = self._required_price(plan.code, "CAD" if master else account.company.currency_code, interval=interval, master=master)
         if target_price_id != current_price["id"]:
             self.provider.change_subscription(
                 account.stripe_subscription_id, target_price_id,
@@ -1138,7 +1161,8 @@ class BillingService:
         interval = (account.trial_notifications_json or {}).get("card_first_interval")
         if interval not in {"month", "year"}:
             raise BillingOperationError("Invalid trial billing period")
-        price_id = self._required_price(PlanCode(account.plan_code), account.company.currency_code, interval=interval)
+        master = account.price_schedule == CATALOG_VERSION
+        price_id = self._required_price(PlanCode(account.plan_code), "CAD" if master else account.company.currency_code, interval=interval, master=master)
         if metadata.get("avenqo_price_id") != price_id:
             raise BillingOperationError("Setup price does not match the selected trial")
         remote = self.provider.get_active_subscription(customer_id)
@@ -1249,6 +1273,7 @@ class BillingService:
         account.stripe_customer_id = str(subscription["customer"])
         account.stripe_subscription_id = sub_id
         self._retain_acquired_credits_on_plan_change(account, plan_code)
+        self._adopt_verified_master_price(account, subscription)
         account.plan_code = plan_code
         account.status = str(subscription["status"])
         self._record_trial_start(account, subscription)
@@ -1555,13 +1580,16 @@ class BillingService:
             return account_by_customer.company_id
         raise BillingOperationError(missing_message)
 
-    def _required_price(self, plan_code: PlanCode, currency_code: str, interval: str = "month") -> str:
-        price_id = self._settings.stripe_price_id(plan_code.value, currency_code, interval=interval)
+    def _required_price(self, plan_code: PlanCode, currency_code: str, interval: str = "month", *, master: bool = False) -> str:
+        if master and (currency_code != "CAD" or interval not in {"month", "year"}):
+            raise BillingConfigurationError("Master checkout requires CAD and a valid billing interval")
+        price_id = (self._settings.stripe_master_price_id(plan_code.value, interval)
+                    if master else self._settings.stripe_price_id(plan_code.value, currency_code, interval=interval))
         if not price_id:
             raise BillingConfigurationError(
                 f"Prix Stripe non configuré pour {plan_code.value} en {currency_code}"
             )
-        self._assert_displayed_price(price_id, plan_code, currency_code, interval)
+        self._assert_displayed_price(price_id, plan_code, currency_code, interval, master=master)
         return price_id
 
     def _assert_displayed_price(
@@ -1570,13 +1598,14 @@ class BillingService:
         plan_code: PlanCode,
         currency_code: str,
         interval: str,
+        *, master: bool = False,
     ) -> None:
-        """Refuse checkout when Stripe would charge a different amount than the catalog."""
+        """Refuse checkout when Stripe would charge a different amount than the selected catalog."""
 
         retrieve = getattr(self.provider, "retrieve_price", None)
         if not callable(retrieve):
             return
-        plan = get_plan(plan_code)
+        plan = plan_for_account(plan_code, CATALOG_VERSION if master else "current")
         currency = (currency_code or "CAD").strip().upper()
         if interval == "year":
             if currency != "CAD" or plan.annual_price_cad is None:

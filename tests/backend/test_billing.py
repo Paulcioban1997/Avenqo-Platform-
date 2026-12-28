@@ -568,9 +568,9 @@ def test_checkout_et_cycle_abonnement(billing_environment, monkeypatch) -> None:
     assert [plan["code"] for plan in catalog] == [
         "base", "professional", "enterprise"
     ]
-    assert [plan["monthly_price_cad"] for plan in catalog] == [39.99, 89.99, 249.99]
-    assert [plan["monthly_price_usd"] for plan in catalog] == [21.99, 36.99, None]
-    assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, True]
+    assert [plan["monthly_price_cad"] for plan in catalog] == [69.99, 199.99, 449.99]
+    assert [plan["monthly_price_usd"] for plan in catalog] == [None, None, None]
+    assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, False]
 
     # Un nouveau tenant peut ouvrir le portail : le Customer Stripe est créé à la demande.
     portal = client.post("/api/v1/billing/portal", headers=headers)

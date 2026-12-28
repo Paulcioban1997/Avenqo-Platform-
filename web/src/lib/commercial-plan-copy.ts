@@ -10,7 +10,7 @@ export function commercialModuleCount(locale: string, cap: number | null, total:
 /** Common platform capabilities are distinct from selected business modules. */
 export function commercialPlanCopy(locale: string) {
   const copy = commercialBillingCopy(locale);
-  const { base, professional } = COMMERCIAL_PREVIEW;
+  const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (n: number) => new Intl.NumberFormat(locale).format(n);
   const items = (credits: number, storage: number, index: number) => [
     copy.credits.replace("{n}", num(credits)),
@@ -22,6 +22,6 @@ export function commercialPlanCopy(locale: string) {
     { title: copy.proTitle, moduleCount: commercialModuleCount(locale, professional.modules), moduleSubtitle: copy.chooseSubtitle,
       items: items(professional.monthlyCredits, professional.storageQuotaBytes, 1) },
     { title: copy.enterpriseTitle, moduleCount: commercialModuleCount(locale, null), moduleSubtitle: copy.allSubtitle,
-      items: copy.benefits[2] },
+      items: items(enterprise.monthlyCredits, enterprise.storageQuotaBytes, 1) },
   ];
 }

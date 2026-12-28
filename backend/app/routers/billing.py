@@ -212,12 +212,16 @@ def subscription_response(
     plan_name = plan_obj.name if plan_obj else account.plan_code.capitalize()
     currency = (company.currency_code or "CAD").upper() if company else "CAD"
     usd, price = _plan_display_price(plan_obj, currency)
-    if getattr(account, "price_schedule", "current") == "legacy_2026" and currency == "CAD":
-        from payments.plans import LEGACY_MONTHLY_PRICE_CAD
-
-        legacy = LEGACY_MONTHLY_PRICE_CAD.get(account.plan_code)
-        if legacy is not None:
-            price = legacy
+    from payments.master_catalog import CATALOG_VERSION
+    from payments.plans import contractual_monthly_cad, plan_for_account
+    schedule = getattr(account, "price_schedule", "current")
+    if schedule == CATALOG_VERSION:
+        currency = "CAD"
+    if plan_obj is not None:
+        historical_plan = plan_for_account(account.plan_code, schedule)
+        usd, price = _plan_display_price(historical_plan, currency)
+        if currency == "CAD":
+            price = contractual_monthly_cad(account.plan_code, schedule)
     comp_name = company.name if company else None
     stripe_linked = bool(account.stripe_subscription_id)
     entitlement_status = str(account.status or "inactive")
@@ -1351,8 +1355,8 @@ async def webhook_test(
             account.current_period_end = datetime.fromtimestamp(cpe, tz=timezone.utc)
         if new_status == "active":
             account.lifecycle_state = "SUBSCRIPTION_ACTIVE"
-            account.price_schedule = "current"
-            account.acquired_monthly_ai_credits = None
+            # Keep acquired price/credit rights. Core Stripe webhook reconciliation
+            # adopts a new catalog only on a verified Master price ID.
             comp = db.get(Company, account.company_id)
             if comp is not None and not comp.subscription_plan:
                 comp.subscription_plan = account.plan_code

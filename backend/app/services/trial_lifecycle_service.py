@@ -319,17 +319,18 @@ class TrialLifecycleService:
                 next_renewal_at = ensure_utc(account.billing_period_end or account.current_period_end)
 
         plan_key = (account.plan_code or "professional").strip().lower()
-        is_legacy = price_schedule.startswith("legacy")
-        if is_legacy and plan_key == "professional":
-            contractual_price_label = "49,99 $ CAD / mois (tarif acquis)"
-        elif is_legacy and plan_key == "base":
-            contractual_price_label = "29,99 $ CAD / mois (tarif acquis)"
-        elif plan_key == "base":
-            contractual_price_label = "39,99 $ CAD / mois"
-        elif plan_key == "enterprise":
-            contractual_price_label = "À partir de 249,99 $ CAD / mois"
-        else:
-            contractual_price_label = "89,99 $ CAD / mois"
+        from payments.master_catalog import CATALOG_VERSION
+        from payments.plans import contractual_monthly_cad, plan_for_account
+        try:
+            plan = plan_for_account(plan_key, price_schedule)
+            interval = notifs.get("card_first_interval", "month")
+            amount = plan.annual_price_cad if interval == "year" else contractual_monthly_cad(plan_key, price_schedule)
+            period_label = "an" if interval == "year" else "mois"
+            suffix = " (tarif acquis)" if price_schedule != CATALOG_VERSION else ""
+            contractual_price_label = (f"{amount:,.2f}".replace(",", " ").replace(".", ",") + f" $ CAD / {period_label}" + suffix
+                                       if amount is not None else "Selon contrat")
+        except ValueError:
+            contractual_price_label = "Selon contrat"
 
         active_popup: str | None = None
         if state == TRIAL_ACTIVE and trial_start and reminder_at and trial_ends_at and trial_cutoff:

@@ -282,21 +282,13 @@ class _PricingContentState extends State<_PricingContent> {
                           creditAllowance: '',
                           creditExtra: '',
                           items: const [],
-                          action: commercialBillingLabel(locale, index == 2 ? 'quote' : 'trial'),
+                          action: commercialBillingLabel(locale, 'trial'),
                         ),
                         price: _livePrice(context, index),
                         features: _planFeatures(context, index),
                         featured: index == 1,
                         popularLabel: pricing.popular,
-                        onPressed: index == pricing.plans.length - 1
-                            ? () => launchUrl(
-                                Uri(
-                                  scheme: 'mailto',
-                                  path: AppConfig.publicContactEmail,
-                                  query: 'subject=${Uri.encodeComponent("Enterprise — ${commercialBillingLabel(locale, 'quote')} — ${commercialBillingLabel(locale, _annual ? 'annual' : 'monthly')}")}',
-                                ),
-                              )
-                            : () => context.go('/register?plan=${index == 0 ? "base" : "professional"}&interval=${_annual ? "year" : "month"}'),
+                        onPressed: () => context.go('/register?plan=${['base', 'professional', 'enterprise'][index]}&interval=${_annual ? "year" : "month"}'),
                       ),
                   ];
                   if (!wide) {

@@ -112,7 +112,7 @@ export default function OnboardingCheckoutPage() {
   }
 
   const selectedPlanCode = state.subscription?.selected_plan || "professional";
-  const enterprise = selectedPlanCode === "enterprise";
+  const enterpriseContract = selectedPlanCode === "enterprise" && state.subscription?.plans?.some((item: { code: string; requires_sales_contact?: boolean }) => item.code === selectedPlanCode && item.requires_sales_contact);
   const planName = selectedPlanCode === "base" ? "Base" : selectedPlanCode === "enterprise" ? "Enterprise" : "Professional";
   const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
   const cardFirstPending = state.subscription?.status === "pending_card";
@@ -121,7 +121,7 @@ export default function OnboardingCheckoutPage() {
   const catalogAmount = billingCycle === "annual"
     ? (currency === "CAD" ? plan?.annual_price_cad : null)
     : currency === "CAD" ? plan?.monthly_price_cad : currency === "USD" ? plan?.monthly_price_usd : null;
-  const planPrice = enterprise ? t("Sur devis", "Custom quote") : catalogAmount != null && Number.isFinite(Number(catalogAmount))
+  const planPrice = enterpriseContract ? t("Sur devis", "Custom quote") : catalogAmount != null && Number.isFinite(Number(catalogAmount))
     ? new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", { style: "currency", currency, currencyDisplay: "code" }).format(Number(catalogAmount))
     : t("Confirmé dans Stripe", "Confirmed in Stripe");
   const checkoutAction = cardFirstPending
@@ -133,8 +133,8 @@ export default function OnboardingCheckoutPage() {
       currentStepIndex={7}
       title={copy.checkout.title}
       subtitle={copy.checkout.subtitle}
-      onNext={enterprise || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
-      nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
+      onNext={enterpriseContract || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
+      nextLabel={enterpriseContract ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
       isNextDisabled={cardFirstPending && !isSubscriptionVerified && !allConsentsAccepted}
       isSubmitting={isRedirecting}
     >
@@ -245,14 +245,14 @@ export default function OnboardingCheckoutPage() {
         )}
 
         {/* Action Button */}
-        {enterprise && !isSubscriptionVerified && (
+        {enterpriseContract && !isSubscriptionVerified && (
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-100">
             {t("Aucun prélèvement Enterprise n’est créé ici. Signez les accords SaaS, puis finalisez l’espace. La facturation attend le contrat.", "No Enterprise charge is created here. Sign the SaaS agreements, then finish the workspace. Billing waits for the contract.")}
             <a className="block mt-2 underline" href="/settings/contracts">{t("Ouvrir les contrats", "Open contracts")}</a>
           </div>
         )}
 
-        {!enterprise && !isSubscriptionVerified && (
+        {!enterpriseContract && !isSubscriptionVerified && (
           <div className="text-center pt-2">
             <button
               type="button"

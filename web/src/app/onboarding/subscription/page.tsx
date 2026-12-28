@@ -21,6 +21,7 @@ import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { readSignupIntent } from "@/lib/signup-intent";
 import Link from "next/link";
+import { COMMERCIAL_PREVIEW, formatBillingCad } from "@/lib/commercial-preview";
 
 export default function OnboardingSubscriptionPage() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function OnboardingSubscriptionPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
   const [selectedPlan, setSelectedPlan] = useState<"base" | "professional" | "enterprise">("professional");
-  const [currency, setCurrency] = useState("CAD");
+  const currency = "CAD";
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm"]);
 
@@ -54,18 +55,12 @@ export default function OnboardingSubscriptionPage() {
           if (data.subscription?.billing_cycle === "annual") {
             setBillingCycle("annual");
           }
-          if (data.subscription?.currency) {
-            setCurrency(data.subscription.currency);
-          } else if (data.company_info?.country !== "Canada") {
-            setCurrency("USD");
-          }
         }
         const intent = readSignupIntent();
         if (intent?.plan === "base" || intent?.plan === "professional" || intent?.plan === "enterprise") {
           setSelectedPlan(intent.plan);
         }
         if (intent?.interval === "year") setBillingCycle("annual");
-        if (intent?.currency) setCurrency(intent.currency);
       } catch (err) {
         console.error("Erreur de chargement plan:", err);
       } finally {
@@ -119,7 +114,7 @@ export default function OnboardingSubscriptionPage() {
       title={copy.subscription.title}
       subtitle={copy.subscription.subtitle}
       onNext={() => void handleSaveAndContinue()}
-      nextLabel={selectedPlan === "enterprise" ? t("Continuer vers la validation du contrat", "Continue to contract validation") : t("Procéder au paiement sécurisé", "Continue to secure payment")}
+      nextLabel={t("Procéder au paiement sécurisé", "Continue to secure payment")}
       saveStatus={saveStatus}
     >
       <div className="space-y-8">
@@ -148,30 +143,7 @@ export default function OnboardingSubscriptionPage() {
           )}
         </p>
 
-        {/* Currency Switcher */}
-        <div className="flex items-center justify-end gap-2 text-xs">
-          <span className="text-slate-400 font-semibold">{t("Devise de facturation :", "Billing currency:")}</span>
-          <div className="bg-slate-900 border border-white/10 rounded-xl p-1 flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setCurrency("CAD")}
-              className={`px-3 py-1 rounded-lg font-bold text-xs transition-colors ${
-                currency === "CAD" ? "bg-[#0076FF] text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              CAD ($)
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrency("USD")}
-              className={`px-3 py-1 rounded-lg font-bold text-xs transition-colors ${
-                currency === "USD" ? "bg-[#0076FF] text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              USD ($)
-            </button>
-          </div>
-        </div>
+        <p className="text-xs text-slate-400">{t("Devise de facturation :", "Billing currency:")} CAD</p>
 
         {/* Pricing Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -212,7 +184,7 @@ export default function OnboardingSubscriptionPage() {
               <div className="mt-6 mb-6 pb-6 border-b border-white/[0.08]">
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-extrabold text-white">
-                    {currency === "CAD" ? (billingCycle === "annual" ? "399,99 $" : "39,99 $") : "21,99 $"}
+                    {formatBillingCad(billingCycle === "annual" ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly, locale)}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
                     {currency} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
@@ -288,7 +260,7 @@ export default function OnboardingSubscriptionPage() {
               <div className="mt-6 mb-6 pb-6 border-b border-white/[0.08]">
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-extrabold text-white">
-                    {currency === "CAD" ? (billingCycle === "annual" ? "899,99 $" : "89,99 $") : "36,99 $"}
+                    {formatBillingCad(billingCycle === "annual" ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly, locale)}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
                     {currency} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
@@ -337,9 +309,9 @@ export default function OnboardingSubscriptionPage() {
         >
           <h3 className="text-2xl font-extrabold text-white">Enterprise</h3>
           <p className="text-sm text-slate-300 mt-2">
-            {t("À partir de", "From")} {currency === "CAD" ? (billingCycle === "annual" ? "2 499,99 $" : "249,99 $") : "—"} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
+            {formatBillingCad(billingCycle === "annual" ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
           </p>
-          <p className="text-xs text-slate-400 mt-2">{t("Inscription et configuration d’abord. Facturation seulement après validation du contrat.", "Sign up and configure first. Billing only after the contract is confirmed.")}</p>
+          <p className="text-xs text-slate-400 mt-2">{t("Essai gratuit de 7 jours, avec autorisation préalable du paiement.", "7-day free trial, with prior payment authorization.")}</p>
         </div>
 
         {/* Enterprise Banner on quote */}
@@ -351,7 +323,7 @@ export default function OnboardingSubscriptionPage() {
             <div>
               <h4 className="text-sm font-bold text-white">{t("Besoin d'un déploiement sur mesure ?", "Need a custom deployment?")}</h4>
               <p className="text-xs text-slate-400 mt-0.5">
-                {t("L’offre Enterprise donne accès à tous les modules disponibles. Crédits IA et stockage sont détaillés dans votre offre.", "Enterprise provides access to all available modules. AI credits and storage are detailed in your offer.")}
+                {t("L’offre Enterprise donne accès à tous les modules disponibles. 50 000 crédits IA mensuels et 1 To de stockage partagé.", "Enterprise provides access to all available modules. 50,000 monthly AI credits and 1 TB of shared storage.")}
               </p>
             </div>
           </div>

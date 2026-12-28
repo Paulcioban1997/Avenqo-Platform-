@@ -1551,10 +1551,8 @@ export function CosmicSignupWizard() {
                         CAD / {draft.interval === "year" ? billingCopy.year : billingCopy.month}
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                        {plan.code !== "enterprise" && <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialPlanCopy(locale)[plan.code === "professional" ? 1 : 0].items[0]}</li>}
                         <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialModuleCount(locale, plan.module_limit, plan.modules.filter(m => m.selectable).length)}</li>
-                        {plan.code !== "enterprise" && <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialPlanCopy(locale)[plan.code === "professional" ? 1 : 0].items[1]}</li>}
-                        {commercialPlanCopy(locale)[plan.code === "enterprise" ? 2 : plan.code === "professional" ? 1 : 0].items.slice(plan.code === "enterprise" ? 0 : 2).map(item => <li key={item} className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{item}</li>)}
+                        {commercialPlanCopy(locale)[plan.code === "enterprise" ? 2 : plan.code === "professional" ? 1 : 0].items.map(item => <li key={item} className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{item}</li>)}
                       </ul>
                     </button>
                   );
@@ -1562,8 +1560,8 @@ export function CosmicSignupWizard() {
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {t(
-                  "Le propriétaire est inclus dans le nombre d'utilisateurs. Les droits acquis des clients existants sont préservés.",
-                  "The owner counts toward the user seat limit. Existing customers' acquired rights are preserved.",
+                  "Chaque employé dispose de son propre compte sur invitation. Les droits acquis des clients existants sont préservés.",
+                  "Each employee can have their own invited account. Existing customers' acquired rights are preserved.",
                 )}
               </p>
             </div>

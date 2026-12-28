@@ -62,10 +62,10 @@ export function PricingContent() {
         
         price: formatBillingCad(annual ? ent.annual : ent.monthly, locale),
         period: `/ ${annual ? billing.year : billing.month}`,
-        from: true,
+        from: false,
         ...copy[2],
-        href: `/contact?plan=enterprise&interval=${interval}&lang=${encodeURIComponent(locale)}`,
-        action: billing.quote,
+        href: signupHref("enterprise", interval, locale),
+        action: billing.trial,
         featured: false,
       },
     ];
@@ -73,27 +73,27 @@ export function PricingContent() {
 
   const faqs = isFr
     ? [
-        ["Que comprend l’essai de 7 jours ?", "Base et Professional démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Aucun prélèvement sans confirmation explicite de la poursuite payante. Le montant et la date sont affichés avant confirmation."],
-        ["Le sélecteur change-t-il le prix facturé ?", "Oui. Mensuel affiche et prépare 39,99 $ ou 89,99 $. Annuel affiche et prépare 399,99 $ ou 899,99 $. Un tarif Stripe différent est refusé."],
-        ["Quelles sont les économies annuelles ?", "Base économise 79,89 $ par année. Professional économise 179,89 $. Enterprise, à partir du tarif affiché, économise 499,89 $."],
+        ["Que comprend l’essai de 7 jours ?", "Les trois forfaits démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Aucun prélèvement sans confirmation explicite de la poursuite payante. Le montant et la date sont affichés avant confirmation."],
+        ["Le sélecteur change-t-il le prix facturé ?", "Oui. Mensuel affiche et prépare 69,99 $, 199,99 $ ou 449,99 $. Annuel affiche et prépare 749,99 $, 2 149,99 $ ou 4 799,99 $. Un tarif Stripe différent est refusé."],
+        ["Quelles sont les économies annuelles ?", "Base économise 89,89 $ par année. Professional économise 249,89 $. Enterprise économise 599,89 $."],
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
-        ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 25 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle. Le pack Growth de 25 000 crédits est un achat séparé et ne remplace pas l’inclusion mensuelle."],
+        ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 25 000 et Enterprise 50 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle. Le pack Growth de 25 000 crédits est un achat séparé et ne remplace pas l’inclusion mensuelle."],
         ["Tous mes employés peuvent-ils utiliser AVENQO ?", "Oui. Chaque forfait inclut des comptes utilisateurs sans plafond commercial. Les permissions par rôle restent applicables et les crédits IA et le stockage sont partagés au niveau de l’entreprise."],
-        ["Enterprise est-il facturé tout de suite ?", "Non. À partir de 249,99 $ CAD/mois ou 2 499,99 $ CAD/an, les conditions contractuelles sont validées avant toute facturation."],
-        ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements déjà liés à Stripe à 29,99 $ ou 49,99 $ conservent leur tarif acquis."],
-        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent facturées séparément. Stockage documentaire privé S3 inclus : Base 500 Go (fichier max 250 Mo), Professional 2 To (fichier max 1 Go), Enterprise jusqu’à 100 To selon contrat (fichier max 5 Go)."],
+        ["Enterprise est-il facturé tout de suite ?", "Non. Enterprise propose également un essai de 7 jours. Le tarif de 449,99 $ CAD/mois ou 4 799,99 $ CAD/an et les conditions sont confirmés avant autorisation."],
+        ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements existants conservent leur tarif acquis."],
+        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent facturées séparément. Stockage documentaire privé S3 inclus : Base 100 Go, Professional 300 Go, Enterprise 1 To."],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
-        ["What does the 7-day trial include?", "Base and Professional start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
-        ["Does the selector change the billed price?", "Yes. Monthly prepares 39.99 or 89.99. Yearly prepares 399.99 or 899.99. A different Stripe price is refused."],
-        ["What are the yearly savings?", "Base saves 79.89 per year. Professional saves 179.89. Enterprise, from the displayed price, saves 499.89."],
+        ["What does the 7-day trial include?", "All three plans start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
+        ["Does the selector change the billed price?", "Yes. Monthly prepares 69.99, 199.99 or 449.99. Yearly prepares 749.99, 2149.99 or 4799.99. A different Stripe price is refused."],
+        ["What are the yearly savings?", "Base saves 89.89 per year. Professional saves 249.89. Enterprise saves 599.89."],
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
-        ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 25,000. Starter, Growth and Scale packs are added later, with no yearly discount. The 25,000 Growth pack is a separate purchase and does not replace the monthly inclusion."],
+        ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 25,000 and Enterprise 50,000. Starter, Growth and Scale packs are added later, with no yearly discount. The 25,000 Growth pack is a separate purchase and does not replace the monthly inclusion."],
         ["Can all my employees use AVENQO?", "Yes. Every plan includes employee accounts without a commercial seat cap. Role permissions still apply, and AI credits and storage are shared across the company."],
-        ["Is Enterprise billed immediately?", "No. Starting at $249.99 CAD/month or $2,499.99 CAD/year, contractual terms are confirmed before billing."],
-        ["Do existing subscriptions change price?", "No. Subscriptions already linked to Stripe at 29.99 or 49.99 keep their acquired price."],
-        ["Are voice minutes and storage included?", "Voice minutes stay billed separately. Dedicated private S3 storage included: Base 500 GB (250 MB max file), Professional 2 TB (1 GB max file), Enterprise up to 100 TB by contract (5 GB max file)."],
+        ["Is Enterprise billed immediately?", "No. Enterprise also offers a 7-day trial. Its CAD 449.99/month or CAD 4,799.99/year rate and terms are confirmed before authorization."],
+        ["Do existing subscriptions change price?", "No. Existing subscriptions keep their acquired price."],
+        ["Are voice minutes and storage included?", "Voice minutes stay billed separately. Dedicated private S3 storage included: Base 100 GB, Professional 300 GB, Enterprise 1 TB."],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
       ];
 
@@ -133,7 +133,7 @@ export function PricingContent() {
                 <Link
                   href={plan.href}
                   className="button button-primary"
-                  onClick={() => { if (plan.code !== "enterprise") writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null }); }}
+                  onClick={() => { writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null }); }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}
                 >
                   {plan.action} <ArrowRight size={16} />
@@ -144,8 +144,8 @@ export function PricingContent() {
           <PlanComparison locale={locale} interval={interval} />
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
-              ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 500 Go (Base), 2 To (Pro), jusqu’à 100 To (Enterprise)."
-              : "Existing active subscriptions keep their acquired price. Private S3 storage: 500 GB (Base), 2 TB (Pro), up to 100 TB (Enterprise)."}
+              ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 100 Go (Base), 300 Go (Pro), 1 To (Enterprise)."
+              : "Existing active subscriptions keep their acquired price. Private S3 storage: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)."}
           </p>
         </div>
       </section>
