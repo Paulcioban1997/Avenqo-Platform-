@@ -63,51 +63,17 @@ export function SidebarCredits({
   const ratio = known ? Math.min(1, Math.max(0, (baseRemaining as number) / (baseLimit as number))) : 0;
   const percent = baseRemaining === baseLimit ? 100 : baseRemaining === 0 ? 0 : Math.min(99.99, Math.floor(ratio * 10000) / 100);
   const format = new Intl.NumberFormat(locale);
-  const radius = 21;
-  const circumference = 2 * Math.PI * radius;
   const low = known && ratio <= 0.1;
   return (
     <div
       data-testid="sidebar-credits"
       className="pw-card flex items-center gap-2.5 border border-cyan-500/40 bg-white/95 p-2.5 shadow-sm dark:border-cyan-400/45 dark:bg-[#0B1B36]"
     >
-      <div className="relative size-14 shrink-0">
-        <svg viewBox="0 0 52 52" className="size-full -rotate-90" aria-hidden="true">
-          <defs>
-            <linearGradient id="avenqoCreditsGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#0076FF" />
-              <stop offset="100%" stopColor="#00E5FF" />
-            </linearGradient>
-          </defs>
-          <circle
-            cx="26"
-            cy="26"
-            r={radius}
-            fill="none"
-            stroke="currentColor"
-            className="text-slate-300 dark:text-cyan-950/90"
-            strokeWidth="6"
-          />
-          {known && (
-            <circle
-              cx="26"
-              cy="26"
-              r={radius}
-              fill="none"
-              stroke={low ? "#F59E0B" : "url(#avenqoCreditsGrad)"}
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={`${circumference * ratio} ${circumference}`}
-              style={{ filter: low ? "drop-shadow(0 0 5px #F59E0B)" : "drop-shadow(0 0 6px #00D4FF)" }}
-            />
-          )}
-        </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold tabular-nums text-slate-900 dark:text-white">
-          {known ? `${percent}%` : "—"}
-        </span>
-      </div>
       <div className="min-w-0 flex-1 text-[11px] leading-tight">
-        <p className="truncate text-[12px] font-extrabold text-slate-900 dark:text-white">{title}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <p className="text-[12px] font-extrabold text-slate-900 dark:text-white">{title}</p>
+          {known && !error && <span className={`font-extrabold tabular-nums ${low ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-white"}`}>{percent}%</span>}
+        </div>
         {error ? (
           <p className="mt-0.5 text-amber-600 dark:text-amber-300">
             <span>{error}</span>{" "}

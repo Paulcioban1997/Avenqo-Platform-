@@ -24,6 +24,7 @@ import {
 import type { AppTranslations } from "@/lib/i18n/app-dictionary";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { RequestFailure } from "@/components/ui/request-failure";
@@ -316,7 +317,7 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
           <div className="min-w-0 flex items-center gap-3.5">
             <Image
               src="/brand/avenqo-icon.png"
-              alt={t.crm.title}
+              alt={localizeModuleName("crm", locale)}
               width={42}
               height={42}
               className="rounded-xl object-contain shadow-sm shadow-blue-500/20 shrink-0"
@@ -329,7 +330,7 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
                 <span className="capitalize">{formattedCurrentDate}</span>
               </div>
               <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                {t.crm.title || "CRM AI & Planification Intelligente"}
+                {localizeModuleName("crm", locale)}
               </h1>
             </div>
           </div>

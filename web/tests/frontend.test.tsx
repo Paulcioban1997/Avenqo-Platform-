@@ -577,7 +577,7 @@ describe("Retail inventory rendering", () => {
       if (url.endsWith("/retail/products?limit=100")) return Response.json({ products: [{ id: "p1", source_record_id: "p1", provider: "dataset", product_name: "Paper", sku: "PAP-1", product_category: "Office", unit_price: 12, stock_quantity: 4, stock_status: "instock" }] });
       if (url.endsWith("/retail/orders?limit=100")) return Response.json({ orders: [] });
       if (url.endsWith("/retail/customers?limit=100")) return Response.json({ customers: [] });
-      if (url.endsWith("/sales/summary?period=last_30_days")) return Response.json({ currency: "CAD", summary: null, forecast: null });
+      if (url.endsWith("/sales/summary?period=all")) return Response.json({ currency: "CAD", summary: { revenue: 2297200.86, orders: 5009 }, forecast: null });
       if (url.endsWith("/recommendations")) return Response.json({ recommendation_state: "INSUFFICIENT_DATA", recommendations: [] });
       throw new Error(`Unexpected fetch: ${url}`);
     }));
@@ -591,6 +591,8 @@ describe("Retail inventory rendering", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Ventes et commerce" })).toBeInTheDocument();
     expect(screen.getAllByText(/Superstore-utf8\.csv/).length).toBeGreaterThan(0);
     expect(screen.getByText("Paper")).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("/sales/summary?period=all"))).toBe(true);
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("/sales/summary?period=last_30_days"))).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

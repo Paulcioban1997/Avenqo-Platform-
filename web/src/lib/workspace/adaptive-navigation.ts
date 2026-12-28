@@ -11,6 +11,15 @@ export function workspacePriorities(payload: unknown, companyId: string, userId:
 }
 
 export function orderWorkspaceNavigation<T extends {href: string}>(allowed: T[], priorities: readonly string[]): T[] {
+  const fixed = new Map([["/home", 0], ["/dashboard", 1]]);
   const rank = new Map(priorities.map((href, index) => [href, index]));
-  return [...allowed].sort((a, b) => (rank.get(a.href) ?? Infinity) - (rank.get(b.href) ?? Infinity) || 0);
+  const seen = new Set<string>();
+  return allowed.filter(({ href }) => {
+    if (seen.has(href)) return false;
+    seen.add(href);
+    return true;
+  }).sort((a, b) =>
+    ((fixed.get(a.href) ?? Infinity) - (fixed.get(b.href) ?? Infinity)) ||
+    ((rank.get(a.href) ?? Infinity) - (rank.get(b.href) ?? Infinity)) || 0
+  );
 }

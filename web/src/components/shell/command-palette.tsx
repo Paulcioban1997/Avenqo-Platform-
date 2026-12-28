@@ -256,7 +256,7 @@ export function CommandPalette({
         id: "page-crm",
         moduleKey: "crm",
         permissions: ["crm:clients:read", "crm:appointments:read"],
-        title: t.navigation.crmAi,
+        title: localizeModuleName("crm", locale),
         group: t.commandPalette.pagesGroup,
         icon: <Network className="w-4 h-4 text-violet-400" />,
         onSelect: () => {
