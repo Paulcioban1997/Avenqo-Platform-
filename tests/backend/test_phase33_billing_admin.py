@@ -411,7 +411,19 @@ def test_platform_console_replaces_legacy_directory_with_safe_metadata(db_sessio
     assert company.email not in response.text
 
 
-def test_platform_subscription_notifications_expose_only_allowlisted_metadata(db_session, admin_client):
+@pytest.mark.parametrize("commercial_metadata", [
+    {},
+    {
+        "reference": "sub_safe",
+        "interval": "month",
+        "amount_cents": 8999,
+        "currency": "CAD",
+        "livemode": False,
+        "effective_at": "2026-12-28T00:00:00+00:00",
+        "ends_at": "2027-01-04T00:00:00+00:00",
+    },
+], ids=["legacy", "commercial"])
+def test_platform_subscription_notifications_expose_only_allowlisted_metadata(db_session, admin_client, commercial_metadata):
     company = _company(db_session, slug="notified-company", plan="professional")
     company.city = "Montréal"
     admin = _user(db_session, _company(db_session, slug="notifications-admin"), platform_admin=True)
@@ -419,7 +431,13 @@ def test_platform_subscription_notifications_expose_only_allowlisted_metadata(db
         event_key="stripe_subscription:sub_safe",
         event_type="subscription_created",
         company_id=company.id,
-        safe_metadata={"status": "trialing", "plan": "professional"},
+        safe_metadata={
+            "status": "trialing",
+            "plan": "professional",
+            **commercial_metadata,
+            "customer_email": "private-notification@example.test",
+            "internal_notes": "private-notification-note",
+        },
     ))
     db_session.commit()
 
@@ -441,10 +459,19 @@ def test_platform_subscription_notifications_expose_only_allowlisted_metadata(db
             "country": company.country,
             "status": "trialing",
             "plan": "professional",
+            "reference": commercial_metadata.get("reference"),
+            "interval": commercial_metadata.get("interval"),
+            "amount_cents": commercial_metadata.get("amount_cents"),
+            "currency": commercial_metadata.get("currency"),
+            "livemode": commercial_metadata.get("livemode"),
+            "effective_at": commercial_metadata.get("effective_at"),
+            "ends_at": commercial_metadata.get("ends_at"),
             "created_at": response.json()["notifications"][0]["created_at"],
         }],
     }
     assert company.email not in response.text
+    assert "private-notification@example.test" not in response.text
+    assert "private-notification-note" not in response.text
 
 
 def test_platform_sees_saas_revenue_aggregate_without_invoice_links(db_session, admin_client):

@@ -808,15 +808,30 @@ def test_webhook_out_of_order_invoice_and_subscription_checkout_and_stale_delete
     assert service.process_webhook(b"{}", "sig") is True
     assert service.process_webhook(b"{}", "sig") is True
 
+    # Replaying the signed invoice event must not create a second payment notification.
+    events.append(events[0])
+    assert service.process_webhook(b"{}", "sig") is False
+
     reloaded = db_session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
     assert reloaded.stripe_subscription_id == "sub_new_pro"
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
     assert reloaded.current_period_end == datetime.fromtimestamp(1_892_600_000, timezone.utc)
     notifications = db_session.scalars(select(PlatformNotification)).all()
-    assert len(notifications) == 1
-    assert notifications[0].event_key == "stripe_subscription:sub_new_pro"
-    assert notifications[0].safe_metadata == {"status": "active", "plan": "professional"}
+    assert len(notifications) == 2
+    by_type = {notification.event_type: notification for notification in notifications}
+    assert set(by_type) == {"subscription_created", "payment_succeeded"}
+    assert all(notification.company_id == company.id for notification in notifications)
+    assert by_type["subscription_created"].event_key == "stripe_subscription:sub_new_pro"
+    assert by_type["subscription_created"].safe_metadata == {"status": "active", "plan": "professional"}
+    assert by_type["payment_succeeded"].safe_metadata == {
+        "reference": "in_first",
+        "plan": "professional",
+        "status": "paid",
+        "amount_cents": 4999,
+        "currency": "CAD",
+        "effective_at": datetime.fromtimestamp(1_890_000_000, timezone.utc).isoformat(),
+    }
 
 
 def test_webhook_router_distinguishes_signature_config_and_internal_errors():
