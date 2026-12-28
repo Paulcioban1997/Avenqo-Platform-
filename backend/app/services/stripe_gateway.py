@@ -75,7 +75,7 @@ class BillingProvider(Protocol):
         cancel_url: str,
     ) -> CreditCheckoutSession: ...
     def list_customer_invoices(self, customer_id: str, *, limit: int = 100) -> list[dict[str, Any]]: ...
-    def change_subscription(self, subscription_id: str, price_id: str) -> None: ...
+    def change_subscription(self, subscription_id: str, price_id: str, *, current_price_id: str) -> None: ...
     def cancel_subscription(self, subscription_id: str) -> None: ...
     def reactivate_subscription(self, subscription_id: str) -> None: ...
     def create_portal(self, customer_id: str, return_url: str) -> str: ...
@@ -417,12 +417,22 @@ class StripeGateway:
         )
         return _stripe_obj_to_dict(updated, recursive=True)
 
-    def change_subscription(self, subscription_id: str, price_id: str) -> None:
-        self._require_monthly_price(price_id)
-        subscription = stripe.Subscription.retrieve(subscription_id, api_key=self._api_key)
+    def change_subscription(self, subscription_id: str, price_id: str, *, current_price_id: str) -> None:
+        target = self._require_monthly_price(price_id)
+        subscription = _stripe_obj_to_dict(
+            stripe.Subscription.retrieve(subscription_id, api_key=self._api_key), recursive=True,
+        )
+        items = (subscription.get("items") or {}).get("data", [])
+        core = [item for item in items if (item.get("price") or {}).get("id") == current_price_id]
+        if len(core) != 1:
+            raise ValueError("Current core subscription item is missing or ambiguous")
+        current_interval = (core[0]["price"].get("recurring") or {}).get("interval")
+        target_interval = (target.get("recurring") or {}).get("interval")
+        if current_interval not in {"month", "year"} or current_interval != target_interval:
+            raise ValueError("Plan change must preserve the current billing interval")
         stripe.Subscription.modify(
             subscription_id,
-            items=[{"id": subscription["items"]["data"][0]["id"], "price": price_id}],
+            items=[{"id": core[0]["id"], "price": price_id}],
             proration_behavior="create_prorations",
             api_key=self._api_key,
         )
@@ -461,7 +471,7 @@ class StripeGateway:
             )
             data = getattr(subscriptions, "data", subscriptions)
             for sub in data:
-                sub_dict = _stripe_obj_to_dict(sub)
+                sub_dict = _stripe_obj_to_dict(sub, recursive=True)
                 if sub_dict.get("status") in {"active", "trialing", "past_due"}:
                     return sub_dict
             return None

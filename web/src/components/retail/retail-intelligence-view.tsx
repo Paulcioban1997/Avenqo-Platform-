@@ -269,17 +269,22 @@ export function RetailIntelligenceView({
           return null;
         }
       };
-      const salesPeriodKey = "last_30_days";
-      const [statusRes, prodRes, ordRes, custRes, invRes, salesRes, recommendationsRes] = await Promise.all([
-        loadResource("/api/v1/retail/status"),
+      const statusPromise = loadResource("/api/v1/retail/status").then(async response =>
+        response?.ok ? await response.json() as RetailStatus : null
+      );
+      const salesPromise = statusPromise.then(status => loadResource(
+        `/api/v1/sales/summary?period=${status?.source_context?.selection === "dataset" ? "all" : "last_30_days"}`
+      ));
+      const [statusData, prodRes, ordRes, custRes, invRes, salesRes, recommendationsRes] = await Promise.all([
+        statusPromise,
         loadResource("/api/v1/retail/products?limit=100"),
         loadResource("/api/v1/retail/orders?limit=100"),
         loadResource("/api/v1/retail/customers?limit=100"),
         loadResource("/api/v1/retail/inventory?limit=500"),
-        loadResource(`/api/v1/sales/summary?period=${salesPeriodKey}`),
+        salesPromise,
         loadResource("/api/v1/recommendations"),
       ]);
-      if (!statusRes && !prodRes && !ordRes && !custRes && !invRes && !salesRes && !recommendationsRes) {
+      if (!statusData && !prodRes && !ordRes && !custRes && !invRes && !salesRes && !recommendationsRes) {
         setRetailStatus({
           is_connected: false,
           provider: null,
@@ -297,11 +302,7 @@ export function RetailIntelligenceView({
       }
       if (revision !== loadRevision.current) return;
 
-      if (statusRes && statusRes.ok) {
-        const sData = await statusRes.json();
-        if (revision !== loadRevision.current) return;
-        setRetailStatus(sData);
-      }
+      if (statusData) setRetailStatus(statusData);
 
       if (prodRes && prodRes.ok) {
         const pData = await prodRes.json();
@@ -501,16 +502,13 @@ export function RetailIntelligenceView({
           : retailStatus?.source_context?.provider === "woocommerce" ? "WooCommerce" : null,
         retailStatus?.source_context?.name,
       ].filter(Boolean).join(" · ");
-  const sourceFileName = (retailStatus?.source_context?.name || "").toLowerCase();
-  const historicalFile = retailStatus?.source_context?.selection === "dataset"
-    || sourceFileName.endsWith(".csv")
-    || sourceFileName.includes("superstore");
+  const historicalFile = retailStatus?.source_context?.selection === "dataset";
   const formatStock = (value: number) =>
     new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
   const formatAnomalyValue = (value: number | null | undefined, metric?: string) => {
     if (value == null || !Number.isFinite(value)) return "—";
     if (metric === "product_revenue") {
-      const code = salesSummary?.currency || recommendationsCurrency;
+      const code = historicalFile ? null : salesSummary?.currency || recommendationsCurrency;
       if (!code) return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
       return formatMoney(value, code, locale, 0);
     }
@@ -523,13 +521,15 @@ export function RetailIntelligenceView({
     }
     return anomalyCopy.explanation;
   };
-  const sourceCurrency = salesSummary?.currency || recommendationsCurrency || "";
+  // Dataset currency can be inferred or inherited by the API; until provenance is
+  // returned, display the original numeric value without claiming a currency.
+  const sourceCurrency = historicalFile ? "" : salesSummary?.currency || recommendationsCurrency || "";
   const formatSourceMoney = (value: number) => sourceCurrency
-    ? formatMoney(value, sourceCurrency, locale, 0)
-    : value.toLocaleString(locale, { maximumFractionDigits: 0 });
+    ? formatMoney(value, sourceCurrency, locale, 2)
+    : value.toLocaleString(locale, { maximumFractionDigits: 2 });
   const retailCounts: Array<{ label: string; value: number }> = [
     { label: retail.products, value: retailStatus?.product_count ?? products.length },
-    { label: retail.sales, value: retailStatus?.order_count ?? orders.length },
+    { label: historicalFile ? (locale.startsWith("fr") ? "Commandes" : "Orders") : retail.sales, value: retailStatus?.order_count ?? orders.length },
     { label: retail.customers, value: retailStatus?.customer_count ?? customers.length },
     { label: retail.inventory, value: inventory.length },
   ];
@@ -749,8 +749,9 @@ export function RetailIntelligenceView({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4">
               <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
-                <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Ventes brutes" : "Gross sales"}</div>
+                <div className="text-xs font-medium text-slate-500">{historicalFile ? (locale.startsWith("fr") ? "Ventes — période du fichier" : "Sales — file period") : (locale.startsWith("fr") ? "Ventes brutes" : "Gross sales")}</div>
                 <div className="mt-1 text-xl font-bold">{salesSummary?.summary ? formatSourceMoney(salesSummary.summary.revenue) : "—"}</div>
+                {historicalFile && <p className="text-xs text-slate-500">{locale.startsWith("fr") ? "Devise non confirmée" : "Currency unconfirmed"}</p>}
               </div>
               <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
                 <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Remboursements" : "Refunds"}</div>
@@ -762,7 +763,7 @@ export function RetailIntelligenceView({
               </div>
               <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
                 <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Transactions" : "Transactions"}</div>
-                <div className="mt-1 text-xl font-bold">{salesSummary?.summary ? salesSummary.summary.orders.toLocaleString(locale) : "—"}</div>
+                <div className="mt-1 text-xl font-bold">{locale.startsWith("fr") ? "Non fournies par la source" : "Not provided by the source"}</div>
               </div>
             </div>
             <div className="grid gap-4 pt-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)] xl:items-start">
@@ -782,7 +783,7 @@ export function RetailIntelligenceView({
                         <td className="py-2 pr-3 font-mono whitespace-nowrap">#{order.order_number}</td>
                         <td className="py-2 px-3">{order.customer_name}</td>
                         <td className="py-2 px-3 text-right whitespace-nowrap">
-                          <DisplayAmount amount={order.total_amount} currency={order.currency} locale={locale} onDate={order.created_at ? order.created_at.slice(0, 10) : null} align="end" />
+                          {historicalFile ? formatSourceMoney(order.total_amount) : <DisplayAmount amount={order.total_amount} currency={order.currency} locale={locale} onDate={order.created_at ? order.created_at.slice(0, 10) : null} align="end" />}
                         </td>
                         <td className="py-2 pl-4 whitespace-nowrap">{order.status}</td>
                       </tr>
@@ -794,13 +795,17 @@ export function RetailIntelligenceView({
                 )}
               </div>
               <div className="min-w-0">
-                <EarthGlobe
+                {historicalFile ? (
+                  <p className="rounded-lg border border-slate-200/80 p-4 text-sm text-slate-500 dark:border-white/10">
+                    {locale.startsWith("fr") ? "La carte des établissements ne représente pas les lieux des commandes du fichier." : "The establishment map does not represent order locations from the file."}
+                  </p>
+                ) : <EarthGlobe
                   markers={siteMarkers}
                   className="h-[320px]"
                   ariaLabel={locale.startsWith("fr") ? "Globe des établissements enregistrés" : "Globe of stored establishments"}
                   emptyMessage={locale.startsWith("fr") ? "Aucun établissement n’a de coordonnées enregistrées." : "No establishment has stored coordinates."}
                   fallbackMessage={locale.startsWith("fr") ? "Le rendu terrestre 3D n’est pas disponible sur cet appareil." : "3D Earth rendering is unavailable on this device."}
-                />
+                />}
               </div>
             </div>
           </AvenqoCard>
@@ -952,7 +957,7 @@ export function RetailIntelligenceView({
                           {o.customer_name}
                         </td>
                         <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-[#F4F7FB]">
-                          <DisplayAmount amount={o.total_amount} currency={o.currency} locale={locale} onDate={o.created_at ? o.created_at.slice(0, 10) : null} align="end" />
+                          {historicalFile ? formatSourceMoney(o.total_amount) : <DisplayAmount amount={o.total_amount} currency={o.currency} locale={locale} onDate={o.created_at ? o.created_at.slice(0, 10) : null} align="end" />}
                         </td>
                         <td className="py-3 px-4 text-center">
                           <StatusBadge status="connected" label={o.status} size="sm" />

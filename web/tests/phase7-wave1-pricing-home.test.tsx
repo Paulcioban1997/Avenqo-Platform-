@@ -40,6 +40,7 @@ describe("Phase 6.1 / Phase 7 Wave 1 commercial parity & storage", () => {
       />,
     );
     expect(screen.getByTestId("sidebar-credits").textContent).toContain("100%");
+    expect(screen.getByTestId("sidebar-credits").querySelector("circle")).toBeNull();
     expect(screen.getByTestId("sidebar-extra-credits").textContent).toContain("1");
     expect(screen.getByTestId("sidebar-extra-credits").textContent).toContain("500");
   });

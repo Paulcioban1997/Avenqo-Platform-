@@ -25,6 +25,7 @@ import {
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
+import { DatasetMappingReview } from "@/components/data/dataset-mapping-review";
 import { DatasetExportMenu } from "@/components/data/dataset-export-menu";
 import { useSession } from "@/lib/session-context";
 
@@ -50,11 +51,12 @@ interface DatasetRow {
   [key: string]: unknown;
 }
 
-type StatusCategory = "ready" | "processing" | "failed";
+type StatusCategory = "ready" | "processing" | "review" | "failed";
 
 function getStatusCategory(status?: string): StatusCategory {
   if (!status) return "processing";
   const s = status.toLowerCase();
+  if (s === "mapping_required") return "review";
   if (s === "ready" || s === "completed" || s === "validated") return "ready";
   if (
     s === "processing" ||
@@ -70,6 +72,7 @@ function getStatusCategory(status?: string): StatusCategory {
 function getStatusLabel(status?: string): string {
   const cat = getStatusCategory(status);
   if (cat === "ready") return "Prêt";
+  if (cat === "review") return "Validation requise";
   if (cat === "processing") return "Traitement…";
   return "Échec";
 }
@@ -93,12 +96,14 @@ function formatDatasetDate(d?: Dataset): string {
 
 const STATUS_COLOR: Record<StatusCategory, string> = {
   ready: "var(--color-success, #22c55e)",
+  review: "var(--color-warning, #f59e0b)",
   processing: "var(--color-warning, #f59e0b)",
   failed: "var(--color-error, #ef4444)",
 };
 
 const STATUS_ICON: Record<StatusCategory, React.ReactNode> = {
   ready: <CheckCircle2 size={14} />,
+  review: <AlertCircle size={14} />,
   processing: <Loader2 size={14} className="spin" />,
   failed: <AlertCircle size={14} />,
 };
@@ -689,7 +694,7 @@ export function DataHubView() {
             return (
               <div
                 key={ds.id}
-                className={`data-hub-card${isSelectedSource ? " ring-2 ring-[#0076FF]" : ""}`}
+                className={`data-hub-card${isSelectedSource ? " ring-2 ring-[#0076FF]" : ""}${statusCat === "review" ? " flex-wrap" : ""}`}
               >
                 <div className="data-hub-card-icon">
                   {FILE_ICON[fileType] ?? <Database size={20} />}
@@ -727,7 +732,7 @@ export function DataHubView() {
                   style={{ color: STATUS_COLOR[statusCat] }}
                 >
                   {STATUS_ICON[statusCat]}{" "}
-                  {statusLabel}
+                  {statusCat === "review" ? (isFr ? "Validation requise" : "Review required") : statusLabel}
                 </div>
                 <div className="data-hub-card-actions">
                   {statusCat === "ready" && !ds.source_missing && (
@@ -779,6 +784,7 @@ export function DataHubView() {
                     <Trash2 size={15} />
                   </button>
                 </div>
+                {statusCat === "review" && session.identity?.user.permissions?.includes("data:manage") && <DatasetMappingReview datasetId={ds.id} isFr={isFr} onSaved={() => void fetchDatasets()} />}
                 {statusCat === "ready" && (
                   <button className="data-hub-card-open" onClick={() => fetchDatasetDetail(ds)}>
                     <ChevronRight size={18} />

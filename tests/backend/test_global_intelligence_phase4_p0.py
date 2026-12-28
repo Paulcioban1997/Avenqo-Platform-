@@ -246,9 +246,51 @@ def test_single_dataset_isolation_no_hq_fallback_and_no_200_cap(tmp_path: Path):
             assert snap_ss["selected_dataset"]["rows_count"] == 4
             assert snap_ss["selected_dataset"]["distinct_orders"] == 3
             assert snap_ss["selected_dataset"]["total_revenue"] == 850.0
+            assert snap_ss["selected_dataset"]["currency"] is None
+            assert not snap_ss["selected_dataset"]["currency_confirmed"]
+            assert all(m["currency"] is None for m in snap_ss["markers"])
+            assert all(op["currency"] is None for op in snap_ss["operations"]["items"])
+
+            # Same content under a neutral filename, distinct currencies cannot be added.
+            ds_superstore.name = "export-2026.csv"
+            db.commit()
+            for index, row in enumerate(superstore_rows):
+                row["Currency"] = "EUR" if index < 2 else "CAD"
+            from backend.app.core.cache import tenant_cache
+            tenant_cache.invalidate_tenant(comp_a.id)
+            mixed = svc.snapshot(tenant_a, mode="history", dataset_id=ds_superstore.id)
+            assert mixed["selected_dataset"]["dataset_kind"] == "commerce"
+            assert mixed["selected_dataset"]["mixed_currencies"] is True
+            assert mixed["selected_dataset"]["total_revenue"] is None
+            assert {op["currency"] for op in mixed["operations"]["items"]} == {"EUR", "CAD"}
             cities_ss = {m["city"] for m in snap_ss["markers"]}
             assert cities_ss == {"New York City", "Seattle", "Los Angeles"}
             assert "Jilin" not in cities_ss
+
+            # An approved semantic mapping works for arbitrary customer column names.
+            from backend.app.models import Mapping
+            ds_superstore.mapping = Mapping(mapping_json={"accepted": {"ticket": "order_id", "total confirmé": "total_amount", "monnaie": "currency", "fiche": "customer_id"}}, confidence=1.0, approved=True)
+            superstore_rows[:] = [
+                {"ticket": "A", "total confirmé": 5.25, "monnaie": "CAD", "fiche": "C1", "City": "Seattle", "State": "Washington", "Country": "United States"},
+                {"ticket": "A", "total confirmé": 4.75, "monnaie": "CAD", "fiche": "C1", "City": "Seattle", "State": "Washington", "Country": "United States"},
+                {"ticket": "B", "total confirmé": 2, "monnaie": "CAD", "fiche": "C2", "City": "Unverified locality 42", "Country": "Unknown"},
+            ]
+            db.commit()
+            tenant_cache.invalidate_tenant(comp_a.id)
+            mapped = svc.snapshot(tenant_a, mode="history", dataset_id=ds_superstore.id)
+            assert mapped["selected_dataset"]["distinct_orders"] == 2
+            assert mapped["selected_dataset"]["distinct_customers"] == 2
+            assert mapped["selected_dataset"]["total_revenue"] == 12.0
+            assert mapped["selected_dataset"]["currency"] == "CAD"
+            assert mapped["selected_dataset"]["distinct_source_localities"] == 2
+
+            ds_superstore.mapping.approved = False
+            ds_superstore.status = DatasetStatus.MAPPING_REQUIRED
+            db.commit()
+            tenant_cache.invalidate_tenant(comp_a.id)
+            pending = svc.snapshot(tenant_a, mode="history", dataset_id=ds_superstore.id)
+            assert pending["selected_dataset"] is None
+            assert pending["markers"] == []
 
             # 3. Tenant B isolation
             snap_b = svc.snapshot(tenant_b, mode="history", dataset_id=ds_delivery.id)

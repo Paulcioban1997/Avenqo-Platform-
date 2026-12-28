@@ -101,6 +101,10 @@ describe("workspace navigation", () => {
       await waitFor(() => expect(sidebar().getAllByRole("link").filter((link) => link.getAttribute("href") === "/retail")).toHaveLength(1));
       const link = sidebar().getAllByRole("link").find((item) => item.getAttribute("href") === "/retail");
       expect(link, code).toHaveTextContent(localizeModuleName("retail", code));
+      const main = sidebar().getAllByRole("navigation")[0];
+      expect(within(main).getAllByRole("link").slice(0, 2).map(item => item.getAttribute("href"))).toEqual(["/home", "/dashboard"]);
+      expect(sidebar().getAllByRole("link").find(item => item.getAttribute("href") === "/crm")).toHaveTextContent(localizeModuleName("crm", code));
+      expect(sidebar().getAllByRole("link").find(item => item.getAttribute("href") === "/voice")).toHaveTextContent(localizeModuleName("voice", code));
       cleanup();
     }
   }, 20_000);
@@ -146,6 +150,7 @@ describe("workspace navigation", () => {
     render(<AppShell><p>content</p></AppShell>);
     const nav = screen.getByTestId("mobile-bottom-nav");
     const t = getAppTranslations("fr");
+    expect(within(nav).getAllByRole("link").slice(0, 2).map(item => item.getAttribute("href"))).toEqual(["/home", "/dashboard"]);
     for (const label of [t.navigation.dashboard, "Documents", t.shell.copilotButton, "Réseaux", t.shell.workspace]) {
       const text = within(nav).getByText(label);
       expect(text.className).toContain("line-clamp-2");

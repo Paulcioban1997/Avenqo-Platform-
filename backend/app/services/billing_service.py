@@ -508,12 +508,30 @@ class BillingService:
         if plan.requires_sales_contact:
             raise BillingOperationError(f"{plan.name} nécessite un contact commercial")
         account = self.get_account(company_id)
-        if not account.stripe_subscription_id:
+        if not account.stripe_subscription_id or not account.stripe_customer_id:
             raise BillingOperationError("Aucun abonnement Stripe actif")
-        self.provider.change_subscription(
-            account.stripe_subscription_id,
-            self._required_price(plan.code, account.company.currency_code),
-        )
+        # Resolve the current billing period from Stripe, not an implicit monthly default.
+        # A subscription may contain add-ons before the core plan item.
+        remote = self.provider.get_active_subscription(account.stripe_customer_id)
+        if (not remote or str(remote.get("id")) != account.stripe_subscription_id
+                or str(remote.get("customer")) != account.stripe_customer_id):
+            raise BillingOperationError("Abonnement Stripe incompatible avec le tenant")
+        core_items = [
+            item for item in (remote.get("items") or {}).get("data", [])
+            if self._settings.stripe_plan_code(str((item.get("price") or {}).get("id") or ""))
+        ]
+        if len(core_items) != 1:
+            raise BillingConfigurationError("Exactly one known Avenqo core plan is required")
+        current_price = core_items[0]["price"]
+        interval = (current_price.get("recurring") or {}).get("interval")
+        if interval not in {"month", "year"}:
+            raise BillingConfigurationError("Stripe subscription billing interval is unknown")
+        target_price_id = self._required_price(plan.code, account.company.currency_code, interval=interval)
+        if target_price_id != current_price["id"]:
+            self.provider.change_subscription(
+                account.stripe_subscription_id, target_price_id,
+                current_price_id=str(current_price["id"]),
+            )
         return account
 
     @staticmethod

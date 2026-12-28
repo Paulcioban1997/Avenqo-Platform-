@@ -247,7 +247,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
     { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read", "retail:read"] },
     { href: "/retail", label: localizeModuleName("retail", locale), icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
-    { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
+    { href: "/crm", label: localizeModuleName("crm", locale), icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
     { href: "/accounting", label: globalV3Text(locale, "Comptabilité", "Accounting"), icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
   ];
 
@@ -266,7 +266,7 @@ function AppShellContent({ children }: AppShellProps) {
 
   const allAiModules: NavItem[] = [
     { href: "/marketing", label: t.navigation.marketingAi, icon: Megaphone, moduleKey: "marketing", permissions: ["marketing:read"] },
-    { href: "/voice", label: t.navigation.voiceAi, icon: Mic2, moduleKey: "voice", permissions: ["modules:manage"] },
+    { href: "/voice", label: localizeModuleName("voice", locale), icon: Mic2, moduleKey: "voice", permissions: ["modules:manage"] },
     { href: "/hr", label: hrLabel, icon: Users, moduleKey: "hr", permissions: ["data:read"] },
     { href: "/ocr", label: t.navigation.ocrAi, icon: FileScan, moduleKey: "ocr", permissions: ["ai:use"] },
     { href: "/legal", label: chrome.legal, icon: FileScan, moduleKey: "legal", permissions: ["ai:use"] },
@@ -651,6 +651,7 @@ function AppShellContent({ children }: AppShellProps) {
         aria-label={copy.mobileNavAria}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 grid auto-cols-fr grid-flow-col items-stretch gap-0.5 border-t border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-canvas)_92%,transparent)] px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md"
       >
+        <BottomNavLink href="/home" active={pathname === "/home"} icon={<Home size={18} />} label={globalV3Text(locale, "Accueil", "Home")} />
         {allows(["data:read"]) && (
           <BottomNavLink
             href="/dashboard"
