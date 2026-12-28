@@ -224,7 +224,7 @@ def test_automation_idempotency_and_module_gate(auth_environment):
 
     from sqlalchemy import select
 
-    from backend.app.models import CompanyModule, CompanyModuleStatus, Module
+    from backend.app.models import BillingAccount, CompanyModule, CompanyModuleStatus, Module
     from backend.app.services.module_entitlement_service import ModuleUnavailable
 
     owner = _ready(client, factory, notifier, "auto@example.ca", "Auto Co")
@@ -238,8 +238,11 @@ def test_automation_idempotency_and_module_gate(auth_environment):
             service.activate_module(tenant, "workflow")
         assert "workflow" not in service.get_active_modules(tenant)
 
-        # Simulate an entitlement purchased before retirement, without
-        # bypassing the production activation guard.
+        # A stale entitlement row on a current account must not restore access
+        # to a retired commercial module.
+        billing = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        assert billing is not None
+        assert billing.price_schedule == "current"
         module = db.scalar(select(Module).where(Module.code == "workflow"))
         if module is None:
             definition = BUSINESS_MODULES_BY_KEY["workflow"]
@@ -261,7 +264,20 @@ def test_automation_idempotency_and_module_gate(auth_environment):
         entitlement.expires_at = None
         entitlement.status = CompanyModuleStatus.ACTIVE
         db.commit()
+        assert "workflow" not in service.get_active_modules(tenant)
+        assert not service.can_use_module(tenant, "workflow")
+    assert client.get("/api/v1/automations", headers=headers(owner)).status_code == 403
+
+    # Reproduce the historical contract explicitly, in the isolated test
+    # database only. New commercial activations remain prohibited.
+    with factory() as db:
+        billing = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        assert billing is not None
+        billing.price_schedule = "legacy_2026"
+        db.commit()
+        service = ModuleEntitlementService(db)
         assert "workflow" in service.get_active_modules(tenant)
+        assert service.can_use_module(tenant, "workflow")
     created = client.post(
         "/api/v1/automations",
         headers=headers(owner),
@@ -313,6 +329,16 @@ def test_automation_idempotency_and_module_gate(auth_environment):
         assert runs and runs[0].status == "completed"
     follow = client.get("/api/v1/workspace/tasks", headers=headers(owner)).json()
     assert any(task["title"] == "Analyser la commande" for task in follow)
+
+    # Revoking the historical entitlement must also close the HTTP gate.
+    with factory() as db:
+        service = ModuleEntitlementService(db)
+        service.deactivate_module(tenant, "workflow")
+        db.commit()
+        assert not service.can_use_module(tenant, "workflow")
+        with pytest.raises(ModuleUnavailable, match="retiré du catalogue"):
+            service.activate_module(tenant, "workflow")
+    assert client.get("/api/v1/automations", headers=headers(owner)).status_code == 403
 
 
 def test_marketplace_marks_etsy_partner_approval_and_outlook_available(auth_environment):
