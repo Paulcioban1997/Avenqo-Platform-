@@ -185,7 +185,8 @@ jobs:
           DATABASE_URL: "sqlite:///:memory:"
 
       - name: Run Voice Master contract suite
-        timeout-minutes: 15
+        # Full regression suite took 901.71s on CI #1483; retain per-test timeouts.
+        timeout-minutes: 25
         run: >-
           python -m pytest
           tests/backend/test_voice_agent.py
