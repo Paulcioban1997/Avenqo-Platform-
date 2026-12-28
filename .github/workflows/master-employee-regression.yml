@@ -1,0 +1,64 @@
+name: AVENQO Master unlimited employees focused regression
+on:
+  push:
+    branches: [certification/master-employee-regression-65db93e]
+permissions:
+  contents: read
+jobs:
+  employee-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: availability_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d availability_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PYTHONPATH: .
+      ENVIRONMENT: test
+      DATABASE_URL: "sqlite:///:memory:"
+      AUTH_JWT_SECRET: "ci-secret-test-key-32-chars-long-minimum"
+      AVENQO_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git diff --exit-code 65db93ef16f5f8e4553c99b799daf1118abe1dae HEAD -- . ':!.github/workflows/master-employee-regression.yml'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
+          pip install -r backend/requirements.txt
+          pip install "moto[s3]>=5.0.0" "pytest-timeout>=2.3,<3"
+      - name: Certify all employee policy and payment contract changes
+        run: >-
+          python -m pytest
+          tests/backend/test_plan_limits.py
+          tests/backend/test_subscription_module_entitlements.py
+          tests/backend/test_phase4_onboarding_trial_quotas.py
+          tests/backend/test_phase7_wave1_storage_and_caps.py
+          tests/backend/test_billing_addons.py
+          tests/backend/test_universal_sectors_and_plans.py
+          tests/backend/test_workspace_os.py
+          tests/payments/test_plans.py
+          tests/payments/test_candidate_commercial_policy.py
+          -vv --timeout=120 --junitxml=master-employee-regression.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: master-employee-regression-65db93e
+          path: master-employee-regression.xml
+          retention-days: 14
