@@ -15,17 +15,20 @@ class CommercialBillingPeriod extends StatelessWidget {
       child: Semantics(
         label: commercialBillingLabel(locale, 'period'),
         container: true,
-        child: Wrap(
-          spacing: 4,
-          children: [
-            for (final year in [false, true])
-              ChoiceChip(
-                key: ValueKey(year ? 'billing-year' : 'billing-month'),
-                label: Text(commercialBillingLabel(locale, year ? 'annual' : 'monthly')),
-                selected: annual == year,
-                onSelected: (_) => onChanged(year),
-              ),
-          ],
+        child: Material(
+          type: MaterialType.transparency,
+          child: Wrap(
+            spacing: 4,
+            children: [
+              for (final year in [false, true])
+                ChoiceChip(
+                  key: ValueKey(year ? 'billing-year' : 'billing-month'),
+                  label: Text(commercialBillingLabel(locale, year ? 'annual' : 'monthly')),
+                  selected: annual == year,
+                  onSelected: (_) => onChanged(year),
+                ),
+            ],
+          ),
         ),
       ),
     ),
