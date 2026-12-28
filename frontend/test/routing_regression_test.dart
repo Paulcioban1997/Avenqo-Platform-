@@ -244,7 +244,7 @@ void main() {
       final code = AvenqoLocaleScope.of(tester.element(find.byType(PricingPage))).code;
       for (var i = 0; i < 3; i++) {
         expect(find.text(commercialPlanTitle(code, i)), findsOneWidget);
-        expect(find.text(commercialBillingLabel(code, i == 2 ? 'quote' : 'trial')), findsWidgets);
+        expect(find.text(commercialBillingLabel(code, 'trial')), findsWidgets);
         expect(find.text(commercialPlanPrice(code, i)), findsOneWidget);
         expect(find.text(commercialPlanPrice(code, i, annual: true)), findsNothing);
       }

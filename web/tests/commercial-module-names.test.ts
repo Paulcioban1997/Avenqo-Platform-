@@ -36,9 +36,10 @@ describe("commercial catalog", () => {
     expect(pro.items).not.toContain("Utilisateurs illimités");
     expect(enterprise.moduleCount).toBe("10 modules sur 10");
     expect(enterprise.items).not.toContain("Utilisateurs illimités");
-    expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 500 Go");
-    expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 2 To");
+    expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 100 Go");
+    expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 300 Go");
     expect(enterprise.moduleSubtitle).toContain("catalogue AVENQO");
+    expect(enterprise.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 1 To");
     for (const { code } of CANONICAL_LOCALES) {
       const copy = commercialBillingCopy(code);
       for (const plan of commercialPlanCopy(code)) expect(plan.items, code).not.toContain(copy.unlimitedUsers);

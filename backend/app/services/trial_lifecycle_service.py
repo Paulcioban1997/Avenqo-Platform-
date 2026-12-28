@@ -319,16 +319,19 @@ class TrialLifecycleService:
                 next_renewal_at = ensure_utc(account.billing_period_end or account.current_period_end)
 
         plan_key = (account.plan_code or "professional").strip().lower()
+        is_legacy = price_schedule.startswith("legacy")
         from payments.master_catalog import CATALOG_VERSION
         from payments.plans import contractual_monthly_cad, plan_for_account
         try:
             plan = plan_for_account(plan_key, price_schedule)
-            interval = notifs.get("card_first_interval", "month")
+            interval = notifs.get("verified_billing_interval") or notifs.get("card_first_interval", "month")
             amount = plan.annual_price_cad if interval == "year" else contractual_monthly_cad(plan_key, price_schedule)
             period_label = "an" if interval == "year" else "mois"
-            suffix = " (tarif acquis)" if price_schedule != CATALOG_VERSION else ""
+            suffix = " (tarif acquis)" if is_legacy else ""
             contractual_price_label = (f"{amount:,.2f}".replace(",", " ").replace(".", ",") + f" $ CAD / {period_label}" + suffix
                                        if amount is not None else "Selon contrat")
+            if plan.requires_sales_contact and price_schedule != CATALOG_VERSION and amount is not None:
+                contractual_price_label = "À partir de " + contractual_price_label
         except ValueError:
             contractual_price_label = "Selon contrat"
 

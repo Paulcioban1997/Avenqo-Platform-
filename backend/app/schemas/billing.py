@@ -112,6 +112,9 @@ class SubscriptionResponse(BaseModel):
     monthly_price_usd: float | int | None = None
     monthly_price: float | int | None = None
     billing_frequency: str | None = "monthly"
+    billing_amount: float | int | None = None
+    billing_amount_verified: bool = False
+    requires_sales_contact: bool = False
     currency: str | None = "USD"
     stripe_subscription_linked: bool = False
     entitlement_status: str | None = None

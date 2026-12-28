@@ -369,11 +369,28 @@ class BillingService:
     def _adopt_verified_master_price(self, account: BillingAccount, subscription: dict[str, Any]) -> None:
         # Adoption is based on the recognized immutable Stripe price, never the UI.
         items = (subscription.get("items") or {}).get("data") or []
-        matches = [str((item.get("price") or {}).get("id") or "") for item in items]
-        if any(self._settings.stripe_master_plan_code(price_id) for price_id in matches):
+        prices = [item.get("price") or {} for item in items
+                  if self._settings.stripe_plan_code(str((item.get("price") or {}).get("id") or ""))]
+        if len(prices) != 1:
+            return
+        price = prices[0]
+        if self._settings.stripe_master_plan_code(str(price.get("id") or "")):
             if account.price_schedule != CATALOG_VERSION:
                 account.price_schedule = CATALOG_VERSION
                 account.acquired_monthly_ai_credits = None
+        interval = (price.get("recurring") or {}).get("interval")
+        amount = price.get("unit_amount")
+        currency = price.get("currency")
+        if interval in {"month", "year"}:
+            notes = dict(account.trial_notifications_json or {})
+            notes["verified_billing_interval"] = interval
+            if isinstance(amount, int) and amount >= 0 and isinstance(currency, str):
+                notes["verified_billing_amount_cents"] = amount
+                notes["verified_billing_currency"] = currency.upper()
+            else:
+                notes.pop("verified_billing_amount_cents", None)
+                notes.pop("verified_billing_currency", None)
+            account.trial_notifications_json = notes
 
     def _retain_acquired_credits_on_plan_change(self, account: BillingAccount, new_plan: str) -> None:
         """A plan change adopts the new catalog allowance. The same plan keeps acquired credits."""
