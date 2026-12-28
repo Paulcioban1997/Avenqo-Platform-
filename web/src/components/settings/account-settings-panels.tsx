@@ -22,6 +22,7 @@ import {
   Plug,
   FileCheck2,
 } from "lucide-react";
+import { CHECKOUT_CONSENT_LABELS, OPTIONAL_CHECKOUT_CONSENTS } from "@/lib/i18n/checkout-consents-copy";
 import { apiFetch } from "@/lib/api-request";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -93,6 +94,7 @@ export interface AccountSettingsData {
     appointments: boolean;
     emails: boolean;
   };
+  marketing_consents?: { marketing_email: boolean; marketing_sms: boolean };
   privacy: {
     ai_access_datasets: boolean;
     ai_access_documents: boolean;
@@ -173,6 +175,7 @@ export function AccountSettingsShell({
     appointments: true,
     emails: true,
   });
+  const [marketingForm, setMarketingForm] = useState({ marketing_email: false, marketing_sms: false });
   const [privacyForm, setPrivacyForm] = useState({
     ai_access_datasets: false,
     ai_access_documents: false,
@@ -218,6 +221,7 @@ export function AccountSettingsShell({
           : "both",
       );
       setNotifForm(snap.notifications);
+      setMarketingForm(snap.marketing_consents ?? { marketing_email: false, marketing_sms: false });
       setPrivacyForm(snap.privacy);
     } catch {
       // Keep rendering gracefully when optional endpoint is unavailable in isolated unit tests.
@@ -324,6 +328,23 @@ export function AccountSettingsShell({
       });
       showResult(res.ok, tx("Préférences de notification enregistrées.", "Notification preferences saved."), tx("Échec de l'enregistrement.", "Failed to save."));
       if (res.ok) await loadAccountSettings();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveMarketingConsents = async () => {
+    setBusy(true);
+    try {
+      const res = await apiFetch("/api/v1/account/marketing-consents", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(marketingForm),
+      });
+      showResult(res.ok, tx("Préférences de notification enregistrées.", "Notification preferences saved."), tx("Échec de l’enregistrement.", "Failed to save."));
+      if (res.ok) await loadAccountSettings();
+    } catch {
+      showResult(false, "", tx("Échec de l’enregistrement.", "Failed to save."));
     } finally {
       setBusy(false);
     }
@@ -698,6 +719,22 @@ export function AccountSettingsShell({
             <button type="button" disabled={busy} onClick={() => void handleSaveNotifications()} className="rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-5 py-2 text-xs font-bold text-white disabled:opacity-50">
               {tx("Enregistrer les notifications", "Save notifications")}
             </button>
+            {CHECKOUT_CONSENT_LABELS[locale] && data?.marketing_consents && (
+              <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-white/10">
+                {OPTIONAL_CHECKOUT_CONSENTS.map((key, index) => (
+                  <label key={key} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-white/10">
+                    <span className="font-medium text-slate-800 dark:text-slate-100">{CHECKOUT_CONSENT_LABELS[locale][index + 4]}</span>
+                    <input type="checkbox" checked={marketingForm[key]} disabled={busy}
+                      onChange={e => setMarketingForm(previous => ({ ...previous, [key]: e.target.checked }))}
+                      className="h-4 w-4 accent-[#0076FF]" />
+                  </label>
+                ))}
+                <button type="button" disabled={busy} onClick={() => void handleSaveMarketingConsents()}
+                  className="rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-5 py-2 text-xs font-bold text-white disabled:opacity-50">
+                  {tx("Enregistrer les préférences", "Save preferences")}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

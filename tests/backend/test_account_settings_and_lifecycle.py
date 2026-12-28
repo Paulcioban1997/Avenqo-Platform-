@@ -343,3 +343,40 @@ def test_delete_user_and_close_company_guards(session):
     assert session.get(Company, comp.id).status == CompanyStatus.SUSPENDED
     assert session.get(Company, other_comp.id).status == CompanyStatus.ACTIVE
     assert session.get(User, other_owner.id).is_active is True
+
+
+def test_marketing_consent_opt_out_is_versioned_and_tenant_bound(session):
+    from backend.app.models.audit_log import AuditLogEntry
+    from sqlalchemy import select
+    from pydantic import ValidationError
+
+    company, owner = _make_company_and_owner(session)
+    other, other_owner = _make_company_and_owner(session)
+    tenant = TenantContext(company_id=company.id, user_id=owner.id)
+    other_tenant = TenantContext(company_id=other.id, user_id=other_owner.id)
+    session.commit()
+    assert account_settings._marketing_consents(session, tenant, owner) == {
+        "marketing_email": False, "marketing_sms": False,
+    }
+    session.add(AuditLogEntry(
+        actor_user_id=owner.id, company_id=company.id,
+        action="billing.checkout_consents_recorded", target_type="billing_account",
+        safe_metadata={"marketing_email": True, "marketing_sms": False},
+        created_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+    ))
+    session.commit()
+    assert account_settings._marketing_consents(session, tenant, owner)["marketing_email"] is True
+    assert account_settings._marketing_consents(session, other_tenant, other_owner)["marketing_email"] is False
+    with pytest.raises(ValidationError):
+        account_settings.MarketingConsentUpdateRequest.model_validate({"marketing_email": "true", "marketing_sms": False})
+    payload = account_settings.MarketingConsentUpdateRequest(marketing_email=False, marketing_sms=True)
+    with pytest.raises(HTTPException) as exc:
+        account_settings.update_marketing_consents(payload, identity=_make_identity(owner), tenant=other_tenant, db=session)
+    assert exc.value.status_code == 403
+    assert account_settings.update_marketing_consents(payload, identity=_make_identity(owner), tenant=tenant, db=session) == {
+        "marketing_email": False, "marketing_sms": True,
+    }
+    assert account_settings._marketing_consents(session, tenant, owner) == {"marketing_email": False, "marketing_sms": True}
+    log = session.scalar(select(AuditLogEntry).where(AuditLogEntry.action == "account.marketing_consents_updated"))
+    assert log is not None and log.company_id == company.id and log.actor_user_id == owner.id
+    assert log.safe_metadata["revision"] == "2026-12-27-v1"
