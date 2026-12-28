@@ -50,6 +50,9 @@ class CRMAvailabilityService:
         except Exception:
             return ZoneInfo("UTC")
 
+    def timezone_name(self, company_id: UUID) -> str:
+        return self._zone(company_id).key
+
     def normalize(self, company_id: UUID, value: datetime) -> datetime:
         zone = self._zone(company_id)
         if value.tzinfo is None:

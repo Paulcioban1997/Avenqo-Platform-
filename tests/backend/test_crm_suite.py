@@ -1605,3 +1605,87 @@ def test_search_appointments_forbids_public_customer_mode(db_session):
     assert result.success is False
     assert result.data["count"] == 0
     assert result.data["error"] == "PRIVATE_APPOINTMENTS_FORBIDDEN"
+
+
+def test_rescheduling_end_only_and_reactivation_cannot_double_book(db_session):
+    company = _create_company(db_session, "reschedule-conflict")
+    crm = CRMAppService(db_session)
+    client = crm.create_client(company.id, {"first_name": "QA", "last_name": "Booking"})
+    employee = crm.create_employee(company.id, {"name": "QA resource"})
+    slot = datetime(2030, 1, 7, 15, tzinfo=timezone.utc)
+    first, error = asyncio.run(crm.create_appointment(company.id, {
+        "client_id": client.id, "employee_id": employee.id, "start_time": slot,
+        "duration_minutes": 60, "industry_data": {"vehicle": "QA-only"},
+    }))
+    assert first is not None and error is None
+    second, error = asyncio.run(crm.create_appointment(company.id, {
+        "client_id": client.id, "employee_id": employee.id,
+        "start_time": slot + timedelta(minutes=60), "duration_minutes": 60,
+    }))
+    assert second is not None and error is None
+    changed, error = asyncio.run(crm.update_appointment(company.id, first.id, {
+        "end_time": slot + timedelta(minutes=90),
+    }))
+    assert changed is None and error and "CRM_BUSY" in error
+    assert first.duration_minutes == 60
+    cancelled, error = asyncio.run(crm.update_appointment(company.id, first.id, {"status": "cancelled"}))
+    assert cancelled is not None and error is None
+    changed, error = asyncio.run(crm.update_appointment(company.id, first.id, {
+        "end_time": slot + timedelta(minutes=90),
+    }))
+    assert changed is not None and error is None
+    assert changed.duration_minutes == 90
+    reactivated, error = asyncio.run(crm.update_appointment(company.id, first.id, {"status": "confirmed"}))
+    assert reactivated is None and error and "CRM_BUSY" in error
+    assert first.status == "cancelled"
+    changed, error = asyncio.run(crm.update_appointment(company.id, first.id, {"industry_data": {"work_order": "QA-001"}}))
+    assert changed is not None and error is None
+    assert changed.industry_data == {"vehicle": "QA-only", "work_order": "QA-001"}
+    assert changed.duration_minutes == 90
+
+
+def test_appointment_interval_validation_and_service_edit(db_session):
+    company = _create_company(db_session, "service-edit")
+    crm = CRMAppService(db_session)
+    client = crm.create_client(company.id, {"first_name": "QA", "last_name": "Client"})
+    approved = crm.create_service(company.id, {"name": "Approved", "is_approved_by_owner": True, "is_published": True})
+    draft = crm.create_service(company.id, {"name": "Draft"})
+    start = datetime(2030, 1, 7, 15, tzinfo=timezone.utc)
+    bad, error = asyncio.run(crm.create_appointment(company.id, {
+        "client_id": client.id, "start_time": start, "end_time": start,
+    }, check_conflicts=False))
+    assert bad is None and error == "INVALID_INTERVAL"
+    apt, error = asyncio.run(crm.create_appointment(company.id, {
+        "client_id": client.id, "start_time": start,
+    }))
+    assert apt is not None and error is None
+    bad, error = asyncio.run(crm.update_appointment(company.id, apt.id, {"service_id": draft.id}))
+    assert bad is None and error == "SERVICE_NOT_APPROVED"
+    updated, error = asyncio.run(crm.update_appointment(company.id, apt.id, {
+        "service_id": approved.id, "end_time": start + timedelta(minutes=45),
+    }))
+    assert updated is not None and error is None
+    assert updated.service_id == approved.id and updated.duration_minutes == 45
+    from backend.app.routers.crm import UpdateAppointmentRequest
+    assert UpdateAppointmentRequest(service_id=approved.id).model_dump(exclude_unset=True) == {"service_id": approved.id}
+
+
+def test_restaurant_booking_context_and_metadata_are_tenant_specific(db_session):
+    from backend.app.services.crm_booking_context import booking_context
+    restaurant = _create_company(db_session, "qa-restaurant")
+    restaurant.sector_code = "restaurant"
+    garage = _create_company(db_session, "qa-garage")
+    garage.sector_code = "auto"
+    db_session.commit()
+    assert [f["key"] for f in booking_context(db_session, restaurant.id)["fields"]] == ["party_size"]
+    assert [f["key"] for f in booking_context(db_session, garage.id)["fields"]] == ["vehicle_reference", "work_order"]
+    crm = CRMAppService(db_session)
+    client = crm.create_client(restaurant.id, {"first_name": "QA", "last_name": "Guest"})
+    payload = {"client_id": client.id, "start_time": datetime(2030, 1, 7, 15, tzinfo=timezone.utc)}
+    bad, error = asyncio.run(crm.create_appointment(restaurant.id, {**payload, "industry_data": {"party_size": 0}}))
+    assert bad is None and error == "INVALID_BOOKING_METADATA"
+    appointment, error = asyncio.run(crm.create_appointment(restaurant.id, {**payload, "industry_data": {"party_size": 4}}))
+    assert appointment is not None and error is None
+    assert appointment.industry_data["party_size"] == 4
+    updated, error = asyncio.run(crm.update_appointment(restaurant.id, appointment.id, {"industry_data": {"party_size": 6}}))
+    assert updated is not None and error is None and updated.industry_data["party_size"] == 6

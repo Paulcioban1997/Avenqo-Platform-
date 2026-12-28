@@ -111,3 +111,30 @@ def test_unknown_and_malformed_layout_never_expose_routes() -> None:
         [{"key": []}, None, {"key": "not_real"}, {"key": "dashboard"}],
         permissions=frozenset(), active_modules=frozenset(), language="en",
     ) == []
+
+
+def test_every_catalog_sector_ranks_only_real_entitled_owner_sections() -> None:
+    from shared.company_sectors import COMPANY_SECTORS
+    from backend.app.services.workforce_intelligence_service import sector_workspace_sections
+
+    assert len(COMPANY_SECTORS) >= 54
+    for sector in COMPANY_SECTORS:
+        result = analyze_role(job_title="Propriétaire", sector_code=sector.code, active_modules=list(sector.recommended_modules))
+        nav = result["navigation"]
+        operational = [row["module"] for row in nav if row["module"] is not None]
+        assert set(operational) <= set(sector.recommended_modules)
+        ordered = [sector.recommended_modules.index(module) for module in operational]
+        assert ordered == sorted(ordered)
+        assert result["requires_owner_approval"]
+        employee_sections = ["my_day", "documents", "settings"]
+        assert set(sector_workspace_sections(employee_sections, sector.code, "technician")) == set(employee_sections)
+
+
+def test_owner_industry_priorities_differ_and_optional_subsector_is_validated() -> None:
+    from shared.company_subsectors import subsectors_for
+    garage = analyze_role(job_title="Owner", sector_code="auto")
+    salon = analyze_role(job_title="Owner", sector_code="beauty")
+    assert [row["key"] for row in garage["navigation"]] != [row["key"] for row in salon["navigation"]]
+    first = subsectors_for("auto")[0]
+    assert analyze_role(job_title="Owner", sector_code="auto", subsector_code=first.code)["subsector_code"] == first.code
+    assert analyze_role(job_title="Owner", sector_code="beauty", subsector_code=first.code)["subsector_code"] is None

@@ -476,6 +476,7 @@ class CreateAppointmentRequest(BaseModel):
 
 
 class UpdateAppointmentRequest(BaseModel):
+    service_id: UUID | None = None
     title: str | None = None
     start_time: datetime | None = None
     duration_minutes: int | None = None
@@ -486,7 +487,7 @@ class UpdateAppointmentRequest(BaseModel):
     notes: str | None = None
     industry_data: dict[str, Any] | None = None
 
-    @field_validator("employee_id", mode="before")
+    @field_validator("employee_id", "service_id", mode="before")
     @classmethod
     def empty_str_to_none_update(cls, v: Any) -> Any:
         if v == "" or (isinstance(v, str) and not v.strip()):
@@ -781,6 +782,16 @@ def create_custom_field_definition(
     db.add(field)
     db.commit()
     return {"id": str(field.id), **payload.model_dump()}
+
+@router.get("/appointments/context")
+def get_appointment_context(
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from backend.app.services.crm_booking_context import booking_context
+
+    return booking_context(db, tenant.company_id)
+
 
 @router.get("/appointments")
 def list_appointments(

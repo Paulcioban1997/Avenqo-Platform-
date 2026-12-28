@@ -30,6 +30,9 @@ from backend.app.models.company import Company
 from backend.app.models.user import User
 from backend.app.models.workspace import EmployeeWorkspaceProfile
 from backend.app.services.module_entitlement_service import ModuleEntitlementService
+from backend.app.services.company_sector_profile import primary_company_sector_code
+from shared.company_sectors import company_sector
+from shared.company_subsectors import is_company_subsector_code
 from shared.ai_engine.contracts import TenantContext
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -404,10 +407,36 @@ def _archetype_blueprint(archetype: str, job_title: str, sector_code: str) -> di
     }
 
 
+def sector_workspace_sections(sections: list[str], sector_code: str, archetype: str) -> list[str]:
+    """Rank real role navigation using the canonical industry catalog.
+
+    Executives can be recommended missing, relevant real modules. Other roles
+    retain their own role-specific sections. Neither path grants permission.
+    """
+    preferred = company_sector(sector_code).recommended_modules
+    main_for_module = {
+        "crm": "crm", "retail": "enterprise_intelligence", "accounting": "accounting",
+        "hr": "hr", "marketing": "marketing", "ocr": "ocr",
+        "legal": "legal", "voice": "voice",
+    }
+    existing = list(dict.fromkeys(sections))
+    if archetype == "owner":
+        existing.extend(main_for_module[mod] for mod in preferred if mod in main_for_module and main_for_module[mod] not in existing)
+    rank = {module: index for index, module in enumerate(preferred)}
+    # Keep home/day as entry points and settings/documents after operational links.
+    def order(section: str) -> int:
+        if section in {"home", "my_day", "dashboard"}:
+            return -1
+        module = _AVAILABLE_SECTIONS.get(section, {}).get("module")
+        return rank.get(module, len(rank)) if isinstance(module, str) else len(rank)
+    return sorted(existing, key=order)
+
+
 def analyze_role(
     *,
     job_title: str,
     sector_code: str = "custom",
+    subsector_code: str | None = None,
     country: str = "CA",
     language: str = "fr",
     department: str | None = None,
@@ -427,7 +456,7 @@ def analyze_role(
 
     nav_items: list[dict[str, Any]] = []
     missing_modules: list[str] = []
-    for sec_key in bp["sections"]:
+    for sec_key in sector_workspace_sections(list(bp["sections"]), sector_code, archetype):
         meta = _AVAILABLE_SECTIONS.get(sec_key)
         if not meta:
             continue
@@ -454,6 +483,7 @@ def analyze_role(
         "ai_provider": None,
         "ai_model": None,
         "sector_code": sector_code,
+        "subsector_code": subsector_code if subsector_code and is_company_subsector_code(subsector_code, sector_code) else None,
         "country": country,
         "language": lang,
         "department": department,
@@ -723,7 +753,7 @@ def project_workspace_navigation(
 def resolve_user_workspace(db: Session, user: User) -> dict[str, Any]:
     """Return the authenticated user's personalized workspace layout strictly bounded by RBAC."""
     company = db.get(Company, user.company_id)
-    sector_code = (company.sector_code or "custom").strip().lower() if company else "custom"
+    sector_code = primary_company_sector_code(db, company)
     country = (company.country or "CA") if company else "CA"
     language = (company.preferred_language or "fr") if company else "fr"
     is_owner_or_admin = user.role in {UserRole.OWNER, UserRole.ADMIN} or bool(user.is_platform_admin)
@@ -741,6 +771,7 @@ def resolve_user_workspace(db: Session, user: User) -> dict[str, Any]:
     proposal = analyze_role(
         job_title=effective_title,
         sector_code=sector_code,
+        subsector_code=company.subsector_code if company else None,
         country=country,
         language=language,
         department=effective_dept,
