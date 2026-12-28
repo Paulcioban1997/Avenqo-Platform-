@@ -33,7 +33,7 @@ async def test_get_ads_performance_tool_requires_marketing_entitlement(db_sessio
     context = ToolExecutionContext(
         tenant=TenantContext(company_id=company_id, user_id=user_id),
         user_id=user_id,
-        permissions=frozenset(["ai:use", "data:read"]),
+        permissions=frozenset(["ai:use", "marketing:read"]),
         request_id="req-123",
     )
 
@@ -51,7 +51,7 @@ async def test_get_ads_performance_tool_returns_safe_metrics_when_entitled(db_se
     context = ToolExecutionContext(
         tenant=TenantContext(company_id=company_id, user_id=user_id),
         user_id=user_id,
-        permissions=frozenset(["ai:use", "data:read"]),
+        permissions=frozenset(["ai:use", "marketing:read"]),
         request_id="req-123",
     )
 
@@ -79,3 +79,16 @@ async def test_get_ads_performance_tool_returns_safe_metrics_when_entitled(db_se
     assert result.data["total_conversions"] == 34
     assert result.data["currency"] == "CAD"
     assert "ads_reporting" in result.source_refs
+
+
+@pytest.mark.asyncio
+async def test_ads_generic_data_permission_cannot_replace_marketing_permission(db_session):
+    tool = GetAdsPerformanceTool(db_session)
+    company_id, user_id = uuid4(), uuid4()
+    context = ToolExecutionContext(tenant=TenantContext(company_id, user_id), user_id=user_id,
+                                   permissions=frozenset({"ai:use", "data:read"}), request_id="qa-denied")
+    with patch("backend.app.services.ads_service.AdsService.get_combined_performance", AsyncMock()) as provider:
+        result = await tool.run(context, GetAdsPerformanceArgs())
+        assert not result.success
+        assert result.data["code"] == "INSUFFICIENT_PERMISSIONS"
+        provider.assert_not_awaited()

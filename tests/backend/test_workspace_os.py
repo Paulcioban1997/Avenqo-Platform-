@@ -195,7 +195,7 @@ def test_media_generation_does_not_invent_kpis(auth_environment, monkeypatch):
     client, factory, notifier = auth_environment
     owner = _ready(client, factory, notifier, "media@example.ca", "Media Co", modules=("media",))
     generated = client.post(
-        "/api/v1/media/generations",
+        "/api/v1/media/generations?module=media",
         headers=headers(owner),
         json={"prompt": "Relancer les clients inactifs de la boutique"},
     )
@@ -211,7 +211,7 @@ def test_media_refuses_without_provider(auth_environment, monkeypatch):
     client, factory, notifier = auth_environment
     owner = _ready(client, factory, notifier, "media-empty@example.ca", "Media Empty", modules=("media",))
     generated = client.post(
-        "/api/v1/media/generations",
+        "/api/v1/media/generations?module=media",
         headers=headers(owner),
         json={"prompt": "Relancer les clients inactifs de la boutique"},
     )
