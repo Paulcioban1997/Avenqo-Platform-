@@ -19,6 +19,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/lib/session-context";
 import { formatCommercialStorageBytes } from "@/lib/commercial-preview";
 import { ProactiveIntelligencePanel } from "@/components/dashboard/proactive-intelligence-panel";
+import { LiveHomeActivity } from "./live-home-activity";
 
 interface QuotaSummary {
   plan_code: string;
@@ -106,6 +107,8 @@ export function WorkspaceHomeView() {
           {isFr ? "Ouvrir le Tableau de bord" : "Open Dashboard"} <ArrowRight size={14} />
         </Link>
       </header>
+
+      <LiveHomeActivity companyId={session.identity?.company.id} userId={session.identity?.user.id} allowed={Boolean(session.identity?.user.permissions?.includes("live:read"))} />
 
       {/* Centerpiece: Proactive Business Intelligence */}
       <ProactiveIntelligencePanel revision={session.sourceRevision} />
