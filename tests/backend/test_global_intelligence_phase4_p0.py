@@ -267,6 +267,31 @@ def test_single_dataset_isolation_no_hq_fallback_and_no_200_cap(tmp_path: Path):
             assert cities_ss == {"New York City", "Seattle", "Los Angeles"}
             assert "Jilin" not in cities_ss
 
+            # An approved semantic mapping works for arbitrary customer column names.
+            from backend.app.models import Mapping
+            ds_superstore.mapping = Mapping(mapping_json={"accepted": {"ticket": "order_id", "total confirmé": "total_amount", "monnaie": "currency", "fiche": "customer_id"}}, confidence=1.0, approved=True)
+            superstore_rows[:] = [
+                {"ticket": "A", "total confirmé": 5.25, "monnaie": "CAD", "fiche": "C1", "City": "Seattle", "State": "Washington", "Country": "United States"},
+                {"ticket": "A", "total confirmé": 4.75, "monnaie": "CAD", "fiche": "C1", "City": "Seattle", "State": "Washington", "Country": "United States"},
+                {"ticket": "B", "total confirmé": 2, "monnaie": "CAD", "fiche": "C2", "City": "Unverified locality 42", "Country": "Unknown"},
+            ]
+            db.commit()
+            tenant_cache.invalidate_tenant(comp_a.id)
+            mapped = svc.snapshot(tenant_a, mode="history", dataset_id=ds_superstore.id)
+            assert mapped["selected_dataset"]["distinct_orders"] == 2
+            assert mapped["selected_dataset"]["distinct_customers"] == 2
+            assert mapped["selected_dataset"]["total_revenue"] == 12.0
+            assert mapped["selected_dataset"]["currency"] == "CAD"
+            assert mapped["selected_dataset"]["distinct_source_localities"] == 2
+
+            ds_superstore.mapping.approved = False
+            ds_superstore.status = DatasetStatus.MAPPING_REQUIRED
+            db.commit()
+            tenant_cache.invalidate_tenant(comp_a.id)
+            pending = svc.snapshot(tenant_a, mode="history", dataset_id=ds_superstore.id)
+            assert pending["selected_dataset"] is None
+            assert pending["markers"] == []
+
             # 3. Tenant B isolation
             snap_b = svc.snapshot(tenant_b, mode="history", dataset_id=ds_delivery.id)
             assert snap_b["markers"] == []

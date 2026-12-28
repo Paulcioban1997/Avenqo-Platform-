@@ -728,6 +728,7 @@ class GlobalIntelligenceService:
             select(Dataset).where(
                 Dataset.id == dataset_id,
                 Dataset.company_id == tenant.company_id,
+                Dataset.status == DatasetStatus.READY,
             )
         )
         if ds is None:
@@ -740,6 +741,9 @@ class GlobalIntelligenceService:
 
         # Release open read transaction BEFORE parsing large cleaned CSV/Excel files on disk
         # so PostgreSQL idle_in_transaction_session_timeout never kills concurrent Globe 3D calls.
+        if ds.mapping is not None and not ds.mapping.approved:
+            return {"markers": [], "selected_dataset": None, "summary_kpis": [], "operations": {"items": [], "total": 0, "page": page, "page_size": page_size, "has_more": False}}
+        accepted_mapping = dict(ds.mapping.mapping_json.get("accepted") or {}) if ds.mapping is not None else None
         ds_id_val = ds.id
         ds_name_val = ds.name
         ds_rows_val = int(ds.rows_count or 0)
@@ -804,12 +808,31 @@ class GlobalIntelligenceService:
         currency_key = _find_col(lower_map, ("currency", "devise"))
         customer_key = _find_col(lower_map, ("customer name", "customer_name", "customer id", "customer_id", "client"))
 
+        if accepted_mapping is not None:
+            # A confirmed semantic mapping takes precedence over header guesses.
+            # If a mapped business field is absent, report it as unavailable.
+            canonical_to_column = {
+                canonical: column
+                for column, canonical in accepted_mapping.items()
+                if column in sample_keys
+            }
+            ref_key = canonical_to_column.get("order_id")
+            amount_key = canonical_to_column.get("total_amount")
+            currency_key = canonical_to_column.get("currency")
+            customer_key = canonical_to_column.get("customer_id")
+            date_key = canonical_to_column.get("order_timestamp") or canonical_to_column.get("delivery_timestamp")
+            ship_date_key = canonical_to_column.get("delivery_timestamp")
+            country_key = canonical_to_column.get("customer_country") or country_key
+            status_key = canonical_to_column.get("order_status") or canonical_to_column.get("fulfillment_status") or status_key
+
+
         cutoff = _period_cutoff(period)
         # Group by (country_code or country, city_norm) -> ZERO duplicate markers with the same city name!
         clusters: dict[tuple[str, str, str], dict[str, Any]] = {}
         distinct_orders: set[str] = set()
         distinct_customers: set[str] = set()
         distinct_cities: set[tuple[str, str, str]] = set()
+        source_localities: set[tuple[str, str, str]] = set()
         total_revenue = 0.0
         currency_values: set[str | None] = set()
         valid_coords_count = 0
@@ -866,6 +889,12 @@ class GlobalIntelligenceService:
                 cust_val = str(row.get(customer_key) or "").strip()
                 if cust_val:
                     distinct_customers.add(cust_val)
+
+            source_city = str(row.get(city_key) or "").strip().casefold() if city_key else ""
+            if source_city:
+                source_country = str(row.get(country_key) or "").strip().casefold() if country_key else ""
+                source_region = str(row.get(region_key) or "").strip().casefold() if region_key else ""
+                source_localities.add((source_country, source_region, source_city))
 
             if geo is not None:
                 valid_coords_count += 1
@@ -984,13 +1013,13 @@ class GlobalIntelligenceService:
                 {"key": "rows_imported", "label": "Lignes importées", "value": total_rows_in_period, "kind": "count"},
                 {"key": "distinct_orders", "label": "Commandes", "value": len(distinct_orders) if ref_key else None, "kind": "count"},
                 {"key": "revenue", "label": "Chiffre d'affaires", "value": rounded_revenue, "kind": "currency", "currency": revenue_currency},
-                {"key": "cities_covered", "label": "Villes couvertes", "value": len(distinct_cities), "kind": "count"},
+                {"key": "cities_covered", "label": "Villes géolocalisées", "value": len(distinct_cities), "kind": "count"},
             ]
         else:
             summary_kpis = [
                 {"key": "rows_imported", "label": "Lignes importées", "value": total_rows_in_period, "kind": "count"},
                 {"key": "valid_coords", "label": "Coordonnées valides", "value": valid_coords_count, "kind": "count"},
-                {"key": "cities_covered", "label": "Villes couvertes", "value": len(distinct_cities), "kind": "count"},
+                {"key": "cities_covered", "label": "Villes géolocalisées", "value": len(distinct_cities), "kind": "count"},
                 {"key": "period_span", "label": "Période", "value": period_label, "kind": "text"},
             ]
 
@@ -1003,6 +1032,8 @@ class GlobalIntelligenceService:
                 "valid_coords_count": valid_coords_count,
                 "distinct_orders": len(distinct_orders),
                 "distinct_customers": len(distinct_customers),
+                "distinct_source_localities": len(source_localities),
+                "distinct_geocoded_localities": len(distinct_cities),
                 "total_revenue": rounded_revenue,
                 "currency": revenue_currency,
                 "currency_confirmed": revenue_currency is not None,
