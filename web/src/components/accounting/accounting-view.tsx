@@ -50,6 +50,7 @@ import {
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getAccountingUiCopy } from "@/lib/i18n/accounting-ui-copy";
+import { simpleFinancesCopy } from "@/lib/i18n/simple-finances-copy";
 import { useOptionalSession } from "@/lib/session-context";
 import {
   InvoiceDetailDrawer,
@@ -419,7 +420,7 @@ type PeriodFilter = "all" | "this_month" | "last_30d" | "quarter" | "year";
 type StatusFilter = "all" | "confirmed" | "to_verify" | "paid" | "unpaid";
 type SourceFilter = "all" | "retail" | "crm" | "ocr" | "manual";
 type WorkspaceTab = "comparative" | "receivables" | "payables";
-type MainTab = "overview" | "sales" | "realtime" | "records" | "ledger" | "audit" | "tax";
+type MainTab = "overview" | "sales" | "realtime" | "records" | "ledger" | "audit" | "tax" | "revenue" | "expenses" | "documents";
 type RecordsSubView = "transactions" | "pending" | "invoices" | "ocr";
 
 const EXTERNAL_SOURCE_KEYS = [
@@ -551,6 +552,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   const { locale } = useLocale();
   const t = getAppTranslations(locale);
   const ac = getAccountingUiCopy(locale);
+  const simple = simpleFinancesCopy(locale);
   const isFr = locale.toLowerCase().startsWith("fr");
   const session = useOptionalSession();
 
@@ -599,6 +601,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   // 4 Simple Tabs + Sub-views (role-adapted automatically from permissions — zero manual toggle)
   const [mainTab, setMainTab] = useState<MainTab>(initialTab ?? "overview");
   const accountingExperience: "entrepreneur" | "accountant" = isAccountantRole ? "accountant" : "entrepreneur";
+  const canOpenAdvanced = canReadAccounting && (isAccountantRole || canWriteAccounting);
   const [recordsView, setRecordsView] = useState<RecordsSubView>("transactions");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("comparative");
   const [ledgerFilter, setLedgerFilter] = useState<"all" | "revenue" | "expense">("all");
@@ -2689,12 +2692,17 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
             className="flex w-max items-center gap-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0B132B] border border-slate-200/70 dark:border-white/[0.08] p-1 text-xs font-semibold"
           >
             {(
-              [
-                { id: "overview", label: isFr ? "Résumé" : "Summary" },
+              (isAccountantRole ? [
+                { id: "overview", label: simple[0] },
                 { id: "sales", label: isFr ? "Ventes & Reçus" : "Sales & Receipts" },
                 { id: "ledger", label: isFr ? "Grand Livre & Export" : "Ledger & Export" },
                 { id: "tax", label: isFr ? "Fiscalité" : "Taxes" },
-              ] as Array<{
+              ] : [
+                { id: "overview", label: simple[0] },
+                { id: "revenue", label: simple[1] },
+                { id: "expenses", label: simple[2] },
+                { id: "documents", label: simple[3] },
+              ]) as Array<{
                 id: MainTab;
                 label: string;
                 badge?: number;
@@ -2708,7 +2716,10 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setMainTab(tab.id)}
+                  onClick={() => {
+                    if (tab.id === "revenue" || tab.id === "expenses") setLedgerFilter("all");
+                    setMainTab(tab.id);
+                  }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
                     active
                       ? "bg-[#0076FF] text-white font-bold shadow-xs"
@@ -2735,7 +2746,19 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
           </div>
         </HorizontalScroller>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {!isAccountantRole && canOpenAdvanced && (
+          <details className="rounded-xl border border-slate-200 dark:border-white/10 p-2 text-xs">
+            <summary className="cursor-pointer font-semibold">{simple[4]}</summary>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button type="button" onClick={() => setMainTab("ledger")}>{ac.tabLedger}</button>
+              <button type="button" onClick={() => { setMainTab("records"); setRecordsView("pending"); }}>{ac.toValidateBadge}</button>
+              {Array.isArray(overview?.kpi_library) && overview.kpi_library.length > 0 && <button type="button" onClick={() => setKpiDrawerOpen(true)}>{ac.customizeKpis}</button>}
+              <button type="button" onClick={() => setMainTab("audit")}>{ac.tabAudit}</button>
+              {userPerms.includes("tax:read") && <button type="button" onClick={() => setMainTab("tax")}>{ac.tabTax}</button>}
+            </div>
+          </details>
+        )}
+        {isAccountantRole && <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMainTab("records")}
@@ -2778,7 +2801,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
               <span>{ac.customizeKpis}</span>
             </button>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Slim Feedback / Alert Strip */}
@@ -3579,6 +3602,37 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
             </div>
           )}
         </div>
+      )}
+
+      {(mainTab === "revenue" || mainTab === "expenses") && (
+        <section className="space-y-4 rounded-2xl border border-cyan-500/15 bg-white p-4 dark:bg-[#0B132B]">
+          <h2 className="text-lg font-bold">{mainTab === "revenue" ? simple[1] : simple[2]}</h2>
+          {renderFilterStrip()}
+          <div className="space-y-2" data-testid="simple-finance-movements">
+            {filteredTransactions.filter((tx) => tx.transaction_type === (mainTab === "revenue" ? "revenue" : "expense")).map((tx) => (
+              <button type="button" key={tx.id} onClick={() => setSelectedTransaction(tx)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-left dark:border-white/10">
+                <span><span className="block font-semibold">{tx.description}</span><span className="block text-xs text-slate-500">{tx.transaction_date} · {tx.status}</span></span>
+                <DisplayAmount amount={tx.amount} currency={tx.currency} locale={locale} />
+              </button>
+            ))}
+            {!filteredTransactions.some((tx) => tx.transaction_type === (mainTab === "revenue" ? "revenue" : "expense")) && (
+              <p className="text-sm text-slate-500">{ac.noConfirmedEntries}</p>
+            )}
+          </div>
+          {renderInvoiceTable(mainTab === "revenue" ? receivableInvoices : payableInvoices, ac.noConfirmedEntries)}
+        </section>
+      )}
+      {mainTab === "documents" && (
+        <section className="space-y-4">
+          {canReadAccounting && (
+            <button type="button" disabled={Boolean(exportingFmt)} onClick={() => void handleExport("pdf")}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#6654EF] px-4 py-2 text-sm font-semibold text-white">
+              <Download size={16} />{simple[5]}
+            </button>
+          )}
+          <TransactionsReceiptsWorkspace compact initialOrderRef={deepLinkOrder} initialMode={deepLinkMode} />
+        </section>
       )}
 
       {/* ==================== TAB: VENTES & REÇUS (UNIVERSAL WHITE-LABEL) ==================== */}

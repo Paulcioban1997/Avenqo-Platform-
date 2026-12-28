@@ -8,6 +8,7 @@ from backend.app.services.workforce_intelligence_service import (
     analyze_role,
     load_occupations_catalog,
     search_occupations,
+    project_workspace_navigation,
 )
 from modules.registry import ModuleAvailability, get_business_module
 
@@ -73,3 +74,40 @@ def test_analyze_role_respects_active_modules() -> None:
     nav_keys = [n["key"] for n in proposal["navigation"]]
     assert "accounting" not in nav_keys
     assert "accounting" in proposal["missing_optional_modules"]
+
+
+
+def test_explicitly_empty_modules_do_not_recommend_unsubscribed_navigation() -> None:
+    proposal = analyze_role(job_title="Comptable", active_modules=[])
+    assert all(item["module"] is None for item in proposal["navigation"])
+    assert "accounting" in proposal["missing_optional_modules"]
+
+
+def test_navigation_revalidates_persisted_profile_and_revocation() -> None:
+    stale = [
+        {"key": "home", "href": "/home"},
+        {"key": "accounting", "href": "/admin", "module": None},
+        {"key": "crm", "href": "/crm", "module": "crm"},
+        {"key": "team", "href": "/employees"},
+        {"key": "unknown", "href": "/admin"},
+        {"key": "crm", "href": "/admin"},
+    ]
+    permitted = project_workspace_navigation(
+        stale, permissions=frozenset({"accounting:read", "crm:clients:read"}),
+        active_modules=frozenset({"accounting", "crm"}), language="fr",
+    )
+    assert [(row["key"], row["href"]) for row in permitted] == [
+        ("home", "/home"), ("accounting", "/accounting"), ("crm", "/crm"),
+    ]
+    revoked = project_workspace_navigation(
+        stale, permissions=frozenset({"crm:clients:read"}),
+        active_modules=frozenset({"accounting"}), language="fr",
+    )
+    assert [row["key"] for row in revoked] == ["home"]
+
+
+def test_unknown_and_malformed_layout_never_expose_routes() -> None:
+    assert project_workspace_navigation(
+        [{"key": []}, None, {"key": "not_real"}, {"key": "dashboard"}],
+        permissions=frozenset(), active_modules=frozenset(), language="en",
+    ) == []
