@@ -588,7 +588,7 @@ describe("Retail inventory rendering", () => {
       </LocaleProvider>,
     );
 
-    expect(await screen.findByText(getAppTranslations("fr").navigation.retailAi)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Ventes et commerce" })).toBeInTheDocument();
     expect(screen.getAllByText(/Superstore-utf8\.csv/).length).toBeGreaterThan(0);
     expect(screen.getByText("Paper")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
