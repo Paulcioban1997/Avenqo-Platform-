@@ -1328,10 +1328,13 @@ class _ModuleCard extends StatelessWidget {
           Text(name, style: TextStyle(color: colors.ink, fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(description, style: TextStyle(color: colors.muted, fontSize: 13, height: 1.5)),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(discoverLabel, style: const TextStyle(fontSize: 13, color: _Brand.blue, fontWeight: FontWeight.w700)),
-            children: [Text(example, style: TextStyle(color: colors.muted, fontSize: 13))],
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(discoverLabel, style: const TextStyle(fontSize: 13, color: _Brand.blue, fontWeight: FontWeight.w700)),
+              children: [Text(example, style: TextStyle(color: colors.muted, fontSize: 13))],
+            ),
           ),
         ],
       ),
