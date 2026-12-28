@@ -988,8 +988,9 @@ class GlobalIntelligenceService:
             cluster["currency"] = next(iter(currencies)) if len(currencies) == 1 else None
             if len(currencies) > 1:
                 cluster["revenue_total"] = None
-            if cluster.get("revenue_total") is not None:
-                cluster["revenue_total"] = round(cluster["revenue_total"], 2)
+            revenue_total = cluster.get("revenue_total")
+            if revenue_total is not None:
+                cluster["revenue_total"] = round(revenue_total, 2)
                 cluster["amount"] = f"{cluster['revenue_total']:,.2f} {cluster.get('currency') or ''}".strip()
             markers.append(cluster)
 

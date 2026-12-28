@@ -300,7 +300,10 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
             return dataset
 
         dataset = self._hold_mapping_conflicts(tenant, dataset)
-        payload = dict(dataset.mapping.mapping_json or {})
+        mapping = dataset.mapping
+        if mapping is None:
+            return dataset
+        payload = dict(mapping.mapping_json or {})
         if payload.get("required_confirmation"):
             return dataset
         accepted = dict(payload.get("accepted") or {})
@@ -360,7 +363,7 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
 
         # Assign a brand-new dict so SQLAlchemy JSON mutation tracking sees the
         # change reliably on both SQLite tests and PostgreSQL production.
-        dataset.mapping.mapping_json = {
+        mapping.mapping_json = {
             **payload,
             "accepted": accepted,
             "provenance": provenance,
