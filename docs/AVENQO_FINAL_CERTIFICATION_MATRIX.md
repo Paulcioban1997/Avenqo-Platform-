@@ -44,3 +44,7 @@ Les résultats historiques ci-dessus sont conservés; ils ne constituent pas la 
 | Stripe TEST / native wallets / 44-language commercial UX / all roles and Flutter | Full end-to-end certification still required | NOT_RUN |
 
 CrowdStrike remains externally deferred; all other security controls retained. No Production GO or Stripe LIVE transaction.
+
+### Final commercial presentation correction
+
+Local evidence only: TypeScript PASS; Voice 21/21 PASS; Web 982/983 on initial complete run, isolated rerun of the one Dashboard failure PASS. Catalog counts also tested for future expansion. Flutter SDK unavailable in this workspace; native test and compile evidence must come from CI. New FR/EN commercial descriptions and 44-locale names do not establish full translation certification. No new hosted evidence, no Stripe LIVE and no Production GO. Certification remains dependent on the exact final SHA and all seven real Sandbox functional validations.

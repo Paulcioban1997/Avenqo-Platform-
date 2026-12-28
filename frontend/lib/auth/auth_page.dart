@@ -715,7 +715,7 @@ class _AuthPageState extends State<AuthPage> {
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan.toUpperCase()}'),
+          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan == 'demo' ? 'BASE' : _signupPlan.toUpperCase()}'),
           Text('${_firstName.text} ${_lastName.text} · ${_email.text}'),
           const SizedBox(height: 4),
           Text(

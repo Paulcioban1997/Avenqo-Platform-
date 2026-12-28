@@ -76,3 +76,22 @@ List<String> commercialPlanBenefits(String locale, int index) {
     default: return fr ? ['Accès à l’ensemble du catalogue', 'Fonctionnalités communes de Professional', 'Utilisateurs, crédits IA et stockage détaillés dans votre offre', 'Configuration des équipes et espaces', 'Contrôle des accès par poste'] : ['Access to the entire catalog', 'Common Professional features', 'Users, AI credits and storage detailed in your offer', 'Team and workspace configuration', 'Role-based access control'];
   }
 }
+
+/// Describe the commercial module without claiming native screens or live integrations are certified.
+List<String> commercialModuleDetails(String key, String locale) {
+  final fr = locale.startsWith('fr');
+  final details = <String, List<String>>{
+    'retail': ['Ventes, commandes, stocks et reçus des sources connectées.', 'Boutique : suivre les commandes ; restaurant : surveiller les ventes.', 'Sales, orders, inventory and receipts from connected sources.', 'Shop: follow orders; restaurant: monitor sales.'],
+    'crm': ['Fiches clients, rendez-vous et disponibilités.', 'Salon : planifier les prestations ; garage : organiser les interventions.', 'Customer records, appointments and availability.', 'Salon: schedule services; garage: organize repairs.'],
+    'accounting': ['Revenus, dépenses, factures à payer et rapports.', 'Garage : suivre les charges ; cabinet : préparer les rapports.', 'Revenue, expenses, unpaid invoices and reports.', 'Garage: track expenses; office: prepare reports.'],
+    'marketing': ['Suivi des campagnes connectées et préparation de textes.', 'Restaurant : suivre une promotion ; boutique : comparer les campagnes.', 'Track connected campaigns and draft copy.', 'Restaurant: track a promotion; shop: compare campaigns.'],
+    'ocr': ['Importer, consulter et extraire les informations des documents.', 'Construction : retrouver les pièces ; commerce : traiter les justificatifs.', 'Import, view and extract information from documents.', 'Construction: find records; retailer: process receipts.'],
+    'hr': ['Dossiers employés, compétences et demandes de congés.', 'Commerce : organiser les congés ; garage : suivre les compétences.', 'Employee records, skills and leave requests.', 'Retail: organize leave; garage: track skills.'],
+    'voice': ['Accueil téléphonique après configuration et selon les droits accordés.', 'Salon : orienter les clients ; services : répondre aux appels.', 'Phone reception once configured and within granted permissions.', 'Salon: guide customers; services: answer calls.'],
+    'media': ['Préparer des textes et brouillons professionnels.', 'Boutique : décrire un produit ; restaurant : préparer une annonce.', 'Prepare professional copy and communication drafts.', 'Shop: describe a product; restaurant: prepare an announcement.'],
+    'legal': ['Analyser et comparer des documents, sans conseil juridique.', 'Cabinet : résumer un contrat ; construction : comparer des clauses.', 'Analyze and compare documents, not legal advice.', 'Office: summarize a contract; construction: compare clauses.'],
+    'trading': ['Cours crypto publics et listes de suivi, sans courtage.', 'Entreprise : suivre un marché ; analyste : comparer les variations.', 'Public crypto prices and watchlists, no brokerage.', 'Business: monitor a market; analyst: compare price movements.'],
+  };
+  final entry = details[key];
+  return entry == null ? ['', ''] : entry.sublist(fr ? 0 : 2, fr ? 2 : 4);
+}

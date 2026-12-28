@@ -1262,16 +1262,15 @@ class _ModulesSection extends StatelessWidget {
                 spacing: 20,
                 runSpacing: 20,
                 children: [
-                  for (final module in t.items)
+                  for (final module in commercialModuleKeys)
                     SizedBox(
                       width: cardWidth,
                       child: _ModuleCard(
-                        name: module.name,
-                        description: module.description,
-                        available: module.available,
+                        name: commercialModuleName(module, AvenqoLocaleScope.of(context).code),
+                        description: commercialModuleDetails(module, AvenqoLocaleScope.of(context).code)[0],
+                        example: commercialModuleDetails(module, AvenqoLocaleScope.of(context).code)[1],
+                        icon: _commercialIcon(module),
                         discoverLabel: t.discover,
-                        availableNowLabel: t.availableNow,
-                        comingSoonLabel: t.comingSoon,
                       ),
                     ),
                 ],
@@ -1284,107 +1283,56 @@ class _ModulesSection extends StatelessWidget {
   }
 }
 
+IconData _commercialIcon(String key) => switch (key) {
+  'retail' => Icons.storefront,
+  'crm' => Icons.calendar_month,
+  'accounting' => Icons.receipt_long,
+  'marketing' => Icons.campaign,
+  'ocr' => Icons.document_scanner,
+  'hr' => Icons.groups,
+  'voice' => Icons.mic,
+  'media' => Icons.edit,
+  'legal' => Icons.gavel,
+  _ => Icons.show_chart,
+};
+
 class _ModuleCard extends StatelessWidget {
   const _ModuleCard({
     required this.name,
     required this.description,
-    required this.available,
+    required this.example,
+    required this.icon,
     required this.discoverLabel,
-    required this.availableNowLabel,
-    required this.comingSoonLabel,
   });
-
   final String name;
   final String description;
-  final bool available;
+  final String example;
+  final IconData icon;
   final String discoverLabel;
-  final String availableNowLabel;
-  final String comingSoonLabel;
 
   @override
   Widget build(BuildContext context) {
     final colors = AvenqoColors.of(context);
-    final isModuleAvailable = available ||
-        name.contains('Retail') ||
-        name.contains('CRM') ||
-        name.contains('Accounting');
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isModuleAvailable ? _Brand.blue.withValues(alpha: 0.3) : colors.line,
-        ),
+        border: Border.all(color: colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  name,
-                  style: TextStyle(
-                    color: colors.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (isModuleAvailable)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    availableNowLabel,
-                    style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold),
-                  ),
-                ),
-            ],
-          ),
+          Icon(icon, color: _Brand.blue),
+          const SizedBox(height: 10),
+          Text(name, style: TextStyle(color: colors.ink, fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Text(
-            description,
-            style: TextStyle(color: colors.muted, fontSize: 13, height: 1.5),
+          Text(description, style: TextStyle(color: colors.muted, fontSize: 13, height: 1.5)),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(discoverLabel, style: const TextStyle(fontSize: 13, color: _Brand.blue, fontWeight: FontWeight.w700)),
+            children: [Text(example, style: TextStyle(color: colors.muted, fontSize: 13))],
           ),
-          const SizedBox(height: 14),
-          if (isModuleAvailable)
-            InkWell(
-              onTap: () => context.go('/pricing'),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      discoverLabel,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _Brand.blue,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward, size: 14, color: _Brand.blue),
-                ],
-              ),
-            )
-          else
-            Text(
-              comingSoonLabel,
-              style: TextStyle(
-                color: colors.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
         ],
       ),
     );
