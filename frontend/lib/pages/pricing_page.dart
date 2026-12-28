@@ -1,3 +1,5 @@
+import 'package:avenqo/widgets/commercial_billing_period.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -193,16 +195,26 @@ class _HeaderLink extends StatelessWidget {
   }
 }
 
-class _PricingContent extends StatelessWidget {
+class _PricingContent extends StatefulWidget {
   const _PricingContent({required this.livePlans, required this.loading});
 
   final List<dynamic> livePlans;
   final bool loading;
 
   @override
+  State<_PricingContent> createState() => _PricingContentState();
+}
+
+class _PricingContentState extends State<_PricingContent> {
+  bool _annual = false;
+  List<dynamic> get livePlans => widget.livePlans;
+  bool get loading => widget.loading;
+
+  @override
   Widget build(BuildContext context) {
     final t = AvenqoLocaleScope.translationsOf(context);
     final pricing = t.pricing;
+    final locale = AvenqoLocaleScope.of(context).code;
     final colors = AvenqoColors.of(context);
     return Container(
       color: colors.surface,
@@ -249,7 +261,9 @@ class _PricingContent extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 48),
+              const SizedBox(height: 24),
+              CommercialBillingPeriod(locale: locale, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
+              const SizedBox(height: 16),
               if (loading)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 16),
@@ -261,23 +275,16 @@ class _PricingContent extends StatelessWidget {
                   final cards = [
                     for (var index = 0; index < pricing.plans.length; index++)
                       _PlanCard(
-                        plan: index == 0 && pricing.plans[index].tier.toLowerCase() == 'demo'
-                            ? PricingPlan(
-                                tier: 'Base',
-                                title: pricing.plans[index].title,
-                                priceLabel: pricing.plans[index].priceLabel,
-                                creditAllowance: pricing.plans[index].creditAllowance,
-                                creditExtra: pricing.plans[index].creditExtra,
-                                items: pricing.plans[index].items,
-                                action: pricing.plans[index].action,
-                              )
-                            : pricing.plans[index],
-                        price: _livePrice(
-                          context,
-                          index,
-                          pricing.plans[index],
-                          pricing.monthlyPrice,
+                        plan: PricingPlan(
+                          tier: ['Base', 'Professional', 'Enterprise'][index],
+                          title: commercialPlanTitle(locale, index),
+                          priceLabel: '',
+                          creditAllowance: '',
+                          creditExtra: '',
+                          items: const [],
+                          action: commercialBillingLabel(locale, index == 2 ? 'quote' : 'trial'),
                         ),
+                        price: _livePrice(context, index),
                         features: _planFeatures(context, index),
                         featured: index == 1,
                         popularLabel: pricing.popular,
@@ -287,7 +294,7 @@ class _PricingContent extends StatelessWidget {
                                   'mailto:${AppConfig.publicContactEmail}',
                                 ),
                               )
-                            : () => context.go('/register'),
+                            : () => context.go('/register?plan=${index == 0 ? "base" : "professional"}&interval=${_annual ? "year" : "month"}'),
                       ),
                   ];
                   if (!wide) {
@@ -339,20 +346,11 @@ class _PricingContent extends StatelessWidget {
     );
   }
 
-  String _livePrice(
-    BuildContext context,
-    int index,
-    PricingPlan fallback,
-    String monthlyPrice,
-  ) {
-    final language = AvenqoLocaleScope.of(context).code.split('-').first;
+  String _livePrice(BuildContext context, int index) {
+    final locale = AvenqoLocaleScope.of(context).code;
     final plan = index < livePlans.length && livePlans[index] is Map ? livePlans[index] as Map : const {};
-    final monthly = plan['monthly_price_cad'] as num? ?? [39.99, 89.99, 249.99][index];
-    final yearly = plan['annual_price_cad'] as num? ?? [399.99, 899.99, 2499.99][index];
-    final fr = language == 'fr';
-    String amount(num value) => fr ? value.toStringAsFixed(2).replaceAll('.', ',') : value.toStringAsFixed(2);
-    final prefix = index == 2 ? (fr ? 'Dès ' : 'From ') : '';
-    return '$prefix${amount(monthly)} CAD / ${fr ? "mois" : "month"} • $prefix${amount(yearly)} CAD / ${fr ? "an" : "year"}';
+    final price = plan[_annual ? 'annual_price_cad' : 'monthly_price_cad'] as num?;
+    return commercialPlanPrice(locale, index, annual: _annual, amount: price);
   }
 
   List<String> _planFeatures(BuildContext context, int index) {

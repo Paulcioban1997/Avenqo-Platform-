@@ -18,7 +18,9 @@ import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
 import { useState } from "react";
 import { COMMERCIAL_MODULE_KEYS } from "@/lib/i18n/commercial-module-names";
 import { localizeModuleName, localizeModuleDescription } from "@/lib/i18n/status-labels";
-import { COMMERCIAL_PREVIEW, formatCad } from "@/lib/commercial-preview";
+import { COMMERCIAL_PREVIEW, formatBillingCad } from "@/lib/commercial-preview";
+import { CommercialBillingPeriod } from "@/components/commercial-billing-period";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
 import { PlanComparison } from "@/components/plan-comparison";
 
@@ -51,34 +53,35 @@ export function LandingPage() {
   const isEn = !locale.startsWith("fr");
   const [annual, setAnnual] = useState(false);
   const copy = commercialPlanCopy(locale);
+  const billing = commercialBillingCopy(locale);
   const usecaseEntries = [t.usecases.direction, t.usecases.finance, t.usecases.commerce, t.usecases.operations];
 
 
   const planTiers = [
     {
       tier: "Base",
-      price: formatCad(annual ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly, locale),
-      conversionNote: isEn ? "CAD before tax" : "CAD avant taxes",
-      period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
-      action: isEn ? "Choose Base" : "Choisir Base",
-      href: `/signup?plan=base&interval=${annual ? "year" : "month"}&currency=CAD`,
+      price: formatBillingCad(annual ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly, locale),
+      conversionNote: billing.beforeTax,
+      period: `/ ${annual ? billing.year : billing.month}`,
+      action: `${billing.choose} Base`,
+      href: `/signup?plan=base&interval=${annual ? "year" : "month"}&currency=CAD&lang=${encodeURIComponent(locale)}`,
       featured: false,
     },
     {
       tier: "Professional",
-      price: formatCad(annual ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly, locale),
-      conversionNote: isEn ? "CAD before tax" : "CAD avant taxes",
-      period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
-      action: isEn ? "Choose Professional" : "Choisir Professional",
-      href: `/signup?plan=professional&interval=${annual ? "year" : "month"}&currency=CAD`,
+      price: formatBillingCad(annual ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly, locale),
+      conversionNote: billing.beforeTax,
+      period: `/ ${annual ? billing.year : billing.month}`,
+      action: `${billing.choose} Professional`,
+      href: `/signup?plan=professional&interval=${annual ? "year" : "month"}&currency=CAD&lang=${encodeURIComponent(locale)}`,
       featured: true,
     },
     {
       tier: "Enterprise",
-      price: `${isEn ? "From" : "Dès"} ${formatCad(annual ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)}`,
-      conversionNote: isEn ? "CAD before tax · Quote" : "CAD avant taxes · Sur devis",
-      period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
-      action: isEn ? "Request a quote" : "Demander un devis",
+      price: `${billing.from} ${formatBillingCad(annual ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)}`,
+      conversionNote: billing.beforeTax,
+      period: `/ ${annual ? billing.year : billing.month}`,
+      action: billing.quote,
       href: "/contact",
       featured: false,
     },
@@ -210,10 +213,7 @@ export function LandingPage() {
       <section className="section pricing-section" id="tarifs">
         <div className="page-shell">
           <motion.div className="section-heading center" {...fadeUp}><span className="section-kicker">{t.pricing.kicker}</span><h2>{t.pricing.title}</h2><p>{t.pricing.subtitle}</p></motion.div>
-          <div role="group" aria-label={isEn ? "Billing period" : "Période de facturation"} style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24 }}>
-            <button className={annual ? "button" : "button button-primary"} aria-pressed={!annual} onClick={() => setAnnual(false)}>{isEn ? "Monthly" : "Mensuel"}</button>
-            <button className={annual ? "button button-primary" : "button"} aria-pressed={annual} onClick={() => setAnnual(true)}>{isEn ? "Annual" : "Annuel"}</button>
-          </div>
+          <CommercialBillingPeriod locale={locale} interval={annual ? "year" : "month"} onChange={value => setAnnual(value === "year")} />
           <div className="pricing-grid">
             {planTiers.map((meta, index) => {
               const plan = copy[index];
@@ -227,7 +227,6 @@ export function LandingPage() {
                   period={meta.period}
                   moduleCount={plan.moduleCount}
                   moduleSubtitle={plan.moduleSubtitle}
-                  alternatePrice={`${index === 2 ? (isEn ? "From " : "À partir de ") : ""}${formatCad(annual ? [COMMERCIAL_PREVIEW.base.monthly, COMMERCIAL_PREVIEW.professional.monthly, COMMERCIAL_PREVIEW.enterprise.monthly][index] : [COMMERCIAL_PREVIEW.base.annual, COMMERCIAL_PREVIEW.professional.annual, COMMERCIAL_PREVIEW.enterprise.annual][index], locale)} / ${annual ? (isEn ? "month" : "mois") : (isEn ? "year" : "an")}`}
                   items={plan.items}
                   action={meta.action}
                   href={meta.href}
@@ -277,7 +276,6 @@ function PriceCard({
   period,
   moduleCount,
   moduleSubtitle,
-  alternatePrice,
   items,
   action,
   href,
@@ -291,7 +289,6 @@ function PriceCard({
   period: string;
   moduleCount: string;
   moduleSubtitle: string;
-  alternatePrice: string;
   items: string[];
   action: string;
   href: string;
@@ -319,7 +316,6 @@ function PriceCard({
           {conversionNote}
         </div>
       )}
-      <p style={{fontWeight: 700}}>{alternatePrice}</p>
       <div style={{borderTop:"1px solid var(--border)", paddingTop:16, marginTop:12}}><strong style={{fontSize:22}}>{moduleCount}</strong><p style={{color:"var(--muted)"}}>{moduleSubtitle}</p></div>
       <ul>
         {items.map((item) => (

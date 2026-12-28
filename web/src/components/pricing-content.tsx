@@ -6,7 +6,9 @@ import { ArrowRight, Check } from "lucide-react";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { COMMERCIAL_PREVIEW, formatCad, type BillingInterval } from "@/lib/commercial-preview";
+import { COMMERCIAL_PREVIEW, formatBillingCad, type BillingInterval } from "@/lib/commercial-preview";
+import { CommercialBillingPeriod } from "@/components/commercial-billing-period";
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
 import { PlanComparison } from "@/components/plan-comparison";
 import { writeSignupIntent } from "@/lib/signup-intent";
@@ -22,6 +24,7 @@ export function PricingContent() {
   const isFr = locale.startsWith("fr");
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";
+  const billing = commercialBillingCopy(locale);
 
   const plans = useMemo(() => {
     const copy = commercialPlanCopy(locale);
@@ -33,46 +36,40 @@ export function PricingContent() {
         code: "base",
         tier: "Base",
         
-        price: formatCad(annual ? base.annual : base.monthly, locale),
-        period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        price: formatBillingCad(annual ? base.annual : base.monthly, locale),
+        period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
-        savings: annual ? (isFr ? `Économisez ${formatCad(base.savings, locale)} par année` : `Save ${formatCad(base.savings, locale)} per year`) : null,
-        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(base.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(base.monthlyEquivalent, locale)} / month`) : null,
         ...copy[0],
         href: signupHref("base", interval, locale),
-        action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
+        action: billing.trial,
         featured: false,
       },
       {
         code: "professional",
         tier: "Professional",
         
-        price: formatCad(annual ? pro.annual : pro.monthly, locale),
-        period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        price: formatBillingCad(annual ? pro.annual : pro.monthly, locale),
+        period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
-        savings: annual ? (isFr ? `Économisez ${formatCad(pro.savings, locale)} par année` : `Save ${formatCad(pro.savings, locale)} per year`) : null,
-        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(pro.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(pro.monthlyEquivalent, locale)} / month`) : null,
         ...copy[1],
         href: signupHref("professional", interval, locale),
-        action: isFr ? "Commencer mon essai gratuit" : "Start my free trial",
+        action: billing.trial,
         featured: true,
       },
       {
         code: "enterprise",
         tier: "Enterprise",
         
-        price: formatCad(annual ? ent.annual : ent.monthly, locale),
-        period: annual ? (isFr ? "/ année" : "/ year") : (isFr ? "/ mois" : "/ month"),
+        price: formatBillingCad(annual ? ent.annual : ent.monthly, locale),
+        period: `/ ${annual ? billing.year : billing.month}`,
         from: true,
-        savings: annual ? (isFr ? `Économisez ${formatCad(ent.savings, locale)} par année` : `Save ${formatCad(ent.savings, locale)} per year`) : null,
-        equivalent: annual ? (isFr ? `Équivalent à ${formatCad(ent.monthlyEquivalent, locale)} / mois` : `Equivalent to ${formatCad(ent.monthlyEquivalent, locale)} / month`) : null,
         ...copy[2],
         href: signupHref("enterprise", interval, locale),
-        action: isFr ? "Configurer mon entreprise" : "Configure my company",
+        action: billing.quote,
         featured: false,
       },
     ];
-  }, [annual, interval, isFr, locale]);
+  }, [annual, interval, locale, billing]);
 
   const faqs = isFr
     ? [
@@ -111,32 +108,22 @@ export function PricingContent() {
           <p style={{ color: "var(--muted)", marginBottom: 22 }}>
             {isFr ? "7 jours d’essai gratuit · Tarifs CAD avant taxes" : "7-day free trial · CAD prices before tax"}
           </p>
-          <div role="group" aria-label={isFr ? "Périodicité" : "Billing period"} style={{ display: "inline-flex", padding: 4, borderRadius: 999, background: "#f3f4f6", gap: 4 }}>
-            <button type="button" aria-pressed={!annual} onClick={() => setInterval("month")} style={{ border: 0, borderRadius: 999, padding: "8px 18px", fontWeight: 700, background: !annual ? "#fff" : "transparent", color: "#111827", boxShadow: !annual ? "0 1px 2px rgba(0,0,0,.08)" : "none" }}>
-              {isFr ? "Mensuel" : "Monthly"}
-            </button>
-            <button type="button" aria-pressed={annual} onClick={() => setInterval("year")} style={{ border: 0, borderRadius: 999, padding: "8px 18px", fontWeight: 700, background: annual ? "#fff" : "transparent", color: annual ? "#111827" : "#6b7280" }}>
-              {isFr ? "Annuel · Économisez" : "Yearly · Save"}
-            </button>
-          </div>
         </div>
       </section>
 
       <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell">
+          <CommercialBillingPeriod locale={locale} interval={interval} onChange={setInterval} />
           <div className="pricing-grid">
             {plans.map((plan) => (
               <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`}>
                 <span>{plan.tier}</span>
                 <h3 style={plan.featured ? { color: "#7dd3fc" } : undefined}>{plan.title}</h3>
-                {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{isFr ? "À partir de" : "From"}</div>}
+                {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{billing.from}</div>}
                 <div style={{ margin: "8px 0 4px" }}>
                   <span style={{ fontSize: 36, fontWeight: 800 }}>{plan.price}</span>
                   <span style={{ fontSize: 14, marginLeft: 6, opacity: 0.75 }}>{plan.period}</span>
                 </div>
-                {plan.savings && <div style={{ fontSize: 14, fontWeight: 700, color: plan.featured ? "#60a5fa" : "#075fc6", marginBottom: 4 }}>{plan.savings}</div>}
-                {plan.equivalent && <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 8 }}>{plan.equivalent}</div>}
-                <p style={{fontWeight:700}}>{plan.from ? (isFr ? "À partir de " : "From ") : ""}{formatCad(interval === "year" ? COMMERCIAL_PREVIEW[plan.code as "base" | "professional" | "enterprise"].monthly : COMMERCIAL_PREVIEW[plan.code as "base" | "professional" | "enterprise"].annual, locale)} / {interval === "year" ? (isFr ? "mois" : "month") : (isFr ? "an" : "year")}</p>
                 <div style={{borderTop:"1px solid var(--border)", paddingTop:16, marginTop:12}}><strong style={{fontSize:22}}>{plan.moduleCount}</strong><p style={{color:"var(--muted)"}}>{plan.moduleSubtitle}</p></div>
                 <ul>
                   {plan.items.map((item) => (

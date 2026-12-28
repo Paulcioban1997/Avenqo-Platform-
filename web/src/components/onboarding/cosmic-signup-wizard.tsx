@@ -1,5 +1,6 @@
 "use client";
 
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan-copy";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -192,39 +193,6 @@ const DATA_SOURCE_CHOICES = [
   { id: "later", labelFr: "Terminer cette étape plus tard", labelEn: "Complete this step later" },
 ];
 
-const PLAN_META: Record<string, { usersFr: string; usersEn: string; modulesFr: string; modulesEn: string; creditsFr: string; creditsEn: string; trialCreditsFr: string; trialCreditsEn: string }> = {
-  base: {
-    usersFr: "1 à 3 utilisateurs inclus",
-    usersEn: "1 to 3 users included",
-    modulesFr: "Jusqu'à 2 modules métier",
-    modulesEn: "Up to 2 business modules",
-    creditsFr: "6 500 crédits IA / mois",
-    creditsEn: "6,500 AI credits / month",
-    trialCreditsFr: "Essai : 1 500 crédits IA (proposé)",
-    trialCreditsEn: "Trial: 1,500 AI credits (proposed)",
-  },
-  professional: {
-    usersFr: "1 à 10 utilisateurs inclus",
-    usersEn: "1 to 10 users included",
-    modulesFr: "Jusqu'à 5 modules métier",
-    modulesEn: "Up to 5 business modules",
-    creditsFr: "25 000 crédits IA / mois",
-    creditsEn: "25,000 AI credits / month",
-    trialCreditsFr: "Essai : 5 000 crédits IA (proposé)",
-    trialCreditsEn: "Trial: 5,000 AI credits (proposed)",
-  },
-  enterprise: {
-    usersFr: "Utilisateurs selon contrat",
-    usersEn: "Users per contract",
-    modulesFr: "Accès à tous les modules disponibles",
-    modulesEn: "Access to all available modules",
-    creditsFr: "Crédits IA détaillés dans l’offre",
-    creditsEn: "AI credits detailed in the offer",
-    trialCreditsFr: "Activation accompagnée",
-    trialCreditsEn: "Guided activation",
-  },
-};
-
 function passwordScore(pw: string): number {
   let s = 0;
   if (pw.length >= 10) s += 1;
@@ -282,6 +250,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 
 export function CosmicSignupWizard() {
   const { locale, setLocale } = useLocale();
+  const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
   const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
   const customCopy = customSectorSignupCopy(locale);
@@ -1532,14 +1501,14 @@ export function CosmicSignupWizard() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-extrabold">{t("6. Choix de l'abonnement", "6. Choose your plan")}</h2>
-                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group">
+                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group" aria-label={billingCopy.period} dir="ltr">
                   <button
                     type="button"
                     aria-pressed={draft.interval === "month"}
                     onClick={() => update("interval", "month")}
                     className={`rounded-full px-3.5 py-1.5 ${draft.interval === "month" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
                   >
-                    {t("Mensuel", "Monthly")}
+                    {billingCopy.monthly}
                   </button>
                   <button
                     type="button"
@@ -1547,7 +1516,7 @@ export function CosmicSignupWizard() {
                     onClick={() => update("interval", "year")}
                     className={`rounded-full px-3.5 py-1.5 ${draft.interval === "year" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
                   >
-                    {t("Annuel", "Annual")}
+                    {billingCopy.annual}
                   </button>
                 </div>
               </div>
@@ -1555,7 +1524,6 @@ export function CosmicSignupWizard() {
               <div className="grid gap-4 md:grid-cols-3">
                 {plans.map((plan) => {
                   const selected = draft.planCode === plan.code;
-                  const meta = PLAN_META[plan.code] ?? PLAN_META.base;
                   const price = draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad;
                   return (
                     <button
@@ -1576,16 +1544,16 @@ export function CosmicSignupWizard() {
                         {selected && <CheckCircle2 size={18} className="text-cyan-400" />}
                       </div>
                       <p className="mt-3 text-2xl font-extrabold tabular-nums">
-                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{t("Dès", "From")}</span>}
-                        {price != null ? `${price.toLocaleString(isFr ? "fr-CA" : "en-CA")} $` : t("Sur devis", "Custom")}
+                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{billingCopy.from}</span>}
+                        {price != null ? `${price.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $` : billingCopy.quote}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        CAD / {draft.interval === "year" ? t("année", "year") : t("mois", "month")}
+                        CAD / {draft.interval === "year" ? billingCopy.year : billingCopy.month}
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.usersFr, meta.usersEn)}</li>
+                        {plan.code !== "enterprise" && <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialPlanCopy(locale)[plan.code === "professional" ? 1 : 0].items[0]}</li>}
                         <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialModuleCount(locale, plan.module_limit, plan.modules.filter(m => m.selectable).length)}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.creditsFr, meta.creditsEn)}</li>
+                        {plan.code !== "enterprise" && <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialPlanCopy(locale)[plan.code === "professional" ? 1 : 0].items[1]}</li>}
                         {commercialPlanCopy(locale)[plan.code === "enterprise" ? 2 : plan.code === "professional" ? 1 : 0].items.slice(plan.code === "enterprise" ? 0 : 2).map(item => <li key={item} className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{item}</li>)}
                       </ul>
                     </button>

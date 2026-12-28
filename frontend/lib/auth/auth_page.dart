@@ -1,3 +1,4 @@
+import 'package:avenqo/widgets/commercial_billing_period.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:avenqo/agents/agent_registry.dart';
@@ -29,6 +30,8 @@ class AuthPage extends StatefulWidget {
     required this.mode,
     this.initialToken,
     this.initialEmail,
+    this.initialPlan,
+    this.initialInterval,
     this.emailDeliveryUnavailable = false,
   });
 
@@ -36,6 +39,8 @@ class AuthPage extends StatefulWidget {
   final AuthMode mode;
   final String? initialToken;
   final String? initialEmail;
+  final String? initialPlan;
+  final String? initialInterval;
   final bool emailDeliveryUnavailable;
 
   @override
@@ -65,6 +70,7 @@ class _AuthPageState extends State<AuthPage> {
   String? _signupSubsectorCode;
   String get _localeCode => AvenqoLocaleScope.of(context).code;
   String _signupPlan = 'demo';
+  bool _annual = false;
   String _billingCurrency = 'CAD';
   final _signupModules = <String>{};
   String? _message;
@@ -76,6 +82,8 @@ class _AuthPageState extends State<AuthPage> {
     super.initState();
     _token.text = widget.initialToken ?? '';
     _email.text = widget.initialEmail ?? '';
+    if (widget.initialPlan == 'professional' || widget.initialPlan == 'enterprise') _signupPlan = widget.initialPlan!;
+    _annual = widget.initialInterval == 'year';
   }
 
   @override
@@ -206,6 +214,7 @@ class _AuthPageState extends State<AuthPage> {
         'industry': _signupSectorCode == 'custom' ? _customSectorName.text.trim() : companySectorLabel(_signupSectorCode, _localeCode),
         if (_signupSectorCode == 'custom') 'business_description': _businessDescription.text.trim(),
         'plan_code': _signupPlan,
+        'billing_cycle': _annual ? 'annual' : 'monthly',
         'selected_modules': _signupModules.toList(),
       };
 
@@ -675,6 +684,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Widget _signupPlans(PricingStrings pricing) => Column(
         children: [
+          CommercialBillingPeriod(locale: _localeCode, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
           for (var index = 0; index < pricing.plans.length; index++)
             Card(
               color: _signupPlan == _planCode(index)
@@ -694,7 +704,7 @@ class _AuthPageState extends State<AuthPage> {
                   index == 0 ? 'Base' : pricing.plans[index].tier,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text('${commercialPlanPrice(_localeCode, index)}\n${commercialPlanModuleCount(_localeCode, index)}'),
+                subtitle: Text('${commercialPlanPrice(_localeCode, index, annual: _annual)}\n${commercialPlanModuleCount(_localeCode, index)}'),
 
               ),
             ),

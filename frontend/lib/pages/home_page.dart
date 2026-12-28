@@ -1,3 +1,5 @@
+import 'package:avenqo/widgets/commercial_billing_period.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/core/app_config.dart';
 import 'package:flutter/material.dart';
@@ -1737,12 +1739,19 @@ class _WhySection extends StatelessWidget {
   }
 }
 
-class _PricingSection extends StatelessWidget {
+class _PricingSection extends StatefulWidget {
   const _PricingSection();
+  @override
+  State<_PricingSection> createState() => _PricingSectionState();
+}
+
+class _PricingSectionState extends State<_PricingSection> {
+  bool _annual = false;
 
   @override
   Widget build(BuildContext context) {
     final t = AvenqoLocaleScope.translationsOf(context).pricing;
+    final locale = AvenqoLocaleScope.of(context).code;
     return _Section(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1752,7 +1761,9 @@ class _PricingSection extends StatelessWidget {
             title: t.title,
             subtitle: t.subtitle,
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
+          CommercialBillingPeriod(locale: locale, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
+          const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth > 900;
@@ -1760,15 +1771,15 @@ class _PricingSection extends StatelessWidget {
                 for (var i = 0; i < t.plans.length; i++)
                   _PricingCard(
                     tier: i == 0 ? "Base" : t.plans[i].tier,
-                    title: t.plans[i].title,
-                    priceLabel: commercialPlanPrice(AvenqoLocaleScope.of(context).code, i),
+                    title: commercialPlanTitle(locale, i),
+                    priceLabel: commercialPlanPrice(locale, i, annual: _annual),
                     creditAllowance: commercialPlanModuleCount(AvenqoLocaleScope.of(context).code, i),
                     creditExtra: "",
                     items: commercialPlanBenefits(AvenqoLocaleScope.of(context).code, i),
-                    action: t.plans[i].action,
+                    action: commercialBillingLabel(locale, i == 2 ? "quote" : "trial"),
                     onAction:
                         i != 2
-                        ? () => context.go('/register')
+                        ? () => context.go('/register?plan=${i == 0 ? "base" : "professional"}&interval=${_annual ? "year" : "month"}')
                         : _contactByEmail,
                     featured: i == 1,
                     popularLabel: t.popular,

@@ -1,3 +1,6 @@
+import 'package:intl/intl.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
+
 // Commercial names synchronized with web/src/lib/i18n/commercial-module-names.ts.
 const commercialModuleKeys = <String>['retail', 'crm', 'accounting', 'marketing', 'ocr', 'hr', 'voice', 'media', 'legal', 'trading'];
 const _names = <String, String>{
@@ -51,30 +54,40 @@ String commercialModuleName(String key, String locale) {
   return (_names[language] ?? _names['en']!).split('|')[index];
 }
 
-/// Public plan copy for both native commercial surfaces and signup.
+String _formatCommercialNumber(String locale, num n, {bool price = false}) {
+  final code = locale.startsWith('fr') ? 'fr_CA' : locale.replaceAll('-', '_');
+  try {
+    return price ? NumberFormat.decimalPatternDigits(locale: code, decimalDigits: 2).format(n) : NumberFormat.decimalPattern(code).format(n);
+  } catch (_) {
+    return price ? n.toStringAsFixed(2) : n.toString();
+  }
+}
+
 String commercialPlanModuleCount(String locale, int index, {int? catalogSize}) {
   final total = catalogSize ?? commercialModuleKeys.length;
   final cap = index == 2 ? total : (index == 0 ? 2 : 5);
   final count = cap > total ? total : cap;
-  return locale.startsWith('fr') ? '$count modules sur $total' : '$count of $total modules';
+  return commercialBillingLabel(locale, 'modules').replaceAll('{n}', _formatCommercialNumber(locale, count)).replaceAll('{total}', _formatCommercialNumber(locale, total));
 }
 
-String commercialPlanPrice(String locale, int index) {
-  final fr = locale.startsWith('fr');
-  final monthly = [39.99, 89.99, 249.99][index];
-  final annually = [399.99, 899.99, 2499.99][index];
-  String amount(double value) => fr ? value.toStringAsFixed(2).replaceAll('.', ',') : value.toStringAsFixed(2);
-  final prefix = index == 2 ? (fr ? 'Dès ' : 'From ') : '';
-  return '$prefix${amount(monthly)} CAD / ${fr ? "mois" : "month"} • $prefix${amount(annually)} CAD / ${fr ? "an" : "year"}';
+String commercialPlanPrice(String locale, int index, {bool annual = false, num? amount}) {
+  final price = amount ?? (annual ? [399.99, 899.99, 2499.99][index] : [39.99, 89.99, 249.99][index]);
+  final prefix = index == 2 ? '${commercialBillingLabel(locale, 'from')} ' : '';
+  return '$prefix${_formatCommercialNumber(locale, price, price: true)} CAD / ${commercialBillingLabel(locale, annual ? 'year' : 'month')}';
 }
+
+String commercialPlanTitle(String locale, int index) => commercialBillingLabel(locale, ['baseTitle', 'proTitle', 'enterpriseTitle'][index]);
 
 List<String> commercialPlanBenefits(String locale, int index) {
   final fr = locale.startsWith('fr');
-  switch (index) {
-    case 0: return fr ? ['3 utilisateurs inclus', '6 500 crédits IA par mois', '500 Go de stockage', 'Tableau de bord personnalisé', 'Espace adapté à votre activité', 'Assistant intelligent', 'Rapports et exports selon les modules choisis', 'Protection des données'] : ['3 users included', '6,500 AI credits per month', '500 GB storage', 'Personalized dashboard', 'Workspace tailored to your business', 'Intelligent assistant', 'Reports and exports by selected module', 'Data protection'];
-    case 1: return fr ? ['10 utilisateurs inclus', '25 000 crédits IA par mois', '2 To de stockage', 'Fonctionnalités communes de Base', 'Espaces adaptés aux postes', 'Gestion des équipes et permissions', 'Collaboration', 'Analyses et rapports selon les modules'] : ['10 users included', '25,000 AI credits per month', '2 TB storage', 'Common Base features', 'Role-specific workspaces', 'Team and access management', 'Collaboration', 'Reports by selected module'];
-    default: return fr ? ['Accès à l’ensemble du catalogue', 'Fonctionnalités communes de Professional', 'Utilisateurs, crédits IA et stockage détaillés dans votre offre', 'Configuration des équipes et espaces', 'Contrôle des accès par poste'] : ['Access to the entire catalog', 'Common Professional features', 'Users, AI credits and storage detailed in your offer', 'Team and workspace configuration', 'Role-based access control'];
-  }
+  final benefits = commercialLocalizedBenefits(locale, index);
+  if (index == 2) return [commercialBillingLabel(locale, 'allSubtitle'), ...benefits];
+  return [
+    commercialBillingLabel(locale, 'seats').replaceAll('{n}', _formatCommercialNumber(locale, index == 0 ? 3 : 10)),
+    commercialBillingLabel(locale, 'credits').replaceAll('{n}', _formatCommercialNumber(locale, index == 0 ? 6500 : 25000)),
+    commercialBillingLabel(locale, 'storage').replaceAll('{n}', index == 0 ? (fr ? '500 Go' : '500 GB') : (fr ? '2 To' : '2 TB')),
+    ...benefits,
+  ];
 }
 
 /// Describe the commercial module without claiming native screens or live integrations are certified.

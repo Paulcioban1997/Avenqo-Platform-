@@ -61,6 +61,13 @@ export function formatCad(amount: number, locale: string): string {
   }).format(amount);
 }
 
+/** Commercial card price, with the active locale and explicit CAD currency. */
+export function formatBillingCad(amount: number, locale: string): string {
+  return new Intl.NumberFormat(locale === "fr" ? "fr-CA" : locale, {
+    style: "currency", currency: "CAD", currencyDisplay: "code",
+  }).format(amount);
+}
+
 /** Formats exact server byte counts into commercial units (Mo/Go/To in FR, MB/GB/TB in EN). */
 export function formatCommercialStorageBytes(bytes: number, locale: string): string {
   const isFr = locale.startsWith("fr");

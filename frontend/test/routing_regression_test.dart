@@ -8,6 +8,7 @@ import 'package:avenqo/app/app_theme.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
 import 'package:avenqo/agents/commercial_catalog.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/auth/auth_page.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -240,16 +241,25 @@ void main() {
         tester.element(find.byType(PricingPage)),
       ).pricing;
       expect(find.text(pricing.title), findsOneWidget);
-      for (final plan in pricing.plans) {
-        expect(find.text(plan.title), findsOneWidget);
-        expect(find.text(plan.action), findsWidgets);
+      final code = AvenqoLocaleScope.of(tester.element(find.byType(PricingPage))).code;
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanTitle(code, i)), findsOneWidget);
+        expect(find.text(commercialBillingLabel(code, i == 2 ? 'quote' : 'trial')), findsWidgets);
+        expect(find.text(commercialPlanPrice(code, i)), findsOneWidget);
+        expect(find.text(commercialPlanPrice(code, i, annual: true)), findsNothing);
+      }
+      await tester.ensureVisible(find.byKey(const ValueKey('billing-year')));
+      await tester.tap(find.byKey(const ValueKey('billing-year')));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanPrice(code, i, annual: true)), findsOneWidget);
+        expect(find.text(commercialPlanPrice(code, i)), findsNothing);
       }
       expect(find.byType(ThemeToggleButton), findsOneWidget);
       expect(find.byType(LanguageSelector), findsOneWidget);
       expect(find.text('Plans Avenqo'), findsNothing);
       expect(find.text('info@avenqo.ca'), findsOneWidget);
       expect(find.text('bonjour@avenqo.ca'), findsNothing);
-      final code = AvenqoLocaleScope.of(tester.element(find.byType(PricingPage))).code;
       for (var i = 0; i < 3; i++) {
         expect(find.text(commercialPlanModuleCount(code, i)), findsOneWidget);
       }
