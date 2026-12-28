@@ -1,0 +1,35 @@
+name: AVENQO Master hosted 44 locale certification
+on:
+  push:
+    branches: [certification/master-hosted-locales-2ef90d9]
+permissions:
+  contents: read
+jobs:
+  hosted-locales:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact deployed candidate application
+        run: git diff --exit-code 2ef90d961b798e8d3ec717ecc646d72a9a849b60 HEAD -- . ':!.github/workflows/master-hosted-locale-certification.yml' ':!web/scripts/master-hosted-locale-certification.mjs'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check every hosted locale with Chromium
+        run: node scripts/master-hosted-locale-certification.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: avenqo-master-hosted-44-locales-2ef90d9
+          path: web/master-hosted-evidence
+          retention-days: 14
