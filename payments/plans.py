@@ -286,6 +286,8 @@ def platform_catalog_view() -> dict[str, Any]:
     codes à 25 000 crédits, est un complément et ne remplace pas l'inclusion.
     """
 
+    from payments.master_catalog import master_catalog_view
+
     canonical_codes = {pack.code for pack in AI_CREDIT_PACKS}
     canonical_by_identity = {id(pack): pack.code for pack in AI_CREDIT_PACKS}
     return {
@@ -293,6 +295,7 @@ def platform_catalog_view() -> dict[str, Any]:
         "currency": "CAD",
         "read_only": True,
         "business_access": False,
+        "master_candidate": master_catalog_view(),
         "plans": [
             {
                 "code": plan.code.value,
