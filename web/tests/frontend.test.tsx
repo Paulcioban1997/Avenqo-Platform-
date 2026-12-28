@@ -554,7 +554,9 @@ describe("Retail inventory rendering", () => {
     expect(screen.queryByText(/product_growth|product_revenue_changed|Review the next purchase order/)).not.toBeInTheDocument();
   });
 
-  it("still renders Retail when inventory fails after status succeeds", async () => {
+  it("still renders Sales & Commerce when inventory fails after status succeeds", async () => {
+    window.localStorage.setItem("avenqo-locale", "fr");
+    let inventoryRequests = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/auth/me")) return Response.json({ user: { id: "test-user" }, company: { id: "test-tenant", name: "Test tenant", subscription_plan: "base" } });
@@ -573,7 +575,10 @@ describe("Retail inventory rendering", () => {
           source_context: { state: "READY", selection: "dataset", name: "Superstore-utf8.csv", provider: "dataset", dataset_id: "ds-1" },
         });
       }
-      if (url.includes("/retail/inventory?")) return new Response("unavailable", { status: 503 });
+      if (url.includes("/retail/inventory?")) {
+        inventoryRequests += 1;
+        return new Response("unavailable", { status: 503 });
+      }
       if (url.endsWith("/retail/products?limit=100")) return Response.json({ products: [{ id: "p1", source_record_id: "p1", provider: "dataset", product_name: "Paper", sku: "PAP-1", product_category: "Office", unit_price: 12, stock_quantity: 4, stock_status: "instock" }] });
       if (url.endsWith("/retail/orders?limit=100")) return Response.json({ orders: [] });
       if (url.endsWith("/retail/customers?limit=100")) return Response.json({ customers: [] });
@@ -588,9 +593,10 @@ describe("Retail inventory rendering", () => {
       </LocaleProvider>,
     );
 
-    expect(await screen.findByText(getAppTranslations("fr").navigation.retailAi)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Ventes et commerce" })).toBeInTheDocument();
+    expect(await screen.findByText("Paper")).toBeInTheDocument();
+    expect(inventoryRequests).toBeGreaterThan(0);
     expect(screen.getAllByText(/Superstore-utf8\.csv/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Paper")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
