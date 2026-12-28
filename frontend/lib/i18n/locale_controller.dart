@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:avenqo/core/token_store.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/i18n/locale_info.dart';
 import 'package:avenqo/i18n/translations.dart';
 
@@ -166,6 +167,9 @@ class LocaleController extends ChangeNotifier {
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
       );
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      // Reuse the commercial module name in every workspace and navigation.
+      final agents = decoded['agents'] as Map<String, dynamic>;
+      agents['retailName'] = commercialModuleName('retail', code);
       final translations = Translations.fromJson(decoded);
       _cache[code] = translations;
       return translations;

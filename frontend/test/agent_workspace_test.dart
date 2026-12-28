@@ -179,7 +179,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Retail Intelligence'), findsOneWidget);
+    expect(find.text('Sales & Commerce'), findsOneWidget);
     expect(find.text('Available now'), findsNWidgets(3));
     expect(find.text('Coming soon'), findsNWidgets(8));
     expect(find.text('Discover'), findsNWidgets(3));
@@ -224,7 +224,7 @@ void main() {
     expect(find.text('Agent Catalog'), findsOneWidget);
     expect(find.text('Available agents'), findsOneWidget);
     expect(find.text('Coming Soon agents'), findsOneWidget);
-    expect(find.text('Retail Intelligence'), findsOneWidget);
+    expect(find.text('Sales & Commerce'), findsOneWidget);
     expect(find.text('Discover'), findsNWidgets(3));
     await tester.tap(find.text('Discover').first);
     expect(opened?.id, 'retail');

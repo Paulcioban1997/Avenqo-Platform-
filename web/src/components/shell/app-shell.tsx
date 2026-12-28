@@ -39,6 +39,7 @@ import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-the
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text, officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -245,6 +246,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/home", label: globalV3Text(locale, "Accueil", "Home"), icon: Home },
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
     { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read", "retail:read"] },
+    { href: "/retail", label: localizeModuleName("retail", locale), icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
     { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
     { href: "/accounting", label: globalV3Text(locale, "Comptabilité", "Accounting"), icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
   ];
@@ -659,7 +661,7 @@ function AppShellContent({ children }: AppShellProps) {
           />
         )}
         {allows(["data:read", "retail:read"]) ? (
-          <BottomNavLink href="/enterprise-intelligence" active={pathname.startsWith("/enterprise-intelligence") || pathname.startsWith("/retail")} icon={<Gem size={18} />} label={officialSpaceLabel(locale, "enterprise")} />
+          <BottomNavLink href="/enterprise-intelligence" active={pathname.startsWith("/enterprise-intelligence")} icon={<Gem size={18} />} label={officialSpaceLabel(locale, "enterprise")} />
         ) : null}
         {allows(["data:read"]) ? (
           <BottomNavLink href="/documents-storage" active={pathname.startsWith("/documents-storage") || pathname.startsWith("/data")} icon={<Database size={18} />} label={globalV3Text(locale, "Documents", "Documents")} />

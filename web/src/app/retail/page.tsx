@@ -1,5 +1,6 @@
-import { redirect } from "next/navigation";
+import { AppShell } from "@/components/shell/app-shell";
+import { RetailWorkspace } from "@/components/retail/retail-workspace";
 
 export default function RetailPage() {
-  redirect("/enterprise-intelligence?tab=overview");
+  return <AppShell><RetailWorkspace /></AppShell>;
 }

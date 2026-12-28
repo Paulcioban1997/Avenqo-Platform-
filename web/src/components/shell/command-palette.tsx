@@ -30,6 +30,7 @@ import {
   Gem,
 } from "lucide-react";
 import type { AppTranslations } from "@/lib/i18n/app-dictionary";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
 import { useIntelligenceMode } from "@/lib/intelligence-mode-context";
@@ -241,6 +242,15 @@ export function CommandPalette({
           router.push("/enterprise-intelligence");
           onClose();
         },
+      },
+      {
+        id: "page-retail",
+        moduleKey: "retail",
+        permissions: ["retail:read"],
+        title: localizeModuleName("retail", locale),
+        group: t.commandPalette.pagesGroup,
+        icon: <ShoppingBag className="w-4 h-4 text-cyan-400" />,
+        onSelect: () => { router.push("/retail"); onClose(); },
       },
       {
         id: "page-crm",

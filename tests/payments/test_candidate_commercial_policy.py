@@ -38,3 +38,17 @@ def test_scale_and_voice_margins_use_documented_assumptions():
 def test_base_plus_addons_recommends_professional_without_changing_plan():
     assert recommend_upgrade("base", {"extra_module": 3}) == "professional"
     assert recommend_upgrade("base", {"extra_user": 1}) is None
+
+
+
+def test_new_capacity_targets_are_not_activated_before_economic_certification():
+    from payments.commercial_margin import CAPACITY_TARGETS, MINIMUM_TARGET_MARGIN, capacity_target_margin
+
+    assert [CAPACITY_TARGETS[plan][0] for plan in ("base", "professional", "enterprise")] == [10, 50, 200]
+    for code, (_, credits, storage, _) in CAPACITY_TARGETS.items():
+        plan = get_plan(code)
+        assert plan.monthly_price_cad is not None and plan.annual_price_cad is not None
+        assert capacity_target_margin(Decimal(str(plan.annual_price_cad)), credits, storage, interval="year") < MINIMUM_TARGET_MARGIN
+    # Contract and historical rights stay intact until the certification gate.
+    assert get_plan("enterprise").requires_sales_contact is True
+    assert get_plan("enterprise").max_users is None

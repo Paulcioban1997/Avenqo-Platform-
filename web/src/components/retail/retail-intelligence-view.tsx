@@ -27,6 +27,7 @@ import { AvenqoCard, StatusBadge } from "@/components/ui/avenqo-card";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { EmptyState } from "@/components/ui/status-states";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
@@ -544,7 +545,7 @@ export function RetailIntelligenceView({
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-[#F4F7FB]">
-              {t.navigation.retailAi}
+              {localizeModuleName("retail", locale)}
             </h1>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
               {t.retail.overview}

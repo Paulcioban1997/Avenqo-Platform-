@@ -154,6 +154,16 @@ void main() {
     },
   );
 
+  test('retail workspace uses the commercial module name in all 44 locales', () async {
+    final locale = await _readyController();
+    expect(locale.availableLocales, hasLength(44));
+    for (final info in locale.availableLocales) {
+      await locale.setLocale(info.code);
+      expect(locale.translations!.agents.value('retailName'),
+          commercialModuleName('retail', info.code));
+    }
+  });
+
   test('document storage and import limits stay distinct across locales', () async {
     final locale = await _readyController();
     expect(locale.availableLocales, hasLength(44));
