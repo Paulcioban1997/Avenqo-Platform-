@@ -1,0 +1,96 @@
+name: AVENQO Master isolated load certification
+on:
+  push:
+    branches: [certification/master-load-f7749c8]
+permissions:
+  contents: read
+jobs:
+  isolated-replica:
+    name: Isolated PostgreSQL and 1-100 authenticated clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ENVIRONMENT: test
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f7749c85b7751c89db8b597431d565b1c68c15b1
+          persist-credentials: false
+      - name: Verify exact application candidate
+        run: test "$(git rev-parse HEAD)" = "f7749c85b7751c89db8b597431d565b1c68c15b1"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend requirements
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libjpeg-dev libfreetype6-dev
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+      - name: Execute isolated replica with synchronized client waves
+        run: |
+          python - <<'PY'
+          import sys
+          import threading
+          from concurrent.futures import ThreadPoolExecutor
+          from loadtest.isolated import run_replica as replica
+
+          baseline = replica._palier
+          def certified_palier(base, tenants, companies, hold_s, pid):
+              result = baseline(base, tenants, companies, hold_s, pid)
+              subset = tenants[:companies]
+              tokens = [replica._login(base, tenant["email"]) for tenant in subset]
+              gate = threading.Barrier(companies, timeout=30)
+              def request(index):
+                  gate.wait()
+                  return replica._http(base, "GET", "/api/v1/auth/me", tokens[index], timeout=30)
+              with ThreadPoolExecutor(max_workers=companies) as executor:
+                  rows = list(executor.map(request, range(companies)))
+              successful = sum(status == 200 for status, _, _ in rows)
+              result["synchronized_auth_wave"] = {
+                  "clients": companies,
+                  "successful_http_200": successful,
+                  "all_authenticated": all(tokens),
+                  **replica._percentiles([elapsed for _, _, elapsed in rows]),
+              }
+              result["pass"] = bool(result["pass"] and successful == companies and all(tokens))
+              return result
+
+          replica._palier = certified_palier
+          sys.argv = ["run_replica.py", "--companies", "100", "--paliers", "1,5,10,25,50,75,100", "--hold", "5"]
+          code = replica.main()
+          raise SystemExit(code)
+          PY
+      - name: Verify measured evidence and constrained runtime role
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          evidence = json.loads(Path("docs/mt-250-isolated-capacity.json").read_text())
+          assert evidence["loopback"] and not evidence["paid_providers"]
+          assert not evidence["sandbox_modified"] and not evidence["production_modified"]
+          role = evidence["app_role"]
+          assert role["app_constrained"] and role["app_can_login"]
+          assert not role["app_superuser"] and not role["app_bypassrls"] and not role["app_is_table_owner"]
+          assert [tier["companies"] for tier in evidence["paliers"]] == [1,5,10,25,50,75,100]
+          for tier in evidence["paliers"]:
+              wave = tier["synchronized_auth_wave"]
+              assert tier["pass"] and wave["successful_http_200"] == wave["clients"], tier
+          assert evidence["recommendation"]["isolation_demonstrated"]
+          assert all(tier["pass"] for tier in evidence["central"]), evidence["central"]
+          print(json.dumps({"candidate":"f7749c85b7751c89db8b597431d565b1c68c15b1","paliers":evidence["paliers"],"app_role":role,"functional":evidence["functional"],"central":evidence["central"]}, indent=2))
+          PY
+      - name: Preserve measured evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: avenqo-master-isolated-load-f7749c8
+          path: |
+            docs/mt-250-isolated-capacity.json
+            docs/mt-250-isolated-capacity.md
+            loadtest/isolated/api.log
+          if-no-files-found: warn
+          retention-days: 14
