@@ -16,6 +16,7 @@ class PlanResponse(BaseModel):
     monthly_price: float | int | None = None
     currency: str = "CAD"
     module_limit: int | None = None
+    max_users: int | None = None
     modules: list[dict[str, str | bool]] = Field(default_factory=list)
 
 

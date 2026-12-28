@@ -45,7 +45,7 @@ def test_disabled_options_stay_unpurchasable():
     assert ADDONS_BY_CODE["extra_connection"].purchase_enabled is False
     assert ADDONS_BY_CODE["support_premium"].purchase_enabled is False
     assert ADDONS_BY_CODE["extra_user"].purchase_enabled is False
-    assert ADDONS_BY_CODE["extra_user"].unavailable_reason == "absolute_plan_seat_cap"
+    assert ADDONS_BY_CODE["extra_user"].unavailable_reason == "users_included_unlimited"
     assert recommend_upgrade("base", {"extra_module": 3}) == "professional"
 
 

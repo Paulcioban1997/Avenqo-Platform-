@@ -44,7 +44,7 @@ def test_base_plus_addons_recommends_professional_without_changing_plan():
 def test_new_capacity_targets_are_not_activated_before_economic_certification():
     from payments.commercial_margin import CAPACITY_TARGETS, MINIMUM_TARGET_MARGIN, capacity_target_margin
 
-    assert [CAPACITY_TARGETS[plan][0] for plan in ("base", "professional", "enterprise")] == [10, 50, 200]
+    assert [CAPACITY_TARGETS[plan][0] for plan in ("base", "professional", "enterprise")] == [None, None, None]
     for code, (_, credits, storage, _) in CAPACITY_TARGETS.items():
         plan = get_plan(code)
         assert plan.monthly_price_cad is not None and plan.annual_price_cad is not None

@@ -30,8 +30,8 @@ class CandidatePlan:
 
 
 CANDIDATE_PLANS: tuple[CandidatePlan, ...] = (
-    CandidatePlan("base", Decimal("39.99"), Decimal("399.99"), 2, 6_500, 10, 3, 1, 2, 250, "standard"),
-    CandidatePlan("professional", Decimal("89.99"), Decimal("899.99"), 5, 25_000, 50, 10, 3, 5, 250, "priority"),
+    CandidatePlan("base", Decimal("39.99"), Decimal("399.99"), 2, 6_500, 10, None, 1, 2, 250, "standard"),
+    CandidatePlan("professional", Decimal("89.99"), Decimal("899.99"), 5, 25_000, 50, None, 3, 5, 250, "priority"),
     CandidatePlan("enterprise", Decimal("249.99"), Decimal("2499.99"), None, None, None, None, None, None, 250, "contract"),
 )
 
@@ -44,7 +44,6 @@ CANDIDATE_PACKS_CAD = {
 CANDIDATE_VOICE_MINUTES = {"base": 30, "professional": 90}
 CANDIDATE_STORAGE_REQUIRES_OBJECT_STORE = True
 CANDIDATE_ADDONS_CAD = {
-    "extra_user_month": Decimal("9.99"),
     "extra_module_month": Decimal("14.99"),
     "extra_storage_10_gib_month": Decimal("9.99"),
     "extra_connector_month": Decimal("9.99"),

@@ -59,6 +59,10 @@ class PlanLimitsService:
             select(EnterpriseOverride).where(EnterpriseOverride.company_id == company_id)
         )
         for key, value in ((override.quota_overrides or {}) if override else {}).items():
+            # All public plans include individual employee accounts without a commercial cap.
+            # Explicit bespoke legacy contracts remain separate from the six public offers.
+            if key == "max_users" and plan.code.value != "custom_enterprise":
+                continue
             if key in values and isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 values[key] = value
         from backend.app.services.addon_entitlements import paid_capacity_bonus
@@ -111,6 +115,8 @@ class PlanLimitsService:
     def ensure_user_capacity(self, company_id: UUID, *, adding: int = 1) -> PlanLimits:
         self._lock(company_id, "users")
         limits = self.limits_for(company_id)
+        if limits.max_users is None:
+            return limits
         used = len(self.active_user_ids(company_id)) + self.pending_invitation_count(company_id)
         if limits.max_users is not None and used + adding > limits.max_users:
             raise PlanLimitReached("max_users", limits.max_users, limits.plan_code)

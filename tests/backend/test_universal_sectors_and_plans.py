@@ -90,7 +90,7 @@ def test_canonical_plan_limits_and_pricing():
     assert base_plan.monthly_price_cad == 39.99
     assert base_plan.monthly_price_usd == 21.99
     assert base_plan.monthly_ai_credits == 6_500
-    assert base_plan.max_users == 3
+    assert base_plan.max_users is None
     assert base_plan.max_sites == 1
     assert base_plan.max_voice_agents == 1
     assert base_plan.max_concurrent_calls == 1
@@ -101,7 +101,7 @@ def test_canonical_plan_limits_and_pricing():
     assert pro_plan.monthly_price_cad == 89.99
     assert pro_plan.monthly_price_usd == 36.99
     assert pro_plan.monthly_ai_credits == 25_000
-    assert pro_plan.max_users == 10
+    assert pro_plan.max_users is None
     assert pro_plan.max_sites == 3
     assert pro_plan.max_voice_agents == 3
     assert pro_plan.max_concurrent_calls == 2

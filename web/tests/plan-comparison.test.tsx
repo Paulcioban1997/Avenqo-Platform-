@@ -18,7 +18,8 @@ describe("commercial comparison", () => {
     expect(row(c.totalStorage)).toEqual([capacity(base.storageQuotaBytes), capacity(professional.storageQuotaBytes), c.upTo.replace("{n}", capacity(enterprise.storageQuotaBytes))]);
     expect(row(c.maxFile)).toEqual([capacity(base.maxFileBytes), capacity(professional.maxFileBytes), capacity(enterprise.maxFileBytes)]);
     expect(row(c.dataImportFile)).toEqual(Array(3).fill(capacity(DATA_IMPORT_MAX_FILE_BYTES)));
-    for (const label of [c.users, c.monthlyCredits, c.sites]) expect(row(label)[2]).toBe(c.custom);
+    expect(row(c.users)).toEqual(Array(3).fill(commercialBillingCopy(locale).unlimitedUsers));
+    for (const label of [c.monthlyCredits, c.sites]) expect(row(label)[2]).toBe(c.custom);
     expect(screen.getByText(c.quoteNote)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: commercialBillingCopy(locale).quote })).toHaveAttribute("href", `/contact?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}`);
     expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(11);

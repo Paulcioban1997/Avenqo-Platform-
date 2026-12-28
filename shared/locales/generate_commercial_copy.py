@@ -11,7 +11,7 @@ billing = read("commercial_billing_copy.tsv")
 benefits = read("commercial_benefits_copy.tsv")
 comparison = read("commercial_comparison_copy.tsv")
 comparison_keys = "heading capacity activeModules users monthlyCredits sites workspace assistant privacy reports totalStorage maxFile custom included selected upTo quoteNote dataImportFile".split()
-keys = ["monthly","annual","month","year","period","from","quote","choose","trial","beforeTax","modules","seats","credits","storage","baseTitle","proTitle","enterpriseTitle","chooseSubtitle","allSubtitle"]
+keys = ["monthly","annual","month","year","period","from","quote","choose","trial","beforeTax","modules","seats","credits","storage","baseTitle","proTitle","enterpriseTitle","chooseSubtitle","allSubtitle","unlimitedUsers"]
 assert billing.keys() == benefits.keys() == comparison.keys() and len(billing) == 41
 assert all(len(v) == len(comparison_keys) for v in comparison.values())
 assert all(len(v) == len(keys) for v in billing.values())

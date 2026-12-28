@@ -236,7 +236,7 @@ export default function OnboardingSubscriptionPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{t("Jusqu'à 3 utilisateurs et 1 agent vocal", "Up to 3 users and 1 voice agent")}</span>
+                  <span>{t("Utilisateurs illimités et 1 agent vocal", "Unlimited users and 1 voice agent")}</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -312,7 +312,7 @@ export default function OnboardingSubscriptionPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{t("Jusqu'à 10 utilisateurs et 3 sites d'exploitation", "Up to 10 users and 3 operating sites")}</span>
+                  <span>{t("Utilisateurs illimités et 3 sites d'exploitation", "Unlimited users and 3 operating sites")}</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
