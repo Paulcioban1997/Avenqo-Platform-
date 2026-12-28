@@ -1337,7 +1337,7 @@ function CommercialCatalogPanel({
                     <td className="px-3 py-3 tabular-nums">{plan.monthly_price_cad == null ? (plan.requires_sales_contact ? t("Sur devis", "Custom quote") : "—") : cadLabel(plan.monthly_price_cad, locale)}</td>
                     <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.included_monthly_credits, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
                     <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_selectable_modules, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
-                    <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_users, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
+                    <td className="px-3 py-3 tabular-nums">{plan.max_users == null ? t("Illimités", "Unlimited") : quotedOrNumber(plan.max_users, false, locale, t("Contrat", "Contract"))}</td>
                     <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_sites, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
                     <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_voice_agents, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>
                     <td className="px-3 py-3 tabular-nums">{quotedOrNumber(plan.max_concurrent_calls, plan.requires_sales_contact, locale, t("Contrat", "Contract"))}</td>

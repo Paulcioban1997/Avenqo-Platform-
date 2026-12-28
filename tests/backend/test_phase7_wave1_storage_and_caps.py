@@ -1,4 +1,4 @@
-"""Phase 6.1 / Phase 7 Wave 1 tests: strict seat caps, Enterprise annual CAD, and streaming multipart S3 vault."""
+"""Phase 6.1 / Phase 7 Wave 1 tests: unlimited public-plan employee accounts, Enterprise annual CAD, and streaming multipart S3 vault."""
 
 from __future__ import annotations
 
@@ -52,16 +52,16 @@ def _company(session, plan: str = "base") -> Company:
     return co
 
 
-def test_enterprise_annual_and_absolute_seat_caps(db_session):
+def test_enterprise_annual_and_unlimited_employee_accounts(db_session):
     ent = get_plan(PlanCode.ENTERPRISE)
     assert ent.monthly_price_cad == 249.99
     assert ent.annual_price_cad == 2499.99
-    assert get_plan(PlanCode.BASE).max_users == 3
-    assert get_plan(PlanCode.PROFESSIONAL).max_users == 10
+    assert get_plan(PlanCode.BASE).max_users is None
+    assert get_plan(PlanCode.PROFESSIONAL).max_users is None
 
     extra_user = ADDONS_BY_CODE["extra_user"]
     assert extra_user.purchase_enabled is False
-    assert extra_user.unavailable_reason == "absolute_plan_seat_cap"
+    assert extra_user.unavailable_reason == "users_included_unlimited"
 
     # Historical grandfathered active extra_user addon stays honored
     co = _company(db_session, "base")

@@ -90,7 +90,7 @@ def test_tasks_and_guidance_are_tenant_scoped(auth_environment):
     ).status_code == 404
 
 
-def test_invitation_respects_user_quota(auth_environment, non_sensitive_test_password):
+def test_invitation_allows_all_employees_on_public_plan(auth_environment, non_sensitive_test_password):
     client, factory, notifier = auth_environment
     owner = _ready(client, factory, notifier, "seats@example.ca", "Seats Co")
     first = client.post(
@@ -125,9 +125,8 @@ def test_invitation_respects_user_quota(auth_environment, non_sensitive_test_pas
         headers=headers(owner),
         json={"email": "three@example.ca"},
     )
-    # Base plan: owner + 2 accepted/pending seats; the third invite is refused.
-    assert third.status_code == 409
-    assert third.json()["error"]["code"] == "plan_limit_reached"
+    # Base includes every employee; pending invitations never consume a commercial cap.
+    assert third.status_code == 201
 
 
 def test_ocr_and_legal_extract_real_text_and_stay_isolated(auth_environment, tmp_path, monkeypatch):

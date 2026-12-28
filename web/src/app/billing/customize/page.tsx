@@ -43,7 +43,7 @@ export default function CustomizeSubscriptionPage() {
   useEffect(() => {
     void fetch("/api/v1/billing/addons", { cache: "no-store" })
       .then((response) => response.json())
-      .then((body) => setOffers(body.offers || []))
+      .then((body) => setOffers((body.offers || []).filter((offer: Offer) => offer.code !== "extra_user")))
       .catch(() => setMessage(fr ? "Catalogue indisponible." : "Catalog unavailable."));
     void apiFetch("/api/v1/billing/addons/capacity")
       .then((response) => (response.ok ? response.json() : null))
@@ -51,8 +51,8 @@ export default function CustomizeSubscriptionPage() {
         if (!body) return;
         setCapacity(
           fr
-            ? `Capacité actuelle : ${body.active_users} utilisateur(s) sur ${body.max_users ?? "contrat"}. Sites : ${body.max_sites ?? "contrat"}.`
-            : `Current capacity: ${body.active_users} user(s) of ${body.max_sites ?? "contract"}. Sites: ${body.max_sites ?? "contract"}.`,
+            ? `Capacité actuelle : ${body.active_users} utilisateur(s) sur ${body.max_users ?? "un nombre illimité"}. Sites : ${body.max_sites ?? "contrat"}.`
+            : `Current capacity: ${body.active_users} user(s) of ${body.max_users ?? "unlimited"}. Sites: ${body.max_sites ?? "contract"}.`,
         );
       })
       .catch(() => undefined);

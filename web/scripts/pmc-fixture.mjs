@@ -133,9 +133,9 @@ export const notifications = {
 export const catalog = {
   scope: "platform_metadata_only", currency: "CAD", read_only: true, business_access: false,
   plans: [
-    { code: "base", name: "Base", monthly_price_cad: 29.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: 3, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
-    { code: "professional", name: "Professional", monthly_price_cad: 49.99, included_monthly_credits: 20000, max_selectable_modules: 5, max_users: 10, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
-    { code: "enterprise", name: "Enterprise", monthly_price_cad: null, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
+    { code: "base", name: "Base", monthly_price_cad: 39.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: null, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
+    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 25000, max_selectable_modules: 5, max_users: null, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
+    { code: "enterprise", name: "Enterprise", monthly_price_cad: 249.99, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
   ],
   credit_add_ons: [], credit_add_on_aliases: [],
 };
