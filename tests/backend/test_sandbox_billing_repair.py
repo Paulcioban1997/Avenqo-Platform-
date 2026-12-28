@@ -816,7 +816,14 @@ def test_webhook_out_of_order_invoice_and_subscription_checkout_and_stale_delete
     assert reloaded.stripe_subscription_id == "sub_new_pro"
     assert reloaded.status == "active"
     assert reloaded.plan_code == "professional"
-    assert reloaded.current_period_end == datetime.fromtimestamp(1_892_600_000, timezone.utc)
+    # The duplicate webhook rolls back the session and expires its identity map.
+    # SQLite reloads DateTime(timezone=True) as naive UTC; compare the actual
+    # instant without depending on whether the ORM has reloaded the account.
+    period_end = reloaded.current_period_end
+    assert period_end is not None
+    if period_end.tzinfo is None:
+        period_end = period_end.replace(tzinfo=timezone.utc)
+    assert period_end == datetime.fromtimestamp(1_892_600_000, timezone.utc)
     notifications = db_session.scalars(select(PlatformNotification)).all()
     assert len(notifications) == 2
     by_type = {notification.event_type: notification for notification in notifications}
