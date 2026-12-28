@@ -17,6 +17,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Confirm exact deployed candidate application
+        working-directory: .
         run: git diff --exit-code 2ef90d961b798e8d3ec717ecc646d72a9a849b60 HEAD -- . ':!.github/workflows/master-hosted-locale-certification.yml' ':!web/scripts/master-hosted-locale-certification.mjs'
       - uses: actions/setup-node@v4
         with:
