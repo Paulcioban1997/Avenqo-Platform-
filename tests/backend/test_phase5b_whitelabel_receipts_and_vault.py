@@ -380,3 +380,29 @@ def test_historical_receipts_require_selected_tenant_source_and_confirmed_curren
     assert orders[0]["payments"] == []
     assert service._load_dataset_orders(company_id=own.id, identity_snapshot={}, dataset_id_filter="not-a-uuid") == []
     assert service._load_dataset_orders(company_id=own.id, identity_snapshot={}, dataset_id_filter=str(foreign.id)) == []
+
+
+def test_ambiguous_amount_columns_require_explicit_customer_mapping(db_session):
+    from backend.app.dependencies.datasets import build_company_dataset_ingestion_service
+    from backend.app.models import DatasetStatus
+    from backend.app.services.company_dataset_ingestion_service import InvalidMappingError
+    from shared.ai_engine.contracts import TenantContext
+
+    company, user = _make_tenant(db_session, "Mapping review", "CAD", "Montreal", "Canada")
+    tenant = TenantContext(company_id=company.id, user_id=user.id)
+    service = build_company_dataset_ingestion_service(db_session)
+    dataset = service.upload(tenant, "retail", "orders.csv", b"order_id,gross_amount,net_amount,currency\nA,15.00,10.00,CAD\nB,30.00,20.00,CAD\n")
+    assert dataset.status == DatasetStatus.MAPPING_REQUIRED
+    assert not dataset.mapping.approved
+    assert {"canonical_field": "total_amount", "columns": ["gross_amount", "net_amount"]} in dataset.mapping.mapping_json["required_confirmation"]
+    with pytest.raises(InvalidMappingError):
+        service.submit_mapping(tenant, dataset.id, {})
+    assert service.get(tenant, dataset.id).status == DatasetStatus.MAPPING_REQUIRED
+    service.reconcile_existing(tenant)
+    assert service.get(tenant, dataset.id).status == DatasetStatus.MAPPING_REQUIRED
+    dataset = service.submit_mapping(tenant, dataset.id, {"gross_amount": "total_amount"})
+    assert dataset.status == DatasetStatus.READY
+    assert dataset.mapping.approved
+    assert dataset.mapping.mapping_json["required_confirmation"] == []
+    assert dataset.mapping.mapping_json["accepted"]["gross_amount"] == "total_amount"
+    assert "net_amount" not in dataset.mapping.mapping_json["accepted"]

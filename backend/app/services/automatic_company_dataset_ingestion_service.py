@@ -12,6 +12,7 @@ This service layers production orchestration on top of the conservative
 * MEDIUM mappings are auto-accepted when they are type-compatible.
 * LOW mappings are accepted only when the score is still strong enough and the
   mapper did not flag a semantic type incompatibility.
+* Competing plausible mappings require explicit tenant confirmation; they never trigger training before review.
 * UNRESOLVED/type-incompatible columns are ignored instead of blocking the
   whole dataset. They remain visible in mapping metadata for audit/manual
   correction later.
@@ -85,6 +86,8 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
         dataset = super().upload(tenant, module_code, filename, content)
 
         try:
+            if dataset.mapping is not None and dataset.mapping.mapping_json.get("required_confirmation"):
+                return dataset
             dataset = self._hold_mapping_conflicts(tenant, dataset)
             dataset = self._resolve_mapping_without_blocking(tenant, dataset)
             if dataset.status == DatasetStatus.READY:
@@ -112,6 +115,8 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
         if dataset.mapping is None:
             return dataset
         payload = dict(dataset.mapping.mapping_json or {})
+        if payload.get("required_confirmation"):
+            return dataset
         accepted = dict(payload.get("accepted") or {})
         suggestions = {
             str(s.get("original_column")): s
@@ -121,68 +126,29 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
             column: str(suggestion["suggested_field"])
             for column, suggestion in suggestions.items()
             if suggestion.get("suggested_field")
-            and suggestion.get("confidence") in {
+            and (suggestion.get("confidence") in {
                 MappingConfidence.EXACT.value,
                 MappingConfidence.HIGH.value,
                 MappingConfidence.MEDIUM.value,
-            }
+            } or self._should_auto_accept(suggestion))
         }
         conflicts = self._mapping_conflicts({**candidates, **accepted})
         if not conflicts:
             return dataset
 
-        relationship_resolutions = DatasetRelationshipService(
-            self._session
-        ).resolve_mapping_conflicts(tenant, dataset, conflicts, self)
-        resolved_by_field = {
-            item.canonical_field: item for item in relationship_resolutions
-        }
         provenance = dict(payload.get("provenance") or {})
         for conflict in conflicts:
-            canonical = str(conflict.get("canonical_field") or "")
-            cols = [str(c) for c in conflict.get("columns") or ()]
-            relationship = resolved_by_field.get(canonical)
-            if relationship is not None:
-                winner = relationship.source_column
-            else:
-                cols.sort(
-                    key=lambda c: (
-                        float(suggestions.get(c, {}).get("score") or 0.0),
-                        1 if c.lower().replace("_", "") == canonical.lower().replace("_", "") else 0,
-                    ),
-                    reverse=True,
-                )
-                winner = cols[0]
-            for other in cols:
-                if other != winner:
-                    accepted.pop(other, None)
-                    provenance.pop(other, None)
-            accepted[winner] = canonical
-            provenance[winner] = MappingProvenance.AUTO.value
-
-        automatic = dict(payload.get("automatic_resolution") or {})
+            for column in conflict["columns"]:
+                accepted.pop(column, None)
+                provenance.pop(column, None)
         dataset.mapping.mapping_json = {
             **payload,
             "accepted": accepted,
             "provenance": provenance,
-            "required_confirmation": [],
-            "automatic_resolution": {
-                **automatic,
-                "relationship_evidence": [
-                    {
-                        "canonical_field": item.canonical_field,
-                        "source_column": item.source_column,
-                        "peer_dataset_id": str(item.peer_dataset_id),
-                        "peer_column": item.peer_column,
-                        "overlap_ratio": item.overlap_ratio,
-                        "confidence": item.confidence,
-                    }
-                    for item in relationship_resolutions
-                ],
-            },
+            "required_confirmation": conflicts,
         }
-        dataset.mapping.approved = True
-        dataset.status = DatasetStatus.READY
+        dataset.mapping.approved = False
+        dataset.status = DatasetStatus.MAPPING_REQUIRED
         self._session.add(dataset)
         self._session.commit()
         return dataset
@@ -248,6 +214,8 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
             ):
                 continue
             try:
+                if dataset.status == DatasetStatus.MAPPING_REQUIRED and dataset.mapping is not None and dataset.mapping.mapping_json.get("required_confirmation"):
+                    continue
                 self.ensure_cleaning_artifacts(tenant, dataset)
                 if dataset.status == DatasetStatus.MAPPING_REQUIRED:
                     self._refresh_mapping_suggestions(dataset)
@@ -331,7 +299,10 @@ class AutomaticCompanyDatasetIngestionService(CompanyDatasetIngestionService):
         if dataset.status != DatasetStatus.MAPPING_REQUIRED or dataset.mapping is None:
             return dataset
 
+        dataset = self._hold_mapping_conflicts(tenant, dataset)
         payload = dict(dataset.mapping.mapping_json or {})
+        if payload.get("required_confirmation"):
+            return dataset
         accepted = dict(payload.get("accepted") or {})
         provenance = dict(payload.get("provenance") or {})
         suggestions = list(payload.get("suggestions") or [])

@@ -182,15 +182,20 @@ class CompanyDatasetIngestionService:
             for s in suggestions
             if s.confidence in _AUTO_ACCEPTED_CONFIDENCES and s.suggested_field is not None
         }
-        # Dé-dupliquer les champs canoniques pour attribuer la meilleure colonne
-        best_by_canonical: dict[str, tuple[str, float]] = {}
-        for s in suggestions:
-            if s.original_column in raw_accepted and s.suggested_field:
-                canon = s.suggested_field
-                if canon not in best_by_canonical or s.score > best_by_canonical[canon][1]:
-                    best_by_canonical[canon] = (s.original_column, s.score)
-        accepted_mapping = {col: canon for canon, (col, _) in best_by_canonical.items()}
-        review_required = False
+        columns_by_canonical: dict[str, list[str]] = {}
+        for column, canonical in raw_accepted.items():
+            columns_by_canonical.setdefault(canonical, []).append(column)
+        required_confirmation = [
+            {"canonical_field": canonical, "columns": sorted(columns)}
+            for canonical, columns in sorted(columns_by_canonical.items())
+            if len(columns) > 1
+        ]
+        accepted_mapping = {
+            columns[0]: canonical
+            for canonical, columns in columns_by_canonical.items()
+            if len(columns) == 1
+        }
+        review_required = bool(required_confirmation)
 
         dataset = existing or Dataset(
             id=dataset_id,
@@ -252,6 +257,7 @@ class CompanyDatasetIngestionService:
             mapping_json={
                 "suggestions": [self._suggestion_to_dict(s) for s in suggestions],
                 "accepted": accepted_mapping,
+                "required_confirmation": required_confirmation,
                 "provenance": {column: MappingProvenance.AUTO.value for column in accepted_mapping},
             },
             confidence=round(confidence_avg, 4),
@@ -279,6 +285,16 @@ class CompanyDatasetIngestionService:
             ).checksum,
         )
         dataset.versions.append(version_record)
+
+        if review_required:
+            dataset.status = DatasetStatus.MAPPING_REQUIRED
+            version_record.status = DatasetVersionStatus.VALIDATED
+            self._session.add(dataset)
+            self._session.commit()
+            from backend.app.core.cache import tenant_cache
+
+            tenant_cache.invalidate_tenant(tenant.company_id)
+            return dataset
 
         try:
             self._persist_cleaning(
@@ -358,7 +374,7 @@ class CompanyDatasetIngestionService:
             suggestions = tuple(
                 self._dict_to_suggestion(item) for item in dataset.mapping.mapping_json.get("suggestions", [])
             )
-        review_required = False
+        review_required = bool(dataset.mapping is not None and dataset.mapping.mapping_json.get("required_confirmation"))
         quality_status = None
         quality_reasons: tuple[str, ...] = ()
         if dataset.quality_report is not None:
@@ -394,6 +410,12 @@ class CompanyDatasetIngestionService:
         accepted: dict[str, str] = {}
         provenance: dict[str, str] = {}
         if existing_mapping is not None:
+            for conflict in existing_mapping.mapping_json.get("required_confirmation") or ():
+                canonical = conflict.get("canonical_field")
+                choices = set(conflict.get("columns") or ())
+                selected = [column for column, field in overrides.items() if field == canonical]
+                if len(selected) != 1 or selected[0] not in choices:
+                    raise InvalidMappingError(f"Select one source column for {canonical}.")
             accepted.update(existing_mapping.mapping_json.get("accepted", {}))
             provenance.update(existing_mapping.mapping_json.get("provenance", {}))
         for column, canonical_field in overrides.items():
@@ -417,6 +439,7 @@ class CompanyDatasetIngestionService:
                 **dataset.mapping.mapping_json,
                 "accepted": accepted,
                 "provenance": provenance,
+                "required_confirmation": [],
             }
             dataset.mapping.approved = True
 

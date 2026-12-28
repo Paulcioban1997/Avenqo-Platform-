@@ -350,7 +350,7 @@ class GlobalIntelligenceService:
                 "columns_count": int(ds.columns_count or 0),
                 "uploaded_at": ds.uploaded_at.isoformat() if ds.uploaded_at else None,
                 "status": ds.status.value if hasattr(ds.status, "value") else str(ds.status),
-                "dataset_kind": self._classify_dataset_kind(ds.name),
+                "dataset_kind": self._classify_dataset_kind(ds.name, tuple(str(item.get("name")) for item in ((ds.profile.schema_json or {}).get("columns") or []) if isinstance(item, dict) and item.get("name")) if ds.profile is not None else ()),
             }
             for ds in rows
         ]
