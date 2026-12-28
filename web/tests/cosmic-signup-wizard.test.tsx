@@ -135,4 +135,45 @@ describe("CosmicSignupWizard (8 steps)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Précédent" }));
     expect(await screen.findByText(/Étape 8 sur 9/)).toBeInTheDocument();
   });
+
+    it("requires the custom name, keeps subsector optional and submits actual activity and description", async () => {
+      window.sessionStorage.clear();
+      const request = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes("/billing/plans")) return { ok: true, json: async () => MOCK_PLANS };
+        if (url.includes("/api/auth/register")) {
+          const payload = JSON.parse(String(init?.body));
+          expect(payload.industry).toBe("Apiculture biologique");
+          expect(payload.business_description).toBe("Gestion des ruches");
+          expect(payload.enterprise_config.business_description).toBe("Gestion des ruches");
+          expect(payload.sector_code).toBe("custom");
+          expect(payload.subsector_code).toBeNull();
+          expect(payload.is_adult_18_plus).toBe(true);
+          return { ok: true, json: async () => ({ message: "Compte créé" }) };
+        }
+        return { ok: true, json: async () => ({ activities: [] }) };
+      });
+      vi.stubGlobal("fetch", request);
+      render(<CosmicSignupWizard />);
+      fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+      for (const [label, value] of [["Prénom", "Claire"], ["Nom", "Test"], ["Courriel professionnel", "claire@example.com"], ["Mot de passe", "StrongPassword!123"], ["Confirmer le mot de passe", "StrongPassword!123"]]) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      const next = () => fireEvent.click(screen.getByTestId("signup-next-btn"));
+      next();
+      fireEvent.change(screen.getByLabelText("Dénomination légale"), { target: { value: "Ruches Test" } });
+      next();
+      fireEvent.change(screen.getByLabelText("Ville"), { target: { value: "Montréal" } });
+      next();
+      fireEvent.change(screen.getByLabelText("Secteur d'activité"), { target: { value: "custom" } });
+      next();
+      expect(screen.getByText("Indiquez le nom de votre secteur (2 à 120 caractères).")).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Nom de votre secteur"), { target: { value: "Apiculture biologique" } });
+      fireEvent.change(screen.getByLabelText("Décrivez votre entreprise avec vos mots (facultatif)"), { target: { value: "Gestion des ruches" } });
+      next(); next(); next(); next(); next();
+      expect(screen.getByText(/Étape 9 sur 9/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByTestId("signup-activate-btn"));
+      await waitFor(() => expect(request.mock.calls.some(([url]) => url.includes("/api/auth/register"))).toBe(true));
+      expect(await screen.findByText("Compte créé")).toBeInTheDocument();
+    });
 });

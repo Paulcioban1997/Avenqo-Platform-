@@ -28,10 +28,13 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { resolveLocaleCode } from "@/lib/i18n/locales";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { customSectorSignupCopy } from "@/lib/i18n/custom-sector-signup-copy";
 import { localizeModuleDescription, localizeModuleName } from "@/lib/i18n/status-labels";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import {
   companySectorLabel,
+  companySubsectorLabel,
   companySectorOptions,
   companySubsectorOptions,
   recommendedModulesForSectors,
@@ -70,6 +73,7 @@ interface WizardDraft {
   geoStatus: "idle" | "geocoded" | "failed";
   geoSource: string;
   sectorCode: string;
+  customSectorName: string;
   subsectorCode: string;
   headcountBracket: string;
   exactHeadcount: string;
@@ -251,6 +255,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
     geoStatus: "idle",
     geoSource: "",
     sectorCode: "",
+    customSectorName: "",
     subsectorCode: "",
     headcountBracket: "2-5",
     exactHeadcount: "",
@@ -276,7 +281,8 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 export function CosmicSignupWizard() {
   const { locale, setLocale } = useLocale();
   const isFr = locale.startsWith("fr");
-  const t = (fr: string, en: string) => (isFr ? fr : en);
+  const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
+  const customCopy = customSectorSignupCopy(locale);
   const s = getAuthStrings(locale);
   const localeDefaults = CANONICAL_LOCALES.find((item) => item.code === locale);
 
@@ -345,7 +351,7 @@ export function CosmicSignupWizard() {
       { id: 8, label: t("Outils & données", "Tools & data"), icon: Database },
       { id: 9, label: t("Activation", "Activate"), icon: ShieldCheck },
     ],
-    [isFr],
+    [locale],
   );
 
   // Restore saved progress without passwords
@@ -543,6 +549,9 @@ export function CosmicSignupWizard() {
       if (!draft.sectorCode) {
         return t("Choisissez votre secteur d'activité.", "Choose your business sector.");
       }
+      if (draft.sectorCode === "custom" && draft.customSectorName.trim().length < 2) {
+        return customCopy.required;
+      }
     } else if (current === 5) {
       if (!draft.deferredSetup && draft.orgStructure === "hierarchical_departments" && draft.departments.length === 0) {
         return t("Sélectionnez au moins un département ou reportez ce réglage.", "Select at least one department or defer this setup.");
@@ -602,7 +611,7 @@ export function CosmicSignupWizard() {
   };
 
   const submit = async () => {
-    const issue = validateStep(9);
+    const issue = validateStep(4) || validateStep(9);
     if (issue) {
       setError(issue);
       return;
@@ -629,7 +638,9 @@ export function CosmicSignupWizard() {
         preferred_language: locale,
         sector_code: draft.sectorCode,
         subsector_code: draft.subsectorCode || null,
-        industry: companySectorLabel(draft.sectorCode, locale),
+        industry: draft.sectorCode === "custom" ? draft.customSectorName.trim() : companySectorLabel(draft.sectorCode, locale),
+        business_description: draft.businessDescription.trim() || null,
+        is_adult_18_plus: ageGatePassed,
         plan_code: draft.planCode,
         billing_cycle: draft.interval === "year" ? "annual" : "monthly",
         selected_modules: draft.selectedModules,
@@ -1254,6 +1265,7 @@ export function CosmicSignupWizard() {
                 <span>{t("Décrivez votre entreprise avec vos mots (facultatif)", "Describe your business in your own words (optional)")}</span>
                 <textarea
                   rows={2}
+                  maxLength={2000}
                   value={draft.businessDescription}
                   onChange={(e) => update("businessDescription", e.target.value)}
                   placeholder={t("Ex. Entreprise de transport frigorifique avec 60 chauffeurs et 3 sites.", "e.g. Refrigerated freight company with 60 drivers and 3 sites.")}
@@ -1274,6 +1286,20 @@ export function CosmicSignupWizard() {
                   ))}
                 </select>
               </label>
+              {draft.sectorCode === "custom" && (
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>{customCopy.label} *</span>
+                  <input
+                    aria-label={customCopy.label}
+                    value={draft.customSectorName}
+                    onChange={(e) => update("customSectorName", e.target.value)}
+                    minLength={2}
+                    maxLength={120}
+                    required
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+              )}
               {draft.sectorCode && (
                 <label className="block space-y-1 text-xs font-semibold">
                   <span>{t("Sous-secteur (facultatif)", "Subsector (optional)")}</span>
@@ -1366,7 +1392,7 @@ export function CosmicSignupWizard() {
                           onChange={() => update("orgStructure", opt.id)}
                           className="accent-cyan-500"
                         />
-                        <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                        <span>{t(opt.labelFr, opt.labelEn)}</span>
                       </label>
                     );
                   })}
@@ -1400,7 +1426,7 @@ export function CosmicSignupWizard() {
                           }
                           className="accent-cyan-500"
                         />
-                        <span>{isFr ? dept.labelFr : dept.labelEn}</span>
+                        <span>{t(dept.labelFr, dept.labelEn)}</span>
                       </label>
                     );
                   })}
@@ -1429,7 +1455,7 @@ export function CosmicSignupWizard() {
                             onChange={() => update("siteOrganization", opt.id)}
                             className="accent-cyan-500"
                           />
-                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                          <span>{t(opt.labelFr, opt.labelEn)}</span>
                         </label>
                       );
                     })}
@@ -1457,7 +1483,7 @@ export function CosmicSignupWizard() {
                             onChange={() => update("workMode", opt.id)}
                             className="accent-cyan-500"
                           />
-                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                          <span>{t(opt.labelFr, opt.labelEn)}</span>
                         </label>
                       );
                     })}
@@ -1562,10 +1588,10 @@ export function CosmicSignupWizard() {
                         CAD / {draft.interval === "year" ? t("année", "year") : t("mois", "month")}
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.usersFr : meta.usersEn}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.modulesFr : meta.modulesEn}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.creditsFr : meta.creditsEn}</li>
-                        <li className="flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300"><Sparkles size={13} />{isFr ? meta.trialCreditsFr : meta.trialCreditsEn}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.usersFr, meta.usersEn)}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.modulesFr, meta.modulesEn)}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.creditsFr, meta.creditsEn)}</li>
+                        <li className="flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300"><Sparkles size={13} />{t(meta.trialCreditsFr, meta.trialCreditsEn)}</li>
                       </ul>
                     </button>
                   );
@@ -1654,7 +1680,7 @@ export function CosmicSignupWizard() {
                           : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
                       }`}
                     >
-                      <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                      <span>{t(opt.labelFr, opt.labelEn)}</span>
                       {selected && <CheckCircle2 size={16} className="text-cyan-400" />}
                     </button>
                   );
@@ -1683,8 +1709,8 @@ export function CosmicSignupWizard() {
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Secteur", "Sector")}</dt>
                   <dd className="mt-0.5 font-bold">
-                    {companySectorLabel(draft.sectorCode, locale)}
-                    {draft.subsectorCode ? ` · ${draft.subsectorCode}` : ` · ${t("Non précisé", "Not specified")}`}
+                    {draft.sectorCode === "custom" ? draft.customSectorName : companySectorLabel(draft.sectorCode, locale)}
+                    {draft.subsectorCode ? ` · ${companySubsectorLabel(draft.subsectorCode, locale)}` : ` · ${t("Non précisé", "Not specified")}`}
                   </dd>
                 </div>
                 <div>
