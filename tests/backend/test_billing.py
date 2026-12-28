@@ -126,7 +126,7 @@ class FakeStripeProvider:
     ) -> str:
         return f"https://checkout.stripe.test/{price_id}"
 
-    def change_subscription(self, subscription_id: str, price_id: str) -> None:
+    def change_subscription(self, subscription_id: str, price_id: str, *, current_price_id: str) -> None:
         self.changed_prices.append(price_id)
 
     def create_credit_checkout(
@@ -555,7 +555,7 @@ def invoice_event(
     return payload
 
 
-def test_checkout_et_cycle_abonnement(billing_environment) -> None:
+def test_checkout_et_cycle_abonnement(billing_environment, monkeypatch) -> None:
     client, provider, notifier = billing_environment
     login = create_owner(client, notifier)
     headers = auth_headers(login)
@@ -623,6 +623,10 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
         json={"plan_code": "enterprise"},
         headers=headers,
     ).status_code == 400
+    # A plan change must read the actual Stripe period before selecting a price.
+    remote = subscription_event(login["company"]["id"])["data"]["object"]
+    remote["items"]["data"][0]["price"]["recurring"] = {"interval": "month"}
+    monkeypatch.setattr(provider, "get_active_subscription", lambda customer_id: remote)
     changed = client.post(
         "/api/v1/billing/change-plan",
         json={"plan_code": "demo"},
