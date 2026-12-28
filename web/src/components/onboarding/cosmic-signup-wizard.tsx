@@ -1,5 +1,7 @@
 "use client";
 
+import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan-copy";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -214,10 +216,10 @@ const PLAN_META: Record<string, { usersFr: string; usersEn: string; modulesFr: s
   enterprise: {
     usersFr: "Utilisateurs selon contrat",
     usersEn: "Users per contract",
-    modulesFr: "Modules selon contrat",
-    modulesEn: "Modules per contract",
-    creditsFr: "Capacité sur mesure",
-    creditsEn: "Custom capacity",
+    modulesFr: "Accès à tous les modules disponibles",
+    modulesEn: "Access to all available modules",
+    creditsFr: "Crédits IA détaillés dans l’offre",
+    creditsEn: "AI credits detailed in the offer",
     trialCreditsFr: "Activation accompagnée",
     trialCreditsEn: "Guided activation",
   },
@@ -1582,9 +1584,9 @@ export function CosmicSignupWizard() {
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
                         <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.usersFr, meta.usersEn)}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.modulesFr, meta.modulesEn)}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialModuleCount(locale, plan.module_limit, plan.modules.filter(m => m.selectable).length)}</li>
                         <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{t(meta.creditsFr, meta.creditsEn)}</li>
-                        <li className="flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300"><Sparkles size={13} />{t(meta.trialCreditsFr, meta.trialCreditsEn)}</li>
+                        {commercialPlanCopy(locale)[plan.code === "enterprise" ? 2 : plan.code === "professional" ? 1 : 0].items.slice(plan.code === "enterprise" ? 0 : 2).map(item => <li key={item} className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{item}</li>)}
                       </ul>
                     </button>
                   );
@@ -1605,7 +1607,7 @@ export function CosmicSignupWizard() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-extrabold">{t("7. Configuration des modules", "7. Module selection")}</h2>
                 <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 text-xs font-extrabold text-cyan-700 dark:text-cyan-200">
-                  {draft.selectedModules.length} / {maxModules ?? "∞"}
+                  {draft.selectedModules.length} / {maxModules ?? activePlan?.modules.filter(m => m.selectable).length ?? 0}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">

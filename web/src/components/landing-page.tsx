@@ -22,20 +22,19 @@ import { COMMERCIAL_PREVIEW, formatCad } from "@/lib/commercial-preview";
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
 import { PlanComparison } from "@/components/plan-comparison";
 
-const moduleIcons = [ShoppingBag, CalendarDays, ReceiptText, Megaphone, FileScan, Users, Mic2, PenTool, Scale, BarChart3];
-
-const moduleExamples = [
-  ["Boutique : suivre les ventes et commandes.", "Shop: track sales and orders."],
-  ["Salon : gérer les rendez-vous et suivis clients.", "Salon: manage appointments and customer follow-ups."],
-  ["Garage : suivre les factures et revenus.", "Garage: track invoices and revenue."],
-  ["Restaurant : préparer une campagne promotionnelle.", "Restaurant: prepare a promotional campaign."],
-  ["Construction : classer des pièces et documents.", "Construction: organize supporting documents."],
-  ["Commerce : organiser les équipes et congés.", "Retail: organize teams and leave requests."],
-  ["Services : faciliter l’accueil téléphonique.", "Services: support phone reception."],
-  ["Boutique : préparer des textes de présentation.", "Shop: draft product and business copy."],
-  ["Cabinet : résumer un document contractuel.", "Office: summarize a contract document."],
-  ["Entreprise : consulter les données publiques crypto.", "Business: view public crypto market data."],
-] as const;
+// Names and ordering come from the commercial catalog; details are keyed by stable IDs.
+const moduleDetails = {
+  retail: { icon: ShoppingBag, fr: ["Ventes, commandes et stocks", "Transactions et reçus des sources connectées", "Boutique : suivre les commandes ; restaurant : surveiller les ventes."], en: ["Sales, orders and inventory", "Transactions and receipts from connected sources", "Shop: follow orders; restaurant: monitor sales."] },
+  crm: { icon: CalendarDays, fr: ["Fiches clients et suivi commercial", "Rendez-vous, disponibilités et annulations", "Salon : planifier les prestations ; garage : organiser les interventions."], en: ["Customer records and follow-ups", "Appointments, availability and cancellations", "Salon: schedule services; garage: organize repairs."] },
+  accounting: { icon: ReceiptText, fr: ["Revenus, dépenses et factures à payer", "Rapports financiers et exports autorisés", "Garage : suivre les charges ; cabinet : préparer les rapports."], en: ["Revenue, expenses and unpaid invoices", "Financial reports and authorized exports", "Garage: track expenses; office: prepare reports."] },
+  marketing: { icon: Megaphone, fr: ["Suivi des campagnes Google et Meta connectées", "Analyse des résultats publicitaires", "Restaurant : suivre une promotion ; boutique : comparer les campagnes."], en: ["Track connected Google and Meta campaigns", "Advertising performance analysis", "Restaurant: track a promotion; shop: compare campaigns."] },
+  ocr: { icon: FileScan, fr: ["Importer et consulter des documents", "Extraire des informations et exporter les résultats", "Construction : retrouver les pièces ; commerce : traiter des justificatifs."], en: ["Import and view documents", "Extract information and export results", "Construction: find records; retailer: process receipts."] },
+  hr: { icon: Users, fr: ["Dossiers employés et compétences", "Demandes de congés et évaluations", "Commerce : organiser les congés ; garage : suivre les compétences."], en: ["Employee records and skills", "Leave requests and reviews", "Retail: organize leave; garage: track skills."] },
+  voice: { icon: Mic2, fr: ["Accueil téléphonique après configuration", "Assistance vocale selon les droits accordés", "Salon : orienter les clients ; services : répondre aux appels."], en: ["Phone reception once configured", "Voice assistance within granted permissions", "Salon: guide customers; services: answer calls."] },
+  media: { icon: PenTool, fr: ["Préparer des textes professionnels", "Créer des brouillons de communication", "Boutique : décrire un produit ; restaurant : préparer une annonce."], en: ["Draft business copy", "Prepare communication drafts", "Shop: describe a product; restaurant: prepare an announcement."] },
+  legal: { icon: Scale, fr: ["Importer et analyser des documents", "Comparer des documents contractuels", "Cabinet : résumer un contrat ; construction : comparer des clauses."], en: ["Import and analyze documents", "Compare contractual documents", "Office: summarize a contract; construction: compare clauses."] },
+  trading: { icon: BarChart3, fr: ["Cours et graphiques des marchés crypto disponibles", "Listes de suivi et données publiques", "Entreprise : suivre un marché ; analyste : comparer les variations."], en: ["Available crypto market prices and charts", "Watchlists and public data", "Business: monitor a market; analyst: compare price movements."] },
+} as const;
 
 const usecaseIcons = [Building2, CircleDollarSign, ShoppingBag, Workflow];
 
@@ -77,7 +76,7 @@ export function LandingPage() {
     {
       tier: "Enterprise",
       price: `${isEn ? "From" : "Dès"} ${formatCad(annual ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)}`,
-      conversionNote: isEn ? "From $2,499.99 CAD/year · Custom quote" : "À partir de 2 499,99 $ CAD/an · Devis personnalisé",
+      conversionNote: isEn ? "CAD before tax · Quote" : "CAD avant taxes · Sur devis",
       period: annual ? (isEn ? "/ year" : "/ an") : (isEn ? "/ month" : "/ mois"),
       action: isEn ? "Request a quote" : "Demander un devis",
       href: "/contact",
@@ -130,7 +129,9 @@ export function LandingPage() {
           <motion.div className="section-heading split" {...fadeUp}><div><span className="section-kicker">{t.modulesSection.kicker}</span><h2>{t.modulesSection.title}</h2></div><p>{t.modulesSection.subtitle}</p></motion.div>
           <div className="module-grid">
             {COMMERCIAL_MODULE_KEYS.map((key, index) => {
-              const Icon = moduleIcons[index] ?? ShoppingBag;
+              const detail = moduleDetails[key as keyof typeof moduleDetails];
+              const Icon = detail?.icon ?? ShoppingBag;
+              const features = detail?.[isEn ? "en" : "fr"];
               const title = localizeModuleName(key, locale);
               const summary = localizeModuleDescription(key, locale);
               return (
@@ -144,7 +145,13 @@ export function LandingPage() {
                   whileHover={{ y: -6 }}
                 >
                   <div className="module-icon"><Icon size={21} /></div><h3>{title}</h3><p>{summary}</p>
-                  <p style={{ fontSize: 13, color: "var(--muted)" }}>{moduleExamples[index][isEn ? 1 : 0]}</p>
+                  {features && <details style={{ marginTop: 14 }}>
+                    <summary style={{ cursor: "pointer", color: "var(--blue)", fontSize: 13, fontWeight: 700 }}>{isEn ? "Explore features" : "Découvrir les fonctionnalités"}</summary>
+                    <ul style={{ paddingInlineStart: 18, fontSize: 13, lineHeight: 1.6 }}>
+                      {features.slice(0, 2).map(feature => <li key={feature}>{feature}</li>)}
+                    </ul>
+                    <p>{features[2]}</p>
+                  </details>}
                 </motion.article>
               );
             })}
@@ -218,6 +225,9 @@ export function LandingPage() {
                   price={meta.price}
                   conversionNote={meta.conversionNote}
                   period={meta.period}
+                  moduleCount={plan.moduleCount}
+                  moduleSubtitle={plan.moduleSubtitle}
+                  alternatePrice={`${index === 2 ? (isEn ? "From " : "À partir de ") : ""}${formatCad(annual ? [COMMERCIAL_PREVIEW.base.monthly, COMMERCIAL_PREVIEW.professional.monthly, COMMERCIAL_PREVIEW.enterprise.monthly][index] : [COMMERCIAL_PREVIEW.base.annual, COMMERCIAL_PREVIEW.professional.annual, COMMERCIAL_PREVIEW.enterprise.annual][index], locale)} / ${annual ? (isEn ? "month" : "mois") : (isEn ? "year" : "an")}`}
                   items={plan.items}
                   action={meta.action}
                   href={meta.href}
@@ -265,6 +275,9 @@ function PriceCard({
   price,
   conversionNote,
   period,
+  moduleCount,
+  moduleSubtitle,
+  alternatePrice,
   items,
   action,
   href,
@@ -276,6 +289,9 @@ function PriceCard({
   price: string;
   conversionNote?: string;
   period: string;
+  moduleCount: string;
+  moduleSubtitle: string;
+  alternatePrice: string;
   items: string[];
   action: string;
   href: string;
@@ -303,6 +319,8 @@ function PriceCard({
           {conversionNote}
         </div>
       )}
+      <p style={{fontWeight: 700}}>{alternatePrice}</p>
+      <div style={{borderTop:"1px solid var(--border)", paddingTop:16, marginTop:12}}><strong style={{fontSize:22}}>{moduleCount}</strong><p style={{color:"var(--muted)"}}>{moduleSubtitle}</p></div>
       <ul>
         {items.map((item) => (
           <li key={item}>

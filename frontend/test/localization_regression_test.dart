@@ -1,3 +1,4 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
 import 'package:avenqo/app/app_theme.dart';
@@ -166,9 +167,8 @@ void main() {
         tester.element(find.byType(HomePage)),
       ).pricing;
 
-      for (final plan in pricing.plans) {
-        expect(find.text(plan.creditAllowance), findsWidgets);
-        expect(find.text(plan.creditExtra), findsWidgets);
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanModuleCount(locale.code, i)), findsWidgets);
       }
       expect(find.text(pricing.popular.toUpperCase()), findsOneWidget);
         expect(pricing.plans, hasLength(3));

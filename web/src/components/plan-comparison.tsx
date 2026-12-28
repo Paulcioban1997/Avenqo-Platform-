@@ -1,15 +1,23 @@
 import { COMMERCIAL_PREVIEW } from "@/lib/commercial-preview";
 
+import { commercialModuleCount } from "@/lib/commercial-plan-copy";
+
 export function PlanComparison({ locale }: { locale: string }) {
   const fr = locale.startsWith("fr");
   const { base, professional } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
-  const custom = fr ? "Personnalisé" : "Custom";
+  const custom = fr ? "Détaillé dans l’offre" : "Detailed in your offer";
+  const yes = fr ? "Inclus" : "Included";
+  const selected = fr ? "Selon les modules choisis" : "By selected module";
   const rows = [
-    [fr ? "Modules actifs (par entreprise)" : "Active modules (per company)", base.modules, professional.modules, fr ? "Sans plafond" : "Unlimited"],
+    [fr ? "Modules actifs (par entreprise)" : "Active modules (per company)", commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
     [fr ? "Utilisateurs inclus" : "Included users", base.maxUsers, professional.maxUsers, custom],
     [fr ? "Crédits IA / mois" : "AI credits / month", num(base.monthlyCredits), num(professional.monthlyCredits), custom],
     [fr ? "Emplacements professionnels" : "Business locations", base.sites, professional.sites, custom],
+    [fr ? "Tableau de bord et espace métier" : "Dashboard and workspace", yes, yes, yes],
+    [fr ? "Assistant intelligent" : "Intelligent assistant", yes, yes, yes],
+    [fr ? "Gestion des accès et confidentialité" : "Access management and privacy", yes, yes, yes],
+    [fr ? "Rapports et exportation" : "Reports and exports", selected, selected, selected],
     [fr ? "Stockage" : "Storage", fr ? base.storageLabelFr : base.storageLabelEn, fr ? professional.storageLabelFr : professional.storageLabelEn, fr ? "Sur devis, jusqu’à 100 To" : "Quoted, up to 100 TB"],
   ];
   return (

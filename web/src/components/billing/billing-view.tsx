@@ -1,4 +1,5 @@
 "use client";
+import { COMMERCIAL_MODULE_KEYS } from "@/lib/i18n/commercial-module-names";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
@@ -832,7 +833,7 @@ export function BillingView() {
 
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-[#0076FF] dark:bg-[#111D3D] dark:text-[#00D4FF] border border-blue-200/60 dark:border-blue-900/40 font-mono">
-              {entitlements ? `${entitlements.active_modules?.length || 0} / ${entitlements.module_limit !== null ? entitlements.module_limit : "∞"}` : "Chargement..."}
+              {entitlements ? `${entitlements.active_modules?.length || 0} / ${entitlements.module_limit !== null ? entitlements.module_limit : COMMERCIAL_MODULE_KEYS.length}` : "Chargement..."}
             </span>
             <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
               {subscription.plan_code?.toLowerCase() === "demo" || subscription.plan_code?.toLowerCase() === "base"

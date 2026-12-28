@@ -1,3 +1,4 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/core/app_config.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -1807,16 +1808,15 @@ class _PricingSection extends StatelessWidget {
               final cards = [
                 for (var i = 0; i < t.plans.length; i++)
                   _PricingCard(
-                    tier: t.plans[i].tier,
+                    tier: i == 0 ? "Base" : t.plans[i].tier,
                     title: t.plans[i].title,
-                    priceLabel: t.plans[i].priceLabel,
-                    creditAllowance: t.plans[i].creditAllowance,
-                    creditExtra: t.plans[i].creditExtra,
-                    items: t.plans[i].items,
+                    priceLabel: commercialPlanPrice(AvenqoLocaleScope.of(context).code, i),
+                    creditAllowance: commercialPlanModuleCount(AvenqoLocaleScope.of(context).code, i),
+                    creditExtra: "",
+                    items: commercialPlanBenefits(AvenqoLocaleScope.of(context).code, i),
                     action: t.plans[i].action,
                     onAction:
-                        t.plans[i].tier.toLowerCase() == 'professional' ||
-                            t.plans[i].tier.toLowerCase() == 'professionnel'
+                        i != 2
                         ? () => context.go('/register')
                         : _contactByEmail,
                     featured: i == 1,
@@ -1960,7 +1960,7 @@ class _PricingCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Container(
+          if (creditExtra.isNotEmpty) Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             decoration: BoxDecoration(

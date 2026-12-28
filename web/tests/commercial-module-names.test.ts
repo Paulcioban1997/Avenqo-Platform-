@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import { COMMERCIAL_MODULE_KEYS, commercialModuleName } from "@/lib/i18n/commercial-module-names";
 import { localizeModuleName } from "@/lib/i18n/status-labels";
-import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
+import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan-copy";
 
 describe("commercial catalog", () => {
   it("has exactly ten stable commercial keys and localized labels for all official locales", () => {
@@ -20,12 +20,22 @@ describe("commercial catalog", () => {
     expect(commercialModuleName("crm", "fr")).toBe("Clients et rendez-vous");
   });
 
+  it("updates the display as the commercial catalog expands", () => {
+    expect(commercialModuleCount("fr", 2, 12)).toBe("2 modules sur 12");
+    expect(commercialModuleCount("fr", 5, 12)).toBe("5 modules sur 12");
+    expect(commercialModuleCount("fr", null, 12)).toBe("12 modules sur 12");
+    expect(commercialModuleCount("en", null, 12)).toBe("12 of 12 modules");
+  });
+
   it("distinguishes module caps from seats and credits", () => {
     const [base, pro, enterprise] = commercialPlanCopy("fr");
-    expect(base.items).toContain("2 modules professionnels au choix");
+    expect(base.moduleCount).toBe("2 modules sur 10");
     expect(base.items).toContain("3 utilisateurs inclus");
-    expect(pro.items).toContain("5 modules professionnels au choix");
+    expect(pro.moduleCount).toBe("5 modules sur 10");
     expect(pro.items).toContain("10 utilisateurs inclus");
-    expect(enterprise.items).toContain("Tous les modules disponibles, sans plafond numérique");
+    expect(enterprise.moduleCount).toBe("10 modules sur 10");
+    expect(base.items).toContain("500 Go de stockage");
+    expect(pro.items).toContain("2 To de stockage");
+    expect(enterprise.moduleSubtitle).toContain("catalogue AVENQO");
   });
 });

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:avenqo/agents/agent_registry.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -143,6 +144,10 @@ class _AuthPageState extends State<AuthPage> {
                   : 'Choose the company sector.',
               isError: true,
             );
+            return;
+          }
+          if (_signupStep >= 2 && _signupModules.length > _moduleLimit) {
+            _show(_localeCode.startsWith('fr') ? 'Réduisez votre sélection de modules selon votre forfait.' : 'Reduce your module selection to fit your plan.', isError: true);
             return;
           }
           if (_signupStep < 4) {
@@ -616,7 +621,7 @@ class _AuthPageState extends State<AuthPage> {
               spacing: spacing,
               runSpacing: spacing,
               children: [
-                for (final module in avenqoAgentRegistry)
+                for (final module in [...avenqoAgentRegistry.where((item) => commercialModuleKeys.contains(item.id)), const AvenqoAgentDefinition(id: 'trading', nameKey: 'tradingName', descriptionKey: 'tradingDescription', iconIdentifier: 'account_balance', availability: AvenqoAgentAvailability.available)])
                   SizedBox(
                     width: width,
                     child: _SignupModuleCard(
@@ -637,8 +642,9 @@ class _AuthPageState extends State<AuthPage> {
 
   int get _moduleLimit => switch (_signupPlan) {
         'demo' => 2,
-        'professional' => 8,
-        _ => avenqoAgentRegistry.length,
+        'base' => 2,
+        'professional' => 5,
+        _ => commercialModuleKeys.length,
       };
 
   void _toggleModule(String moduleId) {
@@ -677,10 +683,6 @@ class _AuthPageState extends State<AuthPage> {
               child: ListTile(
                 onTap: () => setState(() {
                   _signupPlan = _planCode(index);
-                  final retained = _signupModules.take(_moduleLimit).toSet();
-                  _signupModules
-                    ..clear()
-                    ..addAll(retained);
                 }),
                 leading: Icon(
                   _signupPlan == _planCode(index)
@@ -689,10 +691,11 @@ class _AuthPageState extends State<AuthPage> {
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 title: Text(
-                  pricing.plans[index].tier,
+                  index == 0 ? 'Base' : pricing.plans[index].tier,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text(pricing.plans[index].priceLabel),
+                subtitle: Text('${commercialPlanPrice(_localeCode, index)}\n${commercialPlanModuleCount(_localeCode, index)}'),
+
               ),
             ),
         ],
@@ -717,7 +720,7 @@ class _AuthPageState extends State<AuthPage> {
           const SizedBox(height: 4),
           Text(
             _signupModules
-                .map((id) => translations.agents.value(agentById(id).nameKey))
+                .map((id) => commercialModuleName(id, _localeCode))
                 .join(' · '),
           ),
           const SizedBox(height: 8),
@@ -830,7 +833,7 @@ class _SignupModuleCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      strings.value(module.nameKey),
+                      commercialModuleName(module.id, AvenqoLocaleScope.of(context).code),
                       style: TextStyle(
                         color: colors.ink,
                         fontWeight: FontWeight.w800,
@@ -838,7 +841,7 @@ class _SignupModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      strings.value(module.descriptionKey),
+                      module.id == 'trading' ? (AvenqoLocaleScope.of(context).code.startsWith('fr') ? 'Données publiques des marchés crypto' : 'Public crypto market data') : strings.value(module.descriptionKey),
                       style: TextStyle(
                         color: colors.muted,
                         fontSize: 12,

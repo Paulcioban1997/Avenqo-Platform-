@@ -351,7 +351,7 @@ export default function OnboardingSubscriptionPage() {
             <div>
               <h4 className="text-sm font-bold text-white">{t("Besoin d'un déploiement sur mesure ?", "Need a custom deployment?")}</h4>
               <p className="text-xs text-slate-400 mt-0.5">
-                {t("L'offre Enterprise propose des instances isolées, formation dédiée et volumétrie sans plafond.", "The Enterprise offer provides isolated instances, dedicated training, and uncapped volume.")}
+                {t("L’offre Enterprise donne accès à tous les modules disponibles. Utilisateurs, crédits IA et stockage sont détaillés dans votre offre.", "Enterprise provides access to all available modules. Users, AI credits and storage are detailed in your offer.")}
               </p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/core/api_client.dart';
 import 'package:avenqo/core/app_config.dart';
@@ -345,112 +346,22 @@ class _PricingContent extends StatelessWidget {
     String monthlyPrice,
   ) {
     final language = AvenqoLocaleScope.of(context).code.split('-').first;
-    if (index >= 2) {
-      return language == 'fr' ? 'Sur devis' : (language == 'ro' ? 'La cerere' : 'Custom quote');
-    }
-    if (index < livePlans.length && livePlans[index] is Map) {
-      final plan = livePlans[index] as Map;
-      final price = plan['monthly_price'];
-      if (price != null) {
-        final currency = plan['currency']?.toString() ?? 'CAD';
-        return language == 'fr'
-            ? '${(price as num).toStringAsFixed(2).replaceAll('.', ',')} $currency / mois'
-            : '$currency ${(price as num).toStringAsFixed(2)} / month';
-      }
-    }
-    if (index == 0) {
-      return language == 'fr' ? '29,99 CAD / mois' : (language == 'ro' ? '29,99 CAD / lună' : 'CAD 29.99 / month');
-    }
-    return language == 'fr' ? '49,99 CAD / mois' : (language == 'ro' ? '49,99 CAD / lună' : 'CAD 49.99 / month');
+    final plan = index < livePlans.length && livePlans[index] is Map ? livePlans[index] as Map : const {};
+    final monthly = plan['monthly_price_cad'] as num? ?? [39.99, 89.99, 249.99][index];
+    final yearly = plan['annual_price_cad'] as num? ?? [399.99, 899.99, 2499.99][index];
+    final fr = language == 'fr';
+    String amount(num value) => fr ? value.toStringAsFixed(2).replaceAll('.', ',') : value.toStringAsFixed(2);
+    final prefix = index == 2 ? (fr ? 'Dès ' : 'From ') : '';
+    return '$prefix${amount(monthly)} CAD / ${fr ? "mois" : "month"} • $prefix${amount(yearly)} CAD / ${fr ? "an" : "year"}';
   }
 
   List<String> _planFeatures(BuildContext context, int index) {
     final language = AvenqoLocaleScope.of(context).code.split('-').first;
-    if (index == 0) {
-      return switch (language) {
-        'fr' => const [
-          '2 modules IA au choix',
-          '6 500 crédits IA / mois',
-          'Jusqu\'à 3 utilisateurs',
-          'IA Central incluse',
-          '1 appel Voice simultané',
-          'Support standard',
-        ],
-        'ro' => const [
-          '2 module AI la alegere',
-          '6 500 credite AI / lună',
-          'Până la 3 utilizatori',
-          'IA Central inclus',
-          '1 apel Voice simultan',
-          'Suport standard',
-        ],
-        _ => const [
-          '2 AI modules of your choice',
-          '6,500 AI credits / month',
-          'Up to 3 users',
-          'Central AI included',
-          '1 concurrent Voice call',
-          'Standard support',
-        ],
-      };
-    } else if (index == 1) {
-      return switch (language) {
-        'fr' => const [
-          'Jusqu\'à 5 modules IA au choix',
-          '25 000 crédits IA / mois',
-          'Jusqu\'à 10 utilisateurs',
-          'IA Central incluse',
-          'Jusqu\'à 2 appels Voice simultanés',
-          'Analytics avancés',
-          'Accompagnement / support prioritaire',
-        ],
-        'ro' => const [
-          'Până la 5 module AI la alegere',
-          '25 000 credite AI / lună',
-          'Până la 10 utilizatori',
-          'IA Central inclus',
-          'Până la 2 apeluri Voice simultane',
-          'Analitice avansate',
-          'Asistență prioritară',
-        ],
-        _ => const [
-          'Up to 5 AI modules of your choice',
-          '25,000 AI credits / month',
-          'Up to 10 users',
-          'Central AI included',
-          'Up to 2 concurrent Voice calls',
-          'Advanced analytics',
-          'Priority onboarding / support',
-        ],
-      };
-    } else {
-      return switch (language) {
-        'fr' => const [
-          'Tous les agents/modules Avenqo',
-          'Crédits IA sur mesure',
-          'Utilisateurs sur mesure',
-          'Connexions personnalisées',
-          'Sécurité / gouvernance avancée',
-          'Support Enterprise',
-        ],
-        'ro' => const [
-          'Toate modulele/agenții Avenqo',
-          'Credite AI personalizate',
-          'Utilizatori personalizați',
-          'Conexiuni personalizate',
-          'Securitate și guvernanță avansată',
-          'Suport Enterprise',
-        ],
-        _ => const [
-          'All Avenqo agents/modules',
-          'Custom AI credits',
-          'Custom users',
-          'Custom connections',
-          'Advanced security & governance',
-          'Enterprise support',
-        ],
-      };
-    }
+    final plan = index < livePlans.length && livePlans[index] is Map ? livePlans[index] as Map : const {};
+    final modules = plan['modules'];
+    final total = modules is List ? modules.where((m) => m is Map && m['selectable'] == true).length : commercialModuleKeys.length;
+    final count = commercialPlanModuleCount(language, index, catalogSize: total);
+    return [count, ...commercialPlanBenefits(language, index)];
   }
 }
 
@@ -476,9 +387,7 @@ class _PlanCard extends StatelessWidget {
     final colors = AvenqoColors.of(context);
     final background = featured ? colors.ink : colors.surface;
     final foreground = featured ? colors.surface : colors.ink;
-    final secondary = featured
-        ? colors.surface.withValues(alpha: 0.72)
-        : colors.muted;
+    final secondary = featured ? colors.surface.withValues(alpha: 0.72) : colors.muted;
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
@@ -552,55 +461,11 @@ class _PlanCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.auto_awesome, size: 18, color: _blue),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  plan.creditAllowance,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 15,
-                    height: 1.35,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _blue.withValues(alpha: featured ? 0.18 : 0.08),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.add_circle_outline, size: 17, color: _blue),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    plan.creditExtra,
-                    style: TextStyle(
-                      color: secondary,
-                      fontSize: 13,
-                      height: 1.35,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Text(features.first, style: TextStyle(color: foreground, fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 22),
           Divider(color: featured ? Colors.white24 : colors.line),
           const SizedBox(height: 18),
-          for (final item in features)
+          for (final item in features.skip(1))
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Row(

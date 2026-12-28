@@ -1,4 +1,5 @@
 "use client";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -524,7 +525,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     : `Selected offer: ${chosenPlan || "—"} · ${chosenInterval === "year" ? "yearly" : "monthly"} · CAD. The displayed price is the approved catalog.`}</p>
                   {registrationPlan?.requires_sales_contact && <p className="text-sm text-slate-600">{locale.startsWith("fr") ? "Enterprise: créez l’entreprise, puis validez le contrat avant toute facturation." : "Enterprise: create the company, then confirm the contract before any billing."}</p>}
                   <label className="auth-field"><span>{locale === "en" ? "Timezone" : "Fuseau horaire"}</span><input name="timezone" value={timezone} onChange={event => setTimezone(event.target.value)} required /></label>
-                  <fieldset className="space-y-2"><legend className="text-sm font-semibold">{t.navigation.agentsAi} · {chosenModules.length}/{registrationPlan?.module_limit ?? '∞'}</legend><div className="grid gap-2 sm:grid-cols-2">{registrationPlan?.modules.map(module => <label key={module.key} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chosenModules.includes(module.key)} disabled={!module.selectable || !chosenModules.includes(module.key) && registrationPlan.module_limit != null && chosenModules.length >= registrationPlan.module_limit} onChange={event => setChosenModules(event.target.checked ? [...chosenModules, module.key] : chosenModules.filter(key => key !== module.key))} /><span>{module.display_name}</span></label>)}</div></fieldset>
+                  <fieldset className="space-y-2"><legend className="text-sm font-semibold">{t.navigation.agentsAi} · {chosenModules.length}/{registrationPlan?.module_limit ?? registrationPlan?.modules.filter(m => m.selectable).length ?? 0}</legend><div className="grid gap-2 sm:grid-cols-2">{registrationPlan?.modules.filter(module => module.selectable).map(module => <label key={module.key} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chosenModules.includes(module.key)} disabled={!module.selectable || !chosenModules.includes(module.key) && registrationPlan.module_limit != null && chosenModules.length >= registrationPlan.module_limit} onChange={event => setChosenModules(event.target.checked ? [...chosenModules, module.key] : chosenModules.filter(key => key !== module.key))} /><span>{localizeModuleName(module.key, locale)}</span></label>)}</div></fieldset>
                 </>
               )}
 
