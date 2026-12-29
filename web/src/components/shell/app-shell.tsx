@@ -153,8 +153,13 @@ function AppShellContent({ children }: AppShellProps) {
   const aiCreditsRemaining = session.credits.remaining;
   const aiCreditsLimit = session.credits.limit;
 
-  const [activeModuleKeys, setActiveModuleKeys] = useState<string[] | null>(null);
-  const [entitlementsStatus, setEntitlementsStatus] = useState<"loading" | "success" | "error">("loading");
+  // Fail closed immediately on a change of employee, tenant or permissions.
+  type EntitlementSnapshot = { scope: string; status: "loading" | "success" | "error"; keys: string[] | null };
+  const [entitlements, setEntitlements] = useState<EntitlementSnapshot | null>(null);
+  const entitlementRequest = useRef(0);
+  const scopedEntitlements = entitlements?.scope === profileScope ? entitlements : null;
+  const activeModuleKeys = scopedEntitlements?.keys ?? null;
+  const entitlementsStatus = scopedEntitlements?.status ?? "loading";
   const [tenantBrand, setTenantBrand] = useState<{
     company_logo_url?: string;
     company_emblem_url?: string;
@@ -166,22 +171,26 @@ function AppShellContent({ children }: AppShellProps) {
   } | null>(null);
 
   const loadModuleEntitlements = useCallback(async () => {
-    setEntitlementsStatus("loading");
+    const request = ++entitlementRequest.current;
+    if (!companyId || !userId) return;
+    const publish = (status: EntitlementSnapshot["status"], keys: string[] | null = null) => {
+      if (request === entitlementRequest.current) setEntitlements({ scope: profileScope, status, keys });
+    };
+    publish("loading");
     try {
       const response = await apiFetch("/api/v1/modules/entitlements");
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data?.active_modules)) {
-          setActiveModuleKeys(data.active_modules);
-          setEntitlementsStatus("success");
+        if (Array.isArray(data?.active_modules) && data.active_modules.every((key: unknown) => typeof key === "string")) {
+          publish("success", data.active_modules);
           return;
         }
       }
-      setEntitlementsStatus("error");
+      publish("error");
     } catch {
-      setEntitlementsStatus("error");
+      publish("error");
     }
-  }, []);
+  }, [companyId, userId, profileScope]);
 
   usePersistedPremiumTheme({
     includeCompanyBranding: true,
@@ -194,7 +203,10 @@ function AppShellContent({ children }: AppShellProps) {
       void loadModuleEntitlements();
     };
     window.addEventListener("avenqo:sources-changed", handleSourceChanged);
-    return () => window.removeEventListener("avenqo:sources-changed", handleSourceChanged);
+    return () => {
+      ++entitlementRequest.current;
+      window.removeEventListener("avenqo:sources-changed", handleSourceChanged);
+    };
   }, [loadModuleEntitlements]);
 
   const handleSwitchTenant = async (org: OrganizationItem) => {
