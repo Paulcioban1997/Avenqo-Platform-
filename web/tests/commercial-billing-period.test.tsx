@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-li
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
-import { COMMERCIAL_PREVIEW, formatBillingCad } from "@/lib/commercial-preview";
+import { COMMERCIAL_PREVIEW, formatBillingCad, formatCommercialCapacity } from "@/lib/commercial-preview";
 import { PricingContent } from "@/components/pricing-content";
 import { billingCountry, countryForLocale, formatLocalPrice, MASTER_PLAN_CODES } from "@/lib/master-local-prices";
 import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
@@ -23,6 +23,13 @@ describe("commercial billing cards", () => {
     const plans = commercialPlanCopy(locale);
     const prices = [COMMERCIAL_PREVIEW.base, COMMERCIAL_PREVIEW.professional, COMMERCIAL_PREVIEW.enterprise];
     const { container } = render(<PricingContent />);
+    expect(screen.getByRole("heading", { name: copy.packHeading })).toBeVisible();
+    expect(screen.getByRole("heading", { name: copy.faqTitle })).toBeVisible();
+    const notice = copy.legacyNotice
+      .replace("{base}", formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, locale))
+      .replace("{pro}", formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, locale))
+      .replace("{enterprise}", formatCommercialCapacity(COMMERCIAL_PREVIEW.enterprise.storageQuotaBytes, locale));
+    expect(screen.getByText((actual) => actual === notice.replace(/\s+/g, " ").trim())).toBeVisible();
     const cards = Array.from(container.querySelectorAll<HTMLElement>(".pricing-grid .price-card"));
     expect(cards).toHaveLength(3);
     const toggle = screen.getByRole("group", { name: copy.period });
@@ -81,6 +88,10 @@ describe("commercial billing cards", () => {
     expect(request.mock.calls.length).toBeGreaterThan(0);
     expect(request).toHaveBeenCalledWith(`/api/v1/billing/plans?country=${country.code}`, expect.any(Object));
     const copy = commercialBillingCopy(locale);
+    const hero = container.querySelector(".pricing-page-hero");
+    expect(hero).not.toBeNull();
+    expect(hero).toHaveTextContent(copy.beforeTax.replace("CAD", country.currency));
+    expect(hero).not.toHaveTextContent(/CAD|加元/);
     const toggle = screen.getByRole("group", { name: copy.period });
     const check = (annual: boolean) => cards.forEach((card, index) => {
       const scope = within(card);
@@ -124,6 +135,12 @@ describe("commercial billing cards", () => {
       }
       expect(localPriceUnavailable(code).trim()).not.toBe("");
       expect(copy.monthly).not.toBe(copy.annual);
+      expect(copy.beforeTax.match(/CAD/g)).toHaveLength(1);
+      for (const value of [copy.legacyNotice, copy.packHeading, copy.packTerms, copy.packCredits, copy.choosePack, copy.customizeSubscription, copy.faqTitle]) {
+        expect(value.trim()).not.toBe("");
+      }
+      expect(copy.packTerms).toContain("{starter}");
+      expect(copy.packCredits).toContain("{n}");
       expect(copy.benefits).toHaveLength(3);
     }
   });

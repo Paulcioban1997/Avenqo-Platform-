@@ -11,10 +11,13 @@ billing = read("commercial_billing_copy.tsv")
 benefits = read("commercial_benefits_copy.tsv")
 comparison = read("commercial_comparison_copy.tsv")
 comparison_keys = "heading capacity activeModules users monthlyCredits sites workspace assistant privacy reports totalStorage maxFile custom included selected upTo quoteNote dataImportFile".split()
-keys = ["monthly","annual","month","year","period","from","quote","choose","trial","beforeTax","modules","seats","credits","storage","baseTitle","proTitle","enterpriseTitle","chooseSubtitle","allSubtitle","unlimitedUsers"]
+keys = ["monthly","annual","month","year","period","from","quote","choose","trial","beforeTax","modules","seats","credits","storage","baseTitle","proTitle","enterpriseTitle","chooseSubtitle","allSubtitle","unlimitedUsers","legacyNotice","packHeading","packTerms","packCredits","choosePack","customizeSubscription","faqTitle"]
 assert billing.keys() == benefits.keys() == comparison.keys() and len(billing) == 41
 assert all(len(v) == len(comparison_keys) for v in comparison.values())
 assert all(len(v) == len(keys) for v in billing.values())
+# beforeTax is rendered in the selected billing currency on Web and Flutter.
+# Keep one ISO anchor; a localized Canadian dollar name cannot be substituted.
+assert all(v[keys.index("beforeTax")].count("CAD") == 1 for v in billing.values())
 assert all(len(v) == 3 for v in benefits.values())
 rows = {k: {**dict(zip(keys, v)), "benefits": [s.split(";") for s in benefits[k]], "comparison": dict(zip(comparison_keys, comparison[k]))} for k,v in billing.items()}
 def q(s): return json.dumps(s, ensure_ascii=False)
